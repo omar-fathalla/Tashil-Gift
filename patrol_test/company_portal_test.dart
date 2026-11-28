@@ -92,7 +92,14 @@ void main() {
                 (w) => w is Scrollable && axisDirectionToAxis(w.axisDirection) == Axis.vertical))
             .first;
         for (final number in brandReceipts) {
-          await $(RegExp(RegExp.escape(number))).scrollTo(view: view, maxScrolls: 40);
+          // The list order is not fixed (newest first), so an earlier row
+          // may already be above the fold: try down, then up.
+          final row = $(RegExp(RegExp.escape(number)));
+          try {
+            await row.scrollTo(view: view, maxScrolls: 30);
+          } on Object {
+            await row.scrollTo(view: view, maxScrolls: 30, scrollDirection: AxisDirection.up);
+          }
           await waitOrDump($, $(RegExp(RegExp.escape(number))));
         }
       }
