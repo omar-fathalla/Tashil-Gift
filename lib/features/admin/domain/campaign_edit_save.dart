@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:cloud_functions/cloud_functions.dart';
 
 import '../data/campaign_content_repository.dart';
 import 'event_model.dart';
@@ -234,17 +235,69 @@ class CampaignEditSave {
     return patch;
   }
 
-  /// Runs the edit as one transaction on the stored campaign. No silent
-  /// success: offline / timeout / rejection all throw to the caller.
-  ///
-  /// A rejection is never thrown inside the transaction handler: on web,
-  /// FlutterFire wraps a Dart error thrown there into a JS error, so the
-  /// caller would lose the [CampaignEditRejected] type and its Arabic message.
-  /// The handler records the outcome in a [CampaignEditAttempt] instead
-  /// (runTransaction also returns null on web, so the result cannot be the
-  /// handler's return value), and the rejection is thrown after the
-  /// transaction has finished.
+  /// TAG-38: callable that applies the edit on the server (functions/campaign_edit_save.js).
+  static const String callableName = 'saveCampaignEdit';
+
+  /// Request for [callableName]: the editor-owned fields the admin changed
+  /// (draft vs [opened]; dates as epoch ms), both stock lists and the
+  /// stockRev of the campaign as opened. The server merges stock from the
+  /// stored rows in its transaction, exactly like [mergeAllocationsForEdit].
+  static Map<String, dynamic> buildRequest({
+    required EventModel draft,
+    required EventModel opened,
+    String? saveToken,
+  }) {
+    final draftMap = draft.toFirestore();
+    final openedMap = opened.toFirestore();
+    final fields = <String, dynamic>{};
+    for (final key in EventModel.campaignEditorOwnedFields) {
+      if (key == 'allocatedPrizes') continue;
+      if (!draftMap.containsKey(key)) continue;
+      if (_deepEquals(draftMap[key], openedMap[key])) continue;
+      final value = draftMap[key];
+      fields[key] = value is Timestamp ? value.millisecondsSinceEpoch : value;
+    }
+    return {
+      'eventId': opened.id,
+      'fields': fields,
+      'openedPrizes': [for (final p in opened.allocatedPrizes) p.toMap()],
+      'draftPrizes': [for (final p in _dedupe(draft.allocatedPrizes)) p.toMap()],
+      'openedStockRev': opened.stockRev,
+      if (saveToken != null && saveToken.isNotEmpty) 'saveToken': saveToken,
+    };
+  }
+
+  /// Saves the edit through [callableName]. No silent success: offline /
+  /// timeout / rejection all throw to the caller. A refusal from the server
+  /// (stock below what was handed out, stock re-allocated elsewhere since
+  /// the page was opened, campaign deleted) becomes [CampaignEditRejected]
+  /// with the server's Arabic message; nothing was written then.
   static Future<void> save({
+    required FirebaseFunctions functions,
+    required EventModel draft,
+    required EventModel opened,
+    String? saveToken,
+  }) async {
+    try {
+      await functions
+          .httpsCallable(callableName, options: HttpsCallableOptions(timeout: const Duration(seconds: 60)))
+          .call<dynamic>(buildRequest(draft: draft, opened: opened, saveToken: saveToken));
+    } on FirebaseFunctionsException catch (e) {
+      throw rejectionFrom(e.code, e.message) ?? e;
+    }
+  }
+
+  /// [CampaignEditRejected] for a server refusal, or null for any other error.
+  static CampaignEditRejected? rejectionFrom(String code, String? message) {
+    const refusals = {'failed-precondition', 'invalid-argument', 'permission-denied', 'not-found'};
+    if (!refusals.contains(code)) return null;
+    final text = (message ?? '').trim();
+    return CampaignEditRejected(text.isNotEmpty ? text : 'لم يتم حفظ التعديل.');
+  }
+
+  /// Pre-TAG-38 client transaction, kept for tests and as the reference the
+  /// server port is checked against.
+  static Future<void> saveInClientTransaction({
     required FirebaseFirestore firestore,
     required EventModel draft,
     required EventModel opened,

@@ -1,0 +1,718 @@
+[
+ {
+  "name": "nothing changed",
+  "opened": [
+   {
+    "giftId": "g1",
+    "name": "هدية g1",
+    "allocatedQuantity": 100,
+    "remainingQuantity": 100,
+    "giftType": "product",
+    "unitValue": 0.0,
+    "branchId": "b1"
+   }
+  ],
+  "draft": [
+   {
+    "giftId": "g1",
+    "name": "هدية g1",
+    "allocatedQuantity": 100,
+    "remainingQuantity": 100,
+    "giftType": "product",
+    "unitValue": 0.0,
+    "branchId": "b1"
+   }
+  ],
+  "current": [
+   {
+    "giftId": "g1",
+    "name": "هدية g1",
+    "allocatedQuantity": 100,
+    "remainingQuantity": 60,
+    "giftType": "product",
+    "unitValue": 0.0,
+    "branchId": "b1"
+   }
+  ],
+  "expected": null
+ },
+ {
+  "name": "claims while open are kept",
+  "opened": [
+   {
+    "giftId": "g1",
+    "name": "هدية g1",
+    "allocatedQuantity": 100,
+    "remainingQuantity": 100,
+    "giftType": "product",
+    "unitValue": 0.0,
+    "branchId": "b1"
+   }
+  ],
+  "draft": [
+   {
+    "giftId": "g1",
+    "name": "هدية g1",
+    "allocatedQuantity": 120,
+    "remainingQuantity": 100,
+    "giftType": "product",
+    "unitValue": 0.0,
+    "branchId": "b1"
+   }
+  ],
+  "current": [
+   {
+    "giftId": "g1",
+    "name": "هدية g1",
+    "allocatedQuantity": 100,
+    "remainingQuantity": 60,
+    "giftType": "product",
+    "unitValue": 0.0,
+    "branchId": "b1"
+   }
+  ],
+  "expected": [
+   {
+    "giftId": "g1",
+    "name": "هدية g1",
+    "allocatedQuantity": 120,
+    "remainingQuantity": 80,
+    "giftType": "product",
+    "unitValue": 0.0,
+    "branchId": "b1"
+   }
+  ]
+ },
+ {
+  "name": "total below handed out is refused",
+  "opened": [
+   {
+    "giftId": "g1",
+    "name": "هدية g1",
+    "allocatedQuantity": 100,
+    "remainingQuantity": 100,
+    "giftType": "product",
+    "unitValue": 0.0,
+    "branchId": "b1"
+   }
+  ],
+  "draft": [
+   {
+    "giftId": "g1",
+    "name": "هدية g1",
+    "allocatedQuantity": 30,
+    "remainingQuantity": 30,
+    "giftType": "product",
+    "unitValue": 0.0,
+    "branchId": "b1"
+   }
+  ],
+  "current": [
+   {
+    "giftId": "g1",
+    "name": "هدية g1",
+    "allocatedQuantity": 100,
+    "remainingQuantity": 60,
+    "giftType": "product",
+    "unitValue": 0.0,
+    "branchId": "b1"
+   }
+  ],
+  "expected": null,
+  "rejected": "لم يتم حفظ التعديل لأن أرصدة الهدايا لا تسمح بذلك:\n• \"هدية g1\" في \"b1\": الكمية الجديدة 30 أقل من المصروف فعلاً 40\nلم يتغير أي شيء في الحملة."
+ },
+ {
+  "name": "removing a row with handed out stock is refused",
+  "opened": [
+   {
+    "giftId": "g1",
+    "name": "هدية g1",
+    "allocatedQuantity": 100,
+    "remainingQuantity": 100,
+    "giftType": "product",
+    "unitValue": 0.0,
+    "branchId": "b1"
+   },
+   {
+    "giftId": "g2",
+    "name": "هدية g2",
+    "allocatedQuantity": 10,
+    "remainingQuantity": 10,
+    "giftType": "product",
+    "unitValue": 0.0,
+    "branchId": "b1"
+   }
+  ],
+  "draft": [
+   {
+    "giftId": "g1",
+    "name": "هدية g1",
+    "allocatedQuantity": 100,
+    "remainingQuantity": 100,
+    "giftType": "product",
+    "unitValue": 0.0,
+    "branchId": "b1"
+   }
+  ],
+  "current": [
+   {
+    "giftId": "g1",
+    "name": "هدية g1",
+    "allocatedQuantity": 100,
+    "remainingQuantity": 100,
+    "giftType": "product",
+    "unitValue": 0.0,
+    "branchId": "b1"
+   },
+   {
+    "giftId": "g2",
+    "name": "هدية g2",
+    "allocatedQuantity": 10,
+    "remainingQuantity": 7,
+    "giftType": "product",
+    "unitValue": 0.0,
+    "branchId": "b1"
+   }
+  ],
+  "expected": null,
+  "rejected": "لم يتم حفظ التعديل لأن أرصدة الهدايا لا تسمح بذلك:\n• \"هدية g2\" في \"b1\": لا يمكن حذف هدية تم صرف 3 منها\nلم يتغير أي شيء في الحملة."
+ },
+ {
+  "name": "removing an untouched row is allowed",
+  "opened": [
+   {
+    "giftId": "g1",
+    "name": "هدية g1",
+    "allocatedQuantity": 100,
+    "remainingQuantity": 100,
+    "giftType": "product",
+    "unitValue": 0.0,
+    "branchId": "b1"
+   },
+   {
+    "giftId": "g2",
+    "name": "هدية g2",
+    "allocatedQuantity": 10,
+    "remainingQuantity": 10,
+    "giftType": "product",
+    "unitValue": 0.0,
+    "branchId": "b1"
+   }
+  ],
+  "draft": [
+   {
+    "giftId": "g1",
+    "name": "هدية g1",
+    "allocatedQuantity": 100,
+    "remainingQuantity": 100,
+    "giftType": "product",
+    "unitValue": 0.0,
+    "branchId": "b1"
+   }
+  ],
+  "current": [
+   {
+    "giftId": "g1",
+    "name": "هدية g1",
+    "allocatedQuantity": 100,
+    "remainingQuantity": 90,
+    "giftType": "product",
+    "unitValue": 0.0,
+    "branchId": "b1"
+   },
+   {
+    "giftId": "g2",
+    "name": "هدية g2",
+    "allocatedQuantity": 10,
+    "remainingQuantity": 10,
+    "giftType": "product",
+    "unitValue": 0.0,
+    "branchId": "b1"
+   }
+  ],
+  "expected": [
+   {
+    "giftId": "g1",
+    "name": "هدية g1",
+    "allocatedQuantity": 100,
+    "remainingQuantity": 90,
+    "giftType": "product",
+    "unitValue": 0.0,
+    "branchId": "b1"
+   }
+  ]
+ },
+ {
+  "name": "new branch row starts full",
+  "opened": [
+   {
+    "giftId": "g1",
+    "name": "هدية g1",
+    "allocatedQuantity": 10,
+    "remainingQuantity": 10,
+    "giftType": "product",
+    "unitValue": 0.0,
+    "branchId": "b1"
+   }
+  ],
+  "draft": [
+   {
+    "giftId": "g1",
+    "name": "هدية g1",
+    "allocatedQuantity": 10,
+    "remainingQuantity": 10,
+    "giftType": "product",
+    "unitValue": 0.0,
+    "branchId": "b1"
+   },
+   {
+    "giftId": "g1",
+    "name": "هدية g1",
+    "allocatedQuantity": 5,
+    "remainingQuantity": 0,
+    "giftType": "product",
+    "unitValue": 0.0,
+    "branchId": "b2"
+   }
+  ],
+  "current": [
+   {
+    "giftId": "g1",
+    "name": "هدية g1",
+    "allocatedQuantity": 10,
+    "remainingQuantity": 4,
+    "giftType": "product",
+    "unitValue": 0.0,
+    "branchId": "b1"
+   }
+  ],
+  "expected": [
+   {
+    "giftId": "g1",
+    "name": "هدية g1",
+    "allocatedQuantity": 10,
+    "remainingQuantity": 4,
+    "giftType": "product",
+    "unitValue": 0.0,
+    "branchId": "b1"
+   },
+   {
+    "giftId": "g1",
+    "name": "هدية g1",
+    "allocatedQuantity": 5,
+    "remainingQuantity": 5,
+    "giftType": "product",
+    "unitValue": 0.0,
+    "branchId": "b2"
+   }
+  ]
+ },
+ {
+  "name": "row added elsewhere meanwhile is kept",
+  "opened": [
+   {
+    "giftId": "g1",
+    "name": "هدية g1",
+    "allocatedQuantity": 10,
+    "remainingQuantity": 10,
+    "giftType": "product",
+    "unitValue": 0.0,
+    "branchId": "b1"
+   }
+  ],
+  "draft": [
+   {
+    "giftId": "g1",
+    "name": "هدية g1",
+    "allocatedQuantity": 12,
+    "remainingQuantity": 10,
+    "giftType": "product",
+    "unitValue": 0.0,
+    "branchId": "b1"
+   }
+  ],
+  "current": [
+   {
+    "giftId": "g1",
+    "name": "هدية g1",
+    "allocatedQuantity": 10,
+    "remainingQuantity": 8,
+    "giftType": "product",
+    "unitValue": 0.0,
+    "branchId": "b1"
+   },
+   {
+    "giftId": "g9",
+    "name": "هدية g9",
+    "allocatedQuantity": 3,
+    "remainingQuantity": 3,
+    "giftType": "product",
+    "unitValue": 0.0,
+    "branchId": "b9"
+   }
+  ],
+  "expected": [
+   {
+    "giftId": "g1",
+    "name": "هدية g1",
+    "allocatedQuantity": 12,
+    "remainingQuantity": 10,
+    "giftType": "product",
+    "unitValue": 0.0,
+    "branchId": "b1"
+   },
+   {
+    "giftId": "g9",
+    "name": "هدية g9",
+    "allocatedQuantity": 3,
+    "remainingQuantity": 3,
+    "giftType": "product",
+    "unitValue": 0.0,
+    "branchId": "b9"
+   }
+  ]
+ },
+ {
+  "name": "new row listed first does not take the existing row",
+  "opened": [
+   {
+    "giftId": "g1",
+    "name": "هدية g1",
+    "allocatedQuantity": 10,
+    "remainingQuantity": 10,
+    "giftType": "product",
+    "unitValue": 0.0,
+    "branchId": "b1"
+   }
+  ],
+  "draft": [
+   {
+    "giftId": "g1",
+    "name": "هدية g1",
+    "allocatedQuantity": 4,
+    "remainingQuantity": 4,
+    "giftType": "product",
+    "unitValue": 0.0,
+    "branchId": "b2"
+   },
+   {
+    "giftId": "g1",
+    "name": "هدية g1",
+    "allocatedQuantity": 15,
+    "remainingQuantity": 10,
+    "giftType": "product",
+    "unitValue": 0.0,
+    "branchId": "b1"
+   }
+  ],
+  "current": [
+   {
+    "giftId": "g1",
+    "name": "هدية g1",
+    "allocatedQuantity": 10,
+    "remainingQuantity": 6,
+    "giftType": "product",
+    "unitValue": 0.0,
+    "branchId": "b1"
+   }
+  ],
+  "expected": [
+   {
+    "giftId": "g1",
+    "name": "هدية g1",
+    "allocatedQuantity": 4,
+    "remainingQuantity": 4,
+    "giftType": "product",
+    "unitValue": 0.0,
+    "branchId": "b2"
+   },
+   {
+    "giftId": "g1",
+    "name": "هدية g1",
+    "allocatedQuantity": 15,
+    "remainingQuantity": 11,
+    "giftType": "product",
+    "unitValue": 0.0,
+    "branchId": "b1"
+   }
+  ]
+ },
+ {
+  "name": "general row falls back to the gift row",
+  "opened": [
+   {
+    "giftId": "g1",
+    "name": "هدية g1",
+    "allocatedQuantity": 10,
+    "remainingQuantity": 10,
+    "giftType": "product",
+    "unitValue": 0.0
+   }
+  ],
+  "draft": [
+   {
+    "giftId": "g1",
+    "name": "هدية g1",
+    "allocatedQuantity": 20,
+    "remainingQuantity": 10,
+    "giftType": "product",
+    "unitValue": 0.0
+   }
+  ],
+  "current": [
+   {
+    "giftId": "g1",
+    "name": "هدية g1",
+    "allocatedQuantity": 10,
+    "remainingQuantity": 3,
+    "giftType": "product",
+    "unitValue": 0.0,
+    "branchId": "b1"
+   }
+  ],
+  "expected": [
+   {
+    "giftId": "g1",
+    "name": "هدية g1",
+    "allocatedQuantity": 20,
+    "remainingQuantity": 13,
+    "giftType": "product",
+    "unitValue": 0.0
+   }
+  ]
+ },
+ {
+  "name": "untouched row is written exactly as stored",
+  "opened": [
+   {
+    "giftId": "g1",
+    "name": "هدية g1",
+    "allocatedQuantity": 10,
+    "remainingQuantity": 10,
+    "giftType": "product",
+    "unitValue": 0.0,
+    "branchId": "b1"
+   },
+   {
+    "giftId": "g2",
+    "name": "هدية g2",
+    "allocatedQuantity": 5,
+    "remainingQuantity": 5,
+    "giftType": "product",
+    "unitValue": 0.0,
+    "branchId": "b1"
+   }
+  ],
+  "draft": [
+   {
+    "giftId": "g1",
+    "name": "هدية g1",
+    "allocatedQuantity": 10,
+    "remainingQuantity": 10,
+    "giftType": "product",
+    "unitValue": 0.0,
+    "branchId": "b1"
+   },
+   {
+    "giftId": "g2",
+    "name": "هدية g2",
+    "allocatedQuantity": 8,
+    "remainingQuantity": 5,
+    "giftType": "product",
+    "unitValue": 0.0,
+    "branchId": "b1"
+   }
+  ],
+  "current": [
+   {
+    "giftId": "g1",
+    "name": "هدية g1",
+    "allocatedQuantity": 10,
+    "remainingQuantity": 2,
+    "giftType": "product",
+    "unitValue": 0.0,
+    "branchId": "b1",
+    "extra": "keep"
+   },
+   {
+    "giftId": "g2",
+    "name": "هدية g2",
+    "allocatedQuantity": 5,
+    "remainingQuantity": 1,
+    "giftType": "product",
+    "unitValue": 0.0,
+    "branchId": "b1"
+   }
+  ],
+  "expected": [
+   {
+    "giftId": "g1",
+    "name": "هدية g1",
+    "allocatedQuantity": 10,
+    "remainingQuantity": 2,
+    "giftType": "product",
+    "unitValue": 0.0,
+    "branchId": "b1",
+    "extra": "keep"
+   },
+   {
+    "giftId": "g2",
+    "name": "هدية g2",
+    "allocatedQuantity": 8,
+    "remainingQuantity": 4,
+    "giftType": "product",
+    "unitValue": 0.0,
+    "branchId": "b1"
+   }
+  ]
+ },
+ {
+  "name": "duplicate draft rows count once",
+  "opened": [
+   {
+    "giftId": "g1",
+    "name": "هدية g1",
+    "allocatedQuantity": 10,
+    "remainingQuantity": 10,
+    "giftType": "product",
+    "unitValue": 0.0,
+    "branchId": "b1"
+   }
+  ],
+  "draft": [
+   {
+    "giftId": "g1",
+    "name": "هدية g1",
+    "allocatedQuantity": 11,
+    "remainingQuantity": 10,
+    "giftType": "product",
+    "unitValue": 0.0,
+    "branchId": "b1"
+   },
+   {
+    "giftId": "g1",
+    "name": "هدية g1",
+    "allocatedQuantity": 99,
+    "remainingQuantity": 99,
+    "giftType": "product",
+    "unitValue": 0.0,
+    "branchId": "b1"
+   }
+  ],
+  "current": [
+   {
+    "giftId": "g1",
+    "name": "هدية g1",
+    "allocatedQuantity": 10,
+    "remainingQuantity": 10,
+    "giftType": "product",
+    "unitValue": 0.0,
+    "branchId": "b1"
+   }
+  ],
+  "expected": [
+   {
+    "giftId": "g1",
+    "name": "هدية g1",
+    "allocatedQuantity": 11,
+    "remainingQuantity": 11,
+    "giftType": "product",
+    "unitValue": 0.0,
+    "branchId": "b1"
+   }
+  ]
+ },
+ {
+  "name": "raw id name heals to the voucher label",
+  "opened": [],
+  "draft": [
+   {
+    "giftId": "g7",
+    "name": "هدية g7",
+    "allocatedQuantity": 5,
+    "remainingQuantity": 5,
+    "giftType": "voucher",
+    "unitValue": 50.0,
+    "branchId": "b1"
+   }
+  ],
+  "current": [
+   {
+    "giftId": "abcdefghijklmnopqrst",
+    "name": "abcdefghijklmnopqrst",
+    "allocatedQuantity": 4,
+    "remainingQuantity": 1,
+    "giftType": "voucher",
+    "unitValue": 50.0,
+    "branchId": "b1"
+   }
+  ],
+  "expected": [
+   {
+    "giftId": "g7",
+    "name": "هدية g7",
+    "allocatedQuantity": 5,
+    "remainingQuantity": 5,
+    "giftType": "voucher",
+    "unitValue": 50.0,
+    "branchId": "b1"
+   },
+   {
+    "giftId": "abcdefghijklmnopqrst",
+    "name": "abcdefghijklmnopqrst",
+    "allocatedQuantity": 4,
+    "remainingQuantity": 1,
+    "giftType": "voucher",
+    "unitValue": 50.0,
+    "branchId": "b1"
+   }
+  ]
+ },
+ {
+  "name": "branch matched by name",
+  "opened": [
+   {
+    "giftId": "g1",
+    "name": "هدية g1",
+    "allocatedQuantity": 10,
+    "remainingQuantity": 10,
+    "giftType": "product",
+    "unitValue": 0.0,
+    "branchName": "فرع أ"
+   }
+  ],
+  "draft": [
+   {
+    "giftId": "g1",
+    "name": "هدية g1",
+    "allocatedQuantity": 6,
+    "remainingQuantity": 10,
+    "giftType": "product",
+    "unitValue": 0.0,
+    "branchName": "فرع أ"
+   }
+  ],
+  "current": [
+   {
+    "giftId": "g1",
+    "name": "هدية g1",
+    "allocatedQuantity": 10,
+    "remainingQuantity": 7,
+    "giftType": "product",
+    "unitValue": 0.0,
+    "branchName": "فرع أ"
+   }
+  ],
+  "expected": [
+   {
+    "giftId": "g1",
+    "name": "هدية g1",
+    "allocatedQuantity": 6,
+    "remainingQuantity": 3,
+    "giftType": "product",
+    "unitValue": 0.0,
+    "branchName": "فرع أ"
+   }
+  ]
+ }
+]

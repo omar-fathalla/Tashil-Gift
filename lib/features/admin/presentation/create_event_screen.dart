@@ -6,6 +6,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../../../core/services/firebase_scope.dart';
 import '../../../core/services/firebase_service.dart';
 import '../../../core/services/company_products_service.dart';
 import '../../../core/services/company_gifts_service.dart';
@@ -4514,13 +4515,13 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                     products: event.requiredProducts,
                     prompt: event.customPrompt,
                   )
-              // C-02: transaction on the stored campaign; only changed fields
-              // are written and stock rows are merged from fresh data.
+              // TAG-38: the server applies the edit in one transaction; only
+              // changed fields are written, stock rows are merged from fresh
+              // data and refused if stock was re-allocated meanwhile.
               : () => CampaignEditSave.save(
-                    firestore: firestore,
+                    functions: scopedFunctions(),
                     draft: event,
                     opened: _openedEvent ?? widget.eventToEdit!,
-                    updatedBy: uid,
                     saveToken: saveToken,
                   ),
           onLateSuccess: (t) {
