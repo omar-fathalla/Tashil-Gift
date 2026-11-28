@@ -159,25 +159,56 @@ jobs:
           # problem never leaves dev on stale rules.
           bash tool/dev/deploy_dev.sh rules
 
-      # Fake demo data (tool/seed_dev.js) on a push to dev whose commit message
-      # contains [seed]. Idempotent. Passwords never reach the job log: they go
-      # to a 1-day artifact named dev-seed-credentials.
-      - name: Seed fake demo data on tashil-gift-dev ([seed] in the commit message)
-        if: github.event_name == 'push' && vars.DEV_AUTO_DEPLOY_BACKEND == 'true' && contains(github.event.head_commit.message, '[seed]')
+      # Fake demo data (tool/seed_dev.js) on a push to dev whose commit SUBJECT
+      # (first line) contains [seed]. Only the subject: a squash merge copies
+      # older commit messages into the body. Idempotent, and it NEVER changes
+      # an existing password (no --reset-passwords in CI). A test user that
+      # does not exist yet is created with DEV_ADMIN_PASSWORD when that secret
+      # is set (else a random one, in the 1-day artifact dev-seed-credentials).
+      - name: Check for [seed] in the commit subject
+        id: seedflag
+        if: github.event_name == 'push' && vars.DEV_AUTO_DEPLOY_BACKEND == 'true'
+        env:
+          HEAD_MESSAGE: ${{ github.event.head_commit.message }}
+        run: |
+          subject=$(printf '%s\n' "$HEAD_MESSAGE" | head -n 1)
+          case "$subject" in
+            *"[seed]"*) echo "seed=true" >> "$GITHUB_OUTPUT" ;;
+            *) echo "seed=false" >> "$GITHUB_OUTPUT" ;;
+          esac
+
+      - name: Seed fake demo data on tashil-gift-dev (passwords unchanged)
+        if: steps.seedflag.outputs.seed == 'true'
+        env:
+          DEV_ADMIN_PASSWORD: ${{ secrets.DEV_ADMIN_PASSWORD }}
         run: |
           (cd functions && npm ci)
           umask 077
-          node tool/seed_dev.js --project "$PROJECT" --confirm "$PROJECT" --reset-passwords --credentials-out "$RUNNER_TEMP/dev-seed-credentials.txt"
-          touch "$RUNNER_TEMP/dev-seed-credentials.txt"
+          node tool/seed_dev.js --project "$PROJECT" --confirm "$PROJECT" --credentials-out "$RUNNER_TEMP/dev-seed-credentials.txt"
 
-      - name: Upload the new seed credentials (1 day)
-        if: github.event_name == 'push' && vars.DEV_AUTO_DEPLOY_BACKEND == 'true' && contains(github.event.head_commit.message, '[seed]')
+      - name: Upload credentials of newly created test users (1 day)
+        if: steps.seedflag.outputs.seed == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dev-seed-credentials
           path: ${{ runner.temp }}/dev-seed-credentials.txt
           retention-days: 1
           if-no-files-found: ignore
+
+      # The dev admin password is the one Mohamed chose (GitHub secret
+      # DEV_ADMIN_PASSWORD). Nothing else may change it. When the secret is
+      # empty this step does nothing.
+      - name: Keep the dev admin on DEV_ADMIN_PASSWORD
+        if: github.event_name == 'push' && vars.DEV_AUTO_DEPLOY_BACKEND == 'true'
+        env:
+          DEV_ADMIN_PASSWORD: ${{ secrets.DEV_ADMIN_PASSWORD }}
+        run: |
+          if [ -z "$DEV_ADMIN_PASSWORD" ]; then
+            echo "DEV_ADMIN_PASSWORD is not set: the dev admin password is left as it is."
+            exit 0
+          fi
+          [ -d functions/node_modules ] || (cd functions && npm ci)
+          node tool/dev/pin_dev_admin_password.js "$PROJECT"
 
       - name: Deploy functions to tashil-gift-dev (DEV_AUTO_DEPLOY_BACKEND)
         if: github.event_name == 'push' && vars.DEV_AUTO_DEPLOY_BACKEND == 'true'
