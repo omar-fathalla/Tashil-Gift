@@ -468,6 +468,7 @@ class CompanyGiftsService {
     final batch = _firestore.batch();
     batch.update(eventRef, {
       'allocatedPrizes': prizes.map((p) => p.toMap()).toList(),
+      'stockRev': FieldValue.increment(1), // TAG-38
     });
 
     // Write movement audit if there is a non-zero quantity change
@@ -1007,6 +1008,7 @@ class CompanyGiftsService {
             await eDoc.reference.update({
               'allocatedPrizes': updatedAllocated,
               'promotionalRules': updatedRules,
+              'stockRev': FieldValue.increment(1), // TAG-38
             });
           }
         }
@@ -1150,6 +1152,7 @@ class CompanyGiftsService {
             _firestore.collection('events').doc(eventId).update({
               'allocatedPrizes': updatedAllocated,
               'promotionalRules': updatedRules,
+              'stockRev': FieldValue.increment(1), // TAG-38
             }).catchError((_) {});
           }
         }
@@ -1279,6 +1282,7 @@ class CompanyGiftsService {
         await _firestore.collection('events').doc(eventDoc.id).update({
           'allocatedPrizes': updatedPrizes,
           'promotionalRules': updatedRules,
+          'stockRev': FieldValue.increment(1), // TAG-38
         });
       }
     }
@@ -1358,6 +1362,7 @@ class CompanyGiftsService {
         if (eventChanged) {
           await _firestore.collection('events').doc(eventDoc.id).update({
             'allocatedPrizes': updatedPrizes,
+            'stockRev': FieldValue.increment(1), // TAG-38
           });
         }
       }

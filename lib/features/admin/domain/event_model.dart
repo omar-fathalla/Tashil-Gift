@@ -727,6 +727,10 @@ class EventModel {
   final String customAgencyPassword;
   final int customAgencyCredentialVersion;
 
+  /// TAG-38: bumped by every stock-allocation write (campaign edit, branch
+  /// balances, settlement), never by a claim. Read only: the server sets it.
+  final int stockRev;
+
   /// TAG-62: where requiredProducts / customPrompt live (inline on this
   /// document or in events/{id}/content). Read with CampaignContentRepository.
   final CampaignContentInfo contentInfo;
@@ -778,6 +782,7 @@ class EventModel {
     this.customAgencyUsername = '',
     this.customAgencyPassword = '',
     this.customAgencyCredentialVersion = 1,
+    this.stockRev = 0,
     this.contentInfo = const CampaignContentInfo(),
   });
 
@@ -1109,6 +1114,7 @@ class EventModel {
       customAgencyUsername: (data['customAgencyUsername'] ?? '').toString(),
       customAgencyPassword: (data['customAgencyPassword'] ?? '').toString(),
       customAgencyCredentialVersion: (data['customAgencyCredentialVersion'] as num?)?.toInt() ?? 1,
+      stockRev: (data['stockRev'] as num?)?.toInt() ?? 0,
       contentInfo: CampaignContentInfo.fromEventData(data),
     );
   }
@@ -1284,6 +1290,7 @@ class EventModel {
     String? customAgencyUsername,
     String? customAgencyPassword,
     int? customAgencyCredentialVersion,
+    int? stockRev,
     CampaignContentInfo? contentInfo,
   }) {
     return EventModel(
@@ -1328,6 +1335,7 @@ class EventModel {
       customAgencyUsername: customAgencyUsername ?? this.customAgencyUsername,
       customAgencyPassword: customAgencyPassword ?? this.customAgencyPassword,
       customAgencyCredentialVersion: customAgencyCredentialVersion ?? this.customAgencyCredentialVersion,
+      stockRev: stockRev ?? this.stockRev,
       contentInfo: contentInfo ?? this.contentInfo,
     );
   }

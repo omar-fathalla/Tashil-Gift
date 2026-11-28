@@ -131,6 +131,11 @@ const { dryRunCampaignEligibilityHandler } = require("./campaign_dry_run");
 exports.dryRunCampaignEligibility = onCall(callableOptions, (request) =>
   dryRunCampaignEligibilityHandler(db, request));
 
+const { saveCampaignEditHandler } = require("./campaign_edit_save");
+/** TAG-38: campaign edit save (admins). Stock merged from the stored rows; stockRev guards re-allocations. */
+exports.saveCampaignEdit = onCall(callableOptions, (request) =>
+  saveCampaignEditHandler(db, request));
+
 const { updateBranchAllocationsHandler } = require("./branch_allocations");
 /** Branch balances save + weekend settlement (company portal ops users and staff). */
 exports.updateBranchAllocations = onCall(callableOptions, (request) =>
