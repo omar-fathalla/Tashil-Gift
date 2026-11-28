@@ -12,7 +12,8 @@ import 'package:flutter_test/flutter_test.dart';
 AllocatedPrize _row(int alloc, int rem, {String branch = 'b1'}) =>
     AllocatedPrize(giftId: 'g1', name: 'هدية', allocatedQuantity: alloc, remainingQuantity: rem, branchId: branch);
 
-EventModel _campaign({List<AllocatedPrize>? prizes, String title = 'w', DateTime? start, int stockRev = 0}) => EventModel(
+EventModel _campaign({List<AllocatedPrize>? prizes, String title = 'w', DateTime? start, int stockRev = 0}) =>
+    EventModel(
       id: 'E1',
       eventName: 'حملة',
       targetCompany: 'c',
@@ -32,13 +33,14 @@ void main() {
         .cast<Map<String, dynamic>>();
     for (final c in cases) {
       test(c['name'] as String, () {
-        List<AllocatedPrize> rows(String k) =>
-            [for (final m in c[k] as List) AllocatedPrize.fromMap(Map<String, dynamic>.from(m as Map))];
+        List<AllocatedPrize> rows(String k) => [
+          for (final m in c[k] as List) AllocatedPrize.fromMap(Map<String, dynamic>.from(m as Map)),
+        ];
         List<Map<String, dynamic>>? run() => CampaignEditSave.mergeAllocationsForEdit(
-              opened: rows('opened'),
-              draft: rows('draft'),
-              currentRaw: [for (final m in c['current'] as List) Map<String, dynamic>.from(m as Map)],
-            );
+          opened: rows('opened'),
+          draft: rows('draft'),
+          currentRaw: [for (final m in c['current'] as List) Map<String, dynamic>.from(m as Map)],
+        );
         if (c['rejected'] != null) {
           expect(run, throwsA(isA<CampaignEditRejected>().having((e) => e.message, 'message', c['rejected'])));
         } else {

@@ -166,6 +166,8 @@ https://github.com/omar-fathalla/Tashil-Gift/settings/variables/actions
 ### التشغيل
 **أسهل طريقة (من غير Cloud Shell):** أي دمج في `dev` رسالته فيها `[seed]` بيشغّل السكربت في GitHub Actions بحساب النشر بتاع dev. كلمات السر الجديدة ما بتظهرش في الـ log؛ بتتحط في artifact اسمه `dev-seed-credentials` بيتمسح بعد يوم. نزّله من صفحة الـ run (Summary ← Artifacts).
 
+> **نسيت الباسورد؟** زرار Reset password في Firebase Console مش هينفع، لأن حسابات التجربة على `example.com` والإيميل مش هيوصل لحد. بدل كده ادمج أي تغيير في `dev` ورسالته فيها `[seed]`: السكربت بيدي حسابات التجربة باسوردات جديدة وبيحطها في الـ artifact ده.
+
 **يدوي:**
 ```bash
 cd functions && npm ci && cd ..

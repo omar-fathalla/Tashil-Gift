@@ -36,7 +36,10 @@ class CampaignEditSave {
   /// Same de-duplication EventModel.toFirestore applies to the draft rows.
   static List<AllocatedPrize> _dedupe(List<AllocatedPrize> list) {
     final seen = <String>{};
-    return [for (final p in list) if (seen.add(_rowKey(p))) p];
+    return [
+      for (final p in list)
+        if (seen.add(_rowKey(p))) p,
+    ];
   }
 
   static int _consumed(AllocatedPrize p) {
@@ -66,8 +69,10 @@ class CampaignEditSave {
     final result = List<int>.filled(drafts.length, -1);
     final used = <int>{};
 
-    void pass(bool Function(AllocatedPrize stored, AllocatedPrize draft) accepts,
-        {bool Function(AllocatedPrize draft)? eligible}) {
+    void pass(
+      bool Function(AllocatedPrize stored, AllocatedPrize draft) accepts, {
+      bool Function(AllocatedPrize draft)? eligible,
+    }) {
       for (var j = 0; j < drafts.length; j++) {
         if (result[j] >= 0) continue;
         final d = drafts[j];
@@ -83,15 +88,14 @@ class CampaignEditSave {
 
     pass((p, d) => _rowKey(p) == _rowKey(d));
     pass((p, d) => _sameGift(p, d) && (d.branchId.isEmpty || _sameBranch(p, d)));
-    pass(
-      _sameGift,
-      eligible: (d) => _isGeneral(d) || !list.any((p) => _sameGift(p, d) && _sameBranch(p, d)),
-    );
+    pass(_sameGift, eligible: (d) => _isGeneral(d) || !list.any((p) => _sameGift(p, d) && _sameBranch(p, d)));
     return result;
   }
 
   static String _label(AllocatedPrize p) {
-    final branch = p.branchName.trim().isNotEmpty ? p.branchName.trim() : (p.branchId.isNotEmpty ? p.branchId : 'كل الفروع');
+    final branch = p.branchName.trim().isNotEmpty
+        ? p.branchName.trim()
+        : (p.branchId.isNotEmpty ? p.branchId : 'كل الفروع');
     return '"${p.name}" في "$branch"';
   }
 
@@ -110,7 +114,10 @@ class CampaignEditSave {
 
     // 1. What did the admin change compared with the copy they opened?
     final openedOf = matchRows(opened, draftRows);
-    final usedOpened = {for (final o in openedOf) if (o >= 0) o};
+    final usedOpened = {
+      for (final o in openedOf)
+        if (o >= 0) o,
+    };
     var changed = false;
     for (var j = 0; j < draftRows.length; j++) {
       final o = openedOf[j];
@@ -131,7 +138,10 @@ class CampaignEditSave {
     // 2. Rebuild from the stored rows read in the transaction.
     final current = currentRaw.map(AllocatedPrize.fromMap).toList();
     final currentOf = matchRows(current, draftRows);
-    final usedCurrent = {for (final c in currentOf) if (c >= 0) c};
+    final usedCurrent = {
+      for (final c in currentOf)
+        if (c >= 0) c,
+    };
     final out = <Map<String, dynamic>>[];
     final problems = <String>[];
     for (var j = 0; j < draftRows.length; j++) {
@@ -242,11 +252,7 @@ class CampaignEditSave {
   /// (draft vs [opened]; dates as epoch ms), both stock lists and the
   /// stockRev of the campaign as opened. The server merges stock from the
   /// stored rows in its transaction, exactly like [mergeAllocationsForEdit].
-  static Map<String, dynamic> buildRequest({
-    required EventModel draft,
-    required EventModel opened,
-    String? saveToken,
-  }) {
+  static Map<String, dynamic> buildRequest({required EventModel draft, required EventModel opened, String? saveToken}) {
     final draftMap = draft.toFirestore();
     final openedMap = opened.toFirestore();
     final fields = <String, dynamic>{};
@@ -360,11 +366,7 @@ class CampaignEditAttempt {
       );
       // TAG-62: changed products/prompt (or a stored copy too large to keep
       // inline) go to events/{id}/content; the patch gets the content fields.
-      final content = CampaignContentRepository.planForEdit(
-        patch: patch,
-        draft: draft,
-        currentData: currentData,
-      );
+      final content = CampaignContentRepository.planForEdit(patch: patch, draft: draft, currentData: currentData);
       _contentWrite = content;
       return content == null ? patch : content.applyToPatch(patch);
     } on CampaignEditRejected catch (e) {
