@@ -7,6 +7,8 @@ import 'package:firebase_storage/firebase_storage.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../core/services/firebase_scope.dart';
+import '../domain/campaign_wizard.dart';
+import 'widgets/campaign_wizard_header.dart';
 import '../../../core/services/firebase_service.dart';
 import '../../../core/services/company_products_service.dart';
 import '../../../core/services/company_gifts_service.dart';
@@ -86,6 +88,12 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
   ColorScheme get colorScheme => Theme.of(context).colorScheme;
 
   final _formKey = GlobalKey<FormState>();
+
+  /// TAG-36: current step of the campaign page and one key per step (to find
+  /// the step that holds a field with an error).
+  int _wizardStep = 0;
+  final ScrollController _wizardScroll = ScrollController();
+  final List<GlobalKey> _wizardStepKeys = List.generate(CampaignWizard.steps.length, (_) => GlobalKey());
   late final TextEditingController _eventNameController;
   late final TextEditingController _targetCompanyController;
   late final TextEditingController _companySlugController;
@@ -1801,6 +1809,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
 
   @override
   void dispose() {
+    _wizardScroll.dispose();
     if (_leaveGuardActive) setLeavePageGuard(false);
     for (final controller in _chainBranchSearchControllers.values) {
       controller.dispose();
@@ -4348,7 +4357,8 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
 
   /// C-05: saves the form to event_drafts only. Reps, branches, the portals,
   /// claims, stats and auto-close never read that collection.
-  Future<void> _saveDraft() async {
+  Future<void> _saveDraft({bool quiet = false}) async {
+    if (quiet && (_isLoading || _eventNameController.text.trim().isEmpty)) return;
     if (_contentBlocksSave()) return;
     if (_eventNameController.text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -4370,6 +4380,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
       );
       if (!mounted) return;
       setState(() => _draftId = id);
+      if (quiet) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -4383,7 +4394,10 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(AppErrorHandler.getFriendlyMessage(e, defaultMessage: 'تعذر حفظ المسودة')),
+            content: Text(AppErrorHandler.getFriendlyMessage(
+              e,
+              defaultMessage: quiet ? 'تعذر حفظ المسودة تلقائيًا. بياناتك لسه في الصفحة.' : 'تعذر حفظ المسودة',
+            )),
             backgroundColor: Theme.of(context).colorScheme.error,
           ),
         );
@@ -4409,7 +4423,12 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
 
   Future<void> _saveEvent() async {
     if (_contentBlocksSave()) return;
-    if (!_formKey.currentState!.validate()) return;
+    if (!_formKey.currentState!.validate()) {
+      // TAG-36: open the step that holds the first field with an error.
+      final step = _firstWizardStepWithError();
+      if (step != null && step != _wizardStep) setState(() => _wizardStep = step);
+      return;
+    }
 
     // 2.0.162 (issue #3): block an end day before the start day.
     final datesError = campaignDatesError(_startDate, _endDate);
@@ -5354,6 +5373,81 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
     );
   }
 
+  /// TAG-36: one step of the page. Hidden steps stay mounted so their
+  /// fields keep their values and are still validated on save.
+  Widget _wizardStepBody(int step, List<Widget> children) {
+    final visible = step == _wizardStep;
+    return Offstage(
+      offstage: !visible,
+      child: TickerMode(
+        enabled: visible,
+        child: KeyedSubtree(
+          key: _wizardStepKeys[step],
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
+        ),
+      ),
+    );
+  }
+
+  void _goToWizardStep(int step) {
+    final target = CampaignWizard.clamp(step);
+    if (target == _wizardStep) return;
+    final forward = target > _wizardStep;
+    setState(() => _wizardStep = target);
+    if (_wizardScroll.hasClients) _wizardScroll.jumpTo(0);
+    // Phase 1 drafts: moving forward keeps a draft of the work so far.
+    if (forward) _saveDraft(quiet: true);
+  }
+
+  /// Index of the first step with a field that failed validation, or null.
+  int? _firstWizardStepWithError() {
+    for (var i = 0; i < _wizardStepKeys.length; i++) {
+      final ctx = _wizardStepKeys[i].currentContext;
+      if (ctx == null) continue;
+      var found = false;
+      void visit(Element e) {
+        if (found) return;
+        if (e is StatefulElement && e.state is FormFieldState && (e.state as FormFieldState).hasError) {
+          found = true;
+          return;
+        }
+        e.visitChildElements(visit);
+      }
+
+      (ctx as Element).visitChildElements(visit);
+      if (found) return i;
+    }
+    return null;
+  }
+
+  Widget _buildWizardNav() {
+    final last = CampaignWizard.isLast(_wizardStep);
+    return Row(
+      children: [
+        if (_wizardStep > 0)
+          OutlinedButton.icon(
+            key: const ValueKey('campaign-step-back'),
+            onPressed: () => _goToWizardStep(_wizardStep - 1),
+            icon: const Icon(Icons.arrow_forward_rounded),
+            label: Text('رجوع', style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
+            style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
+          ),
+        const Spacer(),
+        if (!last)
+          FilledButton.tonalIcon(
+            key: const ValueKey('campaign-step-next'),
+            onPressed: () => _goToWizardStep(_wizardStep + 1),
+            icon: const Icon(Icons.arrow_back_rounded),
+            label: Text(
+              'التالي: ${CampaignWizard.steps[_wizardStep + 1].title}',
+              style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+            ),
+            style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
+          ),
+      ],
+    );
+  }
+
   Widget _buildFormBody(bool isEditing) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
@@ -5364,6 +5458,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
 
     return Center(
       child: SingleChildScrollView(
+        controller: _wizardScroll,
         padding: const EdgeInsets.all(24),
         child: Container(
           constraints: const BoxConstraints(maxWidth: 820),
@@ -5372,869 +5467,888 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // Section 1: Basic Campaign Info
-                _buildSectionCard(
-                  context: context,
-                  icon: Icons.info_outline_rounded,
-                  title: 'البيانات الأساسية للحملة',
-                  subtitle: 'حدد اسم الحملة، الشركة المستهدفة، وشروط الإنفاق',
-                  children: [
-                    TextFormField(
-                      controller: _eventNameController,
-                      style: GoogleFonts.cairo(),
-                      decoration: _m3InputDecoration(
-                        context: context,
-                        labelText: 'اسم الحملة (مثال: عروض الصيف للمراعي)',
-                        prefixIcon: Icons.edit_note_rounded,
-                      ),
-                      validator: (value) => value == null || value.isEmpty ? 'اسم الحملة مطلوب' : null,
-                      onChanged: (val) {
-                        if (_companySlugController.text.isEmpty && _targetCompanyController.text.isEmpty) {
-                          final auto = SlugUtils.generateEnglishSlug(val);
-                          setState(() => _companySlugController.text = auto);
-                        }
-                      },
-                    ),
-                    const SizedBox(height: 16),
-
-                    // Company Selection Dropdown from Coded Catalog
-                    StreamBuilder<QuerySnapshot>(
-                      stream: _ensureCompaniesStream(),
-                      builder: (context, snapshot) {
-                        final docs = snapshot.data?.docs ?? [];
-                        final companies = docs.map((d) => CompanyModel.fromFirestore(d)).toList();
-
-                        return Container(
-                          padding: const EdgeInsets.all(16),
-                          decoration: BoxDecoration(
-                            color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.25),
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(
-                              color: colorScheme.primary.withValues(alpha: 0.25),
-                            ),
+                // TAG-36: the form is split into steps. Every step stays mounted
+                // (Offstage), so going back loses nothing and Save validates all.
+                CampaignWizardHeader(step: _wizardStep, onStep: _goToWizardStep),
+                const SizedBox(height: 16),
+                _wizardStepBody(
+                  0,
+                  [
+                    // Section 1: Basic Campaign Info
+                    _buildSectionCard(
+                      context: context,
+                      icon: Icons.info_outline_rounded,
+                      title: 'البيانات الأساسية للحملة',
+                      subtitle: 'حدد اسم الحملة، الشركة المستهدفة، وشروط الإنفاق',
+                      children: [
+                        TextFormField(
+                          controller: _eventNameController,
+                          style: GoogleFonts.cairo(),
+                          decoration: _m3InputDecoration(
+                            context: context,
+                            labelText: 'اسم الحملة (مثال: عروض الصيف للمراعي)',
+                            prefixIcon: Icons.edit_note_rounded,
                           ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
+                          validator: (value) => value == null || value.isEmpty ? 'اسم الحملة مطلوب' : null,
+                          onChanged: (val) {
+                            if (_companySlugController.text.isEmpty && _targetCompanyController.text.isEmpty) {
+                              final auto = SlugUtils.generateEnglishSlug(val);
+                              setState(() => _companySlugController.text = auto);
+                            }
+                          },
+                        ),
+                        const SizedBox(height: 16),
+
+                        // Company Selection Dropdown from Coded Catalog
+                        StreamBuilder<QuerySnapshot>(
+                          stream: _ensureCompaniesStream(),
+                          builder: (context, snapshot) {
+                            final docs = snapshot.data?.docs ?? [];
+                            final companies = docs.map((d) => CompanyModel.fromFirestore(d)).toList();
+
+                            return Container(
+                              padding: const EdgeInsets.all(16),
+                              decoration: BoxDecoration(
+                                color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.25),
+                                borderRadius: BorderRadius.circular(16),
+                                border: Border.all(
+                                  color: colorScheme.primary.withValues(alpha: 0.25),
+                                ),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Icon(Icons.business_center_rounded, color: colorScheme.primary, size: 20),
-                                  const SizedBox(width: 8),
-                                  Text(
-                                    'اختيار الشركة المكوّدة (من القائمة المنسدلة):',
-                                    style: GoogleFonts.cairo(
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 14,
-                                      color: colorScheme.primary,
-                                    ),
-                                  ),
-                                  const Spacer(),
-                                  if (companies.isNotEmpty)
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                                      decoration: BoxDecoration(
-                                        color: colorScheme.primaryContainer,
-                                        borderRadius: BorderRadius.circular(8),
-                                      ),
-                                      child: Text(
-                                        '${companies.length} شركة مكوّدة',
+                                  Row(
+                                    children: [
+                                      Icon(Icons.business_center_rounded, color: colorScheme.primary, size: 20),
+                                      const SizedBox(width: 8),
+                                      Text(
+                                        'اختيار الشركة المكوّدة (من القائمة المنسدلة):',
                                         style: GoogleFonts.cairo(
-                                          fontSize: 11,
                                           fontWeight: FontWeight.bold,
-                                          color: colorScheme.onPrimaryContainer,
+                                          fontSize: 14,
+                                          color: colorScheme.primary,
                                         ),
                                       ),
-                                    ),
-                                ],
-                              ),
-                              const SizedBox(height: 12),
-                              if (companies.isNotEmpty)
-                                DropdownButtonFormField<String>(
-                                  isExpanded: true,
-                                  itemHeight: kMinInteractiveDimension,
-                                  menuMaxHeight: 300,
-                                  key: ValueKey('create_event_dropdown_${_companySlugController.text}_${companies.length}'),
-                                  initialValue: companies.any((c) => c.slug == _companySlugController.text)
-                                      ? _companySlugController.text
-                                      : null,
-                                  style: GoogleFonts.cairo(color: colorScheme.onSurface),
-                                  decoration: _m3InputDecoration(
-                                    context: context,
-                                    labelText: 'اختر الشركة من القائمة المنسدلة',
-                                    prefixIcon: Icons.domain_rounded,
+                                      const Spacer(),
+                                      if (companies.isNotEmpty)
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                          decoration: BoxDecoration(
+                                            color: colorScheme.primaryContainer,
+                                            borderRadius: BorderRadius.circular(8),
+                                          ),
+                                          child: Text(
+                                            '${companies.length} شركة مكوّدة',
+                                            style: GoogleFonts.cairo(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.bold,
+                                              color: colorScheme.onPrimaryContainer,
+                                            ),
+                                          ),
+                                        ),
+                                    ],
                                   ),
-                                  items: companies.map((comp) {
-                                    return DropdownMenuItem<String>(
-                                      value: comp.slug,
-                                      child: Text(
-                                        '${comp.name} (${comp.slug})',
-                                        style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    );
-                                  }).toList(),
-                                  onChanged: (selectedSlug) {
-                                    if (selectedSlug != null) {
-                                      final comp = companies.firstWhere((c) => c.slug == selectedSlug);
-                                      setState(() {
-                                        _targetCompanyController.text = comp.name;
-                                        _companySlugController.text = comp.slug;
-                                        if (_pickedLogoBytes == null && comp.logoUrl.isNotEmpty) {
-                                          _companyLogoUrl = comp.logoUrl;
-                                        }
-                                      });
-                                      if (_promptNeedsCompanyRefresh()) {
-                                        _syncPromptFromRules(showSnackbar: false);
-                                      }
-                                      _loadCompanyProducts(comp.slug);
-                                      _loadCompanyGifts(comp.slug);
-                                      _loadCompanyLogo(comp.slug);
-                                    }
-                                  },
-                                )
-                              // 2.0.172: while the companies stream is still loading
-                              // (typical on the edit page) show progress, not the
-                              // misleading "no companies" empty state.
-                              else if (!snapshot.hasData && !snapshot.hasError)
-                                const LinearProgressIndicator()
-                              else if (snapshot.hasError)
-                                Text(
-                                  'تعذّر تحميل الشركات. أعد فتح الصفحة.',
-                                  style: GoogleFonts.cairo(fontSize: 12, color: colorScheme.error),
-                                )
-                              else
-                                Text(
-                                  'لا توجد شركات مكوّدة بعد في النظام. يمكنك إدخال اسم الشركة يدوياً أدناه أو الذهاب إلى شاشة "تكويد الشركات".',
-                                  style: GoogleFonts.cairo(fontSize: 12, color: colorScheme.onSurfaceVariant),
-                                ),
-                              const SizedBox(height: 14),
-                              Flex(
-                                direction: isMobile ? Axis.vertical : Axis.horizontal,
-                                children: [
-                                  Expanded(
-                                    flex: isMobile ? 0 : 1,
-                                    child: TextFormField(
-                                      controller: _targetCompanyController,
-                                      style: GoogleFonts.cairo(),
+                                  const SizedBox(height: 12),
+                                  if (companies.isNotEmpty)
+                                    DropdownButtonFormField<String>(
+                                      isExpanded: true,
+                                      itemHeight: kMinInteractiveDimension,
+                                      menuMaxHeight: 300,
+                                      key: ValueKey('create_event_dropdown_${_companySlugController.text}_${companies.length}'),
+                                      initialValue: companies.any((c) => c.slug == _companySlugController.text)
+                                          ? _companySlugController.text
+                                          : null,
+                                      style: GoogleFonts.cairo(color: colorScheme.onSurface),
                                       decoration: _m3InputDecoration(
                                         context: context,
-                                        labelText: 'اسم الشركة المستهدفة',
-                                        prefixIcon: Icons.storefront_rounded,
+                                        labelText: 'اختر الشركة من القائمة المنسدلة',
+                                        prefixIcon: Icons.domain_rounded,
                                       ),
-                                      validator: (value) => value == null || value.isEmpty ? 'مطلوب' : null,
-                                      onChanged: (val) {
-                                        if (_companySlugController.text.isEmpty) {
-                                          final auto = SlugUtils.generateEnglishSlug(val);
-                                          setState(() => _companySlugController.text = auto);
+                                      items: companies.map((comp) {
+                                        return DropdownMenuItem<String>(
+                                          value: comp.slug,
+                                          child: Text(
+                                            '${comp.name} (${comp.slug})',
+                                            style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        );
+                                      }).toList(),
+                                      onChanged: (selectedSlug) {
+                                        if (selectedSlug != null) {
+                                          final comp = companies.firstWhere((c) => c.slug == selectedSlug);
+                                          setState(() {
+                                            _targetCompanyController.text = comp.name;
+                                            _companySlugController.text = comp.slug;
+                                            if (_pickedLogoBytes == null && comp.logoUrl.isNotEmpty) {
+                                              _companyLogoUrl = comp.logoUrl;
+                                            }
+                                          });
+                                          if (_promptNeedsCompanyRefresh()) {
+                                            _syncPromptFromRules(showSnackbar: false);
+                                          }
+                                          _loadCompanyProducts(comp.slug);
+                                          _loadCompanyGifts(comp.slug);
+                                          _loadCompanyLogo(comp.slug);
                                         }
                                       },
+                                    )
+                                  // 2.0.172: while the companies stream is still loading
+                                  // (typical on the edit page) show progress, not the
+                                  // misleading "no companies" empty state.
+                                  else if (!snapshot.hasData && !snapshot.hasError)
+                                    const LinearProgressIndicator()
+                                  else if (snapshot.hasError)
+                                    Text(
+                                      'تعذّر تحميل الشركات. أعد فتح الصفحة.',
+                                      style: GoogleFonts.cairo(fontSize: 12, color: colorScheme.error),
+                                    )
+                                  else
+                                    Text(
+                                      'لا توجد شركات مكوّدة بعد في النظام. يمكنك إدخال اسم الشركة يدوياً أدناه أو الذهاب إلى شاشة "تكويد الشركات".',
+                                      style: GoogleFonts.cairo(fontSize: 12, color: colorScheme.onSurfaceVariant),
                                     ),
-                                  ),
-                                  if (isMobile) const SizedBox(height: 12) else const SizedBox(width: 14),
-                                  Expanded(
-                                    flex: isMobile ? 0 : 1,
-                                    child: TextFormField(
-                                      controller: _companySlugController,
-                                      style: GoogleFonts.cairo(),
-                                      decoration: _m3InputDecoration(
-                                        context: context,
-                                        labelText: 'معرّف الرابط (بحروف إنجليزي)',
-                                        hintText: 'مثال: almarai أو summer-promo',
-                                        helperText: 'بيحدد رابط الحملة: /c/${_companySlugController.text.isNotEmpty ? _companySlugController.text : 'slug'}',
-                                        prefixIcon: Icons.link_rounded,
-                                        suffixIcon: IconButton(
-                                          icon: Icon(Icons.auto_awesome_rounded, color: colorScheme.primary, size: 20),
-                                          tooltip: 'توليد المعرف الإنجليزي تلقائياً من الاسم',
-                                          onPressed: () {
-                                            final text = _targetCompanyController.text.isNotEmpty
-                                                ? _targetCompanyController.text
-                                                : _eventNameController.text;
-                                            final auto = SlugUtils.generateEnglishSlug(text);
-                                            setState(() => _companySlugController.text = auto);
-                                            _loadCompanyProducts(auto);
+                                  const SizedBox(height: 14),
+                                  Flex(
+                                    direction: isMobile ? Axis.vertical : Axis.horizontal,
+                                    children: [
+                                      Expanded(
+                                        flex: isMobile ? 0 : 1,
+                                        child: TextFormField(
+                                          controller: _targetCompanyController,
+                                          style: GoogleFonts.cairo(),
+                                          decoration: _m3InputDecoration(
+                                            context: context,
+                                            labelText: 'اسم الشركة المستهدفة',
+                                            prefixIcon: Icons.storefront_rounded,
+                                          ),
+                                          validator: (value) => value == null || value.isEmpty ? 'مطلوب' : null,
+                                          onChanged: (val) {
+                                            if (_companySlugController.text.isEmpty) {
+                                              final auto = SlugUtils.generateEnglishSlug(val);
+                                              setState(() => _companySlugController.text = auto);
+                                            }
                                           },
                                         ),
                                       ),
-                                      onChanged: (val) {
-                                        setState(() {});
-                                        _loadCompanyProducts(val.trim().toLowerCase());
-                                      },
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 12),
-                              // Live Firebase URLs Preview
-                              Builder(
-                                builder: (context) {
-                                  final currentSlug = _companySlugController.text.trim().isNotEmpty
-                                      ? _companySlugController.text.trim().toLowerCase()
-                                      : 'campaign';
-                                  final promoterUrl = AppUrlBuilder.buildPromoterUrl(currentSlug);
-                                  final managerUrl = AppUrlBuilder.buildManagerPortalUrl(currentSlug);
-
-                                  return Container(
-                                    padding: const EdgeInsets.all(12),
-                                    decoration: BoxDecoration(
-                                      color: colorScheme.surface,
-                                      borderRadius: BorderRadius.circular(12),
-                                      border: Border.all(color: colorScheme.primary.withValues(alpha: 0.25)),
-                                    ),
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        Row(
-                                          children: [
-                                            Icon(Icons.cloud_done_rounded, size: 16, color: colorScheme.primary),
-                                            const SizedBox(width: 6),
-                                            Text(
-                                              'معاينة روابط الحملة:',
-                                              style: GoogleFonts.cairo(
-                                                fontWeight: FontWeight.bold,
-                                                fontSize: 12,
-                                                color: colorScheme.primary,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                        const SizedBox(height: 8),
-                                        Row(
-                                          children: [
-                                            Icon(Icons.campaign_rounded, size: 15, color: colorScheme.onTertiaryFixedVariant),
-                                            const SizedBox(width: 6),
-                                            Expanded(
-                                              child: Text(
-                                                'المندوب: $promoterUrl',
-                                                style: GoogleFonts.sourceCodePro(fontSize: 11, color: colorScheme.onTertiaryContainer),
-                                                overflow: TextOverflow.ellipsis,
-                                              ),
-                                            ),
-                                            InkWell(
-                                              onTap: () {
-                                                Clipboard.setData(ClipboardData(text: promoterUrl));
-                                                ScaffoldMessenger.of(context).showSnackBar(
-                                                  SnackBar(
-                                                    content: Text('تم نسخ رابط المندوب: $promoterUrl'),
-                                                    backgroundColor: colorScheme.onTertiaryFixedVariant,
-                                                    behavior: SnackBarBehavior.floating,
-                                                  ),
-                                                );
+                                      if (isMobile) const SizedBox(height: 12) else const SizedBox(width: 14),
+                                      Expanded(
+                                        flex: isMobile ? 0 : 1,
+                                        child: TextFormField(
+                                          controller: _companySlugController,
+                                          style: GoogleFonts.cairo(),
+                                          decoration: _m3InputDecoration(
+                                            context: context,
+                                            labelText: 'معرّف الرابط (بحروف إنجليزي)',
+                                            hintText: 'مثال: almarai أو summer-promo',
+                                            helperText: 'بيحدد رابط الحملة: /c/${_companySlugController.text.isNotEmpty ? _companySlugController.text : 'slug'}',
+                                            prefixIcon: Icons.link_rounded,
+                                            suffixIcon: IconButton(
+                                              icon: Icon(Icons.auto_awesome_rounded, color: colorScheme.primary, size: 20),
+                                              tooltip: 'توليد المعرف الإنجليزي تلقائياً من الاسم',
+                                              onPressed: () {
+                                                final text = _targetCompanyController.text.isNotEmpty
+                                                    ? _targetCompanyController.text
+                                                    : _eventNameController.text;
+                                                final auto = SlugUtils.generateEnglishSlug(text);
+                                                setState(() => _companySlugController.text = auto);
+                                                _loadCompanyProducts(auto);
                                               },
-                                              child: Padding(
-                                                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                                                child: Icon(Icons.copy_rounded, size: 14, color: colorScheme.onTertiaryFixedVariant),
-                                              ),
                                             ),
-                                          ],
-                                        ),
-                                        const SizedBox(height: 4),
-                                        Row(
-                                          children: [
-                                            Icon(Icons.storefront_rounded, size: 15, color: colorScheme.primary),
-                                            const SizedBox(width: 6),
-                                            Expanded(
-                                              child: Text(
-                                                'لوحة المدير: $managerUrl',
-                                                style: GoogleFonts.sourceCodePro(fontSize: 11, color: colorScheme.onPrimaryContainer),
-                                                overflow: TextOverflow.ellipsis,
-                                              ),
-                                            ),
-                                            InkWell(
-                                              onTap: () {
-                                                Clipboard.setData(ClipboardData(text: managerUrl));
-                                                ScaffoldMessenger.of(context).showSnackBar(
-                                                  SnackBar(
-                                                    content: Text('تم نسخ رابط لوحة المدير: $managerUrl'),
-                                                    backgroundColor: colorScheme.primary,
-                                                    behavior: SnackBarBehavior.floating,
-                                                  ),
-                                                );
-                                              },
-                                              child: Padding(
-                                                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                                                child: Icon(Icons.copy_rounded, size: 14, color: colorScheme.primary),
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ],
-                                    ),
-                                  );
-                                },
-                              ),
-                            ],
-                          ),
-                        );
-                      },
-                    ),
-                    const SizedBox(height: 16),
-                    Flex(
-                      direction: isMobile ? Axis.vertical : Axis.horizontal,
-                      children: [
-                        Expanded(
-                          flex: isMobile ? 0 : 1,
-                          child: TextFormField(
-                            controller: _minimumSpendController,
-                            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                            inputFormatters: [const ArabicToEnglishDigitsFormatter.decimal()],
-                            style: GoogleFonts.cairo(),
-                            decoration: _m3InputDecoration(
-                              context: context,
-                              labelText: 'الحد الأدنى للشراء (${activeCountry.currencySymbol}) (اختياري)',
-                              hintText: 'اتركه فارغاً إذا كان العرض بدون حد أدنى للمشتريات',
-                              helperText: 'اختياري - في حال تركه فارغاً يعتمد الذكاء الاصطناعي على تعليمات قراءة الفواتير والأصناف فقط',
-                              prefixIcon: Icons.payments_outlined,
-                            ),
-                            validator: (value) {
-                              if (value != null && value.trim().isNotEmpty) {
-                                if (value.trim().toDoubleOrNull() == null) return 'رقم غير صحيح';
-                              }
-                              return null;
-                            },
-                          ),
-                        ),
-                        if (isMobile) const SizedBox(height: 12) else const SizedBox(width: 14),
-                        Expanded(
-                          flex: isMobile ? 0 : 1,
-                          child: TextFormField(
-                            controller: _requiredProductsController,
-                            style: GoogleFonts.cairo(),
-                            decoration: _m3InputDecoration(
-                              context: context,
-                              labelText: 'تخصيص منتجات معينة (اختياري)',
-                              hintText: 'اتركه فارغاً لتضمين كافة منتجات الشركة تلقائياً',
-                              helperText: _selectedProductNames.isEmpty
-                                  ? 'الوضع الافتراضي: كافة منتجات الشركة مشمولة'
-                                  : 'محدد ${_selectedProductNames.length} صنف مخصص',
-                              prefixIcon: Icons.shopping_basket_outlined,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    _buildProductSelectorSection(context, colorScheme, isMobile),
-                    _buildMultipleChancesSection(context, colorScheme, isMobile, activeCountry),
-                    _buildVoucherSerialsSettingSection(context, colorScheme, isMobile),
-                    _buildComplementaryReceiptsSettingSection(context, colorScheme, isMobile),
-                    _buildWhatsAppWinnerNotificationSettingSection(context, colorScheme, isMobile),
-                    _buildCampaignAgencyCredentialsSettingSection(context, colorScheme, isMobile),
-                  ],
-                ),
-
-                const SizedBox(height: 20),
-
-                // Section 2: Date range selectors
-                _buildSectionCard(
-                  context: context,
-                  icon: Icons.calendar_month_rounded,
-                  title: 'فترة سريان الحملة',
-                  subtitle: 'حدد تاريخ بداية ونهاية سريان الحملة للتحقق من الفواتير',
-                  children: [
-                    Flex(
-                      direction: isMobile ? Axis.vertical : Axis.horizontal,
-                      children: [
-                        Expanded(
-                          flex: isMobile ? 0 : 1,
-                          child: OutlinedButton.icon(
-                            onPressed: () => _pickDate(true),
-                            icon: Icon(Icons.date_range_rounded, color: colorScheme.primary),
-                            label: Text(
-                              _startDate == null 
-                                  ? 'تاريخ البداية: غير محدد' 
-                                  : 'البداية: ${campaignFirstDayLabel(_startDate)}',
-                              style: GoogleFonts.cairo(fontWeight: FontWeight.w600),
-                            ),
-                            style: OutlinedButton.styleFrom(
-                              padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 16),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                              side: BorderSide(
-                                color: _startDate != null ? colorScheme.primary : colorScheme.outlineVariant,
-                              ),
-                            ),
-                          ),
-                        ),
-                        if (isMobile) const SizedBox(height: 12) else const SizedBox(width: 14),
-                        Expanded(
-                          flex: isMobile ? 0 : 1,
-                          child: OutlinedButton.icon(
-                            onPressed: () => _pickDate(false),
-                            icon: Icon(Icons.event_busy_rounded, color: colorScheme.primary),
-                            label: Text(
-                              _endDate == null
-                                  ? 'آخر يوم في الحملة: غير محدد'
-                                  : 'آخر يوم في الحملة: ${campaignLastDay(_endDate)!.day}/${campaignLastDay(_endDate)!.month} (شامل)',
-                              style: GoogleFonts.cairo(fontWeight: FontWeight.w600),
-                            ),
-                            style: OutlinedButton.styleFrom(
-                              padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 16),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                              side: BorderSide(
-                                color: _endDate != null ? colorScheme.primary : colorScheme.outlineVariant,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-
-                const SizedBox(height: 20),
-
-                // Section 3: Game Type Selection
-                _buildSectionCard(
-                  context: context,
-                  icon: Icons.casino_rounded,
-                  title: 'نوع اللعبة',
-                  subtitle: 'اختر نوع اللعبة التي ستظهر للعميل بعد التحقق من الفاتورة بنجاح',
-                  children: [
-                    DropdownButtonFormField<String>(
-                      isExpanded: true,
-                      initialValue: _selectedGameType,
-                      style: GoogleFonts.cairo(color: colorScheme.onSurface),
-                      decoration: _m3InputDecoration(
-                        context: context,
-                        labelText: 'اختر نوع اللعبة',
-                        prefixIcon: Icons.videogame_asset_rounded,
-                      ),
-                      items: [
-                        DropdownMenuItem(
-                          value: 'wheel',
-                          child: Row(
-                            children: [
-                              Icon(Icons.casino_rounded, color: colorScheme.primary, size: 20),
-                              const SizedBox(width: 10),
-                              Text('عجلة الحظ', style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
-                            ],
-                          ),
-                        ),
-                        DropdownMenuItem(
-                          value: 'scratch',
-                          child: Row(
-                            children: [
-                              Icon(Icons.style_rounded, color: colorScheme.primary, size: 20),
-                              const SizedBox(width: 10),
-                              Text('امسح واربح', style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
-                            ],
-                          ),
-                        ),
-                        DropdownMenuItem(
-                          value: 'directGift',
-                          child: Row(
-                            children: [
-                              Icon(Icons.redeem_rounded, color: colorScheme.secondary, size: 20),
-                              const SizedBox(width: 10),
-                              Text('هدية فورية مباشرة', style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
-                            ],
-                          ),
-                        ),
-                        DropdownMenuItem(
-                          value: 'chooseGift',
-                          child: Row(
-                            children: [
-                              Icon(Icons.grid_view_rounded, color: colorScheme.primary, size: 20),
-                              const SizedBox(width: 10),
-                              Text('اختر هديتك - شبكة الاختيارات', style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
-                            ],
-                          ),
-                        ),
-                      ],
-                      onChanged: (value) {
-                        if (value != null) {
-                          setState(() => _selectedGameType = value);
-                        }
-                      },
-                    ),
-                    if (_selectedGameType == 'chooseGift') ...[
-                      const SizedBox(height: 12),
-                      Container(
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: colorScheme.primaryContainer.withValues(alpha: 0.4),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: colorScheme.primary.withValues(alpha: 0.3)),
-                        ),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Icon(Icons.touch_app_rounded, color: colorScheme.primary, size: 20),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Text(
-                                'في نمط "اختر هديتك": تظهر للعميل شبكة بطاقات تفاعلية بكافة الهدايا المتوفرة في الحملة والفرع، ليختار بنفسه الهدية التي تفضلها بلمسة واحدة دون اعتماد على القرعة العشوائية أو عجلة الحظ.',
-                                style: GoogleFonts.cairo(
-                                  fontSize: 13,
-                                  color: colorScheme.onPrimaryContainer,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                    if (_selectedGameType == 'directGift') ...[
-                      const SizedBox(height: 12),
-                      Container(
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: colorScheme.secondaryContainer.withValues(alpha: 0.4),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: colorScheme.secondary.withValues(alpha: 0.3)),
-                        ),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Icon(Icons.info_outline_rounded, color: colorScheme.secondary, size: 20),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Text(
-                                'في نمط الهدية الفورية المباشرة: لن يتم إظهار سحب عشوائي للعميل، بل سيحصل فوراً على الهدية المخصصة للحملة بعد تدقيق الفاتورة. تأكد من تخصيص الهدية المطلوبة في قسم تخصيص الهدايا أدناه.',
-                                style: GoogleFonts.cairo(
-                                  fontSize: 13,
-                                  color: colorScheme.onSecondaryContainer,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-
-                const SizedBox(height: 20),
-
-                // Section 4: Target Retail Chain and Outlets / Branches
-                _buildRetailChainSection(context, colorScheme, isMobile),
-
-                const SizedBox(height: 20),
-
-                // Section 5: Prize Allocation from Company Inventory (Branch-Specific)
-                _buildPrizeAllocationSection(context, colorScheme, isMobile),
-
-                const SizedBox(height: 20),
-
-                // Section 6: Unified AI & Promotional Rules Studio
-                _buildUnifiedAiAndRulesStudio(context, colorScheme, isMobile, strings),
-
-                const SizedBox(height: 20),
-
-                // Section 5: Client Portal Settings & Terms
-                _buildSectionCard(
-                  context: context,
-                  icon: Icons.language_rounded,
-                  title: 'إعدادات واجهة العميل والشروط',
-                  subtitle: 'النصوص والشروط وشعار الشركة التي تظهر للمستهلك في رابط الشركة المستهدفة',
-                  children: [
-                    // Company Logo Upload & Preview Card
-                    Container(
-                      padding: const EdgeInsets.all(16),
-                      margin: const EdgeInsets.only(bottom: 18),
-                      decoration: BoxDecoration(
-                        color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(
-                          color: (_pickedLogoBytes != null || _companyLogoUrl.isNotEmpty)
-                              ? colorScheme.primary.withValues(alpha: 0.4)
-                              : colorScheme.outlineVariant.withValues(alpha: 0.5),
-                        ),
-                      ),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.center,
-                        children: [
-                          // Logo preview container
-                          Container(
-                            width: 76,
-                            height: 76,
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(16),
-                              border: Border.all(
-                                color: colorScheme.outlineVariant.withValues(alpha: 0.8),
-                                width: 1.5,
-                              ),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Colors.black.withValues(alpha: 0.06),
-                                  blurRadius: 8,
-                                  offset: const Offset(0, 2),
-                                ),
-                              ],
-                            ),
-                            clipBehavior: Clip.antiAlias,
-                            child: _pickedLogoBytes != null
-                                ? Image.memory(
-                                    _pickedLogoBytes!,
-                                    fit: BoxFit.contain,
-                                  )
-                                : (_companyLogoUrl.isNotEmpty
-                                    ? Image.network(
-                                        _companyLogoUrl,
-                                        fit: BoxFit.contain,
-                                        errorBuilder: (context, error, stackTrace) => Icon(
-                                          Icons.business_rounded,
-                                          size: 38,
-                                          color: colorScheme.primary,
-                                        ),
-                                      )
-                                    : Icon(
-                                        Icons.add_photo_alternate_rounded,
-                                        size: 38,
-                                        color: colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
-                                      )),
-                          ),
-                          const SizedBox(width: 16),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    Text(
-                                      'شعار / لوجو الشركة',
-                                      style: GoogleFonts.cairo(
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: 14,
-                                        color: colorScheme.onSurface,
-                                      ),
-                                    ),
-                                    if (_pickedLogoBytes != null) ...[
-                                      const SizedBox(width: 8),
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                                        decoration: BoxDecoration(
-                                          color: colorScheme.tertiaryContainer,
-                                          borderRadius: BorderRadius.circular(6),
-                                          border: Border.all(color: colorScheme.tertiaryFixedDim),
-                                        ),
-                                        child: Text(
-                                          'جاهز للرفع والتخزين',
-                                          style: GoogleFonts.cairo(
-                                            fontSize: 10,
-                                            fontWeight: FontWeight.bold,
-                                            color: colorScheme.onTertiaryFixedVariant,
                                           ),
-                                        ),
-                                      ),
-                                    ] else if (_companyLogoUrl.isNotEmpty) ...[
-                                      const SizedBox(width: 8),
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                                        decoration: BoxDecoration(
-                                          color: colorScheme.primaryContainer,
-                                          borderRadius: BorderRadius.circular(6),
-                                        ),
-                                        child: Text(
-                                          'محفوظ سحابياً',
-                                          style: GoogleFonts.cairo(
-                                            fontSize: 10,
-                                            fontWeight: FontWeight.bold,
-                                            color: colorScheme.onPrimaryContainer,
-                                          ),
+                                          onChanged: (val) {
+                                            setState(() {});
+                                            _loadCompanyProducts(val.trim().toLowerCase());
+                                          },
                                         ),
                                       ),
                                     ],
-                                  ],
+                                  ),
+                                  const SizedBox(height: 12),
+                                  // Live Firebase URLs Preview
+                                  Builder(
+                                    builder: (context) {
+                                      final currentSlug = _companySlugController.text.trim().isNotEmpty
+                                          ? _companySlugController.text.trim().toLowerCase()
+                                          : 'campaign';
+                                      final promoterUrl = AppUrlBuilder.buildPromoterUrl(currentSlug);
+                                      final managerUrl = AppUrlBuilder.buildManagerPortalUrl(currentSlug);
+
+                                      return Container(
+                                        padding: const EdgeInsets.all(12),
+                                        decoration: BoxDecoration(
+                                          color: colorScheme.surface,
+                                          borderRadius: BorderRadius.circular(12),
+                                          border: Border.all(color: colorScheme.primary.withValues(alpha: 0.25)),
+                                        ),
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Row(
+                                              children: [
+                                                Icon(Icons.cloud_done_rounded, size: 16, color: colorScheme.primary),
+                                                const SizedBox(width: 6),
+                                                Text(
+                                                  'معاينة روابط الحملة:',
+                                                  style: GoogleFonts.cairo(
+                                                    fontWeight: FontWeight.bold,
+                                                    fontSize: 12,
+                                                    color: colorScheme.primary,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                            const SizedBox(height: 8),
+                                            Row(
+                                              children: [
+                                                Icon(Icons.campaign_rounded, size: 15, color: colorScheme.onTertiaryFixedVariant),
+                                                const SizedBox(width: 6),
+                                                Expanded(
+                                                  child: Text(
+                                                    'المندوب: $promoterUrl',
+                                                    style: GoogleFonts.sourceCodePro(fontSize: 11, color: colorScheme.onTertiaryContainer),
+                                                    overflow: TextOverflow.ellipsis,
+                                                  ),
+                                                ),
+                                                InkWell(
+                                                  onTap: () {
+                                                    Clipboard.setData(ClipboardData(text: promoterUrl));
+                                                    ScaffoldMessenger.of(context).showSnackBar(
+                                                      SnackBar(
+                                                        content: Text('تم نسخ رابط المندوب: $promoterUrl'),
+                                                        backgroundColor: colorScheme.onTertiaryFixedVariant,
+                                                        behavior: SnackBarBehavior.floating,
+                                                      ),
+                                                    );
+                                                  },
+                                                  child: Padding(
+                                                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                                                    child: Icon(Icons.copy_rounded, size: 14, color: colorScheme.onTertiaryFixedVariant),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                            const SizedBox(height: 4),
+                                            Row(
+                                              children: [
+                                                Icon(Icons.storefront_rounded, size: 15, color: colorScheme.primary),
+                                                const SizedBox(width: 6),
+                                                Expanded(
+                                                  child: Text(
+                                                    'لوحة المدير: $managerUrl',
+                                                    style: GoogleFonts.sourceCodePro(fontSize: 11, color: colorScheme.onPrimaryContainer),
+                                                    overflow: TextOverflow.ellipsis,
+                                                  ),
+                                                ),
+                                                InkWell(
+                                                  onTap: () {
+                                                    Clipboard.setData(ClipboardData(text: managerUrl));
+                                                    ScaffoldMessenger.of(context).showSnackBar(
+                                                      SnackBar(
+                                                        content: Text('تم نسخ رابط لوحة المدير: $managerUrl'),
+                                                        backgroundColor: colorScheme.primary,
+                                                        behavior: SnackBarBehavior.floating,
+                                                      ),
+                                                    );
+                                                  },
+                                                  child: Padding(
+                                                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                                                    child: Icon(Icons.copy_rounded, size: 14, color: colorScheme.primary),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ],
+                                        ),
+                                      );
+                                    },
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
+                        ),
+                        const SizedBox(height: 16),
+                        Flex(
+                          direction: isMobile ? Axis.vertical : Axis.horizontal,
+                          children: [
+                            Expanded(
+                              flex: isMobile ? 0 : 1,
+                              child: TextFormField(
+                                controller: _minimumSpendController,
+                                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                                inputFormatters: [const ArabicToEnglishDigitsFormatter.decimal()],
+                                style: GoogleFonts.cairo(),
+                                decoration: _m3InputDecoration(
+                                  context: context,
+                                  labelText: 'الحد الأدنى للشراء (${activeCountry.currencySymbol}) (اختياري)',
+                                  hintText: 'اتركه فارغاً إذا كان العرض بدون حد أدنى للمشتريات',
+                                  helperText: 'اختياري - في حال تركه فارغاً يعتمد الذكاء الاصطناعي على تعليمات قراءة الفواتير والأصناف فقط',
+                                  prefixIcon: Icons.payments_outlined,
                                 ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  'يتم حفظ اللوجو على السيرفر ليظهر دائماً للعميل والمندوب في صفحة الحملة.',
-                                  style: GoogleFonts.cairo(
-                                    fontSize: 11,
-                                    color: colorScheme.onSurfaceVariant,
-                                    height: 1.3,
+                                validator: (value) {
+                                  if (value != null && value.trim().isNotEmpty) {
+                                    if (value.trim().toDoubleOrNull() == null) return 'رقم غير صحيح';
+                                  }
+                                  return null;
+                                },
+                              ),
+                            ),
+                            if (isMobile) const SizedBox(height: 12) else const SizedBox(width: 14),
+                            Expanded(
+                              flex: isMobile ? 0 : 1,
+                              child: TextFormField(
+                                controller: _requiredProductsController,
+                                style: GoogleFonts.cairo(),
+                                decoration: _m3InputDecoration(
+                                  context: context,
+                                  labelText: 'تخصيص منتجات معينة (اختياري)',
+                                  hintText: 'اتركه فارغاً لتضمين كافة منتجات الشركة تلقائياً',
+                                  helperText: _selectedProductNames.isEmpty
+                                      ? 'الوضع الافتراضي: كافة منتجات الشركة مشمولة'
+                                      : 'محدد ${_selectedProductNames.length} صنف مخصص',
+                                  prefixIcon: Icons.shopping_basket_outlined,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        _buildProductSelectorSection(context, colorScheme, isMobile),
+                        _buildMultipleChancesSection(context, colorScheme, isMobile, activeCountry),
+                        _buildVoucherSerialsSettingSection(context, colorScheme, isMobile),
+                        _buildComplementaryReceiptsSettingSection(context, colorScheme, isMobile),
+                        _buildWhatsAppWinnerNotificationSettingSection(context, colorScheme, isMobile),
+                        _buildCampaignAgencyCredentialsSettingSection(context, colorScheme, isMobile),
+                      ],
+                    ),
+
+                    const SizedBox(height: 20),
+
+                    // Section 2: Date range selectors
+                    _buildSectionCard(
+                      context: context,
+                      icon: Icons.calendar_month_rounded,
+                      title: 'فترة سريان الحملة',
+                      subtitle: 'حدد تاريخ بداية ونهاية سريان الحملة للتحقق من الفواتير',
+                      children: [
+                        Flex(
+                          direction: isMobile ? Axis.vertical : Axis.horizontal,
+                          children: [
+                            Expanded(
+                              flex: isMobile ? 0 : 1,
+                              child: OutlinedButton.icon(
+                                onPressed: () => _pickDate(true),
+                                icon: Icon(Icons.date_range_rounded, color: colorScheme.primary),
+                                label: Text(
+                                  _startDate == null 
+                                      ? 'تاريخ البداية: غير محدد' 
+                                      : 'البداية: ${campaignFirstDayLabel(_startDate)}',
+                                  style: GoogleFonts.cairo(fontWeight: FontWeight.w600),
+                                ),
+                                style: OutlinedButton.styleFrom(
+                                  padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 16),
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                                  side: BorderSide(
+                                    color: _startDate != null ? colorScheme.primary : colorScheme.outlineVariant,
                                   ),
                                 ),
-                                const SizedBox(height: 10),
-                                Wrap(
-                                  spacing: 8,
-                                  runSpacing: 6,
-                                  children: [
-                                    FilledButton.tonalIcon(
-                                      onPressed: _pickCompanyLogo,
-                                      icon: const Icon(Icons.cloud_upload_rounded, size: 16),
-                                      label: Text(
-                                        (_pickedLogoBytes != null || _companyLogoUrl.isNotEmpty)
-                                            ? 'تغيير صورة اللوجو'
-                                            : 'رفع لوجو الشركة (PNG / JPG / WebP)',
-                                        style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold),
-                                      ),
-                                      style: FilledButton.styleFrom(
-                                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                                      ),
+                              ),
+                            ),
+                            if (isMobile) const SizedBox(height: 12) else const SizedBox(width: 14),
+                            Expanded(
+                              flex: isMobile ? 0 : 1,
+                              child: OutlinedButton.icon(
+                                onPressed: () => _pickDate(false),
+                                icon: Icon(Icons.event_busy_rounded, color: colorScheme.primary),
+                                label: Text(
+                                  _endDate == null
+                                      ? 'آخر يوم في الحملة: غير محدد'
+                                      : 'آخر يوم في الحملة: ${campaignLastDay(_endDate)!.day}/${campaignLastDay(_endDate)!.month} (شامل)',
+                                  style: GoogleFonts.cairo(fontWeight: FontWeight.w600),
+                                ),
+                                style: OutlinedButton.styleFrom(
+                                  padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 16),
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                                  side: BorderSide(
+                                    color: _endDate != null ? colorScheme.primary : colorScheme.outlineVariant,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+
+                    const SizedBox(height: 20),
+
+                    // Section 3: Game Type Selection
+                    _buildSectionCard(
+                      context: context,
+                      icon: Icons.casino_rounded,
+                      title: 'نوع اللعبة',
+                      subtitle: 'اختر نوع اللعبة التي ستظهر للعميل بعد التحقق من الفاتورة بنجاح',
+                      children: [
+                        DropdownButtonFormField<String>(
+                          isExpanded: true,
+                          initialValue: _selectedGameType,
+                          style: GoogleFonts.cairo(color: colorScheme.onSurface),
+                          decoration: _m3InputDecoration(
+                            context: context,
+                            labelText: 'اختر نوع اللعبة',
+                            prefixIcon: Icons.videogame_asset_rounded,
+                          ),
+                          items: [
+                            DropdownMenuItem(
+                              value: 'wheel',
+                              child: Row(
+                                children: [
+                                  Icon(Icons.casino_rounded, color: colorScheme.primary, size: 20),
+                                  const SizedBox(width: 10),
+                                  Text('عجلة الحظ', style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
+                                ],
+                              ),
+                            ),
+                            DropdownMenuItem(
+                              value: 'scratch',
+                              child: Row(
+                                children: [
+                                  Icon(Icons.style_rounded, color: colorScheme.primary, size: 20),
+                                  const SizedBox(width: 10),
+                                  Text('امسح واربح', style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
+                                ],
+                              ),
+                            ),
+                            DropdownMenuItem(
+                              value: 'directGift',
+                              child: Row(
+                                children: [
+                                  Icon(Icons.redeem_rounded, color: colorScheme.secondary, size: 20),
+                                  const SizedBox(width: 10),
+                                  Text('هدية فورية مباشرة', style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
+                                ],
+                              ),
+                            ),
+                            DropdownMenuItem(
+                              value: 'chooseGift',
+                              child: Row(
+                                children: [
+                                  Icon(Icons.grid_view_rounded, color: colorScheme.primary, size: 20),
+                                  const SizedBox(width: 10),
+                                  Text('اختر هديتك - شبكة الاختيارات', style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
+                                ],
+                              ),
+                            ),
+                          ],
+                          onChanged: (value) {
+                            if (value != null) {
+                              setState(() => _selectedGameType = value);
+                            }
+                          },
+                        ),
+                        if (_selectedGameType == 'chooseGift') ...[
+                          const SizedBox(height: 12),
+                          Container(
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: colorScheme.primaryContainer.withValues(alpha: 0.4),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: colorScheme.primary.withValues(alpha: 0.3)),
+                            ),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Icon(Icons.touch_app_rounded, color: colorScheme.primary, size: 20),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(
+                                    'في نمط "اختر هديتك": تظهر للعميل شبكة بطاقات تفاعلية بكافة الهدايا المتوفرة في الحملة والفرع، ليختار بنفسه الهدية التي تفضلها بلمسة واحدة دون اعتماد على القرعة العشوائية أو عجلة الحظ.',
+                                    style: GoogleFonts.cairo(
+                                      fontSize: 13,
+                                      color: colorScheme.onPrimaryContainer,
+                                      fontWeight: FontWeight.w500,
                                     ),
-                                    if (_pickedLogoBytes != null || _companyLogoUrl.isNotEmpty)
-                                      OutlinedButton.icon(
-                                        onPressed: () {
-                                          setState(() {
-                                            _pickedLogoBytes = null;
-                                            _pickedLogoFileName = null;
-                                            _companyLogoUrl = '';
-                                          });
-                                        },
-                                        icon: Icon(Icons.delete_outline_rounded, size: 16, color: colorScheme.error),
-                                        label: Text(
-                                          'إزالة اللوجو',
-                                          style: GoogleFonts.cairo(fontSize: 12, color: colorScheme.error, fontWeight: FontWeight.bold),
-                                        ),
-                                        style: OutlinedButton.styleFrom(
-                                          side: BorderSide(color: colorScheme.error.withValues(alpha: 0.4)),
-                                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                                        ),
-                                      ),
-                                  ],
+                                  ),
                                 ),
                               ],
                             ),
                           ),
                         ],
-                      ),
+                        if (_selectedGameType == 'directGift') ...[
+                          const SizedBox(height: 12),
+                          Container(
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: colorScheme.secondaryContainer.withValues(alpha: 0.4),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: colorScheme.secondary.withValues(alpha: 0.3)),
+                            ),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Icon(Icons.info_outline_rounded, color: colorScheme.secondary, size: 20),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(
+                                    'في نمط الهدية الفورية المباشرة: لن يتم إظهار سحب عشوائي للعميل، بل سيحصل فوراً على الهدية المخصصة للحملة بعد تدقيق الفاتورة. تأكد من تخصيص الهدية المطلوبة في قسم تخصيص الهدايا أدناه.',
+                                    style: GoogleFonts.cairo(
+                                      fontSize: 13,
+                                      color: colorScheme.onSecondaryContainer,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
-                    TextFormField(
-                      controller: _welcomeTitleController,
-                      style: GoogleFonts.cairo(),
-                      decoration: _m3InputDecoration(
-                        context: context,
-                        labelText: 'عنوان الصفحة للعميل',
-                        prefixIcon: Icons.title_rounded,
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    TextFormField(
-                      controller: _welcomeMessageController,
-                      maxLines: 2,
-                      style: GoogleFonts.cairo(),
-                      decoration: _m3InputDecoration(
-                        context: context,
-                        labelText: 'رسالة الترحيب والتعليمات للعميل',
-                        prefixIcon: Icons.chat_bubble_outline_rounded,
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    TextFormField(
-                      controller: _termsController,
-                      maxLines: 2,
-                      style: GoogleFonts.cairo(),
-                      decoration: _m3InputDecoration(
-                        context: context,
-                        labelText: 'الشروط والأحكام الخاصة بالحملة',
-                        prefixIcon: Icons.rule_rounded,
-                      ),
-                    ),
-                  ],
-                ),
 
-                const SizedBox(height: 28),
+                    const SizedBox(height: 20),
 
-                // C-05: draft and dry-run actions (nothing here touches the live campaign).
-                if (_draftId != null)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Row(
+                    // Section 5: Client Portal Settings & Terms
+                    _buildSectionCard(
+                      context: context,
+                      icon: Icons.language_rounded,
+                      title: 'إعدادات واجهة العميل والشروط',
+                      subtitle: 'النصوص والشروط وشعار الشركة التي تظهر للمستهلك في رابط الشركة المستهدفة',
                       children: [
-                        Icon(Icons.inventory_outlined, size: 18, color: colorScheme.onSurfaceVariant),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: Text(
-                            'بتشتغل على مسودة محفوظة. تفعيل الحملة هيحذفها من قائمة المسودات.',
-                            style: GoogleFonts.cairo(fontSize: 13, color: colorScheme.onSurfaceVariant),
+                        // Company Logo Upload & Preview Card
+                        Container(
+                          padding: const EdgeInsets.all(16),
+                          margin: const EdgeInsets.only(bottom: 18),
+                          decoration: BoxDecoration(
+                            color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(
+                              color: (_pickedLogoBytes != null || _companyLogoUrl.isNotEmpty)
+                                  ? colorScheme.primary.withValues(alpha: 0.4)
+                                  : colorScheme.outlineVariant.withValues(alpha: 0.5),
+                            ),
+                          ),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: [
+                              // Logo preview container
+                              Container(
+                                width: 76,
+                                height: 76,
+                                decoration: BoxDecoration(
+                                  color: Colors.white,
+                                  borderRadius: BorderRadius.circular(16),
+                                  border: Border.all(
+                                    color: colorScheme.outlineVariant.withValues(alpha: 0.8),
+                                    width: 1.5,
+                                  ),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: Colors.black.withValues(alpha: 0.06),
+                                      blurRadius: 8,
+                                      offset: const Offset(0, 2),
+                                    ),
+                                  ],
+                                ),
+                                clipBehavior: Clip.antiAlias,
+                                child: _pickedLogoBytes != null
+                                    ? Image.memory(
+                                        _pickedLogoBytes!,
+                                        fit: BoxFit.contain,
+                                      )
+                                    : (_companyLogoUrl.isNotEmpty
+                                        ? Image.network(
+                                            _companyLogoUrl,
+                                            fit: BoxFit.contain,
+                                            errorBuilder: (context, error, stackTrace) => Icon(
+                                              Icons.business_rounded,
+                                              size: 38,
+                                              color: colorScheme.primary,
+                                            ),
+                                          )
+                                        : Icon(
+                                            Icons.add_photo_alternate_rounded,
+                                            size: 38,
+                                            color: colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
+                                          )),
+                              ),
+                              const SizedBox(width: 16),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        Text(
+                                          'شعار / لوجو الشركة',
+                                          style: GoogleFonts.cairo(
+                                            fontWeight: FontWeight.bold,
+                                            fontSize: 14,
+                                            color: colorScheme.onSurface,
+                                          ),
+                                        ),
+                                        if (_pickedLogoBytes != null) ...[
+                                          const SizedBox(width: 8),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                            decoration: BoxDecoration(
+                                              color: colorScheme.tertiaryContainer,
+                                              borderRadius: BorderRadius.circular(6),
+                                              border: Border.all(color: colorScheme.tertiaryFixedDim),
+                                            ),
+                                            child: Text(
+                                              'جاهز للرفع والتخزين',
+                                              style: GoogleFonts.cairo(
+                                                fontSize: 10,
+                                                fontWeight: FontWeight.bold,
+                                                color: colorScheme.onTertiaryFixedVariant,
+                                              ),
+                                            ),
+                                          ),
+                                        ] else if (_companyLogoUrl.isNotEmpty) ...[
+                                          const SizedBox(width: 8),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                            decoration: BoxDecoration(
+                                              color: colorScheme.primaryContainer,
+                                              borderRadius: BorderRadius.circular(6),
+                                            ),
+                                            child: Text(
+                                              'محفوظ سحابياً',
+                                              style: GoogleFonts.cairo(
+                                                fontSize: 10,
+                                                fontWeight: FontWeight.bold,
+                                                color: colorScheme.onPrimaryContainer,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      'يتم حفظ اللوجو على السيرفر ليظهر دائماً للعميل والمندوب في صفحة الحملة.',
+                                      style: GoogleFonts.cairo(
+                                        fontSize: 11,
+                                        color: colorScheme.onSurfaceVariant,
+                                        height: 1.3,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 10),
+                                    Wrap(
+                                      spacing: 8,
+                                      runSpacing: 6,
+                                      children: [
+                                        FilledButton.tonalIcon(
+                                          onPressed: _pickCompanyLogo,
+                                          icon: const Icon(Icons.cloud_upload_rounded, size: 16),
+                                          label: Text(
+                                            (_pickedLogoBytes != null || _companyLogoUrl.isNotEmpty)
+                                                ? 'تغيير صورة اللوجو'
+                                                : 'رفع لوجو الشركة (PNG / JPG / WebP)',
+                                            style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold),
+                                          ),
+                                          style: FilledButton.styleFrom(
+                                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                          ),
+                                        ),
+                                        if (_pickedLogoBytes != null || _companyLogoUrl.isNotEmpty)
+                                          OutlinedButton.icon(
+                                            onPressed: () {
+                                              setState(() {
+                                                _pickedLogoBytes = null;
+                                                _pickedLogoFileName = null;
+                                                _companyLogoUrl = '';
+                                              });
+                                            },
+                                            icon: Icon(Icons.delete_outline_rounded, size: 16, color: colorScheme.error),
+                                            label: Text(
+                                              'إزالة اللوجو',
+                                              style: GoogleFonts.cairo(fontSize: 12, color: colorScheme.error, fontWeight: FontWeight.bold),
+                                            ),
+                                            style: OutlinedButton.styleFrom(
+                                              side: BorderSide(color: colorScheme.error.withValues(alpha: 0.4)),
+                                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        TextFormField(
+                          controller: _welcomeTitleController,
+                          style: GoogleFonts.cairo(),
+                          decoration: _m3InputDecoration(
+                            context: context,
+                            labelText: 'عنوان الصفحة للعميل',
+                            prefixIcon: Icons.title_rounded,
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        TextFormField(
+                          controller: _welcomeMessageController,
+                          maxLines: 2,
+                          style: GoogleFonts.cairo(),
+                          decoration: _m3InputDecoration(
+                            context: context,
+                            labelText: 'رسالة الترحيب والتعليمات للعميل',
+                            prefixIcon: Icons.chat_bubble_outline_rounded,
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        TextFormField(
+                          controller: _termsController,
+                          maxLines: 2,
+                          style: GoogleFonts.cairo(),
+                          decoration: _m3InputDecoration(
+                            context: context,
+                            labelText: 'الشروط والأحكام الخاصة بالحملة',
+                            prefixIcon: Icons.rule_rounded,
                           ),
                         ),
                       ],
                     ),
-                  ),
-                Wrap(
-                  spacing: 12,
-                  runSpacing: 8,
-                  children: [
-                    OutlinedButton.icon(
-                      onPressed: _isLoading ? null : _saveDraft,
-                      icon: const Icon(Icons.save_outlined),
-                      label: Text('حفظ كمسودة', style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
-                      style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
-                    ),
-                    OutlinedButton.icon(
-                      onPressed: _isLoading ? null : _tryWithReceipt,
-                      icon: const Icon(Icons.fact_check_outlined),
-                      label: Text('جرّب على فاتورة', style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
-                      style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
-                    ),
                   ],
                 ),
-                const SizedBox(height: 14),
+                _wizardStepBody(
+                  1,
+                  [
+                    // Section 4: Target Retail Chain and Outlets / Branches
+                    _buildRetailChainSection(context, colorScheme, isMobile),
+                  ],
+                ),
+                _wizardStepBody(
+                  2,
+                  [
+                    // Section 5: Prize Allocation from Company Inventory (Branch-Specific)
+                    _buildPrizeAllocationSection(context, colorScheme, isMobile),
+                  ],
+                ),
+                _wizardStepBody(
+                  3,
+                  [
+                    // Section 6: Unified AI & Promotional Rules Studio
+                    _buildUnifiedAiAndRulesStudio(context, colorScheme, isMobile, strings),
+                  ],
+                ),
+                _wizardStepBody(
+                  4,
+                  [
+                    // C-05: draft and dry-run actions (nothing here touches the live campaign).
+                    if (_draftId != null)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Row(
+                          children: [
+                            Icon(Icons.inventory_outlined, size: 18, color: colorScheme.onSurfaceVariant),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                'بتشتغل على مسودة محفوظة. تفعيل الحملة هيحذفها من قائمة المسودات.',
+                                style: GoogleFonts.cairo(fontSize: 13, color: colorScheme.onSurfaceVariant),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    Wrap(
+                      spacing: 12,
+                      runSpacing: 8,
+                      children: [
+                        OutlinedButton.icon(
+                          onPressed: _isLoading ? null : _saveDraft,
+                          icon: const Icon(Icons.save_outlined),
+                          label: Text('حفظ كمسودة', style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
+                          style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
+                        ),
+                        OutlinedButton.icon(
+                          onPressed: _isLoading ? null : _tryWithReceipt,
+                          icon: const Icon(Icons.fact_check_outlined),
+                          label: Text('جرّب على فاتورة', style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
+                          style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
 
-                // N-01: unconfirmed save; links and QR wait for «تحقق».
-                if (_pendingSavedEvent != null && _saveFlow.isPending) ...[
-                  CampaignSavePendingBanner(
-                    onVerify: _verifyPendingSave,
-                    verifying: _verifyingSave,
-                    message: _verifyMessage,
-                    errorDetail: _saveFlow.failure?.display,
-                    onClearPending: kIsWeb ? _clearPendingWrites : null,
-                  ),
-                  const SizedBox(height: 14),
-                ] else if (_saveFailure != null) ...[
-                  // TAG-43: the save failed; the real error stays on screen.
-                  CampaignSaveFailedBanner(
-                    failure: _saveFailure!,
-                    onClearPending: kIsWeb ? _clearPendingWrites : null,
-                  ),
-                  const SizedBox(height: 14),
-                ],
-                // Save / Submit Button
-                Row(
-                  children: [
-                    if (isEditing) ...[
-                      Expanded(
-                        flex: 1,
-                        child: OutlinedButton.icon(
-                          onPressed: _isLoading ? null : _deleteEvent,
-                          icon: Icon(Icons.delete_forever_rounded, size: 22, color: colorScheme.error),
-                          label: Text(
-                            strings.deleteCampaignBtn,
-                            style: GoogleFonts.cairo(
-                              fontSize: 15,
-                              fontWeight: FontWeight.bold,
-                              color: colorScheme.error,
+                    // N-01: unconfirmed save; links and QR wait for «تحقق».
+                    if (_pendingSavedEvent != null && _saveFlow.isPending) ...[
+                      CampaignSavePendingBanner(
+                        onVerify: _verifyPendingSave,
+                        verifying: _verifyingSave,
+                        message: _verifyMessage,
+                        errorDetail: _saveFlow.failure?.display,
+                        onClearPending: kIsWeb ? _clearPendingWrites : null,
+                      ),
+                      const SizedBox(height: 14),
+                    ] else if (_saveFailure != null) ...[
+                      // TAG-43: the save failed; the real error stays on screen.
+                      CampaignSaveFailedBanner(
+                        failure: _saveFailure!,
+                        onClearPending: kIsWeb ? _clearPendingWrites : null,
+                      ),
+                      const SizedBox(height: 14),
+                    ],
+                    // Save / Submit Button
+                    Row(
+                      children: [
+                        if (isEditing) ...[
+                          Expanded(
+                            flex: 1,
+                            child: OutlinedButton.icon(
+                              onPressed: _isLoading ? null : _deleteEvent,
+                              icon: Icon(Icons.delete_forever_rounded, size: 22, color: colorScheme.error),
+                              label: Text(
+                                strings.deleteCampaignBtn,
+                                style: GoogleFonts.cairo(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.bold,
+                                  color: colorScheme.error,
+                                ),
+                              ),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: colorScheme.error,
+                                side: BorderSide(color: colorScheme.error.withValues(alpha: 0.6), width: 1.5),
+                                padding: const EdgeInsets.symmetric(vertical: 18),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                              ),
                             ),
                           ),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: colorScheme.error,
-                            side: BorderSide(color: colorScheme.error.withValues(alpha: 0.6), width: 1.5),
-                            padding: const EdgeInsets.symmetric(vertical: 18),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                          const SizedBox(width: 14),
+                        ],
+                        Expanded(
+                          flex: 2,
+                          child: FilledButton.icon(
+                            onPressed: _isLoading ? null : _saveEvent,
+                            icon: _isLoading
+                                ? const SizedBox(
+                                    width: 22,
+                                    height: 22,
+                                    child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.2),
+                                  )
+                                : const Icon(Icons.check_circle_rounded, size: 22),
+                            label: Text(
+                              isEditing ? 'مراجعة وحفظ التعديل' : 'مراجعة وتفعيل الحملة',
+                              style: GoogleFonts.cairo(fontSize: 16, fontWeight: FontWeight.bold),
+                            ),
+                            style: FilledButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(vertical: 18),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                            ),
                           ),
                         ),
-                      ),
-                      const SizedBox(width: 14),
-                    ],
-                    Expanded(
-                      flex: 2,
-                      child: FilledButton.icon(
-                        onPressed: _isLoading ? null : _saveEvent,
-                        icon: _isLoading
-                            ? const SizedBox(
-                                width: 22,
-                                height: 22,
-                                child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.2),
-                              )
-                            : const Icon(Icons.check_circle_rounded, size: 22),
-                        label: Text(
-                          isEditing ? 'مراجعة وحفظ التعديل' : 'مراجعة وتفعيل الحملة',
-                          style: GoogleFonts.cairo(fontSize: 16, fontWeight: FontWeight.bold),
-                        ),
-                        style: FilledButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(vertical: 18),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                        ),
-                      ),
+                      ],
                     ),
                   ],
                 ),
+                const SizedBox(height: 20),
+                _buildWizardNav(),
               ],
             ),
           ),
