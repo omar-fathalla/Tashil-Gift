@@ -1,0 +1,85 @@
+# Brand (company) portal journey on the local emulators (TAG-89).
+# Same steps as patrol_test/company_portal_test.dart. Run through the Maestro
+# runner (tool/ci/maestro_web.sh), which builds the app with
+# FIREBASE_EMULATOR=true, SYNTHETIC_RECEIPT_FIXTURE=true and E2E_SEMANTICS=true,
+# starts the emulators (demo-tashil-branch) and runs
+# maestro/support/seed_company.mjs first. The portal users exist only inside
+# the emulator; they are not secrets. The web server must serve index.html
+# for /company/<slug> (SPA fallback).
+url: http://127.0.0.1:7360/company/fixture-company
+name: "emulator: brand manager signs in, opens every report tab read-only, signs out"
+tags:
+  - emulator
+  - company
+env:
+  BRAND_USER: brand_maestro_fixture
+  BRAND_PASS: fixture-brand-pass-m
+  AGENCY_USER: ops_maestro_fixture
+  AGENCY_PASS: fixture-ops-pass-m
+  COMPANY_NAME: شركة Maestro للبراند
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: "البوابة التنفيذية للشركة والـ ROI"
+    timeout: 60000
+
+# 1. Wrong password: the server refuses and the portal stays closed.
+- runFlow:
+    file: subflows/login.yaml
+    env:
+      USER: ${BRAND_USER}
+      PASS: wrong-password
+- extendedWaitUntil:
+    visible: ".*اسم المستخدم أو كلمة المرور غير صحيحة.*"
+    timeout: 30000
+- assertNotVisible: ".*البوابة التنفيذية للعلامة التجارية.*"
+
+# 2. Agency (ops) credentials are refused on the brand portal.
+- runFlow:
+    file: subflows/login.yaml
+    env:
+      USER: ${AGENCY_USER}
+      PASS: ${AGENCY_PASS}
+- extendedWaitUntil:
+    visible: ".*مخصصة لبوابة شركة الدعاية.*"
+    timeout: 30000
+- assertNotVisible: ".*البوابة التنفيذية للعلامة التجارية.*"
+
+# 3. Brand credentials open the brand portal of this company.
+- runFlow:
+    file: subflows/login.yaml
+    env:
+      USER: ${BRAND_USER}
+      PASS: ${BRAND_PASS}
+- extendedWaitUntil:
+    visible: ".*البوابة التنفيذية للعلامة التجارية.*"
+    timeout: 60000
+- assertVisible: ".*${COMPANY_NAME}.*"
+
+# 4. Every brand tab opens without an error.
+- runFlow: {file: subflows/open_tab.yaml, env: {TAB: "المؤشرات والتحاليل"}}
+- runFlow: {file: subflows/open_tab.yaml, env: {TAB: "مقارنة التحاليل"}}
+- runFlow: {file: subflows/open_tab.yaml, env: {TAB: "الفواتير"}}
+- extendedWaitUntil:
+    visible: ".*MC-2001.*"
+    timeout: 30000
+- assertVisible: ".*MC-2002.*"
+- runFlow: {file: subflows/open_tab.yaml, env: {TAB: "المبيعات"}}
+- runFlow: {file: subflows/open_tab.yaml, env: {TAB: "الأرصدة"}}
+# Brand stock is read-only: banner shown, no settle or save.
+- extendedWaitUntil:
+    visible: ".*وضع الاطلاع والمتابعة التنفيذية.*"
+    timeout: 30000
+- assertNotVisible: ".*تسوية وإغلاق دورة الويك إند.*"
+- runFlow: {file: subflows/open_tab.yaml, env: {TAB: "Voucher"}}
+- runFlow: {file: subflows/open_tab.yaml, env: {TAB: "Promoter"}}
+- runFlow: {file: subflows/open_tab.yaml, env: {TAB: "مخزون الهدايا"}}
+
+# 5. Sign out from the settings dialog: back to the login screen.
+- tapOn: "الإعدادات وتفضيلات النظام"
+- tapOn: "تسجيل الخروج من البوابة"
+- extendedWaitUntil:
+    visible: "تسجيل الدخول للبوابة"
+    timeout: 30000
+- assertNotVisible: ".*البوابة التنفيذية للعلامة التجارية.*"

@@ -8,6 +8,7 @@ Firebase emulators.
 | --- | --- |
 | `admin_login_test.dart` | The fixture super admin signs in and reaches the dashboard. |
 | `consuming_upload_test.dart` | A customer opens `/event/<id>`, uploads the synthetic receipt (1402 EGP), scans it, and picks a gift in each of the 3 chances of a consuming 500/350/200 ladder. The server ledger must record 3 gifts, and the receipt image must be in the Storage emulator. |
+| `company_portal_test.dart` | TAG-89. The brand manager opens `/company/<slug>`: a wrong password and the agency (ops) user are refused, the brand user gets in, every brand tab (analytics, comparison, invoices with the 2 seeded receipts, sales, read-only balances, vouchers, promoter, gift stock) opens without an error, and sign out returns to the login screen. Seed: `support/company_portal_seed.dart`. |
 
 ## Run
 

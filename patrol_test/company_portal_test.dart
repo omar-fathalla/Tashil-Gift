@@ -1,0 +1,106 @@
+// Brand (company) portal journey, TAG-89: login guard, every brand tab,
+// read-only stock, sign out. Local emulators only (see support/emulator.dart).
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:patrol/patrol.dart';
+
+import 'support/company_portal_seed.dart';
+import 'support/emulator.dart';
+import 'support/flows.dart';
+
+const _loginTitle = 'البوابة التنفيذية للشركة والـ ROI';
+const _signIn = 'تسجيل الدخول للبوابة';
+const _brandLabel = 'البوابة التنفيذية للعلامة التجارية';
+const _readOnlyBanner = 'وضع الاطلاع والمتابعة التنفيذية (للقراءة فقط)';
+
+/// The brand portal tabs in rail order (CompanyManagerPortalScreen._getNavItems).
+const _brandTabs = [
+  'المؤشرات والتحاليل',
+  'مقارنة التحاليل',
+  'الفواتير',
+  'المبيعات',
+  'الأرصدة',
+  'Voucher',
+  'Promoter',
+  'مخزون الهدايا',
+];
+
+/// Texts that mean a tab failed to load instead of showing its report.
+final _tabErrors = RegExp('حدث خطأ|خطأ أثناء|permission-denied|PERMISSION_DENIED|تعذر تحميل');
+
+Future<void> _login(PatrolIntegrationTester $, String user, String pass) async {
+  await waitOrDump($, $(_signIn));
+  await $.pump(const Duration(seconds: 1));
+  await typeInto($, $(TextFormField).at(0), user);
+  await typeInto($, $(TextFormField).at(1), pass);
+  await $(_signIn).scrollTo().tap();
+}
+
+/// Opens a portal tab from the rail (wide window) or the drawer (narrow).
+Future<void> _openTab(PatrolIntegrationTester $, String title) async {
+  if ($(NavigationRail).exists) {
+    await $(NavigationRail).$(title).first.tap();
+  } else {
+    await $(Icons.menu).first.tap();
+    await $.pump(const Duration(milliseconds: 600));
+    await $(Drawer).$(title).first.scrollTo().tap();
+  }
+  await $.pump(const Duration(seconds: 2));
+}
+
+void _expectNoTabError(String tab) {
+  final shown = screenTexts();
+  expect(_tabErrors.hasMatch(shown), isFalse, reason: 'tab "$tab" shows an error: $shown');
+  expect(find.byType(ErrorWidget), findsNothing, reason: 'tab "$tab" threw while building');
+}
+
+void main() {
+  patrolTest('brand manager signs in, sees every report tab read-only, and signs out', ($) async {
+    assertEmulatorBuild();
+    await seedBrandPortal();
+
+    await startAppAt($, '/company/$brandSlug');
+    await waitOrDump($, $(_loginTitle));
+
+    // 1. Wrong password: stays on the login screen with the server's reason.
+    await _login($, brandUser, 'wrong-password');
+    await waitOrDump($, $(RegExp('اسم المستخدم أو كلمة المرور غير صحيحة')));
+    expect($(_brandLabel), findsNothing);
+
+    // 2. Agency (ops) credentials are refused on the brand portal.
+    await _login($, agencyUser, agencyPass);
+    await waitOrDump($, $(RegExp('مخصصة لبوابة شركة الدعاية')));
+    expect($(_brandLabel), findsNothing);
+
+    // 3. Brand credentials open the brand portal for this company.
+    await _login($, brandUser, brandPass);
+    await waitOrDump($, $(RegExp(_brandLabel)), timeout: const Duration(seconds: 60));
+    expect($(RegExp(brandCompanyName)), findsWidgets);
+    expect($(_signIn), findsNothing);
+
+    // 4. Every brand tab opens without an error.
+    for (final tab in _brandTabs) {
+      await _openTab($, tab);
+      _expectNoTabError(tab);
+
+      if (tab == 'الفواتير') {
+        for (final number in brandReceipts) {
+          await waitOrDump($, $(RegExp(RegExp.escape(number))));
+        }
+      }
+      if (tab == 'الأرصدة') {
+        // Brand stock is read-only: banner shown, no bulk edit, save or settle.
+        await waitOrDump($, $(RegExp(RegExp.escape(_readOnlyBanner))));
+        expect($(RegExp('تسوية وإغلاق دورة الويك إند')), findsNothing);
+        expect($(RegExp('^حفظ')), findsNothing);
+      }
+    }
+
+    // 5. Sign out from the settings dialog: back to the login screen.
+    await $(Icons.tune_rounded).first.tap();
+    await waitOrDump($, $('تسجيل الخروج من البوابة'));
+    await $('تسجيل الخروج من البوابة').scrollTo().tap();
+    await waitOrDump($, $(_signIn));
+    expect($(RegExp(_brandLabel)), findsNothing);
+  });
+}
