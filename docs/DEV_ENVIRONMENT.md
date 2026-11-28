@@ -164,9 +164,9 @@ https://github.com/omar-fathalla/Tashil-Gift/settings/variables/actions
 * على `demo-*` من غير emulators على localhost.
 
 ### التشغيل
-**أسهل طريقة (من غير Cloud Shell):** أي دمج في `dev` رسالته فيها `[seed]` بيشغّل السكربت في GitHub Actions بحساب النشر بتاع dev. كلمات السر الجديدة ما بتظهرش في الـ log؛ بتتحط في artifact اسمه `dev-seed-credentials` بيتمسح بعد يوم. نزّله من صفحة الـ run (Summary ← Artifacts).
+**أسهل طريقة (من غير Cloud Shell):** أي دمج في `dev` **عنوانه** (أول سطر في رسالة الـ commit) فيه `[seed]` بيشغّل السكربت في GitHub Actions بحساب النشر بتاع dev. الكلمة لو جت في وصف الـ commit بس (زي اللي بيتنسخ في الـ squash) مش بتشغّله. السكربت ده **عمره ما بيغيّر باسورد موجود**؛ بيضيف البيانات الناقصة بس، ولو حساب تجربة مش موجود بيعمله ويحط باسورده في artifact اسمه `dev-seed-credentials` بيتمسح بعد يوم (Summary ← Artifacts). الباسوردات ما بتظهرش في الـ log.
 
-> **نسيت الباسورد؟** زرار Reset password في Firebase Console مش هينفع، لأن حسابات التجربة على `example.com` والإيميل مش هيوصل لحد. بدل كده ادمج أي تغيير في `dev` ورسالته فيها `[seed]`: السكربت بيدي حسابات التجربة باسوردات جديدة وبيحطها في الـ artifact ده.
+> **باسورد الأدمن ثابت.** باسورد `dev-admin@example.com` هو اللي محمد حاطه في GitHub secret اسمه `DEV_ADMIN_PASSWORD` (Settings ← Secrets and variables ← Actions). كل نشر على `dev` بيرجّع الأدمن للباسورد ده، ومفيش commit ولا PR ولا seed يقدر يغيّره. لتغييره: غيّر قيمة الـ secret بس، وهيتطبّق مع أول دمج في `dev`. زرار Reset password في Firebase Console مش هينفع، لأن الحساب على `example.com` والإيميل مش هيوصل لحد.
 
 **يدوي:**
 ```bash
