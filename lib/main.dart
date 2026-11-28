@@ -103,10 +103,15 @@ void main() async {
       options: firebaseOptions,
     );
     if (FirebaseScope.isPartnerPortal) {
-      try {
-        await activateFirebaseAppCheck(app: FirebaseScope.app)
-            .timeout(const Duration(seconds: 8));
-      } catch (_) {}
+      if (kFirebaseEmulator) {
+        // TAG-91: the portal app needs the emulators too, and no App Check.
+        await attachFirebaseEmulators(app: FirebaseScope.app);
+      } else {
+        try {
+          await activateFirebaseAppCheck(app: FirebaseScope.app)
+              .timeout(const Duration(seconds: 8));
+        } catch (_) {}
+      }
       await scopedAuth()
           .authStateChanges()
           .first
