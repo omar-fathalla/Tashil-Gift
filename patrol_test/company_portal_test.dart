@@ -84,7 +84,15 @@ void main() {
       _expectNoTabError(tab);
 
       if (tab == 'الفواتير') {
+        // KPI counts both seeded receipts; the rows sit below the KPI cards,
+        // so scroll the invoices view down to each one.
+        await waitOrDump($, $('إجمالي الفواتير المقبولة'));
+        final view = find
+            .ancestor(of: find.text('إجمالي الفواتير المقبولة'), matching: find.byWidgetPredicate(
+                (w) => w is Scrollable && axisDirectionToAxis(w.axisDirection) == Axis.vertical))
+            .first;
         for (final number in brandReceipts) {
+          await $(RegExp(RegExp.escape(number))).scrollTo(view: view, maxScrolls: 40);
           await waitOrDump($, $(RegExp(RegExp.escape(number))));
         }
       }
