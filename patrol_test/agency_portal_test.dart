@@ -152,7 +152,9 @@ void main() {
     // 3. The right agency account opens the portal on the invoices tab.
     await signInToPortal($, agencyCo.agencyUser, agencyCo.agencyPass, landmark: 'الأرصدة');
     expect($(portalSignInButton), findsNothing);
-    await waitOrDump($, $(RegExp(RegExp.escape(agencyReceiptNo))), timeout: const Duration(seconds: 45));
+    // The seeded receipt is counted: 520 EGP of campaign products, accepted.
+    await waitOrDump($, $(RegExp(r'^520(\.0)? ج\.م')), timeout: const Duration(seconds: 45));
+    expect($('فاتورة مقبولة'), findsWidgets);
 
     // 4. Branch balances: change one cell and save through the server.
     await $('الأرصدة').first.tap();
