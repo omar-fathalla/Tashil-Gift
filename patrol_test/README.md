@@ -8,7 +8,7 @@ Firebase emulators.
 | --- | --- |
 | `admin_login_test.dart` | The fixture super admin signs in and reaches the dashboard. |
 | `consuming_upload_test.dart` | A customer opens `/event/<id>`, uploads the synthetic receipt (1402 EGP), scans it, and picks a gift in each of the 3 chances of a consuming 500/350/200 ladder. The server ledger must record 3 gifts, and the receipt image must be in the Storage emulator. |
-| `agency_portal_test.dart` | The advertising agency opens `/ops/<slug>`: brand credentials and a wrong password are refused, the right account sees the seeded receipt, changes one branch balance and saves it through `updateBranchAllocations` (the server copy must hold the new number), opens the vouchers, sales and gift stock tabs, and signs out (TAG-91). |
+| `agency_portal_test.dart` | The advertising agency opens `/ops/<slug>`: brand credentials and a wrong password are refused, the right account sees the seeded receipt; setting a branch below what it handed out is refused (the server copy is unchanged), and raising the other branch saves through `updateBranchAllocations` (the server copy must hold the new number); it opens the vouchers, sales and gift stock tabs, signs out, and no stored session or partner identity is left for a reload to restore (TAG-91). |
 
 ## Run
 

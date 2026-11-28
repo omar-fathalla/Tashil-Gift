@@ -66,4 +66,53 @@ void main() {
     expect(src, contains('ref.watch(firebaseFunctionsProvider)'));
     expect(src, isNot(contains("FirebaseFunctions.instanceFor(region")));
   });
+
+  // TAG-91: an emulator build must point both apps at the emulators and never
+  // run App Check; prod and dev keep App Check on both apps.
+  group('emulator build wiring', () {
+    final main = File('lib/main.dart').readAsStringSync();
+    final config = File('lib/core/services/firebase_emulator_config.dart').readAsStringSync();
+
+    test('attachFirebaseEmulators targets the given app for every service', () {
+      expect(config, contains('attachFirebaseEmulators({FirebaseApp? app})'));
+      expect(config, contains('final target = app ?? Firebase.app();'));
+      for (final s in [
+        'FirebaseFirestore.instanceFor(app: target)',
+        'FirebaseAuth.instanceFor(app: target)',
+        'FirebaseStorage.instanceFor(app: target)',
+        'FirebaseFunctions.instanceFor(app: target, region: kFunctionsRegion)',
+      ]) {
+        expect(config, contains(s), reason: s);
+      }
+      expect(config, isNot(contains('FirebaseFirestore.instance.')));
+      expect(config, isNot(contains('FirebaseAuth.instance.')));
+    });
+
+    test('default app: emulators in an emulator build, App Check otherwise', () {
+      expect(
+        main,
+        matches(RegExp(
+          r'if \(kFirebaseEmulator\) \{\s*await attachFirebaseEmulators\(\);\s*\} else \{\s*try \{\s*'
+          r'await activateFirebaseAppCheck\(\)',
+        )),
+      );
+    });
+
+    test('portal app: emulators and no App Check in an emulator build, before its auth is read', () {
+      final init = main.indexOf('await FirebaseScope.init(');
+      final attach = main.indexOf('await attachFirebaseEmulators(app: FirebaseScope.app);');
+      final portalAuth = main.indexOf('await scopedAuth()', init);
+      expect(init, greaterThan(0));
+      expect(attach, greaterThan(init));
+      expect(portalAuth, greaterThan(attach));
+      expect(
+        main,
+        matches(RegExp(
+          r'if \(kFirebaseEmulator\) \{[^{}]*await attachFirebaseEmulators\(app: FirebaseScope\.app\);\s*\} else \{\s*try \{\s*'
+          r'await activateFirebaseAppCheck\(app: FirebaseScope\.app\)',
+        )),
+      );
+      expect('activateFirebaseAppCheck('.allMatches(main).length, 2);
+    });
+  });
 }

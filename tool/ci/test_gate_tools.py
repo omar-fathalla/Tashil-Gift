@@ -115,6 +115,10 @@ class BucketsTest(unittest.TestCase):
     def test_functions(self):
         self.assertEqual(self.tools("functions/index.js"), ["functions"])
 
+    def test_portal_server_runs_e2e(self):
+        for f in ("functions/partner_portal.js", "functions/branch_allocations.js", "functions/login_throttle.js"):
+            self.assertEqual(self.tools(f), ["functions", "patrol", "maestro"], f)
+
     def test_screen_change_runs_e2e(self):
         t = self.tools("lib/features/admin/presentation/screens/x.dart")
         self.assertEqual(t, ["analyze", "flutter_test", "patrol", "maestro"])

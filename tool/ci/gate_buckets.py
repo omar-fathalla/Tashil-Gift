@@ -52,6 +52,11 @@ BUCKETS: list[tuple[str, list[str], list[str]]] = [
     ("dart", ["lib/**", "test/**"], ["analyze", "flutter_test"]),
     ("rules", ["firestore.rules", "storage.rules", "firestore.indexes.json", "rules-tests/**"], ["rules", "patrol"]),
     ("functions", ["functions/**"], ["functions"]),
+    # The portal sign-in, throttle and branch balance writes are exercised end
+    # to end by the portal journeys (TAG-91, TAG-89), so they run those too.
+    ("portal_server", [
+        "functions/partner_portal.js", "functions/branch_allocations.js", "functions/login_throttle.js",
+    ], ["functions", "patrol", "maestro"]),
     ("toolchain", [
         "pubspec.yaml", "pubspec.lock", ".fvmrc", "analysis_options.yaml", "devtools_options.yaml",
         "tool/ci/known_failing_tests.txt", "tool/ci/analyze_baseline.txt",
