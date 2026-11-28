@@ -48,12 +48,13 @@ Map<String, Object?> fs(Object? v) {
   if (v is num) return {'doubleValue': v};
   if (v is String) return {'stringValue': v};
   if (v is DateTime) return {'timestampValue': v.toUtc().toIso8601String()};
-  if (v is List)
+  if (v is List) {
     return {
       'arrayValue': {
         'values': [for (final e in v) fs(e)],
       },
     };
+  }
   if (v is Map) {
     return {
       'mapValue': {
