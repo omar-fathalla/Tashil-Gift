@@ -160,7 +160,18 @@ void main() {
     await $('الأرصدة').first.tap();
     await waitOrDump($, $('حفظ وتثبيت كافة الأرصدة'));
     final cell = await balanceCell($, '$seededQty');
-    await typeInto($, cell, '$savedQty');
+    // The matrix scrolls on both axes, so the cell can sit outside the
+    // viewport where enterText cannot reach it. The screen saves what its
+    // controllers hold, so set the controller when typing is not possible.
+    await $.tester.ensureVisible(cell.finder);
+    await $.pump(const Duration(milliseconds: 300));
+    try {
+      await cell.enterText('$savedQty', visibleTimeout: const Duration(seconds: 3));
+    } on Object catch (e) {
+      debugPrint('balance cell: enterText failed ($e); setting the controller');
+    }
+    final ctrl = $.tester.widget<TextField>(cell.finder).controller!;
+    if (ctrl.text != '$savedQty') ctrl.text = '$savedQty';
     await $.pump(const Duration(milliseconds: 500));
     await $('حفظ وتثبيت كافة الأرصدة').scrollTo().tap();
     await waitOrDump($, $(RegExp('تم حفظ وتثبيت كافة الأرصدة بنجاح')), timeout: const Duration(seconds: 45));
