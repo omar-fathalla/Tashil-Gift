@@ -1,23 +1,23 @@
 # Subflow (not a test on its own): fills the partner portal login form on the
-# agency link. Needs USER and PASS. The fields are selected by their e2e ids:
-# after a refused login the error banner pushes the form down and the label
-# match failed, so the flow scrolls back up to the username field first.
+# agency link. Needs USER and PASS. Each attempt reopens the page with a clean
+# state: eraseText did not fully clear the fields on Flutter web, so the
+# third login sent leftover text and was refused. The fields are tapped by
+# their e2e ids.
 url: http://127.0.0.1:7360/agency/fixture-agency
 tags:
   - subflow
 ---
-- scrollUntilVisible:
-    element:
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
       id: e2e-portal-username
-    direction: UP
-    centerElement: true
+    timeout: 90000
 - tapOn:
     id: e2e-portal-username
-- eraseText: 60
 - inputText: ${USER}
 - tapOn:
     id: e2e-portal-password
-- eraseText: 60
 - inputText:
     text: ${PASS}
     label: Type the fixture password

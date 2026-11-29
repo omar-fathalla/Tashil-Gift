@@ -14,11 +14,7 @@ env:
   BRAND_USER: brand_fixture_agency
   BRAND_PASS: fixture-brand-pass
 ---
-- launchApp:
-    clearState: true
-- extendedWaitUntil:
-    visible: ".*بوابة شركة الدعاية والعمليات الميدانية.*"
-    timeout: 90000
+# Each login (subflows/login.yaml) reopens the app with a clean state.
 
 # 1. Brand credentials do not open the agency portal.
 - runFlow:
