@@ -79,6 +79,7 @@ env:
     visible: ".*وضع الاطلاع والمتابعة التنفيذية.*"
     timeout: 30000
 - assertNotVisible: ".*تسوية وإغلاق دورة الويك إند.*"
+- assertNotVisible: {id: "e2e-balances-save"}
 - runFlow: {file: subflows/open_tab.yaml, env: {TAB: "Voucher", N: "5"}}
 # "Promoter" is left out until TAG-92 (it signs the brand manager out).
 - runFlow: {file: subflows/open_tab.yaml, env: {TAB: "مخزون الهدايا", N: "7"}}

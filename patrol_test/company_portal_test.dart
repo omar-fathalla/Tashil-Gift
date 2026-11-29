@@ -178,6 +178,10 @@ void main() {
     final after = scopedAuth().currentUser;
     expect(after == null || after.isAnonymous, isTrue,
         reason: 'portal user still signed in after sign-out: ${after?.uid}');
+    if (after != null) {
+      final claims = (await after.getIdTokenResult()).claims ?? const <String, dynamic>{};
+      expect(claims['role'], isNot('partner'), reason: 'session after sign-out still carries the partner role');
+    }
     final prefs = await SharedPreferences.getInstance();
     await prefs.reload();
     final saved = prefs.getKeys().where((k) => k.startsWith('tashil_portal_auth_v2_')).toList();
