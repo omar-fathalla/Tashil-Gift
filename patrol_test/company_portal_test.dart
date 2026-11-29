@@ -91,17 +91,16 @@ void main() {
             .ancestor(of: find.text('إجمالي الفواتير المقبولة'), matching: find.byWidgetPredicate(
                 (w) => w is Scrollable && axisDirectionToAxis(w.axisDirection) == Axis.vertical))
             .first;
-        // Pin the Scrollable itself: once the KPI cards scroll away, a finder
-        // that goes through them finds nothing.
-        final view = find.byWidget($.tester.widget(kpiScrollable));
+        // Drive the scroll position directly: scrollTo needs a hit-testable
+        // view, and this page has none that stays on screen.
+        final position = $.tester.state<ScrollableState>(kpiScrollable).position;
         for (final number in brandReceipts) {
-          // The list order is not fixed (newest first), so an earlier row
-          // may already be above the fold: try down, then up.
-          final row = $(RegExp(RegExp.escape(number)));
-          try {
-            await row.scrollTo(view: view, maxScrolls: 30);
-          } on Object {
-            await row.scrollTo(view: view, maxScrolls: 30, scrollDirection: AxisDirection.up);
+          final row = find.textContaining(number);
+          position.jumpTo(0);
+          await $.pump(const Duration(milliseconds: 300));
+          while (row.evaluate().isEmpty && position.pixels < position.maxScrollExtent) {
+            position.jumpTo((position.pixels + position.viewportDimension * 0.7).clamp(0, position.maxScrollExtent));
+            await $.pump(const Duration(milliseconds: 300));
           }
           await waitOrDump($, $(RegExp(RegExp.escape(number))));
         }
