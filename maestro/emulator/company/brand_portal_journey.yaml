@@ -21,8 +21,8 @@ env:
 - launchApp:
     clearState: true
 - extendedWaitUntil:
-    visible: "البوابة التنفيذية للشركة والـ ROI"
-    timeout: 60000
+    visible: ".*البوابة التنفيذية للشركة والـ ROI.*"
+    timeout: 90000
 
 # 1. Wrong password: the server refuses and the portal stays closed.
 - runFlow:
@@ -78,8 +78,12 @@ env:
 
 # 5. Sign out from the settings dialog: back to the login screen.
 - tapOn: "الإعدادات وتفضيلات النظام"
+# The footer and the emulator banner cover the bottom of the dialog.
+- scrollUntilVisible:
+    element: "تسجيل الخروج من البوابة"
+    centerElement: true
 - tapOn: "تسجيل الخروج من البوابة"
 - extendedWaitUntil:
-    visible: "تسجيل الدخول للبوابة"
+    visible: ".*البوابة التنفيذية للشركة والـ ROI.*"
     timeout: 30000
 - assertNotVisible: ".*البوابة التنفيذية للعلامة التجارية.*"

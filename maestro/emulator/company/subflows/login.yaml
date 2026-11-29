@@ -4,12 +4,15 @@ url: http://127.0.0.1:7360/company/fixture-company
 tags:
   - subflow
 ---
-- tapOn: "اسم المستخدم"
+- tapOn: "اسم المستخدم.*"
 - eraseText: 60
 - inputText: ${USER}
-- tapOn: "كلمة المرور"
+- tapOn: "كلمة المرور.*"
 - eraseText: 60
 - inputText:
     text: ${PASS}
     label: Type the fixture password
+- scrollUntilVisible:
+    element: "تسجيل الدخول للبوابة"
+    centerElement: true
 - tapOn: "تسجيل الدخول للبوابة"
