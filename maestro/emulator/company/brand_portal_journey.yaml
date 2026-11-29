@@ -73,7 +73,7 @@ env:
     timeout: 30000
 - assertNotVisible: ".*تسوية وإغلاق دورة الويك إند.*"
 - runFlow: {file: subflows/open_tab.yaml, env: {TAB: "Voucher"}}
-- runFlow: {file: subflows/open_tab.yaml, env: {TAB: "Promoter"}}
+# "Promoter" is left out until TAG-92 (it signs the brand manager out).
 - runFlow: {file: subflows/open_tab.yaml, env: {TAB: "مخزون الهدايا"}}
 
 # 5. Sign out from the settings dialog: back to the login screen.

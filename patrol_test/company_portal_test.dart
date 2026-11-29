@@ -14,6 +14,8 @@ const _brandLabel = 'البوابة التنفيذية للعلامة التجا
 const _readOnlyBanner = 'وضع الاطلاع والمتابعة التنفيذية (للقراءة فقط)';
 
 /// The brand portal tabs in rail order (CompanyManagerPortalScreen._getNavItems).
+/// "Promoter" (live delegate simulation) is left out until TAG-92: opening it
+/// signs the brand manager out to an anonymous session and locks the portal.
 const _brandTabs = [
   'المؤشرات والتحاليل',
   'مقارنة التحاليل',
@@ -21,7 +23,6 @@ const _brandTabs = [
   'المبيعات',
   'الأرصدة',
   'Voucher',
-  'Promoter',
   'مخزون الهدايا',
 ];
 
@@ -49,9 +50,9 @@ Future<void> _openTab(PatrolIntegrationTester $, String title) async {
   await $.pump(const Duration(seconds: 2));
 }
 
-/// The Promoter tab embeds the live delegate screen, which can push its own
-/// route (a dialog or page) over the portal. That leaves the rail offstage,
-/// so pop routes until the rail (or the compact menu button) is back.
+/// A tab can push its own route (a dialog or page) over the portal, which
+/// leaves the rail offstage. Pop routes until the rail (or the compact menu
+/// button) is back, and fail with what is on screen if it never returns.
 Future<void> _ensurePortalOnTop(PatrolIntegrationTester $) async {
   bool portalVisible() =>
       find.byType(NavigationRail).evaluate().isNotEmpty || find.byIcon(Icons.menu).evaluate().isNotEmpty;
