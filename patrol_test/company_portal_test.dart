@@ -95,12 +95,17 @@ void main() {
         // view, and this page has none that stays on screen.
         final position = $.tester.state<ScrollableState>(kpiScrollable).position;
         for (final number in brandReceipts) {
+          // The receipts stream in after the tab opens, so sweep the page
+          // from the top until the row shows or 30 s pass.
           final row = find.textContaining(number);
-          position.jumpTo(0);
-          await $.pump(const Duration(milliseconds: 300));
-          while (row.evaluate().isEmpty && position.pixels < position.maxScrollExtent) {
-            position.jumpTo((position.pixels + position.viewportDimension * 0.7).clamp(0, position.maxScrollExtent));
-            await $.pump(const Duration(milliseconds: 300));
+          final deadline = DateTime.now().add(const Duration(seconds: 30));
+          while (row.evaluate().isEmpty && DateTime.now().isBefore(deadline)) {
+            position.jumpTo(0);
+            await $.pump(const Duration(milliseconds: 500));
+            while (row.evaluate().isEmpty && position.pixels < position.maxScrollExtent) {
+              position.jumpTo((position.pixels + position.viewportDimension * 0.7).clamp(0, position.maxScrollExtent));
+              await $.pump(const Duration(milliseconds: 300));
+            }
           }
           await waitOrDump($, $(RegExp(RegExp.escape(number))));
         }
