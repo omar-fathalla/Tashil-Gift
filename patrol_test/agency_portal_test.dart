@@ -167,27 +167,31 @@ void main() {
     await $.pump(const Duration(milliseconds: 300));
     try {
       await cell.enterText('$savedQty', visibleTimeout: const Duration(seconds: 3));
-    } on Object catch (e) {
-      debugPrint('balance cell: enterText failed ($e); setting the controller');
+    } on Object catch (_) {
+      // Falls through to setting the controller below.
     }
     final ctrl = $.tester.widget<TextField>(cell.finder).controller!;
     if (ctrl.text != '$savedQty') ctrl.text = '$savedQty';
     await $.pump(const Duration(milliseconds: 500));
     await $('حفظ وتثبيت كافة الأرصدة').scrollTo().tap();
-    await $.pump(const Duration(seconds: 1));
-    debugPrint('balances after save: ${screenTexts()}');
     // The server copy is the proof (the success snackbar lasts 3 s only).
+    // Snackbar texts seen while waiting, for the failure message.
+    final snacks = <String>{};
     int? a, b;
     final saveEnd = DateTime.now().add(const Duration(seconds: 45));
     while (DateTime.now().isBefore(saveEnd)) {
       await $.pump(const Duration(milliseconds: 500));
+      for (final e in find.descendant(of: find.byType(SnackBar), matching: find.byType(Text)).evaluate()) {
+        final t = (e.widget as Text).data;
+        if (t != null && t.trim().isNotEmpty) snacks.add(t);
+      }
       a = await serverAllocated(branchA);
       b = await serverAllocated(branchB);
       if (a == savedQty || b == savedQty) break;
     }
     expect({a, b}, {savedQty, seededQty},
         reason: 'one branch must hold $savedQty and the other $seededQty, got $branchA=$a $branchB=$b. '
-            'On screen: ${screenTexts()}');
+            'Snackbars: $snacks. Cell text: ${ctrl.text}. On screen: ${screenTexts()}');
 
     // 5. The other agency tabs open.
     await $('Voucher').first.tap();
