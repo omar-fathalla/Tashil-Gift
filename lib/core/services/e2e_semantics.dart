@@ -38,6 +38,7 @@ abstract final class E2eIds {
   // TAG-91: agency (ops) portal journey. Every editable branch balance cell
   // carries this id; a flow picks one with `index:`.
   static const balanceCell = 'e2e-balance-cell';
+  static const balancesSave = 'e2e-balances-save';
   static const portalUsername = 'e2e-portal-username';
   static const portalPassword = 'e2e-portal-password';
 

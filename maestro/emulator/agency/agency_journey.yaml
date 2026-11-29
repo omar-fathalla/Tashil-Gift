@@ -52,9 +52,7 @@ env:
     timeout: 45000
 - assertVisible: ".*فاتورة مقبولة.*"
 
-# Tabs are opened by their e2e ids (e2e-portal-tab-<index>). The save button
-# exposes its icon name next to the label, so its pattern matches the label as
-# whole words inside that name.
+# Tabs, the balance cells and the save button are selected by their e2e ids.
 
 # 4. Branch balances: change one cell and save through the server
 #    (updateBranchAllocations). Maestro web types at the cursor and cannot
@@ -62,22 +60,23 @@ env:
 #    number is Patrol's job, which reads the saved value back.
 - tapOn:
     id: e2e-portal-tab-1
-- extendedWaitUntil:
-    visible: "(?s)(.*\\s)?حفظ وتثبيت كافة الأرصدة(\\s.*)?"
-    timeout: 30000
+# The matrix and the save button sit below the fold.
 - scrollUntilVisible:
     element:
       id: e2e-balance-cell
       index: 0
     centerElement: true
+    timeout: 30000
 - tapOn:
     id: e2e-balance-cell
     index: 0
 - inputText: "1"
 - scrollUntilVisible:
-    element: "(?s)(.*\\s)?حفظ وتثبيت كافة الأرصدة(\\s.*)?"
+    element:
+      id: e2e-balances-save
     centerElement: true
-- tapOn: "(?s)(.*\\s)?حفظ وتثبيت كافة الأرصدة(\\s.*)?"
+- tapOn:
+    id: e2e-balances-save
 - extendedWaitUntil:
     visible: ".*تم حفظ وتثبيت كافة الأرصدة بنجاح.*"
     timeout: 45000

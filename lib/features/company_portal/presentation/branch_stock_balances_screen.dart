@@ -1617,31 +1617,35 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
 
             // Bottom Floating Save Bar
             Center(
-              child: FilledButton.icon(
-                onPressed: _isSaving
-                    ? null
-                    : () => _saveAllBalances(
-                          events: events,
-                          masterGifts: effectiveGifts,
-                          branches: allBranches,
-                        ),
-                icon: _isSaving
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                      )
-                    : const Icon(Icons.save_rounded, size: 20),
-                label: Text(
-                  _isSaving ? (isAr ? 'جاري حفظ الأرصدة...' : 'Saving Balances...') : strings.saveAllBalancesBtn,
-                  style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 15),
-                ),
-                style: FilledButton.styleFrom(
-                  backgroundColor: colorScheme.primary,
-                  foregroundColor: colorScheme.onPrimary,
-                  padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 16),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                  elevation: 4,
+              child: Semantics(
+                identifier: E2eIds.balancesSave,
+                container: true,
+                child: FilledButton.icon(
+                  onPressed: _isSaving
+                      ? null
+                      : () => _saveAllBalances(
+                            events: events,
+                            masterGifts: effectiveGifts,
+                            branches: allBranches,
+                          ),
+                  icon: _isSaving
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                        )
+                      : const Icon(Icons.save_rounded, size: 20),
+                  label: Text(
+                    _isSaving ? (isAr ? 'جاري حفظ الأرصدة...' : 'Saving Balances...') : strings.saveAllBalancesBtn,
+                    style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 15),
+                  ),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: colorScheme.primary,
+                    foregroundColor: colorScheme.onPrimary,
+                    padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 16),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                    elevation: 4,
+                  ),
                 ),
               ),
             ),
