@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../../core/localization/locale_provider.dart';
+import '../../../core/services/e2e_semantics.dart';
 import '../../../core/services/firebase_service.dart';
 import '../../../core/services/partner_portal_auth_service.dart';
 import '../../../core/widgets/tashil_gift_logo.dart';
@@ -471,64 +472,70 @@ class _PartnerPortalLoginScreenState extends ConsumerState<PartnerPortalLoginScr
                       ],
 
                       // Username Input
-                      TextFormField(
-                        controller: _usernameController,
-                        focusNode: _usernameFocus,
-                        textInputAction: TextInputAction.next,
-                        autocorrect: false,
-                        onFieldSubmitted: (_) => _passwordFocus.requestFocus(),
-                        decoration: InputDecoration(
-                          labelText: isAr ? 'اسم المستخدم' : 'Username',
-                          hintText: isBrandRole
-                              ? 'brand_${widget.companySlug.isNotEmpty ? widget.companySlug : 'company'}'
-                              : 'ops_${widget.companySlug.isNotEmpty ? widget.companySlug : 'company'}',
-                          prefixIcon: const Icon(Icons.person_outline_rounded),
-                          filled: true,
-                          fillColor: colorScheme.surfaceContainerLow,
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(14),
+                      Semantics(
+                        identifier: E2eIds.portalUsername,
+                        child: TextFormField(
+                          controller: _usernameController,
+                          focusNode: _usernameFocus,
+                          textInputAction: TextInputAction.next,
+                          autocorrect: false,
+                          onFieldSubmitted: (_) => _passwordFocus.requestFocus(),
+                          decoration: InputDecoration(
+                            labelText: isAr ? 'اسم المستخدم' : 'Username',
+                            hintText: isBrandRole
+                                ? 'brand_${widget.companySlug.isNotEmpty ? widget.companySlug : 'company'}'
+                                : 'ops_${widget.companySlug.isNotEmpty ? widget.companySlug : 'company'}',
+                            prefixIcon: const Icon(Icons.person_outline_rounded),
+                            filled: true,
+                            fillColor: colorScheme.surfaceContainerLow,
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
                           ),
+                          validator: (val) {
+                            if (val == null || val.trim().isEmpty) {
+                              return isAr ? 'يرجى إدخال اسم المستخدم' : 'Please enter username';
+                            }
+                            return null;
+                          },
                         ),
-                        validator: (val) {
-                          if (val == null || val.trim().isEmpty) {
-                            return isAr ? 'يرجى إدخال اسم المستخدم' : 'Please enter username';
-                          }
-                          return null;
-                        },
                       ),
                       const SizedBox(height: 16),
 
                       // Password Input
-                      TextFormField(
-                        controller: _passwordController,
-                        focusNode: _passwordFocus,
-                        obscureText: _obscurePassword,
-                        textInputAction: TextInputAction.done,
-                        onFieldSubmitted: (_) => _submitLogin(),
-                        decoration: InputDecoration(
-                          labelText: isAr ? 'كلمة المرور' : 'Password',
-                          prefixIcon: const Icon(Icons.lock_outline_rounded),
-                          suffixIcon: IconButton(
-                            tooltip: isAr
-                                ? (_obscurePassword ? 'إظهار كلمة المرور' : 'إخفاء كلمة المرور')
-                                : (_obscurePassword ? 'Show password' : 'Hide password'),
-                            icon: Icon(
-                              _obscurePassword ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+                      Semantics(
+                        identifier: E2eIds.portalPassword,
+                        child: TextFormField(
+                          controller: _passwordController,
+                          focusNode: _passwordFocus,
+                          obscureText: _obscurePassword,
+                          textInputAction: TextInputAction.done,
+                          onFieldSubmitted: (_) => _submitLogin(),
+                          decoration: InputDecoration(
+                            labelText: isAr ? 'كلمة المرور' : 'Password',
+                            prefixIcon: const Icon(Icons.lock_outline_rounded),
+                            suffixIcon: IconButton(
+                              tooltip: isAr
+                                  ? (_obscurePassword ? 'إظهار كلمة المرور' : 'إخفاء كلمة المرور')
+                                  : (_obscurePassword ? 'Show password' : 'Hide password'),
+                              icon: Icon(
+                                _obscurePassword ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+                              ),
+                              onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
                             ),
-                            onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
+                            filled: true,
+                            fillColor: colorScheme.surfaceContainerLow,
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
                           ),
-                          filled: true,
-                          fillColor: colorScheme.surfaceContainerLow,
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(14),
-                          ),
+                          validator: (val) {
+                            if (val == null || val.trim().isEmpty) {
+                              return isAr ? 'يرجى إدخال كلمة المرور' : 'Please enter password';
+                            }
+                            return null;
+                          },
                         ),
-                        validator: (val) {
-                          if (val == null || val.trim().isEmpty) {
-                            return isAr ? 'يرجى إدخال كلمة المرور' : 'Please enter password';
-                          }
-                          return null;
-                        },
                       ),
                       const SizedBox(height: 12),
 
