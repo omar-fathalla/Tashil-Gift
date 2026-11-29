@@ -8,10 +8,13 @@
 #   bash tool/ci/run_gate.sh --only rules,guards
 #   bash tool/ci/run_gate.sh --dry-run       # print the plan, run nothing
 #   bash tool/ci/run_gate.sh --ci            # in gate.yml: skip what checks.yml already runs
-#   bash tool/ci/run_gate.sh --ci --skip patrol   # a tool another CI job runs
+#   bash tool/ci/run_gate.sh --ci --skip patrol,maestro   # tools other CI jobs run
 #
 # Tools 1-4 and 6 (Patrol web, needs patrol_cli 4.10.0 and Chrome) run here.
-# Tool 5 (Maestro, Mac only) is listed when needed and arrives with TAG-82 PR 3.
+# Tool 5 (Maestro web, tool/ci/maestro_web.sh) needs `maestro` on PATH (CI:
+# tool/ci/install_maestro.sh, pinned + checksum); without it the tool reports
+# "not set up here", which is not a pass. In gate.yml, job "gate" skips
+# patrol and maestro; jobs "patrol" and "maestro" run them (--only).
 #
 # Safety: emulator tools only ever use demo-* projects and run with no
 # Google credentials. Nothing here deploys or writes to tashil-gift-dev or
@@ -31,7 +34,7 @@ while [[ $# -gt 0 ]]; do
     --dry-run) dry=1; shift ;;
     --ci) ci=1; shift ;;
     --skip) skip=" ${2//,/ } "; shift 2 ;;
-    -h|--help) sed -n 2,19p "$0"; exit 0 ;;
+    -h|--help) sed -n 2,20p "$0"; exit 0 ;;
     *) echo "run_gate: unknown option $1" >&2; exit 2 ;;
   esac
 done
@@ -108,7 +111,14 @@ t_patrol() {
   flutter pub get >/dev/null || return 1
   bash tool/ci/patrol_web.sh
 }
-t_maestro() { echo "Maestro runs on the Mac only and is not set up yet (TAG-82 PR 3)."; return 3; }
+t_maestro() {
+  # On the emulators (maestro/emulator/<journey>/), macOS or Linux, local or
+  # CI. Exits 3 ("not set up here") while Maestro is not installed. The hosted
+  # dev smoke (maestro_web.sh dev) is never part of the gate.
+  emulator_safety || return 1
+  flutter pub get >/dev/null || return 1
+  bash tool/ci/maestro_web.sh emulator
+}
 
 failed=0
 for t in $TOOLS; do
@@ -128,7 +138,8 @@ for t in $TOOLS; do
   echo "::endgroup::"
   case $rc in
     0) res="PASS" ;;
-    3) res="not set up here" ;;
+    # In CI a tool's own job installs it, so "not set up" is a failure, never a pass.
+    3) if [[ $ci -eq 1 ]]; then res="FAIL (not set up in CI)"; failed=1; else res="not set up here"; fi ;;
     *) res="FAIL ($rc)"; failed=1 ;;
   esac
   echo "$t: $res (${secs}s)"

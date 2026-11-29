@@ -14,7 +14,10 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../../../core/services/e2e_semantics.dart';
+import '../../../core/services/firebase_emulator_config.dart';
 import '../../../core/services/firebase_service.dart';
+import '../../../core/services/synthetic_receipt_fixture.dart';
 import '../../../core/services/accepted_receipt_core.dart';
 import '../../../core/services/ai_receipt_service.dart';
 import '../../../core/update/app_update_checker.dart';
@@ -675,6 +678,31 @@ class _ClientReceiptUploadScreenState
         );
       }
     }
+  }
+
+  /// Emulator e2e builds only: loads the synthetic receipt as if it was
+  /// picked from the gallery. Maestro web cannot answer the browser's file
+  /// chooser, so its flows use this instead of `رفع من المعرض`.
+  void _useSyntheticReceipt() {
+    if (!kFirebaseEmulator || !kSyntheticReceiptFixture) return;
+    if (!SyntheticReceiptFixture.enabled) return;
+    final bytes = SyntheticReceiptFixture.imageBytes;
+    final file = XFile.fromData(
+      bytes,
+      name: 'synthetic-receipt.jpg',
+      mimeType: 'image/jpeg',
+      path: 'synthetic-receipt.jpg',
+    );
+    setState(() {
+      _receiptImageBytes
+        ..clear()
+        ..[file.path] = bytes;
+      _receiptPreviewBytes.clear();
+      _receiptImages
+        ..clear()
+        ..add(file);
+      _selectedPreviewIndex = 0;
+    });
   }
 
   void _showAddPartModal() {
@@ -2927,90 +2955,99 @@ class _ClientReceiptUploadScreenState
         companyLogoUrl: event.companyLogoUrl,
         customActions: [
           // 1. Campaign Concept & Offer Rules Action Button (Brief & Conditions)
-          Tooltip(
-            message: isAr
-                ? 'فكرة وشروط العرض + دليل وقواعد الحملة'
-                : 'Offer brief, terms & campaign guide',
-            waitDuration: const Duration(milliseconds: 400),
-            child: IconButton.filledTonal(
-              icon: Icon(
-                Icons.campaign_rounded,
-                size: isMobile ? 16 : 20,
-                color: colorScheme.primary,
+          Semantics(
+            identifier: E2eIds.promoterCampaignBrief,
+            child: Tooltip(
+              message: isAr
+                  ? 'فكرة وشروط العرض + دليل وقواعد الحملة'
+                  : 'Offer brief, terms & campaign guide',
+              waitDuration: const Duration(milliseconds: 400),
+              child: IconButton.filledTonal(
+                icon: Icon(
+                  Icons.campaign_rounded,
+                  size: isMobile ? 16 : 20,
+                  color: colorScheme.primary,
+                ),
+                style: isMobile
+                    ? IconButton.styleFrom(
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        minimumSize: const Size(30, 30),
+                        padding: const EdgeInsets.all(5),
+                      )
+                    : null,
+                padding: EdgeInsets.all(isMobile ? 5 : 8),
+                constraints: isMobile ? const BoxConstraints() : null,
+                visualDensity: isMobile
+                    ? VisualDensity.compact
+                    : VisualDensity.standard,
+                onPressed: () {
+                  CampaignBriefDialog.show(context, event);
+                },
               ),
-              style: isMobile
-                  ? IconButton.styleFrom(
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      minimumSize: const Size(30, 30),
-                      padding: const EdgeInsets.all(5),
-                    )
-                  : null,
-              padding: EdgeInsets.all(isMobile ? 5 : 8),
-              constraints: isMobile ? const BoxConstraints() : null,
-              visualDensity: isMobile
-                  ? VisualDensity.compact
-                  : VisualDensity.standard,
-              onPressed: () {
-                CampaignBriefDialog.show(context, event);
-              },
             ),
           ),
           SizedBox(width: isMobile ? 2 : 6),
 
           // 2. Remaining Gift Inventory & Branch Balance Action Button
-          Tooltip(
-            message: strings.promoterGiftsBalanceTooltip,
-            waitDuration: const Duration(milliseconds: 400),
-            child: IconButton.filledTonal(
-              icon: Icon(
-                Icons.card_giftcard_rounded,
-                size: isMobile ? 16 : 20,
-                color: colorScheme.primary,
+          Semantics(
+            identifier: E2eIds.promoterGiftBalance,
+            child: Tooltip(
+              message: strings.promoterGiftsBalanceTooltip,
+              waitDuration: const Duration(milliseconds: 400),
+              child: IconButton.filledTonal(
+                icon: Icon(
+                  Icons.card_giftcard_rounded,
+                  size: isMobile ? 16 : 20,
+                  color: colorScheme.primary,
+                ),
+                style: isMobile
+                    ? IconButton.styleFrom(
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        minimumSize: const Size(30, 30),
+                        padding: const EdgeInsets.all(5),
+                      )
+                    : null,
+                padding: EdgeInsets.all(isMobile ? 5 : 8),
+                constraints: isMobile ? const BoxConstraints() : null,
+                visualDensity: isMobile
+                    ? VisualDensity.compact
+                    : VisualDensity.standard,
+                onPressed: () {
+                  CampaignGiftBalanceDialog.show(context, event);
+                },
               ),
-              style: isMobile
-                  ? IconButton.styleFrom(
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      minimumSize: const Size(30, 30),
-                      padding: const EdgeInsets.all(5),
-                    )
-                  : null,
-              padding: EdgeInsets.all(isMobile ? 5 : 8),
-              constraints: isMobile ? const BoxConstraints() : null,
-              visualDensity: isMobile
-                  ? VisualDensity.compact
-                  : VisualDensity.standard,
-              onPressed: () {
-                CampaignGiftBalanceDialog.show(context, event);
-              },
             ),
           ),
           SizedBox(width: isMobile ? 2 : 6),
 
           // 3. Invoices Log & Branch History Reference Action Button
-          Tooltip(
-            message: strings.promoterInvoicesLogTooltip,
-            waitDuration: const Duration(milliseconds: 400),
-            child: IconButton.filledTonal(
-              icon: Icon(
-                Icons.receipt_long_rounded,
-                size: isMobile ? 16 : 20,
-                color: colorScheme.primary,
+          Semantics(
+            identifier: E2eIds.promoterInvoicesLog,
+            child: Tooltip(
+              message: strings.promoterInvoicesLogTooltip,
+              waitDuration: const Duration(milliseconds: 400),
+              child: IconButton.filledTonal(
+                icon: Icon(
+                  Icons.receipt_long_rounded,
+                  size: isMobile ? 16 : 20,
+                  color: colorScheme.primary,
+                ),
+                style: isMobile
+                    ? IconButton.styleFrom(
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        minimumSize: const Size(30, 30),
+                        padding: const EdgeInsets.all(5),
+                      )
+                    : null,
+                padding: EdgeInsets.all(isMobile ? 5 : 8),
+                constraints: isMobile ? const BoxConstraints() : null,
+                visualDensity: isMobile
+                    ? VisualDensity.compact
+                    : VisualDensity.standard,
+                onPressed: () {
+                  PromoterInvoicesDialog.show(context, event);
+                },
               ),
-              style: isMobile
-                  ? IconButton.styleFrom(
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      minimumSize: const Size(30, 30),
-                      padding: const EdgeInsets.all(5),
-                    )
-                  : null,
-              padding: EdgeInsets.all(isMobile ? 5 : 8),
-              constraints: isMobile ? const BoxConstraints() : null,
-              visualDensity: isMobile
-                  ? VisualDensity.compact
-                  : VisualDensity.standard,
-              onPressed: () {
-                PromoterInvoicesDialog.show(context, event);
-              },
             ),
           ),
           SizedBox(width: isMobile ? 2 : 6),
@@ -3415,171 +3452,178 @@ class _ClientReceiptUploadScreenState
 
                           SizedBox(height: isMobile ? 18 : 24),
 
-                          TextField(
-                            controller: _customerNameController,
-                            textInputAction: TextInputAction.next,
-                            onChanged: (_) => setState(() {}),
-                            style: GoogleFonts.cairo(fontSize: 12.5),
-                            decoration: InputDecoration(
-                              labelText: strings.customerNameOptional,
-                              labelStyle: GoogleFonts.cairo(
-                                fontSize: 12,
-                                color: colorScheme.onSurfaceVariant,
-                              ),
-                              prefixIcon: Icon(
-                                Icons.person_outline_rounded,
-                                color: colorScheme.primary,
-                                size: 18,
-                              ),
-                              suffixIcon:
-                                  _customerNameController.text.isNotEmpty
-                                  ? IconButton(
-                                      icon: const Icon(
-                                        Icons.clear_rounded,
-                                        size: 16,
-                                      ),
-                                      visualDensity: VisualDensity.compact,
-                                      padding: EdgeInsets.zero,
-                                      constraints: const BoxConstraints(
-                                        minWidth: 32,
-                                        minHeight: 32,
-                                      ),
-                                      tooltip: isAr
-                                          ? 'مسح اسم العميل'
-                                          : 'Clear name',
-                                      onPressed: () {
-                                        _customerNameController.clear();
-                                        setState(() {});
-                                      },
-                                    )
-                                  : null,
-                              filled: true,
-                              fillColor: colorScheme.surfaceContainerHighest
-                                  .withValues(alpha: 0.35),
-                              isDense: true,
-                              prefixIconConstraints: const BoxConstraints(
-                                minWidth: 40,
-                                minHeight: 36,
-                              ),
-                              suffixIconConstraints: const BoxConstraints(
-                                minWidth: 36,
-                                minHeight: 36,
-                              ),
-                              contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 10,
-                              ),
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(16),
-                                borderSide: BorderSide(
-                                  color: colorScheme.outlineVariant,
+                          Semantics(
+                            identifier: E2eIds.customerName,
+                            child: TextField(
+                              controller: _customerNameController,
+                              textInputAction: TextInputAction.next,
+                              onChanged: (_) => setState(() {}),
+                              style: GoogleFonts.cairo(fontSize: 12.5),
+                              decoration: InputDecoration(
+                                labelText: strings.customerNameOptional,
+                                labelStyle: GoogleFonts.cairo(
+                                  fontSize: 12,
+                                  color: colorScheme.onSurfaceVariant,
                                 ),
-                              ),
-                              enabledBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(16),
-                                borderSide: BorderSide(
-                                  color: colorScheme.outlineVariant.withValues(
-                                    alpha: 0.5,
+                                prefixIcon: Icon(
+                                  Icons.person_outline_rounded,
+                                  color: colorScheme.primary,
+                                  size: 18,
+                                ),
+                                suffixIcon:
+                                    _customerNameController.text.isNotEmpty
+                                    ? IconButton(
+                                        icon: const Icon(
+                                          Icons.clear_rounded,
+                                          size: 16,
+                                        ),
+                                        visualDensity: VisualDensity.compact,
+                                        padding: EdgeInsets.zero,
+                                        constraints: const BoxConstraints(
+                                          minWidth: 32,
+                                          minHeight: 32,
+                                        ),
+                                        tooltip: isAr
+                                            ? 'مسح اسم العميل'
+                                            : 'Clear name',
+                                        onPressed: () {
+                                          _customerNameController.clear();
+                                          setState(() {});
+                                        },
+                                      )
+                                    : null,
+                                filled: true,
+                                fillColor: colorScheme.surfaceContainerHighest
+                                    .withValues(alpha: 0.35),
+                                isDense: true,
+                                prefixIconConstraints: const BoxConstraints(
+                                  minWidth: 40,
+                                  minHeight: 36,
+                                ),
+                                suffixIconConstraints: const BoxConstraints(
+                                  minWidth: 36,
+                                  minHeight: 36,
+                                ),
+                                contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 10,
+                                ),
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(16),
+                                  borderSide: BorderSide(
+                                    color: colorScheme.outlineVariant,
                                   ),
                                 ),
-                              ),
-                              focusedBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(16),
-                                borderSide: BorderSide(
-                                  color: colorScheme.primary,
-                                  width: 2,
+                                enabledBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(16),
+                                  borderSide: BorderSide(
+                                    color: colorScheme.outlineVariant.withValues(
+                                      alpha: 0.5,
+                                    ),
+                                  ),
+                                ),
+                                focusedBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(16),
+                                  borderSide: BorderSide(
+                                    color: colorScheme.primary,
+                                    width: 2,
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
 
-                          SizedBox(height: isMobile ? 8 : 10),
+                            ),
 
-                          TextField(
-                            controller: _customerPhoneController,
-                            keyboardType: TextInputType.phone,
-                            textInputAction: TextInputAction.done,
-                            onChanged: (_) => setState(() {}),
-                            inputFormatters: [
-                              const ArabicToEnglishDigitsFormatter.digitsOnly(),
-                            ],
-                            style: GoogleFonts.cairo(fontSize: 12.5),
-                            decoration: InputDecoration(
-                              labelText: strings.customerPhoneLabel,
-                              labelStyle: GoogleFonts.cairo(
-                                fontSize: 12,
-                                color: colorScheme.onSurfaceVariant,
-                              ),
-                              prefixIcon: Icon(
-                                Icons.phone_outlined,
-                                color: colorScheme.primary,
-                                size: 18,
-                              ),
-                              suffixIcon:
-                                  _customerPhoneController.text.isNotEmpty
-                                  ? IconButton(
-                                      icon: const Icon(
-                                        Icons.clear_rounded,
-                                        size: 16,
-                                      ),
-                                      visualDensity: VisualDensity.compact,
-                                      padding: EdgeInsets.zero,
-                                      constraints: const BoxConstraints(
-                                        minWidth: 32,
-                                        minHeight: 32,
-                                      ),
-                                      tooltip: isAr
-                                          ? 'مسح رقم الهاتف'
-                                          : 'Clear phone',
-                                      onPressed: () {
-                                        _customerPhoneController.clear();
-                                        setState(() {});
-                                      },
-                                    )
-                                  : null,
-                              filled: true,
-                              fillColor: colorScheme.surfaceContainerHighest
-                                  .withValues(alpha: 0.35),
-                              isDense: true,
-                              prefixIconConstraints: const BoxConstraints(
-                                minWidth: 40,
-                                minHeight: 36,
-                              ),
-                              suffixIconConstraints: const BoxConstraints(
-                                minWidth: 36,
-                                minHeight: 36,
-                              ),
-                              contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 10,
-                              ),
-                              helperText: isAr
-                                  ? '📲 يُنصح بكتابة رقم الهاتف لإرسال تهنئة الهدية للعميل عبر الواتساب فوراً'
-                                  : '📲 Enter phone number for instant WhatsApp gift notification',
-                              helperStyle: GoogleFonts.cairo(
-                                fontSize: 10,
-                                fontWeight: FontWeight.w500,
-                                color: colorScheme.onTertiaryFixedVariant,
-                              ),
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(16),
-                                borderSide: BorderSide(
-                                  color: colorScheme.outlineVariant,
+                            SizedBox(height: isMobile ? 8 : 10),
+
+                            Semantics(
+                              identifier: E2eIds.customerPhone,
+                              child: TextField(
+                              controller: _customerPhoneController,
+                              keyboardType: TextInputType.phone,
+                              textInputAction: TextInputAction.done,
+                              onChanged: (_) => setState(() {}),
+                              inputFormatters: [
+                                const ArabicToEnglishDigitsFormatter.digitsOnly(),
+                              ],
+                              style: GoogleFonts.cairo(fontSize: 12.5),
+                              decoration: InputDecoration(
+                                labelText: strings.customerPhoneLabel,
+                                labelStyle: GoogleFonts.cairo(
+                                  fontSize: 12,
+                                  color: colorScheme.onSurfaceVariant,
                                 ),
-                              ),
-                              enabledBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(16),
-                                borderSide: BorderSide(
-                                  color: colorScheme.outlineVariant.withValues(
-                                    alpha: 0.5,
+                                prefixIcon: Icon(
+                                  Icons.phone_outlined,
+                                  color: colorScheme.primary,
+                                  size: 18,
+                                ),
+                                suffixIcon:
+                                    _customerPhoneController.text.isNotEmpty
+                                    ? IconButton(
+                                        icon: const Icon(
+                                          Icons.clear_rounded,
+                                          size: 16,
+                                        ),
+                                        visualDensity: VisualDensity.compact,
+                                        padding: EdgeInsets.zero,
+                                        constraints: const BoxConstraints(
+                                          minWidth: 32,
+                                          minHeight: 32,
+                                        ),
+                                        tooltip: isAr
+                                            ? 'مسح رقم الهاتف'
+                                            : 'Clear phone',
+                                        onPressed: () {
+                                          _customerPhoneController.clear();
+                                          setState(() {});
+                                        },
+                                      )
+                                    : null,
+                                filled: true,
+                                fillColor: colorScheme.surfaceContainerHighest
+                                    .withValues(alpha: 0.35),
+                                isDense: true,
+                                prefixIconConstraints: const BoxConstraints(
+                                  minWidth: 40,
+                                  minHeight: 36,
+                                ),
+                                suffixIconConstraints: const BoxConstraints(
+                                  minWidth: 36,
+                                  minHeight: 36,
+                                ),
+                                contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 10,
+                                ),
+                                helperText: isAr
+                                    ? '📲 يُنصح بكتابة رقم الهاتف لإرسال تهنئة الهدية للعميل عبر الواتساب فوراً'
+                                    : '📲 Enter phone number for instant WhatsApp gift notification',
+                                helperStyle: GoogleFonts.cairo(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w500,
+                                  color: colorScheme.onTertiaryFixedVariant,
+                                ),
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(16),
+                                  borderSide: BorderSide(
+                                    color: colorScheme.outlineVariant,
                                   ),
                                 ),
-                              ),
-                              focusedBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(16),
-                                borderSide: BorderSide(
-                                  color: colorScheme.primary,
-                                  width: 2,
+                                enabledBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(16),
+                                  borderSide: BorderSide(
+                                    color: colorScheme.outlineVariant.withValues(
+                                      alpha: 0.5,
+                                    ),
+                                  ),
+                                ),
+                                focusedBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(16),
+                                  borderSide: BorderSide(
+                                    color: colorScheme.primary,
+                                    width: 2,
+                                  ),
                                 ),
                               ),
                             ),
@@ -3735,6 +3779,29 @@ class _ClientReceiptUploadScreenState
                                             ),
                                           ),
                                         ),
+                                        // Emulator e2e builds only (TAG-90): both
+                                        // defines are compile-time constants, so a
+                                        // production build drops this button.
+                                        if (kFirebaseEmulator &&
+                                            kSyntheticReceiptFixture &&
+                                            SyntheticReceiptFixture.enabled) ...[
+                                          const SizedBox(height: 12),
+                                          Semantics(
+                                            identifier: E2eIds.syntheticReceipt,
+                                            child: OutlinedButton.icon(
+                                              onPressed: _useSyntheticReceipt,
+                                              icon: const Icon(
+                                                Icons.science_outlined,
+                                              ),
+                                              label: Text(
+                                                'فاتورة تجريبية',
+                                                style: GoogleFonts.cairo(
+                                                  fontWeight: FontWeight.bold,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ],
                                         const SizedBox(height: 16),
                                         // Long Receipt Tip
                                         Container(

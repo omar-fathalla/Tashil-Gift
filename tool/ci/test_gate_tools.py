@@ -1,6 +1,9 @@
 """Self-tests for the TAG-82 gate tools. Run: python3 -m unittest discover -s tool/ci -p 'test_*.py'"""
 import contextlib
 import io
+import os
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -143,10 +146,6 @@ class BucketsTest(unittest.TestCase):
         self.assertEqual(self.tools("android/app/build.gradle"), gate_buckets.ALL_FAST)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class EmulatorLogCheckTest(unittest.TestCase):
     def test_clean_log_passes(self):
         log = 'i  functions: Beginning execution of "us-central1-checkReceiptDuplicate"\n'
@@ -165,6 +164,131 @@ class EmulatorLogCheckTest(unittest.TestCase):
         self.assertEqual(len(emulator_log_check.scan("POST https://waha.sw-point.com/api/sendText\n")), 1)
         self.assertEqual(len(emulator_log_check.scan("generativelanguage.googleapis.com timeout\n")), 1)
 
+    def test_non_demo_project_fails(self):
+        self.assertEqual(len(emulator_log_check.scan("projects/tashil-gift-dev/databases/(default)\n")), 1)
+        self.assertEqual(len(emulator_log_check.scan("--project tashil-gift\n")), 1)
+        self.assertEqual(emulator_log_check.scan(
+            "projects/demo-tashil-branch/databases/(default)/documents\n"
+            "Emulator UI at http://127.0.0.1:4000 project demo-tashil-branch\n"), [])
+
     def test_patrol_files_run_patrol(self):
         for f in ("firebase.patrol.json", "functions/.env.demo-tashil-branch", "tool/ci/patrol_web.sh"):
             self.assertIn("patrol", gate_buckets.classify([f])[1], f)
+
+
+class MaestroBucketsTest(unittest.TestCase):
+    def test_maestro_files_run_maestro(self):
+        for f in ("maestro/emulator/admin/admin_open_campaign.yaml", "maestro/dev/admin_open_campaign.yaml",
+                  "maestro/emulator/delegate/delegate_journey.yaml", "maestro/support/seed_delegate.mjs",
+                  "tool/ci/maestro_web.sh", "tool/ci/e2e_safety.sh", "tool/ci/install_maestro.sh",
+                  "tool/ci/spa_server.py"):
+            self.assertIn("maestro", gate_buckets.classify([f])[1], f)
+
+    def test_delegate_journey_files_need_patrol_and_maestro(self):
+        # TAG-90: the PR's own files must turn on both e2e jobs.
+        files = ["patrol_test/delegate_journey_test.dart", "maestro/emulator/delegate/delegate_journey.yaml",
+                 "lib/features/client_portal/presentation/client_receipt_upload_screen.dart",
+                 ".github/workflows/gate.yml"]
+        tools = gate_buckets.classify(files)[1]
+        for t in ("analyze", "flutter_test", "patrol", "maestro"):
+            self.assertIn(t, tools)
+
+    def test_maestro_label_is_not_mac_only(self):
+        self.assertNotIn("Mac", gate_buckets.TOOL_LABEL["maestro"])
+
+    def test_gate_job_skips_patrol_and_maestro(self):
+        wf = (REPO / ".github/workflows/gate.yml").read_text()
+        self.assertIn("--skip patrol,maestro", wf)
+        self.assertIn("--only maestro", wf)
+        self.assertIn("--only patrol", wf)
+
+    def test_e2e_safety_runs_patrol_too(self):
+        self.assertIn("patrol", gate_buckets.classify(["tool/ci/e2e_safety.sh"])[1])
+
+
+REPO = Path(__file__).resolve().parents[2]
+
+
+class E2eRefusalTest(unittest.TestCase):
+    """patrol_web.sh and maestro_web.sh stop before any build or emulator when
+    the functions emulator could load real Gemini/WAHA settings."""
+
+    def run_script(self, script: str, planted: str | None, waha: str = "http://127.0.0.1:9", args=()):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            subprocess.run(["git", "init", "-q", str(root)], check=True)
+            (root / "tool/ci").mkdir(parents=True)
+            for f in ("e2e_safety.sh", script):
+                shutil.copy(REPO / "tool/ci" / f, root / "tool/ci" / f)
+            (root / "functions").mkdir()
+            (root / "functions/.env.demo-tashil-branch").write_text(f"WAHA_BACKEND_URL={waha}\n")
+            if planted:
+                (root / "functions" / planted).write_text("X=1\n")
+            env = {k: v for k, v in os.environ.items() if k != "CI"}
+            env["PATH"] = "/usr/bin:/bin"  # no flutter, patrol, maestro or npx
+            p = subprocess.run(["bash", f"tool/ci/{script}", *args], cwd=root, env=env,
+                               capture_output=True, text=True, timeout=60)
+            return p.returncode, p.stdout + p.stderr
+
+    def test_secret_local_is_refused(self):
+        for script in ("patrol_web.sh", "maestro_web.sh"):
+            rc, out = self.run_script(script, ".secret.local")
+            self.assertEqual(rc, 1, out)
+            self.assertIn(".secret.local exists", out)
+
+    def test_env_local_is_refused(self):
+        for script in ("patrol_web.sh", "maestro_web.sh"):
+            rc, out = self.run_script(script, ".env.local")
+            self.assertEqual(rc, 1, out)
+            self.assertIn(".env.local exists", out)
+
+    def test_real_waha_url_is_refused(self):
+        rc, out = self.run_script("maestro_web.sh", None, waha="https://waha.example")
+        self.assertEqual(rc, 1, out)
+        self.assertIn("WAHA_BACKEND_URL", out)
+
+    def test_maestro_not_installed_is_not_set_up(self):
+        # Clean tree: the safety checks pass, then Maestro reports "not set up"
+        # (exit 3) when it is not on PATH. It never installs it. Linux and CI
+        # are no longer refused (TAG-90).
+        rc, out = self.run_script("maestro_web.sh", None)
+        self.assertEqual(rc, 3, out)
+        self.assertIn("not installed", out)
+        self.assertNotIn("Mac only", out)
+
+    def test_maestro_dev_smoke_never_in_ci(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            subprocess.run(["git", "init", "-q", str(root)], check=True)
+            (root / "tool/ci").mkdir(parents=True)
+            shutil.copy(REPO / "tool/ci/maestro_web.sh", root / "tool/ci/maestro_web.sh")
+            shutil.copytree(REPO / "maestro/dev", root / "maestro/dev")
+            env = dict(os.environ, CI="true", MAESTRO_DEV_ADMIN_EMAIL="x", MAESTRO_DEV_ADMIN_PASSWORD="y")
+            p = subprocess.run(["bash", "tool/ci/maestro_web.sh", "dev"], cwd=root, env=env,
+                               capture_output=True, text=True, timeout=60)
+            self.assertEqual(p.returncode, 1, p.stderr)
+            self.assertIn("never runs in CI", p.stderr)
+
+    def test_maestro_dev_needs_local_account(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            subprocess.run(["git", "init", "-q", str(root)], check=True)
+            (root / "tool/ci").mkdir(parents=True)
+            shutil.copy(REPO / "tool/ci/maestro_web.sh", root / "tool/ci/maestro_web.sh")
+            shutil.copytree(REPO / "maestro/dev", root / "maestro/dev")
+            env = {k: v for k, v in os.environ.items() if not k.startswith("MAESTRO_DEV_") and k != "CI"}
+            p = subprocess.run(["bash", "tool/ci/maestro_web.sh", "dev"], cwd=root, env=env,
+                               capture_output=True, text=True, timeout=60)
+            self.assertEqual(p.returncode, 1, p.stderr)
+            self.assertIn("MAESTRO_DEV_ADMIN_EMAIL", p.stderr)
+            # A dev flow that opens another site, or takes a screenshot, is refused.
+            flow = root / "maestro/dev/admin_open_campaign.yaml"
+            flow.write_text(flow.read_text().replace("tashil-gift-dev.web.app", "example.com"))
+            p = subprocess.run(["bash", "tool/ci/maestro_web.sh", "dev"], cwd=root, env=env,
+                               capture_output=True, text=True, timeout=60)
+            self.assertEqual(p.returncode, 1, p.stderr)
+            self.assertIn("must open", p.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

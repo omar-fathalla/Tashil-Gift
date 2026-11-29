@@ -9,6 +9,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../../core/services/firebase_scope.dart';
 import '../domain/campaign_wizard.dart';
 import 'widgets/campaign_wizard_header.dart';
+import '../../../core/services/e2e_semantics.dart';
 import '../../../core/services/firebase_service.dart';
 import '../../../core/services/company_products_service.dart';
 import '../../../core/services/company_gifts_service.dart';
@@ -5366,7 +5367,10 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
     return Scaffold(
       backgroundColor: colorScheme.surface,
       appBar: AppBar(
-        title: Text(title, style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
+        title: Semantics(
+          identifier: E2eIds.campaignEditorTitle,
+          child: Text(title, style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
+        ),
         centerTitle: true,
       ),
       body: _buildFormBody(isEditing),

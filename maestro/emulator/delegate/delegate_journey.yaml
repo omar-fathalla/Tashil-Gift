@@ -1,0 +1,75 @@
+# Delegate (promoter) journey on the local emulators (TAG-90). Same steps as
+# patrol_test/delegate_journey_test.dart. Run through tool/ci/maestro_web.sh,
+# which builds the app with FIREBASE_EMULATOR=true, SYNTHETIC_RECEIPT_FIXTURE=true
+# and E2E_SEMANTICS=true, starts the emulators (demo-tashil-branch), runs
+# maestro/support/seed_delegate.mjs (with every other seed) and serves
+# /promoter/<slug> with SPA fallback.
+#
+# Steps 2-7 are ONE flow with one clearState at the start: the anonymous
+# session that uploads the receipt is the one whose "سجل فواتيري" lists it
+# (submittedByUid == uid), under the default "اليوم" filter.
+url: http://127.0.0.1:7360/promoter/maestro-delegate-co
+name: "emulator: delegate uploads a receipt, picks 3 gifts, sees it in My invoices, duplicate refused"
+tags:
+  - emulator
+  - delegate
+env:
+  CUSTOMER_NAME: عميل Maestro
+  CUSTOMER_PHONE: "01000000091"
+  RECEIPT_NUMBER: 901/1/901/071126
+---
+- launchApp:
+    clearState: true
+# 2. The promoter link opens the active campaign (anonymous session).
+- extendedWaitUntil:
+    visible:
+      id: e2e-promoter-campaign-brief
+    timeout: 90000
+- assertVisible: ".*عروض وحملات الشركات.*"
+
+# 3a. Campaign idea and rules.
+- tapOn:
+    id: e2e-promoter-campaign-brief
+- extendedWaitUntil:
+    visible: ".*شريحة 500.*"
+    timeout: 20000
+- pressKey: Escape
+- waitForAnimationToEnd
+
+# 3b. Gift balance and stock.
+- tapOn:
+    id: e2e-promoter-gift-balance
+- extendedWaitUntil:
+    visible: ".*قسيمة شراء 150 جنيه.*"
+    timeout: 20000
+- pressKey: Escape
+- waitForAnimationToEnd
+
+# 4. Customer, synthetic receipt (no Gemini), scan.
+- tapOn:
+    id: e2e-customer-name
+- inputText: ${CUSTOMER_NAME}
+- tapOn:
+    id: e2e-customer-phone
+- inputText: ${CUSTOMER_PHONE}
+- scrollUntilVisible:
+    element:
+      id: e2e-synthetic-receipt
+    direction: DOWN
+- tapOn:
+    id: e2e-synthetic-receipt
+- scrollUntilVisible:
+    element: "فحص الفاتورة بالذكاء الاصطناعي"
+    direction: DOWN
+- tapOn: "فحص الفاتورة بالذكاء الاصطناعي"
+
+# 5. One gift per chance, 3 chances (1402 EGP on a consuming 500/350/200 ladder).
+- runFlow:
+    file: subflows/pick_gift.yaml
+- tapOn: "^اختيار الهدية التالية.*"
+- runFlow:
+    file: subflows/pick_gift.yaml
+- tapOn: "^اختيار الهدية التالية.*"
+- runFlow:
+    file: subflows/pick_gift.yaml
+- assertNotVisible: "^اختيار الهدية التالية.*"
