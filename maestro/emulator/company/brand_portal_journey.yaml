@@ -84,12 +84,12 @@ env:
 - runFlow: {file: subflows/open_tab.yaml, env: {TAB: "مخزون الهدايا", TIP: "تقرير للعرض فقط لمخزون الهدايا"}}
 
 # 5. Sign out from the settings dialog: back to the login screen.
-- tapOn: "الإعدادات وتفضيلات النظام"
+- tapOn: "(?s).*الإعدادات وتفضيلات النظام.*"
 # The footer and the emulator banner cover the bottom of the dialog.
 - scrollUntilVisible:
-    element: "تسجيل الخروج من البوابة"
+    element: "(?s)(.*\\s)?تسجيل الخروج من البوابة(\\s.*)?"
     centerElement: true
-- tapOn: "تسجيل الخروج من البوابة"
+- tapOn: "(?s)(.*\\s)?تسجيل الخروج من البوابة(\\s.*)?"
 - extendedWaitUntil:
     visible: ".*البوابة التنفيذية للشركة والـ ROI.*"
     timeout: 30000
