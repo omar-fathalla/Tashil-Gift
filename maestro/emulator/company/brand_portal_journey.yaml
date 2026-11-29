@@ -7,7 +7,7 @@
 # the emulator; they are not secrets. The web server must serve index.html
 # for /company/<slug> (SPA fallback).
 url: http://127.0.0.1:7360/company/fixture-company
-name: "emulator: brand manager signs in, opens every report tab read-only, signs out"
+name: "emulator - brand manager signs in, opens every report tab read-only, signs out"
 tags:
   - emulator
   - company
