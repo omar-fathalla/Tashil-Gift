@@ -40,4 +40,8 @@ abstract final class E2eIds {
   static const balanceCell = 'e2e-balance-cell';
   static const portalUsername = 'e2e-portal-username';
   static const portalPassword = 'e2e-portal-password';
+
+  /// Portal navigation rail item by tab index (agency: 0 invoices,
+  /// 1 balances, 2 vouchers, 3 daily sales, 4 gift stock).
+  static String portalTab(int index) => 'e2e-portal-tab-$index';
 }

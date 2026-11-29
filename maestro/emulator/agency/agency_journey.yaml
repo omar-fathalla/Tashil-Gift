@@ -44,7 +44,7 @@ env:
       USER: ${AGENCY_USER}
       PASS: ${AGENCY_PASS}
 - extendedWaitUntil:
-    visible: "(?s)(.*\\s)?الأرصدة(\\s.*)?"
+    visible: ".*•.*بوابة شركة الدعاية والعمليات.*"
     timeout: 60000
 - assertNotVisible: "تسجيل الدخول للبوابة"
 - extendedWaitUntil:
@@ -52,17 +52,16 @@ env:
     timeout: 45000
 - assertVisible: ".*فاتورة مقبولة.*"
 
-# Navigation items and buttons expose their tooltip or icon name next to the
-# label (one accessible name), so these patterns match the label as whole
-# words inside that name.
+# Tabs are opened by their e2e ids (e2e-portal-tab-<index>). The save button
+# exposes its icon name next to the label, so its pattern matches the label as
+# whole words inside that name.
 
 # 4. Branch balances: change one cell and save through the server
 #    (updateBranchAllocations). Maestro web types at the cursor and cannot
 #    clear a filled field, so the cell 6 gains a digit (61 or 16); the exact
 #    number is Patrol's job, which reads the saved value back.
 - tapOn:
-    text: "(?s)(.*\\s)?الأرصدة(\\s.*)?"
-    index: 0
+    id: e2e-portal-tab-1
 - extendedWaitUntil:
     visible: "(?s)(.*\\s)?حفظ وتثبيت كافة الأرصدة(\\s.*)?"
     timeout: 30000
@@ -86,18 +85,15 @@ env:
 
 # 5. The other agency tabs open.
 - tapOn:
-    text: "(?s)(.*\\s)?Voucher(\\s.*)?"
-    index: 0
+    id: e2e-portal-tab-2
 - waitForAnimationToEnd:
     timeout: 5000
 - tapOn:
-    text: "(?s)(.*\\s)?المبيعات(\\s.*)?"
-    index: 0
+    id: e2e-portal-tab-3
 - waitForAnimationToEnd:
     timeout: 5000
 - tapOn:
-    text: "(?s)(.*\\s)?مخزون الهدايا(\\s.*)?"
-    index: 0
+    id: e2e-portal-tab-4
 - extendedWaitUntil:
     visible: ".*قسيمة شراء 100 جنيه.*"
     timeout: 30000

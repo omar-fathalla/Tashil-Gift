@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../../../core/services/e2e_semantics.dart';
 import '../../../core/services/firebase_service.dart';
 import '../../../core/localization/locale_provider.dart';
 import '../../../core/localization/app_strings.dart';
@@ -1048,11 +1049,15 @@ class _CompanyManagerPortalScreenState extends ConsumerState<CompanyManagerPorta
                             message: item.tooltip,
                             child: Icon(item.selectedIcon),
                           ),
-                          label: Text(
-                            item.title,
-                            maxLines: 2,
-                            textAlign: TextAlign.center,
-                            overflow: TextOverflow.ellipsis,
+                          label: Semantics(
+                            identifier: E2eIds.portalTab(item.index),
+                            container: true,
+                            child: Text(
+                              item.title,
+                              maxLines: 2,
+                              textAlign: TextAlign.center,
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
                         ),
                     ],
