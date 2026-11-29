@@ -126,9 +126,19 @@ void main() {
     }
 
     // 5. Sign out from the settings dialog: back to the login screen.
-    await $(Icons.tune_rounded).first.tap();
+    // The settings button sits at the bottom of the rail's scroll view.
+    final settings = find.byTooltip('الإعدادات وتفضيلات النظام');
+    if (settings.evaluate().isEmpty) {
+      throw StateError('No portal settings button. On screen: ${screenTexts()}');
+    }
+    await $.tester.ensureVisible(settings.first);
+    await $.pump(const Duration(milliseconds: 500));
+    await $.tester.tap(settings.first);
+    await $.pump(const Duration(seconds: 1));
     await waitOrDump($, $('تسجيل الخروج من البوابة'));
-    await $('تسجيل الخروج من البوابة').scrollTo().tap();
+    await $.tester.ensureVisible(find.text('تسجيل الخروج من البوابة').first);
+    await $.pump(const Duration(milliseconds: 500));
+    await $('تسجيل الخروج من البوابة').tap();
     await waitOrDump($, $(_signIn));
     expect($(RegExp(_brandLabel)), findsNothing);
   });

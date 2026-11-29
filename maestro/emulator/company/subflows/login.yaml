@@ -4,10 +4,10 @@ url: http://127.0.0.1:7360/company/fixture-company
 tags:
   - subflow
 ---
-- tapOn: "اسم المستخدم.*"
+- tapOn: "(?s)اسم المستخدم.*"
 - eraseText: 60
 - inputText: ${USER}
-- tapOn: "كلمة المرور.*"
+- tapOn: "(?s)كلمة المرور.*"
 - eraseText: 60
 - inputText:
     text: ${PASS}
