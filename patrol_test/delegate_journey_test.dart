@@ -65,6 +65,11 @@ void main() {
       expect(receipt.claimed, 3);
       expect(receipt.customerName, 'عميل المندوب');
       expect(await delegateRemainingStock(), delegateStockUnits - 3);
+      expect(
+        await receiptImagePaths(companySlug: delegateSlug),
+        contains(startsWith('receipts/$delegateSlug/$delegateEventId/')),
+        reason: 'the receipt image must go through Storage, not a data: URL',
+      );
       await $(find.byIcon(Icons.card_giftcard_rounded)).first.tap();
       // 150: 5 -> 3, 100: 5 -> 4 (the "today" counters follow the receipt date).
       await waitOrDump($, $(RegExp('3 من إجمالي 5')));
@@ -94,19 +99,29 @@ void main() {
     },
   );
 
-  patrolTest(
-    'delegate: a campaign closed to delegates shows the suspended screen',
-    ($) async {
-      assertEmulatorBuild();
-      await seedDelegateCampaigns();
+  // Two ways in: the company link, and the same link naming the paused
+  // campaign (?event=), which loads that campaign directly.
+  for (final (label, path) in [
+    ('company link', '/promoter/$delegatePausedSlug'),
+    (
+      '?event= link',
+      '/promoter/$delegatePausedSlug?event=$delegatePausedEventId',
+    ),
+  ]) {
+    patrolTest(
+      'delegate: a campaign closed to delegates shows the suspended screen ($label)',
+      ($) async {
+        assertEmulatorBuild();
+        await seedDelegateCampaigns();
 
-      await startAppAt($, '/promoter/$delegatePausedSlug');
-      await waitOrDump(
-        $,
-        $('تم إيقاف هذه الحملة الترويجية مؤقتاً'),
-        timeout: const Duration(seconds: 60),
-      );
-      expect($('اسم العميل (اختياري)'), findsNothing);
-    },
-  );
+        await startAppAt($, path);
+        await waitOrDump(
+          $,
+          $('تم إيقاف هذه الحملة الترويجية مؤقتاً'),
+          timeout: const Duration(seconds: 60),
+        );
+        expect($('اسم العميل (اختياري)'), findsNothing);
+      },
+    );
+  }
 }
