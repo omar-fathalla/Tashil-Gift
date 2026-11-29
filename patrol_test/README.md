@@ -9,6 +9,7 @@ Firebase emulators.
 | `admin_login_test.dart` | The fixture super admin signs in and reaches the dashboard. |
 | `consuming_upload_test.dart` | A customer opens `/event/<id>`, uploads the synthetic receipt (1402 EGP), scans it, and picks a gift in each of the 3 chances of a consuming 500/350/200 ladder. The server ledger must record 3 gifts, and the receipt image must be in the Storage emulator. |
 | `agency_portal_test.dart` | The advertising agency opens `/ops/<slug>`: brand credentials and a wrong password are refused, the right account sees the seeded receipt, changes one branch balance and saves it through `updateBranchAllocations` (the server copy must hold the new number), opens the vouchers, sales and gift stock tabs, and signs out (TAG-91). |
+| `delegate_journey_test.dart` | TAG-90. The delegate opens `/promoter/<slug>`: campaign brief (3 tiers), gift stock 5 of 5, customer name and phone, uploads the synthetic receipt through the file chooser, picks 3 gifts, then: the server receipt is accepted with 3 gifts and the customer name, stock went down by 3 (also in the gift stock dialog), the invoices log lists the receipt, and the same receipt again is refused. A second test opens a campaign closed to delegates (`isPromoterActive=false`) and gets the suspended screen. Seeds in `support/delegate.dart`. |
 
 ## Run
 
@@ -34,8 +35,9 @@ when the change touches the UI, the rules or these tests.
   the server side:
   - `functions/.env.demo-tashil-branch` points `WAHA_BACKEND_URL` at
     `127.0.0.1:9`.
-  - `patrol_web.sh` refuses to run while `functions/.secret.local` exists
-    (the functions emulator would load real keys from it).
+  - `patrol_web.sh` refuses to run while `functions/.secret.local` or
+    `functions/.env.local` exists (the functions emulator would load real
+    keys or a real `WAHA_BACKEND_URL` from them; `tool/ci/e2e_safety.sh`).
   - After the run, `tool/ci/emulator_log_check.py` fails the job if the
     emulator log shows `geminiGenerate`, `analyzeReceipt`,
     `sendWinnerWhatsApp`, `wahaProxy` (or the other WAHA functions) running,

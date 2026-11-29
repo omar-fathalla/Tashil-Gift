@@ -1,0 +1,8 @@
+# Maestro workspace config for the emulator flows (TAG-90).
+# One folder per journey: admin/, delegate/, agency/, company/.
+# Reusable steps live in <journey>/subflows/ and carry the tag "subflow",
+# so they run only through runFlow, never on their own.
+flows:
+  - "*/*"
+excludeTags:
+  - subflow
