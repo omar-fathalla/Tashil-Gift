@@ -56,8 +56,10 @@ env:
 # label (one accessible name), so these patterns match the label as whole
 # words inside that name.
 
-# 4. Branch balances: change one cell from 6 to 9 and save through the server
-#    (updateBranchAllocations). Patrol reads the saved number back.
+# 4. Branch balances: change one cell and save through the server
+#    (updateBranchAllocations). Maestro web types at the cursor and cannot
+#    clear a filled field, so the cell 6 gains a digit (61 or 16); the exact
+#    number is Patrol's job, which reads the saved value back.
 - tapOn:
     text: "(?s)(.*\\s)?الأرصدة(\\s.*)?"
     index: 0
@@ -72,8 +74,7 @@ env:
 - tapOn:
     id: e2e-balance-cell
     index: 0
-- eraseText: 5
-- inputText: "9"
+- inputText: "1"
 - scrollUntilVisible:
     element: "(?s)(.*\\s)?حفظ وتثبيت كافة الأرصدة(\\s.*)?"
     centerElement: true
