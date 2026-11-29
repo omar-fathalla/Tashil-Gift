@@ -124,7 +124,8 @@ for (const [n, number] of receipts.entries()) {
     customerPhone: str(`0100000001${n + 1}`),
     game_played: bool(true),
     prize_won: str('قسيمة شراء 50 جنيه'),
-    timestamp: ts(new Date(now - (30 - n) * 60 * 1000)),
+    // Seconds ago: the invoices tab opens on "today" (midnight-safe).
+    timestamp: ts(new Date(now - (10 - n) * 1000)),
   });
 }
 console.log(`seed_company: ${slug} (brand + agency portal users), ${eventId}, ${receipts.length} receipts on ${projectId}`);

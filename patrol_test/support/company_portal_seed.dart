@@ -129,7 +129,9 @@ Future<void> seedBrandPortal() async {
       'extracted_products': _l([
         _m({'name': _s('منتج البراند'), 'quantity': _i(2), 'price': _d(100 + n * 50)}),
       ]),
-      'timestamp': _t(now.subtract(Duration(minutes: 30 - n))),
+      // Seconds ago, not minutes: the invoices tab opens on "today", and a
+      // timestamp before midnight would drop out of it on a run just after.
+      'timestamp': _t(now.subtract(Duration(seconds: 10 - n))),
     });
   }
 }
