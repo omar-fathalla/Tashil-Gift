@@ -35,6 +35,13 @@ Map<String, Object?> _t(DateTime v) => {'timestampValue': v.toUtc().toIso8601Str
 Map<String, Object?> _l(List<Object?> v) => {'arrayValue': {'values': v}};
 Map<String, Object?> _m(Map<String, Object?> f) => {'mapValue': {'fields': f}};
 
+/// Every write and delete here goes to the local emulator only.
+void _assertLocal() {
+  if (!projectId.startsWith('demo-') || (host != '127.0.0.1' && host != 'localhost')) {
+    throw StateError('Refusing to seed $projectId on $host: emulator only.');
+  }
+}
+
 Uri _doc(String collection, String id) =>
     Uri.parse('http://$host:8080/v1/projects/$projectId/databases/(default)/documents/$collection/$id');
 
@@ -48,6 +55,7 @@ Future<void> _put(String collection, String id, Map<String, Object?> fields) asy
 /// Clears the login throttle counters, so a rerun on the same emulator does
 /// not start locked out by the previous run's wrong-password attempts.
 Future<void> _clearThrottle() async {
+  _assertLocal();
   const auth = {'authorization': 'Bearer owner'};
   for (final c in ['loginThrottle', 'rateLimits']) {
     final list = await http.get(
@@ -66,6 +74,7 @@ Future<void> _clearThrottle() async {
 /// Company with explicit brand and agency portal users, one campaign open to
 /// the brand portal with stock in one branch, and two accepted receipts.
 Future<void> seedBrandPortal() async {
+  _assertLocal();
   await _clearThrottle();
   final now = DateTime.now();
   await _put('companies', brandSlug, {

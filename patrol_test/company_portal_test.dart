@@ -3,6 +3,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:patrol/patrol.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:al_mraay/core/services/firebase_scope.dart';
 
 import 'support/company_portal_seed.dart';
 import 'support/emulator.dart';
@@ -165,6 +167,19 @@ void main() {
     await $.pump(const Duration(milliseconds: 500));
     await $('تسجيل الخروج من البوابة').tap();
     await waitOrDump($, $(_signIn));
+    expect($(RegExp(_brandLabel)), findsNothing);
+
+    // 6. Sign-out really ended the session (Patrol has no true reload, so check
+    // the state a reload would restore from): no portal user on the portal's
+    // own Firebase app, no saved portal session, and the portal stays closed.
+    expect(FirebaseScope.isPartnerPortal, isTrue, reason: 'portal route must run on the partner-portal app');
+    expect(scopedAuth().currentUser, isNull, reason: 'portal user still signed in after sign-out');
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.reload();
+    final saved = prefs.getKeys().where((k) => k.startsWith('tashil_portal_auth_v2_')).toList();
+    expect(saved, isEmpty, reason: 'saved portal session left behind: $saved');
+    await $.pump(const Duration(seconds: 3));
+    expect($(_signIn), findsWidgets);
     expect($(RegExp(_brandLabel)), findsNothing);
   });
 }
