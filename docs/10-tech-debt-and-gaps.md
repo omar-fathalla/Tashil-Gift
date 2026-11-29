@@ -22,6 +22,7 @@
 | ملفات ضخمة | `create_event_screen.dart` ~10 آلاف سطر، `invoices_log_screen.dart` ~8.5 ألف، `ai_receipt_service.dart` ~6 آلاف. صعب تتراجع وتتختبر | TAG-36 (تقسيم صفحة الحملة)، الباقي لسه |
 | منطق الأهلية متكرر في مكانين | `PromotionalRuleMatcher` (Dart، للعرض) و `campaign_eligibility.js` (السيرفر، المرجع). أي اختلاف بينهم = العميل يشوف «كسبت» والسيرفر يرفض (زي TAG-67 و TAG-69) | TAG-72 |
 | 7 ملفات اختبار فاشلة (14 اختبار) | `tool/ci/known_failing_tests.txt`، مش بتوقّف الـ CI | TAG-73 |
+| قواعد العروض والرصيد جوه مستند الحملة | كل قاعدة بتنسخ قايمة المنتجات كاملة، وكل صرف بيكتب `allocatedPrizes` على نفس المستند. وفيه 7 كتّاب للرصيد في العميل بيعملوا read-modify-write من غير transaction (الجرد في [plans/TAG-99/1B](plans/TAG-99/1B-campaign-stock-current.md)) | TAG-99 |
 | نقل المحتوى لـ `content/` لسه ناقص | مراحل 2 و 3، والمسودات و«جرّب على فاتورة» بيعدّوا حد الحجم | TAG-63، TAG-64، TAG-65، TAG-66 |
 | «نجاح كداب» بعد مهلة الحفظ في شاشات تانية | الشركات والسلاسل والمنتجات | TAG-35 |
 | مؤجلات C-02 | حفظ الحملة من السيرفر مع `stockRev`، legacy tally، تنظيف `linkedGifts`، نقل الفرع | TAG-37 → TAG-38..42 |
