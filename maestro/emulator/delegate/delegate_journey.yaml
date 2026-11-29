@@ -1,0 +1,126 @@
+# TAG-90: the delegate (مندوب) journey from the delegate link, on the local
+# emulators (seed: maestro/support/seed_delegate.mjs). The same journey runs
+# in Patrol (patrol_test/delegate_journey_test.dart), which also checks the
+# server ledger and the invoices log content.
+#
+# Maestro web cannot answer the browser's file chooser, so the receipt comes
+# from the emulator-only "فاتورة تجريبية (emulator)" button (synthetic
+# fixture, 1402 EGP, no Gemini). Patrol covers the real file chooser.
+url: http://127.0.0.1:7360/promoter/fixture-delegate
+name: "delegate: brief, stock, upload, 3 gifts, invoices log, duplicate"
+tags:
+  - emulator
+  - delegate
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: "اسم العميل \\(اختياري\\)"
+    timeout: 90000
+
+# 1. Campaign brief: the three spend tiers.
+- tapOn:
+    id: e2e-promoter-brief
+- extendedWaitUntil:
+    visible: "دليل وقواعد الحملة"
+    timeout: 15000
+- assertVisible: "3 عروض"
+- assertVisible: "قسيمة شراء 50 جنيه"
+- tapOn:
+    text: "إغلاق الدليل"
+    index: 0
+
+# 2. Gift stock before the upload: 5 of 5 per gift, nothing given today.
+- tapOn:
+    id: e2e-promoter-gift-balance
+- extendedWaitUntil:
+    visible: "رصيد ومخزون الهدايا"
+    timeout: 15000
+- assertVisible: "قسيمة شراء 150 جنيه.*5 من إجمالي 5.*"
+- assertVisible: "0 فاتورة"
+- tapOn: "إغلاق نافذة الرصيد"
+
+# 3. Customer details and the receipt.
+- tapOn: "اسم العميل \\(اختياري\\)"
+- inputText: "عميل المندوب"
+- tapOn: "رقم هاتف العميل.*"
+- inputText: "01000000000"
+- scrollUntilVisible:
+    element:
+      id: e2e-use-synthetic-receipt
+- tapOn:
+    id: e2e-use-synthetic-receipt
+- scrollUntilVisible:
+    element: "فحص الفاتورة بالذكاء الاصطناعي"
+    centerElement: true
+- tapOn: "فحص الفاتورة بالذكاء الاصطناعي"
+
+# 4. Three gifts: 1402 EGP on a consuming 500/350/200 ladder.
+- extendedWaitUntil:
+    visible: "اختر هديتك \\(3 هدايا مستحقة\\)"
+    timeout: 60000
+- repeat:
+    times: 2
+    commands:
+      - tapOn: "قسيمة شراء .*اختيار للفرصة \\d"
+      - tapOn: "تأكيد الهدية.*"
+      - extendedWaitUntil:
+          visible: "تهانينا! ألف مبروك"
+          timeout: 30000
+      - scrollUntilVisible:
+          element: "اختيار الهدية التالية.*"
+      - tapOn: "اختيار الهدية التالية.*"
+      - extendedWaitUntil:
+          notVisible: "تهانينا! ألف مبروك"
+          timeout: 30000
+- tapOn: "قسيمة شراء .*اختيار للفرصة 3"
+- tapOn: "تأكيد الهدية.*"
+- extendedWaitUntil:
+    visible: "تهانينا! ألف مبروك"
+    timeout: 30000
+- assertVisible: "قسيمة شراء 100 جنيه"
+- scrollUntilVisible:
+    element: "تم \\(العميل التالي\\)"
+- tapOn: "تم \\(العميل التالي\\)"
+
+# 5. Gift stock after: two 150 vouchers and one 100 voucher left the branch.
+# (The "today" counters follow the receipt date, so they are not checked.)
+- extendedWaitUntil:
+    visible:
+      id: e2e-promoter-gift-balance
+    timeout: 30000
+- tapOn:
+    id: e2e-promoter-gift-balance
+- extendedWaitUntil:
+    visible: "رصيد ومخزون الهدايا"
+    timeout: 15000
+- extendedWaitUntil:
+    visible: "قسيمة شراء 150 جنيه.*3 من إجمالي 5.*"
+    timeout: 15000
+- assertVisible: "قسيمة شراء 100 جنيه.*4 من إجمالي 5.*"
+- tapOn: "إغلاق نافذة الرصيد"
+
+# 6. The invoices log opens (Patrol checks its rows).
+- tapOn:
+    id: e2e-promoter-invoices
+- extendedWaitUntil:
+    visible: "بحث برقم الفاتورة.*"
+    timeout: 15000
+- tapOn: "إغلاق"
+
+# 7. The same receipt again is refused.
+- extendedWaitUntil:
+    visible: "اسم العميل \\(اختياري\\)"
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: e2e-use-synthetic-receipt
+- tapOn:
+    id: e2e-use-synthetic-receipt
+- scrollUntilVisible:
+    element: "فحص الفاتورة بالذكاء الاصطناعي"
+    centerElement: true
+- tapOn: "فحص الفاتورة بالذكاء الاصطناعي"
+- extendedWaitUntil:
+    visible: "الفاتورة دي اترفعت واتقبلت قبل كده"
+    timeout: 60000
