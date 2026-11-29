@@ -87,25 +87,32 @@ void main() {
         // KPI counts both seeded receipts; the rows sit below the KPI cards,
         // so scroll the invoices view down to each one.
         await waitOrDump($, $('إجمالي الفواتير المقبولة'));
-        final kpiScrollable = find
-            .ancestor(of: find.text('إجمالي الفواتير المقبولة'), matching: find.byWidgetPredicate(
-                (w) => w is Scrollable && axisDirectionToAxis(w.axisDirection) == Axis.vertical))
-            .first;
-        // Drive the scroll position directly: scrollTo needs a hit-testable
-        // view, and this page has none that stays on screen.
-        final position = $.tester.state<ScrollableState>(kpiScrollable).position;
+        // Rows stream in after the tab opens and sit in a nested list below
+        // the KPI cards. Sweep every vertical Scrollable on screen from the
+        // top until the row is built, for up to 30 s. (Patrol's scrollTo
+        // needs a hit-testable view, which this page does not keep.)
         for (final number in brandReceipts) {
-          // The receipts stream in after the tab opens, so sweep the page
-          // from the top until the row shows or 30 s pass.
           final row = find.textContaining(number);
           final deadline = DateTime.now().add(const Duration(seconds: 30));
           while (row.evaluate().isEmpty && DateTime.now().isBefore(deadline)) {
-            position.jumpTo(0);
-            await $.pump(const Duration(milliseconds: 500));
-            while (row.evaluate().isEmpty && position.pixels < position.maxScrollExtent) {
-              position.jumpTo((position.pixels + position.viewportDimension * 0.7).clamp(0, position.maxScrollExtent));
+            final positions = find
+                .byWidgetPredicate((w) => w is Scrollable && axisDirectionToAxis(w.axisDirection) == Axis.vertical)
+                .evaluate()
+                .map((e) => (e as StatefulElement).state)
+                .whereType<ScrollableState>()
+                .map((st) => st.position)
+                .where((p) => p.hasContentDimensions && p.maxScrollExtent > 0)
+                .toList();
+            for (final position in positions) {
+              position.jumpTo(0);
               await $.pump(const Duration(milliseconds: 300));
+              while (row.evaluate().isEmpty && position.pixels < position.maxScrollExtent) {
+                position.jumpTo((position.pixels + position.viewportDimension * 0.7).clamp(0, position.maxScrollExtent));
+                await $.pump(const Duration(milliseconds: 300));
+              }
+              if (row.evaluate().isNotEmpty) break;
             }
+            if (positions.isEmpty) await $.pump(const Duration(milliseconds: 500));
           }
           await waitOrDump($, $(RegExp(RegExp.escape(number))));
         }
