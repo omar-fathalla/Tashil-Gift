@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'claim_callable_fallback.dart';
+import 'emulator_callable.dart';
 import 'firebase_emulator_config.dart';
 import 'firebase_service.dart';
 import 'distributed_counter_service.dart';
@@ -1695,44 +1696,6 @@ class CompanyGiftsService {
     );
   }
 
-  /// Emulator builds only: calls callable [name] on the loopback functions
-  /// emulator with the local App Check header and returns its `result`.
-  /// Errors come back as an [Exception] with the server message, the same
-  /// shape [_callUpdateBranchAllocations] throws for a deployed function.
-  Future<Map<String, dynamic>> _callOnEmulatorLoopback(String name, Map<String, dynamic> payload) async {
-    final host = kFirebaseEmulatorHost;
-    if (!kFirebaseEmulator || (host != '127.0.0.1' && host != 'localhost' && host != '::1')) {
-      throw Exception('Emulator callable host is not loopback.');
-    }
-    final token = await scopedAuth().currentUser?.getIdToken();
-    if (token == null || token.isEmpty) throw Exception('unauthenticated');
-    final projectId = FirebaseScope.app.options.projectId;
-    final response = await http
-        .post(
-          Uri.parse('http://$host:5001/$projectId/$kFunctionsRegion/$name'),
-          headers: {
-            'content-type': 'application/json',
-            'authorization': 'Bearer $token',
-            'x-firebase-appcheck': 'local.emulator.token',
-          },
-          body: jsonEncode({'data': payload}),
-        )
-        .timeout(const Duration(seconds: 30));
-    Object? decoded;
-    try {
-      decoded = jsonDecode(response.body);
-    } catch (_) {
-      decoded = null;
-    }
-    if (response.statusCode >= 200 && response.statusCode < 300) {
-      final result = decoded is Map ? decoded['result'] : null;
-      return result is Map ? Map<String, dynamic>.from(result) : <String, dynamic>{};
-    }
-    final error = decoded is Map ? decoded['error'] : null;
-    final message = error is Map ? (error['message'] ?? '').toString().trim() : '';
-    throw Exception(message.isNotEmpty ? message : 'HTTP ${response.statusCode}');
-  }
-
   String _callableStatusCode(String status, int httpStatus) {
     const codes = {
       'CANCELLED': 'cancelled',
@@ -2102,14 +2065,16 @@ class CompanyGiftsService {
     // App Check provider, so it goes through the loopback path with the
     // local emulator header, like decrementCampaignPrize. Production and dev
     // builds never take this path.
-    if (kFirebaseEmulator) {
-      return _callOnEmulatorLoopback('updateBranchAllocations', payload);
-    }
     try {
-      final res = await scopedFunctions()
-          .httpsCallable('updateBranchAllocations')
-          .call(payload);
-      final data = res.data;
+      final Object? data;
+      if (kFirebaseEmulator) {
+        data = await callEmulatorCallable('updateBranchAllocations', payload);
+      } else {
+        final res = await scopedFunctions()
+            .httpsCallable('updateBranchAllocations')
+            .call(payload);
+        data = res.data;
+      }
       return data is Map ? Map<String, dynamic>.from(data) : <String, dynamic>{};
     } on FirebaseFunctionsException catch (e) {
       final msg = (e.message ?? '').trim();
