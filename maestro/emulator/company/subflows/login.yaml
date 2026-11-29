@@ -1,0 +1,25 @@
+# Subflow (not a test on its own): fills the partner portal login form.
+# Needs USER and PASS. Reloads the login page, then selects fields by their Arabic labels.
+url: http://127.0.0.1:7360/company/fixture-company
+tags:
+  - subflow
+---
+# Reload first: after a refused login the error text also contains
+# "اسم المستخدم" and "كلمة المرور", so the label selectors stop being unique.
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: ".*البوابة التنفيذية للشركة والـ ROI.*"
+    timeout: 90000
+- tapOn: "(?s)اسم المستخدم.*"
+- eraseText: 60
+- inputText: ${USER}
+- tapOn: "(?s)كلمة المرور.*"
+- eraseText: 60
+- inputText:
+    text: ${PASS}
+    label: Type the fixture password
+- scrollUntilVisible:
+    element: "تسجيل الدخول للبوابة"
+    centerElement: true
+- tapOn: "تسجيل الدخول للبوابة"

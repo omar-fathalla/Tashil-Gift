@@ -91,3 +91,19 @@ test("TAG-98: reseeding (merge:true) clears a stale manual pause on the awaiting
   assert.strictEqual(merged.pausedManually, false);
   assert.strictEqual(activationVerdict(merged, now), "eligible");
 });
+
+test("company_gifts numeric fields are numbers (TAG-95)", () => {
+  const { gifts } = buildSeedData(1_800_000_000_000);
+  assert.ok(gifts.length > 0);
+  for (const g of gifts) {
+    for (const f of ["quantity", "totalQuantity", "unitValue"].filter((k) => k in g)) {
+      assert.strictEqual(typeof g[f], "number", `${g.id}.${f}`);
+    }
+    assert.ok(Array.isArray(g.batches) && g.batches.length > 0, `${g.id}.batches`);
+    for (const b of g.batches) {
+      assert.strictEqual(typeof b.batchNumber, "number", `${g.id}.batches.batchNumber`);
+      assert.ok(Number.isInteger(b.batchNumber), `${g.id}.batches.batchNumber`);
+      assert.strictEqual(typeof b.quantity, "number", `${g.id}.batches.quantity`);
+    }
+  }
+});

@@ -141,7 +141,6 @@ async function main() {
     const { id, ...rest } = g;
     put("company_gifts", id, {
       ...rest, availableQuantity: g.totalQuantity, allocatedInOtherCampaigns: 0, orderIndex: 0, lowStockThreshold: 5,
-      batches: [{ id: `${id}-b1`, batchNumber: "DEV-1", quantity: g.totalQuantity, supplyDate: new Date(), referenceNumber: "DEV", notes: "بيانات تجربة", addedBy: "seed_dev" }],
       createdAt: new Date(),
     });
   }
