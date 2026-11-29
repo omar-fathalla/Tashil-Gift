@@ -1,6 +1,8 @@
 # المرحلة 1ب: رصيد الحملة في `events/{id}/stock/current` (مسار الفلوس)
 
 > تيكت فرعية مقترحة تحت TAG-99. مرتبطة بـ TAG-38 (`stockRev`). **خطة بس:** مفيش كود ولا rules ولا هجرة في الـ PR ده.
+>
+> **شرط قبل التنفيذ:** TAG-100 (PR #121، لسه مفتوح) تتدمج في `dev` الأول. هي بتعدّل `deleteGiftCascade` و`cleanupOrphanedPrizesForCompany` نفسهم (C5 وC6 تحت). الجرد والأسطر هنا على `1633e90`، فلازم يتعادوا على `dev` بعد دمج TAG-100 قبل ما 1ب تبدأ.
 
 ## السبب
 
@@ -39,15 +41,38 @@
 * **الـ shared pool:** نفس الـ query (`companySlug` + `isActive == true`)، لكن مع `.select("balanceMode", "stockStore", "allocatedPrizes")` (Admin SDK بيدعم الـ projection في الـ transaction، **لازم يتأكد على الـ emulator**) عشان القواعد والمحتوى ما يتنزلوش. بعدها:
   * الحملة اللي متحوّلة: `tx.getAll(...stockRefs)` وتتكتب في `stock/current` بتاعها.
   * الحملة اللي لسه ما اتحولتش: الصفوف من `allocatedPrizes` اللي في الـ projection، وتتكتب على مستندها زي النهارده.
+  * **حملة في الـ pool `stockStore: "current"` ومفيش `stock/current` بتاعها:** نفس الـ fail closed. الصرف كله بيترفض بـ `campaign_stock_unavailable` (ومعاه `eventId` الحملة الناقصة في التفاصيل)، و**عمره ما بيقرا `allocatedPrizes` المتجمّدة على مستندها**. اخترنا الرفض بدل إننا نشيل الحملة من الـ pool بصمت، لأن شيلها بيغيّر الصف اللي `findSharedPoolRow` بيختاره من غير ما حد يعرف.
   * `findSharedPoolRow` و`sharedPoolEnabled` ([#L417](https://github.com/omar-fathalla/Tashil-Gift/blob/1633e90481ad431b9d7278d4fdae1c07c06b2625/functions/security_functions.js#L417)) من غير تغيير. ومستند واحد بس بيتكتب لكل حملة.
 * **الصرف من الواتساب** بيعدّي على نفس `applyCampaignPrizeClaim` ([waha_webhook.js#L589](https://github.com/omar-fathalla/Tashil-Gift/blob/1633e90481ad431b9d7278d4fdae1c07c06b2625/functions/waha_webhook.js#L589))، فبيتنقل معاه تلقائي. والاختبار لازم يغطيه.
 
 ### الكتابة بالجملة والتسوية (`updateBranchAllocations`)
 
-* `bulk` ([branch_allocations.js#L254](https://github.com/omar-fathalla/Tashil-Gift/blob/1633e90481ad431b9d7278d4fdae1c07c06b2625/functions/branch_allocations.js#L254)): نفس الـ payload (`events[].allocatedPrizes`). جوه الـ transaction: `assertConsumedKept` على صفوف المرجع، والكتابة في `stock/current` + `stockRev: increment(1)` لو الحملة متحوّلة، أو على مستند الحملة لو لسه. و`branchNames` يفضل على مستند الحملة.
-* `settlement` ([#L296](https://github.com/omar-fathalla/Tashil-Gift/blob/1633e90481ad431b9d7278d4fdae1c07c06b2625/functions/branch_allocations.js#L296)): نفس الكلام. `lastSettlementId`/`lastSettledAt` يفضلوا على مستند الحملة (مش رصيد).
-* `syncAvailable` ([#L228](https://github.com/omar-fathalla/Tashil-Gift/blob/1633e90481ad431b9d7278d4fdae1c07c06b2625/functions/branch_allocations.js#L228)): يقرا الصفوف من المرجع لكل حملة.
-* ملاحظة على اللي موجود: `bulk` بيكتب الـ array اللي حسبها العميل، ومن غير مقارنة `stockRev` (بيزوّده بس). الحماية الوحيدة إن `assertConsumedKept` + `loadHandedOut` بيمنعوا إن الرصيد المصروف يرجع. **المرحلة دي ما بتغيرش السلوك ده**، والاختبار بيأكد إنه ما اتكسرش.
+**السلوك النهارده بالظبط (من الكود، مش من الوصف القديم):**
+
+| | `bulk` ([branch_allocations.js#L254](https://github.com/omar-fathalla/Tashil-Gift/blob/1633e90481ad431b9d7278d4fdae1c07c06b2625/functions/branch_allocations.js#L254)) | `settlement` ([branch_allocations.js#L296](https://github.com/omar-fathalla/Tashil-Gift/blob/1633e90481ad431b9d7278d4fdae1c07c06b2625/functions/branch_allocations.js#L296)) |
+|---|---|---|
+| بيكتب | الـ array اللي العميل حسبها كلها (`cleanPrizes`) | الـ array اللي العميل حسبها كلها، على طول ([branch_allocations.js#L328](https://github.com/omar-fathalla/Tashil-Gift/blob/1633e90481ad431b9d7278d4fdae1c07c06b2625/functions/branch_allocations.js#L328)) |
+| `assertConsumedKept` | أيوه ([branch_allocations.js#L282](https://github.com/omar-fathalla/Tashil-Gift/blob/1633e90481ad431b9d7278d4fdae1c07c06b2625/functions/branch_allocations.js#L282))، على الصفوف اللي اتغيّرت بس، و`loadHandedOut` قبل الـ transaction | **لأ.** مفيش أي فحص على الصفوف |
+| مقارنة `stockRev` | لأ (بيزوّده بس) | لأ (بيزوّده بس) |
+| صرف حصل بين قراية الشاشة والإرسال | الصف بيتقارن بنسخة الـ transaction، فالصرف بيخلّيه «اتغيّر» ويتفحص. بيترفض لو `allocated - remaining` الجديدة أقل من `min(stored, real)` ([#L170](https://github.com/omar-fathalla/Tashil-Gift/blob/1633e90481ad431b9d7278d4fdae1c07c06b2625/functions/branch_allocations.js#L170)). `real` جاي من `loadHandedOut` **قبل** الـ transaction، فصرف فاتورته لسه ما اتحسبتش في `loadHandedOut` ممكن يتمسح | **بيتمسح دايمًا**: `remainingQuantity` بترجع للرقم اللي الشاشة حسبته، والقطعة المصروفة بترجع للرصيد |
+| الصفوف العامة (من غير `branchName`) | **مش محمية**: `assertConsumedKept` بتسيبها في القديم ([branch_allocations.js#L150](https://github.com/omar-fathalla/Tashil-Gift/blob/1633e90481ad431b9d7278d4fdae1c07c06b2625/functions/branch_allocations.js#L150)) والجديد ([branch_allocations.js#L155](https://github.com/omar-fathalla/Tashil-Gift/blob/1633e90481ad431b9d7278d4fdae1c07c06b2625/functions/branch_allocations.js#L155))، فالعميل يقدر يرجّع رصيدها | مش محمية (مفيش فحص أصلًا) |
+
+**القرار في 1ب: الاختيار (أ) من المراجعة.** 1ب بتنقل `bulk` و`settlement` لـ `stock/current` **بنفس السلوك ده بالظبط**، من غير ما تضيف أو تشيل أي فحص:
+
+* `bulk`: نفس الـ payload، و`assertConsumedKept` على صفوف المرجع (`stock/current` لو متحوّلة) بنفس الشروط، والكتابة في المرجع + `stockRev: increment(1)`. و`branchNames` يفضل على مستند الحملة.
+* `settlement`: نفس الكتابة المباشرة للـ array في المرجع + `increment(1)`، من غير `assertConsumedKept` ومن غير مقارنة `stockRev`. و`lastSettlementId`/`lastSettledAt` يفضلوا على مستند الحملة (مش رصيد)، في نفس الـ transaction.
+* `syncAvailable` ([branch_allocations.js#L228](https://github.com/omar-fathalla/Tashil-Gift/blob/1633e90481ad431b9d7278d4fdae1c07c06b2625/functions/branch_allocations.js#L228)): يقرا الصفوف من المرجع لكل حملة.
+* **ممنوع على المنفّذ** يضيف `assertConsumedKept` على `settlement` أو يحمي الصفوف العامة جوه 1ب. ده تغيير في مسار الفلوس، وتست 4 تحت بيثبّت السلوك الحالي عشان أي تغيير يبان.
+
+### مخاطر موجودة النهارده، بتتنقل زي ما هي (scope لوحده)
+
+دول **مش** بيتصلحوا في 1ب. محتاجين تيكت لوحدها وموافقة Mohamed (ما اتعملتش تيكت في الشغل ده):
+
+1. **التسوية بتكتب فوق صرف حصل في النص:** `recordWeekendSettlement` بيقرا المستند ([company_gifts_service.dart#L1956](https://github.com/omar-fathalla/Tashil-Gift/blob/1633e90481ad431b9d7278d4fdae1c07c06b2625/lib/core/services/company_gifts_service.dart#L1956)–[company_gifts_service.dart#L1962](https://github.com/omar-fathalla/Tashil-Gift/blob/1633e90481ad431b9d7278d4fdae1c07c06b2625/lib/core/services/company_gifts_service.dart#L1962))، وبيحسب الرصيد الجديد على العميل، وبعدين السيرفر بيكتبه من غير فحص. أي صرف في الفترة دي بيتمسح، والقطعة المصروفة بترجع للرصيد.
+2. **الصفوف العامة مش محمية** في `bulk` ولا `settlement`.
+3. **`bulk` من غير مقارنة `stockRev`:** الحماية بعدد المصروف من الفواتير بس (`min(stored, real)`)، و`real` بيتقري قبل الـ transaction. فصرف فاتورته لسه ما اتحسبتش ممكن يتمسح.
+
+الاقتراح للتيكت دي (مش قرار): `settlement` تبعت `openedStockRev` وتاخد `STOCK_MOVED` زي حفظ التعديل، و`assertConsumedKept` تغطي الصفوف العامة بمفتاح `giftId` من غير فرع، وتست لكل حالة.
 
 ### حفظ التعديل (`saveCampaignEdit`، TAG-38)
 
@@ -67,14 +92,16 @@
 
 ### كتّاب العميل اللي لازم يتنقلوا
 
-الحملات المتحوّلة مفيش عميل يكتب رصيدها (`stock/current` بالـ Admin SDK بس). فكل كاتب من دول يا إما يتحول لـ action جديد في `updateBranchAllocations` (اقتراح: `rows_patch` بيعدّل صفوف محددة جوه transaction مع `assertConsumedKept`)، يا إما يتشال:
+الحملات المتحوّلة مفيش عميل يكتب رصيدها (`stock/current` بالـ Admin SDK بس). فكل كاتب من دول يا إما يتحول لـ action جديد في `updateBranchAllocations` (اقتراح: `rows_patch` بيعدّل صفوف محددة جوه transaction مع `assertConsumedKept`)، يا إما يتشال.
+
+**`rows_patch` ذرّي:** C3 وC4 وC5 النهارده بيكتبوا الصفوف و`promotionalRules` في update واحد. بعد 1ب الـ rules بترفض أي update فيه `allocatedPrizes` على حملة متحوّلة، فلو الكاتب فضل يبعت القواعد مباشرة والصفوف في `rows_patch`، هيبقى فيه كتابتين ممكن واحدة تنجح والتانية لأ. القرار: **`rows_patch` بيستقبل تعديل الصفوف وتعديل `linkedGifts` في القواعد مع بعض**، والسيرفر بيكتب `stock/current` و`promotionalRules` على مستند الحملة في transaction واحدة. والعميل ما بيكتبش القواعد لوحده للحملات المتحوّلة في المسارات دي. وللحملات اللي لسه ما اتحولتش، نفس الـ action بيكتب المستند زي النهارده (update واحد).
 
 | الكاتب | النهارده | بعد 1ب |
 |---|---|---|
 | `updateBranchPrizeAllocation` | batch مباشر + `stockRev` | `rows_patch` |
-| `updateGiftDetails` (cascade) | RMW على كل حملات الشركة | `rows_patch` لكل حملة (الاسم والصورة بس) |
-| `resolvePrizeImagesForEvent` | RMW، بيكتب الصفوف كلها عشان صورة | **يتشال من الرصيد**: الصورة تتحل وقت العرض، وما تتكتبش على الصفوف |
-| `deleteGiftCascade` | RMW بيشيل صفوف | `rows_patch` (حذف) مع `assertConsumedKept` |
+| `updateGiftDetails` (cascade، [company_gifts_service.dart#L1009](https://github.com/omar-fathalla/Tashil-Gift/blob/1633e90481ad431b9d7278d4fdae1c07c06b2625/lib/core/services/company_gifts_service.dart#L1009)) | RMW على كل حملات الشركة، و**update واحد** فيه `allocatedPrizes` و`promotionalRules` (الـ `linkedGifts`) و`stockRev` | `rows_patch` لكل حملة، و**`rows_patch` نفسه بيعدّل `linkedGifts` في القواعد** في نفس الـ transaction (الاسم والصورة بس). مفيش كتابتين منفصلتين من العميل |
+| `resolvePrizeImagesForEvent` ([company_gifts_service.dart#L1153](https://github.com/omar-fathalla/Tashil-Gift/blob/1633e90481ad431b9d7278d4fdae1c07c06b2625/lib/core/services/company_gifts_service.dart#L1153)–[company_gifts_service.dart#L1157](https://github.com/omar-fathalla/Tashil-Gift/blob/1633e90481ad431b9d7278d4fdae1c07c06b2625/lib/core/services/company_gifts_service.dart#L1157)) | RMW من شاشات الألعاب، بيكتب `allocatedPrizes` و`promotionalRules` و`stockRev` عشان صورة | **الـ backfill يتشال خالص** (مش بس من الرصيد): الصورة تتحل وقت العرض في الذاكرة، ومفيش أي كتابة على `events` من الدالة دي، لا الصفوف ولا القواعد |
+| `deleteGiftCascade` ([company_gifts_service.dart#L1283](https://github.com/omar-fathalla/Tashil-Gift/blob/1633e90481ad431b9d7278d4fdae1c07c06b2625/lib/core/services/company_gifts_service.dart#L1283)) | RMW بيشيل صفوف وبيعدّل `promotionalRules` في نفس الـ update | `rows_patch` (حذف) مع `assertConsumedKept`، **وتعديل القواعد في نفس الـ transaction**. المنطق هو اللي TAG-100 هتسيبه (بعد الدمج) |
 | `cleanupOrphanedPrizesForCompany` | RMW | `rows_patch` |
 | `_decrementCampaignPrizeLocal` (fallback للموظفين لو الـ callable مش متاح) | RMW من غير `stockRev` | **ممنوع** للحملات المتحوّلة (الخطأ يبان) |
 | `replenishCampaignPrize` (إرجاع من سجل الفواتير) | RMW من غير `stockRev` | action `replenish` على السيرفر |
@@ -90,6 +117,21 @@
 * `CampaignStockRepository.hydrate(event)` (زي `CampaignContentRepository.hydrate`): لو `stockStore == "current"` يقرا `stock/current` ويحط `allocatedPrizes` و`stockRev` في `EventModel`. ولو لأ ما يقراش حاجة زيادة.
 * الشاشات اللي بتعرض الرصيد مباشر: stream على `stock/current` لكل حملة مفتوحة، مش على `events`.
 * لو مستند الحملة بيقول `"current"` و`stock/current` مش موجود: **الرسالة تبان** (`PortalDataErrorView`)، وما نعرضش رصيد صفر.
+
+### نسخة عميل قديمة بتقرا حملة متحوّلة (شرط قبل التحويل على الإنتاج)
+
+النسخة القديمة من صفحة الرفع والمندوب ما بتعرفش `stock/current`، فبتقرا `allocatedPrizes` المتجمّدة على مستند الحملة. وبتختار منها الهدية اللي بتعرضها: `prizeNames` من الصفوف اللي `remainingQuantity > 0`، و`designatedPrizeObj` من `availablePrizes`، ولو مفيش رصيد بترجع لأول صف في `allocatedPrizes` حتى لو صفر ([multi_campaign_receipt_evaluator.dart#L261](https://github.com/omar-fathalla/Tashil-Gift/blob/1633e90481ad431b9d7278d4fdae1c07c06b2625/lib/core/services/multi_campaign_receipt_evaluator.dart#L261)–[multi_campaign_receipt_evaluator.dart#L277](https://github.com/omar-fathalla/Tashil-Gift/blob/1633e90481ad431b9d7278d4fdae1c07c06b2625/lib/core/services/multi_campaign_receipt_evaluator.dart#L277)، و`availablePrizesForBranch` في [event_model.dart#L884](https://github.com/omar-fathalla/Tashil-Gift/blob/1633e90481ad431b9d7278d4fdae1c07c06b2625/lib/features/admin/domain/event_model.dart#L884)–[event_model.dart#L1023](https://github.com/omar-fathalla/Tashil-Gift/blob/1633e90481ad431b9d7278d4fdae1c07c06b2625/lib/features/admin/domain/event_model.dart#L1023)).
+
+* لو الرصيد **اتزوّد** بعد التحويل: النسخة القديمة تشوف صفر وما تعرضش هدية موجودة.
+* لو الرصيد **خلص** بعد التحويل: النسخة القديمة تعرض هدية، والسيرفر يرفض الصرف.
+* السيرفر بيفضل المرجع، فمفيش صرف زيادة. لكن العميل ممكن يخسر هدية من غير ما يعرف. والـ reload التلقائي best effort ([app_update_checker.dart#L117](https://github.com/omar-fathalla/Tashil-Gift/blob/1633e90481ad431b9d7278d4fdae1c07c06b2625/lib/core/update/app_update_checker.dart#L117)).
+
+**البوابة (قبل أي تحويل على `tashil-gift`):**
+
+1. النسخة اللي فيها `CampaignStockRepository.hydrate` (وكل الشاشات اللي فوق بتقرا من المرجع) **اتنشرت على الإنتاج**.
+2. القياس: `app_version` موجود النهارده على الفاتورة ([client_receipt_upload_screen.dart#L1987](https://github.com/omar-fathalla/Tashil-Gift/blob/1633e90481ad431b9d7278d4fdae1c07c06b2625/lib/features/client_portal/presentation/client_receipt_upload_screen.dart#L1987))، و`clientBuild` جديد في طلبات `decrementCampaignPrize` و`updateBranchAllocations` و`saveCampaignEdit` (بيتسجل بس، ما بيرفضش).
+3. **صفر استخدام للنسخ الأقدم** من نسخة الـ hydrate، في `receipts_transactions` وفي طلبات الصرف، **لمدة يتفق عليها Mohamed صراحةً**. المدة دي **مش متحددة** في الخطة دي، ولازم تتكتب في تيكت 1ب قبل التحويل.
+4. لو فيه استخدام قديم، التحويل يستنى. مفيش تحويل «على أمل» إن الـ reload هيحصل.
 
 ### التقسيم لكل فرع
 
@@ -163,13 +205,22 @@
 1. **صرف عادي:** حملة متحوّلة، `stock/current` بيقل، ومستند الحملة ما اتكتبش (`updateTime` زي ما هو).
 2. **shared pool:** حملتين لنفس الشركة: (أ) الاتنين متحوّلين، (ب) المصدر متحوّل والتانية لأ، (ج) العكس. الصرف بيكتب في مرجع كل حملة بس، والـ projection ما بينزّلش `promotionalRules`.
 3. **صفوف عامة من غير فرع**، وكود الفرع من رقم الفاتورة (`branchIdFromStoreCode`)، والـ trim لما الفاتورة تعدّي الحد. والنتيجة **بالظبط** زي نفس الحالة بالشكل القديم (نفس الـ fixtures في `shared_prize_pool.test.js` و`receipt_unit_cap.test.js`).
-4. **bulk وsettlement:** على حملة متحوّلة وحملة لأ في نفس الطلب، و`assertConsumedKept` بيرفض إن الرصيد المصروف يرجع.
+4. **bulk وsettlement، characterization للسلوك الحالي (القرار أ):** نفس الحالات على حملة متحوّلة وحملة لأ في نفس الطلب، والنتيجة لازم تبقى **زي الشكل القديم بالظبط**:
+   * (أ) `bulk` بيرجّع رصيد مصروف لصف ليه `branchName` والفاتورة متحسبة في `loadHandedOut` ← `failed-precondition`.
+   * (ب) `bulk` على صف عام (من غير `branchName`) بيرجّع رصيد مصروف ← **بيعدّي** (مش محمي النهارده)، والتست بيوثّق ده.
+   * (ج) `settlement` بعد صرف حصل بين قراية الشاشة والإرسال ← **بيعدّي، والصرف اللي في النص بيتمسح** (`remainingQuantity` = اللي الشاشة بعتته). التست بيوثّق الخطر ده، **مش** بيتوقع رفض.
+   * (د) `settlement` على صف عام ← بيعدّي من غير فحص.
+   * لو التيكت المنفصلة اتوافق عليها بعدين، (ب) و(ج) و(د) هم اللي يتغيّروا فيها، مش في 1ب.
 5. **حفظ تعديل وصرف في نفس الوقت:** (أ) تعديل رصيد + صرف ← التعديل يحتفظ بالصرف و`stockRev` يزيد 1. (ب) bulk في النص ← `STOCK_MOVED`. (ج) صفحة اتفتحت قبل التحويل ← `STOCK_MOVED`.
 6. **نسخة أدمن قديمة:** (أ) callable بالـ payload القديم ← يتكتب في `stock/current` بس. (ب) كتابة مباشرة لـ `allocatedPrizes` على حملة متحوّلة ← `PERMISSION_DENIED`، والحقل القديم ما اتغيّرش.
 7. **`stockStore: "current"` من غير `stock/current`** ← رفض بـ `campaign_stock_unavailable`، ومفيش أي رصيد اتصرف.
+   * (ب) نفس الحالة لحملة **في الـ pool** (مش الحملة نفسها): الصرف بيترفض بـ `campaign_stock_unavailable`، ومفيش كتابة على أي حملة، و`allocatedPrizes` المتجمّدة على مستندها ما اتقرتش ولا اتكتبت.
+   * (ج) الـ projection جوه الـ transaction: `.select("balanceMode","stockStore","allocatedPrizes")` بيرجّع الحقول دي بس، والصرف من الـ pool بيطلع زي الـ query الكاملة.
 8. **الواتساب:** `applyCampaignPrizeClaim` بـ `actor.system` و`allowCreateReceipt` على حملة متحوّلة.
-9. **الـ rules:** مصفوفة الصلاحيات اللي فوق، وكل كتابة من العميل على `stock/current` ممنوعة.
-10. **الهجرة (dev بس):** `--dry-run` بيطلع نفس الصفوف ونفس مجموع `remainingQuantity` لكل (هدية، فرع)، والتشغيل الحقيقي idempotent (التشغيل التاني ما بيغيرش حاجة).
-11. `flutter analyze`، `flutter test`، static guards، وMaestro/Patrol لرحلة المندوب والصرف.
+9. **نسخة عميل قديمة بتقرا حملة متحوّلة:** `EventModel` من مستند الحملة بس (من غير `hydrate`)، والرصيد الحقيقي في `stock/current` اتغيّر في الاتجاهين. التست بيوثّق إن العرض بيغلط (صفر أو هدية خلصانة)، وإن السيرفر بيرفض أي صرف مش موجود في `stock/current`. ده سبب البوابة قبل التحويل، مش حاجة بتتصلح بالكود القديم.
+10. **`rows_patch` الذرّي:** تعديل اسم/صورة هدية وحذفها على حملة متحوّلة ← الصفوف في `stock/current` و`linkedGifts` في القواعد اتكتبوا مع بعض، ولو واحد فشل التاني ما اتكتبش. و`resolvePrizeImagesForEvent` ما بيكتبش أي حاجة على `events`.
+11. **الـ rules:** مصفوفة الصلاحيات اللي فوق، وكل كتابة من العميل على `stock/current` ممنوعة.
+12. **الهجرة (dev بس):** `--dry-run` بيطلع نفس الصفوف ونفس مجموع `remainingQuantity` لكل (هدية، فرع)، والتشغيل الحقيقي idempotent (التشغيل التاني ما بيغيرش حاجة).
+13. `flutter analyze`، `flutter test`، static guards، وMaestro/Patrol لرحلة المندوب والصرف.
 
 **ممنوع ندّعي** إن البطء اتحل قبل ما يتقاس على dev: زمن الصرف وحجم اللي بيتنزّل لكل صرف في شاشة بتسمع على الحملة، قبل التحويل وبعده.

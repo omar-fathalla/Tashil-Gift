@@ -43,11 +43,16 @@
 
 ### 2) المجموعة في subcollection
 
-* **`events/{id}/products/{docId}`**: `{barcode, barcodeKeys[], name, normName, brand, ruleIds[], setVersion}`.
-  * `normName` = `norm(name)` **بتاعة Node** (المرجع، لأنها هي اللي بتقرر الصرف). ويتعمل منها نسخة في Dart (`serverNorm`) عليها اختبار تطابق بنفس الـ fixtures.
+* **`events/{id}/products/{docId}`** بنوعين من المستندات، **وكل نوع جاي من قايمته على القاعدة لوحدها**:
+  * **مستند باركود** (`kind: "barcode"`): `{kind, barcode, barcodeKeys[], ruleIds[], setVersion}`. الباركود من `selectedBarcodes` نفسها (بعد `trim` بس، زي `explicitMember`). `docId` = `${setVersion}_${barcode}`. **مفيهوش `normName`**، ولو فيه `name`/`brand` للعرض بس، ومحدش بيعمل عليهم query ولا بيستخدمهم في العضوية.
+  * **مستند اسم** (`kind: "name"`): `{kind, name, normName, ruleIds[], setVersion}`. `name` = النص من `selectedProductNames` **زي ما هو**، و`normName` = `norm(name)` **بتاعة Node** (المرجع، لأنها هي اللي بتقرر الصرف). `docId` = `${setVersion}_n_${sha1(normName)}`. **كل** اسم في `selectedProductNames` بياخد مستند `_n_` لوحده، حتى لو فيه باركود في القاعدة لنفس المنتج. ويتعمل من `norm` نسخة في Dart (`serverNorm`) عليها اختبار تطابق بنفس الـ fixtures.
   * `barcodeKeys` = `[barcode]`، ولو `barcode.length >= 13` كمان `barcode.slice(0, -1)`.
-  * `docId` = `${setVersion}_${barcode}`، أو `${setVersion}_n_${sha1(normName)}` لو مفيش باركود.
-* **على القاعدة (inline، صغير):** `scope`، `productSetVersion`، `productSetCount`، `productSetBarcodeCount`، `productSetHash` (sha256 للباركودات مترتبة، وده بيحل محل `poolKey`/`barcodeKey` **بنفس التجميع**)، `productSetCoveredBrandTokens` (معمولة بـ `hasWords` على أسماء المجموعة، عشان `namesBrandOutsideCampaign`)، `productSetBrandHints` (أول كلمة، عشان `_extractCampaignBrands`)، `productSetMentions` (`{rollOn: bool, …}` عشان TAG-87)، و`hasItemScope: true`.
+* **ممنوع في التحويل والحفظ:**
+  * **الاسم ما يتجابش من الكتالوج** (`company_products`) ولا من مستند الباركود. `explicitMember` بيعتبر السطر عضو لو اسمه بيطابق `selectedProductNames` بالظبط ([#L48](https://github.com/omar-fathalla/Tashil-Gift/blob/1633e90481ad431b9d7278d4fdae1c07c06b2625/functions/consuming_spend_ladder.js#L48)–[#L49](https://github.com/omar-fathalla/Tashil-Gift/blob/1633e90481ad431b9d7278d4fdae1c07c06b2625/functions/consuming_spend_ladder.js#L49))، فلو الاسم جه من الكتالوج ممكن يدخل اسم ما كانش في القاعدة (توسيع)، أو يضيع اسم كان فيها.
+  * **مفيش zip بالترتيب** بين `selectedBarcodes` و`selectedProductNames` (ولا `selectedProductIds`). القوايم دي مستقلة على القاعدة، وطولها وترتيبها مش مضمونين يتطابقوا.
+  * الاسم الفاضي بعد `norm` ما بياخدش مستند (زي `norm(sel) && …` في `explicitMember`).
+* **القاعدة في الذاكرة** (القسم 3) بتتبني من النوعين لوحدهم: `selectedBarcodes` = باركودات مستندات `barcode`، و`selectedProductNames` = `name` بتاع مستندات `name`. واستعلام الاسم (`normName in`) بيتعمل على مستندات `kind == "name"` بس.
+* **على القاعدة (inline، صغير):** `scope`، `productSetVersion`، `productSetCount`، `productSetBarcodeCount`، `productSetHash` (sha256 للباركودات مترتبة، وده بيحل محل `poolKey`/`barcodeKey` **بنفس التجميع**)، `productSetCoveredBrandTokens` (معمولة بـ `hasWords` على `selectedProductNames` نفسها، مش على أسماء الكتالوج، عشان `namesBrandOutsideCampaign`)، `productSetBrandHints` (أول كلمة، عشان `_extractCampaignBrands`)، `productSetMentions` (`{rollOn: bool, …}` عشان TAG-87)، و`hasItemScope: true`.
 * **الكتابة:** من السيرفر بس (callable للحفظ، بالـ Admin SDK)، batch بـ 500. الـ version الجديد يتكتب الأول، وبعدين `productSetVersion` على القاعدة يتغير في transaction واحدة مع باقي الحفظ، وبعدها يتمسح القديم. زي `contentVersion` في TAG-62. واللي بيقرا لازم يقرا الـ version اللي في القاعدة بالظبط.
 * **التوافق:** لو القاعدة فيها `selectedBarcodes`/`selectedProductNames` inline ومفيهاش `productSetVersion`، تتقري زي النهارده. ولو فيها `productSetVersion`، ما يتقراش غير الـ subcollection. **ولو القاعدة فيها الاتنين، الحفظ يترفض** (مفيش قاعدة فيها مكانين).
 
@@ -57,7 +62,7 @@
 
 1. **مفاتيح الباركود** لكل سطر: `b`، ولو `b.length >= 13` كمان `b.slice(0, -1)`. وبعدين query `barcodeKeys array-contains-any` على دفعات 30، مع `setVersion ==`.
 2. **مفاتيح الاسم:** `norm(line.name)`، وquery `normName in` على دفعات 30.
-3. من الـ candidates بنعمل **قاعدة في الذاكرة** (`selectedBarcodes`/`selectedProductNames` = الـ candidates اللي `ruleIds` فيها القاعدة دي)، وبنندَه **`explicitMember` من غير أي تغيير**.
+3. من الـ candidates بنعمل **قاعدة في الذاكرة** (`selectedBarcodes` = مستندات `barcode`، و`selectedProductNames` = `name` بتاع مستندات `name`، كل واحد لوحده، من الـ candidates اللي `ruleIds` فيها القاعدة دي)، وبنندَه **`explicitMember` من غير أي تغيير**.
 
 **ليه ده مش بيضيّع سطر كان بيتحسب** (لازم يتثبت باختبار):
 * الباركود المطابق: المفتاح `b` نفسه.
@@ -89,7 +94,11 @@
 * لكل قاعدة: المجموعة الحالية (`selectedBarcodes` ∪ `selectedProductNames`) بتتقارن بكتالوج الشركة بالـ version (`company_products_meta` من 1أ، ويونيليفر الـ slug-ين).
   * = الكتالوج كله بالظبط ← **مرشحة** لـ `all_company`، والتحويل الفعلي محتاج موافقة.
   * غير كده ← `product_set` بنفس العناصر.
-* التقرير لكل قاعدة: العدد قبل وبعد، والعناصر اللي في القاعدة ومش في الكتالوج (بتفضل في المجموعة)، و`productSetHash` قبل وبعد (لازم يبقى زي `poolKey` القديم بالظبط).
+* التقرير لكل قاعدة: العدد قبل وبعد، والعناصر اللي في القاعدة ومش في الكتالوج (بتفضل في المجموعة)، و`productSetHash` قبل وبعد (لازم يبقى زي `poolKey` القديم بالظبط، و`poolKey` باركودات بس: [#L71](https://github.com/omar-fathalla/Tashil-Gift/blob/1633e90481ad431b9d7278d4fdae1c07c06b2625/functions/consuming_spend_ladder.js#L71)).
+* **تساويين لازم يطلعوا في التقرير لكل قاعدة، وأي فرق يوقف التحويل:**
+  * `set(norm(selectedProductNames))` قبل (من غير الفاضي) **=** `set(normName)` لمستندات `kind == "name"` بعد.
+  * `set(trim(selectedBarcodes))` قبل (من غير الفاضي) **=** `set(barcode)` لمستندات `kind == "barcode"` بعد.
+  * والتقرير بيكتب الفرق بالعناصر (الزيادة والناقص في كل اتجاه)، مش العدد بس.
 * بيرفض أي project مش `tashil-gift-dev` أو `demo-*`، وبيبدأ بـ `--dry-run`. والإنتاج بعد User Test وموافقة Mohamed بس، والحقول القديمة ما تتمسحش قبل ما النسخ القديمة تتحدث (الشرط في [README.md](README.md)).
 
 ## الكود على GitHub
@@ -145,7 +154,9 @@
 1. القاعدة بـ `productSetVersion` ← نفس النتيجة اللي بالقوايم inline في كل fixtures الأهلية الموجودة (`campaign_eligibility.test.js`، `min_spend_page_alignment`، `ladder_stock_row`، `tag72`).
 2. الـ prefix في الاتجاهين، وباركود أقصر من 12 ما يعملش prefix (TAG-86).
 3. `namesBrandOutsideCampaign` بـ `productSetCoveredBrandTokens` = نفس النتيجة بـ `texts` القديمة.
-4. `productSetHash` = `poolKey` القديم للقواعد 2/3/4 بتاعة يونيليفر (نفس الـ pool).
+4. `productSetHash` = `poolKey` القديم للقواعد 2/3/4 بتاعة يونيليفر (نفس الـ pool). وده بيثبت الباركودات بس، فمعاه:
+   * (ب) لكل قاعدة من قواعد يونيليفر التلاتة: `set(norm(selectedProductNames))` قبل = `set(normName)` بعد، و`set(selectedBarcodes)` قبل = `set(barcode)` بعد.
+   * (ج) قاعدة فيها اسم من غير باركود، وباركود اسمه في الكتالوج مختلف عن اسمه في القاعدة، وقوايم بطول مختلف ← الاسم بتاع القاعدة بس هو اللي بيتطابق، واسم الكتالوج **ما** بيتطابقش (مفيش توسيع)، ومفيش اسم بيضيع.
 5. قاعدة فيها الاتنين (inline + version) ← الحفظ يترفض.
 6. rules: المصفوفة اللي فوق، و`company_products` ممنوع للمجهول بعد التفعيل.
 
