@@ -1695,6 +1695,44 @@ class CompanyGiftsService {
     );
   }
 
+  /// Emulator builds only: calls callable [name] on the loopback functions
+  /// emulator with the local App Check header and returns its `result`.
+  /// Errors come back as an [Exception] with the server message, the same
+  /// shape [_callUpdateBranchAllocations] throws for a deployed function.
+  Future<Map<String, dynamic>> _callOnEmulatorLoopback(String name, Map<String, dynamic> payload) async {
+    final host = kFirebaseEmulatorHost;
+    if (!kFirebaseEmulator || (host != '127.0.0.1' && host != 'localhost' && host != '::1')) {
+      throw Exception('Emulator callable host is not loopback.');
+    }
+    final token = await scopedAuth().currentUser?.getIdToken();
+    if (token == null || token.isEmpty) throw Exception('unauthenticated');
+    final projectId = FirebaseScope.app.options.projectId;
+    final response = await http
+        .post(
+          Uri.parse('http://$host:5001/$projectId/$kFunctionsRegion/$name'),
+          headers: {
+            'content-type': 'application/json',
+            'authorization': 'Bearer $token',
+            'x-firebase-appcheck': 'local.emulator.token',
+          },
+          body: jsonEncode({'data': payload}),
+        )
+        .timeout(const Duration(seconds: 30));
+    Object? decoded;
+    try {
+      decoded = jsonDecode(response.body);
+    } catch (_) {
+      decoded = null;
+    }
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      final result = decoded is Map ? decoded['result'] : null;
+      return result is Map ? Map<String, dynamic>.from(result) : <String, dynamic>{};
+    }
+    final error = decoded is Map ? decoded['error'] : null;
+    final message = error is Map ? (error['message'] ?? '').toString().trim() : '';
+    throw Exception(message.isNotEmpty ? message : 'HTTP ${response.statusCode}');
+  }
+
   String _callableStatusCode(String status, int httpStatus) {
     const codes = {
       'CANCELLED': 'cancelled',
@@ -2060,6 +2098,13 @@ class CompanyGiftsService {
   }
 
   Future<Map<String, dynamic>> _callUpdateBranchAllocations(Map<String, dynamic> payload) async {
+    // TAG-91: the callable enforces App Check, and an emulator build has no
+    // App Check provider, so it goes through the loopback path with the
+    // local emulator header, like decrementCampaignPrize. Production and dev
+    // builds never take this path.
+    if (kFirebaseEmulator) {
+      return _callOnEmulatorLoopback('updateBranchAllocations', payload);
+    }
     try {
       final res = await scopedFunctions()
           .httpsCallable('updateBranchAllocations')
