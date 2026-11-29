@@ -4,7 +4,7 @@
 # from the server. The portal users exist only inside the emulator; they are
 # not secrets. /agency/<slug> is an alias of /ops/<slug>.
 url: http://127.0.0.1:7360/agency/fixture-agency
-name: "agency: refused logins, receipt KPI, edit and save a branch balance, tabs, sign out"
+name: "agency - refused logins, receipt KPI, edit and save a branch balance, tabs, sign out"
 tags:
   - emulator
   - agency

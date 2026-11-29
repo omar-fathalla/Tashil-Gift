@@ -1,16 +1,22 @@
 # Subflow (not a test on its own): fills the partner portal login form on the
-# agency link. Needs USER and PASS. Fields are selected by their Arabic labels.
-# A filled field's accessible name is "<label>\n<value>", and Maestro's regex
-# must match the whole name, so the patterns use (?s) to let .* cross the
-# newline (the second login failed without it).
+# agency link. Needs USER and PASS. The fields are selected by their e2e ids:
+# after a refused login the error banner pushes the form down and the label
+# match failed, so the flow scrolls back up to the username field first.
 url: http://127.0.0.1:7360/agency/fixture-agency
 tags:
   - subflow
 ---
-- tapOn: "(?s)اسم المستخدم.*"
+- scrollUntilVisible:
+    element:
+      id: e2e-portal-username
+    direction: UP
+    centerElement: true
+- tapOn:
+    id: e2e-portal-username
 - eraseText: 60
 - inputText: ${USER}
-- tapOn: "(?s)كلمة المرور.*"
+- tapOn:
+    id: e2e-portal-password
 - eraseText: 60
 - inputText:
     text: ${PASS}
