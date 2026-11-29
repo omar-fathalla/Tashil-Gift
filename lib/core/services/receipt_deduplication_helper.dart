@@ -1,6 +1,8 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/foundation.dart';
+import 'emulator_callable.dart';
+import 'firebase_emulator_config.dart';
 import 'firebase_scope.dart';
 
 /// Result of checking a receipt for duplication in Firestore.
@@ -176,19 +178,25 @@ class ReceiptDeduplicationHelper {
     // is "unknown" (not duplicate): the deterministic-ID create is still blocked
     // by the rules if the receipt already exists for the campaign.
     try {
-      final res = await scopedFunctions()
-          .httpsCallable(
-            'checkReceiptDuplicate',
-            options: HttpsCallableOptions(timeout: const Duration(seconds: 20)),
-          )
-          .call<dynamic>({
+      final payload = <String, Object?>{
         'receiptNumber': cleanNumber,
         'companySlug': companySlug,
         'campaignId': (campaignId != null && campaignId.isNotEmpty) ? campaignId : null,
         'isMultiScan': isMultiScan,
         if (exactDocId) 'exactDocId': true,
-      });
-      final data = res.data;
+      };
+      // TAG-90: emulator builds have no App Check, so they call the functions
+      // emulator directly (loopback, local App Check header). Without this the
+      // duplicate check always failed there and e2e runs never saw it.
+      final data = kFirebaseEmulator
+          ? await callEmulatorCallable('checkReceiptDuplicate', payload)
+          : (await scopedFunctions()
+                  .httpsCallable(
+                    'checkReceiptDuplicate',
+                    options: HttpsCallableOptions(timeout: const Duration(seconds: 20)),
+                  )
+                  .call<dynamic>(payload))
+              .data;
       final isDup = data is Map && data['duplicate'] == true;
       if (!isDup) return ReceiptDuplicateCheckResult.notDuplicate;
       final summary = (data['summary'] is Map) ? Map<String, dynamic>.from(data['summary'] as Map) : const <String, dynamic>{};

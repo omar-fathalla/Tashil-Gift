@@ -1,7 +1,7 @@
 # TAG-90: a campaign that is active but closed to delegates
 # (isPromoterActive=false) shows the suspended screen on the delegate link.
 url: http://127.0.0.1:7360/promoter/fixture-delegate-paused
-name: "delegate: campaign closed to delegates"
+name: "delegate - campaign closed to delegates (company link)"
 tags:
   - emulator
   - delegate

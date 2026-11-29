@@ -17,12 +17,14 @@ under `support/`:
 | --- | --- |
 | `emulator/config.yaml` | Runs every `emulator/*/*.yaml` and skips flows tagged `subflow`. |
 | `emulator/admin/` | The fixture admin signs in, sees the seeded campaign and opens its edit screen. |
-| `emulator/delegate/` | The delegate (مندوب) journey from `/promoter/<slug>` (TAG-90): campaign brief, gift stock, customer details, receipt, 3 gifts, stock after, invoices log, duplicate refused; and a campaign closed to delegates. |
+| `emulator/delegate/` | The delegate (مندوب) journey from `/promoter/<slug>` (TAG-90): campaign brief, gift stock, customer details, receipt, 3 gifts, stock after, invoices log, duplicate refused; and a campaign closed to delegates, by the company link and by the `?event=<id>` link. |
 | `emulator/agency/`, `emulator/company/` | The agency and brand portal journeys (their own tickets). |
 | `emulator/<journey>/subflows/` | Reusable steps, tagged `subflow`, called with `runFlow`. |
 | `support/seed_<journey>.mjs` | Seeds one journey. The runner runs every `seed_*.mjs` before the flows. Use your own slug and ids (`fixture-<journey>`, `maestro-<journey>-*`). |
 | `support/emulator_rest.mjs` | Shared helpers for the seeds (emulator REST, 127.0.0.1 only). |
 | `dev/` | `https://tashil-gift-dev.web.app`, read-only smoke: sign in and open a campaign. By hand only. |
+
+Flow `name:` values become folder names in the CI report artifact, and GitHub refuses `:` `"` `<` `>` `|` `*` `?` there, so write `delegate - ...`, not `delegate: ...`.
 
 The same journeys run in Patrol (`patrol_test/`, tool 6), which can also read
 the widget tree and the server ledger directly.
@@ -78,6 +80,7 @@ export MAESTRO_DEV_ADMIN_PASSWORD=...
   (`lib/core/services/e2e_semantics.dart`). Use them for icon-only buttons.
 - Otherwise select by the Arabic text (Maestro matches it as a regex, so
   escape `(` and `)`).
+- The admin sign-in screen pre-fills the bootstrap email in normal builds. E2E builds leave it empty, because Maestro web types at the cursor and can't select all.
 - `E2E_SEMANTICS=true` builds the accessibility tree from the start and pins
   `flt-semantics-host` to the left: in an RTL page Flutter puts it at the right
   edge, every node lands off screen and taps fail with "move target out of

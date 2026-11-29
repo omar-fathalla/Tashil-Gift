@@ -5,7 +5,7 @@
 # emulators (demo-tashil-branch) and seeds the fixture admin below.
 # The account exists only inside the Auth emulator; it is not a secret.
 url: http://127.0.0.1:7360/
-name: "emulator: admin signs in and opens a campaign"
+name: "emulator - admin signs in and opens a campaign"
 tags:
   - emulator
 env:
@@ -35,7 +35,20 @@ env:
     visible:
       id: e2e-campaign-card
     timeout: 60000
-- assertVisible: ${CAMPAIGN_NAME}
+# Other journeys seed campaigns too (delegate, agency, company), so filter
+# the list down to this flow's campaign before opening the first card.
+- tapOn: "بحث باسم الحملة أو الشركة.*"
+- inputText: ${CAMPAIGN_NAME}
+- extendedWaitUntil:
+    visible: "إدارة الحملات والفعاليات النشطة \\((1|١)\\)"
+    timeout: 15000
+# The card sits low on the page. It is the last thing on it, so it can't be
+# centered (centerElement fails there).
+- scrollUntilVisible:
+    element:
+      id: e2e-campaign-actions
+    direction: DOWN
+    timeout: 15000
 - tapOn:
     id: e2e-campaign-actions
     index: 0

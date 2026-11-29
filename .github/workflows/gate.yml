@@ -159,6 +159,8 @@ jobs:
     env:
       FIREBASE_TOOLS_VERSION: 15.37.0
       MAESTRO_VERSION: 2.13.0
+      # sha256 of that release's maestro.zip; a new version needs a new value.
+      MAESTRO_SHA256: ccc536679ed35e3a84b7e9e5c364f2371204c291fb331fec8c00e3e496dda5ff
       GOOGLE_APPLICATION_CREDENTIALS: ""
     steps:
       - name: Checkout (full history, for the diff against the base)
@@ -216,6 +218,7 @@ jobs:
         run: |
           curl -fsSL -o "$RUNNER_TEMP/maestro.zip" \
             "https://github.com/mobile-dev-inc/maestro/releases/download/cli-${MAESTRO_VERSION}/maestro.zip"
+          echo "${MAESTRO_SHA256}  $RUNNER_TEMP/maestro.zip" | sha256sum -c -
           unzip -q "$RUNNER_TEMP/maestro.zip" -d "$HOME"
           echo "$HOME/maestro/bin" >> "$GITHUB_PATH"
           # The runner's ChromeDriver matches its Chrome; Maestro web finds it on PATH.
