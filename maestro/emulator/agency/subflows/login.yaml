@@ -1,0 +1,18 @@
+# Subflow (not a test on its own): fills the partner portal login form on the
+# agency link. Needs USER and PASS. Fields are selected by their Arabic labels.
+url: http://127.0.0.1:7360/agency/fixture-agency
+tags:
+  - subflow
+---
+- tapOn: "اسم المستخدم.*"
+- eraseText: 60
+- inputText: ${USER}
+- tapOn: "كلمة المرور.*"
+- eraseText: 60
+- inputText:
+    text: ${PASS}
+    label: Type the fixture password
+- scrollUntilVisible:
+    element: "تسجيل الدخول للبوابة"
+    centerElement: true
+- tapOn: "تسجيل الدخول للبوابة"
