@@ -1291,11 +1291,10 @@ class CompanyGiftsService {
           .where('companySlug', isEqualTo: slug)
           .get();
 
-      final validGiftIds = giftsSnap.docs.map((d) => d.id.trim()).toSet();
-      final validGiftNames = giftsSnap.docs
-          .map((d) => _normalizePrizeText((d.data()['giftName'] ?? d.data()['name'] ?? '').toString()))
-          .where((s) => s.isNotEmpty)
-          .toSet();
+      final liveGifts = [
+        for (final d in giftsSnap.docs)
+          (id: d.id, name: (d.data()['giftName'] ?? d.data()['name'] ?? '').toString()),
+      ];
 
       // 2. Query events for this company
       final eventsSnap = await _firestore
@@ -1310,15 +1309,20 @@ class CompanyGiftsService {
 
         final updatedPrizes = allocatedPrizesRaw.where((p) {
           if (p is! Map<String, dynamic>) return false;
-          final pGiftId = (p['giftId'] ?? '').toString().trim();
-          final pName = (p['name'] ?? '').toString().trim();
-          final cleanPName = _normalizePrizeText(pName);
+          final pGiftId = (p['giftId'] ?? '').toString();
+          final pName = (p['name'] ?? '').toString();
 
-          // TAG-100: id first, then the exact, non-empty normalized name (a
-          // re-created gift keeps its rows). Never a partial name: a row of
-          // «كارت مشتريات 100 جنيه» is not kept alive by a gift «كارت».
-          final isValid = validGiftIds.contains(pGiftId) ||
-              (cleanPName.isNotEmpty && validGiftNames.contains(cleanPName));
+          // TAG-100: same matcher as the delete cascade. A row with an id is
+          // live only if that id is a live gift (a stale id is an orphan even
+          // when a live gift has the same name). A row without an id is live
+          // only by an exact, non-empty normalized name: «كارت» never keeps a
+          // row of «كارت مشتريات 100 جنيه» alive.
+          final isValid = liveGifts.any((g) => LinkedGiftCleanup.refersTo(
+                refId: pGiftId,
+                refName: pName,
+                giftId: g.id,
+                giftName: g.name,
+              ));
 
           if (!isValid) {
             eventChanged = true;

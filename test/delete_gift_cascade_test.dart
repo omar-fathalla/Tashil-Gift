@@ -291,26 +291,50 @@ void main() {
   });
 
   group('cleanupOrphanedPrizesForCompany (fake Firestore)', () {
-    test('keeps rows by id or exact name; a partial name no longer keeps an orphan alive', () async {
-      final db = FakeFirebaseFirestore();
+    late FakeFirebaseFirestore db;
+
+    setUp(() async {
+      db = FakeFirebaseFirestore();
       await db.collection('company_gifts').doc('kart').set({'companySlug': 'co', 'giftName': 'كارت'});
       await db.collection('company_gifts').doc('v50').set({'companySlug': 'co', 'giftName': 'فواتشر 50 جنيه'});
-      await db.collection('events').doc('e').set({
-        'companySlug': 'co',
-        'stockRev': 0,
-        'allocatedPrizes': [
-          _prize('kart', 'كارت'), // by id
-          _prize('v50old', 'فواتشر 50 جنيه'), // re-created gift: exact name
-          _prize('gone', 'كارت مشتريات 100 جنيه'), // orphan; «كارت» is only part of its name
-          _prize('', 'شنطة'), // orphan without id
-        ],
-      });
+    });
 
+    Future<List<dynamic>> run(List<Map<String, dynamic>> prizes) async {
+      await db.collection('events').doc('e').set({'companySlug': 'co', 'stockRev': 0, 'allocatedPrizes': prizes});
       await CompanyGiftsService(db).cleanupOrphanedPrizesForCompany('co');
+      return (await db.collection('events').doc('e').get()).data()!['allocatedPrizes'] as List;
+    }
 
-      final data = (await db.collection('events').doc('e').get()).data()!;
-      expect((data['allocatedPrizes'] as List).map((p) => p['giftId']), ['kart', 'v50old']);
-      expect(data['stockRev'], 1);
+    test('the id decides: a stale id is an orphan even when a live gift has the same name', () async {
+      final kept = await run([
+        _prize('kart', 'كارت'), // live id
+        _prize('v50old', 'فواتشر 50 جنيه'), // stale id, same name as live «v50»
+      ]);
+      expect(kept.map((p) => p['giftId']), ['kart']);
+      expect((await db.collection('events').doc('e').get()).data()!['stockRev'], 1);
+    });
+
+    test('a live id stays valid even when its row carries a different name', () async {
+      final kept = await run([_prize('v50', 'اسم قديم للفواتشر')]);
+      expect(kept.map((p) => p['giftId']), ['v50']);
+      expect((await db.collection('events').doc('e').get()).data()!['stockRev'], 0);
+    });
+
+    test('a legacy row without an id is kept by the exact normalized name', () async {
+      final kept = await run([_prize('', 'فواتشر  ٥٠ جنيه')]);
+      expect(kept.single['name'], 'فواتشر  ٥٠ جنيه');
+    });
+
+    test('empty and partial names never match a live gift', () async {
+      final kept = await run([
+        _prize('', 'كارت مشتريات 100 جنيه'), // «كارت» is only part of its name
+        _prize('', 'فواتشر'), // part of «فواتشر 50 جنيه»
+        _prize('', ''),
+        _prize('', '   '),
+        _prize('', 'شنطة'),
+        _prize('kart', 'كارت'),
+      ]);
+      expect(kept.map((p) => p['giftId']), ['kart']);
     });
   });
 }
