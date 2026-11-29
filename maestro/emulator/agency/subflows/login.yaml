@@ -1,13 +1,16 @@
 # Subflow (not a test on its own): fills the partner portal login form on the
 # agency link. Needs USER and PASS. Fields are selected by their Arabic labels.
+# A filled field's accessible name is "<label>\n<value>", and Maestro's regex
+# must match the whole name, so the patterns use (?s) to let .* cross the
+# newline (the second login failed without it).
 url: http://127.0.0.1:7360/agency/fixture-agency
 tags:
   - subflow
 ---
-- tapOn: "اسم المستخدم.*"
+- tapOn: "(?s)اسم المستخدم.*"
 - eraseText: 60
 - inputText: ${USER}
-- tapOn: "كلمة المرور.*"
+- tapOn: "(?s)كلمة المرور.*"
 - eraseText: 60
 - inputText:
     text: ${PASS}
