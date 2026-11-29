@@ -60,16 +60,28 @@ import '../domain/campaign_min_spend.dart';
 import '../../../core/utils/receipt_image_calibrator.dart';
 import '../../../core/widgets/optimistic_receipt_scanner_card.dart';
 
+/// TAG-92: Arabic texts of the brand portal preview notice.
+const String kPortalPreviewTitleAr = 'معاينة فقط';
+const String kPortalPreviewBodyAr =
+    'هذه معاينة لشاشة المندوب فقط. فحص الفواتير وحفظها غير متاح من بوابة البراند، ورفع الفواتير يتم من رابط المندوب.';
+
 class ClientReceiptUploadScreen extends ConsumerStatefulWidget {
   final String? companySlug;
   final EventModel? event;
   final String? initialEventId;
+
+  /// TAG-92: true when the screen is embedded in the brand portal ("Promoter"
+  /// tab). The portal runs on its own signed-in Firebase app, so the preview
+  /// must never touch that session (no sign out, no anonymous sign-in), and it
+  /// never scans or saves receipts: reps upload from the promoter link.
+  final bool isPortalPreview;
 
   const ClientReceiptUploadScreen({
     super.key,
     this.companySlug,
     this.event,
     this.initialEventId,
+    this.isPortalPreview = false,
   });
 
   @override
@@ -167,11 +179,15 @@ class _ClientReceiptUploadScreenState
   /// transactions are the main suspect for the next scan's permission-denied,
   /// so they only run for signed-in staff.
   bool get _canHarvestCatalog {
+    // TAG-92: a brand manager previewing the screen is not staff.
+    if (widget.isPortalPreview) return false;
     final u = ref.read(firebaseAuthProvider).currentUser;
     return u != null && !u.isAnonymous;
   }
 
   void _watchRepSession() {
+    // TAG-92: the brand portal session belongs to the portal, not to the rep.
+    if (widget.isPortalPreview) return;
     try {
       final auth = ref.read(firebaseAuthProvider);
       _authSubscription = auth.authStateChanges().listen((user) {
@@ -184,6 +200,8 @@ class _ClientReceiptUploadScreenState
   }
 
   Future<bool> _restoreRepSession({bool forceRefresh = false}) async {
+    // TAG-92: never sign the brand manager out from the portal preview.
+    if (widget.isPortalPreview) return false;
     if (_restoringSession) return false;
     _restoringSession = true;
     try {
@@ -258,6 +276,10 @@ class _ClientReceiptUploadScreenState
     try {
       final auth = ref.read(firebaseAuthProvider);
       if (auth.currentUser != null) return null;
+      // TAG-92: in the portal preview, a missing session is the portal's to
+      // fix (it asks the manager to sign in again). Do not start an
+      // anonymous session on the portal app.
+      if (widget.isPortalPreview) return StateError('no-session');
       // Keep the auth watcher from starting a second sign-in meanwhile.
       _restoringSession = true;
       try {
@@ -924,6 +946,8 @@ class _ClientReceiptUploadScreenState
   /// retry. A call while a run is in progress is ignored; the silent retry is
   /// awaited inside the same guarded run.
   Future<void> _submitAndValidateReceipt() async {
+    // TAG-92: the portal preview never scans or saves receipts.
+    if (widget.isPortalPreview) return;
     await _runGuard.run(() async {
       UpdatePromptGuard.begin();
       try {
@@ -948,6 +972,7 @@ class _ClientReceiptUploadScreenState
   Future<void> _submitAndValidateReceiptImpl({
     bool isSessionRetry = false,
   }) async {
+    if (widget.isPortalPreview) return; // TAG-92: no receipt writes in preview.
     final run = ReceiptRunState(step: ReceiptSaveStep.session);
     _run = run;
     if (_receiptImages.isEmpty) {
@@ -4157,8 +4182,16 @@ class _ClientReceiptUploadScreenState
                             ),
                           ],
 
+                          // TAG-92: brand portal preview: persistent notice,
+                          // and no scan/save button at all.
+                          if (widget.isPortalPreview) ...[
+                            SizedBox(height: isMobile ? 16 : 24),
+                            _buildPortalPreviewNotice(isMobile),
+                          ],
+
                           // 4. M3 Action Button & Progress Tracker
-                          if (_receiptImages.isNotEmpty) ...[
+                          if (_receiptImages.isNotEmpty &&
+                              !widget.isPortalPreview) ...[
                             SizedBox(height: isMobile ? 16 : 22),
                             if (_isAiLoading) ...[
                               OptimisticReceiptScannerCard(
@@ -4170,6 +4203,7 @@ class _ClientReceiptUploadScreenState
                               const SizedBox(height: 16),
                             ],
                             M3ActionButton(
+                              key: const ValueKey('receipt-audit-button'),
                               width: double.infinity,
                               label: _isAiLoading
                                   ? strings.auditingProgressText
@@ -4253,6 +4287,55 @@ class _ClientReceiptUploadScreenState
     );
   }
 
+  /// TAG-92: persistent notice in the brand portal "Promoter" tab. The
+  /// preview shows the rep screen only; receipts are uploaded from the
+  /// promoter link, never with the brand manager's portal session.
+  Widget _buildPortalPreviewNotice(bool isMobile) {
+    final cs = colorScheme;
+    return Container(
+      key: const ValueKey('portal-preview-notice'),
+      padding: EdgeInsets.all(isMobile ? 16 : 24),
+      decoration: BoxDecoration(
+        color: cs.tertiaryContainer.withValues(alpha: 0.55),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: cs.tertiary.withValues(alpha: 0.4)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.visibility_outlined, size: 24, color: cs.onTertiaryContainer),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  _isAr ? kPortalPreviewTitleAr : 'Preview only',
+                  style: GoogleFonts.cairo(
+                    fontWeight: FontWeight.bold,
+                    fontSize: isMobile ? 13 : 14,
+                    color: cs.onTertiaryContainer,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  _isAr
+                      ? kPortalPreviewBodyAr
+                      : 'This is how the promoter screen looks. Receipts cannot be scanned or saved from the brand portal; promoters upload them from the promoter link.',
+                  style: GoogleFonts.cairo(
+                    fontSize: isMobile ? 12 : 13,
+                    height: 1.5,
+                    color: cs.onTertiaryContainer,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _recordRejectedReceipt({
     required AiReceiptAnalysisResult result,
     required List<Uint8List> allBytesList,
@@ -4262,6 +4345,7 @@ class _ClientReceiptUploadScreenState
     required List<String> unfulfilledConditions,
     required double totalValue,
   }) async {
+    if (widget.isPortalPreview) return; // TAG-92: no receipt writes in preview.
     try {
       final firestore = ref.read(firestoreProvider);
       final receiptNumber = result.receiptNumber.trim();
