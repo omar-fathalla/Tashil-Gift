@@ -34,4 +34,16 @@ abstract final class E2eIds {
   static const promoterGiftBalance = 'e2e-promoter-gift-balance';
   static const promoterInvoices = 'e2e-promoter-invoices';
   static const useSyntheticReceipt = 'e2e-use-synthetic-receipt';
+
+  // TAG-91: agency (ops) portal journey. Every editable branch balance cell
+  // carries this id; a flow picks one with `index:`.
+  static const balanceCell = 'e2e-balance-cell';
+  static const balancesSave = 'e2e-balances-save';
+  static const portalUsername = 'e2e-portal-username';
+  static const portalPassword = 'e2e-portal-password';
+  static const portalSettings = 'e2e-portal-settings';
+
+  /// Portal navigation rail item by tab index (agency: 0 invoices,
+  /// 1 balances, 2 vouchers, 3 daily sales, 4 gift stock).
+  static String portalTab(int index) => 'e2e-portal-tab-$index';
 }

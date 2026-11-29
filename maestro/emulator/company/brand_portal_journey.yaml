@@ -84,12 +84,16 @@ env:
 - runFlow: {file: subflows/open_tab.yaml, env: {TAB: "مخزون الهدايا", TIP: "تقرير للعرض فقط لمخزون الهدايا"}}
 
 # 5. Sign out from the settings dialog: back to the login screen.
-# The settings button sits at the bottom of the rail's scroll view.
+# The settings icon button exposes no text, so it is found by its id
+# (E2eIds.portalSettings, shared with the agency journey, TAG-91). It sits at
+# the bottom of the rail's scroll view.
 - scrollUntilVisible:
-    element: "(?s).*الإعدادات وتفضيلات النظام.*"
+    element:
+      id: e2e-portal-settings
     centerElement: true
     timeout: 20000
-- tapOn: "(?s).*الإعدادات وتفضيلات النظام.*"
+- tapOn:
+    id: e2e-portal-settings
 # The footer and the emulator banner cover the bottom of the dialog.
 - scrollUntilVisible:
     element: "(?s)(.*\\s)?تسجيل الخروج من البوابة(\\s.*)?"
