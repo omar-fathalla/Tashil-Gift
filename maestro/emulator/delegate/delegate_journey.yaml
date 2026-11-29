@@ -67,9 +67,15 @@ env:
 # 5. One gift per chance, 3 chances (1402 EGP on a consuming 500/350/200 ladder).
 - runFlow:
     file: subflows/pick_gift.yaml
+- scrollUntilVisible:
+    element: "^اختيار الهدية التالية.*"
+    direction: DOWN
 - tapOn: "^اختيار الهدية التالية.*"
 - runFlow:
     file: subflows/pick_gift.yaml
+- scrollUntilVisible:
+    element: "^اختيار الهدية التالية.*"
+    direction: DOWN
 - tapOn: "^اختيار الهدية التالية.*"
 - runFlow:
     file: subflows/pick_gift.yaml
