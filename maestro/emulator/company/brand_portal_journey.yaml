@@ -61,7 +61,7 @@ env:
 - runFlow: {file: subflows/open_tab.yaml, env: {TAB: "المؤشرات والتحاليل", TIP: "التقارير والتحليلات التفاعلية الشاملة للشركة"}}
 - runFlow: {file: subflows/open_tab.yaml, env: {TAB: "مقارنة التحاليل", TIP: "مقارنة أداء حملات الشركة المختلفة"}}
 - runFlow: {file: subflows/open_tab.yaml, env: {TAB: "الفواتير", TIP: "سجل الفواتير وتدقيق المنتجات والمبيعات"}}
-# The rows sit below the KPI cards; newest (MC-2002) first.
+# The rows sit below the KPI cards.
 - extendedWaitUntil:
     visible: ".*إجمالي الفواتير المقبولة.*"
     timeout: 30000
@@ -69,9 +69,11 @@ env:
     element: ".*MC-2002.*"
     direction: DOWN
     timeout: 30000
+# Scrolling down past MC-2002 never reaches MC-2001 (CI run on 29a02d8),
+# so it sits above MC-2002: look back up.
 - scrollUntilVisible:
     element: ".*MC-2001.*"
-    direction: DOWN
+    direction: UP
     timeout: 30000
 - runFlow: {file: subflows/open_tab.yaml, env: {TAB: "المبيعات", TIP: "كشف تحليلي مفصل للمبيعات اليومية"}}
 - runFlow: {file: subflows/open_tab.yaml, env: {TAB: "الأرصدة", TIP: "المكان المركزي لتغذية وتحديد أرصدة الهدايا"}}
