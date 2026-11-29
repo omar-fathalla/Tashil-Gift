@@ -4,10 +4,11 @@ url: http://127.0.0.1:7360/company/fixture-company
 tags:
   - subflow
 ---
-# The rail destination's accessible text also carries its tooltip, so match
-# the label anywhere in it. The rail comes first in the page, hence index 0.
+# The rail destination's accessible text also carries its tooltip on its own
+# line, so match TAB as a whole line (other tooltips mention "الفواتير" too).
+# The rail comes first in the page, hence index 0.
 - tapOn:
-    text: "(?s).*${TAB}.*"
+    text: "(?s)(.*\\n)?${TAB}(\\n.*)?"
     index: 0
 - waitForAnimationToEnd:
     timeout: 5000
