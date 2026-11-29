@@ -74,3 +74,32 @@ env:
 - runFlow:
     file: subflows/pick_gift.yaml
 - assertNotVisible: "^اختيار الهدية التالية.*"
+
+# 6. My invoices, same anonymous session (no clearState), default "اليوم" filter.
+- tapOn: "(?s).*عودة للفواتير.*"
+- extendedWaitUntil:
+    visible:
+      id: e2e-promoter-invoices-log
+    timeout: 60000
+- tapOn:
+    id: e2e-promoter-invoices-log
+- extendedWaitUntil:
+    visible: "(?s).*${RECEIPT_NUMBER}.*"
+    timeout: 30000
+- assertVisible: "(?s).*معتمدة ومقبولة.*"
+- pressKey: back
+
+# 7. The same receipt again is refused as already spent.
+- extendedWaitUntil:
+    visible:
+      id: e2e-synthetic-receipt
+    timeout: 30000
+- tapOn:
+    id: e2e-synthetic-receipt
+- scrollUntilVisible:
+    element: "فحص الفاتورة بالذكاء الاصطناعي"
+    direction: DOWN
+- tapOn: "فحص الفاتورة بالذكاء الاصطناعي"
+- extendedWaitUntil:
+    visible: "(?s).*الفاتورة دي اترفعت واتقبلت قبل كده.*"
+    timeout: 60000

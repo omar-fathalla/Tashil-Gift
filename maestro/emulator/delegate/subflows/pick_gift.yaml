@@ -7,7 +7,7 @@ tags:
 - extendedWaitUntil:
     visible: "(?s).*الفرصة الحالية.*"
     timeout: 90000
-- tapOn: "(?s).*قسيمة شراء.*"
+- tapOn: "(?s).*اختيار للفرصة.*"
 - tapOn: "^تأكيد الهدية.*"
 - extendedWaitUntil:
     visible: "(?s).*تهانينا! ألف مبروك.*"

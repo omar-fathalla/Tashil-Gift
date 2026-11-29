@@ -1,0 +1,22 @@
+# Delegate journey, step 9 (TAG-90): a separately seeded campaign that is
+# active but paused for reps (isPromoterActive=false) shows the paused screen
+# on /promoter/<slug> and on /promoter/<slug>?event=<id>.
+url: http://127.0.0.1:7360/promoter/maestro-delegate-paused-co
+name: "emulator: delegate sees the paused screen on both promoter routes"
+tags:
+  - emulator
+  - delegate
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: "(?s).*تم إيقاف هذه الحملة الترويجية مؤقتاً.*"
+    timeout: 90000
+- assertNotVisible:
+    id: e2e-synthetic-receipt
+- openLink: http://127.0.0.1:7360/promoter/maestro-delegate-paused-co?event=maestro-delegate-paused-event
+- extendedWaitUntil:
+    visible: "(?s).*تم إيقاف هذه الحملة الترويجية مؤقتاً.*"
+    timeout: 90000
+- assertNotVisible:
+    id: e2e-synthetic-receipt

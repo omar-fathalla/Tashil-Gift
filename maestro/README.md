@@ -1,6 +1,14 @@
 # Maestro web flows (gate tool 5, TAG-82 PR 3)
 
-Mac only. [Maestro web](https://docs.maestro.dev/get-started/supported-platform/web-browser)
+Runs locally (macOS/Linux) and in GitHub CI (job `maestro` in `gate.yml`,
+headless Chromium on ubuntu-24.04, Maestro pinned + sha256-checked by
+`tool/ci/install_maestro.sh`). Layout, shared by every journey (TAG-89/90/91):
+`maestro/emulator/<journey>/*.yaml` (subflows in `<journey>/subflows/`, tag
+`subflow`) and `maestro/support/seed_<journey>.mjs`; every seed runs before
+every flow, so each journey uses its own slug/event ids. The delegate journey
+is `emulator/delegate/` (TAG-90). The text below is from TAG-82 PR 3.
+
+[Maestro web](https://docs.maestro.dev/get-started/supported-platform/web-browser)
 is still Beta: Chromium only, locale fixed to `en-US`. It is **not installed**
 on the Mac yet: installing it is Mohamed's decision, and
 `tool/ci/maestro_web.sh` never installs it. Until then the gate reports tool 5
