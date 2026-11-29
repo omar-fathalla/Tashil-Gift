@@ -174,15 +174,20 @@ void main() {
     if (ctrl.text != '$savedQty') ctrl.text = '$savedQty';
     await $.pump(const Duration(milliseconds: 500));
     await $('حفظ وتثبيت كافة الأرصدة').scrollTo().tap();
-    await waitOrDump($, $(RegExp('تم حفظ وتثبيت كافة الأرصدة بنجاح')), timeout: const Duration(seconds: 45));
-
-    final a = await serverAllocated(branchA);
-    final b = await serverAllocated(branchB);
-    expect(
-      {a, b},
-      {savedQty, seededQty},
-      reason: 'one branch must hold $savedQty and the other $seededQty, got $branchA=$a $branchB=$b',
-    );
+    await $.pump(const Duration(seconds: 1));
+    debugPrint('balances after save: ${screenTexts()}');
+    // The server copy is the proof (the success snackbar lasts 3 s only).
+    int? a, b;
+    final saveEnd = DateTime.now().add(const Duration(seconds: 45));
+    while (DateTime.now().isBefore(saveEnd)) {
+      await $.pump(const Duration(milliseconds: 500));
+      a = await serverAllocated(branchA);
+      b = await serverAllocated(branchB);
+      if (a == savedQty || b == savedQty) break;
+    }
+    expect({a, b}, {savedQty, seededQty},
+        reason: 'one branch must hold $savedQty and the other $seededQty, got $branchA=$a $branchB=$b. '
+            'On screen: ${screenTexts()}');
 
     // 5. The other agency tabs open.
     await $('Voucher').first.tap();
