@@ -58,9 +58,9 @@ env:
 - assertVisible: ".*${COMPANY_NAME}.*"
 
 # 4. Every brand tab opens without an error.
-- runFlow: {file: subflows/open_tab.yaml, env: {TAB: "المؤشرات والتحاليل", TIP: "التقارير والتحليلات التفاعلية الشاملة للشركة"}}
-- runFlow: {file: subflows/open_tab.yaml, env: {TAB: "مقارنة التحاليل", TIP: "مقارنة أداء حملات الشركة المختلفة"}}
-- runFlow: {file: subflows/open_tab.yaml, env: {TAB: "الفواتير", TIP: "سجل الفواتير وتدقيق المنتجات والمبيعات"}}
+- runFlow: {file: subflows/open_tab.yaml, env: {TAB: "المؤشرات والتحاليل", N: "0"}}
+- runFlow: {file: subflows/open_tab.yaml, env: {TAB: "مقارنة التحاليل", N: "1"}}
+- runFlow: {file: subflows/open_tab.yaml, env: {TAB: "الفواتير", N: "2"}}
 # The rows sit below the KPI cards.
 - extendedWaitUntil:
     visible: ".*إجمالي الفواتير المقبولة.*"
@@ -72,16 +72,16 @@ env:
 # One row is enough to show the list loads. Maestro web's swipe can't reach
 # the second row inside the nested list; patrol_test/company_portal_test.dart
 # checks both seeded rows.
-- runFlow: {file: subflows/open_tab.yaml, env: {TAB: "المبيعات", TIP: "كشف تحليلي مفصل للمبيعات اليومية"}}
-- runFlow: {file: subflows/open_tab.yaml, env: {TAB: "الأرصدة", TIP: "المكان المركزي لتغذية وتحديد أرصدة الهدايا"}}
+- runFlow: {file: subflows/open_tab.yaml, env: {TAB: "المبيعات", N: "3"}}
+- runFlow: {file: subflows/open_tab.yaml, env: {TAB: "الأرصدة", N: "4"}}
 # Brand stock is read-only: banner shown, no settle or save.
 - extendedWaitUntil:
     visible: ".*وضع الاطلاع والمتابعة التنفيذية.*"
     timeout: 30000
 - assertNotVisible: ".*تسوية وإغلاق دورة الويك إند.*"
-- runFlow: {file: subflows/open_tab.yaml, env: {TAB: "Voucher", TIP: "منظومة تفصيلية لإدارة ومتابعة قسائم المشتريات"}}
+- runFlow: {file: subflows/open_tab.yaml, env: {TAB: "Voucher", N: "5"}}
 # "Promoter" is left out until TAG-92 (it signs the brand manager out).
-- runFlow: {file: subflows/open_tab.yaml, env: {TAB: "مخزون الهدايا", TIP: "تقرير للعرض فقط لمخزون الهدايا"}}
+- runFlow: {file: subflows/open_tab.yaml, env: {TAB: "مخزون الهدايا", N: "7"}}
 
 # 5. Sign out from the settings dialog: back to the login screen.
 # The settings icon button exposes no text, so it is found by its id
