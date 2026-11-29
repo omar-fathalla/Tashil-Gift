@@ -412,7 +412,8 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
     if (chainId.trim().isEmpty) return;
     setState(() => _isLoadingBranches = true);
     try {
-      final branches = await ref.read(retailChainsServiceProvider).getBranchesForChain(chainId);
+      // TAG-96: read the server, so offline throws instead of an empty cache.
+      final branches = await ref.read(retailChainsServiceProvider).getBranchesForChain(chainId, fromServer: true);
       if (mounted) {
         setState(() {
           _chainBranchesMap[chainId] = branches;
