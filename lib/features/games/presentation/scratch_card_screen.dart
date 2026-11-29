@@ -191,6 +191,7 @@ class _ScratchCardScreenState extends ConsumerState<ScratchCardScreen> {
         remainingChances: _remainingChances,
         imageUrl: imgUrl,
         recipientPhone: effectivePhone.isNotEmpty ? effectivePhone : null,
+        whatsappEnabled: _isWhatsAppEnabled,
         whatsappDispatchFuture: (_remainingChances == 0 && _isWhatsAppEnabled)
             ? whatsappFuture
             : null,

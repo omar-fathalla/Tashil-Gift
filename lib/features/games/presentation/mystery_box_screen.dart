@@ -182,6 +182,9 @@ class _MysteryBoxScreenState extends ConsumerState<MysteryBoxScreen>
       prizeName: _wonPrize,
       remainingChances: _remainingChances,
       imageUrl: imgUrl,
+      // This screen sends no WhatsApp message and has no customer phone, so it
+      // leaves `whatsappEnabled` unset: the dialog hides the WhatsApp card
+      // instead of claiming "no phone entered" or a sent message.
       onNextChance: () {
         if (!mounted) return;
         _resetGame();
