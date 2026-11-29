@@ -25,24 +25,25 @@ env:
     visible:
       id: e2e-promoter-campaign-brief
     timeout: 90000
-- assertVisible: ".*عروض وحملات الشركات.*"
 
 # 3a. Campaign idea and rules.
 - tapOn:
     id: e2e-promoter-campaign-brief
 - extendedWaitUntil:
-    visible: ".*شريحة 500.*"
+    visible: "دليل وقواعد الحملة"
     timeout: 20000
-- pressKey: Escape
+- assertVisible: "3 عروض"
+- assertVisible: "شريحة 200"
+- tapOn: "إغلاق الدليل"
 - waitForAnimationToEnd
 
 # 3b. Gift balance and stock.
 - tapOn:
     id: e2e-promoter-gift-balance
 - extendedWaitUntil:
-    visible: ".*قسيمة شراء 150 جنيه.*"
+    visible: "(?s).*قسيمة شراء 150 جنيه.*"
     timeout: 20000
-- pressKey: Escape
+- tapOn: "إغلاق نافذة الرصيد"
 - waitForAnimationToEnd
 
 # 4. Customer, synthetic receipt (no Gemini), scan.

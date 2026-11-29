@@ -5,10 +5,10 @@ tags:
   - subflow
 ---
 - extendedWaitUntil:
-    visible: ".*الفرصة الحالية.*"
+    visible: "(?s).*الفرصة الحالية.*"
     timeout: 90000
-- tapOn: ".*قسيمة شراء.*"
+- tapOn: "(?s).*قسيمة شراء.*"
 - tapOn: "^تأكيد الهدية.*"
 - extendedWaitUntil:
-    visible: ".*تهانينا! ألف مبروك.*"
+    visible: "(?s).*تهانينا! ألف مبروك.*"
     timeout: 60000
