@@ -14,8 +14,6 @@ const _brandLabel = 'البوابة التنفيذية للعلامة التجا
 const _readOnlyBanner = 'وضع الاطلاع والمتابعة التنفيذية (للقراءة فقط)';
 
 /// The brand portal tabs in rail order (CompanyManagerPortalScreen._getNavItems).
-/// "Promoter" (live delegate simulation) is left out until TAG-92: opening it
-/// signs the brand manager out to an anonymous session and locks the portal.
 const _brandTabs = [
   'المؤشرات والتحاليل',
   'مقارنة التحاليل',
@@ -23,8 +21,15 @@ const _brandTabs = [
   'المبيعات',
   'الأرصدة',
   'Voucher',
+  _promoterTab,
   'مخزون الهدايا',
 ];
+
+/// Live delegate simulation (TAG-92): a read-only preview that must keep the
+/// brand manager's portal session.
+const _promoterTab = 'Promoter';
+const _previewNotice = 'معاينة فقط';
+const _noPermission = 'لا توجد صلاحية لعرض بيانات هذه الشركة';
 
 /// Texts that mean a tab failed to load instead of showing its report.
 final _tabErrors = RegExp('حدث خطأ|خطأ أثناء|permission-denied|PERMISSION_DENIED|تعذر تحميل');
@@ -140,6 +145,23 @@ void main() {
           }
           await waitOrDump($, $(RegExp(RegExp.escape(number))));
         }
+      }
+      if (tab == _promoterTab) {
+        // TAG-92: preview notice, no scan button, and the portal is still
+        // there (the rail did not turn into the "no permission" view).
+        await waitOrDump($, $(_previewNotice));
+        expect($(RegExp(_noPermission)), findsNothing);
+        expect(find.byKey(const ValueKey('receipt-audit-button')), findsNothing);
+        await $.pump(const Duration(seconds: 3));
+        expect($(RegExp(_noPermission)), findsNothing);
+
+        // Back to the invoices tab: brand data still loads on the brand
+        // manager's session.
+        await _openTab($, 'الفواتير');
+        _expectNoTabError('الفواتير after $_promoterTab');
+        await waitOrDump($, $('إجمالي الفواتير المقبولة'));
+        expect($(RegExp(_noPermission)), findsNothing);
+        expect($(RegExp(_brandLabel)), findsWidgets);
       }
       if (tab == 'الأرصدة') {
         // Brand stock is read-only: banner shown, no bulk edit, save or settle.
