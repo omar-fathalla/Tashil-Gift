@@ -137,6 +137,11 @@ function buildSeedData(now = Date.now()) {
     { id: "dev-campaign-active", ...baseEvent({ eventName: "حملة تجربة شغالة", isActive: true, startDate: new Date(now - DAY), endDate: new Date(now + 20 * DAY) }) },
     { id: "dev-campaign-paused", ...baseEvent({ eventName: "حملة تجربة موقوفة", isActive: false, pausedManually: true, startDate: new Date(now - DAY), endDate: new Date(now + 20 * DAY) }) },
     { id: "dev-campaign-scheduled", ...baseEvent({ eventName: "حملة تجربة تبدأ بكرة", isActive: true, startDate: new Date(now + DAY), endDate: new Date(now + 15 * DAY) }) },
+    // TAG-98 (QA-23): off but NOT paused by an admin, window open today, so the
+    // auto-activate job turns it on. pausedManually:false is written explicitly
+    // because the seed merges (merge:true): leaving it out would keep a stale
+    // `true` from an earlier switch-off (QA-24) and the job would skip it.
+    { id: "dev-campaign-awaiting-activation", ...baseEvent({ eventName: "حملة تجربة مستنية التفعيل", isActive: false, pausedManually: false, startDate: new Date(now), endDate: new Date(now + 20 * DAY) }) },
     { id: "dev-campaign-ended", ...baseEvent({ eventName: "حملة تجربة خلصت", isActive: false, startDate: new Date(now - 30 * DAY), endDate: new Date(now - 2 * DAY) }) },
   ];
   const drafts = [
