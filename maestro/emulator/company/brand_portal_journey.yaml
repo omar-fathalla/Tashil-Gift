@@ -61,10 +61,18 @@ env:
 - runFlow: {file: subflows/open_tab.yaml, env: {TAB: "المؤشرات والتحاليل"}}
 - runFlow: {file: subflows/open_tab.yaml, env: {TAB: "مقارنة التحاليل"}}
 - runFlow: {file: subflows/open_tab.yaml, env: {TAB: "الفواتير"}}
+# The rows sit below the KPI cards; newest (MC-2002) first.
 - extendedWaitUntil:
-    visible: ".*MC-2001.*"
+    visible: ".*إجمالي الفواتير المقبولة.*"
     timeout: 30000
-- assertVisible: ".*MC-2002.*"
+- scrollUntilVisible:
+    element: ".*MC-2002.*"
+    direction: DOWN
+    timeout: 30000
+- scrollUntilVisible:
+    element: ".*MC-2001.*"
+    direction: DOWN
+    timeout: 30000
 - runFlow: {file: subflows/open_tab.yaml, env: {TAB: "المبيعات"}}
 - runFlow: {file: subflows/open_tab.yaml, env: {TAB: "الأرصدة"}}
 # Brand stock is read-only: banner shown, no settle or save.
