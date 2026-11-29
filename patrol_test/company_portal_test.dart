@@ -170,10 +170,14 @@ void main() {
     expect($(RegExp(_brandLabel)), findsNothing);
 
     // 6. Sign-out really ended the session (Patrol has no true reload, so check
-    // the state a reload would restore from): no portal user on the portal's
+    // the state a reload would restore from): no partner user on the portal's
     // own Firebase app, no saved portal session, and the portal stays closed.
     expect(FirebaseScope.isPartnerPortal, isTrue, reason: 'portal route must run on the partner-portal app');
-    expect(scopedAuth().currentUser, isNull, reason: 'portal user still signed in after sign-out');
+    // signOutPortalIdentity puts an anonymous session back on purpose (public
+    // routes need one), so only a non-anonymous (partner) user is a failure.
+    final after = scopedAuth().currentUser;
+    expect(after == null || after.isAnonymous, isTrue,
+        reason: 'portal user still signed in after sign-out: ${after?.uid}');
     final prefs = await SharedPreferences.getInstance();
     await prefs.reload();
     final saved = prefs.getKeys().where((k) => k.startsWith('tashil_portal_auth_v2_')).toList();
