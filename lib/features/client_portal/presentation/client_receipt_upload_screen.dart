@@ -443,9 +443,11 @@ class _ClientReceiptUploadScreenState
                 (eTargetName.contains(effectiveSlug) ||
                     effectiveSlug.contains(eTargetName)));
       }).toList();
-      // ...that are active and open to reps.
+      // ...that are active, open to reps, and inside their Cairo date window
+      // today (TAG-94: a campaign starting tomorrow, or one past its end day
+      // that auto-close has not switched off yet, is not offered to reps).
       List<EventModel> companyEvents = matchingCompany
-          .where((e) => e.isActive && e.isPromoterActive)
+          .where((e) => e.canPromoterAccess)
           .toList();
 
       // Sort by creation date descending
@@ -461,8 +463,17 @@ class _ClientReceiptUploadScreenState
         return bDate.compareTo(aDate);
       });
 
-      // Fallback if no promoter-active campaigns found
-      if (companyEvents.isEmpty && initialMatched != null) {
+      // Fallback if no promoter-active campaigns found. Keeps the paused
+      // screen for a linked paused campaign (TAG-81), but a linked campaign
+      // that is on yet outside its date window shows "no campaign" (TAG-94).
+      final linkedOutsideWindow =
+          initialMatched != null &&
+          initialMatched.isActive &&
+          initialMatched.isPromoterActive &&
+          !initialMatched.canPromoterAccess;
+      if (companyEvents.isEmpty &&
+          initialMatched != null &&
+          !linkedOutsideWindow) {
         companyEvents = [initialMatched];
       }
 

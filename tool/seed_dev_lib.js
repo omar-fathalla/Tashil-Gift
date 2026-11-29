@@ -135,7 +135,7 @@ function buildSeedData(now = Date.now()) {
   }, over);
   const events = [
     { id: "dev-campaign-active", ...baseEvent({ eventName: "حملة تجربة شغالة", isActive: true, startDate: new Date(now - DAY), endDate: new Date(now + 20 * DAY) }) },
-    { id: "dev-campaign-paused", ...baseEvent({ eventName: "حملة تجربة موقوفة", isActive: false, startDate: new Date(now - DAY), endDate: new Date(now + 20 * DAY) }) },
+    { id: "dev-campaign-paused", ...baseEvent({ eventName: "حملة تجربة موقوفة", isActive: false, pausedManually: true, startDate: new Date(now - DAY), endDate: new Date(now + 20 * DAY) }) },
     { id: "dev-campaign-scheduled", ...baseEvent({ eventName: "حملة تجربة تبدأ بكرة", isActive: true, startDate: new Date(now + DAY), endDate: new Date(now + 15 * DAY) }) },
     { id: "dev-campaign-ended", ...baseEvent({ eventName: "حملة تجربة خلصت", isActive: false, startDate: new Date(now - 30 * DAY), endDate: new Date(now - 2 * DAY) }) },
   ];
