@@ -7,7 +7,7 @@
 # from the emulator-only "فاتورة تجريبية (emulator)" button (synthetic
 # fixture, 1402 EGP, no Gemini). Patrol covers the real file chooser.
 url: http://127.0.0.1:7360/promoter/fixture-delegate
-name: "delegate: brief, stock, upload, 3 gifts, invoices log, duplicate"
+name: "delegate - brief, stock, upload, 3 gifts, invoices log, duplicate"
 tags:
   - emulator
   - delegate

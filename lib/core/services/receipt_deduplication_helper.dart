@@ -20,11 +20,9 @@ class ReceiptDuplicateCheckResult {
   final String? existingStatus;
   final String rejectionMessage;
   final Map<String, dynamic>? existingData;
-
   /// 2.0.149: the duplicate is the same-campaign doc at the deterministic id,
   /// so a re-upload can go through replaceReceipt instead of being blocked.
   final bool exactDocExists;
-
   /// 2.0.152: the existing receipt is approved and the caller is not an
   /// admin, so it can't be re-uploaded or replaced (server-decided).
   final bool locked;
@@ -51,8 +49,10 @@ class ReceiptDuplicateCheckResult {
     this.existingTotal,
   });
 
-  static const ReceiptDuplicateCheckResult notDuplicate =
-      ReceiptDuplicateCheckResult(isDuplicate: false, receiptNumber: '');
+  static const ReceiptDuplicateCheckResult notDuplicate = ReceiptDuplicateCheckResult(
+    isDuplicate: false,
+    receiptNumber: '',
+  );
 }
 
 /// Authoritative helper for receipt deduplication, deterministic document ID generation,
@@ -93,10 +93,7 @@ class ReceiptDeduplicationHelper {
   }
 
   /// First physical receipt number shared by an upload and a stored record.
-  static String? sharedComponent(
-    String? receiptNumber,
-    Map<String, dynamic> stored,
-  ) {
+  static String? sharedComponent(String? receiptNumber, Map<String, dynamic> stored) {
     final existing = storedComponents(stored);
     for (final c in componentReceiptNumbers(receiptNumber)) {
       if (existing.contains(c)) return c;
@@ -126,18 +123,14 @@ class ReceiptDeduplicationHelper {
     required String receiptNumber,
   }) {
     final clean = sanitizeForDocId(receiptNumber);
-    final cleanCampaignId = campaignId.trim().replaceAll(
-      RegExp(r'[/\\?%*:|"<>\s]'),
-      '_',
-    );
+    final cleanCampaignId = campaignId.trim().replaceAll(RegExp(r'[/\\?%*:|"<>\s]'), '_');
     return 'rcpt_${cleanCampaignId}_$clean';
   }
 
   /// Checks if an existing transaction document indicates that the receipt was already claimed/drawn.
   static bool isTransactionClaimed(Map<String, dynamic> data) {
     final status = data['status'];
-    final isExplicitlyRejected =
-        status == 'rejected' || data['is_valid'] == false;
+    final isExplicitlyRejected = status == 'rejected' || data['is_valid'] == false;
     if (isExplicitlyRejected) {
       return false;
     }
@@ -146,29 +139,23 @@ class ReceiptDeduplicationHelper {
     final claimStatus = data['claim_status']?.toString().toLowerCase();
     final isHandedOver = claimStatus == 'handed_over';
     final prizeWon = data['prize_won']?.toString().trim();
-    final hasPrizeWon =
-        prizeWon != null && prizeWon.isNotEmpty && prizeWon != 'null';
+    final hasPrizeWon = prizeWon != null && prizeWon.isNotEmpty && prizeWon != 'null';
 
     final claimedGifts = data['claimed_gifts'];
     final hasClaimedGifts = claimedGifts is List && claimedGifts.isNotEmpty;
 
     final linkedGifts = data['linked_gifts'];
-    final hasLinkedGifts =
-        linkedGifts is List && linkedGifts.isNotEmpty && isHandedOver;
+    final hasLinkedGifts = linkedGifts is List && linkedGifts.isNotEmpty && isHandedOver;
 
-    return gamePlayed ||
-        isHandedOver ||
-        hasPrizeWon ||
-        hasClaimedGifts ||
-        hasLinkedGifts;
+    return gamePlayed || isHandedOver || hasPrizeWon || hasClaimedGifts || hasLinkedGifts;
   }
 
   /// Performs a pre-write duplicate check against Firestore.
-  ///
+  /// 
   /// In [isMultiScan] mode:
   /// Verifies if the receipt has ALREADY been claimed in ANY campaign of [companySlug]
   /// or in a previous multi-campaign bundle. If so, rejects re-disbursal.
-  ///
+  /// 
   /// In single campaign mode ([campaignId] provided):
   /// Verifies if the receipt has ALREADY been claimed in that specific [campaignId]
   /// or as part of an already claimed multi-campaign bundle.
@@ -194,9 +181,7 @@ class ReceiptDeduplicationHelper {
       final payload = <String, Object?>{
         'receiptNumber': cleanNumber,
         'companySlug': companySlug,
-        'campaignId': (campaignId != null && campaignId.isNotEmpty)
-            ? campaignId
-            : null,
+        'campaignId': (campaignId != null && campaignId.isNotEmpty) ? campaignId : null,
         'isMultiScan': isMultiScan,
         if (exactDocId) 'exactDocId': true,
       };
@@ -206,24 +191,19 @@ class ReceiptDeduplicationHelper {
       final data = kFirebaseEmulator
           ? await callEmulatorCallable('checkReceiptDuplicate', payload)
           : (await scopedFunctions()
-                    .httpsCallable(
-                      'checkReceiptDuplicate',
-                      options: HttpsCallableOptions(
-                        timeout: const Duration(seconds: 20),
-                      ),
-                    )
-                    .call<dynamic>(payload))
-                .data;
+                  .httpsCallable(
+                    'checkReceiptDuplicate',
+                    options: HttpsCallableOptions(timeout: const Duration(seconds: 20)),
+                  )
+                  .call<dynamic>(payload))
+              .data;
       final isDup = data is Map && data['duplicate'] == true;
       if (!isDup) return ReceiptDuplicateCheckResult.notDuplicate;
-      final summary = (data['summary'] is Map)
-          ? Map<String, dynamic>.from(data['summary'] as Map)
-          : const <String, dynamic>{};
+      final summary = (data['summary'] is Map) ? Map<String, dynamic>.from(data['summary'] as Map) : const <String, dynamic>{};
       String? pick(String k) {
         final v = summary[k]?.toString().trim();
         return (v == null || v.isEmpty || v == 'null') ? null : v;
       }
-
       return ReceiptDuplicateCheckResult(
         isDuplicate: true,
         receiptNumber: cleanNumber,
@@ -244,9 +224,7 @@ class ReceiptDeduplicationHelper {
         existingTotal: summary['total'] is num ? summary['total'] as num : null,
       );
     } catch (e) {
-      debugPrint(
-        'Receipt duplicate check unavailable (treated as unknown): $e',
-      );
+      debugPrint('Receipt duplicate check unavailable (treated as unknown): $e');
       return ReceiptDuplicateCheckResult.notDuplicate;
     }
   }
@@ -264,20 +242,16 @@ class ReceiptDeduplicationHelper {
       ..removeWhere((k, v) => v is FieldValue);
     try {
       final res = await scopedFunctions()
-          .httpsCallable(
-            'replaceReceipt',
-            options: HttpsCallableOptions(timeout: const Duration(seconds: 30)),
-          )
+          .httpsCallable('replaceReceipt',
+              options: HttpsCallableOptions(timeout: const Duration(seconds: 30)))
           .call<dynamic>({
-            'campaignId': campaignId,
-            'receiptNumber': normalizeReceiptNumber(receiptNumber),
-            'receipt': payload,
-          });
+        'campaignId': campaignId,
+        'receiptNumber': normalizeReceiptNumber(receiptNumber),
+        'receipt': payload,
+      });
       final data = res.data;
       final mode = data is Map ? data['mode']?.toString() : null;
-      return (mode == 'reupload' || mode == 'replace' || mode == 'create')
-          ? mode
-          : null;
+      return (mode == 'reupload' || mode == 'replace' || mode == 'create') ? mode : null;
     } on FirebaseFunctionsException catch (e) {
       // 2.0.152: approved receipt is locked for non-admins.
       if (isLockedError(e.code, e.details)) return 'locked';
@@ -291,19 +265,14 @@ class ReceiptDeduplicationHelper {
 
   /// 2.0.152: true for the server's "approved receipt is locked" error.
   static bool isLockedError(String code, Object? details) =>
-      code == 'failed-precondition' &&
-      details is Map &&
-      details['locked'] == true;
+      code == 'failed-precondition' && details is Map && details['locked'] == true;
 
   /// 2.0.152: shown when a non-admin re-uploads an approved receipt.
   static String lockedMessage(String receiptNumber) =>
       'الفاتورة دي اتعمدت قبل كده (رقم ${normalizeReceiptNumber(receiptNumber)}). لا يمكن رفعها أو استبدالها مرة أخرى.';
 
   /// Friendly message for an already-used receipt (no other users' data shown).
-  static String duplicateMessage(
-    String receiptNumber, {
-    bool isMultiScan = false,
-  }) {
+  static String duplicateMessage(String receiptNumber, {bool isMultiScan = false}) {
     final n = normalizeReceiptNumber(receiptNumber);
     return isMultiScan
         ? 'الفاتورة رقم ($n) مسجلة بالنظام ومصروفة مسبقاً في عروض الشركة. لا يمكن إعادة صرف الفاتورة في وضع الفحص المتوازي.'
@@ -314,8 +283,7 @@ class ReceiptDeduplicationHelper {
   /// already exists (rules allow create only, so re-creating is denied).
   static bool isDuplicateWriteDenied(Object e) {
     final s = e.toString().toLowerCase();
-    return s.contains('permission-denied') ||
-        s.contains('permission_denied') ||
+    return s.contains('permission-denied') || s.contains('permission_denied') ||
         s.contains('missing or insufficient permissions');
   }
 }

@@ -46,7 +46,10 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
           _rememberMe = rememberMePref;
           if (savedEmail != null && savedEmail.isNotEmpty) {
             _emailController.text = savedEmail;
-          } else {
+          } else if (!kE2eSemantics) {
+            // TAG-90: e2e builds start empty. Maestro web types at the cursor
+            // and can't select all, so a pre-filled email would be mixed with
+            // the fixture account's.
             _emailController.text = kBootstrapSuperAdminEmail;
           }
         });
