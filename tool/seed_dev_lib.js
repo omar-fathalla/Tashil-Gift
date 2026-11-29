@@ -102,7 +102,11 @@ function buildSeedData(now = Date.now()) {
     { id: "dev-gift-card-100", companySlug: "devco-choco", companyName: companies[0].name, giftName: "كارت مشتريات 100 جنيه (تجربة)", giftType: "voucher", unitValue: 100, totalQuantity: 50 },
     { id: "dev-gift-mug", companySlug: "devco-choco", companyName: companies[0].name, giftName: "مج تجربة", giftType: "product", unitValue: 0, totalQuantity: 30 },
     { id: "dev-gift-clean-bag", companySlug: "devco-clean", companyName: companies[1].name, giftName: "شنطة تجربة", giftType: "product", unitValue: 0, totalQuantity: 20 },
-  ];
+  ].map((g) => ({
+    ...g,
+    // batchNumber must be a number: GiftSupplyBatch reads it as int (TAG-95).
+    batches: [{ id: `${g.id}-b1`, batchNumber: 1, quantity: g.totalQuantity, supplyDate: new Date(now), referenceNumber: "DEV", notes: "بيانات تجربة", addedBy: "seed_dev" }],
+  }));
   const chocoBarcodes = products.filter((p) => p.companySlug === "devco-choco").map((p) => p.barcode);
   const baseEvent = (over) => Object.assign({
     targetCompany: companies[0].name,
