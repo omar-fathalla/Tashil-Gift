@@ -9,7 +9,7 @@
 # - The script deletes Maestro's screenshots and logs after the run: they
 #   show the login screen. Do not add takeScreenshot or startRecording here.
 url: https://tashil-gift-dev.web.app/
-name: "dev: admin signs in and opens a campaign"
+name: "dev - admin signs in and opens a campaign"
 tags:
   - hosted-dev
 ---

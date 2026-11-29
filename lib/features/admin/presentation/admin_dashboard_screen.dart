@@ -1848,7 +1848,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                         side: BorderSide(color: colorScheme.outlineVariant.withValues(alpha: 0.8)),
                       ),
                     );
-                    return Semantics(identifier: E2eIds.campaignActions, child: anchor);
+                    return Semantics(identifier: E2eIds.campaignActions, container: true, child: anchor);
                   },
                   children: [
                     M3ActionMenu.header(
