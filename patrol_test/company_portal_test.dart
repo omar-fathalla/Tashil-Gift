@@ -38,6 +38,7 @@ Future<void> _login(PatrolIntegrationTester $, String user, String pass) async {
 
 /// Opens a portal tab from the rail (wide window) or the drawer (narrow).
 Future<void> _openTab(PatrolIntegrationTester $, String title) async {
+  await _ensurePortalOnTop($);
   if ($(NavigationRail).exists) {
     await $(NavigationRail).$(title).first.tap();
   } else {
@@ -46,6 +47,28 @@ Future<void> _openTab(PatrolIntegrationTester $, String title) async {
     await $(Drawer).$(title).first.scrollTo().tap();
   }
   await $.pump(const Duration(seconds: 2));
+}
+
+/// The Promoter tab embeds the live delegate screen, which can push its own
+/// route (a dialog or page) over the portal. That leaves the rail offstage,
+/// so pop routes until the rail (or the compact menu button) is back.
+Future<void> _ensurePortalOnTop(PatrolIntegrationTester $) async {
+  bool portalVisible() =>
+      find.byType(NavigationRail).evaluate().isNotEmpty || find.byIcon(Icons.menu).evaluate().isNotEmpty;
+  for (var i = 0; i < 4 && !portalVisible(); i++) {
+    final covering = screenTexts();
+    final navigators = find.byType(Navigator, skipOffstage: false).evaluate().toList();
+    if (navigators.isEmpty) break;
+    final root = (navigators.first as StatefulElement).state as NavigatorState;
+    if (!root.canPop()) {
+      throw StateError('Portal rail is gone and nothing can be popped. On screen: $covering');
+    }
+    root.pop();
+    await $.pump(const Duration(seconds: 1));
+  }
+  if (!portalVisible()) {
+    throw StateError('Portal rail did not come back. On screen: ${screenTexts()}');
+  }
 }
 
 void _expectNoTabError(String tab) {
@@ -127,6 +150,7 @@ void main() {
 
     // 5. Sign out from the settings dialog: back to the login screen.
     // The settings button sits at the bottom of the rail's scroll view.
+    await _ensurePortalOnTop($);
     final settings = find.byTooltip('الإعدادات وتفضيلات النظام');
     if (settings.evaluate().isEmpty) {
       throw StateError('No portal settings button. On screen: ${screenTexts()}');
