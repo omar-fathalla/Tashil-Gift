@@ -44,7 +44,7 @@ env:
       USER: ${AGENCY_USER}
       PASS: ${AGENCY_PASS}
 - extendedWaitUntil:
-    visible: "الأرصدة"
+    visible: "(?s)(.*\\s)?الأرصدة(\\s.*)?"
     timeout: 60000
 - assertNotVisible: "تسجيل الدخول للبوابة"
 - extendedWaitUntil:
@@ -52,13 +52,17 @@ env:
     timeout: 45000
 - assertVisible: ".*فاتورة مقبولة.*"
 
+# Navigation items and buttons expose their tooltip or icon name next to the
+# label (one accessible name), so these patterns match the label as whole
+# words inside that name.
+
 # 4. Branch balances: change one cell from 6 to 9 and save through the server
 #    (updateBranchAllocations). Patrol reads the saved number back.
 - tapOn:
-    text: "الأرصدة"
+    text: "(?s)(.*\\s)?الأرصدة(\\s.*)?"
     index: 0
 - extendedWaitUntil:
-    visible: "حفظ وتثبيت كافة الأرصدة"
+    visible: "(?s)(.*\\s)?حفظ وتثبيت كافة الأرصدة(\\s.*)?"
     timeout: 30000
 - scrollUntilVisible:
     element:
@@ -71,9 +75,9 @@ env:
 - eraseText: 5
 - inputText: "9"
 - scrollUntilVisible:
-    element: "حفظ وتثبيت كافة الأرصدة"
+    element: "(?s)(.*\\s)?حفظ وتثبيت كافة الأرصدة(\\s.*)?"
     centerElement: true
-- tapOn: "حفظ وتثبيت كافة الأرصدة"
+- tapOn: "(?s)(.*\\s)?حفظ وتثبيت كافة الأرصدة(\\s.*)?"
 - extendedWaitUntil:
     visible: ".*تم حفظ وتثبيت كافة الأرصدة بنجاح.*"
     timeout: 45000
@@ -81,17 +85,17 @@ env:
 
 # 5. The other agency tabs open.
 - tapOn:
-    text: "Voucher"
+    text: "(?s)(.*\\s)?Voucher(\\s.*)?"
     index: 0
 - waitForAnimationToEnd:
     timeout: 5000
 - tapOn:
-    text: "المبيعات"
+    text: "(?s)(.*\\s)?المبيعات(\\s.*)?"
     index: 0
 - waitForAnimationToEnd:
     timeout: 5000
 - tapOn:
-    text: "مخزون الهدايا"
+    text: "(?s)(.*\\s)?مخزون الهدايا(\\s.*)?"
     index: 0
 - extendedWaitUntil:
     visible: ".*قسيمة شراء 100 جنيه.*"
