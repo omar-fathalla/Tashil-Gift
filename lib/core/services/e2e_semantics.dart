@@ -1,5 +1,7 @@
 import 'package:flutter/semantics.dart';
 
+import 'e2e_semantics_style.dart';
+
 /// Maestro web (TAG-82 PR 3) reads the browser's accessibility tree, and
 /// Flutter web builds that tree only after the user turns on accessibility.
 /// An e2e build passes `--dart-define=E2E_SEMANTICS=true` to build it from the
@@ -12,6 +14,7 @@ SemanticsHandle? _e2eSemanticsHandle;
 void enableE2eSemanticsIfRequested() {
   if (!kE2eSemantics || _e2eSemanticsHandle != null) return;
   _e2eSemanticsHandle = SemanticsBinding.instance.ensureSemantics();
+  pinE2eSemanticsHostLeft();
 }
 
 /// Stable `Semantics(identifier: ...)` values the e2e flows select by, so a
@@ -25,4 +28,10 @@ abstract final class E2eIds {
   static const campaignActions = 'e2e-campaign-actions';
   static const campaignEdit = 'e2e-campaign-edit';
   static const campaignEditorTitle = 'e2e-campaign-editor-title';
+
+  // TAG-90: delegate (promoter) journey.
+  static const promoterBrief = 'e2e-promoter-brief';
+  static const promoterGiftBalance = 'e2e-promoter-gift-balance';
+  static const promoterInvoices = 'e2e-promoter-invoices';
+  static const useSyntheticReceipt = 'e2e-use-synthetic-receipt';
 }

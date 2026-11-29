@@ -1,32 +1,48 @@
-# Maestro web flows (gate tool 5, TAG-82 PR 3)
+# Maestro web flows (gate tool 5, TAG-82 PR 3, CI since TAG-90)
 
-Mac only. [Maestro web](https://docs.maestro.dev/get-started/supported-platform/web-browser)
-is still Beta: Chromium only, locale fixed to `en-US`. It is **not installed**
-on the Mac yet: installing it is Mohamed's decision, and
-`tool/ci/maestro_web.sh` never installs it. Until then the gate reports tool 5
-as "not set up here", which is not a pass.
+[Maestro web](https://docs.maestro.dev/get-started/supported-platform/web-browser)
+is still Beta: Chromium only, locale fixed to `en-US`. It runs in the
+`maestro` job of `.github/workflows/gate.yml` (Linux, headless Chrome, pinned
+Maestro version) when a change needs it. `tool/ci/maestro_web.sh` never
+installs Maestro: on a computer without it the gate reports tool 5 as
+"not set up here", which is not a pass. Installing it on the Mac is Mohamed's
+decision.
 
-| Folder | Where | What |
-| --- | --- | --- |
-| `emulator/` | local emulators (`demo-tashil-branch`) | The fixture admin signs in, sees the seeded campaign and opens its edit screen. |
-| `dev/` | `https://tashil-gift-dev.web.app` | The same, read-only: sign in and open a campaign. No receipt, no gift, no save. |
-| `support/seed_emulator.mjs` | local emulators | Seeds the fixture admin and campaign (127.0.0.1 only). |
+## Layout
 
-The customer flow (synthetic receipt, a gift per chance, the receipt image in
-Storage) is covered by Patrol in `patrol_test/` (tool 6), which also runs in CI.
+One folder per user journey under `emulator/`, one seed script per journey
+under `support/`:
+
+| Path | What |
+| --- | --- |
+| `emulator/config.yaml` | Runs every `emulator/*/*.yaml` and skips flows tagged `subflow`. |
+| `emulator/admin/` | The fixture admin signs in, sees the seeded campaign and opens its edit screen. |
+| `emulator/delegate/` | The delegate (مندوب) journey from `/promoter/<slug>` (TAG-90): campaign brief, gift stock, customer details, receipt, 3 gifts, stock after, invoices log, duplicate refused; and a campaign closed to delegates. |
+| `emulator/agency/`, `emulator/company/` | The agency and brand portal journeys (their own tickets). |
+| `emulator/<journey>/subflows/` | Reusable steps, tagged `subflow`, called with `runFlow`. |
+| `support/seed_<journey>.mjs` | Seeds one journey. The runner runs every `seed_*.mjs` before the flows. Use your own slug and ids (`fixture-<journey>`, `maestro-<journey>-*`). |
+| `support/emulator_rest.mjs` | Shared helpers for the seeds (emulator REST, 127.0.0.1 only). |
+| `dev/` | `https://tashil-gift-dev.web.app`, read-only smoke: sign in and open a campaign. By hand only. |
+
+The same journeys run in Patrol (`patrol_test/`, tool 6), which can also read
+the widget tree and the server ledger directly.
 
 ## Run
 
 ```bash
-bash tool/ci/maestro_web.sh emulator     # or: bash tool/ci/run_gate.sh --only maestro
-bash tool/ci/maestro_web.sh dev          # by hand only, never in CI or the gate
+bash tool/ci/maestro_web.sh emulator                              # every journey
+bash tool/ci/maestro_web.sh emulator maestro/emulator/delegate    # one journey
+HEADED=1 bash tool/ci/maestro_web.sh emulator ...                 # show the browser
+bash tool/ci/run_gate.sh --only maestro                           # through the gate
+bash tool/ci/maestro_web.sh dev                                   # by hand only, never in CI
 ```
 
 `emulator` builds the app with `FIREBASE_EMULATOR=true`,
 `SYNTHETIC_RECEIPT_FIXTURE=true` and `E2E_SEMANTICS=true`, serves it on
-`127.0.0.1:7360`, and runs `maestro/emulator/` inside `emulators:exec` with
-`firebase.patrol.json`. Needs Java 21, Node 22 and the Flutter version in
-`.fvmrc`.
+`127.0.0.1:7360` with `tool/ci/spa_server.py` (index.html for any path, so a
+flow can open `/promoter/<slug>` directly), and runs the flows inside
+`emulators:exec` with `firebase.patrol.json`. Needs Java 21, Node 22, Chrome
+with a matching ChromeDriver on `PATH`, and the Flutter version in `.fvmrc`.
 
 `dev` needs the account in the Mac's local environment, for example from a
 file outside the repo that you `source` first:
@@ -43,31 +59,30 @@ export MAESTRO_DEV_ADMIN_PASSWORD=...
   run while `functions/.secret.local` or `functions/.env.local` exists,
   `WAHA_BACKEND_URL` on `127.0.0.1`. After the run
   `tool/ci/emulator_log_check.py` fails it on any Gemini or WAHA call.
+- Receipts are the synthetic fixture (1402 EGP), so Gemini is never called.
+  Maestro web cannot answer the browser's file chooser, so the delegate flow
+  presses "فاتورة تجريبية (emulator)", a button that exists only when
+  `SyntheticReceiptFixture.enabled` (emulator build, fixture define, demo-*
+  project, loopback host). Patrol covers the real file chooser.
 - `dev` checks that every flow in `dev/` opens `tashil-gift-dev.web.app` and
-  takes no screenshot or recording. Maestro reads the `MAESTRO_*` account
-  itself, the output is redacted, and Maestro's screenshots and logs go to a
-  temp folder that is deleted after the run, because they show the login
-  screen. Never upload them.
+  takes no screenshot or recording, and never runs in CI. Maestro reads the
+  `MAESTRO_*` account itself, the output is redacted, and its screenshots and
+  logs go to a temp folder that is deleted after the run.
 - The static guards (tool 3) scan `maestro/**`: a flow that opens
   `tashil-gift.web.app` (prod) fails the gate.
 
 ## Selectors
 
-Select by `Semantics(identifier: ...)` (`id:` in a flow), not by Arabic text:
-the ids are in `E2eIds` (`lib/core/services/e2e_semantics.dart`). Each flow
-asserts `دخول الحساب` once, to prove the UI still opens in Arabic under
-Maestro's `en-US` locale.
-
-`E2E_SEMANTICS=true` calls `SemanticsBinding.instance.ensureSemantics()` in
-`main()`, so Flutter builds the accessibility tree Maestro reads. Prod and dev
-builds never set it. The hosted dev build is a normal build, so the `dev` flow
-first presses Flutter's "Enable accessibility" button.
-
-## Not verified yet
-
-Maestro has not run on the Mac (not installed), so these are written against
-the docs and still need a first run:
-
-- that Maestro web matches `id:` to Flutter's `Semantics.identifier`
-  (`flt-semantics-identifier` in the DOM);
-- that the `dev` flow can press the hidden "Enable accessibility" button.
+- `id:` matches Flutter's `Semantics(identifier: ...)` (Maestro reads
+  `flt-semantics-identifier`). The ids are in `E2eIds`
+  (`lib/core/services/e2e_semantics.dart`). Use them for icon-only buttons.
+- Otherwise select by the Arabic text (Maestro matches it as a regex, so
+  escape `(` and `)`).
+- `E2E_SEMANTICS=true` builds the accessibility tree from the start and pins
+  `flt-semantics-host` to the left: in an RTL page Flutter puts it at the right
+  edge, every node lands off screen and taps fail with "move target out of
+  bounds" (`e2e_semantics_style_web.dart`). Prod and dev builds never set it.
+- The footer and the emulator banner cover the bottom of the window. Before
+  tapping a button low on the page, scroll with `centerElement: true`.
+- Some lists (the delegate invoices log) do not expose their rows to the
+  accessibility tree; check their content in Patrol instead.

@@ -10,7 +10,7 @@ Tools:
   rules        4  firestore/storage rules on the emulator (rules-tests)
   functions    4  functions unit tests + functions on the emulator
   patrol       6  Patrol web on the emulators (TAG-82 PR 2)
-  maestro      5  Maestro web on the emulators, on the Mac only (TAG-82 PR 3)
+  maestro      5  Maestro web on the emulators (TAG-82 PR 3; in CI since TAG-90)
 
 A docs-only change needs nothing. A file that matches no bucket needs
 tools 1 to 4, so nothing slips through unclassified.
@@ -36,7 +36,7 @@ TOOL_LABEL = {
     "rules": "4 rules (emulator)",
     "functions": "4 functions (unit + emulator)",
     "patrol": "6 Patrol web",
-    "maestro": "5 Maestro (Mac)",
+    "maestro": "5 Maestro",
 }
 FAST_TOOLS = {"analyze", "flutter_test", "guards", "rules", "functions"}
 ALL_FAST = ["analyze", "flutter_test", "guards", "rules", "functions"]
@@ -58,7 +58,7 @@ BUCKETS: list[tuple[str, list[str], list[str]]] = [
     ], ["analyze", "flutter_test"]),
     ("e2e", ["maestro/**", "patrol_test/**", "integration_test/**", "firebase.patrol.json",
              "functions/.env.demo-tashil-branch", "tool/ci/patrol_web.sh", "tool/ci/emulator_log_check.py",
-             "tool/ci/maestro_web.sh", "tool/ci/e2e_safety.sh"], ["analyze", "patrol", "maestro"]),
+             "tool/ci/maestro_web.sh", "tool/ci/e2e_safety.sh", "tool/ci/spa_server.py"], ["analyze", "patrol", "maestro"]),
     ("scripts", [
         "tool/**", ".github/**", "firebase*.json", ".firebaserc", "*.sh", "functions/scripts/**",
         ".claude/**", "skills-lock.json",

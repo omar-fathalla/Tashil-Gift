@@ -171,7 +171,8 @@ class EmulatorLogCheckTest(unittest.TestCase):
 
 class MaestroBucketsTest(unittest.TestCase):
     def test_maestro_files_run_maestro(self):
-        for f in ("maestro/emulator/admin_open_campaign.yaml", "maestro/dev/admin_open_campaign.yaml",
+        for f in ("maestro/emulator/admin/open_campaign.yaml", "maestro/emulator/delegate/delegate_journey.yaml",
+                  "maestro/support/seed_delegate.mjs", "tool/ci/spa_server.py", "maestro/dev/admin_open_campaign.yaml",
                   "maestro/support/seed_emulator.mjs", "tool/ci/maestro_web.sh", "tool/ci/e2e_safety.sh"):
             self.assertIn("maestro", gate_buckets.classify([f])[1], f)
 
@@ -220,9 +221,9 @@ class E2eRefusalTest(unittest.TestCase):
         self.assertEqual(rc, 1, out)
         self.assertIn("WAHA_BACKEND_URL", out)
 
-    def test_maestro_off_the_mac_is_not_set_up(self):
+    def test_maestro_not_installed_is_not_set_up(self):
         # Clean tree: the safety checks pass, then Maestro reports "not set up"
-        # (exit 3) on Linux or when it is not installed. It never installs it.
+        # (exit 3) when it is not installed. It never installs it.
         rc, out = self.run_script("maestro_web.sh", None)
         self.assertEqual(rc, 3, out)
 

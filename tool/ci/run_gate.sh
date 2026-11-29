@@ -11,8 +11,9 @@
 #   bash tool/ci/run_gate.sh --ci --skip patrol   # a tool another CI job runs
 #
 # Tools 1-4 and 6 (Patrol web, needs patrol_cli 4.10.0 and Chrome) run here.
-# Tool 5 (Maestro web, tool/ci/maestro_web.sh) runs on the Mac only, once
-# Maestro is installed there; anywhere else it reports "not set up here".
+# Tool 5 (Maestro web, tool/ci/maestro_web.sh) runs wherever Maestro is
+# installed: the "maestro" job of gate.yml installs it in CI (TAG-90); on a
+# computer without it the tool reports "not set up here".
 #
 # Safety: emulator tools only ever use demo-* projects and run with no
 # Google credentials. Nothing here deploys or writes to tashil-gift-dev or
@@ -110,9 +111,9 @@ t_patrol() {
   bash tool/ci/patrol_web.sh
 }
 t_maestro() {
-  # Mac only, on the emulators (maestro/emulator/). Exits 3 ("not set up
-  # here") off the Mac, in CI, or while Maestro is not installed. The hosted
-  # dev smoke (maestro_web.sh dev) is never part of the gate.
+  # On the emulators (maestro/emulator/). Exits 3 ("not set up here") while
+  # Maestro is not installed. The hosted dev smoke (maestro_web.sh dev) is
+  # never part of the gate.
   emulator_safety || return 1
   bash tool/ci/maestro_web.sh emulator
 }
