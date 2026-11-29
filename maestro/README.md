@@ -17,7 +17,7 @@ under `support/`:
 | --- | --- |
 | `emulator/config.yaml` | Runs every `emulator/*/*.yaml` and skips flows tagged `subflow`. |
 | `emulator/admin/` | The fixture admin signs in, sees the seeded campaign and opens its edit screen. |
-| `emulator/delegate/` | The delegate (مندوب) journey from `/promoter/<slug>` (TAG-90): campaign brief, gift stock, customer details, receipt, 3 gifts, stock after, invoices log, duplicate refused; and a campaign closed to delegates. |
+| `emulator/delegate/` | The delegate (مندوب) journey from `/promoter/<slug>` (TAG-90): campaign brief, gift stock, customer details, receipt, 3 gifts, stock after, invoices log, duplicate refused; and a campaign closed to delegates, by the company link and by the `?event=<id>` link. |
 | `emulator/agency/`, `emulator/company/` | The agency and brand portal journeys (their own tickets). |
 | `emulator/<journey>/subflows/` | Reusable steps, tagged `subflow`, called with `runFlow`. |
 | `support/seed_<journey>.mjs` | Seeds one journey. The runner runs every `seed_*.mjs` before the flows. Use your own slug and ids (`fixture-<journey>`, `maestro-<journey>-*`). |
