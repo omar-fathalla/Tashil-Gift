@@ -58,9 +58,9 @@ env:
 - assertVisible: ".*${COMPANY_NAME}.*"
 
 # 4. Every brand tab opens without an error.
-- runFlow: {file: subflows/open_tab.yaml, env: {TAB: "المؤشرات والتحاليل"}}
-- runFlow: {file: subflows/open_tab.yaml, env: {TAB: "مقارنة التحاليل"}}
-- runFlow: {file: subflows/open_tab.yaml, env: {TAB: "الفواتير"}}
+- runFlow: {file: subflows/open_tab.yaml, env: {TAB: "المؤشرات والتحاليل", TIP: "التقارير والتحليلات التفاعلية الشاملة للشركة"}}
+- runFlow: {file: subflows/open_tab.yaml, env: {TAB: "مقارنة التحاليل", TIP: "مقارنة أداء حملات الشركة المختلفة"}}
+- runFlow: {file: subflows/open_tab.yaml, env: {TAB: "الفواتير", TIP: "سجل الفواتير وتدقيق المنتجات والمبيعات"}}
 # The rows sit below the KPI cards; newest (MC-2002) first.
 - extendedWaitUntil:
     visible: ".*إجمالي الفواتير المقبولة.*"
@@ -73,16 +73,16 @@ env:
     element: ".*MC-2001.*"
     direction: DOWN
     timeout: 30000
-- runFlow: {file: subflows/open_tab.yaml, env: {TAB: "المبيعات"}}
-- runFlow: {file: subflows/open_tab.yaml, env: {TAB: "الأرصدة"}}
+- runFlow: {file: subflows/open_tab.yaml, env: {TAB: "المبيعات", TIP: "كشف تحليلي مفصل للمبيعات اليومية"}}
+- runFlow: {file: subflows/open_tab.yaml, env: {TAB: "الأرصدة", TIP: "المكان المركزي لتغذية وتحديد أرصدة الهدايا"}}
 # Brand stock is read-only: banner shown, no settle or save.
 - extendedWaitUntil:
     visible: ".*وضع الاطلاع والمتابعة التنفيذية.*"
     timeout: 30000
 - assertNotVisible: ".*تسوية وإغلاق دورة الويك إند.*"
-- runFlow: {file: subflows/open_tab.yaml, env: {TAB: "Voucher"}}
+- runFlow: {file: subflows/open_tab.yaml, env: {TAB: "Voucher", TIP: "منظومة تفصيلية لإدارة ومتابعة قسائم المشتريات"}}
 # "Promoter" is left out until TAG-92 (it signs the brand manager out).
-- runFlow: {file: subflows/open_tab.yaml, env: {TAB: "مخزون الهدايا"}}
+- runFlow: {file: subflows/open_tab.yaml, env: {TAB: "مخزون الهدايا", TIP: "تقرير للعرض فقط لمخزون الهدايا"}}
 
 # 5. Sign out from the settings dialog: back to the login screen.
 - tapOn: "الإعدادات وتفضيلات النظام"

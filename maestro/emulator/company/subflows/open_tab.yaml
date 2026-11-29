@@ -1,14 +1,14 @@
 # Subflow (not a test on its own): opens the portal tab named TAB from the
-# navigation rail and checks it shows no load error.
+# navigation rail and checks it shows no load error. Needs TAB and TIP.
 url: http://127.0.0.1:7360/company/fixture-company
 tags:
   - subflow
 ---
-# The rail destination's accessible text also carries its tooltip on its own
-# line, so match TAB as a whole line (other tooltips mention "الفواتير" too).
-# The rail comes first in the page, hence index 0.
+# Tap the rail destination by its tooltip (TIP), which the destination's
+# accessible text carries. Labels like "الفواتير" also show up in tab content,
+# so the label alone is not unique. TAB is the label, for the report.
 - tapOn:
-    text: "(?s)(.*\\n)?${TAB}(\\n.*)?"
+    text: "(?s).*${TIP}.*"
     index: 0
 - waitForAnimationToEnd:
     timeout: 5000
