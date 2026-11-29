@@ -41,6 +41,7 @@ abstract final class E2eIds {
   static const balancesSave = 'e2e-balances-save';
   static const portalUsername = 'e2e-portal-username';
   static const portalPassword = 'e2e-portal-password';
+  static const portalSettings = 'e2e-portal-settings';
 
   /// Portal navigation rail item by tab index (agency: 0 invoices,
   /// 1 balances, 2 vouchers, 3 daily sales, 4 gift stock).

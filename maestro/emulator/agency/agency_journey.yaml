@@ -98,12 +98,13 @@ env:
     timeout: 30000
 
 # 6. Sign out from the settings dialog: back to the login form.
-- tapOn: "الإعدادات وتفضيلات النظام"
+- tapOn:
+    id: e2e-portal-settings
 # The footer and the emulator banner cover the bottom of the dialog.
 - scrollUntilVisible:
-    element: "تسجيل الخروج من البوابة"
+    element: "(?s)(.*\\s)?تسجيل الخروج من البوابة(\\s.*)?"
     centerElement: true
-- tapOn: "تسجيل الخروج من البوابة"
+- tapOn: "(?s)(.*\\s)?تسجيل الخروج من البوابة(\\s.*)?"
 - extendedWaitUntil:
     visible: "تسجيل الدخول للبوابة"
     timeout: 30000
