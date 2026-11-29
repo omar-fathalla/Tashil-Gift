@@ -69,12 +69,9 @@ env:
     element: ".*MC-2002.*"
     direction: DOWN
     timeout: 30000
-# Scrolling down past MC-2002 never reaches MC-2001 (CI run on 29a02d8),
-# so it sits above MC-2002: look back up.
-- scrollUntilVisible:
-    element: ".*MC-2001.*"
-    direction: UP
-    timeout: 30000
+# One row is enough to show the list loads. Maestro web's swipe can't reach
+# the second row inside the nested list; patrol_test/company_portal_test.dart
+# checks both seeded rows.
 - runFlow: {file: subflows/open_tab.yaml, env: {TAB: "المبيعات", TIP: "كشف تحليلي مفصل للمبيعات اليومية"}}
 - runFlow: {file: subflows/open_tab.yaml, env: {TAB: "الأرصدة", TIP: "المكان المركزي لتغذية وتحديد أرصدة الهدايا"}}
 # Brand stock is read-only: banner shown, no settle or save.
