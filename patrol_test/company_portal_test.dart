@@ -87,10 +87,13 @@ void main() {
         // KPI counts both seeded receipts; the rows sit below the KPI cards,
         // so scroll the invoices view down to each one.
         await waitOrDump($, $('إجمالي الفواتير المقبولة'));
-        final view = find
+        final kpiScrollable = find
             .ancestor(of: find.text('إجمالي الفواتير المقبولة'), matching: find.byWidgetPredicate(
                 (w) => w is Scrollable && axisDirectionToAxis(w.axisDirection) == Axis.vertical))
             .first;
+        // Pin the Scrollable itself: once the KPI cards scroll away, a finder
+        // that goes through them finds nothing.
+        final view = find.byWidget($.tester.widget(kpiScrollable));
         for (final number in brandReceipts) {
           // The list order is not fixed (newest first), so an earlier row
           // may already be above the fold: try down, then up.
