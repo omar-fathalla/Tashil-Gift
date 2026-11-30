@@ -24,7 +24,7 @@
  * page's own flag. A receipt that cannot be verified is rejected with a reason code,
  * so the caller throws before it writes anything.
  */
-const { explicitMember, netLine, norm } = require("./consuming_spend_ladder");
+const { explicitMember, listOnlyMatching, netLine, norm } = require("./consuming_spend_ladder");
 const { exclusiveLadderUnits, grossLine, reaches, withinMax } = require("./exclusive_spend_ladder");
 const { namesBrandOutsideCampaign } = require("./known_brands");
 const { isSetBacked } = require("./product_set");
@@ -336,6 +336,7 @@ function pageCompanyLine(line, scope) {
 function spendRuleMembers(lines, rule, scope) {
   return lines.filter((line) => {
     if (explicitMember(line, rule)) return true;
+    if (listOnlyMatching(rule)) return false;
     if (line.isTargetCompany !== true || rule.conditionType !== "by_spend") return false;
     return !(ruleHasScope(rule) && scope.scopedRules.some((other) =>
       other !== rule && isSpendRule(other) && explicitMember(line, other)));

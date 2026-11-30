@@ -291,6 +291,11 @@ class PromotionalRuleItem {
   /// one receipt's lines hit (ProductSetMembership), or the whole set in the
   /// editor. [toMap] never writes the lists of such a rule.
   final ProductSetSummary? productSet;
+  /// TAG-102: whether [requiredBrands] (and a short trigger word) count a
+  /// product that is not in the rule's own list. false: a rule that lists
+  /// products matches by barcode, then the exact catalog name, only. null
+  /// (rules saved before TAG-102): today's behaviour, brand words count.
+  final bool? matchBrandWords;
 
   PromotionalRuleItem({
     required this.id,
@@ -316,7 +321,12 @@ class PromotionalRuleItem {
     this.gameType,
     this.rewardOptions = const [],
     this.productSet,
+    this.matchBrandWords,
   });
+
+  /// TAG-102: the rule names products and must match only those products
+  /// (barcode, then exact catalog name): no brand word, no company flag.
+  bool get listOnlyMatching => matchBrandWords == false && hasListedItems;
 
   bool get isSetBacked => productSet != null;
 
@@ -478,6 +488,7 @@ class PromotionalRuleItem {
       gameType: data['gameType']?.toString(),
       rewardOptions: parsedRewardOptions,
       productSet: ProductSetSummary.fromRuleMap(data, eventId: eventId),
+      matchBrandWords: data['matchBrandWords'] is bool ? data['matchBrandWords'] as bool : null,
     );
   }
 
@@ -510,6 +521,7 @@ class PromotionalRuleItem {
       if (linkedGifts.isNotEmpty) 'linkedGifts': linkedGifts.map((g) => g.toMap()).toList(),
       if (gameType != null && gameType!.isNotEmpty) 'gameType': gameType,
       if (rewardOptions.isNotEmpty) 'rewardOptions': rewardOptions.map((o) => o.toMap()).toList(),
+      if (matchBrandWords != null) 'matchBrandWords': matchBrandWords,
     };
   }
 
@@ -538,6 +550,7 @@ class PromotionalRuleItem {
     List<RewardOption>? rewardOptions,
     ProductSetSummary? productSet,
     bool clearProductSet = false,
+    bool? matchBrandWords,
   }) {
     return PromotionalRuleItem(
       id: id ?? this.id,
@@ -563,6 +576,7 @@ class PromotionalRuleItem {
       gameType: gameType ?? this.gameType,
       rewardOptions: rewardOptions ?? this.rewardOptions,
       productSet: clearProductSet ? null : (productSet ?? this.productSet),
+      matchBrandWords: matchBrandWords ?? this.matchBrandWords,
     );
   }
 }

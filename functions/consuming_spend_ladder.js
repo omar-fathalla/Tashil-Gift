@@ -38,6 +38,20 @@ function barcodePrefixVariant(receipt, catalog) {
   return longer.startsWith(shorter);
 }
 
+/**
+ * TAG-102: a rule that lists products (inline or as a product set) and saved
+ * matchBrandWords: false matches only those products: barcode, then the exact
+ * catalog name. No brand word, trigger word or company flag widens it. A rule
+ * without the field (saved before TAG-102) keeps the brand-word match.
+ */
+function listOnlyMatching(rule) {
+  if (!rule || rule.matchBrandWords !== false) return false;
+  const listed = (field) => Array.isArray(rule[field]) && rule[field].some((v) => String(v == null ? "" : v).trim());
+  const setBacked = typeof rule.productSetVersion === "string" && rule.productSetVersion.trim() !== "";
+  return listed("selectedBarcodes") || listed("selectedProductNames") ||
+    (setBacked && Number(rule.productSetCount) > 0);
+}
+
 function explicitMember(product, rule) {
   const barcode = String(product.barcode || "").trim();
   const barcodes = Array.isArray(rule.selectedBarcodes) ? rule.selectedBarcodes : [];
@@ -47,6 +61,7 @@ function explicitMember(product, rule) {
   if (!name) return false;
   const names = Array.isArray(rule.selectedProductNames) ? rule.selectedProductNames : [];
   if (names.some((sel) => norm(sel) === name && norm(sel))) return true;
+  if (listOnlyMatching(rule)) return false;
   const brands = []
     .concat(rule.requiredBrands || [])
     .concat(String(rule.triggerProduct || "").trim().split(/\s+/).length <= 3 ? [rule.triggerProduct] : []);
@@ -344,6 +359,7 @@ module.exports = {
   norm,
   netLine,
   explicitMember,
+  listOnlyMatching,
   barcodePrefixVariant,
   poolKey,
   roundsFromRules,

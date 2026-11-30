@@ -3714,14 +3714,28 @@ class PromotionalRuleMatcher {
     int? maxUnitsPerReceipt,
     String spendLadderMode = 'exclusive',
   }) {
-    final raw = _matchAllUncappedInScope(
-      result: result,
-      extractedProducts: extractedProducts,
-      promotionalRules: promotionalRules,
-      allowCampaignMultipliers: allowCampaignMultipliers,
-      capSpendToAiTotal: capSpendToAiTotal,
-      spendLadderMode: spendLadderMode,
-    );
+    List<MatchedPromotionalRuleResult> run(List<PromotionalRuleItem> rules) => _matchAllUncappedInScope(
+          result: result,
+          extractedProducts: extractedProducts,
+          promotionalRules: rules,
+          allowCampaignMultipliers: allowCampaignMultipliers,
+          capSpendToAiTotal: capSpendToAiTotal,
+          spendLadderMode: spendLadderMode,
+        );
+    var raw = run(promotionalRules);
+    // TAG-102: a line counts toward one offer only. When a special offer
+    // holds a company line that a company-wide spend rule would also count,
+    // the receipt gets whichever way pays the customer more.
+    if (EventModel.normalizeSpendLadderMode(spendLadderMode) != 'consuming') {
+      final lines = (result != null && result.extractedProducts.isNotEmpty)
+          ? result.extractedProducts
+          : extractedProducts;
+      final holding = specialRulesHoldingCompanyLines(lines, promotionalRules);
+      if (holding.isNotEmpty) {
+        final alternative = run(promotionalRules.where((r) => !holding.contains(r.id)).toList());
+        if (matchedValue(alternative) > matchedValue(raw)) raw = alternative;
+      }
+    }
     if (maxUnitsPerReceipt == null) return raw;
     // A cap of 1 is the old one-gift clamp. On an exclusive ladder it must not
     // drop the remainder tier; a cap set above 1 still trims, switch on or off.
@@ -3737,6 +3751,34 @@ class PromotionalRuleMatcher {
       maxChancesPerReceipt: cap,
     );
   }
+
+  /// TAG-102: ids of the narrow spend rules (not company-wide) that hold, by
+  /// their own match, a company line of [lines] while the campaign also has a
+  /// company-wide spend rule that lists that line too (barcode or full name).
+  static Set<String> specialRulesHoldingCompanyLines(
+    List<ExtractedProductItem> lines,
+    List<PromotionalRuleItem> rules,
+  ) {
+    bool spend(PromotionalRuleItem r) => !r.isCombo && (r.isSpendBased || r.conditionType == 'by_spend');
+    final general = rules.where((r) => spend(r) && isCompanyWideSpendRule(r) && !r.listOnlyMatching).toList();
+    if (general.isEmpty) return const {};
+    final out = <String>{};
+    for (final rule in rules) {
+      if (!spend(rule) || general.contains(rule)) continue;
+      // Only a line the general rule lists too (barcode or full name) is in
+      // both offers; a line only the special offer lists stays with it.
+      final holds = lines.any((line) =>
+          line.isTargetCompany &&
+          _matchesProduct(line, rule.triggerProduct, rule, null, rules, false) &&
+          general.any((g) => listedItemMatch(line, g)));
+      if (holds) out.add(rule.id);
+    }
+    return out;
+  }
+
+  /// Total value of a match: each rule's unit value times its units.
+  static double matchedValue(List<MatchedPromotionalRuleResult> matches) =>
+      matches.fold<double>(0, (sum, m) => sum + _ruleUnitValue(m) * matchedRuleUnits(m));
 
   /// Number of gift units a matched rule hands over.
   /// Award units of one matched rule = its offer count (multiplier). A rule
@@ -3780,6 +3822,8 @@ class PromotionalRuleMatcher {
     })) {
       return true;
     }
+    // TAG-102: a list-only rule never matches by a brand word.
+    if (rule.listOnlyMatching) return false;
     final brands = <String>[
       ...rule.requiredBrands,
       if (rule.triggerProduct.trim().isNotEmpty &&
@@ -4933,6 +4977,22 @@ class PromotionalRuleMatcher {
 
   /// Whether a company-flagged product may count toward [rule] without
   /// matching the rule's brands (TAG-67).
+  /// TAG-102: the product is one of the rule's listed products: same barcode
+  /// (or the 12/13-digit variant), else the exact catalog name.
+  static bool listedItemMatch(ExtractedProductItem product, PromotionalRuleItem rule) {
+    final barcode = product.barcode.trim();
+    if (barcode.isNotEmpty && rule.selectedBarcodes.isNotEmpty) {
+      if (rule.selectedBarcodes.any((b) => b.trim() == barcode)) return true;
+      if (rule.selectedBarcodes.any((b) => barcodePrefixVariant(barcode, b))) return true;
+    }
+    final name = _normalize(product.name);
+    return name.isNotEmpty &&
+        rule.selectedProductNames.any((sel) {
+          final n = _normalize(sel);
+          return n.isNotEmpty && n == name;
+        });
+  }
+
   static bool companySpendBypassAllowed(
     ExtractedProductItem product,
     PromotionalRuleItem rule,
@@ -4954,6 +5014,13 @@ class PromotionalRuleMatcher {
     List<PromotionalRuleItem>? siblingRules,
     bool allowCompanySpendBypass = true,
   ]) {
+    // TAG-102: a rule that lists products and does not ask for brand words
+    // matches its own products only: the barcode (or its 12/13-digit
+    // variant), then the exact catalog name. No brand word, trigger word or
+    // company flag widens it.
+    if (rule != null && rule.listOnlyMatching) {
+      return listedItemMatch(product, rule);
+    }
     // Company spend bypass: a target-company product counts toward a spend rule
     // even when its (often OCR-misspelled) name doesn't match the rule's brands.
     // Exception: if the rule has its own item scope (barcodes / names / brands)

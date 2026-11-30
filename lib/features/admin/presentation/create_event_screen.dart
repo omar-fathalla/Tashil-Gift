@@ -1043,6 +1043,59 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
   }
 
   /// Checks whether a product name matches a specific brand name or alias with word-boundary safety
+  /// TAG-102: how a rule with picked products matches receipt lines.
+  Widget _ruleMatchingModeCard({
+    required ColorScheme colorScheme,
+    required bool matchBrandWords,
+    required List<String> brands,
+    required ValueChanged<bool> onChanged,
+  }) {
+    final brandText = brands.isEmpty ? 'البراند' : brands.join('، ');
+    return Container(
+      key: const ValueKey('tag102_rule_matching_mode'),
+      padding: const EdgeInsets.all(8),
+      decoration: BoxDecoration(
+        color: colorScheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: colorScheme.outlineVariant),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.qr_code_scanner_rounded, size: 16, color: colorScheme.primary),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'المطابقة: الباركود أولاً، ولو مفيش باركود بالاسم الكامل للصنف',
+                  style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold, color: colorScheme.onSurface),
+                ),
+              ),
+            ],
+          ),
+          SwitchListTile(
+            key: const ValueKey('tag102_match_brand_words'),
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            value: matchBrandWords,
+            onChanged: onChanged,
+            title: Text(
+              'احسب كل منتجات $brandText (حتى اللي مش في القايمة)',
+              style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.w600),
+            ),
+            subtitle: Text(
+              matchBrandWords
+                  ? 'أي صنف في اسمه كلمة من البراندات دي هيدخل العرض.'
+                  : 'العرض على الأصناف اللي اخترتها بس.',
+              style: GoogleFonts.cairo(fontSize: 11, color: colorScheme.onSurfaceVariant),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   bool _productMatchesBrandName(String productName, String brand, {String? companySlug}) {
     final pNorm = _normalizeCatalogSearchText(productName);
     final rawLower = productName.toLowerCase();
@@ -2984,6 +3037,10 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
     List<String> selectedProductNames = List<String>.from(existingRule?.selectedProductNames ?? []);
     List<String> requiredBrands = List<String>.from(existingRule?.requiredBrands ?? []);
     String matchMode = existingRule?.matchMode ?? 'OR';
+    // TAG-102: a new rule matches only the products picked for it (barcode,
+    // then the exact name). A rule saved before TAG-102 keeps brand words on
+    // until the admin turns them off.
+    bool matchBrandWords = existingRule == null ? false : (existingRule.matchBrandWords ?? true);
 
     CompanyGiftModel? selectedGift = existingRule?.linkedGiftId != null
         ? _companyGifts.where((g) => g.id == existingRule!.linkedGiftId).firstOrNull
@@ -3311,6 +3368,15 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                                     ),
                                   ],
                                 ),
+                                if (conditionType != 'combo_spend') ...[
+                                  const SizedBox(height: 8),
+                                  _ruleMatchingModeCard(
+                                    colorScheme: colorScheme,
+                                    matchBrandWords: matchBrandWords,
+                                    brands: requiredBrands,
+                                    onChanged: (v) => setDialogState(() => matchBrandWords = v),
+                                  ),
+                                ],
                               ],
                             ],
                           ),
@@ -4152,6 +4218,8 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                       linkedGifts: finalLinkedGifts,
                       gameType: selectedRuleGameType,
                       rewardOptions: List<RewardOption>.from(dialogRewardOptions),
+                      // TAG-102: combo bundles need their brand words.
+                      matchBrandWords: conditionType == 'combo_spend' ? null : matchBrandWords,
                     );
 
                     setState(() {

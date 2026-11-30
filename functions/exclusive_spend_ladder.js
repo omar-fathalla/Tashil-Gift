@@ -1,6 +1,6 @@
 "use strict";
 
-const { explicitMember } = require("./consuming_spend_ladder");
+const { explicitMember, listOnlyMatching } = require("./consuming_spend_ladder");
 
 /**
  * Server bound for exclusive spend ladders (spendLadderMode unset/"exclusive").
@@ -107,7 +107,9 @@ function exclusiveLadderUnits(event, receipt) {
     let spend = 0;
     for (const product of products) {
       if (!product || typeof product !== "object") continue;
-      const member = product.isTargetCompany === true || tiers.some((rule) => explicitMember(product, rule));
+      // TAG-102: the company flag does not stand in for a list-only tier.
+      const member = tiers.some((rule) => explicitMember(product, rule) ||
+        (product.isTargetCompany === true && !listOnlyMatching(rule)));
       if (member) spend += grossLine(product);
     }
     if (Number.isFinite(companyTotal) && companyTotal > 0 && spend > companyTotal) spend = companyTotal;
