@@ -1,13 +1,17 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../core/services/firebase_scope.dart';
 import '../domain/campaign_doc_size.dart';
+import '../domain/campaign_product_set_editor.dart';
 import '../domain/campaign_wizard.dart';
 import 'widgets/campaign_wizard_header.dart';
 import '../../../core/services/e2e_semantics.dart';
@@ -356,6 +360,45 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
       }
     }
     _loadEditContent();
+    _loadRuleProductSets();
+  }
+
+  // TAG-101: rules whose products live in events/{id}/products get their
+  // lists loaded here; saving waits for them (never saves empty lists).
+  Map<String, ({String fingerprint, ProductSetSummary summary})> _loadedProductSets = {};
+  bool _productSetsLoading = false;
+  String? _productSetsError;
+
+  Future<void> _loadRuleProductSets() async {
+    final edited = widget.eventToEdit;
+    if (edited == null || !_promotionalRules.any((r) => r.isSetBacked)) return;
+    setState(() {
+      _productSetsLoading = true;
+      _productSetsError = null;
+    });
+    try {
+      final rules = await CampaignProductSetEditor.loadLists(ref.read(firestoreProvider), edited.id, _promotionalRules);
+      if (!mounted) return;
+      setState(() {
+        _promotionalRules = rules;
+        _loadedProductSets = CampaignProductSetEditor.loadedState(rules);
+        _productSetsLoading = false;
+      });
+    } catch (e) {
+      debugPrint('TAG-101: rule product sets not loaded: $e');
+      if (!mounted) return;
+      setState(() {
+        _productSetsLoading = false;
+        _productSetsError = e is CampaignProductSetLoadFailed ? e.message : const CampaignProductSetLoadFailed().message;
+      });
+    }
+  }
+
+  static Future<Map<String, dynamic>> _writeProductSet(String eventId, List<Map<String, dynamic>> rules) async {
+    final res = await scopedFunctions()
+        .httpsCallable('saveCampaignProductSet', options: HttpsCallableOptions(timeout: const Duration(minutes: 9)))
+        .call<dynamic>({'eventId': eventId, 'mode': 'write', 'rules': rules});
+    return Map<String, dynamic>.from(res.data as Map);
   }
 
   // TAG-62: the edited campaign with its products/prompt loaded from
@@ -400,11 +443,13 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
   /// TAG-62: no save while the products/prompt of the edited campaign are
   /// not loaded (saving would replace them with an empty list).
   bool _contentBlocksSave() {
-    if (!_contentLoading && _contentError == null) return false;
+    final loading = _contentLoading || _productSetsLoading;
+    final error = _contentError ?? _productSetsError;
+    if (!loading && error == null) return false;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(_contentError ?? 'لسه بنحمّل منتجات الحملة، استنى ثواني وجرّب تاني.', style: GoogleFonts.cairo()),
-        backgroundColor: _contentError != null ? Theme.of(context).colorScheme.error : null,
+        content: Text(error ?? 'لسه بنحمّل منتجات الحملة، استنى ثواني وجرّب تاني.', style: GoogleFonts.cairo()),
+        backgroundColor: error != null ? Theme.of(context).colorScheme.error : null,
       ),
     );
     return true;
@@ -4465,7 +4510,11 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
 
     // TAG-99 (1A): warn near Firestore's 1 MiB doc limit, refuse above the
     // safe limit when the save makes the doc bigger (was a generic error).
-    if (!await _confirmCampaignDocSize(preview)) return;
+    // TAG-101: large rules are stored as a summary, so measure them that way.
+    if (!await _confirmCampaignDocSize(
+        preview.copyWith(promotionalRules: CampaignProductSetEditor.previewCompact(preview.promotionalRules)))) {
+      return;
+    }
     if (!mounted) return;
 
     // TAG-45: no stock check on save (TG-2/TAG-43 tier-gift check removed);
@@ -4491,7 +4540,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
 
       // Upload company logo to Firebase Storage if a new one was picked
       final finalLogoUrl = await _uploadLogoIfNeeded(_formSlug);
-      final event = _eventFromForm(logoUrl: finalLogoUrl);
+      var event = _eventFromForm(logoUrl: finalLogoUrl);
 
       // N-01: the id is chosen once, before the write, and the create is a
       // set() on it, so a retry rewrites the same campaign (no duplicate) and
@@ -4502,6 +4551,24 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
       final eventId = isNew
           ? _saveFlow.newCampaignId(() => firestore.collection('events').doc().id)
           : widget.eventToEdit!.id;
+      // TAG-101: large rule product lists go to events/{id}/products first
+      // (complete version, meta last); the campaign then stores summaries.
+      if (CampaignProductSetEditor.needsSets(event.promotionalRules)) {
+        final rules = await CampaignProductSetEditor.prepareForSave(
+          rules: event.promotionalRules,
+          eventId: eventId,
+          loaded: _loadedProductSets,
+          write: _writeProductSet,
+        );
+        event = event.copyWith(promotionalRules: rules);
+        // A retry of this save reuses the version just written.
+        if (mounted) {
+          setState(() {
+            _promotionalRules = rules;
+            _loadedProductSets = CampaignProductSetEditor.loadedState(rules);
+          });
+        }
+      }
       // TAG-43: a token unique to this save; «تحقق» finds it on the server
       // copy, so confirmation never depends on the PC clock.
       final saveToken = newCampaignSaveToken();
@@ -4657,6 +4724,16 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
           customAgencyUsername: event.customAgencyUsername,
           customAgencyPassword: event.customAgencyPassword,
         );
+
+    // TAG-101: drop product-set versions the campaign no longer reads
+    // (best effort; the server keeps every version a rule references).
+    final hadSets = (_openedEvent ?? widget.eventToEdit)?.promotionalRules.any((r) => r.isSetBacked) ?? false;
+    if (hadSets || event.promotionalRules.any((r) => r.isSetBacked)) {
+      unawaited(scopedFunctions()
+          .httpsCallable('saveCampaignProductSet')
+          .call<dynamic>({'eventId': eventId, 'mode': 'prune'})
+          .then<void>((_) {}, onError: (Object e) => debugPrint('TAG-101: prune failed: $e')));
+    }
 
     // C-05: the campaign is active, so its draft is no longer needed.
     final draftId = _draftId;
