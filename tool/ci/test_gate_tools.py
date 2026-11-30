@@ -13,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import emulator_log_check  # noqa: E402
 import gate_buckets  # noqa: E402
+import prune_preview_channels  # noqa: E402
 import static_guards  # noqa: E402
 
 FAKE_KEY = "AIza" + "B" * 35  # built at runtime so this file holds no key literal
@@ -246,6 +247,28 @@ class E2eRefusalTest(unittest.TestCase):
                                capture_output=True, text=True, timeout=60)
             self.assertEqual(p.returncode, 1, p.stderr)
             self.assertIn("must open", p.stderr)
+
+
+class PrunePreviewChannelsTest(unittest.TestCase):
+    DOC = {"status": "success", "result": {"channels": [
+        {"name": "projects/1/sites/tashil-gift-dev/channels/live"},
+        {"name": "projects/1/sites/tashil-gift-dev/channels/pr-110"},
+        {"name": "projects/1/sites/tashil-gift-dev/channels/pr-114"},
+        {"name": "projects/1/sites/tashil-gift-dev/channels/pr-122"},
+        {"name": "projects/1/sites/tashil-gift-dev/channels/demo"},
+    ]}}
+
+    def test_deletes_only_closed_pr_channels(self):
+        self.assertEqual(prune_preview_channels.to_delete(self.DOC, {"114"}, "pr-122"), ["pr-110"])
+
+    def test_never_deletes_live_or_named_or_current(self):
+        out = prune_preview_channels.to_delete(self.DOC, set(), "pr-122")
+        self.assertNotIn("live", out)
+        self.assertNotIn("demo", out)
+        self.assertNotIn("pr-122", out)
+
+    def test_empty_listing(self):
+        self.assertEqual(prune_preview_channels.to_delete({"result": {}}, set(), "pr-1"), [])
 
 
 if __name__ == "__main__":
