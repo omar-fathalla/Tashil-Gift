@@ -65,6 +65,19 @@ String? invalidReceiptField(Map<String, dynamic> data) {
   return null;
 }
 
+/// A callable rejected the request as `unauthenticated` although the rep
+/// has a session that was just refreshed. Firestore never answers
+/// `unauthenticated`, and the refresh rules out an expired session, so the
+/// cause is the device check (App Check, for example reCAPTCHA on a domain
+/// its key does not list). Shown as "device check failed", not "session
+/// expired".
+bool isDeviceCheckRejection({
+  required String code,
+  required String? currentUid,
+  required bool afterSessionRefresh,
+}) =>
+    afterSessionRefresh && code == 'unauthenticated' && (currentUid ?? '').isNotEmpty;
+
 /// Order: already uploaded > session > campaign > branch > field > raw code.
 ReceiptSaveFailure diagnoseReceiptSaveFailure({
   required Object error,

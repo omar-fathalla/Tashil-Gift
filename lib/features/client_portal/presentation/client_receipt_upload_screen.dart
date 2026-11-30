@@ -2515,6 +2515,32 @@ class _ClientReceiptUploadScreenState
           return;
         }
         final kind = classifyReceiptException(e);
+        if (kind == ReceiptIssueKind.permission &&
+            isDeviceCheckRejection(
+              code: repErrorCode(e),
+              currentUid: ref.read(firebaseAuthProvider).currentUser?.uid,
+              afterSessionRefresh: isSessionRetry,
+            )) {
+          unawaited(
+            reportReceiptSaveFailure(
+              step: 'device_check:${run.step}',
+              code: repErrorCode(e),
+              error: '$e',
+              uid: ref.read(firebaseAuthProvider).currentUser?.uid,
+              receiptNumber: run.receiptNumber,
+              campaignId: _activeEvent?.id,
+              companySlug: _activeEvent?.companySlug,
+            ),
+          );
+          _showIssue(
+            ReceiptIssueKind.appCheck,
+            errorCode: errorCodeWithStep(repErrorCode(e), run.step),
+            onPrimary: _receiptImages.isNotEmpty
+                ? _submitAndValidateReceipt
+                : null,
+          );
+          return;
+        }
         if (kind == ReceiptIssueKind.permission) {
           final f = diagnoseReceiptSaveFailure(
             error: e,
