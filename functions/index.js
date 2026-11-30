@@ -136,6 +136,19 @@ const { saveCampaignEditHandler } = require("./campaign_edit_save");
 exports.saveCampaignEdit = onCall(callableOptions, (request) =>
   saveCampaignEditHandler(db, request));
 
+// TAG-99 (1A): catalog version for the receipt page's catalog cache.
+const { onDocumentWritten } = require("firebase-functions/v2/firestore");
+const { changedSlugs, bumpCatalogVersions } = require("./catalog_meta");
+exports.onCompanyProductWritten = onDocumentWritten(
+  { document: "company_products/{productId}", region: "us-central1", memory: "256MiB", retry: true },
+  async (event) => {
+    const before = event.data && event.data.before && event.data.before.exists ? event.data.before.data() : null;
+    const after = event.data && event.data.after && event.data.after.exists ? event.data.after.data() : null;
+    const slugs = changedSlugs(before, after);
+    if (slugs.length) await bumpCatalogVersions(db, slugs);
+  },
+);
+
 const { updateBranchAllocationsHandler } = require("./branch_allocations");
 /** Branch balances save + weekend settlement (company portal ops users and staff). */
 exports.updateBranchAllocations = onCall(callableOptions, (request) =>

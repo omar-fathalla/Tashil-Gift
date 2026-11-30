@@ -136,6 +136,14 @@ service cloud.firestore {
           || sameCompany(eventData(eventId).companySlug);
         allow write: if isAdmin();
       }
+
+      // TAG-99 (phase 2): a rule's product set, written and looked up by the
+      // server only (Admin SDK). Staff may read it for support; nobody writes
+      // it from a client.
+      match /products/{productDocId} {
+        allow read: if isAdmin();
+        allow write: if false;
+      }
     }
 
     match /receipts_transactions/{txId} {
@@ -175,6 +183,14 @@ service cloud.firestore {
         || isAnonymous()
         || sameCompany(resource.data.companySlug);
       allow write: if isAdmin();
+    }
+
+    // TAG-99 (1A): catalog version per company (receipt page cache key).
+    // Same readers as company_products; only the server writes it
+    // (functions/catalog_meta.js trigger).
+    match /company_products_meta/{slug} {
+      allow read: if isAdmin() || isAnonymous() || sameCompany(slug);
+      allow write: if false;
     }
 
     match /chain_products_catalog/{catId} {

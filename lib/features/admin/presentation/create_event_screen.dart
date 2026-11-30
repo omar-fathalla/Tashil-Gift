@@ -7,6 +7,7 @@ import 'package:firebase_storage/firebase_storage.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../core/services/firebase_scope.dart';
+import '../domain/campaign_doc_size.dart';
 import '../domain/campaign_wizard.dart';
 import 'widgets/campaign_wizard_header.dart';
 import '../../../core/services/e2e_semantics.dart';
@@ -44,6 +45,7 @@ import 'widgets/smart_branch_batch_importer_dialog.dart';
 import 'widgets/campaign_activation_summary_dialog.dart';
 import 'widgets/campaign_try_receipt_dialog.dart';
 import 'widgets/campaign_save_pending_banner.dart';
+import 'widgets/campaign_size_warning_dialog.dart';
 
 
 class CreateEventScreen extends ConsumerStatefulWidget {
@@ -4461,6 +4463,11 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
       return;
     }
 
+    // TAG-99 (1A): warn near Firestore's 1 MiB doc limit, refuse above the
+    // safe limit when the save makes the doc bigger (was a generic error).
+    if (!await _confirmCampaignDocSize(preview)) return;
+    if (!mounted) return;
+
     // TAG-45: no stock check on save (TG-2/TAG-43 tier-gift check removed);
     // the server still decides every claim.
     // C-05: review data, conditions, stock per branch, links and risky
@@ -4606,6 +4613,29 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
         setState(() => _isLoading = false);
       }
     }
+  }
+
+  /// TAG-99 (1A): false when the save must not go on (doc too large, or the
+  /// admin cancelled the size warning).
+  Future<bool> _confirmCampaignDocSize(EventModel preview) async {
+    final opened = _openedEvent ?? widget.eventToEdit;
+    final size = CampaignDocSize.of(
+      widget.eventToEdit?.id ?? '',
+      preview.toFirestore(),
+      opened: opened?.toFirestore(),
+    );
+    if (size.level == CampaignSizeLevel.ok) return true;
+    if (size.level == CampaignSizeLevel.block) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(size.message, style: GoogleFonts.cairo()),
+          backgroundColor: Theme.of(context).colorScheme.error,
+          duration: const Duration(seconds: 10),
+        ),
+      );
+      return false;
+    }
+    return CampaignSizeWarningDialog.show(context, size);
   }
 
   /// N-01: steps that run only after the server confirmed the campaign:

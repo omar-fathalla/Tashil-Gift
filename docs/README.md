@@ -22,6 +22,7 @@
 * `AGENTS.md` (ونسخته `GEMINI.md`): القواعد الإلزامية الكاملة للـ agents.
 * `.agents/skills/*/SKILL.md`: تفاصيل كل معيار (فروع الحملات، قواعد العروض، الأداء، M3...).
 * `tool/ci/README.md`: ملخص الـ CI.
+* `docs/plans/TAG-99/`: خطة منتجات الحملة الكبيرة ورصيد الحملة (خطة بس، مستنية موافقة).
 * `docs/DEV_ENVIRONMENT.md`: بيئة `tashil-gift-dev` (اتدمجت وشغالة).
 * Linear: فريق **Tashil Gift** (مفتاح `TAG`)، ومشروع **Tashil Gift — Dev Environment** (`P-TAG-16`).
 

@@ -29,6 +29,7 @@ import 'package:firebase_auth/firebase_auth.dart' show User;
 import '../../../core/services/ai_product_discovery_service.dart';
 import '../../../core/services/chain_products_intelligence_service.dart';
 import '../../../core/services/company_products_service.dart';
+import '../../../core/services/company_catalog_cache.dart';
 import '../../../core/services/retail_chains_service.dart';
 import '../../../core/utils/web_image_resizer.dart';
 import '../../../core/utils/arabic_numbers_utils.dart';
@@ -88,6 +89,9 @@ class _ClientReceiptUploadScreenState
   List<EventModel> _availableCompanyEvents = [];
   // 2.0.170: outcome of the last branch-docs load, logged on receipts.
   Map<String, dynamic> _lastBranchLoad = const {};
+  // TAG-99 (1A): outcome of the last catalog load, logged on receipts as
+  // `catalog_load` (used to be swallowed silently).
+  Map<String, dynamic> _lastCatalogLoad = const {};
   // 2.0.171: price sanity check (A) and spend near-miss (B), logged on receipts.
   Map<String, dynamic> _lastPriceCheck = const {};
   Map<String, dynamic> _lastNearMiss = const {};
@@ -1124,14 +1128,20 @@ class _ClientReceiptUploadScreenState
         return <BranchModel>[];
       }
 
-      final productsFuture = productsService
-          .getProductsForCompany(primaryTargetEvent.companySlug)
-          .timeout(AiReceiptService.preScanLookupTimeout)
-          .catchError((_) => <CompanyProductItem>[]);
+      // TAG-99 (1A): cached per catalog version; the load outcome is kept
+      // (catalog_load) and shown instead of a silent empty list.
+      final productsFuture = CompanyCatalogCache.firestore(
+        firestore,
+        productsService,
+        timeout: AiReceiptService.preScanLookupTimeout,
+      ).load(primaryTargetEvent.companySlug);
       final branchesFuture = loadBranches();
       List<CompanyProductItem> catalogForPriceCheck = const [];
       try {
-        final catalogItems = await productsFuture;
+        final catalogLoad = await productsFuture;
+        _lastCatalogLoad = catalogLoad.toDiagnostics();
+        if (!catalogLoad.isOk) _showCatalogLoadWarning(catalogLoad.status);
+        final catalogItems = catalogLoad.items;
         catalogForPriceCheck = catalogItems;
         registeredBarcodes = catalogItems
             .map((e) => "${e.productName} (${e.barcode})")
@@ -1616,6 +1626,8 @@ class _ClientReceiptUploadScreenState
                   ),
                   if (_lastBranchLoad.isNotEmpty)
                     'branch_load': _lastBranchLoad,
+                  if (_lastCatalogLoad.isNotEmpty)
+                    'catalog_load': _lastCatalogLoad,
                   if (_lastPriceCheck.isNotEmpty)
                     'price_check': _lastPriceCheck,
                   if (_lastNearMiss.isNotEmpty) 'near_miss': _lastNearMiss,
@@ -2004,6 +2016,7 @@ class _ClientReceiptUploadScreenState
           ),
         ),
         if (_lastBranchLoad.isNotEmpty) 'branch_load': _lastBranchLoad,
+        if (_lastCatalogLoad.isNotEmpty) 'catalog_load': _lastCatalogLoad,
         if (_lastPriceCheck.isNotEmpty) 'price_check': _lastPriceCheck,
         if (_lastNearMiss.isNotEmpty) 'near_miss': _lastNearMiss,
         if (primaryImageUrl.isNotEmpty) 'image_url': primaryImageUrl,
@@ -2612,6 +2625,22 @@ class _ClientReceiptUploadScreenState
       ),
       branch: branch,
       rawError: error,
+    );
+  }
+
+  /// TAG-99 (1A): the catalog did not load; the receipt still goes on and
+  /// the server re-checks it, but this must not pass unseen.
+  void _showCatalogLoadWarning(String status) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          _isAr
+              ? 'تعذر تحميل كتالوج منتجات الشركة ($status)، والفاتورة هتتراجع على السيرفر.'
+              : 'The company product catalog could not be loaded ($status); the receipt will be checked on the server.',
+        ),
+        duration: const Duration(seconds: 6),
+      ),
     );
   }
 
@@ -4371,6 +4400,7 @@ class _ClientReceiptUploadScreenState
         ),
         'is_branch_matched': result.isBranchMatched,
         if (_lastBranchLoad.isNotEmpty) 'branch_load': _lastBranchLoad,
+        if (_lastCatalogLoad.isNotEmpty) 'catalog_load': _lastCatalogLoad,
         if (_lastPriceCheck.isNotEmpty) 'price_check': _lastPriceCheck,
         if (_lastNearMiss.isNotEmpty) 'near_miss': _lastNearMiss,
         'is_handwritten': result.isHandwritten,
