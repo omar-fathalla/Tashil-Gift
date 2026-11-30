@@ -2,7 +2,7 @@
 # Runs tool/bench/campaign_50k_load.js with the dev service account only.
 # The script refuses any project except tashil-gift-dev / demo-*, writes only
 # slug "loadtest50k" / ids "LOADTEST_*", and deletes them at the end.
-# Code under test: BENCH_REF (default: PR #120's branch, which has the
+# Code under test: BENCH_REF (default: PR #123, stage 2 stacked on #120, which has the
 # stage 1 and stage 2 modules); the script itself comes from this branch.
 name: loadtest-dev
 
@@ -28,7 +28,7 @@ jobs:
       name: dev
     env:
       PROJECT: tashil-gift-dev
-      BENCH_REF: linear/tag-99-4-988-1-50-f220
+      BENCH_REF: claude/project-thread-vvekth
       PRODUCTS: "50000"
       INVOICES: "10"
     steps:

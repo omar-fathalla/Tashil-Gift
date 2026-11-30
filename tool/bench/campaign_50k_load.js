@@ -302,7 +302,24 @@ async function main() {
   catalog.length = 0; catalog.push(...savedCatalog);
 
   // ---------- stage 2: products subcollection ----------
-  if (productSet) {
+  if (productSet && productSet.writeProductSetVersion) {
+    // PR #123 (TAG-101): wired into the claim. The claim transaction hydrates the rule itself.
+    const id2 = `${PREFIX}subcol`;
+    const rule = campaignDoc(catalog).promotionalRules[0];
+    let written;
+    await timed(`stage2: write product set (${N} barcodes + ${N} names, BulkWriter + meta)`, async () => {
+      written = await productSet.writeProductSetVersion(db, id2, [rule]);
+      return { info: { docs: written.docCount } };
+    });
+    const slim = campaignDoc([], {});
+    slim.promotionalRules[0] = productSet.compactRule(rule, written.summaries[rule.id]);
+    results.sizes["stage2 campaign doc (bytes)"] = sizeOf(id2, slim);
+    await timed(`stage2: save slim campaign doc`, () => db.collection("events").doc(id2).set(slim));
+    await runInvoices(`stage2 (${N} products in subcollection, PR #123)`, id2, {
+      catalogMode: "none",
+      lookup: (event, lines) => productSet.hydrateEventProductSets(db, id2, event, lines),
+    });
+  } else if (productSet) {
     const id2 = `${PREFIX}subcol`;
     const rule = campaignDoc(catalog).promotionalRules[0];
     const setVersion = "v1";
