@@ -6,7 +6,7 @@ outlive their PRs until they expire, and a site can only hold a limited
 number of them; once it is full, every new PR's channel deploy fails.
 
 Usage: prune_preview_channels.py CHANNELS_JSON OPEN_PRS_FILE KEEP_CHANNEL
-  CHANNELS_JSON  output of `firebase hosting:channel:list --json`
+  CHANNELS_JSON  output of `firebase hosting:channel:list --project tashil-gift-dev --json`
   OPEN_PRS_FILE  open PR numbers, one per line
   KEEP_CHANNEL   the channel this run deploys (never deleted)
 
