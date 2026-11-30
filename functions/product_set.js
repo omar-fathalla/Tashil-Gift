@@ -108,6 +108,12 @@ function productSetSummary(rule) {
     productSetCoveredBrandTokens: coveredBrandTokens(rule && rule.selectedProductNames),
     productSetBrandHints: brandHints(rawNames),
     productSetMentionsRollOn: rawNames.some((n) => /رول|roll/i.test(n)),
+    // Required brands some product name contains (the app's combo check reads
+    // this for a barcode-matched line instead of scanning every name).
+    productSetBrandsInNames: trimList(rule && rule.requiredBrands).filter((brand) => {
+      const token = norm(brand);
+      return !!token && rawNames.some((n) => norm(n).includes(token));
+    }),
     hasItemScope: barcodes.size + names.size > 0,
   };
 }
@@ -268,7 +274,8 @@ function hydrateRuleFromCandidates(rule, candidates) {
 /** Set-backed rule fields that replace the inline lists on the campaign doc. */
 const SUMMARY_FIELDS = [
   "productSetVersion", "productSetCount", "productSetBarcodeCount", "productSetNameCount", "productSetHash",
-  "productSetCoveredBrandTokens", "productSetBrandHints", "productSetMentionsRollOn", "hasItemScope",
+  "productSetCoveredBrandTokens", "productSetBrandHints", "productSetMentionsRollOn", "productSetBrandsInNames",
+  "hasItemScope",
 ];
 const INLINE_LIST_FIELDS = ["selectedBarcodes", "selectedProductNames", "selectedProductIds"];
 const MAX_VERSION_CHARS = 40;

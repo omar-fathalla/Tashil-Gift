@@ -18,6 +18,7 @@ import 'campaign_ai_assistant_service.dart';
 import 'company_gifts_service.dart';
 import 'ai_model_config_service.dart';
 import 'synthetic_receipt_fixture.dart';
+import 'product_set_membership.dart';
 
 final aiReceiptServiceProvider = Provider<AiReceiptService>((ref) {
   final config = ref.watch(aiModelConfigStreamProvider).valueOrNull;
@@ -1563,8 +1564,14 @@ class AiReceiptService {
 
       final Set<String> effectiveRequiredProducts = Set<String>.from(requiredProducts);
       for (final r in promotionalRules) {
-        for (final sp in r.selectedProductNames) {
-          if (sp.trim().isNotEmpty) effectiveRequiredProducts.add(sp.trim());
+        // TAG-101: a set-backed rule (50k products) gives the prompt its
+        // brand words only, never the product list.
+        if (r.isSetBacked) {
+          effectiveRequiredProducts.addAll(r.productSet!.brandHints);
+        } else {
+          for (final sp in r.selectedProductNames) {
+            if (sp.trim().isNotEmpty) effectiveRequiredProducts.add(sp.trim());
+          }
         }
         for (final rb in r.requiredBrands) {
           if (rb.trim().isNotEmpty) effectiveRequiredProducts.add(rb.trim());
@@ -2296,6 +2303,12 @@ isValid (boolean), receiptNumber (string), targetCompanyTotal (number), receiptD
           }
         }
 
+        // TAG-101: set-backed rules (products in events/{id}/products) get the
+        // members these lines hit, as the claim does on the server.
+        if (ProductSetMembership.needsMembers(promotionalRules) && result.extractedProducts.isNotEmpty) {
+          promotionalRules = await ProductSetMembership.hydrate(promotionalRules, result.extractedProducts);
+        }
+
         if (spendLadderMode == 'consuming') {
           final hasSpendRules = promotionalRules.any(PromotionalRuleMatcher.isConsumingSpendRule);
           if (!hasSpendRules) {
@@ -2748,6 +2761,12 @@ isValid (boolean), receiptNumber (string), targetCompanyTotal (number), receiptD
                 ? 'تم التحقق من الفاتورة ومطابقة الفرع بنجاح.'
                 : result.message,
           );
+        }
+
+        // TAG-101: catalog enrichment may have filled barcodes; reload the
+        // set-backed members for the final lines.
+        if (ProductSetMembership.needsMembers(promotionalRules) && result.extractedProducts.isNotEmpty) {
+          promotionalRules = await ProductSetMembership.hydrate(promotionalRules, result.extractedProducts);
         }
 
         // Promotional rules deterministic reconciliation in Dart
@@ -3309,7 +3328,9 @@ class PromotionalRuleMatcher {
       if (rule.ruleTitle.trim().isNotEmpty) {
         brands.add(rule.ruleTitle.trim());
       }
-      for (final pName in rule.selectedProductNames) {
+      // TAG-101: a set-backed rule's first words come from its summary.
+      final names = rule.isSetBacked ? rule.productSet!.brandHints : rule.selectedProductNames;
+      for (final pName in names) {
         final words = pName.trim().split(' ');
         if (words.isNotEmpty && words.first.length >= 3) {
           brands.add(words.first);
@@ -4114,11 +4135,20 @@ class PromotionalRuleMatcher {
                     } else if (isBarcodeMatch) {
                       // Look up in rule's selectedProductNames for corresponding catalog brand
                       bool matchedCatalogBrand = false;
-                      for (final sel in rule.selectedProductNames) {
-                        if (_normalize(sel).contains(rbNorm)) {
+                      // TAG-101: set-backed rule -> the summary says which
+                      // required brands its names contain.
+                      if (rule.isSetBacked) {
+                        if (rule.productSet!.brandsInNames.contains(rb)) {
                           foundBrands.add(rb);
                           matchedCatalogBrand = true;
-                          break;
+                        }
+                      } else {
+                        for (final sel in rule.selectedProductNames) {
+                          if (_normalize(sel).contains(rbNorm)) {
+                            foundBrands.add(rb);
+                            matchedCatalogBrand = true;
+                            break;
+                          }
                         }
                       }
                       if (!matchedCatalogBrand &&
@@ -4866,10 +4896,7 @@ class PromotionalRuleMatcher {
   /// named in its text is a sample of the catalog, not a restriction.
   static bool isBroadCompanyWideSpendRule(PromotionalRuleItem rule) {
     if (!isCompanyWideSpendRule(rule)) return false;
-    final listed = math.max(
-      rule.selectedBarcodes.where((b) => b.trim().isNotEmpty).length,
-      rule.selectedProductNames.where((n) => n.trim().isNotEmpty).length,
-    );
+    final listed = math.max(rule.listedBarcodeCount, rule.listedNameCount);
     return listed >= 20;
   }
 
@@ -4880,7 +4907,7 @@ class PromotionalRuleMatcher {
   static bool isBarcodeScopedSpendRule(PromotionalRuleItem rule) {
     if (rule.isCombo) return false;
     if (!(rule.isSpendBased || rule.conditionType == 'by_spend')) return false;
-    if (!rule.selectedBarcodes.any((b) => b.trim().isNotEmpty)) return false;
+    if (rule.listedBarcodeCount == 0) return false;
     return !isCompanyWideSpendRule(rule);
   }
 
@@ -4894,7 +4921,9 @@ class PromotionalRuleMatcher {
         .map((b) => b.trim())
         .where((b) => b.isNotEmpty)
         .toList();
-    if (catalog.isEmpty) return false;
+    // TAG-101: a set-backed rule holds this receipt's members only, which is
+    // exact for this line; whether it lists barcodes at all is the summary's.
+    if (rule.listedBarcodeCount == 0) return false;
     if (catalog.contains(barcode)) return false;
     if (catalog.any((b) => barcodePrefixVariant(barcode, b))) {
       return false;
@@ -4914,8 +4943,7 @@ class PromotionalRuleMatcher {
 
   static bool _ruleHasItemScope(PromotionalRuleItem? rule) =>
       rule != null &&
-      (rule.selectedBarcodes.any((b) => b.trim().isNotEmpty) ||
-          rule.selectedProductNames.any((n) => n.trim().isNotEmpty) ||
+      (rule.hasListedItems ||
           rule.requiredBrands.any((b) => b.trim().isNotEmpty));
 
   static bool _matchesProduct(
@@ -4961,8 +4989,7 @@ class PromotionalRuleMatcher {
     if (!isCompanySpendRule &&
         triggerProduct.trim().isEmpty &&
         (rule == null ||
-            (rule.selectedBarcodes.isEmpty &&
-                rule.selectedProductNames.isEmpty &&
+            (!rule.hasListedItems &&
                 rule.requiredBrands.isEmpty))) {
       return false;
     }
@@ -5013,7 +5040,7 @@ class PromotionalRuleMatcher {
             other.id != rule.id &&
             !other.isCombo &&
             (other.isSpendBased || other.conditionType == 'by_spend') &&
-            other.selectedBarcodes.any((b) => b.trim().isNotEmpty) &&
+            other.listedBarcodeCount > 0 &&
             isCompanyWideSpendRule(other) &&
             !_barcodeOutsideRuleCatalog(product, other));
 
@@ -5871,7 +5898,13 @@ class PromotionalRuleMatcher {
 
   /// Spend rules on the same product set share one pool, whatever their wording.
   static String? _spendPoolKey(PromotionalRuleItem rule) {
-    if (!rule.isSpendBased || rule.isCombo || rule.selectedBarcodes.isEmpty) return null;
+    if (!rule.isSpendBased || rule.isCombo) return null;
+    // TAG-101: the whole set is identified by its hash (same grouping).
+    if (rule.isSetBacked) {
+      final set = rule.productSet!;
+      return set.barcodeCount > 0 && set.hash.isNotEmpty ? 'spend_pool_#${set.hash}' : null;
+    }
+    if (rule.selectedBarcodes.isEmpty) return null;
     final codes = rule.selectedBarcodes.map((b) => b.trim()).where((b) => b.isNotEmpty).toSet().toList()..sort();
     if (codes.isEmpty) return null;
     return 'spend_pool_${codes.join(',')}';
