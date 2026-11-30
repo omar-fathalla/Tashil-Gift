@@ -126,6 +126,8 @@ Hosting rewrites (`firebase.json`): `/waha/**` ← `wahaProxy`، روابط ال
 | المجموعة | المحتوى | ملاحظات |
 |---|---|---|
 | `companies/{slug}` | الشركة: الاسم، اللوجو، يوزرات البوابات (`brandManagerUsername/Password`, `agencyOpsUsername/Password`, `brand/agencyCredentialVersion`)، `whatsappGatewayConfig` | الباسوردات نص صريح (TAG-70). أدمن بس |
+| `company_products_meta/{slug}` | `version` للكتالوج (TAG-99)، السيرفر بس بيكتبه | قراية زي `company_products`، مفيش كتابة من العميل |
+| `events/{id}/products/{docId}` | مجموعة منتجات القاعدة (TAG-99 المرحلة 2: مستند `barcode` ومستند `name`) | السيرفر بس، والأدمن يقرا. **لسه مش متوصلة بالصرف** |
 | `company_products` | كتالوج الشركة: اسم، باركود، براند، مجموعة، حجم، `chainAliases` (اسم الصنف في كاشير كل سلسلة) | منع تكرار الاسم/الباركود للشركة |
 | `company_gifts/{giftId}` | مخزون الهدايا والفواتشر (`CompanyGiftModel`): منتج مادي أو فاوتشر بقيمة فئة، دفعات توريد | `syncCompanyGiftsAvailableQuantities` بعد حفظ الحملة |
 | `gift_stock_movements` | سجل حركات المخزون | |
@@ -159,7 +161,7 @@ Hosting rewrites (`firebase.json`): `/waha/**` ← `wahaProxy`، روابط ال
 
 ### مستند الفاتورة (`receipts_transactions`)
 
-`receipt_number`, `receipt_date`, `status` (`accepted` | `rejected`)، `is_valid`, `rejection_reason`, `unfulfilled_conditions`, `total_value`, `target_company_total` (إجمالي منتجات الحملة بس)، `extracted_products` (سعر **الوحدة**)، `store_chain_detected`, `is_branch_matched`, `canonical_branch` (بيتحسب وقت التحميل)، علامات الغش (`is_handwritten`, `is_thermal_pos_receipt`, `is_tampered`, `is_screen_capture`, `fraud_risk_score`, `fraud_reasons`)، الصور (`image_url(s)`, `storage_path(s)`, `parts_count`)، العميل (`customerName`, `customerPhone`)، الربط (`campaignId`, `companySlug`, `targetCompany`, `submittedByUid`)، الـ AI (`analysis_duration_ms`, `ai_kpi_rating`, `aiMessage`, `matched_rule_id`)، الفرص (`chances_earned`, `remaining_chances`)، والصرف (`game_played`, `prize_won`, `claimed_gifts` — **السيرفر هو اللي بيكتبها**)، و`near_miss`, `price_check`, `branch_load` للتشخيص.
+`receipt_number`, `receipt_date`, `status` (`accepted` | `rejected`)، `is_valid`, `rejection_reason`, `unfulfilled_conditions`, `total_value`, `target_company_total` (إجمالي منتجات الحملة بس)، `extracted_products` (سعر **الوحدة**)، `store_chain_detected`, `is_branch_matched`, `canonical_branch` (بيتحسب وقت التحميل)، علامات الغش (`is_handwritten`, `is_thermal_pos_receipt`, `is_tampered`, `is_screen_capture`, `fraud_risk_score`, `fraud_reasons`)، الصور (`image_url(s)`, `storage_path(s)`, `parts_count`)، العميل (`customerName`, `customerPhone`)، الربط (`campaignId`, `companySlug`, `targetCompany`, `submittedByUid`)، الـ AI (`analysis_duration_ms`, `ai_kpi_rating`, `aiMessage`, `matched_rule_id`)، الفرص (`chances_earned`, `remaining_chances`)، والصرف (`game_played`, `prize_won`, `claimed_gifts` — **السيرفر هو اللي بيكتبها**)، و`near_miss`, `price_check`, `branch_load`, `catalog_load` (حالة تحميل الكتالوج: ok/empty/timeout/error، TAG-99) للتشخيص.
 
 ---
 
@@ -335,6 +337,7 @@ Hosting rewrites (`firebase.json`): `/waha/**` ← `wahaProxy`، روابط ال
 | `wahaProxy` | HTTP | proxy لـ WAHA |
 | `wahaWebhook` | HTTP عام (HMAC) | رسائل WhatsApp الواردة |
 | `autoCloseExpiredCampaigns` | schedule `10 0 * * *` Africa/Cairo | قفل الحملات المنتهية |
+| `onCompanyProductWritten` | Firestore trigger على `company_products/{id}` | بيزوّد `company_products_meta/{slug}.version` (مفتاح كاش الكتالوج في صفحة الرفع، TAG-99) |
 
 * `security_functions.js` بيتدمج في `index.js` بـ `Object.assign` (وفيه كمان export عادي `applyCampaignPrizeClaim` للاختبارات، مش trigger).
 * `env_config.js`: بيفرّق prod/dev من project id أو `TASHIL_ENV`. `functions/.env.tashil-gift-dev` فيه قيم dev غير السرية (`TASHIL_ENV`, `PUBLIC_SITE_ORIGIN`). الإنتاج مالوش ملف env عمدًا.

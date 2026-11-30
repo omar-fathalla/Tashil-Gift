@@ -28,6 +28,7 @@
 | `wahaProxy` | HTTP | `index.js` | proxy لـ WAHA (`/waha/**`) بـ ID token + origin allowlist |
 | `wahaWebhook` | HTTP (public) | `waha_webhook.js` | استقبال رسائل WhatsApp (HMAC)، تحليل الفاتورة والصرف |
 | `autoCloseExpiredCampaigns` | schedule `10 0 * * *` Africa/Cairo | `auto_close_campaigns.js` | قفل الحملات اللي عدّى يوم نهايتها |
+| `onCompanyProductWritten` | Firestore `onDocumentWritten` على `company_products/{id}` (retry) | `catalog_meta.js` | TAG-99: بيزوّد `company_products_meta/{slug}.version` للـ slug القديم والجديد. العميل بيقارن الـ version بالمساواة بس، فزيادة مكررة من retry بتكلف قراية كتالوج زيادة بس |
 
 على فرع `feat/tag18-auto-activate` (TAG-18، In Review): `auto_activate_campaigns.js` للتفعيل التلقائي يوم البداية.
 

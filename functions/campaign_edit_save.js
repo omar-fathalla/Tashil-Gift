@@ -24,6 +24,7 @@ const {
   CampaignContentUnavailable,
   PROMPT_LIMIT_BYTES,
 } = require("./campaign_content");
+const { BLOCK_BYTES, documentBytes } = require("./firestore_doc_size");
 
 const STAFF_ROLES = new Set(["super_admin", "admin"]);
 const MAX_PAYLOAD_CHARS = 9000000;
@@ -290,6 +291,28 @@ function planContentForEdit(fields, currentData, full) {
 }
 
 /**
+ * TAG-99 (1A): refuse an edit that makes the campaign doc bigger once it is
+ * above BLOCK_BYTES (1,000 KiB, Firestore's limit is 1 MiB), with a clear
+ * message instead of the generic write error (TAG-50). An edit that does not
+ * grow an already-large doc is allowed, so it can still be trimmed.
+ * Same rule as CampaignDocSize in the app.
+ */
+function assertDocSize(path, current, patch, deleteFields) {
+  const next = Object.assign({}, current);
+  for (const [k, v] of Object.entries(patch)) next[k] = v;
+  for (const k of deleteFields) delete next[k];
+  const before = documentBytes(path, current);
+  const after = documentBytes(path, next);
+  if (after > BLOCK_BYTES && after > before) {
+    throw new EditRejected(
+      `حجم الحملة بعد التعديل حوالي ${Math.round(after / 1024)} كيلوبايت، وده فوق الحد الآمن ` +
+      "(1000 كيلوبايت من حد Firestore 1 ميجا). قلّل المنتجات المختارة في القواعد وجرّب تاني.\n" +
+      "لم يتغير أي شيء في الحملة.",
+    );
+  }
+}
+
+/**
  * @param {object} db  Firestore (Admin SDK)
  * @param {{auth: object, data: object, rawRequest?: object}} request
  */
@@ -337,6 +360,7 @@ async function saveCampaignEditHandler(db, request) {
         Object.assign(patch, content.eventFields);
         for (const key of content.deleteFields) patch[key] = FieldValue.delete();
       }
+      assertDocSize(ref.path, current, patch, content ? content.deleteFields : []);
       patch.updatedAt = FieldValue.serverTimestamp();
       patch.updatedBy = request.auth.uid;
       if (saveToken) patch.lastSaveToken = saveToken;
@@ -363,6 +387,7 @@ module.exports = {
   matchRows,
   cleanFields,
   planContentForEdit,
+  assertDocSize,
   EditRejected,
   EDITOR_FIELDS,
   STOCK_MOVED,

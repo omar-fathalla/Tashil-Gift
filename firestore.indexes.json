@@ -286,6 +286,23 @@
         { "fieldPath": "counterName", "order": "ASCENDING" },
         { "fieldPath": "lastUpdated", "order": "DESCENDING" }
       ]
+    },
+    {
+      "collectionGroup": "products",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "setVersion", "order": "ASCENDING" },
+        { "fieldPath": "barcodeKeys", "arrayConfig": "CONTAINS" }
+      ]
+    },
+    {
+      "collectionGroup": "products",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "kind", "order": "ASCENDING" },
+        { "fieldPath": "setVersion", "order": "ASCENDING" },
+        { "fieldPath": "normName", "order": "ASCENDING" }
+      ]
     }
   ],
   "fieldOverrides": []

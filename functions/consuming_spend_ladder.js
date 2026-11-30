@@ -339,6 +339,7 @@ module.exports = {
   netLine,
   explicitMember,
   barcodePrefixVariant,
+  poolKey,
   roundsFromRules,
   applyCap,
   verifyConsumingDecrements,
