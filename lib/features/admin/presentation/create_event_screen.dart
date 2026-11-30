@@ -1043,14 +1043,9 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
   }
 
   /// Checks whether a product name matches a specific brand name or alias with word-boundary safety
-  /// TAG-102: how a rule with picked products matches receipt lines.
-  Widget _ruleMatchingModeCard({
-    required ColorScheme colorScheme,
-    required bool matchBrandWords,
-    required List<String> brands,
-    required ValueChanged<bool> onChanged,
-  }) {
-    final brandText = brands.isEmpty ? 'البراند' : brands.join('، ');
+  /// TAG-102: a rule with picked products matches those products only:
+  /// the barcode first, then the full product name. No brand words.
+  Widget _ruleMatchingModeCard({required ColorScheme colorScheme}) {
     return Container(
       key: const ValueKey('tag102_rule_matching_mode'),
       padding: const EdgeInsets.all(8),
@@ -1059,36 +1054,14 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: colorScheme.outlineVariant),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Row(
         children: [
-          Row(
-            children: [
-              Icon(Icons.qr_code_scanner_rounded, size: 16, color: colorScheme.primary),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  'المطابقة: الباركود أولاً، ولو مفيش باركود بالاسم الكامل للصنف',
-                  style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold, color: colorScheme.onSurface),
-                ),
-              ),
-            ],
-          ),
-          SwitchListTile(
-            key: const ValueKey('tag102_match_brand_words'),
-            contentPadding: EdgeInsets.zero,
-            dense: true,
-            value: matchBrandWords,
-            onChanged: onChanged,
-            title: Text(
-              'احسب كل منتجات $brandText (حتى اللي مش في القايمة)',
-              style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.w600),
-            ),
-            subtitle: Text(
-              matchBrandWords
-                  ? 'أي صنف في اسمه كلمة من البراندات دي هيدخل العرض.'
-                  : 'العرض على الأصناف اللي اخترتها بس.',
-              style: GoogleFonts.cairo(fontSize: 11, color: colorScheme.onSurfaceVariant),
+          Icon(Icons.qr_code_scanner_rounded, size: 16, color: colorScheme.primary),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              'العرض على الأصناف اللي اخترتها بس: بالباركود الأول، ولو مفيش باركود بالاسم الكامل للصنف.',
+              style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold, color: colorScheme.onSurface),
             ),
           ),
         ],
@@ -2415,12 +2388,27 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
   Future<void> _showCatalogProductPickerDialog({
     required BuildContext context,
     required List<String> initialSelectedIds,
+    List<String> initialBarcodes = const [],
+    List<String> initialNames = const [],
     required Function(List<CompanyProductItem> selectedItems) onConfirm,
   }) async {
     final strings = AppStrings.of(ref);
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final Set<String> selectedIds = Set<String>.from(initialSelectedIds);
+    // TAG-102: a rule loaded from its product set (or an older rule) keeps
+    // barcodes and names, not catalog ids. Tick the catalog products they name.
+    if (initialBarcodes.isNotEmpty || initialNames.isNotEmpty) {
+      final barcodes = initialBarcodes.map((b) => b.trim()).where((b) => b.isNotEmpty).toSet();
+      final names = initialNames.map(_normalizeCatalogSearchText).where((n) => n.isNotEmpty).toSet();
+      for (final p in _companyProducts) {
+        final bc = p.barcode.trim();
+        if ((bc.isNotEmpty && barcodes.contains(bc)) ||
+            names.contains(_normalizeCatalogSearchText(p.productName))) {
+          selectedIds.add(p.id);
+        }
+      }
+    }
     String searchQuery = '';
     String selectedBrand = '';
     final effectiveSlug = _companySlugController.text.trim().toLowerCase();
@@ -3040,7 +3028,6 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
     // TAG-102: a new rule matches only the products picked for it (barcode,
     // then the exact name). A rule saved before TAG-102 keeps brand words on
     // until the admin turns them off.
-    bool matchBrandWords = existingRule == null ? false : (existingRule.matchBrandWords ?? true);
 
     CompanyGiftModel? selectedGift = existingRule?.linkedGiftId != null
         ? _companyGifts.where((g) => g.id == existingRule!.linkedGiftId).firstOrNull
@@ -3205,33 +3192,19 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                                       _showCatalogProductPickerDialog(
                                         context: context,
                                         initialSelectedIds: selectedProductIds,
+                                        initialBarcodes: selectedBarcodes,
+                                        initialNames: selectedProductNames,
                                         onConfirm: (items) {
                                           setDialogState(() {
                                             selectedProductIds = items.map((e) => e.id).toList();
                                             selectedBarcodes = items.map((e) => e.barcode).where((b) => b.isNotEmpty).toList();
                                             selectedProductNames = items.map((e) => e.productName).toList();
-                                            // Auto-detect brands
-                                            final Set<String> detectedBrands = {};
-                                            final effectiveSlug = _companySlugController.text.trim().toLowerCase();
-                                            final brandsToCheck = _getCompanyBrands(companySlug: effectiveSlug).isNotEmpty
-                                                ? _getCompanyBrands(companySlug: effectiveSlug)
-                                                : ['فاين', 'إيزي', 'سندريلا', 'دوف', 'ريكسونا', 'سيجنال', 'كلوس اب', 'تريزيمي', 'كلير', 'لوكس', 'أكس', 'صنسيلك', 'فازلين', 'لايفبوي', 'كاماي', 'المراعي'];
-
-                                            for (final item in items) {
-                                              for (final brand in brandsToCheck) {
-                                                if (_productMatchesBrandName(item.productName, brand, companySlug: effectiveSlug)) {
-                                                  detectedBrands.add(brand);
-                                                }
-                                              }
-                                            }
-                                            if (detectedBrands.isNotEmpty) {
-                                              requiredBrands = detectedBrands.toList();
-                                            }
+                                            // TAG-102: no brand offers. The rule is the
+                                            // products picked here, nothing wider.
+                                            if (conditionType != 'combo_spend') requiredBrands = [];
 
                                             if (items.isNotEmpty) {
-                                              if (detectedBrands.isNotEmpty) {
-                                                triggerController.text = 'منتجات ${detectedBrands.join(' و ')} (${items.length} صنف)';
-                                              } else if (items.length > 3) {
+                                              if (items.length > 3) {
                                                 triggerController.text = '${items.length} صنف محدد من الكتالوج';
                                               } else {
                                                 triggerController.text = items.map((e) => e.productName).join('، ');
@@ -3250,106 +3223,6 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                                   spacing: 6,
                                   runSpacing: 4,
                                   children: [
-                                    ...requiredBrands.map((b) {
-                                      return Container(
-                                        padding: const EdgeInsetsDirectional.only(start: 8, end: 4, top: 2, bottom: 2),
-                                        decoration: BoxDecoration(
-                                          color: colorScheme.tertiaryContainer,
-                                          borderRadius: BorderRadius.circular(8),
-                                          border: Border.all(color: colorScheme.tertiaryFixedDim),
-                                        ),
-                                        child: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            Text(
-                                              '🏷️ $b',
-                                              style: GoogleFonts.cairo(
-                                                fontSize: 11,
-                                                fontWeight: FontWeight.bold,
-                                                color: colorScheme.onTertiaryContainer,
-                                              ),
-                                            ),
-                                            const SizedBox(width: 4),
-                                            Tooltip(
-                                              message: 'حذف علامة $b وكافة أصنافها وباركوداتها من هذه القاعدة',
-                                              child: InkWell(
-                                                borderRadius: BorderRadius.circular(10),
-                                                onTap: () {
-                                                  setDialogState(() {
-                                                    // 1. Identify all products, barcodes, and names matching brand b
-                                                    final Set<String> idsToRemove = {};
-                                                    final Set<String> barcodesToRemove = {};
-                                                    final Set<String> namesToRemove = {};
-
-                                                    for (final p in _companyProducts) {
-                                                      if (_productMatchesBrandName(p.productName, b)) {
-                                                        idsToRemove.add(p.id);
-                                                        if (p.barcode.isNotEmpty) barcodesToRemove.add(p.barcode);
-                                                        namesToRemove.add(p.productName);
-                                                      }
-                                                    }
-
-                                                    for (final name in selectedProductNames) {
-                                                      if (_productMatchesBrandName(name, b)) {
-                                                        namesToRemove.add(name);
-                                                      }
-                                                    }
-
-                                                    // 2. Remove matching items from selected lists
-                                                    selectedProductIds.removeWhere((id) => idsToRemove.contains(id));
-                                                    selectedBarcodes.removeWhere((bc) => barcodesToRemove.contains(bc));
-                                                    selectedProductNames.removeWhere((name) => namesToRemove.contains(name));
-
-                                                    // 3. Re-detect brands from the remaining products
-                                                    final Set<String> remainingDetectedBrands = {};
-                                                    final effectiveSlug = _companySlugController.text.trim().toLowerCase();
-                                                    final candidateBrands = _getCompanyBrands(companySlug: effectiveSlug).isNotEmpty
-                                                        ? _getCompanyBrands(companySlug: effectiveSlug)
-                                                        : ['فاين', 'إيزي', 'سندريلا', 'دوف', 'ريكسونا', 'سيجنال', 'كلوس اب', 'تريزيمي', 'كلير', 'لوكس', 'أكس', 'صنسيلك', 'فازلين', 'لايفبوي', 'كاماي', 'المراعي'];
-
-                                                    for (final name in selectedProductNames) {
-                                                      for (final candidate in candidateBrands) {
-                                                        if (_productMatchesBrandName(name, candidate, companySlug: effectiveSlug) && candidate != b) {
-                                                          remainingDetectedBrands.add(candidate);
-                                                        }
-                                                      }
-                                                    }
-                                                    if (remainingDetectedBrands.isNotEmpty) {
-                                                      requiredBrands = remainingDetectedBrands.toList();
-                                                    } else {
-                                                      requiredBrands.remove(b);
-                                                    }
-
-                                                    // 4. Update triggerController.text accordingly
-                                                    if (selectedProductNames.isNotEmpty) {
-                                                      if (requiredBrands.isNotEmpty) {
-                                                        triggerController.text = 'منتجات ${requiredBrands.join(' و ')} (${selectedProductNames.length} صنف)';
-                                                      } else {
-                                                        triggerController.text = '${selectedProductNames.length} صنف محدد من الكتالوج';
-                                                      }
-                                                    } else {
-                                                      selectedProductIds.clear();
-                                                      selectedBarcodes.clear();
-                                                      selectedProductNames.clear();
-                                                      requiredBrands.clear();
-                                                      triggerController.clear();
-                                                    }
-                                                  });
-                                                },
-                                                child: Padding(
-                                                  padding: const EdgeInsets.all(2.0),
-                                                  child: Icon(
-                                                    Icons.cancel_rounded,
-                                                    size: 15,
-                                                    color: colorScheme.onErrorContainer,
-                                                  ),
-                                                ),
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      );
-                                    }),
                                     Container(
                                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                                       decoration: BoxDecoration(
@@ -3370,12 +3243,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                                 ),
                                 if (conditionType != 'combo_spend') ...[
                                   const SizedBox(height: 8),
-                                  _ruleMatchingModeCard(
-                                    colorScheme: colorScheme,
-                                    matchBrandWords: matchBrandWords,
-                                    brands: requiredBrands,
-                                    onChanged: (v) => setDialogState(() => matchBrandWords = v),
-                                  ),
+                                  _ruleMatchingModeCard(colorScheme: colorScheme),
                                 ],
                               ],
                             ],
@@ -4204,7 +4072,10 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                       maxSpend: maxSpend != null && maxSpend > 0 ? maxSpend : null,
                       discountTolerance: discountTolerance,
                       matchMode: matchMode,
-                      requiredBrands: requiredBrands,
+                      requiredBrands: conditionType == 'combo_spend' ||
+                              (selectedProductNames.isEmpty && selectedBarcodes.isEmpty)
+                          ? requiredBrands
+                          : const <String>[],
                       selectedProductIds: selectedProductIds,
                       selectedBarcodes: selectedBarcodes,
                       selectedProductNames: selectedProductNames,
@@ -4219,7 +4090,11 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                       gameType: selectedRuleGameType,
                       rewardOptions: List<RewardOption>.from(dialogRewardOptions),
                       // TAG-102: combo bundles need their brand words.
-                      matchBrandWords: conditionType == 'combo_spend' ? null : matchBrandWords,
+                      // TAG-102: a rule with picked products counts them only.
+                      matchBrandWords: conditionType == 'combo_spend' ||
+                              (selectedProductNames.isEmpty && selectedBarcodes.isEmpty)
+                          ? null
+                          : false,
                     );
 
                     setState(() {
