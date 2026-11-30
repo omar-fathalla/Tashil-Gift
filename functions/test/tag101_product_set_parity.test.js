@@ -23,7 +23,16 @@ const {
 const { productSetVersionsOf, EditRejected } = require("../campaign_edit_save");
 
 const FIX = path.join(__dirname, "..", "..", "test", "fixtures");
-const read = (name) => JSON.parse(fs.readFileSync(path.join(FIX, name), "utf8"));
+const readRaw = (name) => JSON.parse(fs.readFileSync(path.join(FIX, name), "utf8"));
+// tag85/tag87 store the shared ladder list once ("$ladder").
+const read = (name) => {
+  const data = readRaw(name);
+  const ladder = data && data.ladderBarcodes;
+  if (ladder && Array.isArray(data.rules)) {
+    data.rules = data.rules.map((r) => (r.selectedBarcodes === "$ladder" ? Object.assign({}, r, { selectedBarcodes: ladder }) : r));
+  }
+  return data;
+};
 const NOW = Date.UTC(2026, 10, 28, 10, 0, 0);
 const VERSION = "pstest01";
 
