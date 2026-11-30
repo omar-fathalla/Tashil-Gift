@@ -24,6 +24,10 @@ function isExclusiveSpendRule(rule) {
 }
 
 function barcodeKey(rule) {
+  // TAG-101: set-backed rule (lists hydrated per receipt): the summary hash.
+  if (typeof rule.productSetVersion === "string" && rule.productSetVersion) {
+    return Number(rule.productSetBarcodeCount) > 0 && rule.productSetHash ? `#${rule.productSetHash}` : "";
+  }
   const codes = (Array.isArray(rule.selectedBarcodes) ? rule.selectedBarcodes : [])
     .map((code) => String(code).trim())
     .filter(Boolean);

@@ -67,11 +67,17 @@ function optionValue(option) {
 }
 
 function poolKey(rule) {
-  const codes = (Array.isArray(rule.selectedBarcodes) ? rule.selectedBarcodes : [])
-    .map((code) => String(code).trim())
-    .filter(Boolean)
-    .sort();
-  if (codes.length) return `barcodes:${codes.join(",")}`;
+  // TAG-101: a set-backed rule's lists hold only this receipt's members; its
+  // whole barcode set is identified by productSetHash (same grouping).
+  if (typeof rule.productSetVersion === "string" && rule.productSetVersion) {
+    if (Number(rule.productSetBarcodeCount) > 0 && rule.productSetHash) return `barcodes#${rule.productSetHash}`;
+  } else {
+    const codes = (Array.isArray(rule.selectedBarcodes) ? rule.selectedBarcodes : [])
+      .map((code) => String(code).trim())
+      .filter(Boolean)
+      .sort();
+    if (codes.length) return `barcodes:${codes.join(",")}`;
+  }
   const brands = (Array.isArray(rule.requiredBrands) ? rule.requiredBrands : []).map(norm).filter(Boolean).sort();
   if (brands.length) return `brands:${brands.join("|")}`;
   return `trigger:${norm(rule.triggerProduct || rule.id)}`;

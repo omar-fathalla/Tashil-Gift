@@ -136,6 +136,14 @@ const { saveCampaignEditHandler } = require("./campaign_edit_save");
 exports.saveCampaignEdit = onCall(callableOptions, (request) =>
   saveCampaignEditHandler(db, request));
 
+const { saveCampaignProductSetHandler, resolveReceiptProductSetsHandler } = require("./campaign_product_set");
+/** TAG-101: writes a campaign's rule product sets (events/{id}/products) as one version; admins only. */
+exports.saveCampaignProductSet = onCall({ ...callableOptions, memory: "1GiB", timeoutSeconds: 540 }, (request) =>
+  saveCampaignProductSetHandler(db, request));
+/** TAG-101: members of each set-backed rule that a receipt's lines hit (the app's matcher input). */
+exports.resolveReceiptProductSets = onCall(callableOptions, (request) =>
+  resolveReceiptProductSetsHandler(db, request));
+
 // TAG-99 (1A): catalog version for the receipt page's catalog cache.
 const { onDocumentWritten } = require("firebase-functions/v2/firestore");
 const { changedSlugs, bumpCatalogVersions } = require("./catalog_meta");

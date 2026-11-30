@@ -26,10 +26,12 @@
  *  * exact norm name: normName in;
  *  * brand / triggerProduct inside the name: from the rule itself.
  *
- * Nothing on the claim path reads this yet: no rule carries productSetVersion
- * and the editor does not write it. Wiring it in (with poolKey ->
- * productSetHash, scope texts -> productSetCoveredBrandTokens and the Dart
- * side) is the next step of phase 2 and needs real Unilever fixtures first.
+ * TAG-101 (phase 2 wiring): a rule that carries productSetVersion keeps only
+ * the summary inline (productSetSummary); its lists live here. A version is
+ * usable only once its `_meta_{version}` doc exists (written last). The claim
+ * and dry run rebuild such rules from the receipt lines
+ * (hydrateEventProductSets) and fail closed when the meta doc is missing.
+ * Rules without productSetVersion are untouched (zero change).
  */
 const crypto = require("node:crypto");
 const { norm } = require("./consuming_spend_ladder");
@@ -50,7 +52,10 @@ function barcodeKeys(barcode) {
   return b.length >= 13 ? [b, b.slice(0, -1)] : [b];
 }
 
-const barcodeDocId = (setVersion, barcode) => `${setVersion}_${barcode}`;
+// A barcode that is not a plain id (slash, spaces, very long) is hashed so the
+// doc id stays valid; the barcode itself is always in the doc.
+const barcodeDocId = (setVersion, barcode) =>
+  (/^[A-Za-z0-9._-]{1,120}$/.test(barcode) ? `${setVersion}_${barcode}` : `${setVersion}_b_${sha1(barcode)}`);
 const nameDocId = (setVersion, normName) => `${setVersion}_n_${sha1(normName)}`;
 
 /** The barcode part of consuming_spend_ladder.poolKey (same grouping). */
@@ -74,15 +79,35 @@ function coveredBrandTokens(names) {
   return [...out].sort();
 }
 
+/**
+ * First word of each product name (deduped, at most [limit]): what the
+ * client's _extractCampaignBrands and the AI prompt read instead of the full
+ * name list once the set moves out.
+ */
+function brandHints(names, limit = 40) {
+  const counts = new Map();
+  for (const name of trimList(names)) {
+    const first = name.split(/\s+/)[0];
+    if (!first || norm(first).length < 2) continue;
+    counts.set(first, (counts.get(first) || 0) + 1);
+  }
+  return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .slice(0, limit).map(([word]) => word);
+}
+
 /** Small summary kept on the rule (inline) once its set moves out. */
 function productSetSummary(rule) {
   const barcodes = new Set(trimList(rule && rule.selectedBarcodes));
   const names = new Set(trimList(rule && rule.selectedProductNames).map(norm).filter(Boolean));
+  const rawNames = trimList(rule && rule.selectedProductNames);
   return {
     productSetCount: barcodes.size + names.size,
     productSetBarcodeCount: barcodes.size,
+    productSetNameCount: names.size,
     productSetHash: productSetHash(rule),
     productSetCoveredBrandTokens: coveredBrandTokens(rule && rule.selectedProductNames),
+    productSetBrandHints: brandHints(rawNames),
+    productSetMentionsRollOn: rawNames.some((n) => /رول|roll/i.test(n)),
     hasItemScope: barcodes.size + names.size > 0,
   };
 }
@@ -185,22 +210,41 @@ const chunks = (list, size) => {
  * Candidate docs for [lines] at [setVersion]: about 2-6 queries for a
  * 40-line receipt instead of reading the whole set.
  */
-async function resolveCandidates(db, eventId, setVersion, lines) {
+async function resolveCandidates(db, eventId, setVersion, lines, { tx } = {}) {
   const col = db.collection("events").doc(eventId).collection(SUBCOLLECTION);
   const keys = lineLookupKeys(lines);
   const queries = [];
   for (const part of chunks(keys.barcodeKeys, QUERY_CHUNK)) {
-    queries.push(col.where("setVersion", "==", setVersion).where("barcodeKeys", "array-contains-any", part).get());
+    const q = col.where("setVersion", "==", setVersion).where("barcodeKeys", "array-contains-any", part);
+    queries.push(tx ? tx.get(q) : q.get());
   }
   for (const part of chunks(keys.normNames, QUERY_CHUNK)) {
-    queries.push(col.where("kind", "==", "name").where("setVersion", "==", setVersion)
-      .where("normName", "in", part).get());
+    const q = col.where("kind", "==", "name").where("setVersion", "==", setVersion).where("normName", "in", part);
+    queries.push(tx ? tx.get(q) : q.get());
   }
   const found = new Map();
   for (const snap of await Promise.all(queries)) {
     for (const doc of snap.docs) found.set(doc.id, doc.data());
   }
   return { candidates: found, queries: queries.length };
+}
+
+/**
+ * In-memory twin of resolveCandidates over [docs] (Map docId -> data), same
+ * filters as the two queries. Used by tests to prove the rebuilt rules give
+ * the inline answer, and by the dev conversion report.
+ */
+function candidatesFromDocs(docs, setVersion, lines) {
+  const keys = lineLookupKeys(lines);
+  const codeSet = new Set(keys.barcodeKeys);
+  const nameSet = new Set(keys.normNames);
+  const found = new Map();
+  for (const [id, doc] of docs) {
+    if (doc.setVersion !== setVersion) continue;
+    if (Array.isArray(doc.barcodeKeys) && doc.barcodeKeys.some((k) => codeSet.has(k))) found.set(id, doc);
+    else if (doc.kind === "name" && nameSet.has(doc.normName)) found.set(id, doc);
+  }
+  return found;
 }
 
 /**
@@ -219,7 +263,162 @@ function hydrateRuleFromCandidates(rule, candidates) {
   return Object.assign({}, rule, { selectedBarcodes, selectedProductNames });
 }
 
+// ------------------------------------------------------------ wiring (TAG-101)
+
+/** Set-backed rule fields that replace the inline lists on the campaign doc. */
+const SUMMARY_FIELDS = [
+  "productSetVersion", "productSetCount", "productSetBarcodeCount", "productSetNameCount", "productSetHash",
+  "productSetCoveredBrandTokens", "productSetBrandHints", "productSetMentionsRollOn", "hasItemScope",
+];
+const INLINE_LIST_FIELDS = ["selectedBarcodes", "selectedProductNames", "selectedProductIds"];
+const MAX_VERSION_CHARS = 40;
+
+class ProductSetUnavailable extends Error {
+  constructor(message, details) {
+    super(message);
+    this.name = "ProductSetUnavailable";
+    this.details = details || {};
+  }
+}
+
+function setVersionOf(rule) {
+  const v = rule && typeof rule.productSetVersion === "string" ? rule.productSetVersion.trim() : "";
+  return v && v.length <= MAX_VERSION_CHARS && /^[A-Za-z0-9_-]+$/.test(v) ? v : "";
+}
+
+const isSetBacked = (rule) => !!setVersionOf(rule);
+
+function eventHasProductSets(event) {
+  const rules = Array.isArray(event && event.promotionalRules) ? event.promotionalRules : [];
+  return rules.some(isSetBacked);
+}
+
+/** Inline list entries a set-backed rule must not carry (the "two places" guard). */
+function hasInlineLists(rule) {
+  return INLINE_LIST_FIELDS.some((f) => trimList(rule && rule[f]).length > 0);
+}
+
+const metaDocId = (setVersion) => `_meta_${setVersion}`;
+
+function newSetVersion(nowMs = Date.now()) {
+  return `ps${nowMs.toString(36)}${crypto.randomBytes(3).toString("hex")}`;
+}
+
+/**
+ * Event with every set-backed rule rebuilt for [lines] (selectedBarcodes /
+ * selectedProductNames = only the members those lines can hit). Throws
+ * ProductSetUnavailable when a rule carries both shapes, or its version has
+ * no meta doc (partial or missing write): no gift without the product check.
+ * Returns the event unchanged (same object) when no rule is set-backed.
+ */
+async function hydrateEventProductSets(db, eventId, event, lines, { tx } = {}) {
+  if (!eventHasProductSets(event)) return event;
+  const rules = event.promotionalRules;
+  const versions = new Set();
+  for (const rule of rules) {
+    if (!isSetBacked(rule)) continue;
+    if (hasInlineLists(rule)) {
+      throw new ProductSetUnavailable("rule has both inline lists and a product set", { ruleId: rule && rule.id });
+    }
+    versions.add(setVersionOf(rule));
+  }
+  const col = db.collection("events").doc(eventId).collection(SUBCOLLECTION);
+  const byVersion = new Map();
+  let queries = 0;
+  for (const version of versions) {
+    const metaRef = col.doc(metaDocId(version));
+    const meta = await (tx ? tx.get(metaRef) : metaRef.get());
+    if (!meta.exists || !(meta.data() || {}).complete) {
+      throw new ProductSetUnavailable("product set version is not complete", { version });
+    }
+    const found = await resolveCandidates(db, eventId, version, lines, { tx });
+    queries += found.queries + 1;
+    byVersion.set(version, found.candidates);
+  }
+  const hydrated = rules.map((rule) =>
+    (isSetBacked(rule) ? hydrateRuleFromCandidates(rule, byVersion.get(setVersionOf(rule))) : rule));
+  const out = Object.assign({}, event, { promotionalRules: hydrated });
+  Object.defineProperty(out, "productSetReads", { value: queries, enumerable: false });
+  return out;
+}
+
+/**
+ * Writes the sets of [rules] (each {id, selectedBarcodes, selectedProductNames})
+ * as one new version, the meta doc last, and returns per-rule summaries plus
+ * the equality report. Nothing on the campaign doc changes here.
+ */
+async function writeProductSetVersion(db, eventId, rules, { setVersion = newSetVersion(), nowMs = Date.now() } = {}) {
+  const list = (rules || []).filter(Boolean);
+  if (!list.length) throw new Error("no rules");
+  const { docs } = buildProductSetDocs(list, setVersion);
+  const reports = list.map((rule) => setEqualityReport(rule, docs));
+  if (reports.some((r) => !r.ok)) {
+    const err = new Error("set equality failed");
+    err.reports = reports;
+    throw err;
+  }
+  const col = db.collection("events").doc(eventId).collection(SUBCOLLECTION);
+  const writer = db.bulkWriter();
+  writer.onWriteError((error) => error.failedAttempts < 5);
+  for (const [id, data] of docs) writer.set(col.doc(id), data);
+  await writer.close();
+  const summaries = {};
+  for (const rule of list) {
+    summaries[String(rule.id)] = Object.assign({ productSetVersion: setVersion }, productSetSummary(rule));
+  }
+  await col.doc(metaDocId(setVersion)).set({
+    kind: "meta",
+    setVersion,
+    complete: true,
+    docCount: docs.size,
+    ruleIds: list.map((r) => String(r.id)).sort(),
+    summaries,
+    createdAtMs: nowMs,
+  });
+  return { setVersion, docCount: docs.size, summaries, reports };
+}
+
+/** Deletes every product doc whose version is not in [keep]. Returns the count. */
+async function pruneProductSetVersions(db, eventId, keep) {
+  const keepSet = new Set(keep || []);
+  const col = db.collection("events").doc(eventId).collection(SUBCOLLECTION);
+  const snap = await col.select("setVersion").get();
+  const writer = db.bulkWriter();
+  let deleted = 0;
+  // Meta docs last per version would be ideal; deleting a stale version's meta
+  // early only makes that (unreferenced) version unusable sooner.
+  for (const doc of snap.docs) {
+    const v = String((doc.data() || {}).setVersion || "");
+    if (keepSet.has(v)) continue;
+    writer.delete(doc.ref);
+    deleted++;
+  }
+  await writer.close();
+  return deleted;
+}
+
+/** Rule as stored on the campaign doc: summary inline, lists removed. */
+function compactRule(rule, summary) {
+  const out = Object.assign({}, rule, summary);
+  for (const f of INLINE_LIST_FIELDS) delete out[f];
+  return out;
+}
+
 module.exports = {
+  SUMMARY_FIELDS,
+  INLINE_LIST_FIELDS,
+  ProductSetUnavailable,
+  setVersionOf,
+  isSetBacked,
+  eventHasProductSets,
+  hasInlineLists,
+  metaDocId,
+  newSetVersion,
+  hydrateEventProductSets,
+  writeProductSetVersion,
+  pruneProductSetVersions,
+  compactRule,
+  brandHints,
   SUBCOLLECTION,
   BATCH_SIZE,
   QUERY_CHUNK,
@@ -235,4 +434,5 @@ module.exports = {
   lineLookupKeys,
   resolveCandidates,
   hydrateRuleFromCandidates,
+  candidatesFromDocs,
 };
