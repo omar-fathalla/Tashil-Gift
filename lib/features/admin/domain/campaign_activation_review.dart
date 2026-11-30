@@ -102,6 +102,7 @@ class CampaignActivationReview {
         w.add(ReviewWarning(ReviewLevel.warning, 'القاعدة "$title" الحد الأدنى للكمية فيها صفر.'));
       }
       final scoped = r.requiredBrands.any((b) => b.trim().isNotEmpty) ||
+          r.hasListedItems || // TAG-101: a product-set rule keeps its scope in the summary
           r.selectedBarcodes.any((b) => b.trim().isNotEmpty) ||
           r.selectedProductNames.any((b) => b.trim().isNotEmpty) ||
           r.selectedProductIds.any((b) => b.trim().isNotEmpty) ||
@@ -200,7 +201,10 @@ class CampaignActivationReview {
     final cond = r.conditionType == 'by_quantity'
         ? 'كمية ${r.minQuantity} على الأقل'
         : 'شراء بـ ${_num(r.minSpend)} على الأقل${r.maxSpend != null ? ' وحتى ${_num(r.maxSpend!)}' : ''}';
-    final products = scope.isEmpty
+    // TAG-101: summary only for a product-set rule (its items stay on the server).
+    final products = r.isProductSetBacked && r.selectedProductNames.isEmpty && r.selectedBarcodes.isEmpty
+        ? ' (${r.productSetCount} منتج محفوظ على السيرفر${r.productSetBrandHints.isNotEmpty ? ': ${r.productSetBrandHints.take(4).join('، ')}${r.productSetBrandHints.length > 4 ? '…' : ''}' : ''})'
+        : scope.isEmpty
         ? (r.selectedBarcodes.isNotEmpty ? ' (${r.selectedBarcodes.length} باركود)' : '')
         : ' من: ${scope.take(4).join('، ')}${scope.length > 4 ? '…' : ''}';
     return '$title: $cond$products';

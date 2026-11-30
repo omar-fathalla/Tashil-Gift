@@ -1,5 +1,7 @@
 "use strict";
 
+const { isProductSetRule } = require("./product_set_shape");
+
 function norm(value) {
   return String(value || "")
     .replace(/[أإآ]/g, "ا")
@@ -67,6 +69,13 @@ function optionValue(option) {
 }
 
 function poolKey(rule) {
+  // TAG-101: a product-set rule only holds this receipt's candidates, so it
+  // groups by its stored barcode hash (sha256 of the same sorted barcodes).
+  // A campaign is all product-set or all inline (saveCampaignEdit), so the
+  // grouping is the same as the inline key.
+  if (isProductSetRule(rule) && Number(rule.productSetBarcodeCount) > 0 && rule.productSetHash) {
+    return `barcodeset:${rule.productSetHash}`;
+  }
   const codes = (Array.isArray(rule.selectedBarcodes) ? rule.selectedBarcodes : [])
     .map((code) => String(code).trim())
     .filter(Boolean)

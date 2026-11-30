@@ -30,6 +30,8 @@ import '../../../core/services/ai_product_discovery_service.dart';
 import '../../../core/services/chain_products_intelligence_service.dart';
 import '../../../core/services/company_products_service.dart';
 import '../../../core/services/company_catalog_cache.dart';
+import '../../../core/services/firebase_scope.dart';
+import '../../../core/services/product_set_hydration.dart';
 import '../../../core/services/retail_chains_service.dart';
 import '../../../core/utils/web_image_resizer.dart';
 import '../../../core/utils/arabic_numbers_utils.dart';
@@ -1198,7 +1200,7 @@ class _ClientReceiptUploadScreenState
             if (ruleIdSet.add(key)) {
               combinedPromotionalRules.add(r);
             }
-            for (final sp in r.selectedProductNames) {
+            for (final sp in r.promptProductTerms) { // TAG-101: brand hints for a product-set rule
               if (sp.trim().isNotEmpty) reqProdSet.add(sp.trim());
             }
             for (final rb in r.requiredBrands) {
@@ -1213,7 +1215,7 @@ class _ClientReceiptUploadScreenState
           contentActive!.requiredProducts,
         );
         for (final r in _activeEvent!.promotionalRules) {
-          for (final sp in r.selectedProductNames) {
+          for (final sp in r.promptProductTerms) { // TAG-101: brand hints for a product-set rule
             if (sp.trim().isNotEmpty) singleReqProds.add(sp.trim());
           }
           for (final rb in r.requiredBrands) {
@@ -1340,6 +1342,21 @@ class _ClientReceiptUploadScreenState
           'ms': checkWatch.elapsedMilliseconds,
           if (reReadError.isNotEmpty) 'error': reReadError,
         };
+      }
+
+      // TAG-101: a product-set rule keeps only its summary on the campaign
+      // doc. The server answers which of THIS receipt's lines belong to it
+      // before any rule is evaluated below. Display only: the claim
+      // recomputes on the server. A failure stops here (no fallback that
+      // would read the rule as "whole company").
+      if (_activeEvent != null && ProductSetHydration.needsHydration(_activeEvent!.promotionalRules)) {
+        final hydratedRules = await ProductSetHydration.resolve(
+          functions: scopedFunctions(),
+          eventId: _activeEvent!.id,
+          rules: _activeEvent!.promotionalRules,
+          lines: result.extractedProducts,
+        );
+        _activeEvent = _activeEvent!.copyWith(promotionalRules: hydratedRules);
       }
 
       final previewImgUrl = 'data:$mimeType;base64,${base64Encode(bytes)}';

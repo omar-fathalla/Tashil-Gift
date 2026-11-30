@@ -27,6 +27,7 @@
 const { explicitMember, netLine, norm } = require("./consuming_spend_ladder");
 const { exclusiveLadderUnits, grossLine, reaches, withinMax } = require("./exclusive_spend_ladder");
 const { namesBrandOutsideCampaign } = require("./known_brands");
+const { isProductSetRule, scopeBarcodeCount, ruleHasItemList } = require("./product_set_shape");
 
 const CAIRO_TZ = "Africa/Cairo";
 const HOUR_MS = 3600 * 1000;
@@ -247,8 +248,9 @@ function nonEmpty(list) {
 
 function ruleHasScope(rule) {
   if (!rule) return false;
-  if (nonEmpty(rule.selectedBarcodes).length || nonEmpty(rule.selectedProductNames).length ||
-      nonEmpty(rule.requiredBrands).length) return true;
+  // TAG-101: a product-set rule's lists are only this receipt's candidates;
+  // its scope comes from the summary.
+  if (ruleHasItemList(rule) || nonEmpty(rule.requiredBrands).length) return true;
   const trigger = String(rule.triggerProduct || "").trim();
   return !!trigger && trigger.split(/\s+/).length <= 3 && norm(trigger).length >= 3;
 }
@@ -287,13 +289,16 @@ function scopeOf(event) {
   const scopedRules = rules.filter(ruleHasScope);
   const texts = required.slice();
   for (const rule of scopedRules) {
-    texts.push(...nonEmpty(rule.requiredBrands), ...nonEmpty(rule.selectedProductNames));
+    // TAG-101: the brand tokens a product-set rule's names cover give
+    // namesBrandOutsideCampaign the same answer as the names themselves.
+    texts.push(...nonEmpty(rule.requiredBrands),
+      ...(isProductSetRule(rule) ? nonEmpty(rule.productSetCoveredBrandTokens) : nonEmpty(rule.selectedProductNames)));
     const trigger = String(rule.triggerProduct || "").trim();
     if (trigger) texts.push(trigger);
   }
   // Products named only by barcode: a line with another barcode is another product.
   const barcodeScoped = required.length === 0 && scopedRules.length > 0 && scopedRules.every((rule) =>
-    nonEmpty(rule.selectedBarcodes).length > 0 && nonEmpty(rule.requiredBrands).length === 0);
+    scopeBarcodeCount(rule) > 0 && nonEmpty(rule.requiredBrands).length === 0);
   return { rules, required, scopedRules, texts, barcodeScoped, hasScope: scopedRules.length > 0 || required.length > 0 };
 }
 

@@ -14,6 +14,7 @@ import 'distributed_counter_service.dart';
 import '../../features/admin/domain/company_gift_model.dart';
 import '../../features/admin/domain/event_model.dart';
 import 'firebase_scope.dart';
+import 'product_set_hydration.dart';
 
 final companyGiftsServiceProvider = Provider<CompanyGiftsService>((ref) {
   final firestore = ref.watch(firestoreProvider);
@@ -1610,6 +1611,9 @@ class CompanyGiftsService {
       if (receiptId != null && receiptId.isNotEmpty) 'receiptId': receiptId,
       if (receiptPatch != null && receiptPatch.isNotEmpty) 'receiptPatch': receiptPatch,
       'decrements': decrements,
+      // TAG-101: this build reads product-set rules (the server refuses
+      // older clients on such campaigns).
+      'clientCapabilities': ProductSetHydration.clientCapabilities,
     };
     try {
       if (kFirebaseEmulator) {

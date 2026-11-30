@@ -25,6 +25,7 @@ const {
   PROMPT_LIMIT_BYTES,
 } = require("./campaign_content");
 const { BLOCK_BYTES, documentBytes } = require("./firestore_doc_size");
+const ps = require("./product_set");
 
 const STAFF_ROLES = new Set(["super_admin", "admin"]);
 const MAX_PAYLOAD_CHARS = 9000000;
@@ -312,6 +313,75 @@ function assertDocSize(path, current, patch, deleteFields) {
   }
 }
 
+const UPDATE_ADMIN =
+  "الحملة دي فيها قواعد منتجاتها محفوظة على السيرفر، ونسخة صفحة الإدارة دي قديمة. " +
+  "حدّث الصفحة (Ctrl+Shift+R) وافتح الحملة تاني.\nلم يتغير أي شيء في الحملة.";
+
+/**
+ * TAG-101: product-set rules in an edit. Returns the rules to store (each
+ * product-set rule's summary copied from its meta doc, which the server
+ * wrote) and the new productSetRuleIds marker, or null when the edit does
+ * not touch promotionalRules. Throws EditRejected for:
+ *  * a rule with both shapes (version + inline lists);
+ *  * a campaign mixing product-set rules and rules with inline lists (the
+ *    pool / ladder grouping would no longer be the same on both sides);
+ *  * a rule the stored campaign has as product-set (same id, by its rule or
+ *    the marker) that comes back with neither a version nor lists: an old
+ *    editor dropped the fields, and the rule would read as "whole company";
+ *  * a version whose meta doc is missing, incomplete, of another version, or
+ *    whose hash / digest differ from the rule (reads are tx reads).
+ */
+async function planProductSetRules(db, tx, ref, fields, current) {
+  if (!("promotionalRules" in fields)) return null;
+  const rules = fields.promotionalRules;
+  if (!Array.isArray(rules)) throw bad("قواعد الحملة غير صالحة.");
+  const storedRules = Array.isArray(current.promotionalRules) ? current.promotionalRules.filter(Boolean) : [];
+  const storedConverted = new Set([
+    ...(Array.isArray(current.productSetRuleIds) ? current.productSetRuleIds.map((x) => String(x).trim()) : []),
+    ...storedRules.filter(ps.isProductSetRule).map((r) => String(r.id || "").trim()),
+  ].filter(Boolean));
+  const converted = rules.filter(ps.isProductSetRule);
+  for (const rule of rules) {
+    if (!plainObject(rule)) throw bad("قواعد الحملة غير صالحة.");
+    const id = String(rule.id || "").trim();
+    if (ps.isProductSetRule(rule) && ps.hasInlineLists(rule)) {
+      throw new EditRejected(`القاعدة «${rule.ruleTitle || id}» فيها المنتجات مرتين (على السيرفر وجوه الحملة). افتح الحملة من جديد.\nلم يتغير أي شيء في الحملة.`);
+    }
+    if (id && storedConverted.has(id) && !ps.isProductSetRule(rule) && !ps.hasInlineLists(rule)) {
+      throw new EditRejected(`القاعدة «${rule.ruleTitle || id}» رجعت من غير منتجاتها المحفوظة على السيرفر، ` +
+        "وده كان هيخليها تنطبق على كل منتجات الشركة. حدّث الصفحة وافتح الحملة تاني.\nلم يتغير أي شيء في الحملة.");
+    }
+  }
+  if (converted.length && rules.some((r) => !ps.isProductSetRule(r) && ps.hasInlineLists(r))) {
+    throw new EditRejected("كل قواعد الحملة اللي فيها منتجات لازم تتحفظ بنفس الطريقة (على السيرفر). احفظ من آخر نسخة من صفحة الإدارة.\nلم يتغير أي شيء في الحملة.");
+  }
+  const metas = new Map();
+  for (const rule of converted) {
+    const v = String(rule.productSetVersion);
+    if (!ps.validSetVersion(v)) throw bad("رقم نسخة منتجات القاعدة غير صالح.");
+    if (!metas.has(v)) metas.set(v, await ps.readMeta(db, ref.id, v, { tx }));
+  }
+  const out = rules.map((rule) => {
+    if (!ps.isProductSetRule(rule)) return rule;
+    let summary;
+    try {
+      summary = ps.assertMetaMatches(rule, metas.get(String(rule.productSetVersion)));
+    } catch (e) {
+      if (e instanceof ps.ProductSetUnavailable) {
+        throw new EditRejected(`منتجات القاعدة «${rule.ruleTitle || rule.id}» مش محفوظة كاملة على السيرفر (${e.reason}). احفظ تاني.\nلم يتغير أي شيء في الحملة.`);
+      }
+      throw e;
+    }
+    const clean = Object.assign({}, rule);
+    delete clean.selectedBarcodes;
+    delete clean.selectedProductNames;
+    delete clean.selectedProductIds;
+    for (const key of ps.SUMMARY_KEYS) if (key in summary) clean[key] = summary[key];
+    return clean;
+  });
+  return { rules: out, marker: converted.map((r) => String(r.id).trim()).filter(Boolean).sort() };
+}
+
 /**
  * @param {object} db  Firestore (Admin SDK)
  * @param {{auth: object, data: object, rawRequest?: object}} request
@@ -336,6 +406,12 @@ async function saveCampaignEditHandler(db, request) {
       const snap = await tx.get(ref);
       if (!snap.exists) throw new EditRejected("الحملة غير موجودة أو تم حذفها، ولم يتم حفظ التعديل.");
       const current = snap.data() || {};
+      // TAG-101: an editor that cannot read product-set rules never saves
+      // a campaign that has (or gets) them.
+      const usesSets = ps.campaignUsesProductSets(current) ||
+        (Array.isArray(fields.promotionalRules) && fields.promotionalRules.some(ps.isProductSetRule));
+      if (usesSets && !ps.clientSupportsProductSets(data)) throw new EditRejected(UPDATE_ADMIN);
+      const productSets = await planProductSetRules(db, tx, ref, fields, current);
       const prizes = mergeAllocationsForEdit({
         opened,
         draft,
@@ -351,6 +427,11 @@ async function saveCampaignEditHandler(db, request) {
       const content = planContentForEdit(fields, current, full);
 
       const patch = Object.assign({}, fields);
+      if (productSets) {
+        patch.promotionalRules = productSets.rules;
+        if (productSets.marker.length) patch.productSetRuleIds = productSets.marker;
+        else if ("productSetRuleIds" in current) patch.productSetRuleIds = FieldValue.delete();
+      }
       if (prizes) {
         patch.allocatedPrizes = prizes;
         patch.stockRev = FieldValue.increment(1);
@@ -387,6 +468,7 @@ module.exports = {
   matchRows,
   cleanFields,
   planContentForEdit,
+  planProductSetRules,
   assertDocSize,
   EditRejected,
   EDITOR_FIELDS,

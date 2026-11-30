@@ -175,3 +175,56 @@
 ### باقي البوابات
 
 `flutter analyze`، `flutter test`، static guards، وMaestro/Patrol لرحلة المندوب والصرف على حملة كبيرة.
+
+## TAG-101: التنفيذ (draft، مبني على PR #120)
+
+> **الاعتماد:** الفرع ده مبني على head بتاع PR #120 (`5d88bd0`، فرع `linear/tag-99-4-988-1-50-f220`) لأن `functions/product_set.js` مش على `dev`. PR #120 لازم يتدمج الأول (أو الـ PR ده يتدمج بعده). **شرط الـ fixtures الحقيقية لسه "قبل الدمج"** زي ما هو مكتوب فوق، ومحدش غيّره كتابةً. فالـ PR يفضل draft لحد ما fixtures يونيليفر الحقيقية تتضاف لـ `eligibility_parity.json`.
+
+### الصرف: event واحد hydrated
+* `applyCampaignPrizeClaim` بيبني event واحد بعد قراية الفاتورة (`hydrateEventProductSets`)، جوه نفس الـ transaction (`tx.get` على `_meta_{v}` وعلى queries الـ candidates)، ونفس الـ object بيروح لـ `evaluateClaimEligibility` و`planConsumingClaim` و`receiptUnitLimit`/`exclusiveLadderUnits` و`remainingAfterClaim`. لكل الـ actors: الأدمن (staff)، والمجهول (مندوب/عميل)، والشريك ops، وWhatsApp webhook (`system`). `rep_uploader` مش موجود في الكود على الـ SHA ده.
+* «جرّب على فاتورة» (`dryRunCampaignEligibility`) بيعمل نفس الـ hydration.
+* fail closed (`product_set_unavailable`): `_meta` ناقص، أو `complete != true`، أو version تاني، أو `productSetHash`/`productSetDigest` مختلف، أو قاعدة فيها الشكلين، أو قاعدة في `productSetRuleIds` رجعت من غير version ومن غير قوايم.
+
+### `_meta` لكل version، وprune
+* `events/{id}/products/_meta_{v}`: بيتكتب `complete:false` الأول، وبعدين كل المستندات (BulkWriter)، وبعدين `complete:true` ومعاه ملخص كل قاعدة. الحفظ الجديد ما بيلمسش الـ version القديم، فالصرف اللي شايف القديم بيكمل.
+* `prune` بيشتغل بس لو كل قاعدة في الحملة بتشاور على version كامل، وبيسيب أحدث version مش مستخدم (احتياطي)، وما بيمسحش أي version عمره أقل من 15 دقيقة.
+
+### النسخ القديمة
+* مستند الحملة عليه `productSetRuleIds`. النسخ القديمة ما بتلمسوش (`saveCampaignEdit` مش بيقبله من العميل، والكتّاب المباشرين بيعدّلوا `promotionalRules` بس)، فلو نسخة قديمة شالت الـ version والملخص، الصرف والحفظ بيرفضوا بدل ما القاعدة تبقى «كل الشركة».
+* `clientCapabilities.productSets = 1`: التطبيق الجديد بيبعته مع `decrementCampaignPrize` و`saveCampaignEdit` و`saveCampaignProductSet`. على حملة متحوّلة، السيرفر بيرفض أي عميل من غيره (`client_update_required` / «حدّث الصفحة»)، ما عدا WhatsApp webhook.
+* **البوابة قبل أي تحويل (حتى على dev لو فيه نسخ قديمة):** النسخة اللي بتبعت الـ capability تتنشر، ومفيش استخدام للنسخ القديمة للمدة اللي Mohamed يوافق عليها. سكربت `tool/dev/campaign_product_set.js` بيطلب `--ack-client-gate`.
+
+### الملخص: مين بيقرا إيه
+| القارئ | Node / Dart | بيقرا من الملخص |
+|---|---|---|
+| `ruleHasScope` | Node | `hasItemScope` |
+| `scopeOf().barcodeScoped` | Node | `productSetBarcodeCount > 0` |
+| `scopeOf().texts` | Node | `productSetCoveredBrandTokens` بدل الأسماء |
+| `poolKey` / `barcodeKey` | Node | `barcodeset:${productSetHash}` (الحملة كلها متحوّلة أو كلها inline، `saveCampaignEdit` بيرفض الخليط) |
+| `_ruleHasItemScope` | Dart | `hasItemScope` (القاعدة المتحوّلة عمرها ما تبقى «كل الشركة») |
+| `isBroadCompanyWideSpendRule` | Dart | `productSetListedCount` (أكبر طول خام للقايمتين، نفس الـ ≥ 20) |
+| `isBarcodeScopedSpendRule` / `_barcodeOutsideRuleCatalog` | Dart | `productSetBarcodeCount`، والقايمة الـ hydrated فاضية = برا الكتالوج |
+| `_spendPoolKey` | Dart | `spend_pool_set_${productSetHash}` |
+| `_extractCampaignBrands` | Dart | `productSetBrandHints` = نفس المنطق بالظبط (أول كلمة بعد `trim().split(' ')`، 3 حروف أو أكتر) على `selectedProductNames` كلها |
+| `itemCorpus` (roll-on/spray/tresemme/clear/oral care، TAG-87) | Dart | `productSetMentions` بنفس المفاتيح ونفس `contains` على الأسماء متوصلة بمسافة |
+| `effectiveRequiredProducts` والبرومبت | Dart | `productSetBrandHints` (`promptProductTerms`) |
+| المطابقة الـ fuzzy بالأسماء (0.06) وبراند الـ combo من اسم الكتالوج | Dart | **مش متاحة** للقاعدة المتحوّلة: القوايم فيها سطور الفاتورة الأعضاء بس. ده عرض بس، والسيرفر ما عندوش المطابقة دي أصلًا |
+
+### `resolveReceiptProductSets`
+App Check (callable options + فحص)، تسجيل دخول، المجهول وأي حد مش staff على حملة **نشطة** بس، والشريك لشركته بس، 200 سطر بالكتير، الاسم 300 حرف والباركود 64. بيرجّع لكل سطر اتبعت: القواعد اللي هو عضو فيها (باركود/اسم)، ومن غير أي باركود أو اسم تاني من المجموعة. للعرض بس.
+
+### المشرفين (الشركاء)
+**ملخص بس.** `events/{id}/products` بيفضل للأدمن بس في الـ rules (ما اتغيرش)، وشاشات الشريك بتعرض الملخص (`describeRule`: عدد المنتجات والبراندات).
+
+### ترتيب النشر (من غير نشر في الـ PR ده)
+1. indexes (`firestore.indexes.json`، فيها `products`) على `tashil-gift-dev`.
+2. rules وfunctions على `tashil-gift-dev`.
+3. الأدمن والتطبيق (النسخة اللي فيها `clientCapabilities`).
+4. البوابة قبل التحويل، وبعدين `tool/dev/campaign_product_set.js --dry-run` على حملة dev، وبعدين تجربة الـ 50 ألف بالجدول اللي فوق.
+5. `tashil-gift`: بعد User Test وموافقة Mohamed بس.
+
+### لسه ناقص (مش متعمل في الـ PR ده)
+* المحرر (`create_event_screen.dart`): إرسال القواعد ≥ 500 لـ `saveCampaignProductSet` قبل الحفظ، وتحميل المجموعة من الـ subcollection قبل ما الحفظ يتفتح، وبعدين `prune`. الـ API جاهز (`PromotionalRuleItem.withProductSetSummary`، الـ callable)، والربط في الشاشة ما اتعملش.
+* الـ hydration جوه `AiReceiptService` (الحساب الداخلي بتاع `chancesEarned` قبل ما الصفحة ترجع) والوضع متعدد الحملات (`MultiCampaignReceiptEvaluator`): الصفحة بتـ hydrate `_activeEvent` بس.
+* تطابق Dart/Node للملخص (`productSetBrandHints` و`productSetMentions`) بـ fixture مشتركة، واختبارات Dart للـ readers.
+* fixtures يونيليفر الحقيقية، وتجربة الـ 50 ألف على dev (محتاجة نشر).

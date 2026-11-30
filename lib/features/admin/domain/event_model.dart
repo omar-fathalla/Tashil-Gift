@@ -225,6 +225,26 @@ class PromotionalRuleItem {
   final String? gameType; // Specific delivery game: 'directGift' | 'scratch' | 'wheel' | 'chooseGift' | null (inherit from event)
   final List<RewardOption> rewardOptions; // Optional: customer picks exactly one (empty = legacy single reward)
 
+  // TAG-101: product-set rule. Its barcodes / names live in
+  // events/{id}/products at [productSetVersion] (server-written), and the
+  // campaign doc keeps only this summary (functions/product_set.js
+  // productSetSummary). [selectedBarcodes] / [selectedProductNames] of such
+  // a rule are empty on the campaign doc and, after
+  // ProductSetHydration.hydrate, hold only the receipt lines that belong to
+  // it. Anything that counts or groups the whole list reads the summary.
+  final String? productSetVersion;
+  final int productSetCount;
+  final int productSetBarcodeCount;
+  final int productSetNameCount;
+  final int productSetListedCount; // max raw list length (isBroadCompanyWideSpendRule)
+  final String productSetHash; // barcodes only: pool grouping
+  final String productSetDigest; // barcodes + names: binds the rule to its meta doc
+  final List<String> productSetCoveredBrandTokens;
+  final List<String> productSetBrandHints; // _extractCampaignBrands + prompt
+  final Map<String, bool> productSetMentions; // prompt item guards (rollOn, spray ...)
+  final bool productSetHasItemScope;
+  final bool productSetHydrated; // runtime only, never stored
+
   PromotionalRuleItem({
     required this.id,
     required this.ruleTitle,
@@ -248,7 +268,56 @@ class PromotionalRuleItem {
     this.linkedGifts = const [],
     this.gameType,
     this.rewardOptions = const [],
+    this.productSetVersion,
+    this.productSetCount = 0,
+    this.productSetBarcodeCount = 0,
+    this.productSetNameCount = 0,
+    this.productSetListedCount = 0,
+    this.productSetHash = '',
+    this.productSetDigest = '',
+    this.productSetCoveredBrandTokens = const [],
+    this.productSetBrandHints = const [],
+    this.productSetMentions = const {},
+    this.productSetHasItemScope = false,
+    this.productSetHydrated = false,
   });
+
+  /// Summary keys stored on a product-set rule (same as SUMMARY_KEYS in
+  /// functions/product_set.js) plus the version.
+  static const List<String> productSetFieldKeys = [
+    'productSetVersion', 'productSetCount', 'productSetBarcodeCount', 'productSetNameCount',
+    'productSetListedCount', 'productSetHash', 'productSetDigest', 'productSetCoveredBrandTokens',
+    'productSetBrandHints', 'productSetMentions', 'hasItemScope',
+  ];
+
+  /// TAG-101: the rule's items live in events/{id}/products.
+  bool get isProductSetBacked => (productSetVersion ?? '').isNotEmpty;
+
+  /// Barcodes of the rule's whole item scope (summary for a product-set rule).
+  int get scopeBarcodeCount =>
+      isProductSetBacked ? productSetBarcodeCount : selectedBarcodes.where((b) => b.trim().isNotEmpty).length;
+
+  /// Names of the rule's whole item scope (summary for a product-set rule).
+  int get scopeNameCount =>
+      isProductSetBacked ? productSetNameCount : selectedProductNames.where((n) => n.trim().isNotEmpty).length;
+
+  /// Max of the raw list lengths (TAG-87 «20 or more products» check).
+  int get scopeListedCount => isProductSetBacked
+      ? productSetListedCount
+      : [
+          selectedBarcodes.where((b) => b.trim().isNotEmpty).length,
+          selectedProductNames.where((n) => n.trim().isNotEmpty).length,
+        ].reduce((a, b) => a > b ? a : b);
+
+  /// Whether the rule lists items (barcodes or names), in either shape.
+  bool get hasListedItems => isProductSetBacked
+      ? productSetHasItemScope
+      : selectedBarcodes.any((b) => b.trim().isNotEmpty) || selectedProductNames.any((n) => n.trim().isNotEmpty);
+
+  /// Product words the prompt / brand extraction take from this rule: the
+  /// names for an inline rule, the brand hints (first word of every name)
+  /// for a product-set rule — never 50,000 names.
+  List<String> get promptProductTerms => isProductSetBacked ? productSetBrandHints : selectedProductNames;
 
   /// True when the customer must choose one of several rewards for this rule.
   bool get hasRewardChoice => rewardOptions.length > 1;
@@ -371,6 +440,11 @@ class PromotionalRuleItem {
             .toList()
         : <RewardOption>[];
 
+    List<String> strings(Object? v) =>
+        (v as List?)?.map((e) => e.toString()).where((e) => e.trim().isNotEmpty).toList() ?? const <String>[];
+    final rawMentions = data['productSetMentions'];
+    final productSetVersion = data['productSetVersion']?.toString();
+
     return PromotionalRuleItem(
       id: data['id']?.toString() ?? '',
       ruleTitle: data['ruleTitle']?.toString() ?? '',
@@ -394,6 +468,19 @@ class PromotionalRuleItem {
       linkedGifts: parsedLinkedGifts,
       gameType: data['gameType']?.toString(),
       rewardOptions: parsedRewardOptions,
+      productSetVersion: (productSetVersion ?? '').isEmpty ? null : productSetVersion,
+      productSetCount: (data['productSetCount'] as num?)?.toInt() ?? 0,
+      productSetBarcodeCount: (data['productSetBarcodeCount'] as num?)?.toInt() ?? 0,
+      productSetNameCount: (data['productSetNameCount'] as num?)?.toInt() ?? 0,
+      productSetListedCount: (data['productSetListedCount'] as num?)?.toInt() ?? 0,
+      productSetHash: data['productSetHash']?.toString() ?? '',
+      productSetDigest: data['productSetDigest']?.toString() ?? '',
+      productSetCoveredBrandTokens: strings(data['productSetCoveredBrandTokens']),
+      productSetBrandHints: strings(data['productSetBrandHints']),
+      productSetMentions: rawMentions is Map
+          ? {for (final e in rawMentions.entries) e.key.toString(): e.value == true}
+          : const {},
+      productSetHasItemScope: data['hasItemScope'] == true,
     );
   }
 
@@ -412,9 +499,24 @@ class PromotionalRuleItem {
       if (conditionType != 'by_quantity' && discountTolerance > 0) 'discountTolerance': discountTolerance,
       'matchMode': matchMode,
       if (requiredBrands.isNotEmpty) 'requiredBrands': requiredBrands,
-      if (selectedProductIds.isNotEmpty) 'selectedProductIds': selectedProductIds,
-      if (selectedBarcodes.isNotEmpty) 'selectedBarcodes': selectedBarcodes,
-      if (selectedProductNames.isNotEmpty) 'selectedProductNames': selectedProductNames,
+      // TAG-101: a product-set rule stores its summary, never the lists (a
+      // hydrated rule's lists are only one receipt's lines).
+      if (!isProductSetBacked && selectedProductIds.isNotEmpty) 'selectedProductIds': selectedProductIds,
+      if (!isProductSetBacked && selectedBarcodes.isNotEmpty) 'selectedBarcodes': selectedBarcodes,
+      if (!isProductSetBacked && selectedProductNames.isNotEmpty) 'selectedProductNames': selectedProductNames,
+      if (isProductSetBacked) ...{
+        'productSetVersion': productSetVersion,
+        'productSetCount': productSetCount,
+        'productSetBarcodeCount': productSetBarcodeCount,
+        'productSetNameCount': productSetNameCount,
+        'productSetListedCount': productSetListedCount,
+        'productSetHash': productSetHash,
+        'productSetDigest': productSetDigest,
+        'productSetCoveredBrandTokens': productSetCoveredBrandTokens,
+        'productSetBrandHints': productSetBrandHints,
+        'productSetMentions': productSetMentions,
+        'hasItemScope': productSetHasItemScope,
+      },
       'rewardType': rewardType,
       'rewardValue': rewardValue,
       'rewardAmount': rewardAmount,
@@ -450,7 +552,10 @@ class PromotionalRuleItem {
     List<LinkedGiftAllocation>? linkedGifts,
     String? gameType,
     List<RewardOption>? rewardOptions,
+    bool? productSetHydrated,
+    bool clearProductSet = false,
   }) {
+    final keepSet = !clearProductSet;
     return PromotionalRuleItem(
       id: id ?? this.id,
       ruleTitle: ruleTitle ?? this.ruleTitle,
@@ -474,6 +579,47 @@ class PromotionalRuleItem {
       linkedGifts: linkedGifts ?? this.linkedGifts,
       gameType: gameType ?? this.gameType,
       rewardOptions: rewardOptions ?? this.rewardOptions,
+      productSetVersion: keepSet ? productSetVersion : null,
+      productSetCount: keepSet ? productSetCount : 0,
+      productSetBarcodeCount: keepSet ? productSetBarcodeCount : 0,
+      productSetNameCount: keepSet ? productSetNameCount : 0,
+      productSetListedCount: keepSet ? productSetListedCount : 0,
+      productSetHash: keepSet ? productSetHash : '',
+      productSetDigest: keepSet ? productSetDigest : '',
+      productSetCoveredBrandTokens: keepSet ? productSetCoveredBrandTokens : const [],
+      productSetBrandHints: keepSet ? productSetBrandHints : const [],
+      productSetMentions: keepSet ? productSetMentions : const {},
+      productSetHasItemScope: keepSet && productSetHasItemScope,
+      productSetHydrated: keepSet && (productSetHydrated ?? this.productSetHydrated),
+    );
+  }
+
+  /// This rule as a product-set rule with the server's [summary] (a map
+  /// returned by saveCampaignProductSet for this rule id) at [version]. The
+  /// lists are kept in memory only (the editor still shows them); toMap
+  /// never writes them for a product-set rule.
+  PromotionalRuleItem withProductSetSummary(String version, Map<String, dynamic> summary) {
+    final data = Map<String, dynamic>.from(summary)..['productSetVersion'] = version;
+    final parsed = PromotionalRuleItem.fromMap({'id': id, 'ruleTitle': ruleTitle, 'rewardValue': rewardValue, ...data});
+    return PromotionalRuleItem(
+      id: id, ruleTitle: ruleTitle, triggerProduct: triggerProduct, minQuantity: minQuantity,
+      conditionType: conditionType, minSpend: minSpend, maxSpend: maxSpend, discountTolerance: discountTolerance,
+      matchMode: matchMode, requiredBrands: requiredBrands, selectedProductIds: selectedProductIds,
+      selectedBarcodes: selectedBarcodes, selectedProductNames: selectedProductNames, rewardType: rewardType,
+      rewardValue: rewardValue, rewardAmount: rewardAmount, allowMultipliers: allowMultipliers,
+      linkedGiftId: linkedGiftId, linkedGiftName: linkedGiftName, linkedGifts: linkedGifts, gameType: gameType,
+      rewardOptions: rewardOptions,
+      productSetVersion: version,
+      productSetCount: parsed.productSetCount,
+      productSetBarcodeCount: parsed.productSetBarcodeCount,
+      productSetNameCount: parsed.productSetNameCount,
+      productSetListedCount: parsed.productSetListedCount,
+      productSetHash: parsed.productSetHash,
+      productSetDigest: parsed.productSetDigest,
+      productSetCoveredBrandTokens: parsed.productSetCoveredBrandTokens,
+      productSetBrandHints: parsed.productSetBrandHints,
+      productSetMentions: parsed.productSetMentions,
+      productSetHasItemScope: parsed.productSetHasItemScope,
     );
   }
 }
@@ -1207,6 +1353,10 @@ class EventModel {
       'promotionalIdea': promotionalIdea,
       'aiValidationSummary': aiValidationSummary,
       'promotionalRules': promotionalRules.map((r) => r.toMap()).toList(),
+      // TAG-101: marker of the product-set rules (an editor that drops a
+      // rule's version + summary is refused by the server and the claim).
+      if (promotionalRules.any((r) => r.isProductSetBacked))
+        'productSetRuleIds': (promotionalRules.where((r) => r.isProductSetBacked).map((r) => r.id).toList()..sort()),
       'gameType': gameType,
       'allocatedPrizes': _deduplicatePrizes(allocatedPrizes).map((p) => p.toMap()).toList(),
       'retailChainId': retailChainId,

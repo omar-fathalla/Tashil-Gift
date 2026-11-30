@@ -1,6 +1,7 @@
 "use strict";
 
 const { explicitMember } = require("./consuming_spend_ladder");
+const { isProductSetRule } = require("./product_set_shape");
 
 /**
  * Server bound for exclusive spend ladders (spendLadderMode unset/"exclusive").
@@ -24,6 +25,10 @@ function isExclusiveSpendRule(rule) {
 }
 
 function barcodeKey(rule) {
+  // TAG-101: same grouping from the stored hash of a product-set rule.
+  if (isProductSetRule(rule)) {
+    return Number(rule.productSetBarcodeCount) > 0 && rule.productSetHash ? `barcodeset:${rule.productSetHash}` : "";
+  }
   const codes = (Array.isArray(rule.selectedBarcodes) ? rule.selectedBarcodes : [])
     .map((code) => String(code).trim())
     .filter(Boolean);

@@ -1563,7 +1563,8 @@ class AiReceiptService {
 
       final Set<String> effectiveRequiredProducts = Set<String>.from(requiredProducts);
       for (final r in promotionalRules) {
-        for (final sp in r.selectedProductNames) {
+        // TAG-101: brand hints for a product-set rule, not its names.
+        for (final sp in r.promptProductTerms) {
           if (sp.trim().isNotEmpty) effectiveRequiredProducts.add(sp.trim());
         }
         for (final rb in r.requiredBrands) {
@@ -3309,6 +3310,12 @@ class PromotionalRuleMatcher {
       if (rule.ruleTitle.trim().isNotEmpty) {
         brands.add(rule.ruleTitle.trim());
       }
+      // TAG-101: a product-set rule's brand hints are exactly this loop run
+      // on its whole name list by the server (productSetBrandHints).
+      if (rule.isProductSetBacked) {
+        brands.addAll(rule.productSetBrandHints);
+        continue;
+      }
       for (final pName in rule.selectedProductNames) {
         final words = pName.trim().split(' ');
         if (words.isNotEmpty && words.first.length >= 3) {
@@ -4866,11 +4873,8 @@ class PromotionalRuleMatcher {
   /// named in its text is a sample of the catalog, not a restriction.
   static bool isBroadCompanyWideSpendRule(PromotionalRuleItem rule) {
     if (!isCompanyWideSpendRule(rule)) return false;
-    final listed = math.max(
-      rule.selectedBarcodes.where((b) => b.trim().isNotEmpty).length,
-      rule.selectedProductNames.where((n) => n.trim().isNotEmpty).length,
-    );
-    return listed >= 20;
+    // TAG-101: summary count for a product-set rule (same max of the raw lists).
+    return rule.scopeListedCount >= 20;
   }
 
   /// TAG-85: a spend rule with its own barcode list that does not cover the
@@ -4880,7 +4884,7 @@ class PromotionalRuleMatcher {
   static bool isBarcodeScopedSpendRule(PromotionalRuleItem rule) {
     if (rule.isCombo) return false;
     if (!(rule.isSpendBased || rule.conditionType == 'by_spend')) return false;
-    if (!rule.selectedBarcodes.any((b) => b.trim().isNotEmpty)) return false;
+    if (rule.scopeBarcodeCount == 0) return false;
     return !isCompanyWideSpendRule(rule);
   }
 
@@ -4890,11 +4894,14 @@ class PromotionalRuleMatcher {
   ) {
     final barcode = product.barcode.trim();
     if (barcode.isEmpty) return false;
+    // TAG-101: a product-set rule that lists barcodes holds only this
+    // receipt's members; an empty hydrated list means "not in the catalog".
+    if (rule.scopeBarcodeCount == 0) return false;
     final catalog = rule.selectedBarcodes
         .map((b) => b.trim())
         .where((b) => b.isNotEmpty)
         .toList();
-    if (catalog.isEmpty) return false;
+    if (catalog.isEmpty) return rule.isProductSetBacked;
     if (catalog.contains(barcode)) return false;
     if (catalog.any((b) => barcodePrefixVariant(barcode, b))) {
       return false;
@@ -4912,10 +4919,11 @@ class PromotionalRuleMatcher {
     return !_barcodeOutsideRuleCatalog(product, rule);
   }
 
+  // TAG-101: a product-set rule always keeps its scope (summary), even when
+  // none of the receipt's lines is in it; it never reads as "whole company".
   static bool _ruleHasItemScope(PromotionalRuleItem? rule) =>
       rule != null &&
-      (rule.selectedBarcodes.any((b) => b.trim().isNotEmpty) ||
-          rule.selectedProductNames.any((n) => n.trim().isNotEmpty) ||
+      (rule.hasListedItems ||
           rule.requiredBrands.any((b) => b.trim().isNotEmpty));
 
   static bool _matchesProduct(
@@ -4961,8 +4969,7 @@ class PromotionalRuleMatcher {
     if (!isCompanySpendRule &&
         triggerProduct.trim().isEmpty &&
         (rule == null ||
-            (rule.selectedBarcodes.isEmpty &&
-                rule.selectedProductNames.isEmpty &&
+            (!rule.hasListedItems &&
                 rule.requiredBrands.isEmpty))) {
       return false;
     }
@@ -5013,7 +5020,7 @@ class PromotionalRuleMatcher {
             other.id != rule.id &&
             !other.isCombo &&
             (other.isSpendBased || other.conditionType == 'by_spend') &&
-            other.selectedBarcodes.any((b) => b.trim().isNotEmpty) &&
+            other.scopeBarcodeCount > 0 &&
             isCompanyWideSpendRule(other) &&
             !_barcodeOutsideRuleCatalog(product, other));
 
@@ -5871,6 +5878,12 @@ class PromotionalRuleMatcher {
 
   /// Spend rules on the same product set share one pool, whatever their wording.
   static String? _spendPoolKey(PromotionalRuleItem rule) {
+    // TAG-101: same grouping from the stored barcode hash (a campaign is all
+    // product-set or all inline, so keys never mix).
+    if (rule.isProductSetBacked) {
+      if (!rule.isSpendBased || rule.isCombo || rule.productSetBarcodeCount == 0 || rule.productSetHash.isEmpty) return null;
+      return 'spend_pool_set_${rule.productSetHash}';
+    }
     if (!rule.isSpendBased || rule.isCombo || rule.selectedBarcodes.isEmpty) return null;
     final codes = rule.selectedBarcodes.map((b) => b.trim()).where((b) => b.isNotEmpty).toSet().toList()..sort();
     if (codes.isEmpty) return null;

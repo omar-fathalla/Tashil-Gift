@@ -4,6 +4,7 @@ import 'package:cloud_functions/cloud_functions.dart';
 import '../data/campaign_content_repository.dart';
 import 'event_model.dart';
 import 'campaign_save_confirmation.dart' show kCampaignSaveTokenField;
+import '../../../core/services/product_set_hydration.dart';
 
 /// Campaign edit refused before any write (Arabic message for the admin).
 class CampaignEditRejected implements Exception {
@@ -269,6 +270,7 @@ class CampaignEditSave {
       'openedPrizes': [for (final p in opened.allocatedPrizes) p.toMap()],
       'draftPrizes': [for (final p in _dedupe(draft.allocatedPrizes)) p.toMap()],
       'openedStockRev': opened.stockRev,
+      'clientCapabilities': ProductSetHydration.clientCapabilities, // TAG-101
       if (saveToken != null && saveToken.isNotEmpty) 'saveToken': saveToken,
     };
   }

@@ -48,6 +48,16 @@ class CampaignAiAnalysisResult {
   }
 }
 
+/// TAG-101: prompt item-guard keys; the same lists as MENTION_KEYS in
+/// functions/product_set.js (productSetMentions of a product-set rule).
+const Map<String, List<String>> productSetMentionKeys = {
+  'rollOn': ['رول', 'روول', 'roll on', 'roll-on', 'rollon'],
+  'spray': ['اسبراي', 'سبراي', 'بخاخ', 'spray', 'aerosol'],
+  'tresemme': ['تريزيمي', 'tresemme', 'tresemmé'],
+  'clear': ['كلير', 'clear'],
+  'oralCare': ['سيجنال', 'كلوس اب', 'كلوزاب', 'signal', 'closeup', 'close up'],
+};
+
 class CampaignAiAssistantService {
   late final CloudGenerativeModel _model;
   late final CloudGenerativeModel _fallbackModel;
@@ -643,15 +653,19 @@ $rawIdeaText
           r.ruleTitle,
           r.triggerProduct,
           ...r.requiredBrands,
-          ...r.selectedProductNames,
+          // TAG-101: a product-set rule's names stay on the server; its
+          // productSetMentions say which of these keys they contain.
+          if (!r.isProductSetBacked) ...r.selectedProductNames,
         ],
       ].join(' ').toLowerCase();
-      bool mentions(List<String> keys) => keys.any((k) => itemCorpus.contains(k.toLowerCase()));
-      final hasRollOn = mentions(['رول', 'روول', 'roll on', 'roll-on', 'rollon']);
-      final hasSpray = mentions(['اسبراي', 'سبراي', 'بخاخ', 'spray', 'aerosol']);
-      final hasTresemme = mentions(['تريزيمي', 'tresemme', 'tresemmé']);
-      final hasClear = mentions(['كلير', 'clear']);
-      final hasOralCare = mentions(['سيجنال', 'كلوس اب', 'كلوزاب', 'signal', 'closeup', 'close up']);
+      bool mentions(String key, List<String> keys) =>
+          keys.any((k) => itemCorpus.contains(k.toLowerCase())) ||
+          promotionalRules.any((r) => r.isProductSetBacked && r.productSetMentions[key] == true);
+      final hasRollOn = mentions('rollOn', productSetMentionKeys['rollOn']!);
+      final hasSpray = mentions('spray', productSetMentionKeys['spray']!);
+      final hasTresemme = mentions('tresemme', productSetMentionKeys['tresemme']!);
+      final hasClear = mentions('clear', productSetMentionKeys['clear']!);
+      final hasOralCare = mentions('oralCare', productSetMentionKeys['oralCare']!);
       final hasCombo = promotionalRules.any((r) => r.isCombo);
       final hasTiers = promotionalRules.length > 1;
 

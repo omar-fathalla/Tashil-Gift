@@ -3102,7 +3102,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
         if (ruleIdSet.add(key)) {
           combinedPromotionalRules.add(r);
         }
-        for (final sp in r.selectedProductNames) {
+        for (final sp in r.promptProductTerms) { // TAG-101: brand hints for a product-set rule
           if (sp.trim().isNotEmpty) combinedReqProds.add(sp.trim());
         }
         for (final rb in r.requiredBrands) {

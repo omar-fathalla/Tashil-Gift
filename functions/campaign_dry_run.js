@@ -3,11 +3,13 @@
  * same pure eligibility check decrementCampaignPrize runs before any stock is
  * touched (evaluateClaimEligibility). Staff only. It NEVER writes: no stock,
  * no claim, no receipt. The only Firestore access is an optional read of an
- * existing receipt (receiptId) or campaign (eventId).
+ * existing receipt (receiptId) or campaign (eventId), and for a campaign
+ * with product-set rules the receipt lines' candidates (TAG-101).
  */
 const { HttpsError } = require("firebase-functions/v2/https");
 const { evaluateClaimEligibility } = require("./campaign_eligibility");
 const { withCampaignContent, CampaignContentUnavailable } = require("./campaign_content");
+const { hydrateEventProductSets, campaignUsesProductSets, ProductSetUnavailable } = require("./product_set");
 
 const STAFF_ROLES = new Set(["super_admin", "admin"]);
 const MAX_LINES = 200;
@@ -66,11 +68,14 @@ async function dryRunCampaignEligibilityHandler(db, request, nowMs = Date.now())
   }
 
   let campaign;
+  // TAG-101: where the campaign's product sets live (the stored campaign).
+  let productSetEventId = "";
   try {
     if (plainObject(data.campaign)) {
       campaign = data.campaign;
       // TAG-62: a large product list is not sent; use the stored one.
       const contentEventId = typeof data.contentEventId === "string" ? data.contentEventId.trim() : "";
+      productSetEventId = contentEventId;
       if (contentEventId && !Array.isArray(campaign.requiredProducts)) {
         const snap = await db.collection("events").doc(contentEventId).get();
         if (!snap.exists) throw new HttpsError("not-found", "الحملة غير موجودة.");
@@ -79,6 +84,7 @@ async function dryRunCampaignEligibilityHandler(db, request, nowMs = Date.now())
       }
     } else if (typeof data.eventId === "string" && data.eventId.trim()) {
       const eventId = data.eventId.trim();
+      productSetEventId = eventId;
       const snap = await db.collection("events").doc(eventId).get();
       if (!snap.exists) throw new HttpsError("not-found", "الحملة غير موجودة.");
       campaign = await withCampaignContent(db, eventId, snap.data() || {}, { prompt: false });
@@ -109,7 +115,21 @@ async function dryRunCampaignEligibilityHandler(db, request, nowMs = Date.now())
   // The admin tests the conditions as if the campaign were live; whether it is
   // live today is reported separately.
   const campaignActive = campaign.isActive === true;
-  const event = Object.assign({}, campaign, { isActive: true });
+  let event = Object.assign({}, campaign, { isActive: true });
+  // TAG-101: same hydration as the claim (receipt lines only, meta checked,
+  // fail closed), so the dry run answers exactly what a claim would.
+  if (campaignUsesProductSets(event)) {
+    if (!productSetEventId) throw new HttpsError("invalid-argument", "قواعد الحملة دي محفوظة على السيرفر؛ ابعت رقم الحملة.");
+    try {
+      const lines = Array.isArray(receipt.extracted_products) ? receipt.extracted_products : [];
+      event = (await hydrateEventProductSets(db, productSetEventId, event, lines)).event;
+    } catch (e) {
+      if (e instanceof ProductSetUnavailable) {
+        throw new HttpsError("failed-precondition", "تعذر قراءة منتجات قواعد الحملة المحفوظة.", { reason: "product_set_unavailable", productSetReason: e.reason });
+      }
+      throw e;
+    }
+  }
   const verdict = evaluateClaimEligibility({ event, receipt, nowMs, system: false });
   const mode = event.spendLadderMode === "consuming" ? "consuming" : "exclusive";
   return {

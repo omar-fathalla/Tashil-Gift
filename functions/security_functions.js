@@ -11,6 +11,9 @@ const { planConsumingClaim } = require("./consuming_spend_ladder");
 const { exclusiveLadderUnits } = require("./exclusive_spend_ladder");
 const { evaluateClaimEligibility, ELIGIBILITY_REASONS, REASONS } = require("./campaign_eligibility");
 const { withCampaignContent, CampaignContentUnavailable } = require("./campaign_content");
+const {
+  hydrateEventProductSets, campaignUsesProductSets, clientSupportsProductSets, ProductSetUnavailable,
+} = require("./product_set");
 const admin = require("./admin_sdk");
 
 const callableOptions = {
@@ -898,6 +901,33 @@ async function applyCampaignPrizeClaim(db, input) {
       }
     }
 
+    // TAG-101: the rules are read in three places below (eligibility, the
+    // consuming ladder plan, the exclusive unit cap). A product-set rule keeps
+    // only its summary on the campaign doc, so ONE event is hydrated here,
+    // after the receipt read and inside this transaction (meta doc and
+    // candidate queries are tx reads), and every reader gets that same
+    // object, for every actor (staff included). Campaigns without product-set
+    // rules get the stored event back unchanged. A missing / incomplete /
+    // mismatched set fails closed; there is no fallback to another shape.
+    let claimEvent = event;
+    if (receipt && decrements.length > 0 && !confirmOnly && campaignUsesProductSets(event)) {
+      if (!system && actor.clientSupportsProductSets !== true) {
+        throw new HttpsError("failed-precondition",
+          "الحملة دي محتاجة آخر نسخة من التطبيق. حدّث الصفحة (أو التطبيق) وجرّب تاني.",
+          { reason: "client_update_required" });
+      }
+      try {
+        const lines = Array.isArray(receipt.extracted_products) ? receipt.extracted_products : [];
+        claimEvent = (await hydrateEventProductSets(db, eventId, event, lines, { tx })).event;
+      } catch (e) {
+        if (e instanceof ProductSetUnavailable) {
+          throw new HttpsError("failed-precondition", "تعذر قراءة منتجات قواعد الحملة حالياً، ولم تُصرف أي هدية. حاول تاني بعد شوية.",
+            { reason: "product_set_unavailable", productSetReason: e.reason });
+        }
+        throw e;
+      }
+    }
+
     // Staff keep their manual override; every other actor is re-verified from
     // the stored campaign and receipt before any stock is touched.
     let serverUnits = null;
@@ -907,7 +937,7 @@ async function applyCampaignPrizeClaim(db, input) {
       // closed: no gift without the product check.
       let checkedEvent;
       try {
-        checkedEvent = await withCampaignContent(db, eventId, event, { tx, prompt: false });
+        checkedEvent = await withCampaignContent(db, eventId, claimEvent, { tx, prompt: false });
       } catch (e) {
         if (e instanceof CampaignContentUnavailable) {
           throw new HttpsError("failed-precondition", "تعذر قراءة منتجات الحملة حالياً. حاول تاني بعد شوية.",
@@ -924,7 +954,7 @@ async function applyCampaignPrizeClaim(db, input) {
 
     let consumingLedger = false;
     if (receipt && decrements.length > 0 && event.spendLadderMode === "consuming") {
-      const plan = planConsumingClaim(event, receipt, decrements);
+      const plan = planConsumingClaim(claimEvent, receipt, decrements);
       const reason = plan && plan.reason;
       if (reason === "already_claimed") {
         throw new HttpsError("failed-precondition", "This receipt was already claimed.", { reason });
@@ -971,7 +1001,7 @@ async function applyCampaignPrizeClaim(db, input) {
     let limit = Infinity;
     let already = 0;
     if (receipt && decrements.length > 0 && !consumingLedger) {
-      limit = receiptUnitLimit(event, receipt, patch, serverUnits);
+      limit = receiptUnitLimit(claimEvent, receipt, patch, serverUnits);
       already = createdReceipt ? 0 : claimedUnits(receipt.claimed_gifts);
       const requested = decrements.reduce((s, d) => s + Number(d.count || 0), 0);
       if (Number.isFinite(limit) && already + requested > limit) {
@@ -1088,7 +1118,7 @@ async function applyCampaignPrizeClaim(db, input) {
         const grantedPieces = decrements.reduce((s, d) => s + d.count, 0);
         patch.claimed_gifts = claimedGiftsAfterClaim(receipt, createdReceipt, clientClaim.claimed_gifts, decrements, stockRows);
         patch.remaining_chances = remainingAfterClaim({
-          event, receipt, createdReceipt, limit,
+          event: claimEvent, receipt, createdReceipt, limit,
           claimedPieces: already + grantedPieces,
           clientRemaining: clientClaim.remaining_chances,
         });
@@ -1195,6 +1225,8 @@ async function decrementCampaignPrizeImpl(request) {
       allowCreateReceipt: false,
       uid: request.auth.uid,
       token,
+      // TAG-101: the app sends this once it can read product-set rules.
+      clientSupportsProductSets: clientSupportsProductSets(data),
     },
   });
 }
