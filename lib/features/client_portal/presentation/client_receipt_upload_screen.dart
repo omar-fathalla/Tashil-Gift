@@ -1,3 +1,4 @@
+import 'package:al_mraay/core/services/product_set_membership.dart';
 import 'package:al_mraay/core/services/rep_device_id.dart';
 import 'package:al_mraay/core/constants/app_version_config.dart';
 import 'dart:async';
@@ -1198,7 +1199,8 @@ class _ClientReceiptUploadScreenState
             if (ruleIdSet.add(key)) {
               combinedPromotionalRules.add(r);
             }
-            for (final sp in r.selectedProductNames) {
+            // TAG-101: a set-backed rule gives the prompt its brand words only.
+            for (final sp in r.isSetBacked ? r.productSet!.brandHints : r.selectedProductNames) {
               if (sp.trim().isNotEmpty) reqProdSet.add(sp.trim());
             }
             for (final rb in r.requiredBrands) {
@@ -1213,7 +1215,7 @@ class _ClientReceiptUploadScreenState
           contentActive!.requiredProducts,
         );
         for (final r in _activeEvent!.promotionalRules) {
-          for (final sp in r.selectedProductNames) {
+          for (final sp in r.isSetBacked ? r.productSet!.brandHints : r.selectedProductNames) {
             if (sp.trim().isNotEmpty) singleReqProds.add(sp.trim());
           }
           for (final rb in r.requiredBrands) {
@@ -1340,6 +1342,23 @@ class _ClientReceiptUploadScreenState
           'ms': checkWatch.elapsedMilliseconds,
           if (reReadError.isNotEmpty) 'error': reReadError,
         };
+      }
+
+      // TAG-101: campaigns whose rules keep their products in
+      // events/{id}/products get the members of this receipt's lines (one
+      // server call per campaign, shared with the scan), so every matcher
+      // below reads the same members as the claim.
+      var receiptCompanyEvents = _availableCompanyEvents;
+      if (result.extractedProducts.isNotEmpty) {
+        if (_activeEvent != null) {
+          _activeEvent = await ProductSetMembership.hydrateEvent(_activeEvent!, result.extractedProducts);
+        }
+        if (isMultiScan && _availableCompanyEvents.any((e) => ProductSetMembership.needsMembers(e.promotionalRules))) {
+          receiptCompanyEvents = [
+            for (final e in _availableCompanyEvents)
+              await ProductSetMembership.hydrateEvent(e, result.extractedProducts),
+          ];
+        }
       }
 
       final previewImgUrl = 'data:$mimeType;base64,${base64Encode(bytes)}';
@@ -1507,7 +1526,7 @@ class _ClientReceiptUploadScreenState
       if (isMultiScan) {
         final summary = MultiCampaignReceiptEvaluator.evaluateAll(
           result: result,
-          campaigns: _availableCompanyEvents,
+          campaigns: receiptCompanyEvents,
         );
 
         if (summary.isMultiMatch) {
@@ -1678,7 +1697,7 @@ class _ClientReceiptUploadScreenState
           if (_tryNearMissRetake(
             result: result,
             reasons: allUnfulfilled,
-            campaigns: _availableCompanyEvents,
+            campaigns: receiptCompanyEvents,
             allBytesList: allBytesList,
             allImagesList: allImagesList,
             recordEvent: primaryTargetEvent,
@@ -2496,6 +2515,32 @@ class _ClientReceiptUploadScreenState
           return;
         }
         final kind = classifyReceiptException(e);
+        if (kind == ReceiptIssueKind.permission &&
+            isDeviceCheckRejection(
+              code: repErrorCode(e),
+              currentUid: ref.read(firebaseAuthProvider).currentUser?.uid,
+              afterSessionRefresh: isSessionRetry,
+            )) {
+          unawaited(
+            reportReceiptSaveFailure(
+              step: 'device_check:${run.step}',
+              code: repErrorCode(e),
+              error: '$e',
+              uid: ref.read(firebaseAuthProvider).currentUser?.uid,
+              receiptNumber: run.receiptNumber,
+              campaignId: _activeEvent?.id,
+              companySlug: _activeEvent?.companySlug,
+            ),
+          );
+          _showIssue(
+            ReceiptIssueKind.appCheck,
+            errorCode: errorCodeWithStep(repErrorCode(e), run.step),
+            onPrimary: _receiptImages.isNotEmpty
+                ? _submitAndValidateReceipt
+                : null,
+          );
+          return;
+        }
         if (kind == ReceiptIssueKind.permission) {
           final f = diagnoseReceiptSaveFailure(
             error: e,

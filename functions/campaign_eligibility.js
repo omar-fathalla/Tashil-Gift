@@ -24,9 +24,10 @@
  * page's own flag. A receipt that cannot be verified is rejected with a reason code,
  * so the caller throws before it writes anything.
  */
-const { explicitMember, netLine, norm } = require("./consuming_spend_ladder");
+const { explicitMember, listOnlyMatching, netLine, norm } = require("./consuming_spend_ladder");
 const { exclusiveLadderUnits, grossLine, reaches, withinMax } = require("./exclusive_spend_ladder");
 const { namesBrandOutsideCampaign } = require("./known_brands");
+const { isSetBacked } = require("./product_set");
 
 const CAIRO_TZ = "Africa/Cairo";
 const HOUR_MS = 3600 * 1000;
@@ -245,8 +246,15 @@ function nonEmpty(list) {
   return (Array.isArray(list) ? list : []).map((v) => String(v == null ? "" : v).trim()).filter(Boolean);
 }
 
+// TAG-101: a set-backed rule carries only the receipt's own members in its
+// lists (hydrateEventProductSets); its full size comes from the summary.
+function setBarcodeCount(rule) {
+  return isSetBacked(rule) ? Number(rule.productSetBarcodeCount) || 0 : nonEmpty(rule.selectedBarcodes).length;
+}
+
 function ruleHasScope(rule) {
   if (!rule) return false;
+  if (isSetBacked(rule) && Number(rule.productSetCount) > 0) return true;
   if (nonEmpty(rule.selectedBarcodes).length || nonEmpty(rule.selectedProductNames).length ||
       nonEmpty(rule.requiredBrands).length) return true;
   const trigger = String(rule.triggerProduct || "").trim();
@@ -287,13 +295,17 @@ function scopeOf(event) {
   const scopedRules = rules.filter(ruleHasScope);
   const texts = required.slice();
   for (const rule of scopedRules) {
-    texts.push(...nonEmpty(rule.requiredBrands), ...nonEmpty(rule.selectedProductNames));
+    texts.push(...nonEmpty(rule.requiredBrands));
+    // The covered brand tokens answer namesBrandOutsideCampaign exactly as the
+    // full name list does (product_set.coveredBrandTokens).
+    if (isSetBacked(rule)) texts.push(...nonEmpty(rule.productSetCoveredBrandTokens));
+    else texts.push(...nonEmpty(rule.selectedProductNames));
     const trigger = String(rule.triggerProduct || "").trim();
     if (trigger) texts.push(trigger);
   }
   // Products named only by barcode: a line with another barcode is another product.
   const barcodeScoped = required.length === 0 && scopedRules.length > 0 && scopedRules.every((rule) =>
-    nonEmpty(rule.selectedBarcodes).length > 0 && nonEmpty(rule.requiredBrands).length === 0);
+    setBarcodeCount(rule) > 0 && nonEmpty(rule.requiredBrands).length === 0);
   return { rules, required, scopedRules, texts, barcodeScoped, hasScope: scopedRules.length > 0 || required.length > 0 };
 }
 
@@ -324,6 +336,7 @@ function pageCompanyLine(line, scope) {
 function spendRuleMembers(lines, rule, scope) {
   return lines.filter((line) => {
     if (explicitMember(line, rule)) return true;
+    if (listOnlyMatching(rule)) return false;
     if (line.isTargetCompany !== true || rule.conditionType !== "by_spend") return false;
     return !(ruleHasScope(rule) && scope.scopedRules.some((other) =>
       other !== rule && isSpendRule(other) && explicitMember(line, other)));

@@ -1,13 +1,17 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../core/services/firebase_scope.dart';
 import '../domain/campaign_doc_size.dart';
+import '../domain/campaign_product_set_editor.dart';
 import '../domain/campaign_wizard.dart';
 import 'widgets/campaign_wizard_header.dart';
 import '../../../core/services/e2e_semantics.dart';
@@ -356,6 +360,45 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
       }
     }
     _loadEditContent();
+    _loadRuleProductSets();
+  }
+
+  // TAG-101: rules whose products live in events/{id}/products get their
+  // lists loaded here; saving waits for them (never saves empty lists).
+  Map<String, ({String fingerprint, ProductSetSummary summary})> _loadedProductSets = {};
+  bool _productSetsLoading = false;
+  String? _productSetsError;
+
+  Future<void> _loadRuleProductSets() async {
+    final edited = widget.eventToEdit;
+    if (edited == null || !_promotionalRules.any((r) => r.isSetBacked)) return;
+    setState(() {
+      _productSetsLoading = true;
+      _productSetsError = null;
+    });
+    try {
+      final rules = await CampaignProductSetEditor.loadLists(ref.read(firestoreProvider), edited.id, _promotionalRules);
+      if (!mounted) return;
+      setState(() {
+        _promotionalRules = rules;
+        _loadedProductSets = CampaignProductSetEditor.loadedState(rules);
+        _productSetsLoading = false;
+      });
+    } catch (e) {
+      debugPrint('TAG-101: rule product sets not loaded: $e');
+      if (!mounted) return;
+      setState(() {
+        _productSetsLoading = false;
+        _productSetsError = e is CampaignProductSetLoadFailed ? e.message : const CampaignProductSetLoadFailed().message;
+      });
+    }
+  }
+
+  static Future<Map<String, dynamic>> _writeProductSet(String eventId, List<Map<String, dynamic>> rules) async {
+    final res = await scopedFunctions()
+        .httpsCallable('saveCampaignProductSet', options: HttpsCallableOptions(timeout: const Duration(minutes: 9)))
+        .call<dynamic>({'eventId': eventId, 'mode': 'write', 'rules': rules});
+    return Map<String, dynamic>.from(res.data as Map);
   }
 
   // TAG-62: the edited campaign with its products/prompt loaded from
@@ -400,11 +443,13 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
   /// TAG-62: no save while the products/prompt of the edited campaign are
   /// not loaded (saving would replace them with an empty list).
   bool _contentBlocksSave() {
-    if (!_contentLoading && _contentError == null) return false;
+    final loading = _contentLoading || _productSetsLoading;
+    final error = _contentError ?? _productSetsError;
+    if (!loading && error == null) return false;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(_contentError ?? 'لسه بنحمّل منتجات الحملة، استنى ثواني وجرّب تاني.', style: GoogleFonts.cairo()),
-        backgroundColor: _contentError != null ? Theme.of(context).colorScheme.error : null,
+        content: Text(error ?? 'لسه بنحمّل منتجات الحملة، استنى ثواني وجرّب تاني.', style: GoogleFonts.cairo()),
+        backgroundColor: error != null ? Theme.of(context).colorScheme.error : null,
       ),
     );
     return true;
@@ -998,6 +1043,32 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
   }
 
   /// Checks whether a product name matches a specific brand name or alias with word-boundary safety
+  /// TAG-102: a rule with picked products matches those products only:
+  /// the barcode first, then the full product name. No brand words.
+  Widget _ruleMatchingModeCard({required ColorScheme colorScheme}) {
+    return Container(
+      key: const ValueKey('tag102_rule_matching_mode'),
+      padding: const EdgeInsets.all(8),
+      decoration: BoxDecoration(
+        color: colorScheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: colorScheme.outlineVariant),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.qr_code_scanner_rounded, size: 16, color: colorScheme.primary),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              'العرض على الأصناف اللي اخترتها بس: بالباركود الأول، ولو مفيش باركود بالاسم الكامل للصنف.',
+              style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold, color: colorScheme.onSurface),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   bool _productMatchesBrandName(String productName, String brand, {String? companySlug}) {
     final pNorm = _normalizeCatalogSearchText(productName);
     final rawLower = productName.toLowerCase();
@@ -2317,12 +2388,27 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
   Future<void> _showCatalogProductPickerDialog({
     required BuildContext context,
     required List<String> initialSelectedIds,
+    List<String> initialBarcodes = const [],
+    List<String> initialNames = const [],
     required Function(List<CompanyProductItem> selectedItems) onConfirm,
   }) async {
     final strings = AppStrings.of(ref);
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final Set<String> selectedIds = Set<String>.from(initialSelectedIds);
+    // TAG-102: a rule loaded from its product set (or an older rule) keeps
+    // barcodes and names, not catalog ids. Tick the catalog products they name.
+    if (initialBarcodes.isNotEmpty || initialNames.isNotEmpty) {
+      final barcodes = initialBarcodes.map((b) => b.trim()).where((b) => b.isNotEmpty).toSet();
+      final names = initialNames.map(_normalizeCatalogSearchText).where((n) => n.isNotEmpty).toSet();
+      for (final p in _companyProducts) {
+        final bc = p.barcode.trim();
+        if ((bc.isNotEmpty && barcodes.contains(bc)) ||
+            names.contains(_normalizeCatalogSearchText(p.productName))) {
+          selectedIds.add(p.id);
+        }
+      }
+    }
     String searchQuery = '';
     String selectedBrand = '';
     final effectiveSlug = _companySlugController.text.trim().toLowerCase();
@@ -2939,6 +3025,9 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
     List<String> selectedProductNames = List<String>.from(existingRule?.selectedProductNames ?? []);
     List<String> requiredBrands = List<String>.from(existingRule?.requiredBrands ?? []);
     String matchMode = existingRule?.matchMode ?? 'OR';
+    // TAG-102: a new rule matches only the products picked for it (barcode,
+    // then the exact name). A rule saved before TAG-102 keeps brand words on
+    // until the admin turns them off.
 
     CompanyGiftModel? selectedGift = existingRule?.linkedGiftId != null
         ? _companyGifts.where((g) => g.id == existingRule!.linkedGiftId).firstOrNull
@@ -3103,33 +3192,19 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                                       _showCatalogProductPickerDialog(
                                         context: context,
                                         initialSelectedIds: selectedProductIds,
+                                        initialBarcodes: selectedBarcodes,
+                                        initialNames: selectedProductNames,
                                         onConfirm: (items) {
                                           setDialogState(() {
                                             selectedProductIds = items.map((e) => e.id).toList();
                                             selectedBarcodes = items.map((e) => e.barcode).where((b) => b.isNotEmpty).toList();
                                             selectedProductNames = items.map((e) => e.productName).toList();
-                                            // Auto-detect brands
-                                            final Set<String> detectedBrands = {};
-                                            final effectiveSlug = _companySlugController.text.trim().toLowerCase();
-                                            final brandsToCheck = _getCompanyBrands(companySlug: effectiveSlug).isNotEmpty
-                                                ? _getCompanyBrands(companySlug: effectiveSlug)
-                                                : ['فاين', 'إيزي', 'سندريلا', 'دوف', 'ريكسونا', 'سيجنال', 'كلوس اب', 'تريزيمي', 'كلير', 'لوكس', 'أكس', 'صنسيلك', 'فازلين', 'لايفبوي', 'كاماي', 'المراعي'];
-
-                                            for (final item in items) {
-                                              for (final brand in brandsToCheck) {
-                                                if (_productMatchesBrandName(item.productName, brand, companySlug: effectiveSlug)) {
-                                                  detectedBrands.add(brand);
-                                                }
-                                              }
-                                            }
-                                            if (detectedBrands.isNotEmpty) {
-                                              requiredBrands = detectedBrands.toList();
-                                            }
+                                            // TAG-102: no brand offers. The rule is the
+                                            // products picked here, nothing wider.
+                                            if (conditionType != 'combo_spend') requiredBrands = [];
 
                                             if (items.isNotEmpty) {
-                                              if (detectedBrands.isNotEmpty) {
-                                                triggerController.text = 'منتجات ${detectedBrands.join(' و ')} (${items.length} صنف)';
-                                              } else if (items.length > 3) {
+                                              if (items.length > 3) {
                                                 triggerController.text = '${items.length} صنف محدد من الكتالوج';
                                               } else {
                                                 triggerController.text = items.map((e) => e.productName).join('، ');
@@ -3148,106 +3223,6 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                                   spacing: 6,
                                   runSpacing: 4,
                                   children: [
-                                    ...requiredBrands.map((b) {
-                                      return Container(
-                                        padding: const EdgeInsetsDirectional.only(start: 8, end: 4, top: 2, bottom: 2),
-                                        decoration: BoxDecoration(
-                                          color: colorScheme.tertiaryContainer,
-                                          borderRadius: BorderRadius.circular(8),
-                                          border: Border.all(color: colorScheme.tertiaryFixedDim),
-                                        ),
-                                        child: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            Text(
-                                              '🏷️ $b',
-                                              style: GoogleFonts.cairo(
-                                                fontSize: 11,
-                                                fontWeight: FontWeight.bold,
-                                                color: colorScheme.onTertiaryContainer,
-                                              ),
-                                            ),
-                                            const SizedBox(width: 4),
-                                            Tooltip(
-                                              message: 'حذف علامة $b وكافة أصنافها وباركوداتها من هذه القاعدة',
-                                              child: InkWell(
-                                                borderRadius: BorderRadius.circular(10),
-                                                onTap: () {
-                                                  setDialogState(() {
-                                                    // 1. Identify all products, barcodes, and names matching brand b
-                                                    final Set<String> idsToRemove = {};
-                                                    final Set<String> barcodesToRemove = {};
-                                                    final Set<String> namesToRemove = {};
-
-                                                    for (final p in _companyProducts) {
-                                                      if (_productMatchesBrandName(p.productName, b)) {
-                                                        idsToRemove.add(p.id);
-                                                        if (p.barcode.isNotEmpty) barcodesToRemove.add(p.barcode);
-                                                        namesToRemove.add(p.productName);
-                                                      }
-                                                    }
-
-                                                    for (final name in selectedProductNames) {
-                                                      if (_productMatchesBrandName(name, b)) {
-                                                        namesToRemove.add(name);
-                                                      }
-                                                    }
-
-                                                    // 2. Remove matching items from selected lists
-                                                    selectedProductIds.removeWhere((id) => idsToRemove.contains(id));
-                                                    selectedBarcodes.removeWhere((bc) => barcodesToRemove.contains(bc));
-                                                    selectedProductNames.removeWhere((name) => namesToRemove.contains(name));
-
-                                                    // 3. Re-detect brands from the remaining products
-                                                    final Set<String> remainingDetectedBrands = {};
-                                                    final effectiveSlug = _companySlugController.text.trim().toLowerCase();
-                                                    final candidateBrands = _getCompanyBrands(companySlug: effectiveSlug).isNotEmpty
-                                                        ? _getCompanyBrands(companySlug: effectiveSlug)
-                                                        : ['فاين', 'إيزي', 'سندريلا', 'دوف', 'ريكسونا', 'سيجنال', 'كلوس اب', 'تريزيمي', 'كلير', 'لوكس', 'أكس', 'صنسيلك', 'فازلين', 'لايفبوي', 'كاماي', 'المراعي'];
-
-                                                    for (final name in selectedProductNames) {
-                                                      for (final candidate in candidateBrands) {
-                                                        if (_productMatchesBrandName(name, candidate, companySlug: effectiveSlug) && candidate != b) {
-                                                          remainingDetectedBrands.add(candidate);
-                                                        }
-                                                      }
-                                                    }
-                                                    if (remainingDetectedBrands.isNotEmpty) {
-                                                      requiredBrands = remainingDetectedBrands.toList();
-                                                    } else {
-                                                      requiredBrands.remove(b);
-                                                    }
-
-                                                    // 4. Update triggerController.text accordingly
-                                                    if (selectedProductNames.isNotEmpty) {
-                                                      if (requiredBrands.isNotEmpty) {
-                                                        triggerController.text = 'منتجات ${requiredBrands.join(' و ')} (${selectedProductNames.length} صنف)';
-                                                      } else {
-                                                        triggerController.text = '${selectedProductNames.length} صنف محدد من الكتالوج';
-                                                      }
-                                                    } else {
-                                                      selectedProductIds.clear();
-                                                      selectedBarcodes.clear();
-                                                      selectedProductNames.clear();
-                                                      requiredBrands.clear();
-                                                      triggerController.clear();
-                                                    }
-                                                  });
-                                                },
-                                                child: Padding(
-                                                  padding: const EdgeInsets.all(2.0),
-                                                  child: Icon(
-                                                    Icons.cancel_rounded,
-                                                    size: 15,
-                                                    color: colorScheme.onErrorContainer,
-                                                  ),
-                                                ),
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      );
-                                    }),
                                     Container(
                                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                                       decoration: BoxDecoration(
@@ -3266,6 +3241,10 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                                     ),
                                   ],
                                 ),
+                                if (conditionType != 'combo_spend') ...[
+                                  const SizedBox(height: 8),
+                                  _ruleMatchingModeCard(colorScheme: colorScheme),
+                                ],
                               ],
                             ],
                           ),
@@ -4093,7 +4072,10 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                       maxSpend: maxSpend != null && maxSpend > 0 ? maxSpend : null,
                       discountTolerance: discountTolerance,
                       matchMode: matchMode,
-                      requiredBrands: requiredBrands,
+                      requiredBrands: conditionType == 'combo_spend' ||
+                              (selectedProductNames.isEmpty && selectedBarcodes.isEmpty)
+                          ? requiredBrands
+                          : const <String>[],
                       selectedProductIds: selectedProductIds,
                       selectedBarcodes: selectedBarcodes,
                       selectedProductNames: selectedProductNames,
@@ -4107,6 +4089,12 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                       linkedGifts: finalLinkedGifts,
                       gameType: selectedRuleGameType,
                       rewardOptions: List<RewardOption>.from(dialogRewardOptions),
+                      // TAG-102: combo bundles need their brand words.
+                      // TAG-102: a rule with picked products counts them only.
+                      matchBrandWords: conditionType == 'combo_spend' ||
+                              (selectedProductNames.isEmpty && selectedBarcodes.isEmpty)
+                          ? null
+                          : false,
                     );
 
                     setState(() {
@@ -4465,7 +4453,11 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
 
     // TAG-99 (1A): warn near Firestore's 1 MiB doc limit, refuse above the
     // safe limit when the save makes the doc bigger (was a generic error).
-    if (!await _confirmCampaignDocSize(preview)) return;
+    // TAG-101: large rules are stored as a summary, so measure them that way.
+    if (!await _confirmCampaignDocSize(
+        preview.copyWith(promotionalRules: CampaignProductSetEditor.previewCompact(preview.promotionalRules)))) {
+      return;
+    }
     if (!mounted) return;
 
     // TAG-45: no stock check on save (TG-2/TAG-43 tier-gift check removed);
@@ -4491,7 +4483,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
 
       // Upload company logo to Firebase Storage if a new one was picked
       final finalLogoUrl = await _uploadLogoIfNeeded(_formSlug);
-      final event = _eventFromForm(logoUrl: finalLogoUrl);
+      var event = _eventFromForm(logoUrl: finalLogoUrl);
 
       // N-01: the id is chosen once, before the write, and the create is a
       // set() on it, so a retry rewrites the same campaign (no duplicate) and
@@ -4502,6 +4494,24 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
       final eventId = isNew
           ? _saveFlow.newCampaignId(() => firestore.collection('events').doc().id)
           : widget.eventToEdit!.id;
+      // TAG-101: large rule product lists go to events/{id}/products first
+      // (complete version, meta last); the campaign then stores summaries.
+      if (CampaignProductSetEditor.needsSets(event.promotionalRules)) {
+        final rules = await CampaignProductSetEditor.prepareForSave(
+          rules: event.promotionalRules,
+          eventId: eventId,
+          loaded: _loadedProductSets,
+          write: _writeProductSet,
+        );
+        event = event.copyWith(promotionalRules: rules);
+        // A retry of this save reuses the version just written.
+        if (mounted) {
+          setState(() {
+            _promotionalRules = rules;
+            _loadedProductSets = CampaignProductSetEditor.loadedState(rules);
+          });
+        }
+      }
       // TAG-43: a token unique to this save; «تحقق» finds it on the server
       // copy, so confirmation never depends on the PC clock.
       final saveToken = newCampaignSaveToken();
@@ -4657,6 +4667,16 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
           customAgencyUsername: event.customAgencyUsername,
           customAgencyPassword: event.customAgencyPassword,
         );
+
+    // TAG-101: drop product-set versions the campaign no longer reads
+    // (best effort; the server keeps every version a rule references).
+    final hadSets = (_openedEvent ?? widget.eventToEdit)?.promotionalRules.any((r) => r.isSetBacked) ?? false;
+    if (hadSets || event.promotionalRules.any((r) => r.isSetBacked)) {
+      unawaited(scopedFunctions()
+          .httpsCallable('saveCampaignProductSet')
+          .call<dynamic>({'eventId': eventId, 'mode': 'prune'})
+          .then<void>((_) {}, onError: (Object e) => debugPrint('TAG-101: prune failed: $e')));
+    }
 
     // C-05: the campaign is active, so its draft is no longer needed.
     final draftId = _draftId;
