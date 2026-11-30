@@ -139,6 +139,8 @@ jobs:
 
       - name: Deploy Hosting (${{ env.CHANNEL }}) to tashil-gift-dev
         id: deploy
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           python3 tool/dev/render_firebase_dev_json.py
           if [ "$CHANNEL" = "live" ]; then
@@ -146,8 +148,26 @@ jobs:
               --only hosting --non-interactive --message "dev ${{ needs.checks.outputs.version }} ${{ needs.checks.outputs.sha }}"
             echo "url=https://$PROJECT.web.app" >> "$GITHUB_OUTPUT"
           else
-            npx -y "firebase-tools@${FIREBASE_TOOLS_VERSION}" hosting:channel:deploy "$CHANNEL" --project "$PROJECT" \
-              --config firebase.dev.json --expires 7d --non-interactive --json > "$RUNNER_TEMP/channel.json"
+            # A site holds a limited number of preview channels, and pr-<N>
+            # channels outlive their PRs for 7 days. Once the site is full,
+            # every PR's channel deploy fails, so drop the channels of PRs
+            # that are no longer open first. Best effort: a failure here
+            # never fails the job.
+            fb() { npx -y "firebase-tools@${FIREBASE_TOOLS_VERSION}" "$@"; }
+            if fb hosting:channel:list --project "$PROJECT" --json > "$RUNNER_TEMP/channels.json" 2>"$RUNNER_TEMP/channels.err" \
+              && gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&base=dev&per_page=100" --jq '.[].number' > "$RUNNER_TEMP/open_prs.txt"; then
+              for ch in $(python3 tool/ci/prune_preview_channels.py "$RUNNER_TEMP/channels.json" "$RUNNER_TEMP/open_prs.txt" "$CHANNEL"); do
+                echo "Deleting preview channel $ch (its PR is closed)"
+                fb hosting:channel:delete "$ch" --project "$PROJECT" --force --non-interactive || echo "::warning::could not delete $ch"
+              done
+            else
+              echo "::warning::could not list preview channels; skipping cleanup"; cat "$RUNNER_TEMP/channels.err" || true
+            fi
+            # --json writes errors to stdout, so show the file when it fails.
+            if ! fb hosting:channel:deploy "$CHANNEL" --project "$PROJECT" \
+              --config firebase.dev.json --expires 7d --non-interactive --json > "$RUNNER_TEMP/channel.json"; then
+              echo "::error::hosting:channel:deploy $CHANNEL failed:"; cat "$RUNNER_TEMP/channel.json"; exit 1
+            fi
             url=$(python3 -c "import json,sys; d=json.load(open(sys.argv[1])); r=d['result']; print(next(iter(r.values()))['url'])" "$RUNNER_TEMP/channel.json")
             echo "url=$url" >> "$GITHUB_OUTPUT"
           fi
