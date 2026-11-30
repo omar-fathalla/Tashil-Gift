@@ -1,0 +1,94 @@
+# Load test: a 50,000-product campaign and several invoices on tashil-gift-dev.
+# Runs tool/bench/campaign_50k_load.js with the dev service account only.
+# The script refuses any project except tashil-gift-dev / demo-*, writes only
+# slug "loadtest50k" / ids "LOADTEST_*", and deletes them at the end.
+# Code under test: BENCH_REF (default: PR #120's branch, which has the
+# stage 1 and stage 2 modules); the script itself comes from this branch.
+name: loadtest-dev
+
+on:
+  push:
+    branches: [claude/project-thread-53iba3]
+    paths:
+      - tool/bench/**
+      - .github/workflows/loadtest-dev.yml
+
+concurrency:
+  group: loadtest-dev
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  loadtest:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    environment:
+      name: dev
+    env:
+      PROJECT: tashil-gift-dev
+      BENCH_REF: linear/tag-99-4-988-1-50-f220
+      PRODUCTS: "50000"
+      INVOICES: "10"
+    steps:
+      - name: Checkout (script)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: bench
+
+      - name: Checkout code under test (${{ env.BENCH_REF }})
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.BENCH_REF }}
+          persist-credentials: false
+          path: code
+
+      - name: Set up Node 22
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+
+      - name: Install functions dependencies
+        run: |
+          cd code/functions && npm ci --no-audit --no-fund
+          mkdir -p ../tool/bench && cp ../../bench/tool/bench/campaign_50k_load.js ../tool/bench/
+
+      - name: Write dev credentials to $RUNNER_TEMP
+        env:
+          SA_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_TASHIL_GIFT_DEV }}
+        run: |
+          [ -n "$SA_JSON" ] || { echo "::error::Secret FIREBASE_SERVICE_ACCOUNT_TASHIL_GIFT_DEV is missing."; exit 1; }
+          umask 077
+          printf '%s' "$SA_JSON" > "$RUNNER_TEMP/gcp-sa.json"
+          sa_project=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1])).get('project_id',''))" "$RUNNER_TEMP/gcp-sa.json")
+          if [ "$sa_project" != "$PROJECT" ]; then
+            echo "::error::Service account belongs to '$sa_project', not $PROJECT. Refusing."
+            rm -f "$RUNNER_TEMP/gcp-sa.json"; exit 1
+          fi
+          echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/gcp-sa.json" >> "$GITHUB_ENV"
+
+      - name: Run load test on tashil-gift-dev
+        run: |
+          cd code
+          node tool/bench/campaign_50k_load.js --project "$PROJECT" --products "$PRODUCTS" --invoices "$INVOICES" --ensure-indexes > "$RUNNER_TEMP/loadtest.json" || status=$?
+          cat "$RUNNER_TEMP/loadtest.json"
+          { echo '### Load test on tashil-gift-dev'; echo '```json'; cat "$RUNNER_TEMP/loadtest.json"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit ${status:-0}
+
+      - name: Clean up load-test data if the run stopped early
+        if: failure()
+        run: cd code && node tool/bench/campaign_50k_load.js --project "$PROJECT" --cleanup-only
+
+      - name: Upload result
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: loadtest-result
+          path: ${{ runner.temp }}/loadtest.json
+          if-no-files-found: ignore
+
+      - name: Remove credentials
+        if: always()
+        run: rm -f "$RUNNER_TEMP/gcp-sa.json"
