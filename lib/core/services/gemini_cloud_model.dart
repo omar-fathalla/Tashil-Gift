@@ -63,7 +63,15 @@ class CloudGenerativeModel {
   /// helper services leave it null and keep their requested model.
   final String? requestTier;
   static const String receiptFastTier = 'receipt_fast';
-  final FirebaseFunctions _functions;
+
+  /// TAG-111: forensic deep audit and its main-model fallback. The server
+  /// never reroutes or hedges these.
+  static const String receiptDeepTier = 'receipt_deep';
+  final FirebaseFunctions? _functionsOverride;
+
+  /// Resolved when a call is made (TAG-111), so building a model needs no
+  /// Firebase app (unit tests) and always uses the current scope.
+  FirebaseFunctions get _functions => _functionsOverride ?? scopedFunctions();
 
   /// 2.0.150+211: callable cap (server aborts upstream at 38s, function 60s).
   static const Duration callableTimeout = Duration(seconds: 45);
@@ -76,7 +84,7 @@ class CloudGenerativeModel {
     this.thinkingConfig,
     this.requestTier,
     FirebaseFunctions? functions,
-  }) : _functions = functions ?? scopedFunctions();
+  }) : _functionsOverride = functions;
 
   Future<CloudGenerateContentResponse> generateContent(
     Iterable<Content> contents, {

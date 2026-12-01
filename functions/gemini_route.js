@@ -73,11 +73,32 @@ function resetRouteSettingsCacheForTest() {
  * requested model with no hedge.
  */
 function isReceiptScanRequest(data) {
-  if (!data || typeof data !== "object") return false;
-  if (data.tier === "receipt_fast") return true;
+  return receiptScanKind(data) !== null;
+}
+
+/**
+ * Pure (TAG-111): "receipt_fast" when the app says so; "receipt_schema" for an
+ * older app (no tier) whose request carries the receipt responseSchema; null
+ * for anything else, including tier "receipt_deep" (forensic audit) and any
+ * other explicit tier. An explicit tier always wins over the schema.
+ */
+function receiptScanKind(data) {
+  if (!data || typeof data !== "object") return null;
+  if (data.tier !== undefined && data.tier !== null && data.tier !== "") {
+    return data.tier === "receipt_fast" ? "receipt_fast" : null;
+  }
   const schema = data.generationConfig && data.generationConfig.responseSchema;
   const props = schema && schema.properties;
-  return !!(props && typeof props === "object" && props.receiptNumber && props.isValid && props.extractedProducts);
+  return props && typeof props === "object" && props.receiptNumber && props.isValid && props.extractedProducts
+    ? "receipt_schema"
+    : null;
+}
+
+/** Pure: label for logs (no personal data). */
+function requestTierLabel(data) {
+  const kind = receiptScanKind(data);
+  if (kind) return kind;
+  return data && typeof data.tier === "string" && /^[a-z_]{1,32}$/.test(data.tier) ? data.tier : "other";
 }
 
 /** Pure: the model actually called for a requested model. */
@@ -180,6 +201,8 @@ module.exports = {
   resetRouteSettingsCacheForTest,
   routeModel,
   isReceiptScanRequest,
+  receiptScanKind,
+  requestTierLabel,
   adaptGenerationConfig,
   hedgedCall,
 };

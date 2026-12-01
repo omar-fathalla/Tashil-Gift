@@ -6,7 +6,7 @@ const { onCall, HttpsError } = require("firebase-functions/v2/https");
 const { consumeRateLimit, clientKey, RateLimitError } = require("./rate_limit");
 const { ALLOWED_MODEL_IDS, GEMINI_UPSTREAM_TIMEOUT_MS } = require("./ai_models");
 const { warmMinInstances } = require("./env_config");
-const { loadRouteSettings, routeModel, isReceiptScanRequest, adaptGenerationConfig, hedgedCall } = require("./gemini_route");
+const { loadRouteSettings, routeModel, isReceiptScanRequest, requestTierLabel, adaptGenerationConfig, hedgedCall } = require("./gemini_route");
 
 const ALLOWED_MODELS = new Set(ALLOWED_MODEL_IDS);
 
@@ -222,10 +222,10 @@ function createGeminiGenerate({ geminiApiKey, callableOptions, getDb }) {
       try {
         outcome = await hedgedCall(callModel, { primary, fallback, hedgeAfterMs });
       } catch (err) {
-        console.log(JSON.stringify({ fn: "geminiGenerate", event: "scan_call", ok: false, tier: receiptScan ? "receipt" : "other", requested: model, primary, fallback, hedgeAfterMs, ms: Date.now() - startedAt, code: err && err.code }));
+        console.log(JSON.stringify({ fn: "geminiGenerate", event: "scan_call", ok: false, tier: requestTierLabel(data), requested: model, primary, fallback, hedgeAfterMs, ms: Date.now() - startedAt, code: err && err.code }));
         throw err;
       }
-      console.log(JSON.stringify({ fn: "geminiGenerate", event: "scan_call", ok: true, tier: receiptScan ? "receipt" : "other", requested: model, primary, servedBy: outcome.model, hedged: outcome.hedged, ms: Date.now() - startedAt }));
+      console.log(JSON.stringify({ fn: "geminiGenerate", event: "scan_call", ok: true, tier: requestTierLabel(data), requested: model, primary, servedBy: outcome.model, hedged: outcome.hedged, ms: Date.now() - startedAt }));
       return { response: outcome.value, servedBy: outcome.model, hedged: outcome.hedged };
     },
   );
