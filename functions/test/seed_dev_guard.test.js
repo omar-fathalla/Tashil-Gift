@@ -60,6 +60,38 @@ test("TAG-94: seeded paused campaign stays paused after the midnight auto-activa
   assert.strictEqual(activationVerdict(byId["dev-campaign-ended"], now), "ended");
 });
 
+test("TAG-98: seeded awaiting-activation campaign is off, not paused, and eligible today", () => {
+  const { activationVerdict } = require("../auto_activate_campaigns");
+  const now = 1_800_000_000_000;
+  const data = buildSeedData(now);
+  assert.ok(assertFakeOnly(data));
+  assert.strictEqual(data.events.length, 5);
+  const byId = Object.fromEntries(data.events.map((e) => [e.id, e]));
+  const awaiting = byId["dev-campaign-awaiting-activation"];
+  assert.strictEqual(awaiting.eventName, "حملة تجربة مستنية التفعيل");
+  assert.strictEqual(awaiting.isActive, false);
+  assert.strictEqual(awaiting.pausedManually, false);
+  assert.strictEqual(activationVerdict(awaiting, now), "eligible");
+  // Same company, branches and prizes as the other seeded campaigns.
+  assert.strictEqual(awaiting.companySlug, byId["dev-campaign-active"].companySlug);
+  assert.deepStrictEqual(awaiting.branchIds, byId["dev-campaign-active"].branchIds);
+  // The paused campaign is still kept off.
+  assert.strictEqual(activationVerdict(byId["dev-campaign-paused"], now), "paused_manually");
+});
+
+test("TAG-98: reseeding (merge:true) clears a stale manual pause on the awaiting campaign", () => {
+  const { activationVerdict } = require("../auto_activate_campaigns");
+  const now = 1_800_000_000_000;
+  const { id, ...seeded } = buildSeedData(now).events.find((e) => e.id === "dev-campaign-awaiting-activation");
+  // State after QA-24: an admin switched it off (and the job had activated it before).
+  const stale = { ...seeded, isActive: false, pausedManually: true, statusUpdatedBy: "admin" };
+  assert.strictEqual(activationVerdict(stale, now), "paused_manually");
+  // seed_dev.js writes with batch.set(..., { merge: true }): seeded top-level fields win.
+  const merged = { ...stale, ...seeded };
+  assert.strictEqual(merged.pausedManually, false);
+  assert.strictEqual(activationVerdict(merged, now), "eligible");
+});
+
 test("company_gifts numeric fields are numbers (TAG-95)", () => {
   const { gifts } = buildSeedData(1_800_000_000_000);
   assert.ok(gifts.length > 0);
