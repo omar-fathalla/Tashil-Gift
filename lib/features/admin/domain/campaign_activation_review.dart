@@ -1,3 +1,4 @@
+import '../../../core/utils/receipt_date_window.dart';
 import 'event_model.dart';
 
 /// C-05: what the admin sees before a campaign is published, and the risky
@@ -19,7 +20,13 @@ class CampaignActivationReview {
   final Map<String, List<AllocatedPrize>> stockByBranch;
   final List<ReviewWarning> warnings;
 
-  const CampaignActivationReview._(this.event, this.isNew, this.stockByBranch, this.warnings);
+  /// TAG-112: an edited campaign that is off, not stopped by an admin
+  /// (pausedManually) and whose dates cover today (Cairo day). The review then
+  /// offers «حفظ وتفعيل دلوقتي» instead of waiting for the 00:10 job.
+  final bool canActivateNow;
+
+  const CampaignActivationReview._(this.event, this.isNew, this.stockByBranch, this.warnings,
+      {this.canActivateNow = false});
 
   int get totalAllocated => event.allocatedPrizes.fold(0, (s, p) => s + p.allocatedQuantity);
   int get totalRemaining => event.allocatedPrizes.fold(0, (s, p) => s + p.remainingQuantity);
@@ -33,6 +40,8 @@ class CampaignActivationReview {
 
   static String _num(double v) => v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(2);
 
+  /// yyyy-MM-dd of [d], which must already be a calendar day
+  /// (see [campaignFirstDay] / [campaignLastDay] / [cairoCalendarDay]).
   static String _day(DateTime d) =>
       '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
@@ -71,19 +80,22 @@ class CampaignActivationReview {
       w.add(ReviewWarning(ReviewLevel.danger,
           'لم يتم تحديد $missing. الحملة مفعّلة، لذلك ستبقى مفتوحة بلا حد زمني وتُقبل الفواتير بأي تاريخ.'));
     }
-    final todayDay = DateTime(today.year, today.month, today.day);
-    if (e.endDate != null) {
-      final end = DateTime(e.endDate!.year, e.endDate!.month, e.endDate!.day);
+    // TAG-97: every day here is a Cairo calendar day. The form stores the
+    // picked day as Cairo 00:00 (a UTC instant on the previous day), and the
+    // admin device may not be on Cairo time.
+    final todayDay = cairoCalendarDay(today);
+    final end = campaignLastDay(e.endDate);
+    final start = campaignFirstDay(e.startDate);
+    if (end != null) {
       if (end.isBefore(todayDay)) {
         w.add(ReviewWarning(ReviewLevel.danger,
-            'آخر يوم في الحملة (${_day(e.endDate!)}) فات؛ الإغلاق التلقائي هيقفلها ومش هتقبل فواتير.'));
+            'آخر يوم في الحملة (${_day(end)}) فات؛ الإغلاق التلقائي هيقفلها ومش هتقبل فواتير.'));
       }
     }
-    if (e.startDate != null) {
-      final start = DateTime(e.startDate!.year, e.startDate!.month, e.startDate!.day);
+    if (start != null) {
       if (start.isAfter(todayDay)) {
         w.add(ReviewWarning(ReviewLevel.info,
-            'الحملة تبدأ يوم ${_day(e.startDate!)}؛ الفواتير قبل اليوم ده هتترفض.'));
+            'الحملة تبدأ يوم ${_day(start)}؛ الفواتير قبل اليوم ده هتترفض.'));
       }
     }
 
@@ -157,18 +169,18 @@ class CampaignActivationReview {
       w.add(const ReviewWarning(ReviewLevel.info, 'الفواتير التكميلية مسموحة (أكتر من فاتورة لنفس العميل).'));
     }
     // TAG-18: an off campaign whose dates cover today or later.
-    if (!active && e.endDate != null) {
-      final end = DateTime(e.endDate!.year, e.endDate!.month, e.endDate!.day);
+    if (!active && end != null) {
       if (!end.isBefore(todayDay)) {
         if (pausedManually ?? e.pausedManually) {
           w.add(const ReviewWarning(ReviewLevel.warning,
               'الحملة متوقفة يدويًا، فمش هتتفعّل تلقائيًا في مواعيدها. لو عايزها تشتغل، فعّلها من مفتاح الحالة في لوحة التحكم.'));
-        } else if (e.startDate != null) {
-          final start = DateTime(e.startDate!.year, e.startDate!.month, e.startDate!.day);
-          final tomorrow = todayDay.add(const Duration(days: 1));
+        } else if (start != null) {
+          final tomorrow = DateTime(todayDay.year, todayDay.month, todayDay.day + 1);
           final on = start.isAfter(todayDay) ? start : tomorrow;
-          w.add(ReviewWarning(ReviewLevel.info,
-              'الحملة متوقفة دلوقتي، وهتتفعّل تلقائيًا يوم ${_day(on)} الساعة 12:10 بعد نص الليل. لو عايزها تشتغل قبل كده، فعّلها من مفتاح الحالة في لوحة التحكم.'));
+          final openToday = !isNew && !start.isAfter(todayDay);
+          w.add(ReviewWarning(ReviewLevel.info, openToday
+              ? 'الحملة متوقفة دلوقتي، وهتتفعّل تلقائيًا يوم ${_day(on)} الساعة 12:10 بعد نص الليل. لو عايزها تشتغل من دلوقتي، اختار «حفظ وتفعيل دلوقتي».'
+              : 'الحملة متوقفة دلوقتي، وهتتفعّل تلقائيًا يوم ${_day(on)} الساعة 12:10 بعد نص الليل. لو عايزها تشتغل قبل كده، فعّلها من مفتاح الحالة في لوحة التحكم.'));
         }
       }
     }
@@ -178,7 +190,16 @@ class CampaignActivationReview {
     }
 
     w.sort((a, b) => a.level.index.compareTo(b.level.index));
-    return CampaignActivationReview._(e, isNew, byBranch, w);
+    // TAG-112: same rule as the nightly auto-activate (Cairo window, both
+    // dates set, not paused by an admin), offered only on an edit.
+    final canActivateNow = !isNew &&
+        !active &&
+        !(pausedManually ?? e.pausedManually) &&
+        start != null &&
+        end != null &&
+        !start.isAfter(todayDay) &&
+        !end.isBefore(todayDay);
+    return CampaignActivationReview._(e, isNew, byBranch, w, canActivateNow: canActivateNow);
   }
 
   /// Arabic name of the prize game (the stored value is an internal code).

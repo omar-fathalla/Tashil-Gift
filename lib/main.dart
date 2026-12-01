@@ -2,6 +2,8 @@ import 'package:al_mraay/core/services/rep_device_id.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'core/services/anonymous_session_policy.dart';
+import 'core/design/app_localizations.dart'
+    show WesternDigitsMaterialLocalizations;
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -457,6 +459,9 @@ class MyApp extends ConsumerWidget {
       darkTheme: AppTheme.getDarkTheme(),
       themeMode: themeMode,
       localizationsDelegates: const [
+        // TAG-105: Material strings for pages built with the M3 kit
+        // (package:material_ui has its own MaterialLocalizations type).
+        WesternDigitsMaterialLocalizations.delegate,
         GlobalMaterialLocalizations.delegate,
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,

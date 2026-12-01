@@ -39,6 +39,7 @@ import '../domain/campaign_edit_save.dart';
 import '../domain/campaign_draft.dart';
 import '../domain/linked_gift_cleanup.dart';
 import '../domain/campaign_activation_review.dart';
+import '../domain/campaign_status_toggle.dart';
 import '../domain/campaign_wording.dart';
 import '../domain/campaign_save_confirmation.dart';
 import '../domain/campaign_save_failure_log.dart';
@@ -238,6 +239,8 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
 
   // N-01: stable new-campaign id + the save waiting for server confirmation.
   final CampaignSaveFlow _saveFlow = CampaignSaveFlow();
+  /// TAG-112: the admin chose «حفظ وتفعيل دلوقتي» for the save in flight.
+  bool _activateOnConfirm = false;
   EventModel? _pendingSavedEvent;
   bool _verifyingSave = false;
   String? _verifyMessage;
@@ -459,7 +462,8 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
     if (chainId.trim().isEmpty) return;
     setState(() => _isLoadingBranches = true);
     try {
-      final branches = await ref.read(retailChainsServiceProvider).getBranchesForChain(chainId);
+      // TAG-96: read the server, so offline throws instead of an empty cache.
+      final branches = await ref.read(retailChainsServiceProvider).getBranchesForChain(chainId, fromServer: true);
       if (mounted) {
         setState(() {
           _chainBranchesMap[chainId] = branches;
@@ -4465,7 +4469,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
     // C-05: review data, conditions, stock per branch, links and risky
     // settings before anything is written (replaces the missing-dates prompt,
     // which is now one of the review warnings).
-    final confirmed = await CampaignActivationSummaryDialog.show(
+    final decision = await CampaignActivationSummaryDialog.showDecision(
       context,
       CampaignActivationReview.of(
         preview,
@@ -4474,7 +4478,10 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
         pausedManually: widget.eventToEdit?.pausedManually ?? false,
       ),
     );
-    if (!confirmed || !mounted) return;
+    if (decision == CampaignReviewDecision.cancel || !mounted) return;
+    // TAG-112: kept on the state so the late-confirm paths (onLateSuccess,
+    // «تحقق») apply it too; used once, inside _finishConfirmedSave.
+    _activateOnConfirm = decision == CampaignReviewDecision.saveAndActivate && widget.eventToEdit != null;
 
     setState(() => _isLoading = true);
     
@@ -4700,6 +4707,25 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
           backgroundColor: Theme.of(context).colorScheme.tertiary,
         ),
       );
+    }
+
+    // TAG-112: «حفظ وتفعيل دلوقتي». The edit is confirmed at this point (this
+    // runs for the normal, late and «تحقق» paths); the switch is written
+    // before the links dialog, while the screen and ref are still alive.
+    if (_activateOnConfirm) {
+      _activateOnConfirm = false;
+      final uid = ref.read(firebaseAuthProvider).currentUser?.uid ?? '';
+      final activated = await CampaignActivateNow.run(firestore, eventId: eventId, uid: uid);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(activated ? CampaignActivateNow.doneText : CampaignActivateNow.failedText,
+                style: GoogleFonts.cairo()),
+            backgroundColor: activated ? null : Theme.of(context).colorScheme.error,
+            duration: Duration(seconds: activated ? 6 : 10),
+          ),
+        );
+      }
     }
 
     if (mounted) {

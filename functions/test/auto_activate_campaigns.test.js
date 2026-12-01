@@ -174,3 +174,38 @@ test("auto-close then auto-activate: an ended campaign stays closed; once extend
   assert.strictEqual(db.store.get("events/old").isActive, true);
   assert.strictEqual(db.store.get("events/old").statusUpdatedBy, "system:auto-activate");
 });
+
+test("TAG-112: one failed transaction does not stop the others; the run throws so it is retried", async () => {
+  const events = {};
+  for (let i = 0; i < 12; i += 1) events[`c${i}`] = { ...structuredClone(KNORR), eventName: `C${i}` };
+  const db = fakeDb(events);
+  const realTx = db.runTransaction;
+  db.runTransaction = async (fn) => realTx(async (tx) => {
+    const wrapped = { ...tx, get: async (r) => {
+      if (r.id === "c3") throw new Error("ABORTED: contention");
+      return tx.get(r);
+    } };
+    return fn(wrapped);
+  });
+  const logs = [];
+  await assert.rejects(run(db, "2026-11-25T10:00:00Z", logs, { batchSize: 5 }), /1 campaign\(s\) failed: c3/);
+  for (let i = 0; i < 12; i += 1) {
+    assert.strictEqual(db.store.get(`events/c${i}`).isActive, i !== 3, `c${i}`);
+  }
+  const summary = logs.find((l) => l.action === "summary");
+  assert.deepStrictEqual(summary.failedIds, ["c3"]);
+  assert.strictEqual(summary.activated, 11);
+  // The retry (same tick, contention gone) only turns on what is left.
+  db.runTransaction = realTx;
+  const second = await run(db, "2026-11-25T10:01:00Z");
+  assert.deepStrictEqual(second.activated.map((c) => c.eventId), ["c3"]);
+});
+
+test("TAG-112: the nightly job keeps its export name and retries twice, a minute apart", () => {
+  const src = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "index.js"), "utf8");
+  const block = src.slice(src.indexOf("exports.autoCloseExpiredCampaigns = onSchedule("));
+  const opts = block.slice(0, block.indexOf("async () =>"));
+  assert.match(opts, /schedule: "10 0 \* \* \*"/);
+  assert.match(opts, /retryCount: 2,/);
+  assert.match(opts, /minBackoffSeconds: 60,/);
+});
