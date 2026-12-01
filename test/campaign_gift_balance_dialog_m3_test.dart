@@ -155,6 +155,24 @@ void main() {
     expect(find.text('0 قطعة'), findsNWidgets(3)); // total + each gift
   });
 
+  testWidgets('Maestro texts as semantics: «0 فاتورة» alone, gift name with its remaining',
+      (tester) async {
+    final handle = tester.ensureSemantics();
+    await _size(tester, const Size(360, 780));
+    final db = await _db(withReceipts: false);
+    await tester.pumpWidget(_host(CampaignGiftBalanceDialog(event: _event()), db));
+    await tester.pumpAndSettle();
+
+    expect(find.bySemanticsLabel('0 فاتورة'), findsOneWidget);
+    expect(find.bySemanticsLabel('رصيد ومخزون الهدايا'), findsOneWidget);
+    expect(find.bySemanticsLabel('إغلاق نافذة الرصيد'), findsOneWidget);
+    expect(
+      find.bySemanticsLabel(RegExp(r'قسيمة شراء 150 جنيه[\s\S]*5 من إجمالي 5')),
+      findsOneWidget,
+    );
+    handle.dispose();
+  });
+
   testWidgets('stock view: remaining in the gift row, status label, kit theme', (tester) async {
     await _size(tester, const Size(360, 780));
     final db = await _db();

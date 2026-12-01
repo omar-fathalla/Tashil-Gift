@@ -971,8 +971,10 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
     );
   }
 
-  /// The day's numbers (P-07): gifts, vouchers and «N فاتورة» (one text,
-  /// Maestro reads it) as label-over-value facts across the card.
+  /// The day's numbers in the P-07 layout (icon, headline, label-over-value
+  /// facts across the card). Built from a filled card that keeps each text
+  /// its own semantics node: `SummaryCard` reads as one node, and Maestro
+  /// (web) matches «N فاتورة» on its own.
   Widget _buildDailyKpis({
     required BuildContext context,
     required AppStrings strings,
@@ -980,28 +982,72 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
     required double totalVouchers,
     required int totalInvoices,
   }) {
-    return SummaryCard(
-      icon: Icons.card_giftcard_rounded,
-      title: _isAllTime ? strings.allTimeShortcut : strings.disbursedOnDateLabel,
-      facts: [
-        SummaryFact(
-          label: strings.totalDisbursedCountLabel,
-          value: '$totalGifts قطعة',
-          icon: Icons.redeem_rounded,
-        ),
-        if (totalVouchers > 0)
-          SummaryFact(
-            label: strings.totalDisbursedVouchersLabel,
-            value: '${totalVouchers.toInt()} ج.م',
-            icon: Icons.confirmation_number_rounded,
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+
+    Widget fact(IconData icon, String label, String value) => Expanded(
+          child: Row(
+            children: [
+              Icon(icon, size: 20, color: scheme.primary),
+              const SizedBox(width: TashilSpacing.sm),
+              Flexible(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      label,
+                      style: textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    Text(value, style: textTheme.titleSmall, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  ],
+                ),
+              ),
+            ],
           ),
-        SummaryFact(
-          label: strings.disbursedInvoicesCountLabel,
-          value: '$totalInvoices فاتورة',
-          icon: Icons.receipt_long_rounded,
-        ),
-      ],
+        );
+
+    return Card.filled(
       margin: EdgeInsets.zero,
+      semanticContainer: false,
+      child: Padding(
+        padding: const EdgeInsets.all(TashilSpacing.lg),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                CircleAvatar(
+                  backgroundColor: scheme.primary,
+                  foregroundColor: scheme.onPrimary,
+                  child: const Icon(Icons.card_giftcard_rounded),
+                ),
+                const SizedBox(width: TashilSpacing.md),
+                Expanded(
+                  child: Text(
+                    _isAllTime ? strings.allTimeShortcut : strings.disbursedOnDateLabel,
+                    style: textTheme.titleMedium,
+                  ),
+                ),
+              ],
+            ),
+            const Divider(height: TashilSpacing.xl),
+            Row(
+              children: [
+                fact(Icons.redeem_rounded, strings.totalDisbursedCountLabel, '$totalGifts قطعة'),
+                if (totalVouchers > 0)
+                  fact(
+                    Icons.confirmation_number_rounded,
+                    strings.totalDisbursedVouchersLabel,
+                    '${totalVouchers.toInt()} ج.م',
+                  ),
+                fact(Icons.receipt_long_rounded, strings.disbursedInvoicesCountLabel, '$totalInvoices فاتورة'),
+              ],
+            ),
+          ],
+        ),
+      ),
     );
   }
 
