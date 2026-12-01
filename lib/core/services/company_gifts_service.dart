@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'claim_callable_fallback.dart';
+import 'emulator_callable.dart';
 import 'firebase_emulator_config.dart';
 import 'firebase_service.dart';
 import 'distributed_counter_service.dart';
@@ -2060,11 +2061,20 @@ class CompanyGiftsService {
   }
 
   Future<Map<String, dynamic>> _callUpdateBranchAllocations(Map<String, dynamic> payload) async {
+    // TAG-91: the callable enforces App Check, and an emulator build has no
+    // App Check provider, so it goes through the loopback path with the
+    // local emulator header, like decrementCampaignPrize. Production and dev
+    // builds never take this path.
     try {
-      final res = await scopedFunctions()
-          .httpsCallable('updateBranchAllocations')
-          .call(payload);
-      final data = res.data;
+      final Object? data;
+      if (kFirebaseEmulator) {
+        data = await callEmulatorCallable('updateBranchAllocations', payload);
+      } else {
+        final res = await scopedFunctions()
+            .httpsCallable('updateBranchAllocations')
+            .call(payload);
+        data = res.data;
+      }
       return data is Map ? Map<String, dynamic>.from(data) : <String, dynamic>{};
     } on FirebaseFunctionsException catch (e) {
       final msg = (e.message ?? '').trim();

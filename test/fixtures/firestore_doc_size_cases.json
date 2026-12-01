@@ -1,0 +1,11 @@
+{
+  "_note": "TAG-99 (1A): Firestore document size formula, checked by Dart (test/tag99_firestore_doc_size_test.dart) and Node (functions/test/tag99_firestore_doc_size.test.js). Values are plain JSON (no Timestamps).",
+  "cases": [
+    { "name": "empty doc", "path": "events/abc", "data": {}, "bytes": 59 },
+    { "name": "string ascii", "path": "events/abc", "data": { "eventName": "Hair" }, "bytes": 74 },
+    { "name": "arabic string counts utf-8 bytes", "path": "events/abc", "data": { "n": "شامبو" }, "bytes": 72 },
+    { "name": "number bool null", "path": "events/abc", "data": { "a": 1, "b": 2.5, "c": true, "d": null }, "bytes": 85 },
+    { "name": "array of strings", "path": "events/abc", "data": { "ids": ["x", "yy"] }, "bytes": 68 },
+    { "name": "nested map in array", "path": "events/abc", "data": { "rules": [{ "id": "r1", "minSpend": 200 }] }, "bytes": 88 }
+  ]
+}

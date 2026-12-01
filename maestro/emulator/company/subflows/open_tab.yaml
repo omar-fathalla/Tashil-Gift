@@ -1,0 +1,16 @@
+# Subflow (not a test on its own): opens the portal tab named TAB from the
+# navigation rail and checks it shows no load error. Needs TAB and N.
+url: http://127.0.0.1:7360/company/fixture-company
+tags:
+  - subflow
+---
+# Tap the rail destination by its id (E2eIds.portalTab, shared with the
+# agency journey, TAG-91). N is the brand tab index; TAB is the label, for
+# the report.
+- tapOn:
+    id: e2e-portal-tab-${N}
+- waitForAnimationToEnd:
+    timeout: 5000
+- assertNotVisible: ".*حدث خطأ.*"
+- assertNotVisible: ".*permission-denied.*"
+- assertNotVisible: ".*تعذر تحميل.*"

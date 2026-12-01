@@ -65,7 +65,18 @@ void main() {
         final normalizedPath = file.path.replaceAll(r'\', '/');
         final content = file.readAsStringSync();
 
-        if (!normalizedPath.endsWith('lib/core/theme/app_theme.dart')) {
+        // TAG-104: the M3 kit keeps its seed and scheme colours in its own
+        // token files (the kit's equivalent of app_theme.dart), and the
+        // playground (a separate entrypoint, lib/main_playground.dart) shows
+        // sample image colours. Only these exact paths are exempt.
+        const hexAllowed = [
+          'lib/core/theme/app_theme.dart',
+          'lib/core/design/tokens.dart',
+          'lib/core/design/color_schemes.dart',
+          'lib/features/playground/sections/content_color_demo.dart',
+          'lib/features/playground/sections/inputs.dart',
+        ];
+        if (!hexAllowed.any(normalizedPath.endsWith)) {
           final hexMatches = hexRegex.allMatches(content);
           if (hexMatches.isNotEmpty) {
             hardcodedHexViolations.add('$normalizedPath (${hexMatches.length})');

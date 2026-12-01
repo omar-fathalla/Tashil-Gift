@@ -1,0 +1,57 @@
+{
+  "_note": "TAG-99: functions/consuming_spend_ladder.js norm() and lib/core/utils/server_norm.dart serverNorm() must give the same key (checked by test/tag99_server_norm_test.dart and functions/test/tag99_product_set.test.js).",
+  "cases": [
+    {
+      "input": "صانسيلك  شامبو!",
+      "expected": "صانسيلك شامبو"
+    },
+    {
+      "input": "أكس إسبراي آخر",
+      "expected": "اكس اسبراي اخر"
+    },
+    {
+      "input": "مكرونة",
+      "expected": "مكرونه"
+    },
+    {
+      "input": "مستشفى",
+      "expected": "مستشفي"
+    },
+    {
+      "input": "Dove   SHAMPOO 400ml",
+      "expected": "dove shampoo 400ml"
+    },
+    {
+      "input": "ريكسونا150مل+25%زيادة",
+      "expected": "ريكسونا150مل 25 زياده"
+    },
+    {
+      "input": "(ريكسونا",
+      "expected": "ريكسونا"
+    },
+    {
+      "input": "  ",
+      "expected": ""
+    },
+    {
+      "input": "كلوس-اب_100 مل",
+      "expected": "كلوس اب 100 مل"
+    },
+    {
+      "input": "ـ تطويل",
+      "expected": "ـ تطويل"
+    },
+    {
+      "input": "٣ قطع",
+      "expected": "٣ قطع"
+    },
+    {
+      "input": "İstanbul",
+      "expected": "stanbul"
+    },
+    {
+      "input": "",
+      "expected": ""
+    }
+  ]
+}

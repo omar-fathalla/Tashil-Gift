@@ -44,3 +44,34 @@ test("seed data is fake only and idempotent (fixed ids)", () => {
   assert.throws(() => assertFakeOnly({ ...a, users: [{ email: "someone@gmail.com" }] }), /non-example/);
   assert.throws(() => assertFakeOnly({ ...a, note: "01234567890" }), /real-looking phone/);
 });
+
+test("TAG-94: seeded paused campaign stays paused after the midnight auto-activate", () => {
+  const { activationVerdict } = require("../auto_activate_campaigns");
+  const now = 1_800_000_000_000;
+  const byId = Object.fromEntries(buildSeedData(now).events.map((e) => [e.id, e]));
+  const paused = byId["dev-campaign-paused"];
+  assert.strictEqual(paused.isActive, false);
+  assert.strictEqual(paused.pausedManually, true);
+  assert.strictEqual(activationVerdict(paused, now), "paused_manually");
+  // Later runs during its window keep it off too.
+  assert.strictEqual(activationVerdict(paused, now + 5 * 86_400_000), "paused_manually");
+  // The other seeded campaigns keep their verdicts.
+  assert.strictEqual(activationVerdict(byId["dev-campaign-active"], now), "already_active");
+  assert.strictEqual(activationVerdict(byId["dev-campaign-ended"], now), "ended");
+});
+
+test("company_gifts numeric fields are numbers (TAG-95)", () => {
+  const { gifts } = buildSeedData(1_800_000_000_000);
+  assert.ok(gifts.length > 0);
+  for (const g of gifts) {
+    for (const f of ["quantity", "totalQuantity", "unitValue"].filter((k) => k in g)) {
+      assert.strictEqual(typeof g[f], "number", `${g.id}.${f}`);
+    }
+    assert.ok(Array.isArray(g.batches) && g.batches.length > 0, `${g.id}.batches`);
+    for (const b of g.batches) {
+      assert.strictEqual(typeof b.batchNumber, "number", `${g.id}.batches.batchNumber`);
+      assert.ok(Number.isInteger(b.batchNumber), `${g.id}.batches.batchNumber`);
+      assert.strictEqual(typeof b.quantity, "number", `${g.id}.batches.quantity`);
+    }
+  }
+});
