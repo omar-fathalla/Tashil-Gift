@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../../../core/services/e2e_semantics.dart';
 import '../../../core/services/firebase_service.dart';
 import '../../../core/localization/locale_provider.dart';
 import '../../../core/localization/app_strings.dart';
@@ -1050,11 +1051,15 @@ class _CompanyManagerPortalScreenState extends ConsumerState<CompanyManagerPorta
                             message: item.tooltip,
                             child: Icon(item.selectedIcon),
                           ),
-                          label: Text(
-                            item.title,
-                            maxLines: 2,
-                            textAlign: TextAlign.center,
-                            overflow: TextOverflow.ellipsis,
+                          label: Semantics(
+                            identifier: E2eIds.portalTab(item.index),
+                            container: true,
+                            child: Text(
+                              item.title,
+                              maxLines: 2,
+                              textAlign: TextAlign.center,
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
                         ),
                     ],
@@ -1130,29 +1135,33 @@ class _CompanyManagerPortalScreenState extends ConsumerState<CompanyManagerPorta
                           ),
                         const SizedBox(height: 4),
                         // 4. Portal Settings & Preferences Button
-                        Tooltip(
-                          message: isAr ? 'الإعدادات وتفضيلات النظام' : (isHi ? 'सेटिंग्स और प्राथमिकताएं' : 'Settings & Preferences'),
-                          child: Container(
-                            decoration: BoxDecoration(
-                              color: colorScheme.secondaryContainer.withValues(alpha: 0.6),
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(color: colorScheme.outlineVariant.withValues(alpha: 0.6)),
-                            ),
-                            child: IconButton(
-                              icon: Icon(Icons.tune_rounded, size: 18, color: colorScheme.primary),
-                              visualDensity: VisualDensity.compact,
-                              padding: const EdgeInsets.all(6),
-                              constraints: const BoxConstraints(),
-                              onPressed: () => _showPortalSettingsDialog(
-                                context: context,
-                                strings: strings,
-                                isAr: isAr,
-                                isHi: isHi,
-                                colorScheme: colorScheme,
-                                effectiveSlug: effectiveSlug,
-                                activeEventId: activeEventId,
-                                companyDisplayName: companyName,
-                                companyLogoUrl: companyLogoUrl,
+                        Semantics(
+                          identifier: E2eIds.portalSettings,
+                          container: true,
+                          child: Tooltip(
+                            message: isAr ? 'الإعدادات وتفضيلات النظام' : (isHi ? 'सेटिंग्स और प्राथमिकताएं' : 'Settings & Preferences'),
+                            child: Container(
+                              decoration: BoxDecoration(
+                                color: colorScheme.secondaryContainer.withValues(alpha: 0.6),
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(color: colorScheme.outlineVariant.withValues(alpha: 0.6)),
+                              ),
+                              child: IconButton(
+                                icon: Icon(Icons.tune_rounded, size: 18, color: colorScheme.primary),
+                                visualDensity: VisualDensity.compact,
+                                padding: const EdgeInsets.all(6),
+                                constraints: const BoxConstraints(),
+                                onPressed: () => _showPortalSettingsDialog(
+                                  context: context,
+                                  strings: strings,
+                                  isAr: isAr,
+                                  isHi: isHi,
+                                  colorScheme: colorScheme,
+                                  effectiveSlug: effectiveSlug,
+                                  activeEventId: activeEventId,
+                                  companyDisplayName: companyName,
+                                  companyLogoUrl: companyLogoUrl,
+                                ),
                               ),
                             ),
                           ),

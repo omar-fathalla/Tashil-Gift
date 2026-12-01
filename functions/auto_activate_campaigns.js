@@ -58,16 +58,28 @@ async function autoActivateCampaigns(db, options) {
   const candidates = snap.docs.filter((doc) => activationVerdict(doc.data() || {}, nowMs) === "eligible");
 
   const activated = [];
+  const failed = [];
   let skipped = 0;
   for (let i = 0; i < candidates.length; i += batchSize) {
     const chunk = candidates.slice(i, i + batchSize);
-    const outcomes = await Promise.all(chunk.map((doc) => db.runTransaction(async (tx) => {
+    // TAG-112: one failed transaction no longer stops the other campaigns;
+    // failures are counted and the run throws at the end so it is retried.
+    const settled = await Promise.allSettled(chunk.map((doc) => db.runTransaction(async (tx) => {
       const fresh = await tx.get(doc.ref);
       const data = fresh.exists ? (fresh.data() || {}) : null;
       if (activationVerdict(data, nowMs) !== "eligible") return null;
       tx.update(doc.ref, { isActive: true, statusUpdatedAt: stamp(), statusUpdatedBy: AUTO_ACTIVATE_ACTOR });
       return describe(doc.id, data);
     })));
+    const outcomes = [];
+    settled.forEach((r, k) => {
+      if (r.status === "fulfilled") {
+        outcomes.push(r.value);
+      } else {
+        failed.push(chunk[k].id);
+        log({ severity: "ERROR", fn: "autoActivateCampaigns", action: "failed", eventId: chunk[k].id, message: String((r.reason && r.reason.message) || r.reason).slice(0, 300) });
+      }
+    });
     for (const outcome of outcomes) {
       if (outcome) {
         activated.push(outcome);
@@ -86,7 +98,11 @@ async function autoActivateCampaigns(db, options) {
     activated: activated.length,
     skipped,
     activatedIds: activated.map((c) => c.eventId),
+    failedIds: failed,
   });
+  if (failed.length) {
+    throw new Error(`autoActivateCampaigns: ${failed.length} campaign(s) failed: ${failed.join(", ")}`);
+  }
   return { scanned: snap.size, activated, skipped };
 }
 

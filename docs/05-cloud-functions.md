@@ -28,6 +28,9 @@
 | `wahaProxy` | HTTP | `index.js` | proxy لـ WAHA (`/waha/**`) بـ ID token + origin allowlist |
 | `wahaWebhook` | HTTP (public) | `waha_webhook.js` | استقبال رسائل WhatsApp (HMAC)، تحليل الفاتورة والصرف |
 | `autoCloseExpiredCampaigns` | schedule `10 0 * * *` Africa/Cairo | `auto_close_campaigns.js` | قفل الحملات اللي عدّى يوم نهايتها |
+| `onCompanyProductWritten` | Firestore `onDocumentWritten` على `company_products/{id}` (إعادة محاولة جوه الدالة، من غير retry policy عشان النشر ما يحتاجش `--force`) | `catalog_meta.js` | TAG-99: بيزوّد `company_products_meta/{slug}.version` للـ slug القديم والجديد. العميل بيقارن الـ version بالمساواة بس، فزيادة مكررة من retry بتكلف قراية كتالوج زيادة بس |
+| `saveCampaignProductSet` | callable (staff، 1GiB، 540s) | `campaign_product_set.js`, `product_set.js` | TAG-101: `write` يكتب version جديد لمنتجات القواعد (BulkWriter، مستند `_meta_` آخر حاجة، ويرفض لو التساويين ما اتحققوش) ويرجّع الملخصات. `prune` يمسح الـ versions اللي الحملة مش بتقراها |
+| `resolveReceiptProductSets` | callable | `campaign_product_set.js` | TAG-101: صفحة المندوب تبعت سطور الفاتورة (≤80) وترجع أعضاء كل قاعدة set-backed اللي السطور دي لمستهم بس (2 إلى 6 استعلامات). الحملة لازم تكون نشطة لغير الـ staff |
 
 على فرع `feat/tag18-auto-activate` (TAG-18، In Review): `auto_activate_campaigns.js` للتفعيل التلقائي يوم البداية.
 

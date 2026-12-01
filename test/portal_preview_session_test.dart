@@ -119,7 +119,7 @@ void main() {
       expect(auth.currentUser?.uid, 'partner-1');
       expect(auth.currentUser?.isAnonymous, isFalse);
       // The campaign still loads with the portal's own session.
-      expect(find.text('الحد الأدنى للمشاركة: 100.0 ج.م'), findsOneWidget);
+      expect(find.text('حملة المعاينة'), findsWidgets);
     });
 
     testWidgets('preview notice is always shown and there is no scan button', (

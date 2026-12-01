@@ -46,4 +46,11 @@ void main() {
     expect(receiptSaveFailureMessage(const ReceiptSaveFailure(ReceiptSaveFailureKind.branchNotInCampaign), branch: 'فرع طنطا'),
         'الفرع فرع طنطا غير مسجّل في هذه الحملة، لذلك لم يتم حفظ الفاتورة.');
   });
+
+  test('unauthenticated after a session refresh is the device check, not an expired session', () {
+    expect(isDeviceCheckRejection(code: 'unauthenticated', currentUid: 'u1', afterSessionRefresh: true), isTrue);
+    expect(isDeviceCheckRejection(code: 'unauthenticated', currentUid: 'u1', afterSessionRefresh: false), isFalse);
+    expect(isDeviceCheckRejection(code: 'unauthenticated', currentUid: null, afterSessionRefresh: true), isFalse);
+    expect(isDeviceCheckRejection(code: 'permission-denied', currentUid: 'u1', afterSessionRefresh: true), isFalse);
+  });
 }

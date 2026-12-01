@@ -2,12 +2,15 @@ import 'package:al_mraay/core/services/rep_device_id.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'core/services/anonymous_session_policy.dart';
+import 'core/design/app_localizations.dart'
+    show WesternDigitsMaterialLocalizations;
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'core/config/firebase_env_options.dart';
 import 'core/services/app_check_bootstrap.dart';
+import 'core/services/e2e_semantics.dart';
 import 'core/services/emulator_auth_persistence.dart'
     if (dart.library.html) 'core/services/emulator_auth_persistence_web.dart';
 import 'core/services/firebase_emulator_config.dart';
@@ -28,6 +31,8 @@ import 'features/company_portal/presentation/company_manager_portal_screen.dart'
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Only with --dart-define=E2E_SEMANTICS=true (Maestro web, TAG-82 PR 3).
+  enableE2eSemanticsIfRequested();
   configureAppPathUrlStrategy();
   
   // Filter out harmless Flutter Web engine Hot-Restart / disposed view assertions
@@ -103,10 +108,15 @@ void main() async {
       options: firebaseOptions,
     );
     if (FirebaseScope.isPartnerPortal) {
-      try {
-        await activateFirebaseAppCheck(app: FirebaseScope.app)
-            .timeout(const Duration(seconds: 8));
-      } catch (_) {}
+      if (kFirebaseEmulator) {
+        // TAG-91: the portal app needs the emulators too, and no App Check.
+        await attachFirebaseEmulators(app: FirebaseScope.app);
+      } else {
+        try {
+          await activateFirebaseAppCheck(app: FirebaseScope.app)
+              .timeout(const Duration(seconds: 8));
+        } catch (_) {}
+      }
       await scopedAuth()
           .authStateChanges()
           .first
@@ -449,6 +459,9 @@ class MyApp extends ConsumerWidget {
       darkTheme: AppTheme.getDarkTheme(),
       themeMode: themeMode,
       localizationsDelegates: const [
+        // TAG-105: Material strings for pages built with the M3 kit
+        // (package:material_ui has its own MaterialLocalizations type).
+        WesternDigitsMaterialLocalizations.delegate,
         GlobalMaterialLocalizations.delegate,
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,

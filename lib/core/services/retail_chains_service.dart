@@ -24,6 +24,9 @@ class RetailChainsService {
   CollectionReference<Map<String, dynamic>> get _branchesCollection =>
       _firestore.collection('branches');
 
+  static GetOptions? _getOptions(bool fromServer) =>
+      fromServer ? const GetOptions(source: Source.server) : null;
+
   // --- DEDUPLICATION HELPERS ---
 
   /// Sanitizes a list of branches by removing any duplicate records in memory.
@@ -195,7 +198,11 @@ class RetailChainsService {
         });
   }
 
-  Future<List<BranchModel>> getBranchesForChain(String retailChainId) async {
+  /// TAG-96: [fromServer] skips the local cache. Offline on web a normal
+  /// `.get()` answers from the cache (empty or old) without an error; with
+  /// [fromServer] it throws, so the caller can tell the admin. Default `false`
+  /// keeps the cache for the other callers.
+  Future<List<BranchModel>> getBranchesForChain(String retailChainId, {bool fromServer = false}) async {
     if (retailChainId.trim().isEmpty) return [];
     final chainIds = retailChainId
         .split(RegExp(r'[,،]'))
@@ -206,13 +213,13 @@ class RetailChainsService {
     if (chainIds.length == 1) {
       final snapshot = await _branchesCollection
           .where('retailChainId', isEqualTo: chainIds.first)
-          .get();
+          .get(_getOptions(fromServer));
       final rawList = snapshot.docs
           .map((doc) => BranchModel.fromFirestore(doc))
           .toList();
       return _deduplicateBranchList(rawList);
     }
-    final allBranches = await getAllBranches();
+    final allBranches = await getAllBranches(fromServer: fromServer);
     final filtered = allBranches.where((b) {
       final bChain = b.retailChainId.trim().toLowerCase();
       return chainIds.any((cid) => cid.toLowerCase() == bChain);
@@ -300,8 +307,9 @@ class RetailChainsService {
         });
   }
 
-  Future<List<BranchModel>> getAllBranches() async {
-    final snapshot = await _branchesCollection.get();
+  /// TAG-96: see [getBranchesForChain] for [fromServer].
+  Future<List<BranchModel>> getAllBranches({bool fromServer = false}) async {
+    final snapshot = await _branchesCollection.get(_getOptions(fromServer));
     final rawList = snapshot.docs
         .map((doc) => BranchModel.fromFirestore(doc))
         .toList();

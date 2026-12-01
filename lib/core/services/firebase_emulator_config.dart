@@ -27,21 +27,25 @@ const String kFirebaseEmulatorHost = String.fromEnvironment(
 
 /// Points Auth, Firestore, Storage, and Functions at localhost.
 /// Call immediately after [Firebase.initializeApp] and before any read.
+/// [app] defaults to the default app; pass the partner-portal app too, because
+/// portal routes run on that named app (FirebaseScope) and would otherwise
+/// reach the real endpoints with the demo project.
 ///
 /// The functions emulator is not required to be running. The host is set so a
 /// claim never builds a `cloudfunctions.net` URL. A refused connection may
 /// fall back to the Firestore emulator for a signed-in staff user. A callable
 /// that answers with App Check, permission, or a gift-rule rejection does not.
-Future<void> attachFirebaseEmulators() async {
-  FirebaseFirestore.instance.useFirestoreEmulator(kFirebaseEmulatorHost, 8080);
-  await FirebaseAuth.instance.useAuthEmulator(kFirebaseEmulatorHost, 9099);
+Future<void> attachFirebaseEmulators({FirebaseApp? app}) async {
+  final target = app ?? Firebase.app();
+  FirebaseFirestore.instanceFor(app: target).useFirestoreEmulator(kFirebaseEmulatorHost, 8080);
+  await FirebaseAuth.instanceFor(app: target).useAuthEmulator(kFirebaseEmulatorHost, 9099);
   try {
-    await FirebaseStorage.instance.useStorageEmulator(kFirebaseEmulatorHost, 9199);
+    await FirebaseStorage.instanceFor(app: target).useStorageEmulator(kFirebaseEmulatorHost, 9199);
   } catch (e) {
     debugPrint('Storage emulator attach skipped: $e');
   }
   try {
-    FirebaseFunctions.instanceFor(region: kFunctionsRegion).useFunctionsEmulator(
+    FirebaseFunctions.instanceFor(app: target, region: kFunctionsRegion).useFunctionsEmulator(
       kFirebaseEmulatorHost,
       5001,
     );
@@ -50,7 +54,7 @@ Future<void> attachFirebaseEmulators() async {
   }
   if (kDebugMode) {
     debugPrint(
-      'Firebase emulators attached at $kFirebaseEmulatorHost '
+      'Firebase emulators attached for ${target.name} at $kFirebaseEmulatorHost '
       '(project ${kFirebaseEmulatorOptions.projectId}).',
     );
   }

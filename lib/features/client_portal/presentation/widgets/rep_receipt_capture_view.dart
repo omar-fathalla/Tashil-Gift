@@ -1,0 +1,815 @@
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../../../core/design/m3_scope.dart';
+import '../../../../core/design/tokens.dart';
+import '../../../../core/design/widgets/loading_indicator.dart';
+import '../../../../core/design/widgets/summary_card.dart';
+import '../../../../core/localization/app_strings.dart';
+import '../../../../core/services/e2e_semantics.dart';
+
+/// One campaign in the picker (C-10 select menu).
+class RepCampaignOption {
+  const RepCampaignOption({
+    required this.id,
+    required this.label,
+    this.isWheel = false,
+    this.isAuto = false,
+  });
+
+  final String id;
+  final String label;
+  final bool isWheel;
+
+  /// The "check every offer of the company" entry.
+  final bool isAuto;
+}
+
+/// The delegate's receipt page body, built only from the M3 kit (TAG-105).
+///
+/// The screen keeps all the logic (picking, AI scan, saving); this widget only
+/// lays out what it is given. Order and catalog IDs, top to bottom:
+///
+/// 1. Campaign card: C-22 filled card in the P-07 summary layout (logo,
+///    headline, message, minimum spend as a label-over-value fact).
+/// 2. Campaign picker: C-10 select menu (`DropdownMenu`), only with 2+ offers.
+/// 3. Customer name and phone: C-08 text fields.
+/// 4. No photo yet: C-22 outlined card with C-01 buttons (filled camera,
+///    tonal gallery) at the POS height (F-19) and the long-receipt tip.
+/// 5. Photo preview: part label (P-02 status label), remove (C-02), retake
+///    (C-01 tonal).
+/// 6. Parts strip: selectable thumbnails with the kit radius and colour roles.
+/// 7. Add next part (C-01 tonal) and clear all (C-01 text, error role).
+/// 8. Scan progress card (the screen's own widget) and the main C-01 filled
+///    "scan" button at 56dp.
+/// 9. Terms: C-22 outlined card.
+class RepReceiptCaptureView extends StatelessWidget {
+  const RepReceiptCaptureView({
+    super.key,
+    required this.strings,
+    required this.title,
+    required this.campaignName,
+    required this.message,
+    required this.logoUrl,
+    required this.minSpendText,
+    required this.actions,
+    required this.campaigns,
+    required this.selectedCampaignId,
+    required this.onCampaignSelected,
+    required this.nameController,
+    required this.phoneController,
+    required this.phoneFormatters,
+    required this.onFieldsChanged,
+    required this.partCount,
+    required this.selectedPart,
+    required this.partImageBuilder,
+    required this.onCamera,
+    required this.onGallery,
+    required this.onSyntheticReceipt,
+    required this.onRemovePart,
+    required this.onRetake,
+    required this.onSelectPart,
+    required this.onAddPart,
+    required this.onClearAll,
+    required this.isScanning,
+    required this.scanProgress,
+    required this.scanLabel,
+    required this.onScan,
+    required this.terms,
+    this.footer,
+    this.previewNotice,
+  });
+
+  final AppStrings strings;
+  final String title;
+
+  /// The campaign's name, on a small line under [title].
+  final String campaignName;
+  final String message;
+  final String logoUrl;
+
+  /// "150 ج.م", or null when the campaign has no minimum.
+  final String? minSpendText;
+
+  /// Brief, gift balance and invoices log (C-06 standard button group).
+  /// They used to be 30dp icons in the app bar; at 48dp the three no longer
+  /// fit next to the brand on a 360dp phone, so they sit under the campaign.
+  final List<RepPageAction> actions;
+
+  final List<RepCampaignOption> campaigns;
+  final String? selectedCampaignId;
+  final ValueChanged<String> onCampaignSelected;
+
+  final TextEditingController nameController;
+  final TextEditingController phoneController;
+  final List<TextInputFormatter> phoneFormatters;
+  final VoidCallback onFieldsChanged;
+
+  final int partCount;
+  final int selectedPart;
+  final Widget Function(int index, {required bool thumbnail}) partImageBuilder;
+  final VoidCallback onCamera;
+  final VoidCallback onGallery;
+  final VoidCallback? onSyntheticReceipt;
+  final ValueChanged<int> onRemovePart;
+
+  /// Gets a context inside the kit scope, for the source sheet.
+  final ValueChanged<BuildContext> onRetake;
+  final ValueChanged<int> onSelectPart;
+
+  /// Null when the receipt already has the maximum number of parts.
+  final ValueChanged<BuildContext>? onAddPart;
+  final VoidCallback onClearAll;
+
+  final bool isScanning;
+  final Widget? scanProgress;
+  final String scanLabel;
+  final VoidCallback onScan;
+
+  final String terms;
+  final Widget? footer;
+
+  /// TAG-92: brand portal preview. When set, this notice shows above the
+  /// receipt area, picking a photo is disabled and there is no scan button:
+  /// receipts are uploaded from the promoter link only.
+  final RepPreviewNotice? previewNotice;
+
+  bool get _isPreview => previewNotice != null;
+
+  bool get _isAr => strings.isAr;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Material(
+      color: cs.surface,
+      child: Column(
+        children: [
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(
+                TashilSpacing.page,
+                TashilSpacing.lg,
+                TashilSpacing.page,
+                TashilSpacing.xxl,
+              ),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 640),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _CampaignCard(
+                        title: title,
+                        campaignName: campaignName,
+                        message: message,
+                        logoUrl: logoUrl,
+                        minSpendLabel: strings.minSpendPrefix,
+                        minSpendText: minSpendText,
+                      ),
+                      if (actions.isNotEmpty) ...[
+                        const SizedBox(height: TashilSpacing.md),
+                        _actionsGroup(),
+                      ],
+                      if (campaigns.length > 1) ...[
+                        const SizedBox(height: TashilSpacing.lg),
+                        _campaignPicker(context),
+                      ],
+                      const SizedBox(height: TashilSpacing.xl),
+                      _customerFields(context),
+                      const SizedBox(height: TashilSpacing.xl),
+                      if (previewNotice != null) ...[
+                        _PreviewNoticeCard(notice: previewNotice!),
+                        const SizedBox(height: TashilSpacing.lg),
+                      ],
+                      if (partCount == 0)
+                        _emptyReceipt(context)
+                      else ...[
+                        _preview(context),
+                        if (partCount > 1) ...[
+                          const SizedBox(height: TashilSpacing.md),
+                          _partsStrip(context),
+                        ],
+                        const SizedBox(height: TashilSpacing.md),
+                        if (onAddPart != null)
+                          FilledButton.tonalIcon(
+                            onPressed: () => onAddPart!(context),
+                            icon: const Icon(Icons.add_a_photo_rounded),
+                            label: Text(strings.addNextReceiptPartBtn),
+                          ),
+                        const SizedBox(height: TashilSpacing.xs),
+                        Center(
+                          child: TextButton.icon(
+                            onPressed: onClearAll,
+                            style: TextButton.styleFrom(
+                              foregroundColor: cs.error,
+                            ),
+                            icon: const Icon(Icons.delete_sweep_rounded),
+                            label: Text(strings.clearAllPartsBtn),
+                          ),
+                        ),
+                        const SizedBox(height: TashilSpacing.lg),
+                        if (scanProgress != null) ...[
+                          scanProgress!,
+                          const SizedBox(height: TashilSpacing.lg),
+                        ],
+                        if (!_isPreview) _scanButton(context),
+                      ],
+                      if (terms.isNotEmpty) ...[
+                        const SizedBox(height: TashilSpacing.xl),
+                        _TermsCard(
+                          title: strings.participationTermsTitle,
+                          terms: terms,
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          ?footer,
+        ],
+      ),
+    );
+  }
+
+  // 1b. C-06 standard button group: equal widths, small gaps.
+  Widget _actionsGroup() => Row(
+    children: [
+      for (final (i, a) in actions.indexed) ...[
+        if (i > 0) const SizedBox(width: TashilSpacing.sm),
+        Expanded(
+          child: Semantics(
+            identifier: a.identifier,
+            container: true,
+            child: Tooltip(
+              message: a.tooltip,
+              child: FilledButton.tonalIcon(
+                key: ValueKey(a.identifier),
+                style: FilledButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: TashilSpacing.sm,
+                  ),
+                ),
+                onPressed: a.onPressed,
+                icon: Icon(a.icon),
+                label: Text(
+                  a.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    ],
+  );
+
+  // 2. C-10 select menu.
+  Widget _campaignPicker(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return DropdownMenu<String>(
+      key: const ValueKey('rep-campaign-picker'),
+      expandedInsets: EdgeInsets.zero,
+      initialSelection: selectedCampaignId,
+      label: Text(
+        _isAr ? 'الحملة أو العرض للفاتورة' : 'Offer / campaign for the receipt',
+      ),
+      leadingIcon: const Icon(Icons.layers_rounded),
+      helperText: _isAr
+          ? '${campaigns.length - 1} عروض متاحة'
+          : '${campaigns.length - 1} offers available',
+      onSelected: (id) {
+        if (id != null) onCampaignSelected(id);
+      },
+      dropdownMenuEntries: [
+        for (final c in campaigns)
+          DropdownMenuEntry<String>(
+            value: c.id,
+            label: c.label,
+            leadingIcon: Icon(
+              c.isAuto
+                  ? Icons.auto_awesome_rounded
+                  : (c.isWheel
+                        ? Icons.donut_large_rounded
+                        : Icons.card_giftcard_rounded),
+              color: cs.onSurfaceVariant,
+            ),
+          ),
+      ],
+    );
+  }
+
+  // 3. C-08 text fields: label, leading icon, clear button, supporting text.
+  Widget _customerFields(BuildContext context) {
+    Widget clear(TextEditingController c, String tooltip) => IconButton(
+      tooltip: tooltip,
+      icon: const Icon(Icons.cancel_outlined),
+      onPressed: () {
+        c.clear();
+        onFieldsChanged();
+      },
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Semantics(
+          identifier: E2eIds.promoterCustomerName,
+          child: TextField(
+            key: const ValueKey(E2eIds.promoterCustomerName),
+            controller: nameController,
+            textInputAction: TextInputAction.next,
+            onChanged: (_) => onFieldsChanged(),
+            decoration: InputDecoration(
+              labelText: strings.customerNameOptional,
+              prefixIcon: const Icon(Icons.person_outline_rounded),
+              suffixIcon: nameController.text.isEmpty
+                  ? null
+                  : clear(
+                      nameController,
+                      _isAr ? 'مسح اسم العميل' : 'Clear name',
+                    ),
+            ),
+          ),
+        ),
+        const SizedBox(height: TashilSpacing.md),
+        Semantics(
+          identifier: E2eIds.promoterCustomerPhone,
+          child: TextField(
+            key: const ValueKey(E2eIds.promoterCustomerPhone),
+            controller: phoneController,
+            keyboardType: TextInputType.phone,
+            textInputAction: TextInputAction.done,
+            inputFormatters: phoneFormatters,
+            onChanged: (_) => onFieldsChanged(),
+            decoration: InputDecoration(
+              labelText: strings.customerPhoneLabel,
+              prefixIcon: const Icon(Icons.phone_outlined),
+              helperText: _isAr
+                  ? 'اكتب الرقم علشان العميل يوصله تهنئة الهدية على الواتساب'
+                  : 'Add the number to send the gift message on WhatsApp',
+              helperMaxLines: 2,
+              suffixIcon: phoneController.text.isEmpty
+                  ? null
+                  : clear(
+                      phoneController,
+                      _isAr ? 'مسح رقم الهاتف' : 'Clear phone',
+                    ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  // 4. C-22 outlined card + P-06 empty state + C-01 buttons.
+  Widget _emptyReceipt(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final tt = Theme.of(context).textTheme;
+    const pos = Size.fromHeight(TashilSizes.posButtonHeight);
+    // Mohamed (1 Dec): no big icon or headline here, only the two actions and
+    // the long-receipt tip, so the page fits one phone screen.
+    return Card.outlined(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(TashilSpacing.lg),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            FilledButton.icon(
+              style: FilledButton.styleFrom(minimumSize: pos),
+              onPressed: _isPreview ? null : onCamera,
+              icon: const Icon(Icons.camera_alt_rounded),
+              label: Text(strings.captureReceiptAction),
+            ),
+            const SizedBox(height: TashilSpacing.md),
+            FilledButton.tonalIcon(
+              style: FilledButton.styleFrom(minimumSize: pos),
+              onPressed: _isPreview ? null : onGallery,
+              icon: const Icon(Icons.photo_library_rounded),
+              label: Text(strings.pickFromGalleryAction),
+            ),
+            if (onSyntheticReceipt != null) ...[
+              const SizedBox(height: TashilSpacing.md),
+              Semantics(
+                identifier: E2eIds.useSyntheticReceipt,
+                child: OutlinedButton.icon(
+                  onPressed: onSyntheticReceipt,
+                  icon: const Icon(Icons.science_rounded),
+                  label: const Text('فاتورة تجريبية (emulator)'),
+                ),
+              ),
+            ],
+            const SizedBox(height: TashilSpacing.md),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  Icons.lightbulb_outline_rounded,
+                  size: 18,
+                  color: cs.onSurfaceVariant,
+                ),
+                const SizedBox(width: TashilSpacing.sm),
+                Expanded(
+                  child: Text(
+                    strings.longReceiptTip,
+                    style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // 5. Preview: P-02 status label, C-02 remove, C-01 tonal retake.
+  Widget _preview(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Card.outlined(
+      margin: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
+      child: SizedBox(
+        height: 320,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            ColoredBox(
+              color: cs.surfaceContainerHighest,
+              child: partImageBuilder(selectedPart, thumbnail: false),
+            ),
+            PositionedDirectional(
+              top: TashilSpacing.sm,
+              start: TashilSpacing.sm,
+              child: SummaryLabel(
+                _isAr
+                    ? 'جزء ${selectedPart + 1} من $partCount'
+                    : 'Part ${selectedPart + 1} of $partCount',
+                container: cs.inverseSurface,
+                onContainer: cs.onInverseSurface,
+              ),
+            ),
+            PositionedDirectional(
+              top: TashilSpacing.xs,
+              end: TashilSpacing.xs,
+              child: IconButton.filled(
+                tooltip: strings.deletePartTooltip,
+                style: IconButton.styleFrom(
+                  backgroundColor: cs.errorContainer,
+                  foregroundColor: cs.onErrorContainer,
+                ),
+                icon: const Icon(Icons.close_rounded),
+                onPressed: () => onRemovePart(selectedPart),
+              ),
+            ),
+            PositionedDirectional(
+              bottom: TashilSpacing.md,
+              start: 0,
+              end: 0,
+              child: Center(
+                child: FilledButton.tonalIcon(
+                  onPressed: () => onRetake(context),
+                  icon: const Icon(Icons.cached_rounded),
+                  label: Text(
+                    _isAr ? 'إعادة التقاط / تغيير' : 'Retake / Change',
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // 6. Parts strip: selectable thumbnails.
+  Widget _partsStrip(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final tt = Theme.of(context).textTheme;
+    return SizedBox(
+      height: TashilSizes.thumbnail + TashilSpacing.xl,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: partCount,
+        separatorBuilder: (_, _) => const SizedBox(width: TashilSpacing.sm),
+        itemBuilder: (context, index) {
+          final selected = index == selectedPart;
+          return Semantics(
+            selected: selected,
+            button: true,
+            label: strings.partIndexLabel(index + 1),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(TashilRadius.medium),
+              onTap: () => onSelectPart(index),
+              child: Column(
+                children: [
+                  Container(
+                    width: TashilSizes.thumbnail,
+                    height: TashilSizes.thumbnail,
+                    clipBehavior: Clip.antiAlias,
+                    decoration: BoxDecoration(
+                      color: cs.surfaceContainerHighest,
+                      borderRadius: BorderRadius.circular(TashilRadius.medium),
+                      border: Border.all(
+                        color: selected ? cs.primary : cs.outlineVariant,
+                        width: selected ? 3 : 1,
+                      ),
+                    ),
+                    child: partImageBuilder(index, thumbnail: true),
+                  ),
+                  const SizedBox(height: TashilSpacing.xs),
+                  Text(
+                    strings.partIndexLabel(index + 1),
+                    style: tt.labelSmall?.copyWith(
+                      color: selected ? cs.primary : cs.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  // 8. C-01 filled button at the POS height; C-31 while scanning.
+  Widget _scanButton(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Semantics(
+      identifier: E2eIds.promoterScanReceipt,
+      container: true,
+      child: FilledButton.icon(
+        style: FilledButton.styleFrom(
+          minimumSize: const Size.fromHeight(TashilSizes.posButtonHeight),
+        ),
+        onPressed: isScanning ? null : onScan,
+        icon: isScanning
+            ? SizedBox.square(
+                dimension: 24,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2.5,
+                  color: cs.onSurfaceVariant,
+                ),
+              )
+            : const Icon(Icons.auto_awesome_rounded),
+        label: Text(scanLabel),
+      ),
+    );
+  }
+}
+
+// 1. C-22 filled card, P-07 layout, kept short so the page fits one phone
+// screen (Mohamed, 1 Dec): «أهلاً بك», the campaign name on a small line, one
+// short prompt, and the minimum spend. The company logo shows only when the
+// campaign has one (no placeholder icon taking the space).
+class _CampaignCard extends StatelessWidget {
+  const _CampaignCard({
+    required this.title,
+    required this.campaignName,
+    required this.message,
+    required this.logoUrl,
+    required this.minSpendLabel,
+    required this.minSpendText,
+  });
+
+  final String title;
+  final String campaignName;
+  final String message;
+  final String logoUrl;
+  final String minSpendLabel;
+  final String? minSpendText;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final tt = Theme.of(context).textTheme;
+    const logoSize = 48.0;
+    return Card.filled(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(TashilSpacing.lg),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                if (logoUrl.isNotEmpty) ...[
+                  Container(
+                    width: logoSize,
+                    height: logoSize,
+                    clipBehavior: Clip.antiAlias,
+                    padding: const EdgeInsets.all(TashilSpacing.xs),
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: cs.surface,
+                    ),
+                    child: Image.network(
+                      logoUrl,
+                      fit: BoxFit.contain,
+                      errorBuilder: (_, _, _) =>
+                          Icon(Icons.business_rounded, color: cs.primary),
+                    ),
+                  ),
+                  const SizedBox(width: TashilSpacing.md),
+                ],
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(title, style: tt.titleLarge),
+                      if (campaignName.isNotEmpty)
+                        Text(
+                          campaignName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: tt.bodySmall?.copyWith(
+                            color: cs.onSurfaceVariant,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: TashilSpacing.sm),
+            Text(message, style: tt.bodyMedium),
+            if (minSpendText != null) ...[
+              const SizedBox(height: TashilSpacing.sm),
+              Row(
+                children: [
+                  Icon(Icons.local_offer_rounded, size: 20, color: cs.primary),
+                  const SizedBox(width: TashilSpacing.sm),
+                  Expanded(
+                    child: Text(
+                      minSpendLabel,
+                      style: tt.bodyMedium?.copyWith(
+                        color: cs.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                  Text(
+                    minSpendText!,
+                    style: tt.titleMedium?.copyWith(color: cs.primary),
+                  ),
+                ],
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// 9. C-22 outlined card for the terms.
+class _TermsCard extends StatelessWidget {
+  const _TermsCard({required this.title, required this.terms});
+
+  final String title;
+  final String terms;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final tt = Theme.of(context).textTheme;
+    return Card.outlined(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(TashilSpacing.lg),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.gavel_rounded, color: cs.primary),
+                const SizedBox(width: TashilSpacing.sm),
+                Expanded(child: Text(title, style: tt.titleSmall)),
+              ],
+            ),
+            const SizedBox(height: TashilSpacing.sm),
+            Text(
+              terms,
+              style: tt.bodyMedium?.copyWith(color: cs.onSurfaceVariant),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Full-page wait while the campaign loads: C-31 loading indicator.
+class RepCampaignLoadingView extends StatelessWidget {
+  const RepCampaignLoadingView({super.key, required this.message});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    return M3Scope(
+      child: Builder(
+        builder: (context) {
+          final cs = Theme.of(context).colorScheme;
+          return Material(
+            color: cs.surface,
+            child: Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  LoadingIndicator(semanticsLabel: message),
+                  const SizedBox(height: TashilSpacing.lg),
+                  Text(
+                    message,
+                    style: Theme.of(
+                      context,
+                    ).textTheme.bodyLarge?.copyWith(color: cs.onSurfaceVariant),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// One of the campaign's reference actions (brief, gift balance, invoices
+/// log), shown as a C-06 standard button group under the campaign card.
+class RepPageAction {
+  const RepPageAction({
+    required this.identifier,
+    required this.icon,
+    required this.label,
+    required this.tooltip,
+    required this.onPressed,
+  });
+
+  /// Semantics identifier the Maestro journeys tap.
+  final String identifier;
+  final IconData icon;
+  final String label;
+  final String tooltip;
+  final VoidCallback onPressed;
+}
+
+/// TAG-92: texts of the brand portal preview notice.
+class RepPreviewNotice {
+  const RepPreviewNotice({required this.title, required this.body});
+
+  final String title;
+  final String body;
+}
+
+// TAG-92: C-22 filled card in the tertiary container role, so it reads as
+// information, not as an error.
+class _PreviewNoticeCard extends StatelessWidget {
+  const _PreviewNoticeCard({required this.notice});
+
+  final RepPreviewNotice notice;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final tt = Theme.of(context).textTheme;
+    return Card.filled(
+      key: const ValueKey('portal-preview-notice'),
+      margin: EdgeInsets.zero,
+      color: cs.tertiaryContainer,
+      child: Padding(
+        padding: const EdgeInsets.all(TashilSpacing.lg),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(Icons.visibility_outlined, color: cs.onTertiaryContainer),
+            const SizedBox(width: TashilSpacing.md),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    notice.title,
+                    style: tt.titleSmall?.copyWith(
+                      color: cs.onTertiaryContainer,
+                    ),
+                  ),
+                  const SizedBox(height: TashilSpacing.xs),
+                  Text(
+                    notice.body,
+                    style: tt.bodyMedium?.copyWith(
+                      color: cs.onTertiaryContainer,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

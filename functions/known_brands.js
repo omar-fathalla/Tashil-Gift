@@ -60,4 +60,7 @@ function namesBrandOutsideCampaign(lineName, scopeTexts) {
   return false;
 }
 
-module.exports = { namesBrandOutsideCampaign };
+/** Every company / brand token of GROUPS (TAG-99: covered-token summary of a product set). */
+const GROUP_TOKENS = [...new Set(GROUPS.flatMap((group) => group.brands))];
+
+module.exports = { namesBrandOutsideCampaign, hasWords, GROUP_TOKENS };
