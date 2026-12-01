@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:al_mraay/core/services/e2e_semantics.dart';
 import 'package:patrol/patrol.dart';
 
 import 'support/delegate.dart';
@@ -40,8 +41,10 @@ void main() {
 
       // 3. Customer details, then upload the receipt through the real file
       // chooser and scan it (synthetic fixture: 1402 EGP, no Gemini).
-      await typeInto($, $(TextField).at(0), 'عميل المندوب');
-      await typeInto($, $(TextField).at(1), '01000000000');
+      // TAG-105: the page is built from the M3 kit (package:material_ui),
+      // so the fields are found by key, not by the old TextField type.
+      await typeInto($, $(const ValueKey(E2eIds.promoterCustomerName)), 'عميل المندوب');
+      await typeInto($, $(const ValueKey(E2eIds.promoterCustomerPhone)), '01000000000');
       final rounds = await allowSyntheticPreviewError(() async {
         await uploadReceipt($, utf8.encode(syntheticReceiptBytes));
         await $(

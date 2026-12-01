@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+// TAG-105: the page body is built from the M3 kit (package:material_ui).
+import 'package:material_ui/material_ui.dart' as kit;
 import 'package:al_mraay/features/client_portal/presentation/client_receipt_upload_screen.dart';
 import 'package:al_mraay/features/admin/domain/event_model.dart';
 import 'package:al_mraay/core/widgets/m3_adaptive_scaffold.dart';
@@ -70,13 +72,13 @@ void main() {
       expect(find.textContaining('150'), findsOneWidget);
 
       // Check Name and Phone TextFields
-      final textFields = find.byType(TextField);
+      final textFields = find.byType(kit.TextField);
       expect(textFields, findsNWidgets(2));
 
-      final nameField = tester.widget<TextField>(textFields.first);
+      final nameField = tester.widget<kit.TextField>(textFields.first);
       expect(nameField.textInputAction, TextInputAction.next);
 
-      final phoneField = tester.widget<TextField>(textFields.last);
+      final phoneField = tester.widget<kit.TextField>(textFields.last);
       expect(phoneField.textInputAction, TextInputAction.done);
       expect(phoneField.keyboardType, TextInputType.phone);
 
@@ -100,7 +102,7 @@ void main() {
       expect(find.text('أهلاً بكم في مهرجان الصيف'), findsOneWidget);
       expect(find.byIcon(Icons.camera_alt_rounded), findsOneWidget);
       expect(find.byIcon(Icons.photo_library_rounded), findsOneWidget);
-      expect(find.byType(TextField), findsNWidgets(2));
+      expect(find.byType(kit.TextField), findsNWidgets(2));
     });
 
     testWidgets('Translates seamlessly into English on mobile', (tester) async {
@@ -129,28 +131,28 @@ void main() {
       await tester.pumpWidget(createTestWidget(screenSize: const Size(390, 844)));
       await tester.pumpAndSettle();
 
-      final textFields = find.byType(TextField);
+      final textFields = find.byType(kit.TextField);
       expect(textFields, findsNWidgets(2));
 
       // Enter name
       await tester.enterText(textFields.first, 'Omar Fathalla');
       await tester.pumpAndSettle();
       expect(find.text('Omar Fathalla'), findsOneWidget);
-      expect(find.byIcon(Icons.clear_rounded), findsOneWidget);
+      expect(find.byIcon(Icons.cancel_outlined), findsOneWidget);
 
       // Enter phone
       await tester.enterText(textFields.last, '01211857725');
       await tester.pumpAndSettle();
       expect(find.text('01211857725'), findsOneWidget);
-      expect(find.byIcon(Icons.clear_rounded), findsNWidgets(2));
+      expect(find.byIcon(Icons.cancel_outlined), findsNWidgets(2));
 
       // Tap clear on phone
-      await tester.tap(find.byIcon(Icons.clear_rounded).last);
+      await tester.tap(find.byIcon(Icons.cancel_outlined).last);
       await tester.pumpAndSettle();
       expect(find.text('01211857725'), findsNothing);
 
       // Tap clear on name
-      await tester.tap(find.byIcon(Icons.clear_rounded).first);
+      await tester.tap(find.byIcon(Icons.cancel_outlined).first);
       await tester.pumpAndSettle();
       expect(find.text('Omar Fathalla'), findsNothing);
     });

@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+// TAG-105: the campaign picker is the kit's C-10 select menu.
+import 'package:material_ui/material_ui.dart' as kit;
 import 'package:al_mraay/features/client_portal/presentation/client_receipt_upload_screen.dart';
 import 'package:al_mraay/features/admin/domain/event_model.dart';
 
@@ -72,7 +74,7 @@ void main() {
       expect(find.textContaining('250'), findsOneWidget);
 
       // Verify dropdown is not rendered because only 1 campaign exists
-      expect(find.byType(DropdownButtonFormField<String>), findsNothing);
+      expect(find.byType(kit.DropdownMenu<String>), findsNothing);
     });
 
     testWidgets('Renders campaign details accurately with correct minimum spend and game type icon', (tester) async {

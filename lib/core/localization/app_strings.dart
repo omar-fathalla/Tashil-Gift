@@ -1425,9 +1425,11 @@ class AppStrings {
     hi: 'ग्राहक का नाम (वैकल्पिक)',
   );
   String get customerPhoneLabel => _t(
-    ar: 'رقم هاتف العميل (للتواصل واستلام الجائزة)',
-    en: 'Customer Phone Number (For prize claim)',
-    hi: 'ग्राहक का फ़ोन नंबर (पुरस्कार प्राप्त करने के लिए)',
+    // TAG-105: short label so it fits the field at 360dp; the purpose
+    // (gift message on WhatsApp) is the field's supporting text.
+    ar: 'رقم هاتف العميل',
+    en: 'Customer phone number',
+    hi: 'ग्राहक का फ़ोन नंबर',
   );
   String get captureReceiptAction => _t(
     ar: 'التقاط صورة الفاتورة (كاميرا)',
