@@ -57,6 +57,12 @@ class CloudGenerativeModel {
   /// (which passes generationConfig through unchanged). If Gemini rejects the
   /// field (400 on an older model), the call is retried once without it.
   final Map<String, dynamic>? thinkingConfig;
+
+  /// TAG-107: tells geminiGenerate which kind of call this is. Only
+  /// [receiptFastTier] calls get the server's model override and hedge;
+  /// helper services leave it null and keep their requested model.
+  final String? requestTier;
+  static const String receiptFastTier = 'receipt_fast';
   final FirebaseFunctions _functions;
 
   /// 2.0.150+211: callable cap (server aborts upstream at 38s, function 60s).
@@ -68,6 +74,7 @@ class CloudGenerativeModel {
     this.generationConfig,
     this.safetySettings = const [],
     this.thinkingConfig,
+    this.requestTier,
     FirebaseFunctions? functions,
   }) : _functions = functions ?? scopedFunctions();
 
@@ -113,6 +120,7 @@ class CloudGenerativeModel {
 
     final payload = <String, dynamic>{
       'model': model,
+      'tier': ?requestTier,
       'contents': contentsJson,
       if (systemInstruction != null)
         'systemInstruction': systemInstruction!.toJson(),

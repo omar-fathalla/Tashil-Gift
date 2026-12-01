@@ -1233,6 +1233,7 @@ class AiReceiptService {
         responseSchema: _fastTierSchema,
       ),
       thinkingConfig: fastTierThinkingConfig(name),
+      requestTier: CloudGenerativeModel.receiptFastTier,
     );
   }
 

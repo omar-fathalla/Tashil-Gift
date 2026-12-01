@@ -9,6 +9,7 @@ const {
   loadRouteSettings,
   resetRouteSettingsCacheForTest,
   routeModel,
+  isReceiptScanRequest,
   adaptGenerationConfig,
   hedgedCall,
 } = require("../gemini_route");
@@ -178,6 +179,7 @@ async function runHandler({ aiEngine, plan, data }) {
       rawRequest: { ip: "1.2.3.4", headers: {} },
       data: data || {
         model: "gemini-3.7-flash",
+        tier: "receipt_fast",
         contents: [{ role: "user", parts: [{ text: "read" }] }],
         generationConfig: { temperature: 0, thinkingConfig: { thinkingLevel: "low" } },
       },
@@ -232,4 +234,45 @@ test("handler: an upstream 400 is still invalid-argument (app retries without th
     runHandler({ aiEngine: null, plan: { "gemini-3.7-flash": { ms: 1, status: 400, body: { error: { message: "thinking not supported" } } } } }),
     (e) => e.code === "invalid-argument" && /thinking/.test(e.message),
   );
+});
+
+test("receipt reads are recognised by tier or by the receipt schema (2.0.196)", () => {
+  assert.strictEqual(isReceiptScanRequest({ tier: "receipt_fast" }), true);
+  const schema = { type: "OBJECT", properties: { isValid: {}, receiptNumber: {}, extractedProducts: {} } };
+  assert.strictEqual(isReceiptScanRequest({ generationConfig: { responseSchema: schema } }), true);
+  assert.strictEqual(isReceiptScanRequest({ generationConfig: { responseSchema: { type: "OBJECT", properties: { products: {} } } } }), false);
+  assert.strictEqual(isReceiptScanRequest({ model: "gemini-3.7-flash" }), false);
+  assert.strictEqual(isReceiptScanRequest(null), false);
+});
+
+test("handler: helper services (no tier, no receipt schema) keep their model and are never hedged", async () => {
+  const { result, calls } = await runHandler({
+    aiEngine: { server_model_overrides: { "gemini-3.7-flash": "gemini-3.6-flash" }, server_hedge_after_ms: 10 },
+    plan: { "gemini-3.7-flash": { ms: 60 } },
+    data: { model: "gemini-3.7-flash", contents: [{ role: "user", parts: [{ text: "match branch" }] }] },
+  });
+  assert.deepStrictEqual(calls.map((c) => c.model), ["gemini-3.7-flash"]);
+  assert.strictEqual(result.hedged, false);
+});
+
+test("handler: an old app's receipt read (schema, no tier) is rerouted", async () => {
+  const { calls } = await runHandler({
+    aiEngine: { server_model_overrides: { "gemini-3.7-flash": "gemini-3.6-flash" } },
+    plan: {},
+    data: {
+      model: "gemini-3.7-flash",
+      contents: [{ role: "user", parts: [{ text: "read" }] }],
+      generationConfig: { responseSchema: { type: "OBJECT", properties: { isValid: {}, receiptNumber: {}, extractedProducts: {} } } },
+    },
+  });
+  assert.deepStrictEqual(calls.map((c) => c.model), ["gemini-3.6-flash"]);
+});
+
+test("handler: no hedge when the fallback is the primary itself", async () => {
+  const { result, calls } = await runHandler({
+    aiEngine: { server_model_overrides: { "gemini-3.7-flash": "gemini-3.6-flash" }, server_hedge_after_ms: 10 },
+    plan: { "gemini-3.6-flash": { ms: 60 } },
+  });
+  assert.deepStrictEqual(calls.map((c) => c.model), ["gemini-3.6-flash"]);
+  assert.strictEqual(result.hedged, false);
 });
