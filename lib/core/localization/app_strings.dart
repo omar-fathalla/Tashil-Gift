@@ -1848,6 +1848,18 @@ class AppStrings {
     en: 'Low Stock',
     hi: 'कम स्टॉक',
   );
+  /// TAG-109: count left in a branch, in the branch picker («5 متبقي»).
+  String remainingInBranchShort(int n) => _t(
+    ar: '$n متبقي',
+    en: '$n left',
+    hi: '$n शेष',
+  );
+  /// TAG-109: pin the selected branch as the default.
+  String get pinBranchAction => _t(
+    ar: 'تثبيت',
+    en: 'Pin',
+    hi: 'पिन करें',
+  );
   String get giftStatusEmpty => _t(
     ar: 'نفد المخزون',
     en: 'Out of Stock',

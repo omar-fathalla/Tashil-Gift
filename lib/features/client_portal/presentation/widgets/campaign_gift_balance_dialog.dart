@@ -1158,7 +1158,7 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
                   label: branchNames[key] ?? key,
                   leadingIcon: isItemPinned ? const Icon(Icons.push_pin_rounded) : null,
                   trailingIcon: remainingInBranch > 0
-                      ? Text('$remainingInBranch متبقي', style: textTheme.labelMedium)
+                      ? Text(strings.remainingInBranchShort(remainingInBranch), style: textTheme.labelMedium)
                       : null,
                 );
               }(),
@@ -1201,7 +1201,7 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
                       _savePinnedBranch(effectiveValue);
                     }
                   },
-                  child: Text(isPinned ? 'إلغاء التثبيت' : 'تثبيت'),
+                  child: Text(isPinned ? 'إلغاء التثبيت' : strings.pinBranchAction),
                 ),
               ],
             ),
