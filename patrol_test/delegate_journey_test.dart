@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:al_mraay/core/services/e2e_semantics.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:patrol/patrol.dart';
@@ -11,6 +12,12 @@ import 'support/flows.dart';
 // TAG-90: the delegate (مندوب) journey from the delegate link
 // /promoter/<slug>, on the local emulators with the synthetic receipt.
 // The same journey runs in Maestro (maestro/emulator/delegate/).
+//
+// TAG-105: the page is drawn by the M3 kit (material_ui), so the header
+// actions, the customer fields and the scan button are found by their stable
+// E2eIds keys, not by flutter/material TextField / Tooltip types or order.
+Finder _byId(String id) => find.byKey(ValueKey<String>(id));
+
 void main() {
   patrolTest(
     'delegate: campaign brief, gift stock, upload, 3 gifts, invoices log, duplicate',
@@ -21,27 +28,27 @@ void main() {
       await startAppAt($, '/promoter/$delegateSlug');
       await waitOrDump(
         $,
-        $('اسم العميل (اختياري)'),
+        $(_byId(E2eIds.promoterCustomerName)),
         timeout: const Duration(seconds: 60),
       );
 
       // 1. The campaign brief: the three spend tiers and their rewards.
-      await $(find.byIcon(Icons.campaign_rounded)).first.tap();
+      await $(_byId(E2eIds.promoterBrief)).tap();
       await waitOrDump($, $('دليل وقواعد الحملة'));
       expect($('3 عروض'), findsOneWidget);
       expect($('قسيمة شراء 50 جنيه'), findsWidgets);
       await $('إغلاق الدليل').tap();
 
       // 2. Gift stock before the upload: 5 of 5 for each gift.
-      await $(find.byIcon(Icons.card_giftcard_rounded)).first.tap();
+      await $(_byId(E2eIds.promoterGiftBalance)).tap();
       await waitOrDump($, $('رصيد ومخزون الهدايا'));
       expect($(RegExp('5 من إجمالي 5')), findsWidgets);
       await $('إغلاق نافذة الرصيد').tap();
 
       // 3. Customer details, then upload the receipt through the real file
       // chooser and scan it (synthetic fixture: 1402 EGP, no Gemini).
-      await typeInto($, $(TextField).at(0), 'عميل المندوب');
-      await typeInto($, $(TextField).at(1), '01000000000');
+      await typeInto($, $(_byId(E2eIds.promoterCustomerName)), 'عميل المندوب');
+      await typeInto($, $(_byId(E2eIds.promoterCustomerPhone)), '01000000000');
       final rounds = await allowSyntheticPreviewError(() async {
         await uploadReceipt($, utf8.encode(syntheticReceiptBytes));
         await $(
@@ -57,7 +64,7 @@ void main() {
       await $.tester.ensureVisible(done.first);
       await $.pump(const Duration(milliseconds: 300));
       await done.tap();
-      await waitOrDump($, $('اسم العميل (اختياري)'));
+      await waitOrDump($, $(_byId(E2eIds.promoterCustomerName)));
 
       // 5. The server recorded the receipt with 3 gifts and took them from stock.
       final receipt = await delegateReceipt();
@@ -70,14 +77,14 @@ void main() {
         contains(startsWith('receipts/$delegateSlug/$delegateEventId/')),
         reason: 'the receipt image must go through Storage, not a data: URL',
       );
-      await $(find.byIcon(Icons.card_giftcard_rounded)).first.tap();
+      await $(_byId(E2eIds.promoterGiftBalance)).tap();
       // 150: 5 -> 3, 100: 5 -> 4 (the "today" counters follow the receipt date).
       await waitOrDump($, $(RegExp('3 من إجمالي 5')));
       expect($(RegExp('4 من إجمالي 5')), findsWidgets);
       await $('إغلاق نافذة الرصيد').tap();
 
       // 6. The delegate's invoices log lists the receipt.
-      await $(find.byTooltip('سجل الفواتير والمدخلات للفروع')).first.tap();
+      await $(_byId(E2eIds.promoterInvoices)).tap();
       await waitOrDump($, $(RegExp(RegExp.escape(receiptNumber))));
       await $.tester.tapAt(const Offset(5, 5)); // close the dialog (barrier)
       await $.pump(const Duration(seconds: 1));
@@ -120,7 +127,7 @@ void main() {
           $('تم إيقاف هذه الحملة الترويجية مؤقتاً'),
           timeout: const Duration(seconds: 60),
         );
-        expect($('اسم العميل (اختياري)'), findsNothing);
+        expect($(_byId(E2eIds.promoterCustomerName)), findsNothing);
       },
     );
   }

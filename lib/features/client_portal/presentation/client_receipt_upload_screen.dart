@@ -39,7 +39,6 @@ import '../../../core/widgets/switch_point_branding.dart';
 import '../../../core/constants/country_currency_config.dart';
 import '../../../core/localization/locale_provider.dart';
 import '../../../core/localization/app_strings.dart';
-import '../../../core/animations/m3_motion.dart';
 import '../../admin/data/campaign_content_repository.dart';
 import '../../admin/domain/event_model.dart';
 import '../../admin/domain/retail_chain_model.dart';
@@ -49,6 +48,7 @@ import '../../games/presentation/direct_gift_claim_screen.dart';
 import '../../games/presentation/choose_gift_screen.dart';
 import '../../validation/presentation/widgets/receipt_validation_dialog.dart';
 import 'widgets/receipt_issue_dialog.dart';
+import 'widgets/receipt_upload_m3.dart';
 import 'widgets/campaign_gift_balance_dialog.dart';
 import 'widgets/campaign_brief_dialog.dart';
 import 'widgets/promoter_invoices_dialog.dart';
@@ -137,6 +137,9 @@ class _ClientReceiptUploadScreenState
   String _aiPhaseText = '';
   CalibratedImageResult? _latestCalibration;
   Uint8List? _previewImageBytes;
+
+  /// TAG-105: the context under ReceiptKitScope, for the kit sheets.
+  final GlobalKey _kitScopeKey = GlobalKey();
 
   final _customerPhoneController = TextEditingController();
   final _customerNameController = TextEditingController();
@@ -704,102 +707,22 @@ class _ClientReceiptUploadScreenState
     });
   }
 
-  void _showAddPartModal() {
-    final colorScheme = Theme.of(context).colorScheme;
-    final strings = AppStrings.of(ref);
+  /// Kit context for the C-28 sheets (under ReceiptKitScope, so the sheet
+  /// gets the kit theme). Falls back to the screen's context.
+  BuildContext get _kitContext => _kitScopeKey.currentContext ?? context;
 
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: colorScheme.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) {
-        final nextPartIndex = _receiptImages.length + 1;
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: colorScheme.onSurfaceVariant.withValues(alpha: 0.4),
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  '${strings.addNextReceiptPartBtn} (${strings.partIndexLabel(nextPartIndex)})',
-                  style: GoogleFonts.cairo(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 16,
-                    color: colorScheme.onSurface,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                ListTile(
-                  leading: Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: colorScheme.primaryContainer.withValues(
-                        alpha: 0.6,
-                      ),
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(
-                      Icons.camera_alt_rounded,
-                      color: colorScheme.primary,
-                    ),
-                  ),
-                  title: Text(
-                    strings.captureNextPartCamera,
-                    style: GoogleFonts.cairo(fontWeight: FontWeight.w600),
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  onTap: () {
-                    Navigator.pop(ctx);
-                    _pickImage(ImageSource.camera, true);
-                  },
-                ),
-                const SizedBox(height: 8),
-                ListTile(
-                  leading: Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: colorScheme.secondaryContainer.withValues(
-                        alpha: 0.6,
-                      ),
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(
-                      Icons.photo_library_rounded,
-                      color: colorScheme.secondary,
-                    ),
-                  ),
-                  title: Text(
-                    strings.pickNextPartGallery,
-                    style: GoogleFonts.cairo(fontWeight: FontWeight.w600),
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  onTap: () {
-                    Navigator.pop(ctx);
-                    _pickImage(ImageSource.gallery, true);
-                  },
-                ),
-                const SizedBox(height: 8),
-              ],
-            ),
-          ),
-        );
-      },
+  Future<void> _showAddPartModal() async {
+    final strings = AppStrings.of(ref);
+    final nextPartIndex = _receiptImages.length + 1;
+    final source = await showReceiptSourceSheet(
+      context: _kitContext,
+      title:
+          '${strings.addNextReceiptPartBtn} (${strings.partIndexLabel(nextPartIndex)})',
+      cameraLabel: strings.captureNextPartCamera,
+      galleryLabel: strings.pickNextPartGallery,
     );
+    if (source == null || !mounted) return;
+    _pickImage(source, true);
   }
 
   void _removePart(int index) {
@@ -826,102 +749,16 @@ class _ClientReceiptUploadScreenState
     });
   }
 
-  void _showImageSourcePicker() {
-    final colorScheme = Theme.of(context).colorScheme;
+  Future<void> _showImageSourcePicker() async {
     final strings = AppStrings.of(ref);
-    final isMobile = MediaQuery.sizeOf(context).width < 600;
-
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: colorScheme.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: colorScheme.onSurfaceVariant.withValues(alpha: 0.4),
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  strings.isAr ? 'تغيير صورة الفاتورة' : 'Change Receipt Photo',
-                  style: GoogleFonts.cairo(
-                    fontWeight: FontWeight.bold,
-                    fontSize: isMobile ? 15 : 16.5,
-                    color: colorScheme.onSurface,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                ListTile(
-                  leading: Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: colorScheme.primaryContainer.withValues(
-                        alpha: 0.6,
-                      ),
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(
-                      Icons.camera_alt_rounded,
-                      color: colorScheme.primary,
-                    ),
-                  ),
-                  title: Text(
-                    strings.captureReceiptAction,
-                    style: GoogleFonts.cairo(fontWeight: FontWeight.w600),
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  onTap: () {
-                    Navigator.pop(ctx);
-                    _pickImage(ImageSource.camera);
-                  },
-                ),
-                const SizedBox(height: 8),
-                ListTile(
-                  leading: Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: colorScheme.secondaryContainer.withValues(
-                        alpha: 0.6,
-                      ),
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(
-                      Icons.photo_library_rounded,
-                      color: colorScheme.secondary,
-                    ),
-                  ),
-                  title: Text(
-                    strings.pickFromGalleryAction,
-                    style: GoogleFonts.cairo(fontWeight: FontWeight.w600),
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  onTap: () {
-                    Navigator.pop(ctx);
-                    _pickImage(ImageSource.gallery);
-                  },
-                ),
-                const SizedBox(height: 10),
-              ],
-            ),
-          ),
-        );
-      },
+    final source = await showReceiptSourceSheet(
+      context: _kitContext,
+      title: strings.isAr ? 'تغيير صورة الفاتورة' : 'Change Receipt Photo',
+      cameraLabel: strings.captureReceiptAction,
+      galleryLabel: strings.pickFromGalleryAction,
     );
+    if (source == null || !mounted) return;
+    _pickImage(source);
   }
 
   /// 2.0.150+211: holds back the update banner / reload while scanning+saving.
@@ -2979,31 +2816,21 @@ class _ClientReceiptUploadScreenState
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
+    final colorScheme = Theme.of(context).colorScheme;
+    // TAG-105: the page body is drawn by the M3 kit (receipt_upload_m3.dart)
+    // in the app's light or dark mode.
+    final brightness = Theme.of(context).brightness;
     final activeCountry = ref.watch(activeCountryProvider);
     final strings = AppStrings.of(ref);
     final isAr = ref.isArabic;
-    final mediaQuery = MediaQuery.of(context);
-    final screenWidth = mediaQuery.size.width;
-    final isMobile = screenWidth < 600;
-    final isTablet = screenWidth >= 600 && screenWidth < 960;
+    final isMobile = MediaQuery.sizeOf(context).width < 600;
 
     if (_isLoadingEvent) {
       return Scaffold(
-        backgroundColor: colorScheme.surface,
-        body: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              CircularProgressIndicator(color: colorScheme.primary),
-              const SizedBox(height: 16),
-              Text(
-                strings.loadingCampaignData,
-                style: GoogleFonts.cairo(color: colorScheme.onSurfaceVariant),
-              ),
-            ],
-          ),
+        backgroundColor: ReceiptKitScope.surfaceFor(brightness),
+        body: ReceiptKitScope(
+          brightness: brightness,
+          child: ReceiptUploadLoadingView(message: strings.loadingCampaignData),
         ),
       );
     }
@@ -3040,1285 +2867,189 @@ class _ClientReceiptUploadScreenState
     }
 
     final event = _activeEvent!;
+    final currency = activeCountry.currencySymbolFor(strings.languageCode);
+    // Note 4 (TAG-105): the banner shows the same gate the scan enforces
+    // (campaignMinSpendGate, brand products only), not a new calculation.
+    String? minSpendOf(EventModel e) {
+      final gate = campaignMinSpendGate(e.minimumSpend, e.promotionalRules);
+      return gate > 0 ? receiptMinSpendText(gate, currency) : null;
+    }
+
+    final hasManyCampaigns = _availableCompanyEvents.length > 1;
+    final partsCount = _receiptImages.length;
+
+    final data = ReceiptUploadFormData(
+      isArabic: isAr,
+      title: event.welcomeTitle.isNotEmpty
+          ? event.welcomeTitle
+          : strings.campaignOffersTitle,
+      message: event.welcomeMessage.isNotEmpty
+          ? event.welcomeMessage
+          : strings.uploadReceiptInstruction,
+      logoUrl: event.companyLogoUrl,
+      minSpendLabel: strings.minSpendPrefix.replaceAll(':', '').trim(),
+      minSpendValue: minSpendOf(event),
+      campaignSelectLabel: isAr
+          ? 'اختر الحملة / العرض المستهدف للفاتورة'
+          : 'Select Target Offer / Campaign',
+      campaignCountLabel:
+          '${_availableCompanyEvents.length} ${isAr ? 'عروض متاحة' : 'Offers'}',
+      campaignOptions: [
+        if (hasManyCampaigns)
+          ReceiptCampaignOption(
+            id: kAutoAllCampaignsId,
+            label: isAr
+                ? '✨ فحص ذكي لكافة عروض الشركة (تحديد تلقائي)'
+                : '✨ Smart Auto-Match (All Company Offers)',
+            icon: Icons.auto_awesome_rounded,
+            highlighted: true,
+          ),
+        for (final ev in _availableCompanyEvents)
+          ReceiptCampaignOption(
+            id: ev.id,
+            label: () {
+              final min = minSpendOf(ev);
+              return min == null
+                  ? ev.eventName
+                  : '${ev.eventName} (${isAr ? 'حد أدنى' : 'Min'}: $min)';
+            }(),
+            icon: ev.gameType == 'wheel'
+                ? Icons.donut_large_rounded
+                : Icons.card_giftcard_rounded,
+          ),
+      ],
+      selectedCampaignId: (_isAutoMultiCampaignMode && hasManyCampaigns)
+          ? kAutoAllCampaignsId
+          : _activeEvent?.id,
+      onCampaignSelected: (selectedId) {
+        if (selectedId == kAutoAllCampaignsId) {
+          setState(() {
+            _isAutoMultiCampaignMode = true;
+            _resetFormForNextCustomer();
+          });
+        } else if (selectedId != null &&
+            (selectedId != _activeEvent?.id || _isAutoMultiCampaignMode)) {
+          final newActive = _availableCompanyEvents.firstWhere(
+            (e) => e.id == selectedId,
+          );
+          setState(() {
+            _isAutoMultiCampaignMode = false;
+            _activeEvent = newActive;
+            _resetFormForNextCustomer();
+          });
+        }
+      },
+      nameController: _customerNameController,
+      phoneController: _customerPhoneController,
+      phoneFormatters: const [ArabicToEnglishDigitsFormatter.digitsOnly()],
+      nameLabel: strings.customerNameOptional,
+      phoneLabel: strings.customerPhoneLabel,
+      phoneHelper: isAr
+          ? '📲 يُنصح بكتابة رقم الهاتف لإرسال تهنئة الهدية للعميل عبر الواتساب فوراً'
+          : '📲 Enter phone number for instant WhatsApp gift notification',
+      clearNameTooltip: isAr ? 'مسح اسم العميل' : 'Clear name',
+      clearPhoneTooltip: isAr ? 'مسح رقم الهاتف' : 'Clear phone',
+      onFieldChanged: () => setState(() {}),
+      uploadTitle: strings.receiptAuditSubtitle,
+      cameraLabel: strings.captureReceiptAction,
+      galleryLabel: strings.pickFromGalleryAction,
+      longReceiptTip: strings.longReceiptTip,
+      onCamera: () => _pickImage(ImageSource.camera),
+      onGallery: () => _pickImage(ImageSource.gallery),
+      onSyntheticReceipt: SyntheticReceiptFixture.enabled
+          ? _useSyntheticReceiptForE2e
+          : null,
+      partsCount: partsCount,
+      selectedPart: _selectedPreviewIndex,
+      partLabel: strings.partIndexLabel,
+      partOfLabel: isAr
+          ? 'جزء ${_selectedPreviewIndex + 1} من $partsCount'
+          : 'Part ${_selectedPreviewIndex + 1} of $partsCount',
+      imageBuilder: (index, {required compact}) => compact
+          ? _buildReceiptImage(
+              _receiptImages[index],
+              fit: BoxFit.cover,
+              compact: true,
+            )
+          : _buildReceiptImage(
+              _receiptImages[index],
+              fit: BoxFit.contain,
+              width: double.infinity,
+            ),
+      deletePartTooltip: strings.deletePartTooltip,
+      onDeletePart: () => _removePart(_selectedPreviewIndex),
+      retakeLabel: isAr ? 'إعادة التقاط / تغيير' : 'Retake / Change',
+      onRetake: _showImageSourcePicker,
+      onSelectPart: (index) => setState(() => _selectedPreviewIndex = index),
+      maxParts: 4,
+      addPartLabel: strings.addNextReceiptPartBtn,
+      onAddPart: _showAddPartModal,
+      clearAllLabel: strings.clearAllPartsBtn,
+      onClearAll: _clearAllParts,
+      scanner: _isAiLoading
+          ? OptimisticReceiptScannerCard(
+              imageBytes: _previewImageBytes,
+              activePhase: _aiPhase,
+              statusText: _aiPhaseText,
+              calibrationResult: _latestCalibration,
+            )
+          : null,
+      auditLabel: _isAiLoading
+          ? strings.auditingProgressText
+          : (partsCount > 1
+                ? strings.analyzeMultiPartsBtn(partsCount)
+                : strings.auditReceiptActionBtn),
+      isAuditing: _isAiLoading,
+      onAudit: _submitAndValidateReceipt,
+      termsTitle: strings.participationTermsTitle,
+      terms: event.termsAndConditions,
+    );
 
     return Scaffold(
-      backgroundColor: colorScheme.surface,
+      backgroundColor: ReceiptKitScope.surfaceFor(brightness),
+      // The shared header stays as it is (note 3); only this screen's three
+      // actions are kit icon buttons with 48dp targets.
       appBar: SwitchPointHeader(
         // Header shows the platform name only (no subtitle line).
         subtitle: '',
         companyLogoUrl: event.companyLogoUrl,
+        // TAG-105: three 48dp actions need the room of the version chip at
+        // 360dp; the header's own option moves the version into its settings
+        // menu ("حول التطبيق"), like the admin dashboard.
+        showVersionInSettings: true,
         customActions: [
-          // 1. Campaign Concept & Offer Rules Action Button (Brief & Conditions)
-          Semantics(
-            identifier: E2eIds.promoterBrief,
-            container: true,
-            child: Tooltip(
-              message: isAr
-                  ? 'فكرة وشروط العرض + دليل وقواعد الحملة'
-                  : 'Offer brief, terms & campaign guide',
-              waitDuration: const Duration(milliseconds: 400),
-              child: IconButton.filledTonal(
-                icon: Icon(
-                  Icons.campaign_rounded,
-                  size: isMobile ? 16 : 20,
-                  color: colorScheme.primary,
-                ),
-                style: isMobile
-                    ? IconButton.styleFrom(
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        minimumSize: const Size(30, 30),
-                        padding: const EdgeInsets.all(5),
-                      )
-                    : null,
-                padding: EdgeInsets.all(isMobile ? 5 : 8),
-                constraints: isMobile ? const BoxConstraints() : null,
-                visualDensity: isMobile
-                    ? VisualDensity.compact
-                    : VisualDensity.standard,
-                onPressed: () {
-                  CampaignBriefDialog.show(context, event);
-                },
-              ),
-            ),
+          PromoterHeaderAction(
+            brightness: brightness,
+            semanticsId: E2eIds.promoterBrief,
+            icon: Icons.campaign_rounded,
+            tooltip: isAr
+                ? 'فكرة وشروط العرض + دليل وقواعد الحملة'
+                : 'Offer brief, terms & campaign guide',
+            onPressed: () => CampaignBriefDialog.show(context, event),
           ),
-          SizedBox(width: isMobile ? 2 : 6),
-
-          // 2. Remaining Gift Inventory & Branch Balance Action Button
-          Semantics(
-            identifier: E2eIds.promoterGiftBalance,
-            container: true,
-            child: Tooltip(
-              message: strings.promoterGiftsBalanceTooltip,
-              waitDuration: const Duration(milliseconds: 400),
-              child: IconButton.filledTonal(
-                icon: Icon(
-                  Icons.card_giftcard_rounded,
-                  size: isMobile ? 16 : 20,
-                  color: colorScheme.primary,
-                ),
-                style: isMobile
-                    ? IconButton.styleFrom(
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        minimumSize: const Size(30, 30),
-                        padding: const EdgeInsets.all(5),
-                      )
-                    : null,
-                padding: EdgeInsets.all(isMobile ? 5 : 8),
-                constraints: isMobile ? const BoxConstraints() : null,
-                visualDensity: isMobile
-                    ? VisualDensity.compact
-                    : VisualDensity.standard,
-                onPressed: () {
-                  CampaignGiftBalanceDialog.show(context, event);
-                },
-              ),
-            ),
+          PromoterHeaderAction(
+            brightness: brightness,
+            semanticsId: E2eIds.promoterGiftBalance,
+            icon: Icons.card_giftcard_rounded,
+            tooltip: strings.promoterGiftsBalanceTooltip,
+            onPressed: () => CampaignGiftBalanceDialog.show(context, event),
           ),
-          SizedBox(width: isMobile ? 2 : 6),
-
-          // 3. Invoices Log & Branch History Reference Action Button
-          Semantics(
-            identifier: E2eIds.promoterInvoices,
-            container: true,
-            child: Tooltip(
-              message: strings.promoterInvoicesLogTooltip,
-              waitDuration: const Duration(milliseconds: 400),
-              child: IconButton.filledTonal(
-                icon: Icon(
-                  Icons.receipt_long_rounded,
-                  size: isMobile ? 16 : 20,
-                  color: colorScheme.primary,
-                ),
-                style: isMobile
-                    ? IconButton.styleFrom(
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        minimumSize: const Size(30, 30),
-                        padding: const EdgeInsets.all(5),
-                      )
-                    : null,
-                padding: EdgeInsets.all(isMobile ? 5 : 8),
-                constraints: isMobile ? const BoxConstraints() : null,
-                visualDensity: isMobile
-                    ? VisualDensity.compact
-                    : VisualDensity.standard,
-                onPressed: () {
-                  PromoterInvoicesDialog.show(context, event);
-                },
-              ),
-            ),
+          PromoterHeaderAction(
+            brightness: brightness,
+            semanticsId: E2eIds.promoterInvoices,
+            icon: Icons.receipt_long_rounded,
+            tooltip: strings.promoterInvoicesLogTooltip,
+            onPressed: () => PromoterInvoicesDialog.show(context, event),
           ),
-          SizedBox(width: isMobile ? 2 : 6),
         ],
       ),
-
       body: Column(
         children: [
           Expanded(
-            child: SingleChildScrollView(
-              padding: EdgeInsets.only(
-                left: isMobile ? 12 : (isTablet ? 20 : 28),
-                right: isMobile ? 12 : (isTablet ? 20 : 28),
-                top: isMobile ? 10 : 24,
-                bottom: isMobile ? 48 : 32,
-              ),
-              child: Center(
-                child: Container(
-                  constraints: const BoxConstraints(maxWidth: 640),
-                  child: Card(
-                    elevation: isMobile ? 0 : 2,
-                    color: isMobile
-                        ? colorScheme.surfaceContainerLowest
-                        : colorScheme.surfaceContainerLow,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(isMobile ? 20 : 28),
-                      side: BorderSide(
-                        color: colorScheme.outlineVariant.withValues(
-                          alpha: isMobile ? 0.6 : 0.4,
-                        ),
-                      ),
-                    ),
-                    child: Padding(
-                      padding: EdgeInsets.all(isMobile ? 16 : 26),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          // 1. Header Banner (M3 Elevated Hero)
-                          Container(
-                            padding: EdgeInsets.symmetric(
-                              horizontal: isMobile ? 16 : 24,
-                              vertical: isMobile ? 18 : 24,
-                            ),
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                colors: [
-                                  colorScheme.primary,
-                                  colorScheme.primary.withValues(alpha: 0.88),
-                                  colorScheme.tertiary,
-                                ],
-                                begin: Alignment.topLeft,
-                                end: Alignment.bottomRight,
-                              ),
-                              borderRadius: BorderRadius.circular(
-                                isMobile ? 18 : 22,
-                              ),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: colorScheme.primary.withValues(
-                                    alpha: 0.28,
-                                  ),
-                                  blurRadius: 16,
-                                  offset: const Offset(0, 6),
-                                ),
-                              ],
-                            ),
-                            child: Column(
-                              children: [
-                                if (event.companyLogoUrl.isNotEmpty) ...[
-                                  Container(
-                                    width: isMobile ? 64 : 76,
-                                    height: isMobile ? 64 : 76,
-                                    margin: const EdgeInsets.only(bottom: 12),
-                                    padding: const EdgeInsets.all(6),
-                                    decoration: BoxDecoration(
-                                      color: Colors.white,
-                                      shape: BoxShape.circle,
-                                      boxShadow: [
-                                        BoxShadow(
-                                          color: Colors.black.withValues(
-                                            alpha: 0.18,
-                                          ),
-                                          blurRadius: 10,
-                                          offset: const Offset(0, 4),
-                                        ),
-                                      ],
-                                      border: Border.all(
-                                        color: Colors.white.withValues(
-                                          alpha: 0.9,
-                                        ),
-                                        width: 2.5,
-                                      ),
-                                    ),
-                                    child: ClipOval(
-                                      child: Image.network(
-                                        event.companyLogoUrl,
-                                        fit: BoxFit.contain,
-                                        errorBuilder:
-                                            (context, error, stackTrace) =>
-                                                Icon(
-                                                  Icons.business_rounded,
-                                                  size: isMobile ? 32 : 38,
-                                                  color: colorScheme.primary,
-                                                ),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                                Text(
-                                  event.welcomeTitle.isNotEmpty
-                                      ? event.welcomeTitle
-                                      : strings.campaignOffersTitle,
-                                  textAlign: TextAlign.center,
-                                  style: GoogleFonts.cairo(
-                                    color: colorScheme.onPrimary,
-                                    fontSize: isMobile ? 19 : 23,
-                                    fontWeight: FontWeight.bold,
-                                    height: 1.3,
-                                  ),
-                                ),
-                                const SizedBox(height: 6),
-                                Text(
-                                  event.welcomeMessage.isNotEmpty
-                                      ? event.welcomeMessage
-                                      : strings.uploadReceiptInstruction,
-                                  textAlign: TextAlign.center,
-                                  style: GoogleFonts.cairo(
-                                    color: colorScheme.onPrimary.withValues(
-                                      alpha: 0.92,
-                                    ),
-                                    fontSize: isMobile ? 12.5 : 14,
-                                    height: 1.4,
-                                  ),
-                                ),
-                                if (event.minimumSpend > 0) ...[
-                                  const SizedBox(height: 12),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 14,
-                                      vertical: 6,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: Colors.white.withValues(
-                                        alpha: 0.22,
-                                      ),
-                                      borderRadius: BorderRadius.circular(16),
-                                      border: Border.all(
-                                        color: Colors.white.withValues(
-                                          alpha: 0.35,
-                                        ),
-                                        width: 1,
-                                      ),
-                                    ),
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        const Icon(
-                                          Icons.local_offer_rounded,
-                                          size: 14,
-                                          color: Colors.white,
-                                        ),
-                                        const SizedBox(width: 6),
-                                        Flexible(
-                                          child: Text(
-                                            '${strings.minSpendPrefix} ${event.minimumSpend} ${activeCountry.currencySymbolFor(strings.languageCode)}',
-                                            style: GoogleFonts.cairo(
-                                              color: Colors.white,
-                                              fontWeight: FontWeight.bold,
-                                              fontSize: isMobile ? 11.5 : 12.5,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ),
-
-                          // 1.5. Dynamic Campaign Selector (Active when company has multiple active campaigns)
-                          if (_availableCompanyEvents.length > 1) ...[
-                            SizedBox(height: isMobile ? 14 : 18),
-                            Container(
-                              padding: EdgeInsets.symmetric(
-                                horizontal: isMobile ? 12 : 16,
-                                vertical: isMobile ? 10 : 12,
-                              ),
-                              decoration: BoxDecoration(
-                                color: colorScheme.surfaceContainerHighest
-                                    .withValues(alpha: 0.35),
-                                borderRadius: BorderRadius.circular(16),
-                                border: Border.all(
-                                  color: colorScheme.primary.withValues(
-                                    alpha: 0.35,
-                                  ),
-                                  width: 1.5,
-                                ),
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  Row(
-                                    children: [
-                                      Container(
-                                        padding: const EdgeInsets.all(5),
-                                        decoration: BoxDecoration(
-                                          color: colorScheme.primary.withValues(
-                                            alpha: 0.12,
-                                          ),
-                                          borderRadius: BorderRadius.circular(
-                                            8,
-                                          ),
-                                        ),
-                                        child: Icon(
-                                          Icons.layers_rounded,
-                                          size: 16,
-                                          color: colorScheme.primary,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 8),
-                                      Expanded(
-                                        child: Text(
-                                          isAr
-                                              ? 'اختر الحملة / العرض المستهدف للفاتورة:'
-                                              : 'Select Target Offer / Campaign:',
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: GoogleFonts.cairo(
-                                            fontSize: isMobile ? 9.5 : 10.5,
-                                            fontWeight: FontWeight.w600,
-                                            color: colorScheme.onSurface,
-                                          ),
-                                        ),
-                                      ),
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 7,
-                                          vertical: 2,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: colorScheme.primaryContainer,
-                                          borderRadius: BorderRadius.circular(
-                                            8,
-                                          ),
-                                        ),
-                                        child: Text(
-                                          '${_availableCompanyEvents.length} ${isAr ? 'عروض متاحة' : 'Offers'}',
-                                          style: GoogleFonts.cairo(
-                                            fontSize: 10,
-                                            fontWeight: FontWeight.bold,
-                                            color:
-                                                colorScheme.onPrimaryContainer,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 8),
-                                  DropdownButtonFormField<String>(
-                                    initialValue:
-                                        (_isAutoMultiCampaignMode &&
-                                            _availableCompanyEvents.length > 1)
-                                        ? kAutoAllCampaignsId
-                                        : _activeEvent?.id,
-                                    isExpanded: true,
-                                    decoration: InputDecoration(
-                                      isDense: true,
-                                      contentPadding:
-                                          const EdgeInsets.symmetric(
-                                            horizontal: 12,
-                                            vertical: 10,
-                                          ),
-                                      filled: true,
-                                      fillColor: colorScheme.surface,
-                                      border: OutlineInputBorder(
-                                        borderRadius: BorderRadius.circular(12),
-                                        borderSide: BorderSide(
-                                          color: colorScheme.outlineVariant,
-                                        ),
-                                      ),
-                                      enabledBorder: OutlineInputBorder(
-                                        borderRadius: BorderRadius.circular(12),
-                                        borderSide: BorderSide(
-                                          color: colorScheme.outlineVariant
-                                              .withValues(alpha: 0.7),
-                                        ),
-                                      ),
-                                      focusedBorder: OutlineInputBorder(
-                                        borderRadius: BorderRadius.circular(12),
-                                        borderSide: BorderSide(
-                                          color: colorScheme.primary,
-                                          width: 2,
-                                        ),
-                                      ),
-                                    ),
-                                    items: [
-                                      if (_availableCompanyEvents.length > 1)
-                                        DropdownMenuItem<String>(
-                                          value: kAutoAllCampaignsId,
-                                          child: Row(
-                                            children: [
-                                              Container(
-                                                padding: const EdgeInsets.all(
-                                                  3,
-                                                ),
-                                                decoration: BoxDecoration(
-                                                  color: colorScheme
-                                                      .secondaryContainer,
-                                                  borderRadius:
-                                                      BorderRadius.circular(6),
-                                                ),
-                                                child: Icon(
-                                                  Icons.auto_awesome_rounded,
-                                                  size: 15,
-                                                  color: colorScheme
-                                                      .onSecondaryContainer,
-                                                ),
-                                              ),
-                                              const SizedBox(width: 8),
-                                              Expanded(
-                                                child: Text(
-                                                  isAr
-                                                      ? '✨ فحص ذكي لكافة عروض الشركة (تحديد تلقائي)'
-                                                      : '✨ Smart Auto-Match (All Company Offers)',
-                                                  style: GoogleFonts.cairo(
-                                                    fontSize: isMobile
-                                                        ? 12
-                                                        : 13,
-                                                    fontWeight: FontWeight.bold,
-                                                    color: colorScheme.primary,
-                                                  ),
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      ..._availableCompanyEvents.map((ev) {
-                                        final minSpendStr = ev.minimumSpend > 0
-                                            ? ' (${isAr ? 'حد أدنى' : 'Min'}: ${ev.minimumSpend.toInt()} ${activeCountry.currencySymbolFor(strings.languageCode)})'
-                                            : '';
-                                        return DropdownMenuItem<String>(
-                                          value: ev.id,
-                                          child: Row(
-                                            children: [
-                                              Icon(
-                                                ev.gameType == 'wheel'
-                                                    ? Icons.donut_large_rounded
-                                                    : Icons
-                                                          .card_giftcard_rounded,
-                                                size: 16,
-                                                color: colorScheme.primary,
-                                              ),
-                                              const SizedBox(width: 8),
-                                              Expanded(
-                                                child: Text(
-                                                  '${ev.eventName}$minSpendStr',
-                                                  style: GoogleFonts.cairo(
-                                                    fontSize: isMobile
-                                                        ? 12
-                                                        : 13,
-                                                    fontWeight: FontWeight.bold,
-                                                    color:
-                                                        colorScheme.onSurface,
-                                                  ),
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        );
-                                      }),
-                                    ],
-                                    onChanged: (selectedId) {
-                                      if (selectedId == kAutoAllCampaignsId) {
-                                        setState(() {
-                                          _isAutoMultiCampaignMode = true;
-                                          _resetFormForNextCustomer();
-                                        });
-                                      } else if (selectedId != null &&
-                                          (selectedId != _activeEvent?.id ||
-                                              _isAutoMultiCampaignMode)) {
-                                        final newActive =
-                                            _availableCompanyEvents.firstWhere(
-                                              (e) => e.id == selectedId,
-                                            );
-                                        setState(() {
-                                          _isAutoMultiCampaignMode = false;
-                                          _activeEvent = newActive;
-                                          _resetFormForNextCustomer();
-                                        });
-                                      }
-                                    },
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-
-                          SizedBox(height: isMobile ? 18 : 24),
-
-                          TextField(
-                            controller: _customerNameController,
-                            textInputAction: TextInputAction.next,
-                            onChanged: (_) => setState(() {}),
-                            style: GoogleFonts.cairo(fontSize: 12.5),
-                            decoration: InputDecoration(
-                              labelText: strings.customerNameOptional,
-                              labelStyle: GoogleFonts.cairo(
-                                fontSize: 12,
-                                color: colorScheme.onSurfaceVariant,
-                              ),
-                              prefixIcon: Icon(
-                                Icons.person_outline_rounded,
-                                color: colorScheme.primary,
-                                size: 18,
-                              ),
-                              suffixIcon:
-                                  _customerNameController.text.isNotEmpty
-                                  ? IconButton(
-                                      icon: const Icon(
-                                        Icons.clear_rounded,
-                                        size: 16,
-                                      ),
-                                      visualDensity: VisualDensity.compact,
-                                      padding: EdgeInsets.zero,
-                                      constraints: const BoxConstraints(
-                                        minWidth: 32,
-                                        minHeight: 32,
-                                      ),
-                                      tooltip: isAr
-                                          ? 'مسح اسم العميل'
-                                          : 'Clear name',
-                                      onPressed: () {
-                                        _customerNameController.clear();
-                                        setState(() {});
-                                      },
-                                    )
-                                  : null,
-                              filled: true,
-                              fillColor: colorScheme.surfaceContainerHighest
-                                  .withValues(alpha: 0.35),
-                              isDense: true,
-                              prefixIconConstraints: const BoxConstraints(
-                                minWidth: 40,
-                                minHeight: 36,
-                              ),
-                              suffixIconConstraints: const BoxConstraints(
-                                minWidth: 36,
-                                minHeight: 36,
-                              ),
-                              contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 10,
-                              ),
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(16),
-                                borderSide: BorderSide(
-                                  color: colorScheme.outlineVariant,
-                                ),
-                              ),
-                              enabledBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(16),
-                                borderSide: BorderSide(
-                                  color: colorScheme.outlineVariant.withValues(
-                                    alpha: 0.5,
-                                  ),
-                                ),
-                              ),
-                              focusedBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(16),
-                                borderSide: BorderSide(
-                                  color: colorScheme.primary,
-                                  width: 2,
-                                ),
-                              ),
-                            ),
-                          ),
-
-                          SizedBox(height: isMobile ? 8 : 10),
-
-                          TextField(
-                            controller: _customerPhoneController,
-                            keyboardType: TextInputType.phone,
-                            textInputAction: TextInputAction.done,
-                            onChanged: (_) => setState(() {}),
-                            inputFormatters: [
-                              const ArabicToEnglishDigitsFormatter.digitsOnly(),
-                            ],
-                            style: GoogleFonts.cairo(fontSize: 12.5),
-                            decoration: InputDecoration(
-                              labelText: strings.customerPhoneLabel,
-                              labelStyle: GoogleFonts.cairo(
-                                fontSize: 12,
-                                color: colorScheme.onSurfaceVariant,
-                              ),
-                              prefixIcon: Icon(
-                                Icons.phone_outlined,
-                                color: colorScheme.primary,
-                                size: 18,
-                              ),
-                              suffixIcon:
-                                  _customerPhoneController.text.isNotEmpty
-                                  ? IconButton(
-                                      icon: const Icon(
-                                        Icons.clear_rounded,
-                                        size: 16,
-                                      ),
-                                      visualDensity: VisualDensity.compact,
-                                      padding: EdgeInsets.zero,
-                                      constraints: const BoxConstraints(
-                                        minWidth: 32,
-                                        minHeight: 32,
-                                      ),
-                                      tooltip: isAr
-                                          ? 'مسح رقم الهاتف'
-                                          : 'Clear phone',
-                                      onPressed: () {
-                                        _customerPhoneController.clear();
-                                        setState(() {});
-                                      },
-                                    )
-                                  : null,
-                              filled: true,
-                              fillColor: colorScheme.surfaceContainerHighest
-                                  .withValues(alpha: 0.35),
-                              isDense: true,
-                              prefixIconConstraints: const BoxConstraints(
-                                minWidth: 40,
-                                minHeight: 36,
-                              ),
-                              suffixIconConstraints: const BoxConstraints(
-                                minWidth: 36,
-                                minHeight: 36,
-                              ),
-                              contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 10,
-                              ),
-                              helperText: isAr
-                                  ? '📲 يُنصح بكتابة رقم الهاتف لإرسال تهنئة الهدية للعميل عبر الواتساب فوراً'
-                                  : '📲 Enter phone number for instant WhatsApp gift notification',
-                              helperStyle: GoogleFonts.cairo(
-                                fontSize: 10,
-                                fontWeight: FontWeight.w500,
-                                color: colorScheme.onTertiaryFixedVariant,
-                              ),
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(16),
-                                borderSide: BorderSide(
-                                  color: colorScheme.outlineVariant,
-                                ),
-                              ),
-                              enabledBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(16),
-                                borderSide: BorderSide(
-                                  color: colorScheme.outlineVariant.withValues(
-                                    alpha: 0.5,
-                                  ),
-                                ),
-                              ),
-                              focusedBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(16),
-                                borderSide: BorderSide(
-                                  color: colorScheme.primary,
-                                  width: 2,
-                                ),
-                              ),
-                            ),
-                          ),
-
-                          SizedBox(height: isMobile ? 18 : 24),
-
-                          // 3. Receipt Upload Dropzone (M3 Interactive Card)
-                          Container(
-                            decoration: BoxDecoration(
-                              color: colorScheme.surfaceContainerLowest,
-                              border: Border.all(
-                                color: _receiptImages.isNotEmpty
-                                    ? colorScheme.primary
-                                    : colorScheme.outlineVariant.withValues(
-                                        alpha: 0.7,
-                                      ),
-                                width: _receiptImages.isNotEmpty ? 2.0 : 1.2,
-                              ),
-                              borderRadius: BorderRadius.circular(22),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: colorScheme.shadow.withValues(
-                                    alpha: 0.04,
-                                  ),
-                                  blurRadius: 16,
-                                  offset: const Offset(0, 4),
-                                ),
-                              ],
-                            ),
-                            child: _receiptImages.isEmpty
-                                ? Padding(
-                                    padding: EdgeInsets.symmetric(
-                                      horizontal: isMobile ? 18 : 28,
-                                      vertical: isMobile ? 24 : 32,
-                                    ),
-                                    child: Column(
-                                      mainAxisSize: MainAxisSize.min,
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.center,
-                                      children: [
-                                        Container(
-                                          padding: EdgeInsets.all(
-                                            isMobile ? 14 : 18,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: colorScheme.primaryContainer
-                                                .withValues(alpha: 0.5),
-                                            shape: BoxShape.circle,
-                                          ),
-                                          child: Icon(
-                                            Icons.receipt_long_rounded,
-                                            size: isMobile ? 36 : 44,
-                                            color: colorScheme.primary,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 14),
-                                        Text(
-                                          strings.receiptAuditSubtitle,
-                                          textAlign: TextAlign.center,
-                                          style: GoogleFonts.cairo(
-                                            fontSize: isMobile ? 14 : 15.5,
-                                            fontWeight: FontWeight.bold,
-                                            color: colorScheme.onSurface,
-                                            height: 1.3,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 22),
-                                        // 1. Primary Action: Camera Capture
-                                        SizedBox(
-                                          width: double.infinity,
-                                          child: AnimatedPressable(
-                                            onTap: () =>
-                                                _pickImage(ImageSource.camera),
-                                            child: FilledButton.icon(
-                                              onPressed: () => _pickImage(
-                                                ImageSource.camera,
-                                              ),
-                                              icon: const Icon(
-                                                Icons.camera_alt_rounded,
-                                                size: 22,
-                                              ),
-                                              label: Text(
-                                                strings.captureReceiptAction,
-                                                textAlign: TextAlign.center,
-                                                style: GoogleFonts.cairo(
-                                                  fontWeight: FontWeight.bold,
-                                                  fontSize: isMobile
-                                                      ? 14.5
-                                                      : 16,
-                                                ),
-                                              ),
-                                              style: FilledButton.styleFrom(
-                                                padding: EdgeInsets.symmetric(
-                                                  horizontal: 20,
-                                                  vertical: isMobile ? 15 : 17,
-                                                ),
-                                                shape: RoundedRectangleBorder(
-                                                  borderRadius:
-                                                      BorderRadius.circular(18),
-                                                ),
-                                                elevation: 2,
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                        const SizedBox(height: 12),
-                                        // 2. Secondary Action: Pick from Gallery / Files
-                                        SizedBox(
-                                          width: double.infinity,
-                                          child: AnimatedPressable(
-                                            onTap: () =>
-                                                _pickImage(ImageSource.gallery),
-                                            child: FilledButton.tonalIcon(
-                                              onPressed: () => _pickImage(
-                                                ImageSource.gallery,
-                                              ),
-                                              icon: const Icon(
-                                                Icons.photo_library_rounded,
-                                                size: 22,
-                                              ),
-                                              label: Text(
-                                                strings.pickFromGalleryAction,
-                                                textAlign: TextAlign.center,
-                                                style: GoogleFonts.cairo(
-                                                  fontWeight: FontWeight.bold,
-                                                  fontSize: isMobile
-                                                      ? 14.5
-                                                      : 16,
-                                                ),
-                                              ),
-                                              style: FilledButton.styleFrom(
-                                                backgroundColor: colorScheme
-                                                    .surfaceContainerHighest
-                                                    .withValues(alpha: 0.85),
-                                                foregroundColor:
-                                                    colorScheme.primary,
-                                                padding: EdgeInsets.symmetric(
-                                                  horizontal: 20,
-                                                  vertical: isMobile ? 15 : 17,
-                                                ),
-                                                shape: RoundedRectangleBorder(
-                                                  borderRadius:
-                                                      BorderRadius.circular(18),
-                                                  side: BorderSide(
-                                                    color: colorScheme.primary
-                                                        .withValues(
-                                                          alpha: 0.25,
-                                                        ),
-                                                  ),
-                                                ),
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                        if (SyntheticReceiptFixture
-                                            .enabled) ...[
-                                          const SizedBox(height: 12),
-                                          Semantics(
-                                            identifier:
-                                                E2eIds.useSyntheticReceipt,
-                                            child: OutlinedButton.icon(
-                                              onPressed:
-                                                  _useSyntheticReceiptForE2e,
-                                              icon: const Icon(
-                                                Icons.science_rounded,
-                                              ),
-                                              label: const Text(
-                                                'فاتورة تجريبية (emulator)',
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                        const SizedBox(height: 16),
-                                        // Long Receipt Tip
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 14,
-                                            vertical: 8,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: colorScheme
-                                                .surfaceContainerHighest
-                                                .withValues(alpha: 0.5),
-                                            borderRadius: BorderRadius.circular(
-                                              12,
-                                            ),
-                                            border: Border.all(
-                                              color: colorScheme.outlineVariant
-                                                  .withValues(alpha: 0.4),
-                                            ),
-                                          ),
-                                          child: Row(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              Icon(
-                                                Icons.lightbulb_outline_rounded,
-                                                size: 16,
-                                                color: colorScheme.primary,
-                                              ),
-                                              const SizedBox(width: 8),
-                                              Flexible(
-                                                child: Text(
-                                                  strings.longReceiptTip,
-                                                  style: GoogleFonts.cairo(
-                                                    fontSize: 12,
-                                                    color: colorScheme
-                                                        .onSurfaceVariant,
-                                                    fontWeight: FontWeight.w600,
-                                                  ),
-                                                  textAlign: TextAlign.center,
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  )
-                                : SizedBox(
-                                    height: isMobile ? 300 : 360,
-                                    child: Stack(
-                                      alignment: Alignment.center,
-                                      children: [
-                                        ClipRRect(
-                                          borderRadius: BorderRadius.circular(
-                                            18,
-                                          ),
-                                          child: _buildReceiptImage(
-                                            _receiptImages[_selectedPreviewIndex],
-                                            fit: BoxFit.contain,
-                                            width: double.infinity,
-                                          ),
-                                        ),
-                                        // Top part indicator badge and remove button
-                                        Positioned(
-                                          top: 10,
-                                          left: 10,
-                                          right: 10,
-                                          child: Row(
-                                            mainAxisAlignment:
-                                                MainAxisAlignment.spaceBetween,
-                                            children: [
-                                              Container(
-                                                padding:
-                                                    const EdgeInsets.symmetric(
-                                                      horizontal: 10,
-                                                      vertical: 4,
-                                                    ),
-                                                decoration: BoxDecoration(
-                                                  color: Colors.black
-                                                      .withValues(alpha: 0.75),
-                                                  borderRadius:
-                                                      BorderRadius.circular(12),
-                                                ),
-                                                child: Row(
-                                                  mainAxisSize:
-                                                      MainAxisSize.min,
-                                                  children: [
-                                                    Icon(
-                                                      Icons.layers_rounded,
-                                                      size: 14,
-                                                      color: colorScheme
-                                                          .primaryFixedDim,
-                                                    ),
-                                                    const SizedBox(width: 6),
-                                                    Text(
-                                                      strings.isAr
-                                                          ? 'جزء ${_selectedPreviewIndex + 1} من ${_receiptImages.length}'
-                                                          : 'Part ${_selectedPreviewIndex + 1} of ${_receiptImages.length}',
-                                                      style: GoogleFonts.cairo(
-                                                        color: Colors.white,
-                                                        fontSize: 11.5,
-                                                        fontWeight:
-                                                            FontWeight.bold,
-                                                      ),
-                                                    ),
-                                                  ],
-                                                ),
-                                              ),
-                                              Tooltip(
-                                                message:
-                                                    strings.deletePartTooltip,
-                                                waitDuration: const Duration(
-                                                  milliseconds: 400,
-                                                ),
-                                                child: IconButton.filled(
-                                                  icon: const Icon(
-                                                    Icons.close_rounded,
-                                                    color: Colors.white,
-                                                    size: 18,
-                                                  ),
-                                                  style: IconButton.styleFrom(
-                                                    backgroundColor:
-                                                        colorScheme.error,
-                                                    padding:
-                                                        const EdgeInsets.all(6),
-                                                  ),
-                                                  onPressed: () => _removePart(
-                                                    _selectedPreviewIndex,
-                                                  ),
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                        // Bottom retake button
-                                        Positioned(
-                                          bottom: 10,
-                                          child: InkWell(
-                                            onTap: _showImageSourcePicker,
-                                            borderRadius: BorderRadius.circular(
-                                              20,
-                                            ),
-                                            child: Container(
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                    horizontal: 14,
-                                                    vertical: 6,
-                                                  ),
-                                              decoration: BoxDecoration(
-                                                color: colorScheme.surface
-                                                    .withValues(alpha: 0.9),
-                                                borderRadius:
-                                                    BorderRadius.circular(20),
-                                                border: Border.all(
-                                                  color: colorScheme.primary
-                                                      .withValues(alpha: 0.4),
-                                                ),
-                                                boxShadow: [
-                                                  BoxShadow(
-                                                    color: Colors.black
-                                                        .withValues(
-                                                          alpha: 0.15,
-                                                        ),
-                                                    blurRadius: 8,
-                                                    offset: const Offset(0, 2),
-                                                  ),
-                                                ],
-                                              ),
-                                              child: Row(
-                                                mainAxisSize: MainAxisSize.min,
-                                                children: [
-                                                  Icon(
-                                                    Icons.cached_rounded,
-                                                    size: 16,
-                                                    color: colorScheme.primary,
-                                                  ),
-                                                  const SizedBox(width: 6),
-                                                  Text(
-                                                    strings.isAr
-                                                        ? 'إعادة التقاط / تغيير'
-                                                        : 'Retake / Change',
-                                                    style: GoogleFonts.cairo(
-                                                      fontSize: 11.5,
-                                                      fontWeight:
-                                                          FontWeight.bold,
-                                                      color:
-                                                          colorScheme.primary,
-                                                    ),
-                                                  ),
-                                                ],
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                          ),
-
-                          // Multi-part thumbnails strip & Add next part controls
-                          if (_receiptImages.isNotEmpty) ...[
-                            const SizedBox(height: 12),
-                            if (_receiptImages.length > 1) ...[
-                              SizedBox(
-                                height: 74,
-                                child: ListView.separated(
-                                  scrollDirection: Axis.horizontal,
-                                  itemCount: _receiptImages.length,
-                                  separatorBuilder: (context, _) =>
-                                      const SizedBox(width: 8),
-                                  itemBuilder: (context, index) {
-                                    final isSelected =
-                                        index == _selectedPreviewIndex;
-                                    return InkWell(
-                                      onTap: () => setState(
-                                        () => _selectedPreviewIndex = index,
-                                      ),
-                                      borderRadius: BorderRadius.circular(10),
-                                      child: Container(
-                                        width: 60,
-                                        decoration: BoxDecoration(
-                                          borderRadius: BorderRadius.circular(
-                                            10,
-                                          ),
-                                          border: Border.all(
-                                            color: isSelected
-                                                ? colorScheme.primary
-                                                : colorScheme.outlineVariant,
-                                            width: isSelected ? 2.5 : 1,
-                                          ),
-                                          color: isSelected
-                                              ? colorScheme.primaryContainer
-                                                    .withValues(alpha: 0.3)
-                                              : colorScheme
-                                                    .surfaceContainerHighest,
-                                        ),
-                                        child: Stack(
-                                          fit: StackFit.expand,
-                                          children: [
-                                            ClipRRect(
-                                              borderRadius:
-                                                  BorderRadius.circular(8),
-                                              child: _buildReceiptImage(
-                                                _receiptImages[index],
-                                                fit: BoxFit.cover,
-                                                compact: true,
-                                              ),
-                                            ),
-                                            Positioned(
-                                              bottom: 2,
-                                              left: 2,
-                                              right: 2,
-                                              child: Container(
-                                                padding:
-                                                    const EdgeInsets.symmetric(
-                                                      vertical: 1,
-                                                    ),
-                                                decoration: BoxDecoration(
-                                                  color: Colors.black
-                                                      .withValues(alpha: 0.75),
-                                                  borderRadius:
-                                                      BorderRadius.circular(4),
-                                                ),
-                                                child: Text(
-                                                  strings.partIndexLabel(
-                                                    index + 1,
-                                                  ),
-                                                  style: GoogleFonts.cairo(
-                                                    fontSize: 10,
-                                                    color: Colors.white,
-                                                    fontWeight: FontWeight.bold,
-                                                  ),
-                                                  textAlign: TextAlign.center,
-                                                ),
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    );
-                                  },
-                                ),
-                              ),
-                              const SizedBox(height: 10),
-                            ],
-
-                            // Add next part button & Clear all action (Responsive column layout)
-                            if (_receiptImages.length < 4) ...[
-                              SizedBox(
-                                width: double.infinity,
-                                child: FilledButton.tonalIcon(
-                                  onPressed: _showAddPartModal,
-                                  icon: const Icon(
-                                    Icons.add_a_photo_rounded,
-                                    size: 20,
-                                  ),
-                                  label: Text(
-                                    strings.addNextReceiptPartBtn,
-                                    style: GoogleFonts.cairo(
-                                      fontSize: isMobile ? 13.5 : 14.5,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                  style: FilledButton.styleFrom(
-                                    padding: EdgeInsets.symmetric(
-                                      vertical: isMobile ? 12 : 14,
-                                      horizontal: 16,
-                                    ),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(14),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 6),
-                            ],
-                            Center(
-                              child: TextButton.icon(
-                                onPressed: _clearAllParts,
-                                icon: Icon(
-                                  Icons.delete_sweep_rounded,
-                                  size: 18,
-                                  color: colorScheme.error,
-                                ),
-                                label: Text(
-                                  strings.clearAllPartsBtn,
-                                  style: GoogleFonts.cairo(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w600,
-                                    color: colorScheme.error,
-                                  ),
-                                ),
-                                style: TextButton.styleFrom(
-                                  foregroundColor: colorScheme.error,
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 16,
-                                    vertical: 6,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-
-                          // 4. M3 Action Button & Progress Tracker
-                          if (_receiptImages.isNotEmpty) ...[
-                            SizedBox(height: isMobile ? 16 : 22),
-                            if (_isAiLoading) ...[
-                              OptimisticReceiptScannerCard(
-                                imageBytes: _previewImageBytes,
-                                activePhase: _aiPhase,
-                                statusText: _aiPhaseText,
-                                calibrationResult: _latestCalibration,
-                              ),
-                              const SizedBox(height: 16),
-                            ],
-                            M3ActionButton(
-                              width: double.infinity,
-                              label: _isAiLoading
-                                  ? strings.auditingProgressText
-                                  : (_receiptImages.length > 1
-                                        ? strings.analyzeMultiPartsBtn(
-                                            _receiptImages.length,
-                                          )
-                                        : strings.auditReceiptActionBtn),
-                              icon: Icons.auto_awesome_rounded,
-                              isLoading: _isAiLoading,
-                              variant: M3ButtonVariant.filled,
-                              height: isMobile ? 50 : 54,
-                              onPressed: _isAiLoading
-                                  ? null
-                                  : _submitAndValidateReceipt,
-                            ),
-                          ],
-
-                          // 5. Terms & Conditions (M3 Card Note)
-                          if (event.termsAndConditions.isNotEmpty) ...[
-                            SizedBox(height: isMobile ? 18 : 24),
-                            Container(
-                              padding: EdgeInsets.all(isMobile ? 14 : 18),
-                              decoration: BoxDecoration(
-                                color: colorScheme.surfaceContainerHighest
-                                    .withValues(alpha: 0.35),
-                                borderRadius: BorderRadius.circular(16),
-                                border: Border.all(
-                                  color: colorScheme.outlineVariant.withValues(
-                                    alpha: 0.4,
-                                  ),
-                                ),
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    children: [
-                                      Icon(
-                                        Icons.gavel_rounded,
-                                        size: 18,
-                                        color: colorScheme.primary,
-                                      ),
-                                      const SizedBox(width: 8),
-                                      Expanded(
-                                        child: Text(
-                                          '${strings.participationTermsTitle}:',
-                                          style: GoogleFonts.cairo(
-                                            fontWeight: FontWeight.bold,
-                                            fontSize: isMobile ? 12.5 : 13.5,
-                                            color: colorScheme.onSurface,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 6),
-                                  Text(
-                                    event.termsAndConditions,
-                                    style: GoogleFonts.cairo(
-                                      color: colorScheme.onSurfaceVariant,
-                                      fontSize: isMobile ? 11.5 : 12.5,
-                                      height: 1.45,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
+            child: ReceiptKitScope(
+              brightness: brightness,
+              innerKey: _kitScopeKey,
+              child: ReceiptUploadForm(data: data),
             ),
           ),
           if (!isMobile) const SwitchPointFooter(),

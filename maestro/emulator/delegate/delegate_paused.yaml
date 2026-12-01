@@ -11,4 +11,5 @@ tags:
 - extendedWaitUntil:
     visible: "تم إيقاف هذه الحملة الترويجية مؤقتاً"
     timeout: 90000
-- assertNotVisible: "اسم العميل \\(اختياري\\)"
+- assertNotVisible:
+    id: e2e-promoter-customer-name

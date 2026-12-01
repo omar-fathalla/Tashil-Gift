@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'core/config/firebase_env_options.dart';
 import 'core/services/app_check_bootstrap.dart';
+import 'core/design/app_localizations.dart' show TashilLocale;
 import 'core/services/e2e_semantics.dart';
 import 'core/services/emulator_auth_persistence.dart'
     if (dart.library.html) 'core/services/emulator_auth_persistence_web.dart';
@@ -460,6 +461,10 @@ class MyApp extends ConsumerWidget {
         GlobalMaterialLocalizations.delegate,
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
+        // TAG-105: the M3 kit (lib/core/design) is built on material_ui,
+        // whose MaterialLocalizations is its own type; its text fields,
+        // menus and sheets (the delegate page) need these.
+        ...TashilLocale.delegates,
       ],
       supportedLocales: const [
         Locale('ar', ''),

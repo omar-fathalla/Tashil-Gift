@@ -211,6 +211,7 @@ Hosting rewrites (`firebase.json`): `/waha/**` ← `wahaProxy`، روابط ال
 ### 7.2 بوابة المندوب (عامة، Anonymous)
 
 * **`ClientReceiptUploadScreen`** (`client_portal/presentation/client_receipt_upload_screen.dart`) — `/c/<slug>` أو `/e/<eventId>`.
+  * **الشكل (TAG-105):** الصفحة متبنية من الـ M3 kit (`lib/core/design`، TAG-104) في `widgets/receipt_upload_m3.dart`، والمنطق كله لسه في الشاشة. الـ kit مبني على `material_ui` (Theme وTextField وTooltip وlocalizations أنواع منفصلة عن `flutter/material`)، فـ `ReceiptKitScope` بيدّي الثيم والـ Material والخط، و`main.dart` بيسجّل `TashilLocale.delegates`. الحد الأدنى في البانر = `campaignMinSpendGate`. الرحلات بتدوّر بـ `E2eIds` (`promoterCustomerName/Phone`, `promoterAuditReceipt` + أزرار الهيدر) مش بالنص أو ترتيب الحقول. الهيدر بـ `showVersionInSettings: true` عشان الأزرار الـ 48dp تكفي على 360dp.
   * بتجيب حملات الشركة اللي `isActive && isPromoterActive` (stream حي على `events`). لو أكتر من حملة فيه اختيار «كل الحملات» (`__AUTO_ALL__`) والفاتورة تتقيّم على الكل (`MultiCampaignReceiptEvaluator`).
   * المندوب يصوّر (كاميرا/معرض، أكتر من جزء)، يدخل اسم ورقم العميل، ويبعت. الـ flow في 6.2.
   * لو الحملة موقوفة بتعرض شاشة الإيقاف. **تنبيه:** أي خطأ في تحميل الحملة (مثلًا Anonymous auth مقفول) بيظهر برضه «الحملة موقوفة»، وده مضلل وقت التشخيص.

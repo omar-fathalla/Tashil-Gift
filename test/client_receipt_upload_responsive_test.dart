@@ -6,6 +6,9 @@ import 'package:al_mraay/features/client_portal/presentation/client_receipt_uplo
 import 'package:al_mraay/features/admin/domain/event_model.dart';
 import 'package:al_mraay/core/widgets/m3_adaptive_scaffold.dart';
 import 'package:al_mraay/core/localization/locale_provider.dart';
+import 'package:al_mraay/core/design/app_localizations.dart' show TashilLocale;
+import 'package:al_mraay/features/client_portal/presentation/widgets/receipt_upload_m3.dart'
+    show ReceiptUploadKeys;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -42,6 +45,8 @@ void main() {
               GlobalMaterialLocalizations.delegate,
               GlobalWidgetsLocalizations.delegate,
               GlobalCupertinoLocalizations.delegate,
+              // Same as main.dart: the M3 kit's (material_ui) localizations.
+              ...TashilLocale.delegates,
             ],
             home: MediaQuery(
               data: MediaQueryData(size: screenSize),
@@ -69,16 +74,26 @@ void main() {
       // Check minimum spend badge
       expect(find.textContaining('150'), findsOneWidget);
 
-      // Check Name and Phone TextFields
-      final textFields = find.byType(TextField);
+      // Check Name and Phone fields (TAG-105: kit fields, found by key;
+      // EditableText is the shared widgets-layer editor inside them).
+      final textFields = find.byType(EditableText);
       expect(textFields, findsNWidgets(2));
 
-      final nameField = tester.widget<TextField>(textFields.first);
+      final nameField = tester.widget<EditableText>(find.descendant(
+          of: find.byKey(ReceiptUploadKeys.customerName),
+          matching: find.byType(EditableText)));
       expect(nameField.textInputAction, TextInputAction.next);
 
-      final phoneField = tester.widget<TextField>(textFields.last);
+      final phoneField = tester.widget<EditableText>(find.descendant(
+          of: find.byKey(ReceiptUploadKeys.customerPhone),
+          matching: find.byType(EditableText)));
       expect(phoneField.textInputAction, TextInputAction.done);
       expect(phoneField.keyboardType, TextInputType.phone);
+      // The name field comes before the phone field.
+      expect(
+        tester.getTopLeft(find.byKey(ReceiptUploadKeys.customerName)).dy,
+        lessThan(tester.getTopLeft(find.byKey(ReceiptUploadKeys.customerPhone)).dy),
+      );
 
       // Check Camera and Gallery action buttons
       expect(find.byIcon(Icons.camera_alt_rounded), findsOneWidget);
@@ -100,7 +115,7 @@ void main() {
       expect(find.text('أهلاً بكم في مهرجان الصيف'), findsOneWidget);
       expect(find.byIcon(Icons.camera_alt_rounded), findsOneWidget);
       expect(find.byIcon(Icons.photo_library_rounded), findsOneWidget);
-      expect(find.byType(TextField), findsNWidgets(2));
+      expect(find.byType(EditableText), findsNWidgets(2));
     });
 
     testWidgets('Translates seamlessly into English on mobile', (tester) async {
@@ -129,17 +144,18 @@ void main() {
       await tester.pumpWidget(createTestWidget(screenSize: const Size(390, 844)));
       await tester.pumpAndSettle();
 
-      final textFields = find.byType(TextField);
-      expect(textFields, findsNWidgets(2));
+      expect(find.byType(EditableText), findsNWidgets(2));
+      final nameField = find.byKey(ReceiptUploadKeys.customerName);
+      final phoneField = find.byKey(ReceiptUploadKeys.customerPhone);
 
       // Enter name
-      await tester.enterText(textFields.first, 'Omar Fathalla');
+      await tester.enterText(nameField, 'Omar Fathalla');
       await tester.pumpAndSettle();
       expect(find.text('Omar Fathalla'), findsOneWidget);
       expect(find.byIcon(Icons.clear_rounded), findsOneWidget);
 
       // Enter phone
-      await tester.enterText(textFields.last, '01211857725');
+      await tester.enterText(phoneField, '01211857725');
       await tester.pumpAndSettle();
       expect(find.text('01211857725'), findsOneWidget);
       expect(find.byIcon(Icons.clear_rounded), findsNWidgets(2));

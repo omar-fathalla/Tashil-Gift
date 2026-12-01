@@ -2,6 +2,7 @@
 // (the app opens in Arabic whatever the browser locale is).
 import 'dart:js_interop';
 
+import 'package:al_mraay/core/services/e2e_semantics.dart';
 import 'package:al_mraay/main.dart' as app;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -73,9 +74,11 @@ Future<void> uploadReceipt(PatrolIntegrationTester $, List<int> bytes) async {
   } finally {
     semantics.dispose();
   }
-  const scan = 'فحص الفاتورة بالذكاء الاصطناعي';
-  await $(scan).waitUntilExists(timeout: _long);
-  await $(scan).scrollTo().tap();
+  // TAG-105: the scan button by its stable key (its text changes with the
+  // number of parts).
+  final scan = $(find.byKey(const ValueKey<String>(E2eIds.promoterAuditReceipt)));
+  await scan.waitUntilExists(timeout: _long);
+  await scan.scrollTo().tap();
 }
 
 /// On the gift screen: picks the first gift and confirms, once per chance.

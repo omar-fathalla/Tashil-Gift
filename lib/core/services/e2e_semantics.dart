@@ -34,6 +34,11 @@ abstract final class E2eIds {
   static const promoterGiftBalance = 'e2e-promoter-gift-balance';
   static const promoterInvoices = 'e2e-promoter-invoices';
   static const useSyntheticReceipt = 'e2e-use-synthetic-receipt';
+  // TAG-105: the customer fields and the scan button, so the flows do not
+  // depend on field order or on the button text (it changes with the parts).
+  static const promoterCustomerName = 'e2e-promoter-customer-name';
+  static const promoterCustomerPhone = 'e2e-promoter-customer-phone';
+  static const promoterAuditReceipt = 'e2e-promoter-audit-receipt';
 
   // TAG-91: agency (ops) portal journey. Every editable branch balance cell
   // carries this id; a flow picks one with `index:`.
