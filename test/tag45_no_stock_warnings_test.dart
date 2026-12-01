@@ -96,7 +96,8 @@ void main() {
     final save = src.substring(src.indexOf('Future<void> _saveEvent() async {'), src.indexOf('setState(() => _isLoading = true);', src.indexOf('Future<void> _saveEvent() async {')));
     expect(save.contains('tierOptionStockError('), isFalse);
     expect(save.contains('tierOptionStockIssues('), isFalse);
-    expect(save.contains('CampaignActivationSummaryDialog.show('), isTrue);
+    // TAG-112: the review returns a decision (save / save and activate).
+    expect(save.contains('CampaignActivationSummaryDialog.showDecision('), isTrue);
   });
 
   test('the review dialog has no red empty-stock line', () {

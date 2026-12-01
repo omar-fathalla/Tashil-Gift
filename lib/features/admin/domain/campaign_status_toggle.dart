@@ -27,3 +27,32 @@ class CampaignStatusToggle {
         fieldStatusUpdatedBy: uid,
       };
 }
+
+/// TAG-112: «حفظ وتفعيل دلوقتي» on the edit review. Called only after the
+/// server confirmed the edit; writes the same patch as the dashboard switch.
+class CampaignActivateNow {
+  const CampaignActivateNow._();
+
+  static const String doneText = 'التعديل اتحفظ والحملة اتفعّلت.';
+  static const String failedText =
+      'التعديل اتحفظ، بس التفعيل ماتمّش. فعّل الحملة من مفتاح الحالة في لوحة التحكم.';
+
+  /// True when the switch was written; false (never throws) otherwise.
+  static Future<bool> run(
+    FirebaseFirestore firestore, {
+    required String eventId,
+    required String uid,
+    Object? timestamp,
+  }) async {
+    if (eventId.isEmpty) return false;
+    try {
+      await firestore
+          .collection('events')
+          .doc(eventId)
+          .update(CampaignStatusToggle.patch(active: true, uid: uid, timestamp: timestamp));
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+}
