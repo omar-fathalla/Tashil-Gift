@@ -84,14 +84,20 @@ void main() {
         contains(startsWith('receipts/$delegateSlug/$delegateEventId/')),
         reason: 'the receipt image must go through Storage, not a data: URL',
       );
-      await $('الرصيد').scrollTo().tap();
+      // The page may be scrolled down after the last customer; scrollTo only
+      // scrolls forward, ensureVisible goes back up to the button.
+      await $.tester.ensureVisible(find.text('الرصيد'));
+      await $.pump(const Duration(milliseconds: 300));
+      await $('الرصيد').tap();
       // 150: 5 -> 3, 100: 5 -> 4 (the "today" counters follow the receipt date).
       await waitOrDump($, $(RegExp('3 من إجمالي 5')));
       expect($(RegExp('4 من إجمالي 5')), findsWidgets);
       await $('إغلاق نافذة الرصيد').tap();
 
       // 6. The delegate's invoices log lists the receipt.
-      await $('الفواتير').scrollTo().tap();
+      await $.tester.ensureVisible(find.text('الفواتير'));
+      await $.pump(const Duration(milliseconds: 300));
+      await $('الفواتير').tap();
       await waitOrDump($, $(RegExp(RegExp.escape(receiptNumber))));
       await $.tester.tapAt(const Offset(5, 5)); // close the dialog (barrier)
       await $.pump(const Duration(seconds: 1));
