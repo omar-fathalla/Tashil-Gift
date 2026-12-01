@@ -408,6 +408,7 @@ feature branch ──PR──► dev ──(version PR)──► release PR ─�
 | `deploy-production.yml` | push على `main` أو يدوي (rollback بـ `ref` و`allow_older_version`) | hosting + functions + firestore:rules على `tashil-gift` |
 
 * الـ indexes ما بتتنشرش أوتوماتيك على الإنتاج (TAG-76).
+* **صلاحيات IAM للنشر (TAG-103):** أول Firestore trigger (`onCompanyProductWritten`) احتاج `roles/datastore.viewer` لحساب النشر و roles لـ Pub/Sub service agent وcompute default SA، وEventarc محتاج دقايق بعد الإضافة. القايمة والأوامر في `docs/08-ci-cd-and-release.md` («صلاحيات IAM للنشر»)؛ راجعها قبل أي مشروع جديد أو trigger جديد. `deploy-production.yml` فيه preflight (`tool/ci/firestore_deploy_preflight.py`، قراية بس) بيوقف قبل النشر لو حساب النشر مش قادر يقرا `databases/(default)`، ولو النشر فشل الـ summary بيحذّر إن الـ rules والـ functions ممكن تكون اتنشرت جزئيًا.
 * بيانات dev الوهمية: `tool/seed_dev.js` (أو push على `dev` فيه `[seed]` في **عنوان** الـ commit؛ ما بيغيّرش أي باسورد موجود). باسورد `dev-admin@example.com` ثابت = GitHub secret `DEV_ADMIN_PASSWORD` (كل نشر على `dev` بيرجّعه ليه، `tool/dev/pin_dev_admin_password.js`). ما تغيّرش باسوردات dev من غير ما تسأل محمد. التفاصيل في `docs/DEV_ENVIRONMENT.md`.
 * بعد أي نشر مصرّح بيه اذكر: الإصدار (`v2.0.X (Build #N)`)، و https://console.firebase.google.com/project/tashil-gift/overview ، و https://tashil-gift.web.app (AGENTS.md #3).
 

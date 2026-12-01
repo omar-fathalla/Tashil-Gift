@@ -34,6 +34,13 @@ Credentials: the `FIREBASE_SERVICE_ACCOUNT_TASHIL_GIFT` secret is written to
 `$RUNNER_TEMP` only for the deploy step and deleted afterwards. Never indexes,
 never `--force`.
 
+Preflight (TAG-103): before `firebase deploy`, `deploy-production.yml` runs
+`firestore_deploy_preflight.py --project tashil-gift` (one read-only GET on
+`databases/(default)` with the deploy key). A 403 stops the job before
+anything deploys and prints the `roles/datastore.viewer` grant command. On any
+failure a summary step warns that rules/functions may be partially deployed.
+IAM list: `docs/08-ci-cd-and-release.md`.
+
 Test gate (TAG-82): `run_gate.sh` runs only the tools a change needs
 (`gate_buckets.py`), `--all` runs every tool. `static_guards.py` is read-only;
 intended findings live in `guards_allowlist.txt` with a reason. `gate.yml` is
