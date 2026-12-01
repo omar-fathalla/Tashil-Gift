@@ -14,6 +14,7 @@ const admin = require("../admin_sdk");
 const { applyCampaignPrizeClaim } = require("../security_functions")._testing;
 const { dryRunCampaignEligibilityHandler } = require("../campaign_dry_run");
 const { planContentWrite, withCampaignContent } = require("../campaign_content");
+const { migrateOne } = require("../scripts/migrate_campaign_content");
 
 const PROJECT = process.env.GCLOUD_PROJECT || "";
 const RUN = !!process.env.FIRESTORE_EMULATOR_HOST && PROJECT.startsWith("demo-");
@@ -139,4 +140,50 @@ test("migration script: dry-run writes nothing, --apply externalizes and is idem
 test("migration script refuses --apply on a non-demo project without approval", { skip: !RUN }, () => {
   const script = path.join(__dirname, "..", "scripts", "migrate_campaign_content.js");
   assert.throws(() => execFileSync("node", [script, "--project", "tashil-gift", "--apply"], { env: process.env, stdio: "pipe" }));
+});
+
+test("TAG-63: a campaign changed after it was read is reported as error and nothing is written", { skip: !RUN }, async () => {
+  const big = Object.assign(campaign(), { requiredProducts: manyProducts(3636), customPrompt: "ج".repeat(145000) });
+  const ref = db.collection("events").doc("E_t63_race");
+  await ref.set(big);
+  const stale = await ref.get();
+  // An admin save (or a prize claim) lands between the read and the write.
+  await ref.update({ minimumSpend: 150 });
+  const res = await migrateOne(db, stale, true);
+  assert.equal(res.action, "error");
+  assert.equal(res.planned, "externalize");
+  assert.match(res.note, /changed after it was read/);
+  const now = (await ref.get()).data();
+  assert.equal(now.minimumSpend, 150);
+  assert.deepEqual(now.requiredProducts, big.requiredProducts);
+  assert.equal("hasExternalContent" in now, false);
+  assert.equal((await ref.collection("content").get()).size, 0);
+  // The rerun reads the fresh doc and migrates it.
+  const again = await migrateOne(db, await ref.get(), true);
+  assert.equal(again.action, "externalize");
+  assert.equal(again.applied, true);
+  assert.equal((await migrateOne(db, await ref.get(), true)).action, "skip");
+});
+
+test("TAG-63: the script prints the report with a summary and exits 1 when a campaign errors", { skip: !RUN }, async () => {
+  await db.collection("events").doc("E_t63_broken").set(Object.assign(campaign(), { hasExternalContent: true, contentVersion: 3, contentChunks: 2 }));
+  const script = path.join(__dirname, "..", "scripts", "migrate_campaign_content.js");
+  let out;
+  try {
+    execFileSync("node", [script, "--project", PROJECT, "--event", "E_t63_broken"], { env: process.env, stdio: "pipe" });
+    assert.fail("expected exit code 1");
+  } catch (e) {
+    assert.equal(e.status, 1);
+    out = JSON.parse(e.stdout.toString());
+  }
+  assert.equal(out.report[0].action, "error");
+  assert.equal(out.summary.errors, 1);
+});
+
+test("TAG-63: the script refuses a project outside the allowlist before touching Firestore", { skip: !RUN }, () => {
+  const script = path.join(__dirname, "..", "scripts", "migrate_campaign_content.js");
+  assert.throws(
+    () => execFileSync("node", [script, "--project", "practice-firebase-72df1"], { env: process.env, stdio: "pipe" }),
+    (e) => /not allowed/.test(String(e.stderr)),
+  );
 });

@@ -31,3 +31,6 @@ prod-project | functions/scripts/check_hosting_cache_emulator.js | if (PROJECT =
 prod-project     | tool/ci/static_guards.py | * | docstring describes the check
 prod-project     | tool/ci/test_gate_tools.py | * | planted test cases
 firebase-project | tool/ci/test_gate_tools.py | * | planted test cases
+
+# --- TAG-63: the campaign content migration must be able to target prod (Mohamed chose this rule, 2026-12-01). ---
+prod-project     | functions/scripts/migrate_campaign_content.js | const ALLOWED_PROJECTS = ["tashil-gift-dev", "tashil-gift"]; | project allowlist; --apply on prod still needs --approved-by
