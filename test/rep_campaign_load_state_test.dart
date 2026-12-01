@@ -1,6 +1,7 @@
 // TAG-81: the rep link must show "الحملة موقوفة" only for a paused campaign,
 // and a session / load error must show a retry view instead.
 import 'package:al_mraay/core/services/firebase_service.dart';
+import 'package:al_mraay/core/utils/receipt_date_window.dart';
 import 'package:al_mraay/core/widgets/campaign_suspended_screen.dart';
 import 'package:al_mraay/core/widgets/portal_data_error_view.dart';
 import 'package:al_mraay/features/client_portal/domain/campaign_load_state.dart';
@@ -128,8 +129,13 @@ Map<String, dynamic> _event({
   required String name,
   bool isActive = true,
   bool isPromoterActive = true,
+  DateTime? startDate,
+  DateTime? endDate,
 }) => {
   'eventName': name,
+  'welcomeTitle': 'welcome $name',
+  if (startDate != null) 'startDate': Timestamp.fromDate(startDate),
+  if (endDate != null) 'endDate': Timestamp.fromDate(endDate),
   'targetCompany': 'Acme',
   'companySlug': 'acme',
   'isActive': isActive,
@@ -349,6 +355,182 @@ void main() {
       expect(find.byType(CampaignSuspendedScreen), findsNothing);
       expect(find.text('رابط الحملة غير مكتمل.'), findsOneWidget);
       expect(find.text('إعادة المحاولة'), findsNothing);
+    });
+  });
+  // TAG-94 (QA-31): reps see only campaigns open today in Cairo time.
+  group('ClientReceiptUploadScreen date window (TAG-94)', () {
+    // 2026-11-29 12:00 Cairo (UTC+2).
+    final now = DateTime.utc(2026, 11, 29, 10);
+    setUp(() => campaignClock = () => now);
+    tearDown(() => campaignClock = DateTime.now);
+
+    Future<FakeFirebaseFirestore> seed() async {
+      final fs = FakeFirebaseFirestore();
+      final events = fs.collection('events');
+      await events
+          .doc('running')
+          .set(
+            _event(
+              name: 'Running',
+              startDate: DateTime.utc(2026, 11, 28, 10),
+              endDate: DateTime.utc(2026, 12, 18, 10),
+            ),
+          );
+      await events
+          .doc('tomorrow')
+          .set(
+            _event(
+              name: 'Tomorrow',
+              startDate: DateTime.utc(2026, 11, 30, 10),
+              endDate: DateTime.utc(2026, 12, 14, 10),
+            ),
+          );
+      // Ended yesterday, auto-close has not switched it off yet.
+      await events
+          .doc('ended')
+          .set(
+            _event(
+              name: 'Ended',
+              startDate: DateTime.utc(2026, 11, 1, 10),
+              endDate: DateTime.utc(2026, 11, 28, 10),
+            ),
+          );
+      return fs;
+    }
+
+    testWidgets('company link lists only the running campaign', (tester) async {
+      final fs = await seed();
+
+      await tester.pumpWidget(
+        _app(firestore: fs, auth: _anonAuth(), companySlug: 'acme'),
+      );
+      await _settle(tester);
+
+      expect(find.text('welcome Running'), findsOneWidget);
+      expect(find.text('welcome Tomorrow'), findsNothing);
+      expect(find.text('welcome Ended'), findsNothing);
+      expect(find.byType(DropdownButtonFormField<String>), findsNothing);
+      expect(find.textContaining('عروض متاحة'), findsNothing);
+    });
+
+    testWidgets('campaign starting today (Cairo 00:00) is listed', (
+      tester,
+    ) async {
+      final fs = FakeFirebaseFirestore();
+      // Start day 2026-11-29 Cairo, stored as Cairo midnight (22:00 UTC).
+      await fs
+          .collection('events')
+          .doc('today')
+          .set(
+            _event(
+              name: 'Today',
+              startDate: DateTime.utc(2026, 11, 28, 22),
+              endDate: DateTime.utc(2026, 12, 5, 10),
+            ),
+          );
+      // End day 2026-11-29 Cairo: still open until Cairo midnight.
+      await fs
+          .collection('events')
+          .doc('last-day')
+          .set(
+            _event(
+              name: 'LastDay',
+              startDate: DateTime.utc(2026, 11, 1, 10),
+              endDate: DateTime.utc(2026, 11, 29, 10),
+            ),
+          );
+
+      await tester.pumpWidget(
+        _app(firestore: fs, auth: _anonAuth(), companySlug: 'acme'),
+      );
+      await _settle(tester);
+
+      expect(find.textContaining('2 عروض متاحة'), findsOneWidget);
+    });
+
+    testWidgets('?event= link to a campaign starting tomorrow -> noCampaign', (
+      tester,
+    ) async {
+      final fs = FakeFirebaseFirestore();
+      await fs
+          .collection('events')
+          .doc('tomorrow')
+          .set(
+            _event(
+              name: 'Tomorrow',
+              startDate: DateTime.utc(2026, 11, 30, 10),
+              endDate: DateTime.utc(2026, 12, 14, 10),
+            ),
+          );
+
+      await tester.pumpWidget(
+        _app(
+          firestore: fs,
+          auth: _anonAuth(),
+          companySlug: 'acme',
+          eventId: 'tomorrow',
+        ),
+      );
+      await _settle(tester);
+
+      expect(find.text('welcome Tomorrow'), findsNothing);
+      expect(find.byType(CampaignSuspendedScreen), findsNothing);
+      expect(
+        find.text('لا توجد حملة متاحة على هذا الرابط حاليًا.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets(
+      'bare ?event= link to a campaign starting tomorrow -> noCampaign',
+      (tester) async {
+        final fs = FakeFirebaseFirestore();
+        await fs
+            .collection('events')
+            .doc('tomorrow')
+            .set(
+              _event(
+                name: 'Tomorrow',
+                startDate: DateTime.utc(2026, 11, 30, 10),
+                endDate: DateTime.utc(2026, 12, 14, 10),
+              ),
+            );
+
+        await tester.pumpWidget(
+          _app(firestore: fs, auth: _anonAuth(), eventId: 'tomorrow'),
+        );
+        await _settle(tester);
+
+        expect(find.byType(CampaignSuspendedScreen), findsNothing);
+        expect(
+          find.text('لا توجد حملة متاحة على هذا الرابط حاليًا.'),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets('bare ?event= link to a paused campaign keeps paused screen', (
+      tester,
+    ) async {
+      final fs = FakeFirebaseFirestore();
+      await fs
+          .collection('events')
+          .doc('paused')
+          .set(
+            _event(
+              name: 'Paused',
+              isActive: false,
+              startDate: DateTime.utc(2026, 11, 28, 10),
+              endDate: DateTime.utc(2026, 12, 18, 10),
+            ),
+          );
+
+      await tester.pumpWidget(
+        _app(firestore: fs, auth: _anonAuth(), eventId: 'paused'),
+      );
+      await _settle(tester);
+
+      expect(find.byType(CampaignSuspendedScreen), findsOneWidget);
     });
   });
 }
