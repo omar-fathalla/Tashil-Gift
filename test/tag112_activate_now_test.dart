@@ -5,7 +5,9 @@ import 'dart:io';
 
 import 'package:al_mraay/core/utils/receipt_date_window.dart';
 import 'package:al_mraay/features/admin/domain/campaign_activation_review.dart';
+import 'package:al_mraay/features/admin/domain/campaign_status_toggle.dart';
 import 'package:al_mraay/features/admin/domain/event_model.dart';
+import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:al_mraay/features/admin/presentation/widgets/campaign_activation_summary_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -107,15 +109,46 @@ void main() {
     expect(find.text('حفظ وتفعيل دلوقتي'), findsNothing);
   });
 
-  test('the screen activates only after a confirmed save, with the dashboard switch patch', () {
+  group('CampaignActivateNow (fake Firestore)', () {
+    test('writes the dashboard switch patch on the campaign', () async {
+      final db = FakeFirebaseFirestore();
+      await db.collection('events').doc('e1').set({'isActive': false, 'pausedManually': false, 'eventName': 'Knorr'});
+      final ok = await CampaignActivateNow.run(db, eventId: 'e1', uid: 'admin-1', timestamp: 'T');
+      expect(ok, isTrue);
+      final d = (await db.collection('events').doc('e1').get()).data()!;
+      expect(d['isActive'], isTrue);
+      expect(d['pausedManually'], isFalse);
+      expect(d['statusUpdatedBy'], 'admin-1');
+      expect(d['statusUpdatedAt'], 'T');
+      expect(d['eventName'], 'Knorr');
+    });
+    test('a missing campaign or empty id returns false and never throws', () async {
+      final db = FakeFirebaseFirestore();
+      expect(await CampaignActivateNow.run(db, eventId: 'nope', uid: 'u'), isFalse);
+      expect(await CampaignActivateNow.run(db, eventId: '', uid: 'u'), isFalse);
+    });
+  });
+
+  test('the screen activates inside the confirmed-save step, before the links dialog, for every path', () {
     final src = File('lib/features/admin/presentation/create_event_screen.dart').readAsStringSync();
-    final finish = src.indexOf('await _finishConfirmedSave(event, eventId);');
-    final activate = src.indexOf('await _activateAfterSave(eventId, uid);');
-    expect(finish, greaterThan(0));
-    expect(activate, greaterThan(finish), reason: 'activation must come after the confirmed save');
-    // The unconfirmed (timeout) branch returns before reaching the activation.
-    final unconfirmed = src.indexOf('if (outcome == CampaignSaveOutcome.unconfirmed)');
-    expect(unconfirmed, inInclusiveRange(0, finish));
-    expect(src, contains('.update(CampaignStatusToggle.patch(active: true, uid: uid))'));
+    final finishStart = src.indexOf('Future<void> _finishConfirmedSave(EventModel event, String eventId) async {');
+    final finishEnd = src.indexOf('  Future<void> _onLateSaveConfirmed(');
+    final finish = src.substring(finishStart, finishEnd);
+    final activate = finish.indexOf('CampaignActivateNow.run(');
+    final links = finish.indexOf('_showCampaignSuccessLinksDialog(');
+    final pop = finish.indexOf('Navigator.of(context).pop()');
+    expect(activate, greaterThan(0));
+    expect(activate, lessThan(links), reason: 'activate before the links dialog');
+    expect(activate, lessThan(pop), reason: 'activate before the screen closes');
+    // The choice lives on the state, so the late paths that call
+    // _finishConfirmedSave (onLateSuccess, «تحقق») apply it as well.
+    expect(src, contains('_activateOnConfirm = decision == CampaignReviewDecision.saveAndActivate'));
+    final saveStart = src.indexOf('Future<void> _saveEvent() async {');
+    final save = src.substring(saveStart, src.indexOf('Future<bool> _confirmCampaignDocSize('));
+    expect(save.contains('CampaignActivateNow.run('), isFalse, reason: 'no write before the save is confirmed');
+    for (final late in ['Future<void> _onLateSaveConfirmed(', 'Future<void> _verifyPendingSave() async {']) {
+      final body = src.substring(src.indexOf(late));
+      expect(body.substring(0, body.indexOf('\n  }\n')).contains('_finishConfirmedSave('), isTrue, reason: late);
+    }
   });
 }

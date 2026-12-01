@@ -239,6 +239,8 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
 
   // N-01: stable new-campaign id + the save waiting for server confirmation.
   final CampaignSaveFlow _saveFlow = CampaignSaveFlow();
+  /// TAG-112: the admin chose «حفظ وتفعيل دلوقتي» for the save in flight.
+  bool _activateOnConfirm = false;
   EventModel? _pendingSavedEvent;
   bool _verifyingSave = false;
   String? _verifyMessage;
@@ -4477,6 +4479,9 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
       ),
     );
     if (decision == CampaignReviewDecision.cancel || !mounted) return;
+    // TAG-112: kept on the state so the late-confirm paths (onLateSuccess,
+    // «تحقق») apply it too; used once, inside _finishConfirmedSave.
+    _activateOnConfirm = decision == CampaignReviewDecision.saveAndActivate && widget.eventToEdit != null;
 
     setState(() => _isLoading = true);
     
@@ -4605,11 +4610,6 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
       }
 
       await _finishConfirmedSave(event, eventId);
-      // TAG-112: «حفظ وتفعيل دلوقتي» writes the dashboard switch only after
-      // the server confirmed the edit; a failure here keeps the saved edit.
-      if (decision == CampaignReviewDecision.saveAndActivate && !isNew) {
-        await _activateAfterSave(eventId, uid);
-      }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -4628,36 +4628,6 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
     } finally {
       if (mounted) {
         setState(() => _isLoading = false);
-      }
-    }
-  }
-
-  /// TAG-112: turns the campaign on with the same write as the dashboard
-  /// switch (clears pausedManually, records who and when).
-  Future<void> _activateAfterSave(String eventId, String uid) async {
-    try {
-      await ref
-          .read(firestoreProvider)
-          .collection('events')
-          .doc(eventId)
-          .update(CampaignStatusToggle.patch(active: true, uid: uid));
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('التعديل اتحفظ والحملة اتفعّلت.', style: GoogleFonts.cairo())),
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              'التعديل اتحفظ، بس التفعيل ماتمّش. فعّل الحملة من مفتاح الحالة في لوحة التحكم.',
-              style: GoogleFonts.cairo(),
-            ),
-            backgroundColor: Theme.of(context).colorScheme.error,
-            duration: const Duration(seconds: 10),
-          ),
-        );
       }
     }
   }
@@ -4737,6 +4707,25 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
           backgroundColor: Theme.of(context).colorScheme.tertiary,
         ),
       );
+    }
+
+    // TAG-112: «حفظ وتفعيل دلوقتي». The edit is confirmed at this point (this
+    // runs for the normal, late and «تحقق» paths); the switch is written
+    // before the links dialog, while the screen and ref are still alive.
+    if (_activateOnConfirm) {
+      _activateOnConfirm = false;
+      final uid = ref.read(firebaseAuthProvider).currentUser?.uid ?? '';
+      final activated = await CampaignActivateNow.run(firestore, eventId: eventId, uid: uid);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(activated ? CampaignActivateNow.doneText : CampaignActivateNow.failedText,
+                style: GoogleFonts.cairo()),
+            backgroundColor: activated ? null : Theme.of(context).colorScheme.error,
+            duration: Duration(seconds: activated ? 6 : 10),
+          ),
+        );
+      }
     }
 
     if (mounted) {
