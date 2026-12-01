@@ -276,3 +276,38 @@ test("handler: no hedge when the fallback is the primary itself", async () => {
   assert.deepStrictEqual(calls.map((c) => c.model), ["gemini-3.6-flash"]);
   assert.strictEqual(result.hedged, false);
 });
+
+// --- TAG-111: explicit tier wins over the receipt schema --------------------
+const { receiptScanKind, requestTierLabel } = require("../gemini_route");
+const RECEIPT_SCHEMA = { type: "OBJECT", properties: { isValid: {}, receiptNumber: {}, extractedProducts: {} } };
+
+test("TAG-111: receipt_deep with the receipt schema is not a fast scan", () => {
+  assert.strictEqual(receiptScanKind({ tier: "receipt_deep", generationConfig: { responseSchema: RECEIPT_SCHEMA } }), null);
+  assert.strictEqual(isReceiptScanRequest({ tier: "receipt_deep", generationConfig: { responseSchema: RECEIPT_SCHEMA } }), false);
+  assert.strictEqual(receiptScanKind({ tier: "receipt_fast" }), "receipt_fast");
+  assert.strictEqual(receiptScanKind({ generationConfig: { responseSchema: RECEIPT_SCHEMA } }), "receipt_schema");
+  assert.strictEqual(receiptScanKind({ tier: "something_new", generationConfig: { responseSchema: RECEIPT_SCHEMA } }), null);
+});
+
+test("TAG-111: log label shows the real tier", () => {
+  assert.strictEqual(requestTierLabel({ tier: "receipt_fast" }), "receipt_fast");
+  assert.strictEqual(requestTierLabel({ tier: "receipt_deep" }), "receipt_deep");
+  assert.strictEqual(requestTierLabel({ generationConfig: { responseSchema: RECEIPT_SCHEMA } }), "receipt_schema");
+  assert.strictEqual(requestTierLabel({ model: "gemini-3.7-flash" }), "other");
+  assert.strictEqual(requestTierLabel({ tier: "Bad Tier!" }), "other");
+});
+
+test("handler TAG-111: a deep-audit fallback on gemini-3.7-flash is neither rerouted nor hedged", async () => {
+  const { result, calls } = await runHandler({
+    aiEngine: { server_model_overrides: { "gemini-3.7-flash": "gemini-3.6-flash" }, server_hedge_after_ms: 10 },
+    plan: { "gemini-3.7-flash": { ms: 60 } },
+    data: {
+      model: "gemini-3.7-flash",
+      tier: "receipt_deep",
+      contents: [{ role: "user", parts: [{ text: "audit" }] }],
+      generationConfig: { responseSchema: RECEIPT_SCHEMA },
+    },
+  });
+  assert.deepStrictEqual(calls.map((c) => c.model), ["gemini-3.7-flash"]);
+  assert.strictEqual(result.hedged, false);
+});

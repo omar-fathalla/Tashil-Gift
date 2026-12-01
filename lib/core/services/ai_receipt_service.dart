@@ -1053,6 +1053,8 @@ class AiReceiptService {
           ],
         ),
       ),
+      // TAG-111: forensic / main-model reads keep their own model on the server.
+      requestTier: CloudGenerativeModel.receiptDeepTier,
     );
   }
 
@@ -1283,6 +1285,14 @@ class AiReceiptService {
     return remaining < perCall ? remaining : perCall;
   }
 
+  /// TAG-111: the request tier each scan model sends to geminiGenerate.
+  @visibleForTesting
+  static Map<String, String?> scanModelTiersForTest(String name) => {
+        'fast': _createFastTierModel(name).requestTier,
+        'main': _createModel(name).requestTier,
+        'deep': _createDeepAuditModel(name).requestTier,
+      };
+
   static CloudGenerativeModel _createDeepAuditModel(String name) {
     return CloudGenerativeModel(
       model: name,
@@ -1302,6 +1312,8 @@ class AiReceiptService {
         maxOutputTokens: 8192,
         responseSchema: _fastTierSchema,
       ),
+      // TAG-111: forensic / main-model reads keep their own model on the server.
+      requestTier: CloudGenerativeModel.receiptDeepTier,
     );
   }
 
