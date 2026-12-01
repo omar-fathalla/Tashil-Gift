@@ -1,6 +1,10 @@
-import 'package:flutter/material.dart';
+import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
+import 'package:flutter/material.dart' as legacy;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:al_mraay/core/design/m3_scope.dart';
+import 'package:al_mraay/core/services/firebase_service.dart';
 import 'package:al_mraay/core/localization/app_strings.dart';
 import 'package:al_mraay/features/admin/domain/event_model.dart';
 import 'package:al_mraay/features/client_portal/presentation/widgets/campaign_brief_dialog.dart';
@@ -30,7 +34,117 @@ void main() {
     });
 
     testWidgets('CampaignBriefDialog renders company info, structured rules, and badges cleanly', (tester) async {
-      final testEvent = EventModel(
+      final testEvent = _event();
+
+      // The app around the dialog still uses the old flutter/material
+      // MaterialApp; the dialog brings its own M3Scope (TAG-108).
+      await tester.pumpWidget(_host(CampaignBriefDialog(event: testEvent)));
+      await tester.pumpAndSettle();
+
+      // Verify header and company title
+      expect(find.text('فكرة وشروط العرض الترويجي'), findsOneWidget);
+      expect(find.textContaining('يونيليفر'), findsWidgets);
+      expect(find.textContaining('مهرجان الصيف الترويجي'), findsWidgets);
+
+      // Verify rules titles and conditions
+      expect(find.text('عرض كلير 360 مل -> هدية كلير 90 مل'), findsOneWidget);
+      expect(find.textContaining('كلير 360 مل'), findsWidgets);
+      expect(find.text('كلير 90 مل هدية'), findsOneWidget);
+
+      expect(find.text('عرض اسبراي ريكسونا أو أكس (قطعتين) -> فواتشر 125 ج.م'), findsOneWidget);
+      expect(find.textContaining('اسبراي ريكسونا'), findsWidgets);
+      expect(find.text('قسيمة مشتريات بقيمة 125 ج.م'), findsOneWidget);
+
+      // Verify linked gifts breakdown badges
+      expect(find.text('2 × فواتشر 50 جنيه'), findsOneWidget);
+      expect(find.text('1 × فواتشر 25 جنيه'), findsOneWidget);
+
+      // Verify close button
+      expect(find.text('إغلاق الدليل'), findsOneWidget);
+    });
+
+    testWidgets('dialog content uses the M3 kit theme from M3Scope', (tester) async {
+      await tester.pumpWidget(_host(CampaignBriefDialog(event: _event())));
+      await tester.pumpAndSettle();
+
+      final ctx = tester.element(find.text('دليل وقواعد الحملة'));
+      final expected = M3Scope.themeFor(legacy.ThemeData());
+      expect(Theme.of(ctx).colorScheme.primary, expected.colorScheme.primary);
+      expect(Theme.of(ctx).textTheme.titleMedium?.fontFamily,
+          expected.textTheme.titleMedium?.fontFamily);
+    });
+
+    for (final dark in [false, true]) {
+      testWidgets('360dp ${dark ? 'dark' : 'light'}: full-screen dialog with app bar and kept texts',
+          (tester) async {
+        await _setSize(tester, const Size(360, 780));
+        await tester.pumpWidget(_host(CampaignBriefDialog(event: _event()), dark: dark));
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+        expect(find.byType(AppBar), findsOneWidget);
+        expect(find.byType(CloseButton), findsOneWidget);
+        expect(find.text('دليل وقواعد الحملة'), findsOneWidget);
+        expect(find.text('2 عروض'), findsOneWidget);
+        expect(find.text('الهدايا'), findsOneWidget);
+        expect(find.text('الفواتير'), findsOneWidget);
+        expect(find.text('إغلاق الدليل'), findsOneWidget);
+      });
+    }
+
+    testWidgets('medium width (>= 600dp): basic dialog, not full screen', (tester) async {
+      await _setSize(tester, const Size(900, 900));
+      await tester.pumpWidget(_host(CampaignBriefDialog(event: _event())));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(AppBar), findsNothing);
+      expect(find.byType(Dialog), findsOneWidget);
+      expect(find.text('إغلاق الدليل'), findsOneWidget);
+    });
+
+    testWidgets('show() opens the brief; «إغلاق الدليل» closes it', (tester) async {
+      await _setSize(tester, const Size(360, 780));
+      await tester.pumpWidget(_host(Builder(
+        builder: (context) => Center(
+          child: legacy.TextButton(
+            onPressed: () => CampaignBriefDialog.show(context, _event()),
+            child: const Text('open'),
+          ),
+        ),
+      )));
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      expect(find.text('دليل وقواعد الحملة'), findsOneWidget);
+
+      await tester.tap(find.text('إغلاق الدليل'));
+      await tester.pumpAndSettle();
+      expect(find.text('دليل وقواعد الحملة'), findsNothing);
+    });
+
+    testWidgets('a rule-less campaign shows the empty state', (tester) async {
+      final empty = _event().copyWith(promotionalRules: const []);
+      await tester.pumpWidget(_host(CampaignBriefDialog(event: empty)));
+      await tester.pumpAndSettle();
+      expect(find.text('0 عروض'), findsOneWidget);
+    });
+  });
+}
+
+Widget _host(Widget child, {bool dark = false}) => ProviderScope(
+      overrides: [firestoreProvider.overrideWithValue(FakeFirebaseFirestore())],
+      child: legacy.MaterialApp(
+        theme: legacy.ThemeData(brightness: dark ? Brightness.dark : Brightness.light),
+        home: legacy.Scaffold(body: child),
+      ),
+    );
+
+Future<void> _setSize(WidgetTester tester, Size size) async {
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+}
+
+EventModel _event() => EventModel(
         id: 'unilever_summer_2026',
         eventName: 'مهرجان الصيف الترويجي',
         targetCompany: 'يونيليفر',
@@ -75,38 +189,3 @@ void main() {
           ),
         ],
       );
-
-      await tester.pumpWidget(
-        ProviderScope(
-          child: MaterialApp(
-            home: Scaffold(
-              body: CampaignBriefDialog(event: testEvent),
-            ),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      // Verify header and company title
-      expect(find.text('فكرة وشروط العرض الترويجي'), findsOneWidget);
-      expect(find.textContaining('يونيليفر'), findsWidgets);
-      expect(find.textContaining('مهرجان الصيف الترويجي'), findsWidgets);
-
-      // Verify rules titles and conditions
-      expect(find.text('عرض كلير 360 مل -> هدية كلير 90 مل'), findsOneWidget);
-      expect(find.textContaining('كلير 360 مل'), findsWidgets);
-      expect(find.text('كلير 90 مل هدية'), findsOneWidget);
-
-      expect(find.text('عرض اسبراي ريكسونا أو أكس (قطعتين) -> فواتشر 125 ج.م'), findsOneWidget);
-      expect(find.textContaining('اسبراي ريكسونا'), findsWidgets);
-      expect(find.text('قسيمة مشتريات بقيمة 125 ج.م'), findsOneWidget);
-
-      // Verify linked gifts breakdown badges
-      expect(find.text('2 × فواتشر 50 جنيه'), findsOneWidget);
-      expect(find.text('1 × فواتشر 25 جنيه'), findsOneWidget);
-
-      // Verify close button
-      expect(find.text('إغلاق الدليل'), findsOneWidget);
-    });
-  });
-}
