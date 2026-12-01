@@ -1261,6 +1261,12 @@ class AiReceiptService {
   static const String stage2TimeoutMessage =
       'الفحص أخد وقت أطول من المعتاد (timeout). اضغط "حاول تاني" لإعادة الفحص.';
 
+  /// TAG-107: the price re-read (a second full Gemini call) runs only when
+  /// the first read took less than this; otherwise the rep would wait twice.
+  static const Duration priceReReadSkipAfter = Duration(seconds: 25);
+  static bool shouldPriceReRead(Duration firstScan) =>
+      firstScan < priceReReadSkipAfter;
+
   /// Catalog/branch lookups before the AI call (were unbounded).
   static const Duration preScanLookupTimeout = Duration(seconds: 8);
 
