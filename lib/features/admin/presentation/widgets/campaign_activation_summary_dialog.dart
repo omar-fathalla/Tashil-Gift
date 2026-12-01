@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../../../../core/utils/receipt_date_window.dart';
 import '../../../../core/utils/url_builder.dart';
 import '../../domain/campaign_activation_review.dart';
 import '../../domain/campaign_wording.dart';
@@ -20,6 +21,7 @@ class CampaignActivationSummaryDialog extends StatelessWidget {
     return ok == true;
   }
 
+  /// TAG-97: [d] is already a Cairo calendar day (or null).
   static String _day(DateTime? d) => d == null
       ? 'غير محدد'
       : '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
@@ -114,8 +116,8 @@ class CampaignActivationSummaryDialog extends StatelessWidget {
                   section('بيانات الحملة', Icons.campaign_outlined, [
                     kv('اسم الحملة', e.eventName),
                     kv('الشركة', '${e.targetCompany} (${e.companySlug})'),
-                    kv('من', _day(e.startDate)),
-                    kv('آخر يوم', _day(e.endDate)),
+                    kv('من', _day(campaignFirstDay(e.startDate))),
+                    kv('آخر يوم', _day(campaignLastDay(e.endDate))),
                     kv('السلسلة', e.retailChainName.isEmpty ? '—' : e.retailChainName),
                     kv('الفروع', e.isAllBranches || e.branchNames.isEmpty ? 'كل الفروع' : '${e.branchNames.length} فرع'),
                     kv('طريقة الجائزة', CampaignActivationReview.gameLabel(e.gameType)),
