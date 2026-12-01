@@ -119,7 +119,10 @@ void main() {
   testWidgets('uses the kit theme, not the app theme', (tester) async {
     await tester.pumpWidget(_host(child: _view(_Calls())));
     final ctx = tester.element(find.byType(RepReceiptCaptureView));
-    expect(Theme.of(ctx).textTheme.bodyMedium?.fontFamily, 'Cairo');
+    expect(
+      Theme.of(ctx).textTheme.bodyMedium?.fontFamily,
+      startsWith('Cairo_'),
+    );
   });
 
   testWidgets('empty state: camera and gallery at the POS height (F-19)', (
@@ -292,5 +295,38 @@ void main() {
       find.widgetWithText(FilledButton, 'جاري الفحص'),
     );
     expect(scan.onPressed, isNull);
+  });
+
+  testWidgets('two campaigns: brief and stock found by key, not by icon', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final calls = _Calls();
+    await tester.pumpWidget(
+      _host(
+        size: const Size(360, 1400),
+        child: _view(
+          calls,
+          campaigns: const [
+            RepCampaignOption(id: 'auto', label: 'كل العروض', isAuto: true),
+            RepCampaignOption(id: 'a', label: 'عرض أ'),
+            RepCampaignOption(id: 'b', label: 'عرض ب'),
+          ],
+        ),
+      ),
+    );
+    // TAG-106: the same icons show elsewhere on the page (the card's
+    // fallback logo, the campaign menu), so an icon finder is ambiguous.
+    expect(find.byIcon(Icons.campaign_rounded), findsNWidgets(2));
+    await tester.tap(find.byKey(const ValueKey('e2e-promoter-brief')));
+    await tester.tap(find.byKey(const ValueKey('e2e-promoter-gift-balance')));
+    await tester.tap(find.text('الفواتير'));
+    expect(calls.log, [
+      'e2e-promoter-brief',
+      'e2e-promoter-gift-balance',
+      'e2e-promoter-invoices',
+    ]);
   });
 }

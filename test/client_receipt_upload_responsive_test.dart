@@ -194,5 +194,27 @@ void main() {
       expect(find.byIcon(Icons.camera_alt_rounded), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
+
+    // TAG-106: the brief and stock buttons (by label, as Patrol finds them)
+    // open their dialogs on the real screen. Desktop size: the old dialogs'
+    // own rows are not part of this ticket and are wider in the test font.
+    testWidgets('«الدليل» and «الرصيد» open their dialogs', (tester) async {
+      tester.view.physicalSize = const Size(1200, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() => tester.view.resetPhysicalSize());
+
+      await tester.pumpWidget(createTestWidget(screenSize: const Size(1200, 900)));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('الدليل'));
+      await tester.pumpAndSettle();
+      expect(find.text('دليل وقواعد الحملة'), findsOneWidget);
+      await tester.tap(find.text('إغلاق الدليل').first);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('الرصيد'));
+      await tester.pumpAndSettle();
+      expect(find.text('رصيد ومخزون الهدايا'), findsOneWidget);
+    });
   });
 }

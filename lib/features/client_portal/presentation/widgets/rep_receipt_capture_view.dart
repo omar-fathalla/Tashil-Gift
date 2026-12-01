@@ -230,6 +230,7 @@ class RepReceiptCaptureView extends StatelessWidget {
             child: Tooltip(
               message: a.tooltip,
               child: FilledButton.tonalIcon(
+                key: ValueKey(a.identifier),
                 style: FilledButton.styleFrom(
                   padding: const EdgeInsets.symmetric(
                     horizontal: TashilSpacing.sm,
