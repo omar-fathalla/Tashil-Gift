@@ -1136,7 +1136,9 @@ class _ClientReceiptUploadScreenState
 
       _lastNearMiss = const {};
       _lastPriceCheck = const {};
+      final firstScanWatch = Stopwatch()..start();
       var result = await analyze();
+      firstScanWatch.stop();
 
       // 2.0.171 (A): target lines priced far from the catalog reference get
       // ONE focused fresh re-read; the re-read is used only if it fixed them.
@@ -1144,7 +1146,17 @@ class _ClientReceiptUploadScreenState
         result.extractedProducts,
         catalogForPriceCheck,
       );
-      if (priceFlags.isNotEmpty) {
+      // TAG-107: when the first read was already slow, a second full read
+      // would double the rep's wait; keep the first result.
+      if (priceFlags.isNotEmpty &&
+          !AiReceiptService.shouldPriceReRead(firstScanWatch.elapsed)) {
+        _lastPriceCheck = {
+          'flags': [for (final f in priceFlags.take(5)) f.toJson()],
+          'reread': false,
+          'skipped': 'slow_first_scan',
+          'first_scan_ms': firstScanWatch.elapsedMilliseconds,
+        };
+      } else if (priceFlags.isNotEmpty) {
         final checkWatch = Stopwatch()..start();
         String used = 'original';
         List<PriceSanityFlag> afterFlags = const [];
