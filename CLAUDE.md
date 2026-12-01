@@ -150,7 +150,7 @@ Hosting rewrites (`firebase.json`): `/waha/**` ← `wahaProxy`، روابط ال
 ### الحملة `EventModel` (أهم الحقول)
 
 * هوية: `eventName`, `targetCompany`, `companySlug`, `companyLogoUrl`.
-* حالة: `isActive` (الحملة كلها)، و`isPromoterActive` / `isAgencyActive` / `isManagerActive` (كل بوابة لوحدها)، `startDate`/`endDate`. `autoCloseExpiredCampaigns` بيقفلها بعد يوم النهاية بتوقيت القاهرة.
+* حالة: `isActive` (الحملة كلها)، و`isPromoterActive` / `isAgencyActive` / `isManagerActive` (كل بوابة لوحدها)، `startDate`/`endDate`. `autoCloseExpiredCampaigns` بيقفلها بعد يوم النهاية بتوقيت القاهرة. مفتاح الحالة بيكتب `pausedManually` و`statusUpdatedAt` و`statusUpdatedBy` (uid الأدمن نفسه بس، الـ rules بترفض غيره)، والسبب لو التطبيق هو اللي قفلها في `statusReason` (مثلًا `gift_deleted` لما آخر هدية في آخر قاعدة تتمسح، TAG-115)، والتفعيل بيمسحه.
 * شروط: `minimumSpend`, `requiredProducts`, `customPrompt`, `promotionalIdea`.
 * `promotionalRules: List<PromotionalRuleItem>`: `conditionType` (`by_quantity` | `by_spend` | `combo_spend`)، `minQuantity`/`minSpend`/`maxSpend`، `matchMode` (`OR`/`AND`)، `requiredBrands`، `selectedProductIds/Barcodes/Names`، `rewardType` (`voucher` | `free_product` | `game_spin`)، `allowMultipliers`، `linkedGifts` (كميات نهائية)، `gameType` خاص بالقاعدة، `rewardOptions` (العميل يختار واحدة).
 * لعبة الحملة: `gameType` = `wheel` | `scratch` | `directGift` | `chooseGift` (القاعدة ممكن تغيّرها).
@@ -216,7 +216,8 @@ Hosting rewrites (`firebase.json`): `/waha/**` ← `wahaProxy`، روابط ال
   * لو الحملة موقوفة بتعرض شاشة الإيقاف. **تنبيه:** أي خطأ في تحميل الحملة (مثلًا Anonymous auth مقفول) بيظهر برضه «الحملة موقوفة»، وده مضلل وقت التشخيص.
   * بتسجّل الفواتير المرفوضة للمراجعة (`_recordRejectedReceipt`)، وفشل الحفظ (`logReceiptSaveFailure`).
   * حصاد المنتجات/الأسعار/الفروع الجديدة في الخلفية بيشتغل **للـ staff بس** (المندوب الـ anonymous ممنوع يكتب في المجموعات دي، 2.0.155).
-  * الأزرار العلوية بتفتح الدايالوجات اللي تحت.
+  * أزرار «الدليل» و«الرصيد» و«الفواتير» (تحت كارت الحملة، كانت أيقونات في الهيدر قبل TAG-105) بتفتح الدايالوجات اللي تحت.
+  * **التصميم (TAG-105):** جسم الصفحة كله من الـ M3 kit (`lib/core/design/`) في `widgets/rep_receipt_capture_view.dart`، والشاشة نفسها فيها المنطق بس. الـ kit مبني على `package:material_ui` (أنواع `Theme` و`TextField`... مختلفة عن `flutter/material`)، فالجسم ملفوف في `M3Scope` (`lib/core/design/m3_scope.dart`) اللي بيدّي الـ theme من نفس لون التطبيق وخط Cairo بتاع التطبيق (`GoogleFonts.cairo`، مش ملف الـ playground)، و`main.dart` فيه `WesternDigitsMaterialLocalizations.delegate` علشان الـ sheets. كارت الحملة قصير بطلب محمد (1 ديسمبر): «أهلاً بك» + اسم الحملة + «ارفع فواتير مشترياتك وادخل السحب» + الحد الأدنى، ونصوص الترحيب بتاعة الحملة (`welcomeTitle`/`welcomeMessage`) مابتظهرش في الصفحة دي. في التست دوّر على `kit.TextField` (import `material_ui` as kit) أو بالـ keys `E2eIds.promoterCustomerName`/`promoterCustomerPhone`.
 * **`CampaignBriefDialog`** — فكرة الحملة وقواعد العرض بصياغة مفهومة والفروع المشاركة متجمعة حسب السلسلة (بالـ ID أولًا، والاسم fallback للحملات القديمة).
 * **`CampaignGiftBalanceDialog`** — هدايا الحملة، سجل الصرف اليومي بتنقّل بالتاريخ، ورصيد الفرع. المندوب يقدر «يثبّت» فرعه (محفوظ محليًا).
 * **`PromoterInvoicesDialog`** — سجل فواتير المندوب: فواتيره هو (`submittedByUid`)، وتاريخ الفرع كله عن طريق `listBranchReceipts` (المندوب الـ anonymous مش بيقدر يقرا فواتير غيره مباشرة). بحث وفلترة بالفرع والتاريخ. إعادة الفحص (قواعد سريعة أو AI كامل) **للأدمن بس**.
@@ -360,7 +361,7 @@ Hosting rewrites (`firebase.json`): `/waha/**` ← `wahaProxy`، روابط ال
 8. **صرف واحد لكل فاتورة** (claim ledger على السيرفر). الـ ID الثابت `rcpt_{campaignId}_{receiptNo}` بيمنع التكرار.
 9. **التواريخ** أيام كاملة بتوقيت القاهرة (`receipt_date_window.dart`).
 10. **الأداء:** streams برّه `build()`، فلترة على السيرفر (`where('companySlug', ...)`)، كاش للمقاييس، وأي query مركّب ليه index في `firestore.indexes.json` (AGENTS.md #9).
-11. **التصميم:** M3، اتجاه RTL/LTR طبيعي (القائمة يمين في العربي)، spacing مضاعفات 8، `M3ActionMenu` بدل `PopupMenuButton` (AGENTS.md #7، #12–#14).
+11. **التصميم:** M3، اتجاه RTL/LTR طبيعي (القائمة يمين في العربي)، spacing مضاعفات 8، `M3ActionMenu` بدل `PopupMenuButton` (AGENTS.md #7، #12–#14). نظام الديزاين M3 الكامل (m3-kit، TAG-104) موجود في `lib/core/design/` جنب الثيم الحالي `lib/core/theme/` ومش بدله لسه، وقواعده في `docs/design-system.md` والفهرس المرقّم في `docs/m3-catalog.md`، والـ playground entrypoint لوحده: `fvm flutter run -t lib/main_playground.dart`. نسخة الـ kit هنا متظبطة على Flutter 3.44.5 (الـ loading indicator بيستعمل `StarBorder` بدل `MaterialShapes` لحد ما نطلع Flutter ≥ 3.47).
 12. **حجم مستند الحملة:** المنتجات والبرومبت الكبار في `events/{id}/content/` (حد 1MB للمستند). الـ rules بتاعة الفاتورة الـ anonymous صغيرة عمدًا عشان حد الـ 1000 expression.
 
 ---
@@ -407,6 +408,7 @@ feature branch ──PR──► dev ──(version PR)──► release PR ─�
 | `deploy-production.yml` | push على `main` أو يدوي (rollback بـ `ref` و`allow_older_version`) | hosting + functions + firestore:rules على `tashil-gift` |
 
 * الـ indexes ما بتتنشرش أوتوماتيك على الإنتاج (TAG-76).
+* **صلاحيات IAM للنشر (TAG-103):** أول Firestore trigger (`onCompanyProductWritten`) احتاج `roles/datastore.viewer` لحساب النشر و roles لـ Pub/Sub service agent وcompute default SA، وEventarc محتاج دقايق بعد الإضافة. القايمة والأوامر في `docs/08-ci-cd-and-release.md` («صلاحيات IAM للنشر»)؛ راجعها قبل أي مشروع جديد أو trigger جديد. `deploy-production.yml` فيه preflight (`tool/ci/firestore_deploy_preflight.py`، قراية بس) بيوقف قبل النشر لو حساب النشر مش قادر يقرا `databases/(default)`، ولو النشر فشل الـ summary بيحذّر إن الـ rules والـ functions ممكن تكون اتنشرت جزئيًا.
 * بيانات dev الوهمية: `tool/seed_dev.js` (أو push على `dev` فيه `[seed]` في **عنوان** الـ commit؛ ما بيغيّرش أي باسورد موجود). باسورد `dev-admin@example.com` ثابت = GitHub secret `DEV_ADMIN_PASSWORD` (كل نشر على `dev` بيرجّعه ليه، `tool/dev/pin_dev_admin_password.js`). ما تغيّرش باسوردات dev من غير ما تسأل محمد. التفاصيل في `docs/DEV_ENVIRONMENT.md`.
 * بعد أي نشر مصرّح بيه اذكر: الإصدار (`v2.0.X (Build #N)`)، و https://console.firebase.google.com/project/tashil-gift/overview ، و https://tashil-gift.web.app (AGENTS.md #3).
 

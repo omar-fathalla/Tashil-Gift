@@ -39,6 +39,7 @@ import '../domain/campaign_edit_save.dart';
 import '../domain/campaign_draft.dart';
 import '../domain/linked_gift_cleanup.dart';
 import '../domain/campaign_activation_review.dart';
+import '../domain/campaign_status_toggle.dart';
 import '../domain/campaign_wording.dart';
 import '../domain/campaign_save_confirmation.dart';
 import '../domain/campaign_save_failure_log.dart';
@@ -238,6 +239,8 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
 
   // N-01: stable new-campaign id + the save waiting for server confirmation.
   final CampaignSaveFlow _saveFlow = CampaignSaveFlow();
+  /// TAG-112: the admin chose «حفظ وتفعيل دلوقتي» for the save in flight.
+  bool _activateOnConfirm = false;
   EventModel? _pendingSavedEvent;
   bool _verifyingSave = false;
   String? _verifyMessage;
@@ -404,6 +407,10 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
   // TAG-62: the edited campaign with its products/prompt loaded from
   // events/{id}/content (same instance when they are on the campaign doc).
   EventModel? _openedEvent;
+
+  /// TAG-100: the gift-list cleanup on open removed every rule (their gifts
+  /// were deleted from the catalog).
+  bool _rulesLostToDeletedGifts = false;
   bool _contentLoading = false;
   String? _contentError;
 
@@ -459,7 +466,8 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
     if (chainId.trim().isEmpty) return;
     setState(() => _isLoadingBranches = true);
     try {
-      final branches = await ref.read(retailChainsServiceProvider).getBranchesForChain(chainId);
+      // TAG-96: read the server, so offline throws instead of an empty cache.
+      final branches = await ref.read(retailChainsServiceProvider).getBranchesForChain(chainId, fromServer: true);
       if (mounted) {
         setState(() {
           _chainBranchesMap[chainId] = branches;
@@ -1766,6 +1774,9 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
 
         // TAG-40: drop links to deleted gifts and re-point links found by
         // name to the gift's current id, so the save leaves no dead refs.
+        if (LinkedGiftCleanup.reconcileDropsAllRules(_promotionalRules, gifts)) {
+          _rulesLostToDeletedGifts = true;
+        }
         _promotionalRules = LinkedGiftCleanup.reconcile(_promotionalRules, gifts);
       });
     }
@@ -4084,7 +4095,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                       rewardAmount: rewardAmt,
                       linkedGiftId: finalLinkedGifts.isNotEmpty ? finalLinkedGifts.first.giftId : selectedGift?.id,
                       linkedGiftName: finalLinkedGifts.isNotEmpty
-                          ? finalLinkedGifts.map((d) => d.quantity > 1 ? '${d.quantity}x ${d.giftName}' : d.giftName).join(' + ')
+                          ? LinkedGiftCleanup.displayName(finalLinkedGifts)
                           : selectedGift?.giftName,
                       linkedGifts: finalLinkedGifts,
                       gameType: selectedRuleGameType,
@@ -4142,6 +4153,15 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
         }
       });
     }
+  }
+
+  /// TAG-100: the campaign would be saved active with zero rules only because
+  /// its rules' gifts were deleted (on open or since). A campaign that never
+  /// had rules, or whose rules the admin removed by hand, is not affected.
+  bool get _activeCampaignLostAllRules {
+    if (!(widget.eventToEdit?.isActive ?? true)) return false;
+    return (_rulesLostToDeletedGifts && _promotionalRules.isEmpty) ||
+        LinkedGiftCleanup.reconcileDropsAllRules(_promotionalRules, _companyGifts);
   }
 
   /// The campaign as currently filled in the form (no writes).
@@ -4433,6 +4453,22 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
       return;
     }
 
+    // TAG-100: the campaign's gifts were deleted and no rule is left. An
+    // active campaign with zero rules gives a prize without any condition,
+    // and the edit save never writes isActive, so it is not saved like that.
+    if (_activeCampaignLostAllRules) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'حُذفت كل هدايا قواعد الحملة من الكتالوج، فلم تعد للحملة أي قاعدة. اربط هدية بقاعدة أو أوقف الحملة أولاً، ثم احفظ.',
+            style: GoogleFonts.cairo(),
+          ),
+          backgroundColor: Theme.of(context).colorScheme.error,
+        ),
+      );
+      return;
+    }
+
     // Never persist an auto-generated prompt that names another company.
     if (_promptNeedsCompanyRefresh()) {
       _syncPromptFromRules(showSnackbar: false);
@@ -4465,7 +4501,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
     // C-05: review data, conditions, stock per branch, links and risky
     // settings before anything is written (replaces the missing-dates prompt,
     // which is now one of the review warnings).
-    final confirmed = await CampaignActivationSummaryDialog.show(
+    final decision = await CampaignActivationSummaryDialog.showDecision(
       context,
       CampaignActivationReview.of(
         preview,
@@ -4474,7 +4510,10 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
         pausedManually: widget.eventToEdit?.pausedManually ?? false,
       ),
     );
-    if (!confirmed || !mounted) return;
+    if (decision == CampaignReviewDecision.cancel || !mounted) return;
+    // TAG-112: kept on the state so the late-confirm paths (onLateSuccess,
+    // «تحقق») apply it too; used once, inside _finishConfirmedSave.
+    _activateOnConfirm = decision == CampaignReviewDecision.saveAndActivate && widget.eventToEdit != null;
 
     setState(() => _isLoading = true);
     
@@ -4700,6 +4739,25 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
           backgroundColor: Theme.of(context).colorScheme.tertiary,
         ),
       );
+    }
+
+    // TAG-112: «حفظ وتفعيل دلوقتي». The edit is confirmed at this point (this
+    // runs for the normal, late and «تحقق» paths); the switch is written
+    // before the links dialog, while the screen and ref are still alive.
+    if (_activateOnConfirm) {
+      _activateOnConfirm = false;
+      final uid = ref.read(firebaseAuthProvider).currentUser?.uid ?? '';
+      final activated = await CampaignActivateNow.run(firestore, eventId: eventId, uid: uid);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(activated ? CampaignActivateNow.doneText : CampaignActivateNow.failedText,
+                style: GoogleFonts.cairo()),
+            backgroundColor: activated ? null : Theme.of(context).colorScheme.error,
+            duration: Duration(seconds: activated ? 6 : 10),
+          ),
+        );
+      }
     }
 
     if (mounted) {
@@ -8561,9 +8619,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                               _promotionalRules[index] = rule.copyWith(
                                 linkedGifts: decomposed,
                                 linkedGiftId: decomposed.first.giftId,
-                                linkedGiftName: decomposed
-                                    .map((d) => d.quantity > 1 ? '${d.quantity}x ${d.giftName}' : d.giftName)
-                                    .join(' + '),
+                                linkedGiftName: LinkedGiftCleanup.displayName(decomposed),
                                 rewardType: 'voucher',
                                 rewardAmount: effectiveVoucherAmount,
                               );
@@ -8673,7 +8729,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                                   linkedGifts: updatedList,
                                   linkedGiftId: updatedList.isNotEmpty ? updatedList.first.giftId : '',
                                   linkedGiftName: updatedList.isNotEmpty
-                                      ? updatedList.map((d) => d.quantity > 1 ? '${d.quantity}x ${d.giftName}' : d.giftName).join(' + ')
+                                      ? LinkedGiftCleanup.displayName(updatedList)
                                       : '',
                                 );
                               });
@@ -8702,7 +8758,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                                 _promotionalRules[index] = rule.copyWith(
                                   linkedGifts: updatedList,
                                   linkedGiftId: updatedList.first.giftId,
-                                  linkedGiftName: updatedList.map((d) => d.quantity > 1 ? '${d.quantity}x ${d.giftName}' : d.giftName).join(' + '),
+                                  linkedGiftName: LinkedGiftCleanup.displayName(updatedList),
                                 );
                               });
                             },
@@ -8728,7 +8784,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                                   linkedGifts: updatedList,
                                   linkedGiftId: updatedList.isNotEmpty ? updatedList.first.giftId : '',
                                   linkedGiftName: updatedList.isNotEmpty
-                                      ? updatedList.map((d) => d.quantity > 1 ? '${d.quantity}x ${d.giftName}' : d.giftName).join(' + ')
+                                      ? LinkedGiftCleanup.displayName(updatedList)
                                       : '',
                                 );
                               });
@@ -8882,7 +8938,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                           _promotionalRules[index] = rule.copyWith(
                             linkedGifts: updatedList,
                             linkedGiftId: updatedList.first.giftId,
-                            linkedGiftName: updatedList.map((d) => d.quantity > 1 ? '${d.quantity}x ${d.giftName}' : d.giftName).join(' + '),
+                            linkedGiftName: LinkedGiftCleanup.displayName(updatedList),
                             rewardType: selectedGift.isVoucher ? 'voucher' : rule.rewardType,
                             rewardAmount: isVoucherRule ? effectiveVoucherAmount : rule.rewardAmount,
                           );

@@ -1,15 +1,41 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:google_fonts/google_fonts.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../../core/design/m3_scope.dart';
+import '../../../../core/design/tokens.dart';
+import '../../../../core/design/widgets/button_group.dart';
+import '../../../../core/design/widgets/dialogs.dart';
+import '../../../../core/design/widgets/pos_widgets.dart' show EmptyState;
+import '../../../../core/design/widgets/summary_card.dart';
 import '../../../../core/services/firebase_service.dart';
 import '../../../../core/localization/app_strings.dart';
 import '../../../admin/domain/event_model.dart';
 
-/// Interactive Material Design 3 Dialog displaying real-time Campaign Gifts,
-/// Daily Handover/Disbursals Log with Date Navigation, and Branch Stock Balance.
+/// Gift stock for the delegate: the daily disbursal log (date navigation)
+/// and each branch's remaining stock (TAG-109, M3 kit; `docs/m3-catalog.md`).
+///
+/// Built only from the kit, top to bottom:
+/// * Container: C-27 dialog opened with [showTashilDialog] (F-17). Full
+///   screen with a C-21 app bar on compact (< 600dp), a basic dialog up to
+///   680dp wide on medium and up (the brand portal previews it on desktop).
+/// * Mode: C-06 connected button group («حركة السحب…» / «رصيد ومخزون
+///   الهدايا»).
+/// * Branch: C-10 select menu (`DropdownMenu`) and a pin/unpin text button.
+/// * Date: C-02 previous/next icon buttons, the date as a C-01 tonal button
+///   opening the date picker (C-14), C-11 chips for today and all time.
+/// * Numbers: P-07 [SummaryCard] (gifts given as the prominent value;
+///   vouchers and «N فاتورة» as facts).
+/// * Gifts: C-22 outlined cards with a C-23 row each («متبقي X من إجمالي Y»
+///   stays in the same row as the gift name), a status label in the P-02
+///   stock colours, and a C-32 progress bar.
+/// * Nothing allocated: P-06 [EmptyState].
+///
+/// All the counting (branch matching, disbursals per gift, the
+/// `claimed_gifts` and `prizes_won` paths) is unchanged and still runs where
+/// it ran before; no new work was added to `build`. Texts the Maestro and
+/// Patrol journeys look for stay as they were.
 class CampaignGiftBalanceDialog extends ConsumerStatefulWidget {
   final EventModel event;
 
@@ -18,29 +44,11 @@ class CampaignGiftBalanceDialog extends ConsumerStatefulWidget {
     required this.event,
   });
 
-  /// Static helper to display the dialog smoothly with M3 transitions
+  /// Opens the dialog with the M3 enter and exit transition.
   static Future<void> show(BuildContext context, EventModel event) {
-    return showGeneralDialog(
+    return showTashilDialog<void>(
       context: context,
-      barrierDismissible: true,
-      barrierLabel: 'CampaignGiftBalanceDialog',
-      barrierColor: Colors.black54,
-      transitionDuration: const Duration(milliseconds: 300),
-      pageBuilder: (ctx, anim1, anim2) {
-        return CampaignGiftBalanceDialog(event: event);
-      },
-      transitionBuilder: (ctx, anim1, anim2, child) {
-        return ScaleTransition(
-          scale: CurvedAnimation(
-            parent: anim1,
-            curve: Curves.easeOutCubic,
-          ),
-          child: FadeTransition(
-            opacity: anim1,
-            child: child,
-          ),
-        );
-      },
+      builder: (ctx) => CampaignGiftBalanceDialog(event: event),
     );
   }
 
@@ -466,15 +474,11 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
     }
   }
 
+
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
     final strings = AppStrings.of(ref);
     final isAr = strings.isAr;
-    final mediaQuery = MediaQuery.of(context);
-    final screenWidth = mediaQuery.size.width;
-    final isMobile = screenWidth < 600;
 
     Stream<DocumentSnapshot<Map<String, dynamic>>>? eventDocStream;
     Stream<QuerySnapshot<Map<String, dynamic>>>? transactionsStream;
@@ -485,28 +489,10 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
       transactionsStream = _transactionsStream;
     } catch (_) {}
 
-    return Directionality(
-      textDirection: isAr ? TextDirection.rtl : TextDirection.ltr,
-      child: Dialog(
-        backgroundColor: colorScheme.surfaceContainerHigh,
-        surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(isMobile ? 22 : 28),
-          side: BorderSide(
-            color: colorScheme.outlineVariant.withValues(alpha: 0.6),
-            width: 1,
-          ),
-        ),
-        insetPadding: EdgeInsets.symmetric(
-          horizontal: isMobile ? 12 : 24,
-          vertical: isMobile ? 16 : 32,
-        ),
-        child: Container(
-          constraints: BoxConstraints(
-            maxWidth: 680,
-            maxHeight: mediaQuery.size.height * 0.88,
-          ),
-          child: StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+    return M3Scope(
+      child: Directionality(
+        textDirection: isAr ? TextDirection.rtl : TextDirection.ltr,
+        child: StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
             stream: eventDocStream,
             builder: (context, eventSnap) {
               EventModel liveEvent = widget.event;
@@ -686,1090 +672,538 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
                     }
                   }
 
-                  return Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      // 1. Dialog Header (M3 Title, Company Subtitle & Close Action)
-                      _buildHeader(
-                        context: context,
-                        colorScheme: colorScheme,
-                        strings: strings,
-                        event: liveEvent,
-                        isMobile: isMobile,
-                      ),
-
-                      // 2. Mode Switcher (Daily Handover vs Stock Balance)
-                      Padding(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: isMobile ? 14 : 20,
-                          vertical: 6,
-                        ),
-                        child: _buildModeSegmentedControl(
-                          context: context,
-                          colorScheme: colorScheme,
-                          strings: strings,
-                          isMobile: isMobile,
-                        ),
-                      ),
-
-                      const Divider(height: 1),
-
-                      // 3. Scrollable Body
-                      Flexible(
-                        child: SingleChildScrollView(
-                          padding: EdgeInsets.all(isMobile ? 14 : 20),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              // Branch Selection Dropdown
-                              if (branchKeys.length > 1) ...[
-                                Text(
-                                  strings.selectBranchToViewStock,
-                                  style: GoogleFonts.cairo(
-                                    fontSize: isMobile ? 12.5 : 13.5,
-                                    fontWeight: FontWeight.bold,
-                                    color: colorScheme.onSurface,
-                                  ),
-                                ),
-                                const SizedBox(height: 10),
-                                _buildBranchSelector(
-                                  context: context,
-                                  colorScheme: colorScheme,
-                                  strings: strings,
-                                  branchKeys: branchKeys,
-                                  branchNames: branchDisplayNames,
-                                  branchPrizesMap: branchPrizesMap,
-                                  isMobile: isMobile,
-                                ),
-                                const SizedBox(height: 16),
-                              ],
-
-                              if (_selectedTab == 0) ...[
-                                // ---------------------------------------------
-                                // TAB 0: Daily Disbursals / Handover Log
-                                // ---------------------------------------------
-                                _buildDateFilterBar(
-                                  context: context,
-                                  colorScheme: colorScheme,
-                                  strings: strings,
-                                  isAr: isAr,
-                                  isMobile: isMobile,
-                                ),
-
-                                const SizedBox(height: 14),
-
-                                // KPI Summary Metrics
-                                _buildDailyKpis(
-                                  context: context,
-                                  colorScheme: colorScheme,
-                                  strings: strings,
-                                  totalGifts: totalGiftsDisbursedOnDate,
-                                  totalVouchers: totalVouchersValueOnDate,
-                                  totalInvoices: totalInvoicesOnDate,
-                                  isMobile: isMobile,
-                                ),
-
-                                const SizedBox(height: 16),
-
-                                // Disbursed Items Breakdown List
-                                if (activeBranchPrizes.isEmpty)
-                                  _buildEmptyState(context, colorScheme, strings)
-                                else
-                                  ListView.separated(
-                                    shrinkWrap: true,
-                                    physics: const NeverScrollableScrollPhysics(),
-                                    itemCount: activeBranchPrizes.length,
-                                    separatorBuilder: (context, index) => const SizedBox(height: 10),
-                                    itemBuilder: (context, index) {
-                                      final prize = activeBranchPrizes[index];
-                                      final pKey = prize.giftId.isNotEmpty ? prize.giftId : prize.name;
-
-                                      final disbursedCount = disbursedPerPrizeId[pKey] ?? 0;
-                                      final disbursedVal = disbursedValuePerPrizeId[pKey] ?? 0.0;
-
-                                      return _buildDailyDisbursedCard(
-                                        context: context,
-                                        colorScheme: colorScheme,
-                                        strings: strings,
-                                        prize: prize,
-                                        disbursedCount: disbursedCount,
-                                        disbursedValue: disbursedVal,
-                                        isMobile: isMobile,
-                                      );
-                                    },
-                                  ),
-                              ] else ...[
-                                // ---------------------------------------------
-                                // TAB 1: Remaining Stock Balance
-                                // ---------------------------------------------
-                                _buildBranchSummaryCard(
-                                  context: context,
-                                  colorScheme: colorScheme,
-                                  strings: strings,
-                                  remaining: totalRemainingInBranch,
-                                  total: totalAllocatedInBranch,
-                                  giftTypesCount: activeBranchPrizes.length,
-                                  isMobile: isMobile,
-                                ),
-
-                                const SizedBox(height: 16),
-
-                                if (activeBranchPrizes.isEmpty)
-                                  _buildEmptyState(context, colorScheme, strings)
-                                else
-                                  ListView.separated(
-                                    shrinkWrap: true,
-                                    physics: const NeverScrollableScrollPhysics(),
-                                    itemCount: activeBranchPrizes.length,
-                                    separatorBuilder: (context, index) => const SizedBox(height: 10),
-                                    itemBuilder: (context, index) {
-                                      final prize = activeBranchPrizes[index];
-                                      return _buildPrizeInventoryCard(
-                                        context: context,
-                                        colorScheme: colorScheme,
-                                        strings: strings,
-                                        prize: prize,
-                                        isMobile: isMobile,
-                                      );
-                                    },
-                                  ),
-                              ],
-                            ],
+                  final body = SingleChildScrollView(
+                    padding: const EdgeInsets.all(TashilSpacing.lg),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (branchKeys.length > 1) ...[
+                          _buildBranchSelector(
+                            context: context,
+                            strings: strings,
+                            branchKeys: branchKeys,
+                            branchNames: branchDisplayNames,
+                            branchPrizesMap: branchPrizesMap,
                           ),
-                        ),
-                      ),
-
-                      const Divider(height: 1),
-
-                      // 4. Dialog Footer (M3 Close Action)
-                      Padding(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: isMobile ? 14 : 20,
-                          vertical: isMobile ? 12 : 14,
-                        ),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: FilledButton.tonalIcon(
-                                onPressed: () => Navigator.of(context).pop(),
-                                icon: const Icon(Icons.check_rounded, size: 18),
-                                label: Text(
-                                  strings.closeInventoryDialog,
-                                  style: GoogleFonts.cairo(
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: isMobile ? 13 : 14,
-                                  ),
-                                ),
-                                style: FilledButton.styleFrom(
-                                  padding: EdgeInsets.symmetric(
-                                    vertical: isMobile ? 12 : 14,
-                                  ),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(14),
-                                  ),
-                                ),
+                          const SizedBox(height: TashilSpacing.lg),
+                        ],
+                        if (_selectedTab == 0) ...[
+                          _buildDateFilterBar(context: context, strings: strings, isAr: isAr),
+                          const SizedBox(height: TashilSpacing.md),
+                          _buildDailyKpis(
+                            context: context,
+                            strings: strings,
+                            totalGifts: totalGiftsDisbursedOnDate,
+                            totalVouchers: totalVouchersValueOnDate,
+                            totalInvoices: totalInvoicesOnDate,
+                          ),
+                          const SizedBox(height: TashilSpacing.md),
+                          if (activeBranchPrizes.isEmpty)
+                            EmptyState(
+                              icon: Icons.card_giftcard_outlined,
+                              title: strings.noGiftsAllocatedForBranch,
+                            )
+                          else
+                            for (final prize in activeBranchPrizes)
+                              _buildDailyDisbursedCard(
+                                context: context,
+                                strings: strings,
+                                prize: prize,
+                                disbursedCount: disbursedPerPrizeId[
+                                        prize.giftId.isNotEmpty ? prize.giftId : prize.name] ??
+                                    0,
+                                disbursedValue: disbursedValuePerPrizeId[
+                                        prize.giftId.isNotEmpty ? prize.giftId : prize.name] ??
+                                    0.0,
                               ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
+                        ] else ...[
+                          _buildBranchSummaryCard(
+                            context: context,
+                            strings: strings,
+                            remaining: totalRemainingInBranch,
+                            total: totalAllocatedInBranch,
+                          ),
+                          const SizedBox(height: TashilSpacing.md),
+                          if (activeBranchPrizes.isEmpty)
+                            EmptyState(
+                              icon: Icons.card_giftcard_outlined,
+                              title: strings.noGiftsAllocatedForBranch,
+                            )
+                          else
+                            for (final prize in activeBranchPrizes)
+                              _buildPrizeInventoryCard(
+                                context: context,
+                                strings: strings,
+                                prize: prize,
+                              ),
+                        ],
+                      ],
+                    ),
+                  );
+
+                  return _buildFrame(
+                    context: context,
+                    strings: strings,
+                    event: liveEvent,
+                    body: body,
                   );
                 },
               );
             },
           ),
-        ),
       ),
     );
   }
 
-  Widget _buildHeader({
+  /// Full screen on compact, a basic dialog from 600dp.
+  Widget _buildFrame({
     required BuildContext context,
-    required ColorScheme colorScheme,
     required AppStrings strings,
     required EventModel event,
-    required bool isMobile,
+    required Widget body,
   }) {
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        isMobile ? 14 : 20,
-        isMobile ? 14 : 18,
-        isMobile ? 8 : 12,
-        isMobile ? 8 : 12,
+    final textTheme = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    final compact = MediaQuery.sizeOf(context).width < TashilSizes.compactMax;
+    final title = _selectedTab == 0
+        ? strings.promoterDailyDisbursalTitle
+        : strings.promoterGiftsBalanceTitle;
+    final subtitle = '${event.eventName} (${event.targetCompany})';
+
+    final mode = Padding(
+      padding: const EdgeInsets.fromLTRB(
+        TashilSpacing.lg,
+        TashilSpacing.sm,
+        TashilSpacing.lg,
+        TashilSpacing.md,
       ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: [
-                  colorScheme.primary,
-                  colorScheme.tertiary,
-                ],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-              borderRadius: BorderRadius.circular(14),
-              boxShadow: [
-                BoxShadow(
-                  color: colorScheme.primary.withValues(alpha: 0.3),
-                  blurRadius: 10,
-                  offset: const Offset(0, 3),
-                ),
-              ],
-            ),
-            child: const Icon(
-              Icons.inventory_2_rounded,
-              color: Colors.white,
-              size: 22,
-            ),
+      child: ButtonGroup<int>(
+        variant: ButtonGroupVariant.connected,
+        expand: true,
+        items: [
+          ButtonGroupItem(
+            value: 0,
+            label: strings.promoterDailyDisbursalTab,
+            icon: Icons.query_builder_rounded,
           ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  _selectedTab == 0
-                      ? strings.promoterDailyDisbursalTitle
-                      : strings.promoterGiftsBalanceTitle,
-                  style: GoogleFonts.cairo(
-                    fontSize: isMobile ? 15.5 : 17.5,
-                    fontWeight: FontWeight.bold,
-                    color: colorScheme.onSurface,
-                    height: 1.2,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  '${event.eventName} (${event.targetCompany})',
-                  style: GoogleFonts.cairo(
-                    fontSize: isMobile ? 11.5 : 12.5,
-                    fontWeight: FontWeight.w600,
-                    color: colorScheme.primary,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ],
-            ),
-          ),
-          IconButton(
-            icon: const Icon(Icons.close_rounded, size: 22),
-            tooltip: strings.close,
-            onPressed: () => Navigator.of(context).pop(),
-            style: IconButton.styleFrom(
-              foregroundColor: colorScheme.onSurfaceVariant,
-              backgroundColor: colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-            ),
+          ButtonGroupItem(
+            value: 1,
+            label: strings.promoterStockBalanceTab,
+            icon: Icons.inventory_rounded,
           ),
         ],
+        selected: {_selectedTab},
+        onSelectionChanged: (s) => setState(() => _selectedTab = s.first),
       ),
     );
-  }
 
-  Widget _buildModeSegmentedControl({
-    required BuildContext context,
-    required ColorScheme colorScheme,
-    required AppStrings strings,
-    required bool isMobile,
-  }) {
-    return Container(
-      decoration: BoxDecoration(
-        color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: colorScheme.outlineVariant.withValues(alpha: 0.4)),
+    final footer = Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: TashilSpacing.lg,
+        vertical: TashilSpacing.md,
       ),
-      padding: const EdgeInsets.all(4),
-      child: Row(
-        children: [
-          // Tab 0: Daily Disbursals / Handover
-          Expanded(
-            child: InkWell(
-              onTap: () => setState(() => _selectedTab = 0),
-              borderRadius: BorderRadius.circular(10),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 200),
-                padding: EdgeInsets.symmetric(vertical: isMobile ? 8 : 10),
-                decoration: BoxDecoration(
-                  color: _selectedTab == 0 ? colorScheme.primary : Colors.transparent,
-                  borderRadius: BorderRadius.circular(10),
-                  boxShadow: _selectedTab == 0
-                      ? [
-                          BoxShadow(
-                            color: colorScheme.primary.withValues(alpha: 0.3),
-                            blurRadius: 8,
-                            offset: const Offset(0, 2),
-                          ),
-                        ]
-                      : null,
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(
-                      Icons.query_builder_rounded,
-                      size: 16,
-                      color: _selectedTab == 0 ? Colors.white : colorScheme.onSurfaceVariant,
-                    ),
-                    const SizedBox(width: 6),
-                    Flexible(
-                      child: Text(
-                        strings.promoterDailyDisbursalTab,
-                        style: GoogleFonts.cairo(
-                          fontSize: isMobile ? 12 : 13,
-                          fontWeight: FontWeight.bold,
-                          color: _selectedTab == 0 ? Colors.white : colorScheme.onSurfaceVariant,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(width: 4),
+      child: FilledButton.tonalIcon(
+        onPressed: () => Navigator.of(context).pop(),
+        icon: const Icon(Icons.check_rounded),
+        label: Text(strings.closeInventoryDialog),
+      ),
+    );
 
-          // Tab 1: Remaining Stock Balance
-          Expanded(
-            child: InkWell(
-              onTap: () => setState(() => _selectedTab = 1),
-              borderRadius: BorderRadius.circular(10),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 200),
-                padding: EdgeInsets.symmetric(vertical: isMobile ? 8 : 10),
-                decoration: BoxDecoration(
-                  color: _selectedTab == 1 ? colorScheme.primary : Colors.transparent,
-                  borderRadius: BorderRadius.circular(10),
-                  boxShadow: _selectedTab == 1
-                      ? [
-                          BoxShadow(
-                            color: colorScheme.primary.withValues(alpha: 0.3),
-                            blurRadius: 8,
-                            offset: const Offset(0, 2),
-                          ),
-                        ]
-                      : null,
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(
-                      Icons.inventory_rounded,
-                      size: 16,
-                      color: _selectedTab == 1 ? Colors.white : colorScheme.onSurfaceVariant,
+    final heading = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
+        Text(
+          subtitle,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+        ),
+      ],
+    );
+
+    if (compact) {
+      return Dialog.fullscreen(
+        child: Scaffold(
+          appBar: AppBar(
+            leading: CloseButton(onPressed: () => Navigator.of(context).pop()),
+            title: heading,
+          ),
+          body: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              mode,
+              const Divider(height: 1),
+              Expanded(child: body),
+            ],
+          ),
+          bottomNavigationBar: SafeArea(child: footer),
+        ),
+      );
+    }
+
+    return Dialog(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: 680,
+          maxHeight: MediaQuery.sizeOf(context).height * 0.88,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(
+                TashilSpacing.xl,
+                TashilSpacing.lg,
+                TashilSpacing.sm,
+                0,
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: DefaultTextStyle.merge(
+                      style: textTheme.headlineSmall,
+                      child: heading,
                     ),
-                    const SizedBox(width: 6),
-                    Flexible(
-                      child: Text(
-                        strings.promoterStockBalanceTab,
-                        style: GoogleFonts.cairo(
-                          fontSize: isMobile ? 12 : 13,
-                          fontWeight: FontWeight.bold,
-                          color: _selectedTab == 1 ? Colors.white : colorScheme.onSurfaceVariant,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                  CloseButton(onPressed: () => Navigator.of(context).pop()),
+                ],
               ),
             ),
-          ),
-        ],
+            mode,
+            const Divider(height: 1),
+            Flexible(child: body),
+            const Divider(height: 1),
+            footer,
+          ],
+        ),
       ),
     );
   }
 
   Widget _buildDateFilterBar({
     required BuildContext context,
-    required ColorScheme colorScheme,
     required AppStrings strings,
     required bool isAr,
-    required bool isMobile,
   }) {
     final isCurrentDayToday = _isToday(_selectedDate) && !_isAllTime;
+    final scheme = Theme.of(context).colorScheme;
 
-    return Container(
-      padding: EdgeInsets.all(isMobile ? 10 : 12),
-      decoration: BoxDecoration(
-        color: colorScheme.surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: colorScheme.outlineVariant.withValues(alpha: 0.6),
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.03),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              // Previous Day Button
-              IconButton(
-                icon: const Icon(Icons.chevron_right_rounded, size: 22),
-                tooltip: strings.previousDayTooltip,
-                onPressed: () {
-                  setState(() {
-                    _selectedDate = _selectedDate.subtract(const Duration(days: 1));
-                    _isAllTime = false;
-                  });
-                },
-                style: IconButton.styleFrom(
-                  padding: EdgeInsets.all(isMobile ? 6 : 8),
-                  backgroundColor: colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                ),
-              ),
-              const SizedBox(width: 6),
-
-              // Date Display & Picker Button
-              Expanded(
-                child: InkWell(
-                  onTap: () => _pickDate(context),
-                  borderRadius: BorderRadius.circular(12),
-                  child: Container(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: isMobile ? 10 : 14,
-                      vertical: isMobile ? 8 : 10,
-                    ),
-                    decoration: BoxDecoration(
-                      color: isCurrentDayToday
-                          ? colorScheme.primaryContainer.withValues(alpha: 0.6)
-                          : colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: isCurrentDayToday
-                            ? colorScheme.primary.withValues(alpha: 0.4)
-                            : colorScheme.outlineVariant.withValues(alpha: 0.5),
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(
-                          Icons.calendar_month_rounded,
-                          size: 18,
-                          color: colorScheme.primary,
-                        ),
-                        const SizedBox(width: 8),
-                        Flexible(
-                          child: Text(
-                            _isAllTime
-                                ? strings.allTimeShortcut
-                                : _formatDateArabic(_selectedDate, isAr),
-                            style: GoogleFonts.cairo(
-                              fontSize: isMobile ? 12.5 : 13.5,
-                              fontWeight: FontWeight.bold,
-                              color: colorScheme.onSurface,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        if (isCurrentDayToday) ...[
-                          const SizedBox(width: 6),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                            decoration: BoxDecoration(
-                              color: colorScheme.primary,
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                            child: Text(
-                              strings.todayShortcut,
-                              style: GoogleFonts.cairo(
-                                fontSize: 10,
-                                fontWeight: FontWeight.bold,
-                                color: Colors.white,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 6),
-
-              // Next Day Button (Disabled if already today)
-              IconButton(
-                icon: const Icon(Icons.chevron_left_rounded, size: 22),
-                tooltip: strings.nextDayTooltip,
-                onPressed: _isToday(_selectedDate)
-                    ? null
-                    : () {
-                        setState(() {
-                          _selectedDate = _selectedDate.add(const Duration(days: 1));
-                          _isAllTime = false;
-                        });
-                      },
-                style: IconButton.styleFrom(
-                  padding: EdgeInsets.all(isMobile ? 6 : 8),
-                  backgroundColor: colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                ),
-              ),
-            ],
-          ),
-
-          // Shortcut chips (Today, All-time)
-          if (!_isToday(_selectedDate) || _isAllTime) ...[
-            const SizedBox(height: 8),
+    return Card.outlined(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(TashilSpacing.sm),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
             Row(
-              mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                ActionChip(
-                  avatar: const Icon(Icons.today_rounded, size: 14),
-                  label: Text(
-                    'الرجوع لليوم الحالي',
-                    style: GoogleFonts.cairo(fontSize: 11, fontWeight: FontWeight.bold),
-                  ),
+                IconButton(
+                  icon: const Icon(Icons.chevron_right_rounded),
+                  tooltip: strings.previousDayTooltip,
                   onPressed: () {
-                    final now = DateTime.now();
                     setState(() {
-                      _selectedDate = DateTime(now.year, now.month, now.day);
+                      _selectedDate = _selectedDate.subtract(const Duration(days: 1));
                       _isAllTime = false;
                     });
                   },
-                  backgroundColor: colorScheme.primaryContainer.withValues(alpha: 0.5),
-                  side: BorderSide(color: colorScheme.primary.withValues(alpha: 0.4)),
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
                 ),
-                const SizedBox(width: 8),
-                ActionChip(
-                  avatar: const Icon(Icons.all_inclusive_rounded, size: 14),
-                  label: Text(
-                    strings.allTimeShortcut,
-                    style: GoogleFonts.cairo(fontSize: 11, fontWeight: FontWeight.bold),
+                Expanded(
+                  child: FilledButton.tonalIcon(
+                    onPressed: () => _pickDate(context),
+                    icon: const Icon(Icons.calendar_month_rounded),
+                    label: Text(
+                      _isAllTime
+                          ? strings.allTimeShortcut
+                          : isCurrentDayToday
+                              ? '${strings.todayShortcut} (${_selectedDate.day}/${_selectedDate.month})'
+                              : _formatDateArabic(_selectedDate, isAr),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
-                  onPressed: () {
-                    setState(() {
-                      _isAllTime = true;
-                    });
-                  },
-                  backgroundColor: _isAllTime
-                      ? colorScheme.primary
-                      : colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
-                  labelStyle: TextStyle(
-                    color: _isAllTime ? Colors.white : colorScheme.onSurface,
-                  ),
-                  side: BorderSide(color: colorScheme.outlineVariant.withValues(alpha: 0.4)),
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.chevron_left_rounded),
+                  tooltip: strings.nextDayTooltip,
+                  onPressed: _isToday(_selectedDate)
+                      ? null
+                      : () {
+                          setState(() {
+                            _selectedDate = _selectedDate.add(const Duration(days: 1));
+                            _isAllTime = false;
+                          });
+                        },
                 ),
               ],
             ),
+            if (!_isToday(_selectedDate) || _isAllTime) ...[
+              const SizedBox(height: TashilSpacing.sm),
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: TashilSpacing.sm,
+                children: [
+                  ActionChip(
+                    avatar: Icon(Icons.today_rounded, color: scheme.primary),
+                    label: const Text('الرجوع لليوم الحالي'),
+                    onPressed: () {
+                      final now = DateTime.now();
+                      setState(() {
+                        _selectedDate = DateTime(now.year, now.month, now.day);
+                        _isAllTime = false;
+                      });
+                    },
+                  ),
+                  FilterChip(
+                    avatar: const Icon(Icons.all_inclusive_rounded),
+                    label: Text(strings.allTimeShortcut),
+                    selected: _isAllTime,
+                    onSelected: (_) => setState(() => _isAllTime = true),
+                  ),
+                ],
+              ),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }
 
+  /// The day's numbers in the P-07 layout (icon, headline, label-over-value
+  /// facts across the card). Built from a filled card that keeps each text
+  /// its own semantics node: `SummaryCard` reads as one node, and Maestro
+  /// (web) matches «N فاتورة» on its own.
   Widget _buildDailyKpis({
     required BuildContext context,
-    required ColorScheme colorScheme,
     required AppStrings strings,
     required int totalGifts,
     required double totalVouchers,
     required int totalInvoices,
-    required bool isMobile,
   }) {
-    return Row(
-      children: [
-        // KPI 1: Total Disbursed Gifts
-        Expanded(
-          child: Container(
-            padding: EdgeInsets.symmetric(
-              horizontal: isMobile ? 10 : 12,
-              vertical: isMobile ? 10 : 12,
-            ),
-            decoration: BoxDecoration(
-              color: colorScheme.primaryContainer.withValues(alpha: 0.4),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: colorScheme.primary.withValues(alpha: 0.3)),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Icon(Icons.card_giftcard_rounded, size: 16, color: colorScheme.primary),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        strings.totalDisbursedCountLabel,
-                        style: GoogleFonts.cairo(
-                          fontSize: isMobile ? 10.5 : 11.5,
-                          fontWeight: FontWeight.w600,
-                          color: colorScheme.onSurfaceVariant,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  '$totalGifts قطعة',
-                  style: GoogleFonts.cairo(
-                    fontSize: isMobile ? 15 : 17,
-                    fontWeight: FontWeight.w900,
-                    color: colorScheme.primary,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(width: 8),
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
 
-        // KPI 2: Total Vouchers Amount
-        if (totalVouchers > 0) ...[
-          Expanded(
-            child: Container(
-              padding: EdgeInsets.symmetric(
-                horizontal: isMobile ? 10 : 12,
-                vertical: isMobile ? 10 : 12,
-              ),
-              decoration: BoxDecoration(
-                color: colorScheme.secondaryContainer,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: colorScheme.primaryFixedDim),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Icon(Icons.confirmation_number_rounded, size: 16, color: colorScheme.onSecondaryContainer),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          strings.totalDisbursedVouchersLabel,
-                          style: GoogleFonts.cairo(
-                            fontSize: isMobile ? 10.5 : 11.5,
-                            fontWeight: FontWeight.w600,
-                            color: colorScheme.onSecondaryContainer,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '${totalVouchers.toInt()} ج.م',
-                    style: GoogleFonts.cairo(
-                      fontSize: isMobile ? 15 : 17,
-                      fontWeight: FontWeight.w900,
-                      color: colorScheme.onSecondaryContainer,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-        ],
-
-        // KPI 3: Processed Invoices Count
-        Expanded(
-          child: Container(
-            padding: EdgeInsets.symmetric(
-              horizontal: isMobile ? 10 : 12,
-              vertical: isMobile ? 10 : 12,
-            ),
-            decoration: BoxDecoration(
-              color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: colorScheme.outlineVariant.withValues(alpha: 0.5)),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Icon(Icons.receipt_long_rounded, size: 16, color: colorScheme.secondary),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        strings.disbursedInvoicesCountLabel,
-                        style: GoogleFonts.cairo(
-                          fontSize: isMobile ? 10.5 : 11.5,
-                          fontWeight: FontWeight.w600,
-                          color: colorScheme.onSurfaceVariant,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  '$totalInvoices فاتورة',
-                  style: GoogleFonts.cairo(
-                    fontSize: isMobile ? 15 : 17,
-                    fontWeight: FontWeight.w900,
-                    color: colorScheme.onSurface,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildDailyDisbursedCard({
-    required BuildContext context,
-    required ColorScheme colorScheme,
-    required AppStrings strings,
-    required AllocatedPrize prize,
-    required int disbursedCount,
-    required double disbursedValue,
-    required bool isMobile,
-  }) {
-    final isVoucher = prize.isVoucher;
-    final hasDisbursed = disbursedCount > 0;
-
-    return Container(
-      padding: EdgeInsets.all(isMobile ? 12 : 16),
-      decoration: BoxDecoration(
-        color: colorScheme.surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: hasDisbursed
-              ? (isVoucher ? colorScheme.primaryFixedDim : colorScheme.primary.withValues(alpha: 0.4))
-              : colorScheme.outlineVariant.withValues(alpha: 0.4),
-          width: hasDisbursed ? 1.5 : 1.0,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.03),
-            blurRadius: 6,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+    Widget fact(IconData icon, String label, String value) => Expanded(
+          child: Row(
             children: [
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: isVoucher
-                      ? colorScheme.secondaryContainer
-                      : colorScheme.primaryContainer.withValues(alpha: 0.7),
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(
-                  isVoucher ? Icons.confirmation_number_rounded : Icons.card_giftcard_rounded,
-                  color: isVoucher ? colorScheme.onSecondaryContainer : colorScheme.primary,
-                  size: 22,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
+              Icon(icon, size: 20, color: scheme.primary),
+              const SizedBox(width: TashilSpacing.sm),
+              Flexible(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      prize.name,
-                      style: GoogleFonts.cairo(
-                        fontSize: isMobile ? 14 : 15,
-                        fontWeight: FontWeight.bold,
-                        color: colorScheme.onSurface,
-                      ),
+                      label,
+                      style: textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      '${strings.branchRemainingStockLabel}: ${prize.remainingQuantity} ${strings.outOfLabel} ${prize.allocatedQuantity}',
-                      style: GoogleFonts.cairo(
-                        fontSize: isMobile ? 11 : 12,
-                        color: colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-
-              // Disbursed Badge on Date
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                decoration: BoxDecoration(
-                  color: hasDisbursed
-                      ? (isVoucher ? colorScheme.secondary : colorScheme.primary)
-                      : colorScheme.surfaceContainerHighest.withValues(alpha: 0.6),
-                  borderRadius: BorderRadius.circular(12),
-                  boxShadow: hasDisbursed
-                      ? [
-                          BoxShadow(
-                            color: (isVoucher ? colorScheme.secondary : colorScheme.primary)
-                                .withValues(alpha: 0.3),
-                            blurRadius: 6,
-                            offset: const Offset(0, 2),
-                          ),
-                        ]
-                      : null,
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      'منصرف اليوم',
-                      style: GoogleFonts.cairo(
-                        fontSize: 9.5,
-                        fontWeight: FontWeight.bold,
-                        color: hasDisbursed ? Colors.white.withValues(alpha: 0.9) : colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                    Text(
-                      '$disbursedCount قطعة',
-                      style: GoogleFonts.cairo(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w900,
-                        color: hasDisbursed ? Colors.white : colorScheme.onSurfaceVariant,
-                      ),
-                    ),
+                    Text(value, style: textTheme.titleSmall, maxLines: 1, overflow: TextOverflow.ellipsis),
                   ],
                 ),
               ),
             ],
           ),
+        );
 
-          if (isVoucher && disbursedValue > 0) ...[
-            const SizedBox(height: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(
-                color: colorScheme.secondaryContainer,
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: colorScheme.secondaryFixedDim),
+    return Card.filled(
+      margin: EdgeInsets.zero,
+      semanticContainer: false,
+      child: Padding(
+        padding: const EdgeInsets.all(TashilSpacing.lg),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                CircleAvatar(
+                  backgroundColor: scheme.primary,
+                  foregroundColor: scheme.onPrimary,
+                  child: const Icon(Icons.card_giftcard_rounded),
+                ),
+                const SizedBox(width: TashilSpacing.md),
+                Expanded(
+                  child: Text(
+                    _isAllTime ? strings.allTimeShortcut : strings.disbursedOnDateLabel,
+                    style: textTheme.titleMedium,
+                  ),
+                ),
+              ],
+            ),
+            const Divider(height: TashilSpacing.xl),
+            Row(
+              children: [
+                fact(Icons.redeem_rounded, strings.totalDisbursedCountLabel, '$totalGifts قطعة'),
+                if (totalVouchers > 0)
+                  fact(
+                    Icons.confirmation_number_rounded,
+                    strings.totalDisbursedVouchersLabel,
+                    '${totalVouchers.toInt()} ج.م',
+                  ),
+                fact(Icons.receipt_long_rounded, strings.disbursedInvoicesCountLabel, '$totalInvoices فاتورة'),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// One gift on the chosen day. The name and «… X من إجمالي Y» are one
+  /// list row, so Maestro's «name.*X من إجمالي Y.*» still matches.
+  Widget _buildDailyDisbursedCard({
+    required BuildContext context,
+    required AppStrings strings,
+    required AllocatedPrize prize,
+    required int disbursedCount,
+    required double disbursedValue,
+  }) {
+    final isVoucher = prize.isVoucher;
+    final hasDisbursed = disbursedCount > 0;
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+
+    return Card.outlined(
+      margin: const EdgeInsets.only(bottom: TashilSpacing.sm),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ListTile(
+            leading: CircleAvatar(
+              backgroundColor: scheme.primary,
+              foregroundColor: scheme.onPrimary,
+              child: Icon(isVoucher ? Icons.confirmation_number_rounded : Icons.card_giftcard_rounded),
+            ),
+            title: Text(prize.name),
+            subtitle: Text(
+              '${strings.branchRemainingStockLabel}: ${prize.remainingQuantity} ${strings.outOfLabel} ${prize.allocatedQuantity}',
+            ),
+            trailing: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text('منصرف اليوم', style: textTheme.labelSmall),
+                Text(
+                  '$disbursedCount قطعة',
+                  style: textTheme.titleMedium?.copyWith(
+                    color: hasDisbursed ? scheme.primary : scheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (isVoucher && disbursedValue > 0)
+            Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(
+                TashilSpacing.lg,
+                0,
+                TashilSpacing.lg,
+                TashilSpacing.md,
               ),
               child: Row(
-                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.payments_rounded, size: 14, color: colorScheme.onSecondaryContainer),
-                  const SizedBox(width: 6),
-                  Text(
-                    '${strings.disbursedVoucherAmountLabel}: ${disbursedValue.toInt()} ج.م',
-                    style: GoogleFonts.cairo(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.bold,
-                      color: colorScheme.onSecondaryContainer,
+                  Icon(Icons.payments_rounded, size: 18, color: scheme.primary),
+                  const SizedBox(width: TashilSpacing.sm),
+                  Expanded(
+                    child: Text(
+                      '${strings.disbursedVoucherAmountLabel}: ${disbursedValue.toInt()} ج.م',
+                      style: textTheme.labelMedium,
                     ),
                   ),
                 ],
               ),
             ),
-          ],
         ],
       ),
     );
   }
 
+  /// Branch picker (C-10 select menu) and the pin/unpin action.
   Widget _buildBranchSelector({
     required BuildContext context,
-    required ColorScheme colorScheme,
     required AppStrings strings,
     required List<String> branchKeys,
     required Map<String, String> branchNames,
     required Map<String, List<AllocatedPrize>> branchPrizesMap,
-    required bool isMobile,
   }) {
     final effectiveValue = (branchKeys.contains(_selectedBranchKey))
         ? _selectedBranchKey
         : (branchKeys.isNotEmpty ? branchKeys.first : null);
 
     final isPinned = _pinnedBranchKey != null && _pinnedBranchKey == effectiveValue && effectiveValue != 'all';
+    final textTheme = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Dropdown Form Field for Branch Selection
-        Container(
-          decoration: BoxDecoration(
-            color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: isPinned ? colorScheme.primary.withValues(alpha: 0.5) : colorScheme.outlineVariant.withValues(alpha: 0.5),
-              width: isPinned ? 1.5 : 1.0,
-            ),
-          ),
-          child: DropdownButtonFormField<String>(
-            key: ValueKey('branch_picker_${effectiveValue}_${branchKeys.length}'),
-            initialValue: effectiveValue,
-            isExpanded: true,
-            dropdownColor: colorScheme.surfaceContainerHigh,
-            borderRadius: BorderRadius.circular(16),
-            icon: Icon(Icons.arrow_drop_down_circle_outlined, color: colorScheme.primary, size: 20),
-            decoration: InputDecoration(
-              contentPadding: EdgeInsets.symmetric(
-                horizontal: isMobile ? 12 : 16,
-                vertical: isMobile ? 10 : 12,
-              ),
-              border: InputBorder.none,
-              prefixIcon: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-                child: Icon(Icons.storefront_rounded, color: colorScheme.primary, size: 22),
-              ),
-              prefixIconConstraints: const BoxConstraints(minWidth: 42, minHeight: 42),
-            ),
-            items: branchKeys.map((key) {
-              final name = branchNames[key] ?? key;
-              final prizes = branchPrizesMap[key] ?? [];
-              int remainingInBranch = 0;
-              for (final p in prizes) {
-                remainingInBranch += p.remainingQuantity;
-              }
-              final isItemPinned = _pinnedBranchKey == key;
-              final isAll = key == 'all';
-
-              return DropdownMenuItem<String>(
-                value: key,
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        name,
-                        style: GoogleFonts.cairo(
-                          fontWeight: FontWeight.bold,
-                          fontSize: isMobile ? 13 : 14,
-                          color: isAll ? colorScheme.primary : colorScheme.onSurface,
-                        ),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    if (isItemPinned && !isAll) ...[
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                        margin: const EdgeInsets.only(left: 6),
-                        decoration: BoxDecoration(
-                          color: colorScheme.primary.withValues(alpha: 0.15),
-                          borderRadius: BorderRadius.circular(6),
-                          border: Border.all(color: colorScheme.secondary.withValues(alpha: 0.4)),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(Icons.push_pin_rounded, size: 12, color: colorScheme.onSecondaryFixedVariant),
-                            const SizedBox(width: 3),
-                            Text(
-                              'مثبت',
-                              style: GoogleFonts.cairo(
-                                fontSize: 10,
-                                fontWeight: FontWeight.bold,
-                                color: colorScheme.onSecondaryContainer,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                    if (remainingInBranch > 0)
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: colorScheme.primaryContainer.withValues(alpha: 0.7),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Text(
-                          '$remainingInBranch متبقي',
-                          style: GoogleFonts.cairo(
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
-                            color: colorScheme.onPrimaryContainer,
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              );
-            }).toList(),
-            onChanged: (newKey) {
-              if (newKey != null) {
-                setState(() {
-                  _selectedBranchKey = newKey;
-                });
-                if (newKey != 'all') {
-                  _savePinnedBranch(newKey);
+        DropdownMenu<String>(
+          key: ValueKey('branch_picker_${effectiveValue}_${branchKeys.length}'),
+          initialSelection: effectiveValue,
+          expandedInsets: EdgeInsets.zero,
+          label: Text(strings.selectBranchToViewStock),
+          leadingIcon: const Icon(Icons.storefront_rounded),
+          dropdownMenuEntries: [
+            for (final key in branchKeys)
+              () {
+                var remainingInBranch = 0;
+                for (final p in branchPrizesMap[key] ?? const <AllocatedPrize>[]) {
+                  remainingInBranch += p.remainingQuantity;
                 }
+                final isItemPinned = _pinnedBranchKey == key && key != 'all';
+                return DropdownMenuEntry<String>(
+                  value: key,
+                  label: branchNames[key] ?? key,
+                  leadingIcon: isItemPinned ? const Icon(Icons.push_pin_rounded) : null,
+                  trailingIcon: remainingInBranch > 0
+                      ? Text(strings.remainingInBranchShort(remainingInBranch), style: textTheme.labelMedium)
+                      : null,
+                );
+              }(),
+          ],
+          onSelected: (newKey) {
+            if (newKey != null) {
+              setState(() {
+                _selectedBranchKey = newKey;
+              });
+              if (newKey != 'all') {
+                _savePinnedBranch(newKey);
               }
-            },
-          ),
+            }
+          },
         ),
-
-        const SizedBox(height: 8),
-
-        // Pin / Save branch toggle bar (if not 'all')
         if (effectiveValue != null && effectiveValue != 'all')
-          InkWell(
-            onTap: () {
-              if (isPinned) {
-                _clearPinnedBranch();
-              } else {
-                _savePinnedBranch(effectiveValue);
-              }
-            },
-            borderRadius: BorderRadius.circular(10),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-              child: Row(
-                children: [
-                  Icon(
-                    isPinned ? Icons.push_pin_rounded : Icons.push_pin_outlined,
-                    size: 16,
-                    color: isPinned ? colorScheme.onSecondaryFixedVariant : colorScheme.onSurfaceVariant,
+          Padding(
+            padding: const EdgeInsets.only(top: TashilSpacing.xs),
+            child: Row(
+              children: [
+                Icon(
+                  isPinned ? Icons.push_pin_rounded : Icons.push_pin_outlined,
+                  size: 18,
+                  color: isPinned ? scheme.primary : scheme.onSurfaceVariant,
+                ),
+                const SizedBox(width: TashilSpacing.sm),
+                Expanded(
+                  child: Text(
+                    isPinned
+                        ? 'تم تثبيت هذا الفرع كافتراضي (يفتح تلقائياً عند فتح النافذة)'
+                        : 'انقر لتثبيت هذا الفرع كفرعك الافتراضي الدائم',
+                    style: textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
                   ),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      isPinned
-                          ? 'تم تثبيت هذا الفرع كافتراضي (يفتح تلقائياً عند فتح النافذة)'
-                          : 'انقر لتثبيت هذا الفرع كفرعك الافتراضي الدائم',
-                      style: GoogleFonts.cairo(
-                        fontSize: 11.5,
-                        fontWeight: isPinned ? FontWeight.bold : FontWeight.normal,
-                        color: isPinned ? colorScheme.onSecondaryContainer : colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
-                  if (isPinned)
-                    Text(
-                      'إلغاء التثبيت',
-                      style: GoogleFonts.cairo(
-                        fontSize: 11,
-                        color: colorScheme.error,
-                        fontWeight: FontWeight.w600,
-                        decoration: TextDecoration.underline,
-                      ),
-                    ),
-                ],
-              ),
+                ),
+                TextButton(
+                  onPressed: () {
+                    if (isPinned) {
+                      _clearPinnedBranch();
+                    } else {
+                      _savePinnedBranch(effectiveValue);
+                    }
+                  },
+                  child: Text(isPinned ? 'إلغاء التثبيت' : strings.pinBranchAction),
+                ),
+              ],
             ),
           ),
       ],
@@ -1778,91 +1212,37 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
 
   Widget _buildBranchSummaryCard({
     required BuildContext context,
-    required ColorScheme colorScheme,
     required AppStrings strings,
     required int remaining,
     required int total,
-    required int giftTypesCount,
-    required bool isMobile,
   }) {
     final ratio = total > 0 ? (remaining / total).clamp(0.0, 1.0) : 0.0;
-
-    return Container(
-      padding: EdgeInsets.all(isMobile ? 12 : 16),
-      decoration: BoxDecoration(
-        color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: colorScheme.outlineVariant.withValues(alpha: 0.5),
+    final scheme = Theme.of(context).colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SummaryCard(
+          icon: Icons.analytics_outlined,
+          title: strings.totalBranchStock,
+          trailingValue: '$remaining / $total',
+          trailingMuted: remaining == 0,
+          margin: EdgeInsets.zero,
         ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Icon(
-                Icons.analytics_outlined,
-                color: colorScheme.primary,
-                size: 18,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  strings.totalBranchStock,
-                  style: GoogleFonts.cairo(
-                    fontWeight: FontWeight.bold,
-                    fontSize: isMobile ? 12.5 : 13.5,
-                    color: colorScheme.onSurface,
-                  ),
-                ),
-              ),
-              RichText(
-                text: TextSpan(
-                  children: [
-                    TextSpan(
-                      text: '$remaining',
-                      style: GoogleFonts.cairo(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 16,
-                        color: remaining > 0 ? colorScheme.primary : colorScheme.error,
-                      ),
-                    ),
-                    TextSpan(
-                      text: ' / $total',
-                      style: GoogleFonts.cairo(
-                        color: colorScheme.onSurfaceVariant,
-                        fontSize: 12,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(8),
-            child: LinearProgressIndicator(
-              value: ratio,
-              minHeight: 6,
-              backgroundColor: colorScheme.surfaceContainerHighest,
-              color: remaining == 0
-                  ? colorScheme.error
-                  : (remaining <= 2 ? colorScheme.secondary : colorScheme.primary),
-            ),
-          ),
-        ],
-      ),
+        const SizedBox(height: TashilSpacing.sm),
+        LinearProgressIndicator(
+          value: ratio,
+          color: remaining == 0 ? scheme.error : scheme.primary,
+        ),
+      ],
     );
   }
 
+  /// One gift's stock. «متبقي X من إجمالي Y» stays in the same list row as
+  /// the gift name; the status label (P-02 colours) is an addition.
   Widget _buildPrizeInventoryCard({
     required BuildContext context,
-    required ColorScheme colorScheme,
     required AppStrings strings,
     required AllocatedPrize prize,
-    required bool isMobile,
   }) {
     final remaining = prize.remainingQuantity;
     final total = prize.allocatedQuantity;
@@ -1872,158 +1252,45 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
     final isOut = remaining <= 0;
     final isLow = remaining > 0 && remaining <= 2;
 
-    final Color statusColor = isOut
-        ? colorScheme.error
-        : (isLow ? colorScheme.onSecondaryFixedVariant : colorScheme.tertiary);
+    final scheme = Theme.of(context).colorScheme;
+    final sem = TashilSemanticColors.of(context);
+    final (Color container, Color onContainer, Color bar) = isOut
+        ? (scheme.errorContainer, scheme.onErrorContainer, scheme.error)
+        : isLow
+            ? (sem.warningContainer, sem.onWarningContainer, sem.warning)
+            : (sem.successContainer, sem.onSuccessContainer, sem.success);
 
     final String statusText = isOut
         ? strings.giftStatusEmpty
         : (isLow ? strings.giftStatusLow : strings.giftStatusAvailable);
 
-    return Container(
-      padding: EdgeInsets.all(isMobile ? 12 : 16),
-      decoration: BoxDecoration(
-        color: colorScheme.surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: isOut
-              ? colorScheme.error.withValues(alpha: 0.3)
-              : (isLow ? colorScheme.primary.withValues(alpha: 0.4) : colorScheme.outlineVariant.withValues(alpha: 0.5)),
-          width: isLow || isOut ? 1.3 : 1,
+    return Card.outlined(
+      margin: const EdgeInsets.only(bottom: TashilSpacing.sm),
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: TashilSpacing.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ListTile(
+              leading: CircleAvatar(
+                backgroundColor: scheme.primary,
+                foregroundColor: scheme.onPrimary,
+                child: Icon(isVoucher ? Icons.confirmation_number_rounded : Icons.card_giftcard_rounded),
+              ),
+              title: Text(prize.name),
+              subtitle: Text('${strings.remainingOutOfTotal} $remaining ${strings.outOfLabel} $total'),
+              trailing: SummaryLabel(
+                statusText,
+                container: container,
+                onContainer: onContainer,
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.lg),
+              child: LinearProgressIndicator(value: ratio, color: bar),
+            ),
+          ],
         ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.03),
-            blurRadius: 6,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: isOut
-                      ? colorScheme.errorContainer.withValues(alpha: 0.5)
-                      : (isLow
-                          ? colorScheme.secondaryContainer
-                          : (isVoucher
-                              ? colorScheme.primaryContainer.withValues(alpha: 0.8)
-                              : colorScheme.primaryContainer.withValues(alpha: 0.6))),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(
-                  isVoucher ? Icons.confirmation_number_rounded : Icons.card_giftcard_rounded,
-                  color: isOut
-                      ? colorScheme.error
-                      : (isLow ? colorScheme.onSecondaryContainer : colorScheme.primary),
-                  size: 20,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      prize.name,
-                      style: GoogleFonts.cairo(
-                        fontSize: isMobile ? 13.5 : 14.5,
-                        fontWeight: FontWeight.bold,
-                        color: colorScheme.onSurface,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      '${strings.remainingOutOfTotal} $remaining ${strings.outOfLabel} $total',
-                      style: GoogleFonts.cairo(
-                        fontSize: isMobile ? 11 : 12,
-                        color: colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: isOut
-                      ? colorScheme.errorContainer
-                      : (isLow ? colorScheme.secondaryContainer : colorScheme.tertiaryContainer),
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(
-                    color: statusColor.withValues(alpha: 0.4),
-                  ),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 6,
-                      height: 6,
-                      decoration: BoxDecoration(
-                        color: statusColor,
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                    const SizedBox(width: 5),
-                    Text(
-                      statusText,
-                      style: GoogleFonts.cairo(
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.bold,
-                        color: statusColor,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(6),
-            child: LinearProgressIndicator(
-              value: ratio,
-              minHeight: 6,
-              backgroundColor: colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
-              color: statusColor,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildEmptyState(
-    BuildContext context,
-    ColorScheme colorScheme,
-    AppStrings strings,
-  ) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 32),
-      child: Column(
-        children: [
-          Icon(
-            Icons.card_giftcard_outlined,
-            size: 48,
-            color: colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
-          ),
-          const SizedBox(height: 12),
-          Text(
-            strings.noGiftsAllocatedForBranch,
-            style: GoogleFonts.cairo(
-              fontSize: 14,
-              color: colorScheme.onSurfaceVariant,
-            ),
-            textAlign: TextAlign.center,
-          ),
-        ],
       ),
     );
   }

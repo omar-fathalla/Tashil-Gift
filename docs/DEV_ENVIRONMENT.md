@@ -151,7 +151,7 @@ https://github.com/omar-fathalla/Tashil-Gift/settings/variables/actions
 * **شركتين**: `devco-choco` و `devco-clean`، ومعاهم حسابات بوابة الشركة: Brand `/portal/<slug>` و Agency `/ops/<slug>`.
 * **سلسلتين و3 فروع**: `dev-chain-a_101` و `dev-chain-a_102` و `dev-chain-b_201`، والأخير مش في الحملة.
 * **4 منتجات** بباركود يبدأ بـ `999`، و**3 هدايا** فيها «كارت مشتريات 100 جنيه (تجربة)».
-* **4 حملات**: شغالة، موقوفة، تبدأ بكرة، وخلصت. وكمان مسودة في `event_drafts`.
+* **5 حملات** كلها لـ `devco-choco` على `dev-chain-a_101` و `dev-chain-a_102`: شغالة، موقوفة (`pausedManually: true`، التفعيل التلقائي بيسيبها)، تبدأ بكرة، خلصت، و«حملة تجربة مستنية التفعيل» (`dev-campaign-awaiting-activation`: `isActive: false` و`pausedManually: false` صريحة، وبتبدأ يوم الـ seed). وكمان مسودة في `event_drafts`.
 * **أدمن تجربة**: `dev-admin@example.com` بدور `super_admin`.
 * **المندوب**: بيدخل Anonymous من رابط الحملة، والسكربت بيطبع الروابط.
 * **6 صور فواتير** بتترفع على `gs://tashil-gift-dev.firebasestorage.app/dev_fixtures/receipts/`.
@@ -183,6 +183,16 @@ npx -y firebase-tools@15.37.0 emulators:exec --project demo-tashil-dev --only fi
 * السكربت بيطبع كلمات السر الجديدة **مرة واحدة بس**. احفظها في مدير كلمات السر، مش في الريبو ولا في التيكت.
 * تقدر تشغله أكتر من مرة، لأن الـ ids ثابتة والكتابة merge، وكلمات السر الموجودة ما بتتغيرش.
 * بعد أول دخول للأدمن، اعمل sign out وادخل تاني عشان الـ claim يتفعّل.
+
+### إعادة الـ seed واختبارات التفعيل التلقائي (QA-23 و QA-31)
+* إعادة الـ seed بترجّع `remainingQuantity` في الحملات و`availableQuantity` في الهدايا لكل بيانات التجربة، فبتبوّظ أي اختبار شغال في نفس الوقت. اعملها قبل QA-23 على طول، وبعد ما الاختبارات التانية تخلص بس.
+* **QA-23** (التفعيل التلقائي يوم البداية): المهمة الليلية بتفعّل «حملة تجربة مستنية التفعيل» 00:10 بتوقيت القاهرة، فلازم تعيد الـ seed الأول:
+  1. أعد الـ seed على `tashil-gift-dev` بس، **من غير `--reset-passwords`** (دمج فيه `[seed]` في العنوان أو الأمر اليدوي فوق).
+  2. اتأكد إن «حملة تجربة مستنية التفعيل» مقفولة و`pausedManually: false`.
+  3. من Cloud Scheduler على `tashil-gift-dev` دوس Force run على مهمة `autoCloseExpiredCampaigns` (هي اللي بتشغّل الإقفال والتفعيل التلقائي مع بعض).
+  4. المتوقع: خلال دقيقة الحملة بقت `isActive: true` و`statusUpdatedBy = system:auto-activate`، و«حملة تجربة موقوفة» فضلت مقفولة.
+  5. لو الحملة اتقفلت بالسويتش (QA-24) قبل كده: إعادة الـ seed بترجّع `pausedManually: false` (الـ seed بيكتبها صريحة عشان الكتابة merge)، فالـ Force run بيفعّلها تاني.
+* **QA-31** (صفحة المندوب): بعد أول تفعيل ليلي، «حملة تجربة مستنية التفعيل» بتبقى حملة شغالة تانية وبتظهر في `/c/devco-choco` على الفرعين. ما تفترضش عدد عروض ثابت.
 
 ### صور الفواتير والمتوقع منها
 | الملف | السيناريو | المتوقع |

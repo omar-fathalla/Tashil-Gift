@@ -954,6 +954,8 @@ class _CompanyManagerPortalScreenState extends ConsumerState<CompanyManagerPorta
                       event: initialEvent,
                       companySlug: effectiveSlug,
                       initialEventId: activeEventId,
+                      // TAG-92: keep the brand manager's portal session.
+                      isPortalPreview: true,
                     ),
                   ),
                 ),

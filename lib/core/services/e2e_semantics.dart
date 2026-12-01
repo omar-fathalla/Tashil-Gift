@@ -33,6 +33,10 @@ abstract final class E2eIds {
   static const promoterBrief = 'e2e-promoter-brief';
   static const promoterGiftBalance = 'e2e-promoter-gift-balance';
   static const promoterInvoices = 'e2e-promoter-invoices';
+  // TAG-105: the kit page's fields and scan button (text finders still work).
+  static const promoterCustomerName = 'e2e-promoter-customer-name';
+  static const promoterCustomerPhone = 'e2e-promoter-customer-phone';
+  static const promoterScanReceipt = 'e2e-promoter-scan-receipt';
   static const useSyntheticReceipt = 'e2e-use-synthetic-receipt';
 
   // TAG-91: agency (ops) portal journey. Every editable branch balance cell

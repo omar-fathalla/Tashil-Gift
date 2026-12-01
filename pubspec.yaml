@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 2.0.197+257
+version: 2.0.198+258
 
 environment:
   sdk: ^3.11.0
@@ -64,6 +64,10 @@ dependencies:
   record: ^6.2.1
   image: ^4.3.0
   qr_flutter: ^4.1.0
+  # M3 design kit (lib/core/design, TAG-104)
+  material_ui: ^1.2.0
+  animations: ^3.0.0
+  dynamic_color: ^2.1.0
 
 dev_dependencies:
   flutter_test:
@@ -98,6 +102,14 @@ flutter:
 
   assets:
     - assets/audio/
+    # Cairo variable font for the M3 kit playground (OFL, TAG-104). A plain
+    # asset, not under `fonts:`, so the main app's FontManifest and web
+    # start-up stay as they are; lib/main_playground.dart loads it with a
+    # FontLoader. The file name does not match google_fonts' lookup
+    # (Cairo-Regular, Cairo-Bold, ...), so GoogleFonts.cairo() is unaffected.
+    # App pages built with the kit (M3Scope, TAG-105) do not load this file:
+    # they swap the kit's family for GoogleFonts.cairo, like the rest of the app.
+    - assets/fonts/cairo/
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images

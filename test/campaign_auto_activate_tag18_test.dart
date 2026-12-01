@@ -36,12 +36,22 @@ void main() {
   group('dashboard switch', () {
     test('turning off marks a manual pause and records who and when', () {
       final p = CampaignStatusToggle.patch(active: false, uid: 'admin-1', timestamp: 'T');
+      // TAG-115: a switch with no reason clears an old one.
+      expect(p.remove('statusReason'), isA<FieldValue>());
       expect(p, {'isActive': false, 'pausedManually': true, 'statusUpdatedAt': 'T', 'statusUpdatedBy': 'admin-1'});
     });
 
     test('turning on clears the manual pause', () {
       final p = CampaignStatusToggle.patch(active: true, uid: 'admin-1', timestamp: 'T');
+      expect(p.remove('statusReason'), isA<FieldValue>());
       expect(p, {'isActive': true, 'pausedManually': false, 'statusUpdatedAt': 'T', 'statusUpdatedBy': 'admin-1'});
+    });
+
+    test('TAG-115: a reason is written in its own field, never in statusUpdatedBy', () {
+      final p = CampaignStatusToggle.patch(
+          active: false, uid: 'admin-1', timestamp: 'T', reason: CampaignStatusToggle.reasonGiftDeleted);
+      expect(p['statusUpdatedBy'], 'admin-1');
+      expect(p['statusReason'], 'gift_deleted');
     });
 
     test('defaults to the server time', () {
