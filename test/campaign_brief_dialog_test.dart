@@ -1,4 +1,5 @@
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
+import 'package:firebase_auth_mocks/firebase_auth_mocks.dart';
 import 'package:flutter/material.dart' as legacy;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -127,11 +128,77 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('0 عروض'), findsOneWidget);
     });
+
+    testWidgets('Maestro texts are their own semantics nodes (web journeys match them alone)',
+        (tester) async {
+      final handle = tester.ensureSemantics();
+      await _setSize(tester, const Size(360, 780));
+      await tester.pumpWidget(_host(CampaignBriefDialog(event: _event())));
+      await tester.pumpAndSettle();
+
+      expect(find.bySemanticsLabel('دليل وقواعد الحملة'), findsOneWidget);
+      expect(find.bySemanticsLabel('2 عروض'), findsOneWidget);
+      expect(find.bySemanticsLabel('كلير 90 مل هدية'), findsOneWidget);
+      expect(find.bySemanticsLabel('2 × فواتشر 50 جنيه'), findsOneWidget);
+      handle.dispose();
+    });
+
+    for (final (label, title) in [('الهدايا', 'رصيد ومخزون الهدايا'), ('الفواتير', 'بحث برقم الفاتورة')]) {
+      testWidgets('«$label» inside the brief opens its dialog, and back closes it', (tester) async {
+        await _setSize(tester, const Size(900, 900));
+        await tester.pumpWidget(_host(Builder(
+          builder: (context) => Center(
+            child: legacy.TextButton(
+              onPressed: () => CampaignBriefDialog.show(context, _event()),
+              child: const Text('open'),
+            ),
+          ),
+        )));
+        await tester.tap(find.text('open'));
+        await tester.pumpAndSettle();
+
+        await tester.ensureVisible(find.text(label));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(label));
+        await tester.pumpAndSettle();
+        expect(find.textContaining(title), findsWidgets);
+
+        // System back closes the inner dialog, then the brief.
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.textContaining(title), findsNothing);
+        expect(find.text('دليل وقواعد الحملة'), findsOneWidget);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.text('دليل وقواعد الحملة'), findsNothing);
+      });
+    }
+
+    testWidgets('wide: tapping the barrier closes the brief', (tester) async {
+      await _setSize(tester, const Size(1000, 900));
+      await tester.pumpWidget(_host(Builder(
+        builder: (context) => Center(
+          child: legacy.TextButton(
+            onPressed: () => CampaignBriefDialog.show(context, _event()),
+            child: const Text('open'),
+          ),
+        ),
+      )));
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      expect(find.text('دليل وقواعد الحملة'), findsOneWidget);
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
+      expect(find.text('دليل وقواعد الحملة'), findsNothing);
+    });
   });
 }
 
 Widget _host(Widget child, {bool dark = false}) => ProviderScope(
-      overrides: [firestoreProvider.overrideWithValue(FakeFirebaseFirestore())],
+      overrides: [
+        firestoreProvider.overrideWithValue(FakeFirebaseFirestore()),
+        firebaseAuthProvider.overrideWithValue(MockFirebaseAuth()),
+      ],
       child: legacy.MaterialApp(
         theme: legacy.ThemeData(brightness: dark ? Brightness.dark : Brightness.light),
         home: legacy.Scaffold(body: child),

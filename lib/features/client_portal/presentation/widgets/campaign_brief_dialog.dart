@@ -289,21 +289,21 @@ class _CampaignBriefDialogState extends ConsumerState<CampaignBriefDialog> {
     final scheme = Theme.of(context).colorScheme;
     return Card.outlined(
       margin: EdgeInsets.zero,
+      semanticContainer: false,
       child: Padding(
         padding: const EdgeInsets.only(bottom: TashilSpacing.lg),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            ListTile(
+            _row(
+              context,
               leading: CircleAvatar(
                 backgroundColor: scheme.primary,
                 foregroundColor: scheme.onPrimary,
                 child: const Icon(Icons.menu_book_rounded),
               ),
-              title: Text(isAr ? 'دليل وقواعد الحملة' : 'Campaign Guide'),
-              subtitle: Text(
-                isAr ? 'مرجع سريع للبروموتر والمبيعات' : 'Promoter quick reference',
-              ),
+              title: isAr ? 'دليل وقواعد الحملة' : 'Campaign Guide',
+              subtitle: isAr ? 'مرجع سريع للبروموتر والمبيعات' : 'Promoter quick reference',
             ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.lg),
@@ -465,6 +465,51 @@ class _CampaignBriefDialogState extends ConsumerState<CampaignBriefDialog> {
     );
   }
 
+  /// A list-style row (C-23 layout: leading, title, supporting text) that
+  /// keeps every text as its own semantics node. `ListTile` merges its texts
+  /// into one, and the delegate journeys (Maestro on web) look for some of
+  /// these texts on their own.
+  Widget _row(
+    BuildContext context, {
+    required Widget leading,
+    required String title,
+    String? subtitle,
+    Widget? subtitleWidget,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: TashilSpacing.lg,
+        vertical: TashilSpacing.md,
+      ),
+      child: Row(
+        children: [
+          IconTheme.merge(
+            data: IconThemeData(color: scheme.onSurfaceVariant),
+            child: leading,
+          ),
+          const SizedBox(width: TashilSpacing.lg),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: textTheme.bodyLarge),
+                if (subtitleWidget != null)
+                  subtitleWidget
+                else if (subtitle != null)
+                  Text(
+                    subtitle,
+                    style: textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildRuleCard({
     required BuildContext context,
     required AppStrings strings,
@@ -486,10 +531,13 @@ class _CampaignBriefDialogState extends ConsumerState<CampaignBriefDialog> {
 
     return Card.outlined(
       margin: const EdgeInsets.only(bottom: TashilSpacing.sm),
+      // Each text stays its own node: Maestro looks for the reward text alone.
+      semanticContainer: false,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          ListTile(
+          _row(
+            context,
             leading: CircleAvatar(
               backgroundColor: scheme.primary,
               foregroundColor: scheme.onPrimary,
@@ -497,8 +545,8 @@ class _CampaignBriefDialogState extends ConsumerState<CampaignBriefDialog> {
                 isVoucher ? Icons.confirmation_number_rounded : Icons.card_giftcard_rounded,
               ),
             ),
-            title: Text(rule.ruleTitle),
-            subtitle: Text(
+            title: rule.ruleTitle,
+            subtitleWidget: Text(
               isVoucher ? 'قسيمة مشتريات' : 'هدية عينية مجانية',
               style: textTheme.labelMedium?.copyWith(
                 color: isVoucher ? scheme.secondary : scheme.tertiary,
@@ -506,15 +554,17 @@ class _CampaignBriefDialogState extends ConsumerState<CampaignBriefDialog> {
             ),
           ),
           const Divider(height: 1, indent: TashilSpacing.lg, endIndent: TashilSpacing.lg),
-          ListTile(
+          _row(
+            context,
             leading: const Icon(Icons.shopping_cart_outlined),
-            title: Text(strings.ruleConditionBuy),
-            subtitle: Text('${rule.minQuantity} من [${rule.triggerProduct}]'),
+            title: strings.ruleConditionBuy,
+            subtitle: '${rule.minQuantity} من [${rule.triggerProduct}]',
           ),
-          ListTile(
+          _row(
+            context,
             leading: Icon(isVoucher ? Icons.payments_rounded : Icons.redeem_rounded),
-            title: Text(strings.ruleConditionGet),
-            subtitle: Text(rule.rewardValue),
+            title: strings.ruleConditionGet,
+            subtitle: rule.rewardValue,
           ),
           if (rule.linkedGifts.isNotEmpty)
             Padding(
