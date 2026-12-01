@@ -407,6 +407,10 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
   // TAG-62: the edited campaign with its products/prompt loaded from
   // events/{id}/content (same instance when they are on the campaign doc).
   EventModel? _openedEvent;
+
+  /// TAG-100: the gift-list cleanup on open removed every rule (their gifts
+  /// were deleted from the catalog).
+  bool _rulesLostToDeletedGifts = false;
   bool _contentLoading = false;
   String? _contentError;
 
@@ -1770,6 +1774,9 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
 
         // TAG-40: drop links to deleted gifts and re-point links found by
         // name to the gift's current id, so the save leaves no dead refs.
+        if (LinkedGiftCleanup.reconcileDropsAllRules(_promotionalRules, gifts)) {
+          _rulesLostToDeletedGifts = true;
+        }
         _promotionalRules = LinkedGiftCleanup.reconcile(_promotionalRules, gifts);
       });
     }
@@ -4088,7 +4095,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                       rewardAmount: rewardAmt,
                       linkedGiftId: finalLinkedGifts.isNotEmpty ? finalLinkedGifts.first.giftId : selectedGift?.id,
                       linkedGiftName: finalLinkedGifts.isNotEmpty
-                          ? finalLinkedGifts.map((d) => d.quantity > 1 ? '${d.quantity}x ${d.giftName}' : d.giftName).join(' + ')
+                          ? LinkedGiftCleanup.displayName(finalLinkedGifts)
                           : selectedGift?.giftName,
                       linkedGifts: finalLinkedGifts,
                       gameType: selectedRuleGameType,
@@ -4146,6 +4153,15 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
         }
       });
     }
+  }
+
+  /// TAG-100: the campaign would be saved active with zero rules only because
+  /// its rules' gifts were deleted (on open or since). A campaign that never
+  /// had rules, or whose rules the admin removed by hand, is not affected.
+  bool get _activeCampaignLostAllRules {
+    if (!(widget.eventToEdit?.isActive ?? true)) return false;
+    return (_rulesLostToDeletedGifts && _promotionalRules.isEmpty) ||
+        LinkedGiftCleanup.reconcileDropsAllRules(_promotionalRules, _companyGifts);
   }
 
   /// The campaign as currently filled in the form (no writes).
@@ -4431,6 +4447,22 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(datesError, style: GoogleFonts.cairo()),
+          backgroundColor: Theme.of(context).colorScheme.error,
+        ),
+      );
+      return;
+    }
+
+    // TAG-100: the campaign's gifts were deleted and no rule is left. An
+    // active campaign with zero rules gives a prize without any condition,
+    // and the edit save never writes isActive, so it is not saved like that.
+    if (_activeCampaignLostAllRules) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'حُذفت كل هدايا قواعد الحملة من الكتالوج، فلم تعد للحملة أي قاعدة. اربط هدية بقاعدة أو أوقف الحملة أولاً، ثم احفظ.',
+            style: GoogleFonts.cairo(),
+          ),
           backgroundColor: Theme.of(context).colorScheme.error,
         ),
       );
@@ -8587,9 +8619,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                               _promotionalRules[index] = rule.copyWith(
                                 linkedGifts: decomposed,
                                 linkedGiftId: decomposed.first.giftId,
-                                linkedGiftName: decomposed
-                                    .map((d) => d.quantity > 1 ? '${d.quantity}x ${d.giftName}' : d.giftName)
-                                    .join(' + '),
+                                linkedGiftName: LinkedGiftCleanup.displayName(decomposed),
                                 rewardType: 'voucher',
                                 rewardAmount: effectiveVoucherAmount,
                               );
@@ -8699,7 +8729,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                                   linkedGifts: updatedList,
                                   linkedGiftId: updatedList.isNotEmpty ? updatedList.first.giftId : '',
                                   linkedGiftName: updatedList.isNotEmpty
-                                      ? updatedList.map((d) => d.quantity > 1 ? '${d.quantity}x ${d.giftName}' : d.giftName).join(' + ')
+                                      ? LinkedGiftCleanup.displayName(updatedList)
                                       : '',
                                 );
                               });
@@ -8728,7 +8758,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                                 _promotionalRules[index] = rule.copyWith(
                                   linkedGifts: updatedList,
                                   linkedGiftId: updatedList.first.giftId,
-                                  linkedGiftName: updatedList.map((d) => d.quantity > 1 ? '${d.quantity}x ${d.giftName}' : d.giftName).join(' + '),
+                                  linkedGiftName: LinkedGiftCleanup.displayName(updatedList),
                                 );
                               });
                             },
@@ -8754,7 +8784,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                                   linkedGifts: updatedList,
                                   linkedGiftId: updatedList.isNotEmpty ? updatedList.first.giftId : '',
                                   linkedGiftName: updatedList.isNotEmpty
-                                      ? updatedList.map((d) => d.quantity > 1 ? '${d.quantity}x ${d.giftName}' : d.giftName).join(' + ')
+                                      ? LinkedGiftCleanup.displayName(updatedList)
                                       : '',
                                 );
                               });
@@ -8908,7 +8938,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                           _promotionalRules[index] = rule.copyWith(
                             linkedGifts: updatedList,
                             linkedGiftId: updatedList.first.giftId,
-                            linkedGiftName: updatedList.map((d) => d.quantity > 1 ? '${d.quantity}x ${d.giftName}' : d.giftName).join(' + '),
+                            linkedGiftName: LinkedGiftCleanup.displayName(updatedList),
                             rewardType: selectedGift.isVoucher ? 'voucher' : rule.rewardType,
                             rewardAmount: isVoucherRule ? effectiveVoucherAmount : rule.rewardAmount,
                           );
