@@ -66,6 +66,20 @@ function resetRouteSettingsCacheForTest() {
   cached = null;
 }
 
+/**
+ * Pure: true for a rep receipt read. New apps send tier "receipt_fast"; older
+ * apps (2.0.196) are recognised by the receipt responseSchema. Helper services
+ * (catalog, discovery, branch matcher, assistants) are neither and keep their
+ * requested model with no hedge.
+ */
+function isReceiptScanRequest(data) {
+  if (!data || typeof data !== "object") return false;
+  if (data.tier === "receipt_fast") return true;
+  const schema = data.generationConfig && data.generationConfig.responseSchema;
+  const props = schema && schema.properties;
+  return !!(props && typeof props === "object" && props.receiptNumber && props.isValid && props.extractedProducts);
+}
+
 /** Pure: the model actually called for a requested model. */
 function routeModel(requested, settings) {
   return (settings && settings.overrides && settings.overrides[requested]) || requested;
@@ -165,6 +179,7 @@ module.exports = {
   loadRouteSettings,
   resetRouteSettingsCacheForTest,
   routeModel,
+  isReceiptScanRequest,
   adaptGenerationConfig,
   hedgedCall,
 };
