@@ -5,7 +5,7 @@ const {
   withCampaignContent, planContentWrite, chunkProducts, bytes, CampaignContentUnavailable,
   CHUNK_LIMIT_BYTES, INLINE_LIMIT_BYTES,
 } = require("../campaign_content");
-const { planCampaign } = require("../scripts/migrate_campaign_content");
+const { planCampaign, checkProject, summarize } = require("../scripts/migrate_campaign_content");
 
 /** Minimal Firestore double: events/{id}/content/{doc} reads, counted. */
 function fakeDb(contentByEvent) {
@@ -114,4 +114,28 @@ test("migration plan: Unilever-sized campaign is externalized, small one dual-wr
   assert.equal(planCampaign("m", migrated, migrated).report.action, "skip");
   const migratedBig = { eventName: "x", hasExternalContent: true, contentVersion: 1 };
   assert.equal(planCampaign("mb", migratedBig, Object.assign({}, migratedBig, { requiredProducts: big.requiredProducts, customPrompt: big.customPrompt })).report.action, "skip");
+});
+
+test("TAG-63: migration only accepts tashil-gift-dev, tashil-gift and demo-* projects", () => {
+  assert.equal(checkProject("tashil-gift-dev"), "tashil-gift-dev");
+  assert.equal(checkProject("tashil-gift"), "tashil-gift");
+  assert.equal(checkProject("demo-tashil"), "demo-tashil");
+  assert.throws(() => checkProject(""), /--project is required/);
+  assert.throws(() => checkProject("practice-firebase-72df1"), /not allowed/);
+  assert.throws(() => checkProject("tashil-gift-prod"), /not allowed/);
+  assert.throws(() => checkProject("my-demo-x"), /not allowed/);
+});
+
+test("TAG-63: report summary counts actions, active externalized campaigns and errors", () => {
+  const s = summarize([
+    { action: "skip" },
+    { action: "externalize", isActive: true },
+    { action: "externalize", isActive: false },
+    { action: "dual-write" },
+    { action: "error" },
+  ]);
+  assert.deepEqual(s.byAction, { skip: 1, externalize: 2, "dual-write": 1, error: 1 });
+  assert.equal(s.externalize, 2);
+  assert.equal(s.externalizeActive, 1);
+  assert.equal(s.errors, 1);
 });
