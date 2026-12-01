@@ -357,6 +357,49 @@ describe("C-05 campaign drafts", () => {
   });
 });
 
+describe("TAG-99 company_products_meta (catalog version)", () => {
+  beforeEach(async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), "company_products_meta/acme"), { version: 3 });
+      await setDoc(doc(ctx.firestore(), "company_products_meta/other-co"), { version: 1 });
+    });
+  });
+
+  test("anonymous reps and staff read it; the partner only for their company", async () => {
+    await assertSucceeds(getDoc(doc(anon(), "company_products_meta/acme")));
+    await assertSucceeds(getDoc(doc(admin(), "company_products_meta/acme")));
+    await assertSucceeds(getDoc(doc(partner(), "company_products_meta/acme")));
+    await assertFails(getDoc(doc(partner(), "company_products_meta/other-co")));
+    await assertFails(getDoc(doc(testEnv.unauthenticatedContext().firestore(), "company_products_meta/acme")));
+  });
+
+  test("no client writes it, not even admins (server trigger only)", async () => {
+    for (const db of [anon(), admin(), superAdmin(), partnerOps()]) {
+      await assertFails(setDoc(doc(db, "company_products_meta/acme"), { version: 99 }));
+      await assertFails(updateDoc(doc(db, "company_products_meta/acme"), { version: 4 }));
+      await assertFails(deleteDoc(doc(db, "company_products_meta/acme")));
+    }
+  });
+});
+
+describe("TAG-99 events/{id}/products (rule product sets)", () => {
+  beforeEach(async () => {
+    await testEnv.withSecurityRulesDisabled((ctx) =>
+      setDoc(doc(ctx.firestore(), "events/camp-1/products/1_622"), { kind: "barcode", barcode: "622", ruleIds: ["r1"], setVersion: 1 }));
+  });
+
+  test("only staff read it; no client writes it", async () => {
+    await assertSucceeds(getDoc(doc(admin(), "events/camp-1/products/1_622")));
+    for (const db of [anon(), partner(), partnerOps()]) {
+      await assertFails(getDoc(doc(db, "events/camp-1/products/1_622")));
+    }
+    for (const db of [anon(), admin(), superAdmin(), partnerOps()]) {
+      await assertFails(setDoc(doc(db, "events/camp-1/products/1_999"), { kind: "barcode", barcode: "999" }));
+      await assertFails(deleteDoc(doc(db, "events/camp-1/products/1_622")));
+    }
+  });
+});
+
 describe("storage rules", () => {
   const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xd9]);
 

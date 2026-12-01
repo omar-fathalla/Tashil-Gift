@@ -11,6 +11,7 @@ const { planConsumingClaim } = require("./consuming_spend_ladder");
 const { exclusiveLadderUnits } = require("./exclusive_spend_ladder");
 const { evaluateClaimEligibility, ELIGIBILITY_REASONS, REASONS } = require("./campaign_eligibility");
 const { withCampaignContent, CampaignContentUnavailable } = require("./campaign_content");
+const { hydrateEventProductSets, ProductSetUnavailable } = require("./product_set");
 const admin = require("./admin_sdk");
 
 const callableOptions = {
@@ -855,7 +856,7 @@ async function applyCampaignPrizeClaim(db, input) {
     if (!eventSnap.exists) {
       throw new HttpsError("not-found", "Campaign not found.");
     }
-    const event = eventSnap.data() || {};
+    let event = eventSnap.data() || {};
     if (event.isActive !== true && !staff) {
       throw new HttpsError("failed-precondition", "Campaign is not active.", { reason: REASONS.CAMPAIGN_INACTIVE });
     }
@@ -895,6 +896,23 @@ async function applyCampaignPrizeClaim(db, input) {
         } else if (!staff && receiptAlreadyClaimed(receipt)) {
           throw new HttpsError("failed-precondition", "This receipt was already claimed.", { reason: ALREADY_CLAIMED });
         }
+      }
+    }
+
+    // TAG-101: set-backed rules keep their product lists in
+    // events/{id}/products. Rebuild them from this receipt's lines only (a
+    // few indexed queries, read in this transaction before any write). A
+    // missing or partial set fails closed: no gift without the product check.
+    if (receipt) {
+      try {
+        event = await hydrateEventProductSets(db, eventId, event,
+          Array.isArray(receipt.extracted_products) ? receipt.extracted_products : [], { tx });
+      } catch (e) {
+        if (e instanceof ProductSetUnavailable) {
+          throw new HttpsError("failed-precondition", "تعذر قراءة منتجات الحملة حالياً. حاول تاني بعد شوية.",
+            { reason: "campaign_product_set_unavailable" });
+        }
+        throw e;
       }
     }
 

@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:al_mraay/core/services/e2e_semantics.dart';
 import 'package:patrol/patrol.dart';
 
 import 'support/delegate.dart';
@@ -26,22 +27,35 @@ void main() {
       );
 
       // 1. The campaign brief: the three spend tiers and their rewards.
-      await $(find.byIcon(Icons.campaign_rounded)).first.tap();
+      // TAG-106: the kit buttons are found by label. The campaign card shows
+      // the same campaign icon, the campaign menu the same gift icon, and the
+      // kit Tooltip is a material_ui type that find.byTooltip does not see.
+      await $('الدليل').tap();
       await waitOrDump($, $('دليل وقواعد الحملة'));
       expect($('3 عروض'), findsOneWidget);
       expect($('قسيمة شراء 50 جنيه'), findsWidgets);
       await $('إغلاق الدليل').tap();
 
       // 2. Gift stock before the upload: 5 of 5 for each gift.
-      await $(find.byIcon(Icons.card_giftcard_rounded)).first.tap();
+      await $('الرصيد').tap();
       await waitOrDump($, $('رصيد ومخزون الهدايا'));
       expect($(RegExp('5 من إجمالي 5')), findsWidgets);
       await $('إغلاق نافذة الرصيد').tap();
 
       // 3. Customer details, then upload the receipt through the real file
       // chooser and scan it (synthetic fixture: 1402 EGP, no Gemini).
-      await typeInto($, $(TextField).at(0), 'عميل المندوب');
-      await typeInto($, $(TextField).at(1), '01000000000');
+      // TAG-105: the page is built from the M3 kit (package:material_ui),
+      // so the fields are found by key, not by the old TextField type.
+      await typeInto(
+        $,
+        $(const ValueKey(E2eIds.promoterCustomerName)),
+        'عميل المندوب',
+      );
+      await typeInto(
+        $,
+        $(const ValueKey(E2eIds.promoterCustomerPhone)),
+        '01000000000',
+      );
       final rounds = await allowSyntheticPreviewError(() async {
         await uploadReceipt($, utf8.encode(syntheticReceiptBytes));
         await $(
@@ -70,16 +84,24 @@ void main() {
         contains(startsWith('receipts/$delegateSlug/$delegateEventId/')),
         reason: 'the receipt image must go through Storage, not a data: URL',
       );
-      await $(find.byIcon(Icons.card_giftcard_rounded)).first.tap();
+      // The page may be scrolled down after the last customer; scrollTo only
+      // scrolls forward, ensureVisible goes back up to the button.
+      await $.tester.ensureVisible(find.text('الرصيد'));
+      await $.pump(const Duration(milliseconds: 300));
+      await $('الرصيد').tap();
       // 150: 5 -> 3, 100: 5 -> 4 (the "today" counters follow the receipt date).
       await waitOrDump($, $(RegExp('3 من إجمالي 5')));
       expect($(RegExp('4 من إجمالي 5')), findsWidgets);
       await $('إغلاق نافذة الرصيد').tap();
 
       // 6. The delegate's invoices log lists the receipt.
-      await $(find.byTooltip('سجل الفواتير والمدخلات للفروع')).first.tap();
+      await $.tester.ensureVisible(find.text('الفواتير'));
+      await $.pump(const Duration(milliseconds: 300));
+      await $('الفواتير').tap();
       await waitOrDump($, $(RegExp(RegExp.escape(receiptNumber))));
-      await $.tester.tapAt(const Offset(5, 5)); // close the dialog (barrier)
+      // TAG-110: the log is full screen on phones (no barrier), so close it
+      // with its close button.
+      await $(const ValueKey('promoter_invoices_close')).tap();
       await $.pump(const Duration(seconds: 1));
 
       // 7. The same receipt a second time is refused.
