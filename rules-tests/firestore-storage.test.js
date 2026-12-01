@@ -16,6 +16,9 @@ const {
   where,
   getDocs,
   serverTimestamp,
+  writeBatch,
+  increment,
+  deleteField,
 } = require("firebase/firestore");
 const { ref, uploadBytes, getBytes, listAll, deleteObject, updateMetadata } = require("firebase/storage");
 
@@ -239,6 +242,39 @@ describe("staff and partner claims", () => {
     await assertSucceeds(setDoc(doc(admin(), "events/new-camp"), { eventName: "New", companySlug: "acme", isActive: true }));
     await assertFails(setDoc(doc(admin(), "events/new-camp-2"), {
       eventName: "New", companySlug: "acme", isActive: true, statusUpdatedBy: "someone-else",
+    }));
+  });
+
+  test("TAG-115: deleting a campaign's last gift switches it off in one batch with the admin's uid", async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, "events/gift-camp"), {
+        eventName: "QA-06", companySlug: "acme", isActive: true, stockRev: 0,
+        promotionalRules: [{ id: "r", linkedGiftId: "g1" }],
+      });
+      await setDoc(doc(db, "company_gifts/g1"), { companySlug: "acme", giftName: "QA" });
+      await setDoc(doc(db, "company_gifts/g2"), { companySlug: "acme", giftName: "QA 2" });
+    });
+    const cascade = (db, actor, giftId) => {
+      const batch = writeBatch(db);
+      batch.update(doc(db, "events/gift-camp"), {
+        promotionalRules: [], allocatedPrizes: [], stockRev: increment(1),
+        isActive: false, pausedManually: true, statusUpdatedAt: serverTimestamp(),
+        statusUpdatedBy: actor, statusReason: "gift_deleted",
+      });
+      batch.delete(doc(db, `company_gifts/${giftId}`));
+      return batch.commit();
+    };
+    // The old actor name is refused, and then the gift is not deleted either.
+    await assertFails(cascade(admin(), "system:gift-deleted", "g2"));
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      expect((await getDoc(doc(ctx.firestore(), "company_gifts/g2"))).exists()).toBe(true);
+    });
+    await assertSucceeds(cascade(admin(), "admin-1", "g1"));
+    // Switching it back on clears the reason.
+    await assertSucceeds(updateDoc(doc(admin(), "events/gift-camp"), {
+      isActive: true, pausedManually: false, statusUpdatedAt: serverTimestamp(),
+      statusUpdatedBy: "admin-1", statusReason: deleteField(),
     }));
   });
 

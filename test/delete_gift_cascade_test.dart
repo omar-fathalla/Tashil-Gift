@@ -1,4 +1,5 @@
 import 'package:al_mraay/core/services/company_gifts_service.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:al_mraay/features/admin/domain/event_model.dart';
 import 'package:al_mraay/features/admin/domain/linked_gift_cleanup.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
@@ -177,7 +178,7 @@ void main() {
         'allocatedPrizes': [_prize('card', card), _prize('qa06', qa), _prize('', '')],
       });
 
-      await service.deleteGiftCascade(giftId: 'qa06', companySlug: 'devco-choco', giftName: qa);
+      await service.deleteGiftCascade(actorUid: 'admin-1', giftId: 'qa06', companySlug: 'devco-choco', giftName: qa);
 
       final data = (await db.collection('events').doc('live').get()).data()!;
       final rules = data['promotionalRules'] as List;
@@ -202,7 +203,7 @@ void main() {
         ],
       });
 
-      await service.deleteGiftCascade(giftId: 'card', companySlug: 'devco-choco', giftName: card);
+      await service.deleteGiftCascade(actorUid: 'admin-1', giftId: 'card', companySlug: 'devco-choco', giftName: card);
 
       final rule = ((await db.collection('events').doc('live').get()).data()!['promotionalRules'] as List).single;
       expect(rule['linkedGiftId'], 'qa06');
@@ -227,13 +228,16 @@ void main() {
         'allocatedPrizes': [_prize('qa06', qa), _prize('card', card)],
       });
 
-      await service.deleteGiftCascade(giftId: 'qa06', companySlug: 'devco-choco', giftName: qa);
+      await service.deleteGiftCascade(actorUid: 'admin-1', giftId: 'qa06', companySlug: 'devco-choco', giftName: qa);
 
       final only = (await db.collection('events').doc('only').get()).data()!;
       expect(only['promotionalRules'], isEmpty);
       expect(only['isActive'], isFalse);
       expect(only['pausedManually'], isTrue);
-      expect(only['statusUpdatedBy'], kGiftDeletedStatusActor);
+      // TAG-115: the admin's own uid (the rules refuse anything else) and
+      // the reason in its own field.
+      expect(only['statusUpdatedBy'], 'admin-1');
+      expect(only['statusReason'], 'gift_deleted');
       expect(only['stockRev'], 2);
 
       final ruleFree = (await db.collection('events').doc('ruleFree').get()).data()!;
@@ -251,7 +255,7 @@ void main() {
         ],
         'allocatedPrizes': [_prize('card', card)],
       });
-      await service.deleteGiftCascade(giftId: 'qa06', companySlug: 'devco-choco', giftName: qa);
+      await service.deleteGiftCascade(actorUid: 'admin-1', giftId: 'qa06', companySlug: 'devco-choco', giftName: qa);
       expect((await db.collection('events').doc('untouched').get()).data()!['stockRev'], 7);
     });
 
@@ -261,7 +265,7 @@ void main() {
         'stockRev': 0,
         'allocatedPrizes': [_prize('', qa)],
       });
-      await service.deleteGiftCascade(giftId: 'qa06', companySlug: 'devco-choco', giftName: qa);
+      await service.deleteGiftCascade(actorUid: 'admin-1', giftId: 'qa06', companySlug: 'devco-choco', giftName: qa);
       final data = (await db.collection('events').doc('foreign').get()).data()!;
       expect((data['allocatedPrizes'] as List).length, 1);
       expect(data['stockRev'], 0);
@@ -279,7 +283,7 @@ void main() {
         'allocatedPrizes': [_prize('', 'هدية')],
       });
 
-      await service.deleteGiftCascade(giftId: 'ghost', giftName: 'هدية');
+      await service.deleteGiftCascade(actorUid: 'admin-1', giftId: 'ghost', giftName: 'هدية');
 
       final a = (await db.collection('events').doc('a').get()).data()!;
       expect((a['allocatedPrizes'] as List).map((p) => p['giftId']), ['']);
@@ -287,6 +291,89 @@ void main() {
       final b = (await db.collection('events').doc('b').get()).data()!;
       expect((b['allocatedPrizes'] as List).length, 1);
       expect(b['stockRev'], 0);
+    });
+  });
+
+  group('TAG-115: deleting the last gift of a rule', () {
+    late FakeFirebaseFirestore db;
+
+    Future<void> seedGift(FirebaseFirestore f) => f.collection('company_gifts').doc('qa06').set({
+          'companySlug': 'devco-choco',
+          'giftName': qa,
+          'totalQuantity': 10,
+          'availableQuantity': 10,
+        });
+
+    setUp(() async {
+      db = FakeFirebaseFirestore();
+      await seedGift(db);
+    });
+
+    test('a campaign with two rules loses only the rule of the deleted gift and stays on', () async {
+      await db.collection('events').doc('two').set({
+        'companySlug': 'devco-choco',
+        'isActive': true,
+        'stockRev': 0,
+        'promotionalRules': [
+          _rule('only-qa', [_link('qa06', qa)]),
+          _rule('card-rule', [_link('card', card)]),
+        ],
+      });
+
+      await CompanyGiftsService(db).deleteGiftCascade(actorUid: 'admin-1', giftId: 'qa06', companySlug: 'devco-choco', giftName: qa);
+
+      final d = (await db.collection('events').doc('two').get()).data()!;
+      expect((d['promotionalRules'] as List).map((r) => r['id']), ['card-rule']);
+      expect(d['isActive'], isTrue);
+      for (final k in ['pausedManually', 'statusUpdatedBy', 'statusUpdatedAt', 'statusReason']) {
+        expect(d.containsKey(k), isFalse, reason: k);
+      }
+      expect((await db.collection('company_gifts').doc('qa06').get()).exists, isFalse);
+    });
+
+    test('an empty admin uid writes nothing', () async {
+      await db.collection('events').doc('only').set({
+        'companySlug': 'devco-choco',
+        'isActive': true,
+        'stockRev': 0,
+        'promotionalRules': [_rule('r', [_link('qa06', qa)])],
+      });
+
+      await expectLater(
+        CompanyGiftsService(db).deleteGiftCascade(actorUid: '  ', giftId: 'qa06', companySlug: 'devco-choco', giftName: qa),
+        throwsA(isA<GiftDeleteException>()
+            .having((e) => e.message, 'message', CompanyGiftsService.deleteNoActorText)),
+      );
+
+      expect((await db.collection('company_gifts').doc('qa06').get()).exists, isTrue);
+      final d = (await db.collection('events').doc('only').get()).data()!;
+      expect(d['isActive'], isTrue);
+      expect(d['stockRev'], 0);
+      expect((await db.collection('gift_stock_movements').get()).docs, isEmpty);
+    });
+
+    test('a refused write (e.g. the rules) leaves the gift and every campaign as they were', () async {
+      final failing = _FailingBatchFirestore();
+      await seedGift(failing);
+      await failing.collection('events').doc('only').set({
+        'companySlug': 'devco-choco',
+        'isActive': true,
+        'stockRev': 0,
+        'promotionalRules': [_rule('r', [_link('qa06', qa)])],
+      });
+
+      await expectLater(
+        CompanyGiftsService(failing).deleteGiftCascade(actorUid: 'admin-1', giftId: 'qa06', companySlug: 'devco-choco', giftName: qa),
+        throwsA(isA<GiftDeleteException>()
+            .having((e) => e.message, 'message', CompanyGiftsService.deleteFailedText)),
+      );
+
+      expect((await failing.collection('company_gifts').doc('qa06').get()).exists, isTrue);
+      final d = (await failing.collection('events').doc('only').get()).data()!;
+      expect(d['isActive'], isTrue);
+      expect((d['promotionalRules'] as List).single['linkedGiftId'], 'qa06');
+      expect(d['stockRev'], 0);
+      expect((await failing.collection('gift_stock_movements').get()).docs, isEmpty);
     });
   });
 
@@ -337,4 +424,19 @@ void main() {
       expect(kept.map((p) => p['giftId']), ['kart']);
     });
   });
+}
+
+/// TAG-115: a Firestore whose batch commit is refused, like a rules denial.
+class _FailingBatchFirestore extends FakeFirebaseFirestore {
+  @override
+  WriteBatch batch() => _FailingBatch();
+}
+
+class _FailingBatch implements WriteBatch {
+  @override
+  Future<void> commit() async =>
+      throw FirebaseException(plugin: 'cloud_firestore', code: 'permission-denied');
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
 }

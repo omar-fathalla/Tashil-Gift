@@ -23,8 +23,13 @@ final companyGiftsServiceProvider = Provider<CompanyGiftsService>((ref) {
   return CompanyGiftsService(firestore, counterService: counterService);
 });
 
-/// TAG-100: statusUpdatedBy when deleting a gift switched a campaign off.
-const String kGiftDeletedStatusActor = 'system:gift-deleted';
+/// TAG-115: deleting a gift could not be finished; nothing was written.
+class GiftDeleteException implements Exception {
+  final String message;
+  const GiftDeleteException(this.message);
+  @override
+  String toString() => message;
+}
 
 class CompanyGiftsService {
   final FirebaseFirestore _firestore;
@@ -1187,14 +1192,36 @@ class CompanyGiftsService {
     });
   }
 
+  /// Max writes in one atomic batch (Firestore allows 500).
+  static const int _maxBatchWrites = 450;
+
+  static const String deleteNoActorText =
+      'مش قادرين نحدد حساب الأدمن. سجّل دخول تاني وجرّب المسح.';
+  static const String deleteFailedText =
+      'المسح ماكملش ومفيش حاجة اتغيرت: الهدية والحملات زي ما هي. جرّب تاني.';
+  static const String deleteTooManyText =
+      'الهدية دي مربوطة بحملات كتير أوي ومش هينفع تتمسح مرة واحدة. كلّم الدعم.';
+
   /// Completely deletes a gift from the master inventory and cascades deletion
   /// across all campaigns/events and promotional rules of that company.
+  ///
+  /// TAG-115: [actorUid] is the signed-in admin; a campaign this switches off
+  /// records it in `statusUpdatedBy` (the rules accept only the caller's own
+  /// uid) and the reason in `statusReason`. The campaign updates and the gift
+  /// delete go in one batch: either all of them land or none does, so a
+  /// failure never leaves a deleted gift with campaigns still pointing at it.
+  /// Throws [GiftDeleteException] (Arabic message) before any write when the
+  /// uid is empty, and when the batch fails.
   Future<void> deleteGiftCascade({
     required String giftId,
+    required String actorUid,
     String? companySlug,
     String? giftName,
     String performedBy = 'مسؤول النظام',
   }) async {
+    final actor = actorUid.trim();
+    if (actor.isEmpty) throw const GiftDeleteException(deleteNoActorText);
+
     String slug = companySlug?.toLowerCase().trim() ?? '';
     String targetName = giftName?.trim() ?? '';
 
@@ -1213,10 +1240,7 @@ class CompanyGiftsService {
       }
     }
 
-    // 2. Delete the master company_gifts doc
-    await giftDocRef.delete();
-
-    // 3. Cascade clean up across events of this company.
+    // 2. Work out the campaign updates.
     // TAG-100: matched by gift id; the name is used only for a reference
     // without an id and only as an exact match. Only the deleted gift's links
     // leave a rule; a rule goes only when that gift was its last gift. With
@@ -1233,6 +1257,7 @@ class CompanyGiftsService {
 
     final eventsSnap = await eventsQuery.get();
 
+    final updates = <DocumentReference<Map<String, dynamic>>, Map<String, Object?>>{};
     for (final eventDoc in eventsSnap.docs) {
       final result = LinkedGiftCleanup.removeGiftFromEvent(
         eventDoc.data(),
@@ -1241,7 +1266,7 @@ class CompanyGiftsService {
         allowName: byNameAllowed,
       );
       if (!result.changed) continue;
-      await _firestore.collection('events').doc(eventDoc.id).update({
+      updates[eventDoc.reference] = {
         'allocatedPrizes': result.allocatedPrizes,
         'promotionalRules': result.promotionalRules,
         'stockRev': FieldValue.increment(1), // TAG-38
@@ -1249,33 +1274,57 @@ class CompanyGiftsService {
         // prize without any condition, so it is switched off and marked
         // paused so the daily auto-activate does not turn it back on.
         if (result.lostAllRules)
-          ...CampaignStatusToggle.patch(active: false, uid: kGiftDeletedStatusActor),
-      });
+          ...CampaignStatusToggle.patch(
+            active: false,
+            uid: actor,
+            reason: CampaignStatusToggle.reasonGiftDeleted,
+          ),
+      };
+    }
+    if (updates.length + 1 > _maxBatchWrites) {
+      throw const GiftDeleteException(deleteTooManyText);
     }
 
-    // 4. Log deletion in movements audit ledger
-    final movementRef = _firestore.collection('gift_stock_movements').doc();
-    final movement = GiftStockMovement(
-      id: movementRef.id,
-      companySlug: slug,
-      giftId: giftId,
-      giftName: targetName.isNotEmpty ? targetName : 'هدية محذوفة',
-      movementType: 'gift_deleted',
-      quantityChange: 0,
-      previousTotal: 0,
-      newTotal: 0,
-      previousAvailable: 0,
-      newAvailable: 0,
-      reference: 'حذف صنف نهائياً',
-      notes: 'تم حذف الصنف ومسح كافة مخصصاته وتبعياته من كافة الفعاليات والحملات',
-      performedBy: performedBy,
-      timestamp: DateTime.now(),
-    );
-    await movementRef.set(movement.toFirestore());
+    // 3. One atomic write: campaign updates and the gift delete together.
+    final batch = _firestore.batch();
+    updates.forEach((ref, data) => batch.update(ref, data));
+    batch.delete(giftDocRef);
+    try {
+      await batch.commit();
+    } catch (e) {
+      debugPrint('deleteGiftCascade($giftId): batch failed, nothing written: $e');
+      throw const GiftDeleteException(deleteFailedText);
+    }
 
-    // 5. Re-synchronize remaining active company gifts
-    if (slug.isNotEmpty) {
-      await syncCompanyGiftsAvailableQuantities(slug);
+    // 4-5. After the delete landed: audit log and stock re-sync are
+    // best-effort, so the admin is never told a finished delete failed.
+    try {
+      // 4. Log deletion in movements audit ledger
+      final movementRef = _firestore.collection('gift_stock_movements').doc();
+      final movement = GiftStockMovement(
+        id: movementRef.id,
+        companySlug: slug,
+        giftId: giftId,
+        giftName: targetName.isNotEmpty ? targetName : 'هدية محذوفة',
+        movementType: 'gift_deleted',
+        quantityChange: 0,
+        previousTotal: 0,
+        newTotal: 0,
+        previousAvailable: 0,
+        newAvailable: 0,
+        reference: 'حذف صنف نهائياً',
+        notes: 'تم حذف الصنف ومسح كافة مخصصاته وتبعياته من كافة الفعاليات والحملات',
+        performedBy: performedBy,
+        timestamp: DateTime.now(),
+      );
+      await movementRef.set(movement.toFirestore());
+
+      // 5. Re-synchronize remaining active company gifts
+      if (slug.isNotEmpty) {
+        await syncCompanyGiftsAvailableQuantities(slug);
+      }
+    } catch (e) {
+      debugPrint('deleteGiftCascade($giftId): gift deleted; audit/sync failed: $e');
     }
   }
 
@@ -1344,8 +1393,18 @@ class CompanyGiftsService {
   }
 
   /// Deletes a gift from the master inventory.
-  Future<void> deleteGift(String giftId, {String? companySlug, String? giftName}) async {
-    await deleteGiftCascade(giftId: giftId, companySlug: companySlug, giftName: giftName);
+  Future<void> deleteGift(
+    String giftId, {
+    required String actorUid,
+    String? companySlug,
+    String? giftName,
+  }) async {
+    await deleteGiftCascade(
+      giftId: giftId,
+      actorUid: actorUid,
+      companySlug: companySlug,
+      giftName: giftName,
+    );
   }
 
   static String _normalizePrizeText(String text) => LinkedGiftCleanup.normalizeName(text);

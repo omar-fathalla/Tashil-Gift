@@ -112,7 +112,8 @@ void main() {
   group('CampaignActivateNow (fake Firestore)', () {
     test('writes the dashboard switch patch on the campaign', () async {
       final db = FakeFirebaseFirestore();
-      await db.collection('events').doc('e1').set({'isActive': false, 'pausedManually': false, 'eventName': 'Knorr'});
+      await db.collection('events').doc('e1').set(
+          {'isActive': false, 'pausedManually': true, 'statusReason': 'gift_deleted', 'eventName': 'Knorr'});
       final ok = await CampaignActivateNow.run(db, eventId: 'e1', uid: 'admin-1', timestamp: 'T');
       expect(ok, isTrue);
       final d = (await db.collection('events').doc('e1').get()).data()!;
@@ -121,6 +122,8 @@ void main() {
       expect(d['statusUpdatedBy'], 'admin-1');
       expect(d['statusUpdatedAt'], 'T');
       expect(d['eventName'], 'Knorr');
+      // TAG-115: turning the campaign back on clears the old pause reason.
+      expect(d.containsKey('statusReason'), isFalse);
     });
     test('a missing campaign or empty id returns false and never throws', () async {
       final db = FakeFirebaseFirestore();
