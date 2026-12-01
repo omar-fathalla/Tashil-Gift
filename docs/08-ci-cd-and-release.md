@@ -42,6 +42,40 @@ feature / fix branch  ──PR──►  dev  ──release PR──►  main  �
 
 GitHub → Actions → `deploy-production` → Run workflow → `ref` = SHA أو tag قديم، و`allow_older_version = true`. أو من Firebase console → Hosting → Release history (ده بيرجّع الـ hosting بس).
 
+## صلاحيات IAM للنشر (TAG-103)
+
+نشر الإنتاج 2.0.196+256 (run 46541995884) وقف 3 مرات لأن `onCompanyProductWritten` ([`functions/index.js:152`](../functions/index.js#L152)) أول function بـ Firestore trigger (Eventarc في `me-central1`)، والصلاحيات دي ما كانتش على `tashil-gift` (كانت موجودة على dev). أي مشروع جديد أو أول trigger جديد (Firestore/Pub/Sub/Storage) يتراجع على القايمة دي **قبل** النشر.
+
+**حساب النشر** `github-deployer` (المفتاح في `FIREBASE_SERVICE_ACCOUNT_TASHIL_GIFT` / `_DEV`):
+
+* Artifact Registry Writer، Cloud Build Editor، Cloud Functions Admin، Cloud Run Admin، Cloud Scheduler Admin، Firebase Extensions Viewer، Firebase Hosting Admin، Firebase Rules Admin، Secret Manager Viewer، Service Account User (TAG-16؛ + Cloud Datastore Index Admin على dev لأنه بينشر indexes).
+* **`roles/datastore.viewer`**: الـ CLI بيقرا `databases/(default)` (مكان الداتابيز) للـ Firestore triggers وللـ rules. من غيرها: `403` على `firestore.googleapis.com/.../databases/(default)` ومفيش حاجة بتتنشر.
+
+**حسابات Google اللي الـ trigger بيشتغل بيها** (`PROJECT_NUMBER` من `gcloud projects describe <project> --format='value(projectNumber)'`):
+
+| الحساب | الـ role | ليه |
+|---|---|---|
+| Pub/Sub service agent `service-PROJECT_NUMBER@gcp-sa-pubsub.iam.gserviceaccount.com` | `roles/iam.serviceAccountTokenCreator` | يعمل tokens لتوصيل أحداث Eventarc |
+| Compute default `PROJECT_NUMBER-compute@developer.gserviceaccount.com` | `roles/run.invoker` و`roles/eventarc.eventReceiver` | يستقبل الحدث ويشغّل الـ function (gen2 على Cloud Run) |
+
+الأوامر (صاحب المشروع بيشغّلها من IAM أو gcloud؛ `--project tashil-gift` للإنتاج و`tashil-gift-dev` للـ dev بس، وما يتشغّلوش من الـ CI):
+
+```bash
+P=tashil-gift            # أو tashil-gift-dev
+N=$(gcloud projects describe "$P" --format='value(projectNumber)')
+gcloud projects add-iam-policy-binding "$P" --member="serviceAccount:github-deployer@$P.iam.gserviceaccount.com" --role=roles/datastore.viewer
+gcloud projects add-iam-policy-binding "$P" --member="serviceAccount:service-$N@gcp-sa-pubsub.iam.gserviceaccount.com" --role=roles/iam.serviceAccountTokenCreator
+gcloud projects add-iam-policy-binding "$P" --member="serviceAccount:$N-compute@developer.gserviceaccount.com" --role=roles/run.invoker
+gcloud projects add-iam-policy-binding "$P" --member="serviceAccount:$N-compute@developer.gserviceaccount.com" --role=roles/eventarc.eventReceiver
+```
+
+**Eventarc محتاج وقت:** أول Firestore trigger بيعمل Eventarc service agent (`service-PROJECT_NUMBER@gcp-sa-eventarc.iam.gserviceaccount.com`)، وصلاحياته (ونفس الكلام لأي role لسه متضاف) بتاخد دقايق لحد ما تتنشر في IAM. في الفترة دي النشر بيفشل بـ "Permission denied while using the Eventarc Service Agent" (ده اللي حصل في المحاولة 3). الحل: استنى 5–10 دقايق وأعد تشغيل نفس الـ run (Re-run jobs)، من غير `--force` ولا تغيير `--only`.
+
+**في الـ workflow** (`deploy-production.yml`):
+
+* خطوة **Preflight** قبل `firebase deploy` (`tool/ci/firestore_deploy_preflight.py`): GET واحد بس على `databases/(default)` بنفس مفتاح النشر (من غير أي كتابة). لو الحساب مالوش `datastore.viewer` بتوقف قبل أي نشر، والرسالة فيها الأمر المطلوب. مش بتقدر تتأكد من صلاحيات Pub/Sub ولا compute SA (حساب النشر عمدًا مالوش قراية IAM)، فدول checklist يدوي فوق.
+* الـ Hosting بيتعمله release في آخر `firebase deploy` بعد ما الـ functions والـ rules ينجحوا، فـ function فاشلة ما بتنزّلش واجهة جديدة. لكن ممكن الـ rules وجزء من الـ functions يكونوا اتنشروا والموقع لسه على الواجهة القديمة (backend جديد على UI قديم)؛ خطوة «Failure summary» بتكتب التحذير ده في الـ summary لما أي خطوة تفشل.
+
 ## بعد أي نشر
 
 اذكر في الرد:
