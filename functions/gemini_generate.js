@@ -6,7 +6,7 @@ const { onCall, HttpsError } = require("firebase-functions/v2/https");
 const { consumeRateLimit, clientKey, RateLimitError } = require("./rate_limit");
 const { ALLOWED_MODEL_IDS, GEMINI_UPSTREAM_TIMEOUT_MS } = require("./ai_models");
 const { warmMinInstances } = require("./env_config");
-const { loadRouteSettings, routeModel, adaptGenerationConfig, hedgedCall } = require("./gemini_route");
+const { loadRouteSettings, routeModel, isReceiptScanRequest, adaptGenerationConfig, hedgedCall } = require("./gemini_route");
 
 const ALLOWED_MODELS = new Set(ALLOWED_MODEL_IDS);
 
@@ -147,9 +147,13 @@ function createGeminiGenerate({ geminiApiKey, callableOptions, getDb }) {
 
       // TAG-107: the server picks the model (reps cannot read ai_engine) and,
       // for flash models, hedges a slow call with the fallback model.
-      const route = await loadRouteSettings(getDb ? getDb() : null);
-      const primary = routeModel(model, route);
-      const hedgeAfterMs = /flash/.test(primary) ? route.hedgeAfterMs : 0;
+      // Only rep receipt reads are rerouted or hedged; other callers keep the
+      // requested model. No hedge when the fallback is the primary itself.
+      const receiptScan = isReceiptScanRequest(data);
+      const route = receiptScan ? await loadRouteSettings(getDb ? getDb() : null) : null;
+      const primary = receiptScan ? routeModel(model, route) : model;
+      const fallback = route ? route.fallback : null;
+      const hedgeAfterMs = receiptScan && /flash/.test(primary) && fallback !== primary ? route.hedgeAfterMs : 0;
       const deadline = AbortSignal.timeout(GEMINI_UPSTREAM_TIMEOUT_MS);
       const startedAt = Date.now();
 
@@ -216,12 +220,12 @@ function createGeminiGenerate({ geminiApiKey, callableOptions, getDb }) {
 
       let outcome;
       try {
-        outcome = await hedgedCall(callModel, { primary, fallback: route.fallback, hedgeAfterMs });
+        outcome = await hedgedCall(callModel, { primary, fallback, hedgeAfterMs });
       } catch (err) {
-        console.log(JSON.stringify({ fn: "geminiGenerate", event: "scan_call", ok: false, requested: model, primary, fallback: route.fallback, hedgeAfterMs, ms: Date.now() - startedAt, code: err && err.code }));
+        console.log(JSON.stringify({ fn: "geminiGenerate", event: "scan_call", ok: false, tier: receiptScan ? "receipt" : "other", requested: model, primary, fallback, hedgeAfterMs, ms: Date.now() - startedAt, code: err && err.code }));
         throw err;
       }
-      console.log(JSON.stringify({ fn: "geminiGenerate", event: "scan_call", ok: true, requested: model, primary, servedBy: outcome.model, hedged: outcome.hedged, ms: Date.now() - startedAt }));
+      console.log(JSON.stringify({ fn: "geminiGenerate", event: "scan_call", ok: true, tier: receiptScan ? "receipt" : "other", requested: model, primary, servedBy: outcome.model, hedged: outcome.hedged, ms: Date.now() - startedAt }));
       return { response: outcome.value, servedBy: outcome.model, hedged: outcome.hedged };
     },
   );

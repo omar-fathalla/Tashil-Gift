@@ -1310,7 +1310,7 @@ class _ClientReceiptUploadScreenState
         _lastPriceCheck = {
           'flags': [for (final f in priceFlags.take(5)) f.toJson()],
           'reread': false,
-          'skipped': 'slow_first_scan',
+          'used': 'skipped_slow',
           'first_scan_ms': firstScanWatch.elapsedMilliseconds,
         };
       } else if (priceFlags.isNotEmpty) {
