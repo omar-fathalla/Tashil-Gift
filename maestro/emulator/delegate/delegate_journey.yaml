@@ -29,6 +29,10 @@ tags:
 # rules, so on a phone the first reward can be below the fold.
 - scrollUntilVisible:
     element: "قسيمة شراء 50 جنيه"
+    # Short steps: a fast swipe scrolls the 50 reward past the top.
+    speed: 15
+    visibilityPercentage: 50
+    centerElement: true
 - tapOn:
     text: "إغلاق الدليل"
     index: 0
