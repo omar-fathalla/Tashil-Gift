@@ -4,7 +4,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../core/design/m3_scope.dart';
 import '../../../../core/design/tokens.dart';
 import '../../../../core/design/widgets/loading_indicator.dart';
-import '../../../../core/design/widgets/pos_widgets.dart';
 import '../../../../core/design/widgets/summary_card.dart';
 import '../../../../core/localization/app_strings.dart';
 import '../../../../core/services/e2e_semantics.dart';
@@ -35,8 +34,8 @@ class RepCampaignOption {
 ///    headline, message, minimum spend as a label-over-value fact).
 /// 2. Campaign picker: C-10 select menu (`DropdownMenu`), only with 2+ offers.
 /// 3. Customer name and phone: C-08 text fields.
-/// 4. No photo yet: C-22 outlined card + P-06 empty state with C-01 buttons
-///    (filled camera, tonal gallery) at the POS height (F-19).
+/// 4. No photo yet: C-22 outlined card with C-01 buttons (filled camera,
+///    tonal gallery) at the POS height (F-19) and the long-receipt tip.
 /// 5. Photo preview: part label (P-02 status label), remove (C-02), retake
 ///    (C-01 tonal).
 /// 6. Parts strip: selectable thumbnails with the kit radius and colour roles.
@@ -49,6 +48,7 @@ class RepReceiptCaptureView extends StatelessWidget {
     super.key,
     required this.strings,
     required this.title,
+    required this.campaignName,
     required this.message,
     required this.logoUrl,
     required this.minSpendText,
@@ -81,6 +81,9 @@ class RepReceiptCaptureView extends StatelessWidget {
 
   final AppStrings strings;
   final String title;
+
+  /// The campaign's name, on a small line under [title].
+  final String campaignName;
   final String message;
   final String logoUrl;
 
@@ -150,6 +153,7 @@ class RepReceiptCaptureView extends StatelessWidget {
                     children: [
                       _CampaignCard(
                         title: title,
+                        campaignName: campaignName,
                         message: message,
                         logoUrl: logoUrl,
                         minSpendLabel: strings.minSpendPrefix,
@@ -350,14 +354,16 @@ class RepReceiptCaptureView extends StatelessWidget {
 
   // 4. C-22 outlined card + P-06 empty state + C-01 buttons.
   Widget _emptyReceipt(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final tt = Theme.of(context).textTheme;
     const pos = Size.fromHeight(TashilSizes.posButtonHeight);
+    // Mohamed (1 Dec): no big icon or headline here, only the two actions and
+    // the long-receipt tip, so the page fits one phone screen.
     return Card.outlined(
       margin: EdgeInsets.zero,
-      child: EmptyState(
-        icon: Icons.receipt_long_rounded,
-        title: strings.receiptAuditSubtitle,
-        message: strings.longReceiptTip,
-        action: Column(
+      child: Padding(
+        padding: const EdgeInsets.all(TashilSpacing.lg),
+        child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             FilledButton.icon(
@@ -384,6 +390,24 @@ class RepReceiptCaptureView extends StatelessWidget {
                 ),
               ),
             ],
+            const SizedBox(height: TashilSpacing.md),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  Icons.lightbulb_outline_rounded,
+                  size: 18,
+                  color: cs.onSurfaceVariant,
+                ),
+                const SizedBox(width: TashilSpacing.sm),
+                Expanded(
+                  child: Text(
+                    strings.longReceiptTip,
+                    style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+                  ),
+                ),
+              ],
+            ),
           ],
         ),
       ),
@@ -526,11 +550,14 @@ class RepReceiptCaptureView extends StatelessWidget {
   }
 }
 
-// 1. C-22 filled card, P-07 layout. Text wraps (a campaign headline is not a
-// list row, so it is not cut to one line like SummaryCard's title).
+// 1. C-22 filled card, P-07 layout, kept short so the page fits one phone
+// screen (Mohamed, 1 Dec): «أهلاً بك», the campaign name on a small line, one
+// short prompt, and the minimum spend. The company logo shows only when the
+// campaign has one (no placeholder icon taking the space).
 class _CampaignCard extends StatelessWidget {
   const _CampaignCard({
     required this.title,
+    required this.campaignName,
     required this.message,
     required this.logoUrl,
     required this.minSpendLabel,
@@ -538,6 +565,7 @@ class _CampaignCard extends StatelessWidget {
   });
 
   final String title;
+  final String campaignName;
   final String message;
   final String logoUrl;
   final String minSpendLabel;
@@ -547,8 +575,7 @@ class _CampaignCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
-    const logoSize = 56.0;
-    final fallback = Icon(Icons.campaign_rounded, color: cs.onPrimary);
+    const logoSize = 48.0;
     return Card.filled(
       margin: EdgeInsets.zero,
       child: Padding(
@@ -557,53 +584,52 @@ class _CampaignCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(
-                  width: logoSize,
-                  height: logoSize,
-                  clipBehavior: Clip.antiAlias,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: logoUrl.isEmpty ? cs.primary : cs.surface,
+                if (logoUrl.isNotEmpty) ...[
+                  Container(
+                    width: logoSize,
+                    height: logoSize,
+                    clipBehavior: Clip.antiAlias,
+                    padding: const EdgeInsets.all(TashilSpacing.xs),
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: cs.surface,
+                    ),
+                    child: Image.network(
+                      logoUrl,
+                      fit: BoxFit.contain,
+                      errorBuilder: (_, _, _) =>
+                          Icon(Icons.business_rounded, color: cs.primary),
+                    ),
                   ),
-                  child: logoUrl.isEmpty
-                      ? fallback
-                      : Padding(
-                          padding: const EdgeInsets.all(TashilSpacing.xs),
-                          child: Image.network(
-                            logoUrl,
-                            fit: BoxFit.contain,
-                            errorBuilder: (_, _, _) =>
-                                Icon(Icons.business_rounded, color: cs.primary),
-                          ),
-                        ),
-                ),
-                const SizedBox(width: TashilSpacing.md),
+                  const SizedBox(width: TashilSpacing.md),
+                ],
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(title, style: tt.titleLarge),
-                      const SizedBox(height: TashilSpacing.xs),
-                      Text(
-                        message,
-                        style: tt.bodyMedium?.copyWith(
-                          color: cs.onSurfaceVariant,
+                      if (campaignName.isNotEmpty)
+                        Text(
+                          campaignName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: tt.bodySmall?.copyWith(
+                            color: cs.onSurfaceVariant,
+                          ),
                         ),
-                      ),
                     ],
                   ),
                 ),
               ],
             ),
+            const SizedBox(height: TashilSpacing.sm),
+            Text(message, style: tt.bodyMedium),
             if (minSpendText != null) ...[
-              const SizedBox(height: TashilSpacing.md),
-              const Divider(height: 1),
-              const SizedBox(height: TashilSpacing.md),
+              const SizedBox(height: TashilSpacing.sm),
               Row(
                 children: [
-                  Icon(Icons.local_offer_rounded, color: cs.primary),
+                  Icon(Icons.local_offer_rounded, size: 20, color: cs.primary),
                   const SizedBox(width: TashilSpacing.sm),
                   Expanded(
                     child: Text(

@@ -70,7 +70,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // Check campaign 1 title is visible
-      expect(find.text('أهلاً بكم في عرض كلير ودوف'), findsOneWidget);
+      expect(find.text('عرض كلير ودوف'), findsOneWidget); // TAG-105: name line
       expect(find.textContaining('250'), findsOneWidget);
 
       // Verify dropdown is not rendered because only 1 campaign exists
@@ -82,7 +82,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // Check campaign 2 title and min spend
-      expect(find.text('أهلاً بكم في عرض تريزمي الماسي'), findsOneWidget);
+      expect(find.text('عرض تريزمي الماسي'), findsOneWidget); // TAG-105: name line
       expect(find.textContaining('400'), findsOneWidget);
     });
 

@@ -65,8 +65,10 @@ void main() {
       await tester.pumpAndSettle();
 
       // Check Hero Title & Welcome
-      expect(find.text('أهلاً بكم في مهرجان الصيف'), findsOneWidget);
-      expect(find.text('ارفع فاتورة مشترياتك وادخل السحب على جوائز قيمة'), findsOneWidget);
+      // TAG-105 (Mohamed, 1 Dec): short fixed card, campaign name underneath.
+      expect(find.text('أهلاً بك'), findsOneWidget);
+      expect(find.text('عرض مهرجان الصيف'), findsOneWidget);
+      expect(find.text('ارفع فواتير مشترياتك وادخل السحب'), findsOneWidget);
 
       // Check minimum spend badge
       expect(find.textContaining('150'), findsOneWidget);
@@ -99,7 +101,7 @@ void main() {
       await tester.pumpWidget(createTestWidget(screenSize: const Size(1024, 768)));
       await tester.pumpAndSettle();
 
-      expect(find.text('أهلاً بكم في مهرجان الصيف'), findsOneWidget);
+      expect(find.text('عرض مهرجان الصيف'), findsOneWidget);
       expect(find.byIcon(Icons.camera_alt_rounded), findsOneWidget);
       expect(find.byIcon(Icons.photo_library_rounded), findsOneWidget);
       expect(find.byType(kit.TextField), findsNWidgets(2));
@@ -170,7 +172,7 @@ void main() {
       expect(find.byType(M3SupportingPaneLayout), findsNothing);
       expect(find.text('دليل وقواعد الحملة'), findsNothing);
       expect(find.text('مرجع سريع للبروموتر والمبيعات'), findsNothing);
-      expect(find.text('أهلاً بكم في مهرجان الصيف'), findsOneWidget);
+      expect(find.text('عرض مهرجان الصيف'), findsOneWidget);
       expect(find.byIcon(Icons.camera_alt_rounded), findsOneWidget);
       expect(tester.takeException(), isNull);
     });

@@ -1461,6 +1461,15 @@ class AppStrings {
     en: 'All branches authorized',
     hi: 'सभी शाखाएं अधिकृत हैं',
   );
+  // TAG-105 (Mohamed, 1 Dec): short campaign card on the delegate page so
+  // the whole page fits one phone screen.
+  String get repWelcomeTitle =>
+      _t(ar: 'أهلاً بك', en: 'Welcome', hi: 'स्वागत है');
+  String get repUploadPrompt => _t(
+    ar: 'ارفع فواتير مشترياتك وادخل السحب',
+    en: 'Upload your purchase receipts and enter the draw',
+    hi: 'अपनी खरीद की रसीदें अपलोड करें और ड्रॉ में शामिल हों',
+  );
   String get minSpendPrefix => _t(
     ar: 'الحد الأدنى للمشاركة:',
     en: 'Minimum spend:',

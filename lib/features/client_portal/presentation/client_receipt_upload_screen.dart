@@ -2909,12 +2909,11 @@ class _ClientReceiptUploadScreenState
               onPressed: () => PromoterInvoicesDialog.show(context, event),
             ),
           ],
-          title: event.welcomeTitle.isNotEmpty
-              ? event.welcomeTitle
-              : strings.campaignOffersTitle,
-          message: event.welcomeMessage.isNotEmpty
-              ? event.welcomeMessage
-              : strings.uploadReceiptInstruction,
+          // Mohamed (1 Dec): a short fixed card so the page fits one phone
+          // screen; the campaign's own welcome texts are not shown here.
+          title: strings.repWelcomeTitle,
+          campaignName: event.eventName,
+          message: strings.repUploadPrompt,
           logoUrl: event.companyLogoUrl,
           minSpendText: event.minimumSpend > 0
               ? '${amount(event.minimumSpend)} $currency'

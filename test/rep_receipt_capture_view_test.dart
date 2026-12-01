@@ -2,7 +2,6 @@
 import 'package:al_mraay/core/design/app_localizations.dart';
 import 'package:al_mraay/core/design/m3_scope.dart';
 import 'package:al_mraay/core/design/tokens.dart';
-import 'package:al_mraay/core/design/widgets/pos_widgets.dart';
 import 'package:al_mraay/core/localization/app_strings.dart';
 import 'package:al_mraay/features/client_portal/presentation/widgets/rep_receipt_capture_view.dart';
 import 'package:flutter/material.dart' as legacy;
@@ -63,8 +62,9 @@ RepReceiptCaptureView _view(
         onPressed: () => calls.log.add(id),
       ),
   ],
-  title: 'أهلاً بكم في مهرجان الصيف',
-  message: 'ارفع فاتورة مشترياتك وادخل السحب على جوائز قيمة',
+  title: 'أهلاً بك',
+  campaignName: 'عرض مهرجان الصيف',
+  message: 'ارفع فواتير مشترياتك وادخل السحب',
   logoUrl: '',
   minSpendText: '150 ج.م',
   campaigns: campaigns,
@@ -107,9 +107,12 @@ void main() {
       );
       await tester.pump();
       expect(tester.takeException(), isNull);
-      expect(find.text('أهلاً بكم في مهرجان الصيف'), findsOneWidget);
+      expect(find.text('أهلاً بك'), findsOneWidget);
+      expect(find.text('عرض مهرجان الصيف'), findsOneWidget);
+      // Mohamed (1 Dec): no big headline in the empty receipt card.
+      expect(find.text(AppStrings('ar').receiptAuditSubtitle), findsNothing);
+      expect(find.text(AppStrings('ar').longReceiptTip), findsOneWidget);
       expect(find.text('150 ج.م'), findsOneWidget);
-      expect(find.byType(EmptyState), findsOneWidget);
       expect(find.text('تطبق الشروط والأحكام.'), findsOneWidget);
       // One campaign: no picker (C-10 only with 2+ offers).
       expect(find.byType(DropdownMenu<String>), findsNothing);
@@ -251,7 +254,7 @@ void main() {
       ),
     );
     expect(tester.takeException(), isNull);
-    expect(find.byType(EmptyState), findsNothing);
+    expect(find.text(AppStrings('ar').longReceiptTip), findsNothing);
     expect(find.text('جزء 2 من 2'), findsOneWidget);
     await tester.tap(find.byIcon(Icons.close_rounded));
     await tester.tap(find.byIcon(Icons.cached_rounded));
@@ -317,9 +320,9 @@ void main() {
         ),
       ),
     );
-    // TAG-106: the same icons show elsewhere on the page (the card's
-    // fallback logo, the campaign menu), so an icon finder is ambiguous.
-    expect(find.byIcon(Icons.campaign_rounded), findsNWidgets(2));
+    // TAG-106: the same icons can show elsewhere on the page (the campaign
+    // menu entries), so an icon finder is ambiguous.
+    expect(find.byIcon(Icons.card_giftcard_rounded), findsWidgets);
     await tester.tap(find.byKey(const ValueKey('e2e-promoter-brief')));
     await tester.tap(find.byKey(const ValueKey('e2e-promoter-gift-balance')));
     await tester.tap(find.text('الفواتير'));
