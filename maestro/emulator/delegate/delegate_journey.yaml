@@ -25,7 +25,10 @@ tags:
     visible: "دليل وقواعد الحملة"
     timeout: 15000
 - assertVisible: "3 عروض"
-- assertVisible: "قسيمة شراء 50 جنيه"
+# TAG-108: the M3 brief shows the campaign card and the guide above the
+# rules, so on a phone the first reward can be below the fold.
+- scrollUntilVisible:
+    element: "قسيمة شراء 50 جنيه"
 - tapOn:
     text: "إغلاق الدليل"
     index: 0
