@@ -39,6 +39,7 @@ import '../domain/campaign_edit_save.dart';
 import '../domain/campaign_draft.dart';
 import '../domain/linked_gift_cleanup.dart';
 import '../domain/campaign_activation_review.dart';
+import '../domain/campaign_status_toggle.dart';
 import '../domain/campaign_wording.dart';
 import '../domain/campaign_save_confirmation.dart';
 import '../domain/campaign_save_failure_log.dart';
@@ -4466,7 +4467,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
     // C-05: review data, conditions, stock per branch, links and risky
     // settings before anything is written (replaces the missing-dates prompt,
     // which is now one of the review warnings).
-    final confirmed = await CampaignActivationSummaryDialog.show(
+    final decision = await CampaignActivationSummaryDialog.showDecision(
       context,
       CampaignActivationReview.of(
         preview,
@@ -4475,7 +4476,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
         pausedManually: widget.eventToEdit?.pausedManually ?? false,
       ),
     );
-    if (!confirmed || !mounted) return;
+    if (decision == CampaignReviewDecision.cancel || !mounted) return;
 
     setState(() => _isLoading = true);
     
@@ -4604,6 +4605,11 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
       }
 
       await _finishConfirmedSave(event, eventId);
+      // TAG-112: «حفظ وتفعيل دلوقتي» writes the dashboard switch only after
+      // the server confirmed the edit; a failure here keeps the saved edit.
+      if (decision == CampaignReviewDecision.saveAndActivate && !isNew) {
+        await _activateAfterSave(eventId, uid);
+      }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -4622,6 +4628,36 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
     } finally {
       if (mounted) {
         setState(() => _isLoading = false);
+      }
+    }
+  }
+
+  /// TAG-112: turns the campaign on with the same write as the dashboard
+  /// switch (clears pausedManually, records who and when).
+  Future<void> _activateAfterSave(String eventId, String uid) async {
+    try {
+      await ref
+          .read(firestoreProvider)
+          .collection('events')
+          .doc(eventId)
+          .update(CampaignStatusToggle.patch(active: true, uid: uid));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('التعديل اتحفظ والحملة اتفعّلت.', style: GoogleFonts.cairo())),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'التعديل اتحفظ، بس التفعيل ماتمّش. فعّل الحملة من مفتاح الحالة في لوحة التحكم.',
+              style: GoogleFonts.cairo(),
+            ),
+            backgroundColor: Theme.of(context).colorScheme.error,
+            duration: const Duration(seconds: 10),
+          ),
+        );
       }
     }
   }

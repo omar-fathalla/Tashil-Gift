@@ -7,18 +7,26 @@ import '../../domain/campaign_activation_review.dart';
 import '../../domain/campaign_wording.dart';
 import '../../domain/event_model.dart';
 
+/// TAG-112: what the admin chose on the review.
+enum CampaignReviewDecision { cancel, save, saveAndActivate }
+
 /// C-05: review before a campaign is published. Returns true to publish.
 class CampaignActivationSummaryDialog extends StatelessWidget {
   final CampaignActivationReview review;
 
   const CampaignActivationSummaryDialog({super.key, required this.review});
 
-  static Future<bool> show(BuildContext context, CampaignActivationReview review) async {
-    final ok = await showDialog<bool>(
+  static Future<bool> show(BuildContext context, CampaignActivationReview review) async =>
+      (await showDecision(context, review)) != CampaignReviewDecision.cancel;
+
+  /// TAG-112: like [show], but tells «حفظ وتفعيل دلوقتي» apart from a plain
+  /// save. The caller activates only after the save succeeded.
+  static Future<CampaignReviewDecision> showDecision(BuildContext context, CampaignActivationReview review) async {
+    final d = await showDialog<CampaignReviewDecision>(
       context: context,
       builder: (_) => CampaignActivationSummaryDialog(review: review),
     );
-    return ok == true;
+    return d ?? CampaignReviewDecision.cancel;
   }
 
   /// TAG-97: [d] is already a Cairo calendar day (or null).
@@ -173,11 +181,16 @@ class CampaignActivationSummaryDialog extends StatelessWidget {
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
+            onPressed: () => Navigator.of(context).pop(CampaignReviewDecision.cancel),
             child: Text('رجوع للتعديل', style: GoogleFonts.cairo()),
           ),
+          if (review.canActivateNow && !review.hasDanger)
+            OutlinedButton(
+              onPressed: () => Navigator.of(context).pop(CampaignReviewDecision.saveAndActivate),
+              child: Text('حفظ وتفعيل دلوقتي', style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
+            ),
           FilledButton(
-            onPressed: () => Navigator.of(context).pop(true),
+            onPressed: () => Navigator.of(context).pop(CampaignReviewDecision.save),
             style: review.hasDanger ? FilledButton.styleFrom(backgroundColor: cs.error, foregroundColor: cs.onError) : null,
             child: Text(
               review.hasDanger

@@ -20,7 +20,13 @@ class CampaignActivationReview {
   final Map<String, List<AllocatedPrize>> stockByBranch;
   final List<ReviewWarning> warnings;
 
-  const CampaignActivationReview._(this.event, this.isNew, this.stockByBranch, this.warnings);
+  /// TAG-112: an edited campaign that is off, not stopped by an admin
+  /// (pausedManually) and whose dates cover today (Cairo day). The review then
+  /// offers «حفظ وتفعيل دلوقتي» instead of waiting for the 00:10 job.
+  final bool canActivateNow;
+
+  const CampaignActivationReview._(this.event, this.isNew, this.stockByBranch, this.warnings,
+      {this.canActivateNow = false});
 
   int get totalAllocated => event.allocatedPrizes.fold(0, (s, p) => s + p.allocatedQuantity);
   int get totalRemaining => event.allocatedPrizes.fold(0, (s, p) => s + p.remainingQuantity);
@@ -171,8 +177,10 @@ class CampaignActivationReview {
         } else if (start != null) {
           final tomorrow = DateTime(todayDay.year, todayDay.month, todayDay.day + 1);
           final on = start.isAfter(todayDay) ? start : tomorrow;
-          w.add(ReviewWarning(ReviewLevel.info,
-              'الحملة متوقفة دلوقتي، وهتتفعّل تلقائيًا يوم ${_day(on)} الساعة 12:10 بعد نص الليل. لو عايزها تشتغل قبل كده، فعّلها من مفتاح الحالة في لوحة التحكم.'));
+          final openToday = !isNew && !start.isAfter(todayDay);
+          w.add(ReviewWarning(ReviewLevel.info, openToday
+              ? 'الحملة متوقفة دلوقتي، وهتتفعّل تلقائيًا يوم ${_day(on)} الساعة 12:10 بعد نص الليل. لو عايزها تشتغل من دلوقتي، اختار «حفظ وتفعيل دلوقتي».'
+              : 'الحملة متوقفة دلوقتي، وهتتفعّل تلقائيًا يوم ${_day(on)} الساعة 12:10 بعد نص الليل. لو عايزها تشتغل قبل كده، فعّلها من مفتاح الحالة في لوحة التحكم.'));
         }
       }
     }
@@ -182,7 +190,16 @@ class CampaignActivationReview {
     }
 
     w.sort((a, b) => a.level.index.compareTo(b.level.index));
-    return CampaignActivationReview._(e, isNew, byBranch, w);
+    // TAG-112: same rule as the nightly auto-activate (Cairo window, both
+    // dates set, not paused by an admin), offered only on an edit.
+    final canActivateNow = !isNew &&
+        !active &&
+        !(pausedManually ?? e.pausedManually) &&
+        start != null &&
+        end != null &&
+        !start.isAfter(todayDay) &&
+        !end.isBefore(todayDay);
+    return CampaignActivationReview._(e, isNew, byBranch, w, canActivateNow: canActivateNow);
   }
 
   /// Arabic name of the prize game (the stored value is an internal code).

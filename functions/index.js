@@ -416,7 +416,10 @@ exports.autoCloseExpiredCampaigns = onSchedule(
     timeZone: "Africa/Cairo",
     memory: "256MiB",
     timeoutSeconds: 120,
-    retryCount: 0,
+    // TAG-112: both steps are idempotent (each campaign is re-read in a
+    // transaction), so a failed run is retried, spread over a few minutes.
+    retryCount: 2,
+    minBackoffSeconds: 60,
   },
   async () => {
     const failures = [];
