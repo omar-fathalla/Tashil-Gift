@@ -7,24 +7,35 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 /// Turning it on clears the mark. Both record who and when in
 /// `statusUpdatedAt` / `statusUpdatedBy` (the system writes
 /// 'system:auto-activate' or 'system:auto-close' there).
+///
+/// TAG-115: a client write always puts the signed-in admin's uid in
+/// `statusUpdatedBy` (firestore.rules refuses anything else). Why the app
+/// switched a campaign off goes in `statusReason` (e.g. 'gift_deleted');
+/// any switch without a reason clears an old one.
 class CampaignStatusToggle {
   const CampaignStatusToggle._();
 
   static const String fieldPausedManually = 'pausedManually';
   static const String fieldStatusUpdatedAt = 'statusUpdatedAt';
   static const String fieldStatusUpdatedBy = 'statusUpdatedBy';
+  static const String fieldStatusReason = 'statusReason';
+
+  /// TAG-115: deleting a campaign's last linked gift switched it off.
+  static const String reasonGiftDeleted = 'gift_deleted';
 
   /// The update for the switch. [timestamp] defaults to the server time.
   static Map<String, Object?> patch({
     required bool active,
     required String uid,
     Object? timestamp,
+    String? reason,
   }) =>
       {
         'isActive': active,
         fieldPausedManually: !active,
         fieldStatusUpdatedAt: timestamp ?? FieldValue.serverTimestamp(),
         fieldStatusUpdatedBy: uid,
+        fieldStatusReason: reason ?? FieldValue.delete(),
       };
 }
 

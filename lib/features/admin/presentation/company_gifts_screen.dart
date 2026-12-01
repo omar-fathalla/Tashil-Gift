@@ -751,6 +751,8 @@ class _CompanyGiftsScreenState extends ConsumerState<CompanyGiftsScreen> {
       try {
         await ref.read(companyGiftsServiceProvider).deleteGiftCascade(
           giftId: giftId,
+          // TAG-115: the campaign status write must carry the admin's uid.
+          actorUid: ref.read(firebaseAuthProvider).currentUser?.uid ?? '',
           companySlug: _selectedCompanySlug,
           performedBy: 'مسؤول النظام (الأدمن)',
         );
@@ -770,7 +772,9 @@ class _CompanyGiftsScreenState extends ConsumerState<CompanyGiftsScreen> {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(
-                'خطأ أثناء الحذف: ${AppErrorHandler.getFriendlyMessage(e)}',
+                e is GiftDeleteException
+                    ? e.message
+                    : 'خطأ أثناء الحذف: ${AppErrorHandler.getFriendlyMessage(e)}',
                 style: GoogleFonts.cairo(),
               ),
               backgroundColor: colorScheme.error,
