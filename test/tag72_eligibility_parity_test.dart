@@ -35,6 +35,11 @@ void main() {
       if (expected['units'] != null) {
         expect(matches.fold<int>(0, (s, m) => s + m.multiplier), expected['units']);
       }
+      // TAG-102: the page's best-value choice (the server only caps units).
+      if (expected['pageValue'] != null) {
+        expect(PromotionalRuleMatcher.matchedValue(matches), (expected['pageValue'] as num).toDouble(),
+            reason: matches.map((m) => '${m.rule.id}x${m.multiplier}').join(','));
+      }
     });
   }
 }

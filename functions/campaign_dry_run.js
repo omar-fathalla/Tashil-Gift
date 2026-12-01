@@ -8,6 +8,7 @@
 const { HttpsError } = require("firebase-functions/v2/https");
 const { evaluateClaimEligibility } = require("./campaign_eligibility");
 const { withCampaignContent, CampaignContentUnavailable } = require("./campaign_content");
+const { hydrateEventProductSets, eventHasProductSets, ProductSetUnavailable } = require("./product_set");
 
 const STAFF_ROLES = new Set(["super_admin", "admin"]);
 const MAX_LINES = 200;
@@ -66,11 +67,13 @@ async function dryRunCampaignEligibilityHandler(db, request, nowMs = Date.now())
   }
 
   let campaign;
+  let setEventId = "";
   try {
     if (plainObject(data.campaign)) {
       campaign = data.campaign;
       // TAG-62: a large product list is not sent; use the stored one.
       const contentEventId = typeof data.contentEventId === "string" ? data.contentEventId.trim() : "";
+      setEventId = contentEventId;
       if (contentEventId && !Array.isArray(campaign.requiredProducts)) {
         const snap = await db.collection("events").doc(contentEventId).get();
         if (!snap.exists) throw new HttpsError("not-found", "الحملة غير موجودة.");
@@ -79,6 +82,7 @@ async function dryRunCampaignEligibilityHandler(db, request, nowMs = Date.now())
       }
     } else if (typeof data.eventId === "string" && data.eventId.trim()) {
       const eventId = data.eventId.trim();
+      setEventId = eventId;
       const snap = await db.collection("events").doc(eventId).get();
       if (!snap.exists) throw new HttpsError("not-found", "الحملة غير موجودة.");
       campaign = await withCampaignContent(db, eventId, snap.data() || {}, { prompt: false });
@@ -106,6 +110,23 @@ async function dryRunCampaignEligibilityHandler(db, request, nowMs = Date.now())
     throw new HttpsError("invalid-argument", "لازم تبعت بيانات الفاتورة.");
   }
 
+  // TAG-101: set-backed rules are rebuilt from this receipt's lines, as the
+  // claim does.
+  let productSetReads = 0;
+  if (eventHasProductSets(campaign)) {
+    if (!setEventId) throw new HttpsError("invalid-argument", "الحملة لازم تتحفظ الأول عشان تتجرب منتجاتها.");
+    try {
+      campaign = await hydrateEventProductSets(db, setEventId, campaign,
+        Array.isArray(receipt.extracted_products) ? receipt.extracted_products : []);
+      productSetReads = campaign.productSetReads || 0;
+    } catch (e) {
+      if (e instanceof ProductSetUnavailable) {
+        throw new HttpsError("failed-precondition", "تعذر قراءة منتجات الحملة المحفوظة.");
+      }
+      throw e;
+    }
+  }
+
   // The admin tests the conditions as if the campaign were live; whether it is
   // live today is reported separately.
   const campaignActive = campaign.isActive === true;
@@ -123,6 +144,7 @@ async function dryRunCampaignEligibilityHandler(db, request, nowMs = Date.now())
     campaignActive,
     receiptSource,
     lineCount: Array.isArray(receipt.extracted_products) ? receipt.extracted_products.length : 0,
+    productSetReads,
   };
 }
 

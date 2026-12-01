@@ -24,6 +24,8 @@ const {
   CampaignContentUnavailable,
   PROMPT_LIMIT_BYTES,
 } = require("./campaign_content");
+const { BLOCK_BYTES, documentBytes } = require("./firestore_doc_size");
+const { isSetBacked, hasInlineLists, setVersionOf, metaDocId, SUBCOLLECTION } = require("./product_set");
 
 const STAFF_ROLES = new Set(["super_admin", "admin"]);
 const MAX_PAYLOAD_CHARS = 9000000;
@@ -290,6 +292,53 @@ function planContentForEdit(fields, currentData, full) {
 }
 
 /**
+ * TAG-101: a rule's products live in exactly one place. A set-backed rule
+ * (productSetVersion) must carry no inline lists, and once one rule of a
+ * campaign is set-backed no other rule may keep inline lists (pool grouping
+ * compares the summary hash, never a hash with a list). The version must be
+ * complete (its meta doc exists). Returns the versions to check.
+ */
+function productSetVersionsOf(rules) {
+  if (!Array.isArray(rules)) return [];
+  const backed = rules.filter((r) => plainObject(r) && isSetBacked(r));
+  if (!backed.length) {
+    if (rules.some((r) => plainObject(r) && typeof r.productSetVersion === "string" && r.productSetVersion)) {
+      throw new EditRejected("رقم نسخة منتجات القاعدة غير صالح. لم يتغير أي شيء في الحملة.");
+    }
+    return [];
+  }
+  if (backed.some(hasInlineLists)) {
+    throw new EditRejected("قاعدة فيها منتجات في مكانين (جوه الحملة وفي مجموعة المنتجات). لم يتغير أي شيء في الحملة.");
+  }
+  if (rules.some((r) => plainObject(r) && !isSetBacked(r) && hasInlineLists(r))) {
+    throw new EditRejected("كل قواعد الحملة اللي فيها منتجات لازم تتحفظ بنفس الطريقة. لم يتغير أي شيء في الحملة.");
+  }
+  return [...new Set(backed.map(setVersionOf))];
+}
+
+/**
+ * TAG-99 (1A): refuse an edit that makes the campaign doc bigger once it is
+ * above BLOCK_BYTES (1,000 KiB, Firestore's limit is 1 MiB), with a clear
+ * message instead of the generic write error (TAG-50). An edit that does not
+ * grow an already-large doc is allowed, so it can still be trimmed.
+ * Same rule as CampaignDocSize in the app.
+ */
+function assertDocSize(path, current, patch, deleteFields) {
+  const next = Object.assign({}, current);
+  for (const [k, v] of Object.entries(patch)) next[k] = v;
+  for (const k of deleteFields) delete next[k];
+  const before = documentBytes(path, current);
+  const after = documentBytes(path, next);
+  if (after > BLOCK_BYTES && after > before) {
+    throw new EditRejected(
+      `حجم الحملة بعد التعديل حوالي ${Math.round(after / 1024)} كيلوبايت، وده فوق الحد الآمن ` +
+      "(1000 كيلوبايت من حد Firestore 1 ميجا). قلّل المنتجات المختارة في القواعد وجرّب تاني.\n" +
+      "لم يتغير أي شيء في الحملة.",
+    );
+  }
+}
+
+/**
  * @param {object} db  Firestore (Admin SDK)
  * @param {{auth: object, data: object, rawRequest?: object}} request
  */
@@ -327,6 +376,13 @@ async function saveCampaignEditHandler(db, request) {
       const full = changedContent && !both ? await withCampaignContent(db, eventId, current, { tx }) : current;
       const content = planContentForEdit(fields, current, full);
 
+      for (const version of productSetVersionsOf(fields.promotionalRules)) {
+        const meta = await tx.get(ref.collection(SUBCOLLECTION).doc(metaDocId(version)));
+        if (!meta.exists || !(meta.data() || {}).complete) {
+          throw new EditRejected("منتجات القاعدة لسه ما اتحفظتش بالكامل. جرّب الحفظ تاني. لم يتغير أي شيء في الحملة.");
+        }
+      }
+
       const patch = Object.assign({}, fields);
       if (prizes) {
         patch.allocatedPrizes = prizes;
@@ -337,6 +393,7 @@ async function saveCampaignEditHandler(db, request) {
         Object.assign(patch, content.eventFields);
         for (const key of content.deleteFields) patch[key] = FieldValue.delete();
       }
+      assertDocSize(ref.path, current, patch, content ? content.deleteFields : []);
       patch.updatedAt = FieldValue.serverTimestamp();
       patch.updatedBy = request.auth.uid;
       if (saveToken) patch.lastSaveToken = saveToken;
@@ -363,6 +420,8 @@ module.exports = {
   matchRows,
   cleanFields,
   planContentForEdit,
+  assertDocSize,
+  productSetVersionsOf,
   EditRejected,
   EDITOR_FIELDS,
   STOCK_MOVED,

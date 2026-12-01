@@ -1,9 +1,14 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart' hide TextDirection;
+import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/design/layout.dart';
+import '../../../../core/design/m3_scope.dart';
+import '../../../../core/design/tokens.dart';
+import '../../../../core/design/widgets/dialogs.dart';
+import '../../../../core/design/widgets/pos_widgets.dart' show EmptyState;
+import '../../../../core/design/widgets/summary_card.dart';
 import '../../../../core/services/firebase_service.dart';
 import '../../../../core/localization/app_strings.dart';
 import '../../../../core/constants/country_currency_config.dart';
@@ -15,7 +20,28 @@ import 'campaign_gift_balance_dialog.dart';
 import 'promoter_invoices_dialog.dart';
 import 'package:al_mraay/core/utils/receipt_date_window.dart';
 
-/// Interactive Material Design 3 Dialog displaying the Campaign Concept, Brief, and Structured Promotional Rules
+/// The campaign brief the delegate opens from «الدليل» on the receipt page:
+/// the campaign card, the guide shortcuts, every offer rule and the general
+/// conditions (TAG-108, M3 kit; see `docs/m3-catalog.md`).
+///
+/// Built only from the kit, top to bottom:
+/// * Container: C-27 dialog, opened with [showTashilDialog] (F-17 fade and
+///   scale). Full screen with a C-21 app bar and close button on compact
+///   (< 600dp), a basic dialog up to 680dp wide on medium and up.
+/// * Campaign card: P-07 [SummaryCard] (status label, minimum spend as the
+///   prominent value, start and end dates as facts) and one C-23 row per
+///   participating organisation.
+/// * Guide: C-22 outlined card, C-01 tonal buttons «الهدايا» and «الفواتير».
+/// * Rules: C-22 outlined card per rule; type as a `labelMedium` text, the
+///   condition and the reward as C-23 rows, linked gifts «N × اسم الهدية».
+/// * No rules: P-06 [EmptyState]. General conditions: C-22 + F-14.
+///
+/// The kit lives in `package:material_ui`, apart from the app's
+/// `flutter/material` theme, and the dialog route is built under the
+/// Navigator, outside the receipt page's [M3Scope]; so the dialog adds its
+/// own [M3Scope]. Texts the Patrol and Maestro journeys look for stay as
+/// they were: «دليل وقواعد الحملة», «N عروض», «N × اسم الهدية», «الهدايا»,
+/// «الفواتير» and the «إغلاق الدليل» button.
 class CampaignBriefDialog extends ConsumerStatefulWidget {
   final EventModel event;
 
@@ -24,29 +50,11 @@ class CampaignBriefDialog extends ConsumerStatefulWidget {
     required this.event,
   });
 
-  /// Static helper to display the dialog smoothly with M3 scale and fade transitions
+  /// Opens the brief with the M3 enter and exit transition.
   static Future<void> show(BuildContext context, EventModel event) {
-    return showGeneralDialog(
+    return showTashilDialog<void>(
       context: context,
-      barrierDismissible: true,
-      barrierLabel: 'CampaignBriefDialog',
-      barrierColor: Colors.black54,
-      transitionDuration: const Duration(milliseconds: 300),
-      pageBuilder: (ctx, anim1, anim2) {
-        return CampaignBriefDialog(event: event);
-      },
-      transitionBuilder: (ctx, anim1, anim2, child) {
-        return ScaleTransition(
-          scale: CurvedAnimation(
-            parent: anim1,
-            curve: Curves.easeOutCubic,
-          ),
-          child: FadeTransition(
-            opacity: anim1,
-            child: child,
-          ),
-        );
-      },
+      builder: (ctx) => CampaignBriefDialog(event: event),
     );
   }
 
@@ -91,462 +99,315 @@ class _CampaignBriefDialogState extends ConsumerState<CampaignBriefDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final event = widget.event;
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
     final strings = AppStrings.of(ref);
     final isAr = strings.isAr;
-    final activeCountry = ref.watch(activeCountryProvider);
-    final currencySymbol = activeCountry.currencySymbol;
-    final mediaQuery = MediaQuery.of(context);
-    final screenWidth = mediaQuery.size.width;
-    final isMobile = screenWidth < 600;
-
+    final currencySymbol = ref.watch(activeCountryProvider).currencySymbol;
     final eventDocStream = _ensureEventDocStream();
 
-    return Directionality(
-      textDirection: isAr ? TextDirection.rtl : TextDirection.ltr,
-      child: Dialog(
-        backgroundColor: colorScheme.surfaceContainerHigh,
-        surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(isMobile ? 22 : 28),
-          side: BorderSide(
-            color: colorScheme.outlineVariant.withValues(alpha: 0.6),
-            width: 1,
-          ),
-        ),
-        insetPadding: EdgeInsets.symmetric(
-          horizontal: isMobile ? 12 : 24,
-          vertical: isMobile ? 16 : 32,
-        ),
-        child: Container(
-          constraints: BoxConstraints(
-            maxWidth: 680,
-            maxHeight: mediaQuery.size.height * 0.88,
-          ),
-          child: StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-            stream: eventDocStream,
-            builder: (context, snapshot) {
-              EventModel liveEvent = event;
-              if (snapshot.hasData && snapshot.data != null && snapshot.data!.exists) {
-                try {
-                  liveEvent = EventModel.fromFirestore(snapshot.data!);
-                } catch (_) {}
-              }
+    return M3Scope(
+      child: Directionality(
+        textDirection: isAr ? TextDirection.rtl : TextDirection.ltr,
+        child: StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+          stream: eventDocStream,
+          builder: (context, snapshot) {
+            EventModel liveEvent = widget.event;
+            if (snapshot.hasData && snapshot.data != null && snapshot.data!.exists) {
+              try {
+                liveEvent = EventModel.fromFirestore(snapshot.data!);
+              } catch (_) {}
+            }
+            final compact =
+                MediaQuery.sizeOf(context).width < TashilSizes.compactMax;
+            final body = _buildBody(
+              context: context,
+              strings: strings,
+              event: liveEvent,
+              currencySymbol: currencySymbol,
+              isAr: isAr,
+            );
+            final footer = _buildFooter(context, strings);
+            final title = Text(
+              strings.campaignBriefTitle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            );
 
-              final rules = liveEvent.promotionalRules;
-
-              return Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  // 1. Header
-                  _buildHeader(
-                    context: context,
-                    colorScheme: colorScheme,
-                    strings: strings,
-                    event: liveEvent,
-                    isMobile: isMobile,
+            if (compact) {
+              return Dialog.fullscreen(
+                child: Scaffold(
+                  appBar: AppBar(
+                    leading: CloseButton(
+                      onPressed: () => Navigator.of(context).pop(),
+                    ),
+                    title: title,
                   ),
+                  body: body,
+                  bottomNavigationBar: SafeArea(child: footer),
+                ),
+              );
+            }
 
-                  const Divider(height: 1),
-
-                  // 2. Scrollable Body
-                  Flexible(
-                    child: SingleChildScrollView(
-                      padding: EdgeInsets.all(isMobile ? 14 : 20),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
+            return Dialog(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: 680,
+                  maxHeight: MediaQuery.sizeOf(context).height * 0.88,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsetsDirectional.fromSTEB(
+                        TashilSpacing.xl,
+                        TashilSpacing.lg,
+                        TashilSpacing.sm,
+                        TashilSpacing.sm,
+                      ),
+                      child: Row(
                         children: [
-                          // Top Overview Card
-                          _buildCampaignOverviewCard(
-                            context: context,
-                            colorScheme: colorScheme,
-                            strings: strings,
-                            event: liveEvent,
-                            currencySymbol: currencySymbol,
-                            isMobile: isMobile,
+                          Expanded(
+                            child: DefaultTextStyle.merge(
+                              style: Theme.of(context).textTheme.headlineSmall,
+                              child: title,
+                            ),
                           ),
-
-                          const SizedBox(height: 14),
-
-                          // Campaign Guide (merged from the former side-pane card)
-                          _buildCampaignGuideSection(
-                            context: context,
-                            colorScheme: colorScheme,
-                            event: liveEvent,
-                            isAr: isAr,
-                          ),
-
-                          const SizedBox(height: 18),
-
-                          // Promotional Rules Section Header
-                          Row(
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.all(6),
-                                decoration: BoxDecoration(
-                                  color: colorScheme.primaryContainer,
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                child: Icon(
-                                  Icons.format_list_bulleted_rounded,
-                                  size: 18,
-                                  color: colorScheme.primary,
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Text(
-                                  strings.promotionalConditionsListTitle,
-                                  style: GoogleFonts.cairo(
-                                    fontSize: isMobile ? 14 : 15.5,
-                                    fontWeight: FontWeight.bold,
-                                    color: colorScheme.onSurface,
-                                  ),
-                                ),
-                              ),
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-                                decoration: BoxDecoration(
-                                  color: colorScheme.secondaryContainer,
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                                child: Text(
-                                  '${rules.length} ${isAr ? 'عروض' : 'offers'}',
-                                  style: GoogleFonts.cairo(
-                                    fontSize: 11.5,
-                                    fontWeight: FontWeight.bold,
-                                    color: colorScheme.onSecondaryContainer,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-
-                          const SizedBox(height: 12),
-
-                          // Rules Cards List
-                          if (rules.isEmpty)
-                            _buildEmptyRulesCard(context, colorScheme, strings)
-                          else
-                            ...rules.asMap().entries.map((entry) {
-                              final index = entry.key;
-                              final rule = entry.value;
-                              return _buildRuleCard(
-                                context: context,
-                                colorScheme: colorScheme,
-                                strings: strings,
-                                rule: rule,
-                                index: index,
-                                currencySymbol: currencySymbol,
-                                isMobile: isMobile,
-                              );
-                            }),
-
-                          // General Campaign Info & Dates
-                          const SizedBox(height: 14),
-                          _buildGeneralConditionsCard(
-                            context: context,
-                            colorScheme: colorScheme,
-                            strings: strings,
-                            event: liveEvent,
-                            currencySymbol: currencySymbol,
-                            isMobile: isMobile,
+                          CloseButton(
+                            onPressed: () => Navigator.of(context).pop(),
                           ),
                         ],
                       ),
                     ),
-                  ),
-
-                  const Divider(height: 1),
-
-                  // 3. Footer Action
-                  Padding(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: isMobile ? 14 : 20,
-                      vertical: isMobile ? 10 : 14,
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        FilledButton.tonalIcon(
-                          onPressed: () => Navigator.of(context).pop(),
-                          icon: const Icon(Icons.check_rounded, size: 18),
-                          label: Text(
-                            strings.closeBriefDialog,
-                            style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
-                          ),
-                          style: FilledButton.styleFrom(
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              );
-            },
-          ),
+                    const Divider(height: 1),
+                    Flexible(child: body),
+                    const Divider(height: 1),
+                    footer,
+                  ],
+                ),
+              ),
+            );
+          },
         ),
       ),
     );
   }
 
-  Widget _buildHeader({
+  Widget _buildBody({
     required BuildContext context,
-    required ColorScheme colorScheme,
     required AppStrings strings,
     required EventModel event,
-    required bool isMobile,
+    required String currencySymbol,
+    required bool isAr,
   }) {
-    return Padding(
-      padding: EdgeInsets.symmetric(
-        horizontal: isMobile ? 14 : 20,
-        vertical: isMobile ? 12 : 16,
-      ),
-      child: Row(
+    final rules = event.promotionalRules;
+    final textTheme = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(TashilSpacing.lg),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: [
-                  colorScheme.primary,
-                  colorScheme.tertiary,
-                ],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
+          _buildCampaignOverviewCard(
+            context: context,
+            event: event,
+            currencySymbol: currencySymbol,
+            isAr: isAr,
+          ),
+          const SizedBox(height: TashilSpacing.md),
+          _buildCampaignGuideSection(context: context, event: event, isAr: isAr),
+          const SizedBox(height: TashilSpacing.xl),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  strings.promotionalConditionsListTitle,
+                  style: textTheme.titleMedium,
+                ),
               ),
-              borderRadius: BorderRadius.circular(14),
-              boxShadow: [
-                BoxShadow(
-                  color: colorScheme.primary.withValues(alpha: 0.3),
-                  blurRadius: 10,
-                  offset: const Offset(0, 3),
-                ),
-              ],
-            ),
-            child: const Icon(
-              Icons.campaign_rounded,
-              color: Colors.white,
-              size: 22,
-            ),
+              const SizedBox(width: TashilSpacing.sm),
+              Text(
+                '${rules.length} ${isAr ? 'عروض' : 'offers'}',
+                style: textTheme.labelLarge?.copyWith(color: scheme.primary),
+              ),
+            ],
           ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  strings.campaignBriefTitle,
-                  style: GoogleFonts.cairo(
-                    fontSize: isMobile ? 16 : 18,
-                    fontWeight: FontWeight.bold,
-                    color: colorScheme.onSurface,
-                  ),
-                ),
-                Text(
-                  '${event.eventName} • ${event.targetCompany}',
-                  style: GoogleFonts.cairo(
-                    fontSize: isMobile ? 11.5 : 12.5,
-                    color: colorScheme.onSurfaceVariant,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ],
+          const SizedBox(height: TashilSpacing.sm),
+          if (rules.isEmpty)
+            Card.outlined(
+              margin: EdgeInsets.zero,
+              child: EmptyState(
+                icon: Icons.rule_rounded,
+                title: strings.noSpecificPromotionalRules,
+              ),
+            )
+          else
+            ...rules.map(
+              (rule) => _buildRuleCard(
+                context: context,
+                strings: strings,
+                rule: rule,
+              ),
             ),
-          ),
-          IconButton(
-            icon: const Icon(Icons.close_rounded),
-            tooltip: strings.closeBriefDialog,
-            onPressed: () => Navigator.of(context).pop(),
+          const SizedBox(height: TashilSpacing.md),
+          _buildGeneralConditionsCard(
+            context: context,
+            strings: strings,
+            event: event,
+            currencySymbol: currencySymbol,
           ),
         ],
       ),
     );
   }
 
-  /// "دليل وقواعد الحملة" quick reference, merged into the brief so the promoter
-  /// page no longer needs a separate guide card.
+  Widget _buildFooter(BuildContext context, AppStrings strings) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: TashilSpacing.lg,
+        vertical: TashilSpacing.md,
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.end,
+        children: [
+          FilledButton.tonalIcon(
+            onPressed: () => Navigator.of(context).pop(),
+            icon: const Icon(Icons.check_rounded),
+            label: Text(strings.closeBriefDialog),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// «دليل وقواعد الحملة»: the quick reference with shortcuts to the prizes
+  /// and invoices dialogs.
   Widget _buildCampaignGuideSection({
     required BuildContext context,
-    required ColorScheme colorScheme,
     required EventModel event,
     required bool isAr,
   }) {
-    Widget btn(IconData icon, String label, VoidCallback onTap) => Expanded(
-          child: OutlinedButton.icon(
-            onPressed: onTap,
-            icon: Icon(icon, size: 16),
-            label: Text(
-              label,
-              style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold),
-            ),
-            style: OutlinedButton.styleFrom(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-            ),
-          ),
-        );
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: colorScheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: colorScheme.outlineVariant.withValues(alpha: 0.5)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(Icons.menu_book_rounded, color: colorScheme.primary, size: 20),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  isAr ? 'دليل وقواعد الحملة' : 'Campaign Guide',
-                  style: GoogleFonts.cairo(fontSize: 14, fontWeight: FontWeight.bold),
-                ),
+    final scheme = Theme.of(context).colorScheme;
+    return Card.outlined(
+      margin: EdgeInsets.zero,
+      semanticContainer: false,
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: TashilSpacing.lg),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _row(
+              context,
+              leading: CircleAvatar(
+                backgroundColor: scheme.primary,
+                foregroundColor: scheme.onPrimary,
+                child: const Icon(Icons.menu_book_rounded),
               ),
-            ],
-          ),
-          Text(
-            isAr ? 'مرجع سريع للبروموتر والمبيعات' : 'Promoter quick reference',
-            style: GoogleFonts.cairo(fontSize: 11, color: colorScheme.onSurfaceVariant),
-          ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              btn(Icons.card_giftcard_rounded, isAr ? 'الهدايا' : 'Prizes',
-                  () => CampaignGiftBalanceDialog.show(context, event)),
-              const SizedBox(width: 8),
-              btn(Icons.receipt_long_rounded, isAr ? 'الفواتير' : 'Invoices',
-                  () => PromoterInvoicesDialog.show(context, event)),
-            ],
-          ),
-        ],
+              title: isAr ? 'دليل وقواعد الحملة' : 'Campaign Guide',
+              subtitle: isAr ? 'مرجع سريع للبروموتر والمبيعات' : 'Promoter quick reference',
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.lg),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: FilledButton.tonalIcon(
+                      onPressed: () => CampaignGiftBalanceDialog.show(context, event),
+                      icon: const Icon(Icons.card_giftcard_rounded),
+                      label: Text(isAr ? 'الهدايا' : 'Prizes'),
+                    ),
+                  ),
+                  const SizedBox(width: TashilSpacing.sm),
+                  Expanded(
+                    child: FilledButton.tonalIcon(
+                      onPressed: () => PromoterInvoicesDialog.show(context, event),
+                      icon: const Icon(Icons.receipt_long_rounded),
+                      label: Text(isAr ? 'الفواتير' : 'Invoices'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
 
   Widget _buildCampaignOverviewCard({
     required BuildContext context,
-    required ColorScheme colorScheme,
-    required AppStrings strings,
     required EventModel event,
     required String currencySymbol,
-    required bool isMobile,
+    required bool isAr,
   }) {
-    final isAr = Localizations.localeOf(context).languageCode == 'ar';
+    final scheme = Theme.of(context).colorScheme;
     final dateFormat = DateFormat('yyyy/MM/dd');
     final startDateStr = event.startDate != null ? dateFormat.format(campaignFirstDay(event.startDate)!) : '—';
     final endDateStr = event.endDate != null ? dateFormat.format(campaignLastDay(event.endDate)!) : '—';
+    final groups = _organizationGroups(event, isAr);
 
-    return Container(
-      padding: EdgeInsets.all(isMobile ? 12 : 16),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            colorScheme.primaryContainer.withValues(alpha: 0.5),
-            colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SummaryCard(
+          icon: Icons.campaign_rounded,
+          title: event.eventName,
+          subtitle: event.targetCompany,
+          labels: [
+            event.isActive
+                ? SummaryLabel(
+                    isAr ? 'نشط ومعتمد' : 'Active',
+                    container: scheme.tertiaryContainer,
+                    onContainer: scheme.onTertiaryContainer,
+                  )
+                : SummaryLabel(
+                    isAr ? 'غير نشط' : 'Inactive',
+                    container: scheme.surfaceContainerHighest,
+                    onContainer: scheme.onSurfaceVariant,
+                  ),
           ],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
+          trailingValue: event.minimumSpend > 0
+              ? '${event.minimumSpend.toInt()} $currencySymbol'
+              : null,
+          trailingCaption: event.minimumSpend > 0
+              ? (isAr ? 'الحد الأدنى' : 'Minimum spend')
+              : null,
+          facts: [
+            SummaryFact(
+              label: isAr ? 'من' : 'From',
+              value: startDateStr,
+              icon: Icons.event_rounded,
+            ),
+            SummaryFact(
+              label: isAr ? 'إلى (آخر يوم شامل)' : 'To (inclusive)',
+              value: endDateStr,
+              icon: Icons.event_available_rounded,
+            ),
+          ],
+          margin: EdgeInsets.zero,
         ),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: colorScheme.primary.withValues(alpha: 0.25),
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(Icons.storefront_rounded, color: colorScheme.primary, size: 18),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  isAr
-                      ? 'الجهات والفروع المشاركة'
-                      : 'Participating organizations & branches',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: GoogleFonts.cairo(
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.bold,
-                    color: colorScheme.primary,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                decoration: BoxDecoration(
-                  color: event.isActive ? colorScheme.tertiaryContainer : colorScheme.surfaceContainer,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(
-                    color: event.isActive ? colorScheme.tertiaryFixedDim : colorScheme.outline,
-                  ),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 6,
-                      height: 6,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: event.isActive ? colorScheme.tertiary : colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(width: 5),
-                    Text(
-                      event.isActive ? 'نشط ومعتمد' : 'غير نشط',
-                      style: GoogleFonts.cairo(
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.bold,
-                        color: event.isActive ? colorScheme.onTertiaryContainer : colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
+        if (groups.isNotEmpty) ...[
+          const SizedBox(height: TashilSpacing.md),
+          Text(
+            isAr ? 'الجهات والفروع المشاركة' : 'Participating organizations & branches',
+            style: Theme.of(context).textTheme.titleSmall,
           ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 12,
-            runSpacing: 6,
-            children: [
-              if (event.minimumSpend > 0)
-                _buildInfoBadge(
-                  icon: Icons.payments_outlined,
-                  label: 'الحد الأدنى: ${event.minimumSpend.toInt()} $currencySymbol',
-                  colorScheme: colorScheme,
-                ),
-              _buildInfoBadge(
-                icon: Icons.calendar_month_outlined,
-                label: 'ساري: $startDateStr إلى $endDateStr (آخر يوم شامل)',
-                colorScheme: colorScheme,
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          ..._organizationGroups(event, isAr).map(
-            (g) => _buildOrganizationTile(
-              orgName: g.key,
-              branches: g.value,
-              isAr: isAr,
-              colorScheme: colorScheme,
+          const SizedBox(height: TashilSpacing.sm),
+          Card.outlined(
+            margin: EdgeInsets.zero,
+            child: Column(
+              children: [
+                for (final g in groups)
+                  _buildOrganizationTile(
+                    context: context,
+                    orgName: g.key,
+                    branches: g.value,
+                    isAr: isAr,
+                  ),
+              ],
             ),
           ),
         ],
-      ),
+      ],
     );
   }
 
@@ -578,87 +439,70 @@ class _CampaignBriefDialogState extends ConsumerState<CampaignBriefDialog> {
     ).entries.toList();
   }
 
+  /// One organisation (C-23): name, branch count and the branch names as
+  /// plain text (display-only values are not chips).
   Widget _buildOrganizationTile({
+    required BuildContext context,
     required String orgName,
     required List<String> branches,
     required bool isAr,
-    required ColorScheme colorScheme,
   }) {
-    return Container(
-      margin: const EdgeInsets.only(top: 6),
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: colorScheme.surfaceContainerLowest.withValues(alpha: 0.85),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: colorScheme.outlineVariant.withValues(alpha: 0.5)),
+    final scheme = Theme.of(context).colorScheme;
+    return ListTile(
+      leading: CircleAvatar(
+        backgroundColor: scheme.primary,
+        foregroundColor: scheme.onPrimary,
+        child: const Icon(Icons.business_rounded),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(Icons.business_rounded, size: 16, color: colorScheme.primary),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  orgName,
-                  style: GoogleFonts.cairo(fontSize: 13.5, fontWeight: FontWeight.bold, color: colorScheme.onSurface),
-                ),
-              ),
-              Text(
-                branches.isEmpty
-                    ? (isAr ? 'كل الفروع' : 'All branches')
-                    : (isAr ? '${branches.length} فرع' : '${branches.length} branches'),
-                style: GoogleFonts.cairo(fontSize: 11, color: colorScheme.onSurfaceVariant),
-              ),
-            ],
-          ),
-          if (branches.isNotEmpty) ...[
-            const SizedBox(height: 6),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: branches
-                  .map((b) => Chip(
-                        avatar: Icon(Icons.location_on_outlined, size: 14, color: colorScheme.onSecondaryContainer),
-                        label: Text(b, style: GoogleFonts.cairo(fontSize: 11, color: colorScheme.onSecondaryContainer)),
-                        backgroundColor: colorScheme.secondaryContainer.withValues(alpha: 0.7),
-                        side: BorderSide.none,
-                        visualDensity: VisualDensity.compact,
-                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        padding: const EdgeInsets.symmetric(horizontal: 2),
-                      ))
-                  .toList(),
-            ),
-          ],
-        ],
+      title: Text(orgName),
+      subtitle: branches.isEmpty ? null : Text(branches.join(' • ')),
+      trailing: Text(
+        branches.isEmpty
+            ? (isAr ? 'كل الفروع' : 'All branches')
+            : (isAr ? '${branches.length} فرع' : '${branches.length} branches'),
+        style: Theme.of(context).textTheme.labelMedium,
       ),
     );
   }
 
-  Widget _buildInfoBadge({
-    required IconData icon,
-    required String label,
-    required ColorScheme colorScheme,
+  /// A list-style row (C-23 layout: leading, title, supporting text) that
+  /// keeps every text as its own semantics node. `ListTile` merges its texts
+  /// into one, and the delegate journeys (Maestro on web) look for some of
+  /// these texts on their own.
+  Widget _row(
+    BuildContext context, {
+    required Widget leading,
+    required String title,
+    String? subtitle,
+    Widget? subtitleWidget,
   }) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.6),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: colorScheme.outlineVariant.withValues(alpha: 0.4)),
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: TashilSpacing.lg,
+        vertical: TashilSpacing.md,
       ),
       child: Row(
-        mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 13, color: colorScheme.onSurfaceVariant),
-          const SizedBox(width: 5),
-          Text(
-            label,
-            style: GoogleFonts.cairo(
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-              color: colorScheme.onSurfaceVariant,
+          IconTheme.merge(
+            data: IconThemeData(color: scheme.onSurfaceVariant),
+            child: leading,
+          ),
+          const SizedBox(width: TashilSpacing.lg),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: textTheme.bodyLarge),
+                if (subtitleWidget != null)
+                  subtitleWidget
+                else if (subtitle != null)
+                  Text(
+                    subtitle,
+                    style: textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+                  ),
+              ],
             ),
           ),
         ],
@@ -668,12 +512,8 @@ class _CampaignBriefDialogState extends ConsumerState<CampaignBriefDialog> {
 
   Widget _buildRuleCard({
     required BuildContext context,
-    required ColorScheme colorScheme,
     required AppStrings strings,
     required PromotionalRuleItem rule,
-    required int index,
-    required String currencySymbol,
-    required bool isMobile,
   }) {
     final isExplicitVoucher = rule.rewardType == 'voucher' ||
         rule.rewardValue.contains('فواتشر') ||
@@ -686,316 +526,137 @@ class _CampaignBriefDialogState extends ConsumerState<CampaignBriefDialog> {
         (rule.linkedGifts.isNotEmpty && rule.linkedGifts.every((g) => !g.isVoucher));
 
     final isVoucher = isExplicitVoucher && !isExplicitProduct;
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: EdgeInsets.all(isMobile ? 12 : 14),
-      decoration: BoxDecoration(
-        color: colorScheme.surfaceContainerLowest,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: isVoucher
-              ? colorScheme.primaryFixedDim.withValues(alpha: 0.6)
-              : colorScheme.outlineVariant.withValues(alpha: 0.6),
-          width: 1.2,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.03),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
+    return Card.outlined(
+      margin: const EdgeInsets.only(bottom: TashilSpacing.sm),
+      // Each text stays its own node: Maestro looks for the reward text alone.
+      semanticContainer: false,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Rule Header: Title + Badges
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                padding: const EdgeInsets.all(6),
-                decoration: BoxDecoration(
-                  color: isVoucher ? colorScheme.secondaryContainer : colorScheme.tertiaryContainer,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Icon(
-                  isVoucher ? Icons.confirmation_number_rounded : Icons.card_giftcard_rounded,
-                  size: 18,
-                  color: isVoucher ? colorScheme.onSecondaryContainer : colorScheme.onTertiaryContainer,
-                ),
+          _row(
+            context,
+            leading: CircleAvatar(
+              backgroundColor: scheme.primary,
+              foregroundColor: scheme.onPrimary,
+              child: Icon(
+                isVoucher ? Icons.confirmation_number_rounded : Icons.card_giftcard_rounded,
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      rule.ruleTitle,
-                      style: GoogleFonts.cairo(
-                        fontSize: isMobile ? 13.5 : 14.5,
-                        fontWeight: FontWeight.bold,
-                        color: colorScheme.onSurface,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 4,
+            ),
+            title: rule.ruleTitle,
+            subtitleWidget: Text(
+              isVoucher ? 'قسيمة مشتريات' : 'هدية عينية مجانية',
+              style: textTheme.labelMedium?.copyWith(
+                color: isVoucher ? scheme.secondary : scheme.tertiary,
+              ),
+            ),
+          ),
+          const Divider(height: 1, indent: TashilSpacing.lg, endIndent: TashilSpacing.lg),
+          _row(
+            context,
+            leading: const Icon(Icons.shopping_cart_outlined),
+            title: strings.ruleConditionBuy,
+            subtitle: '${rule.minQuantity} من [${rule.triggerProduct}]',
+          ),
+          _row(
+            context,
+            leading: Icon(isVoucher ? Icons.payments_rounded : Icons.redeem_rounded),
+            title: strings.ruleConditionGet,
+            subtitle: rule.rewardValue,
+          ),
+          if (rule.linkedGifts.isNotEmpty)
+            Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(
+                TashilSpacing.lg,
+                0,
+                TashilSpacing.lg,
+                TashilSpacing.md,
+              ),
+              child: Wrap(
+                spacing: TashilSpacing.md,
+                runSpacing: TashilSpacing.xs,
+                children: [
+                  for (final g in rule.linkedGifts)
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1.5),
-                          decoration: BoxDecoration(
-                            color: isVoucher ? colorScheme.secondaryContainer : colorScheme.tertiaryContainer,
-                            borderRadius: BorderRadius.circular(6),
-                            border: Border.all(
-                              color: isVoucher ? colorScheme.primaryFixedDim : colorScheme.tertiaryFixedDim,
-                            ),
-                          ),
-                          child: Text(
-                            isVoucher ? 'قسيمة مشتريات' : 'هدية عينية مجانية',
-                            style: GoogleFonts.cairo(
-                              fontSize: 10,
-                              fontWeight: FontWeight.bold,
-                              color: isVoucher ? colorScheme.onSecondaryContainer : colorScheme.onTertiaryContainer,
-                            ),
-                          ),
+                        Icon(
+                          g.isVoucher ? Icons.confirmation_number_rounded : Icons.card_giftcard_rounded,
+                          size: 16,
+                          color: scheme.primary,
+                        ),
+                        const SizedBox(width: TashilSpacing.xs),
+                        Text(
+                          '${g.quantity} × ${g.giftName}',
+                          style: textTheme.labelMedium,
                         ),
                       ],
                     ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-
-          const SizedBox(height: 10),
-          const Divider(height: 1),
-          const SizedBox(height: 10),
-
-          // Condition Row (شراء X من ...)
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-            decoration: BoxDecoration(
-              color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(Icons.shopping_cart_outlined, size: 16, color: colorScheme.primary),
-                const SizedBox(width: 8),
-                Text(
-                  '${strings.ruleConditionBuy}: ',
-                  style: GoogleFonts.cairo(
-                    fontSize: 12,
-                    fontWeight: FontWeight.bold,
-                    color: colorScheme.primary,
-                  ),
-                ),
-                Expanded(
-                  child: Text(
-                    '${rule.minQuantity} من [${rule.triggerProduct}]',
-                    style: GoogleFonts.cairo(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: colorScheme.onSurface,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          const SizedBox(height: 6),
-
-          // Reward Row (المكافأة المستحقة)
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-            decoration: BoxDecoration(
-              color: isVoucher
-                  ? colorScheme.secondaryContainer.withValues(alpha: 0.6)
-                  : colorScheme.tertiaryContainer.withValues(alpha: 0.6),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(
-                color: isVoucher
-                    ? colorScheme.secondaryFixedDim
-                    : colorScheme.tertiaryFixedDim,
+                ],
               ),
             ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(
-                  isVoucher ? Icons.payments_rounded : Icons.redeem_rounded,
-                  size: 16,
-                  color: isVoucher ? colorScheme.onSecondaryContainer : colorScheme.onTertiaryContainer,
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  '${strings.ruleConditionGet}: ',
-                  style: GoogleFonts.cairo(
-                    fontSize: 12,
-                    fontWeight: FontWeight.bold,
-                    color: isVoucher ? colorScheme.onSecondaryContainer : colorScheme.onTertiaryContainer,
-                  ),
-                ),
-                Expanded(
-                  child: Text(
-                    rule.rewardValue,
-                    style: GoogleFonts.cairo(
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                      color: isVoucher ? colorScheme.onSecondaryContainer : colorScheme.onTertiaryContainer,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          // Linked Cards Breakdown (e.g. 2x50 + 1x25)
-          if (rule.linkedGifts.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 6,
-              runSpacing: 4,
-              children: rule.linkedGifts.map((g) {
-                return Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
-                  decoration: BoxDecoration(
-                    color: colorScheme.secondaryContainer,
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: colorScheme.primaryFixedDim),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        g.isVoucher ? Icons.confirmation_number_rounded : Icons.card_giftcard_rounded,
-                        size: 12,
-                        color: colorScheme.onSecondaryContainer,
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        '${g.quantity} × ${g.giftName}',
-                        style: GoogleFonts.cairo(
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
-                          color: colorScheme.onSecondaryContainer,
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              }).toList(),
-            ),
-          ],
         ],
       ),
     );
   }
 
-  Widget _buildEmptyRulesCard(BuildContext context, ColorScheme colorScheme, AppStrings strings) {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: colorScheme.outlineVariant.withValues(alpha: 0.4)),
-      ),
-      child: Center(
-        child: Text(
-          strings.noSpecificPromotionalRules,
-          textAlign: TextAlign.center,
-          style: GoogleFonts.cairo(
-            fontSize: 12.5,
-            fontWeight: FontWeight.w600,
-            color: colorScheme.onSurfaceVariant,
-          ),
-        ),
-      ),
-    );
-  }
-
-
   Widget _buildGeneralConditionsCard({
     required BuildContext context,
-    required ColorScheme colorScheme,
     required AppStrings strings,
     required EventModel event,
     required String currencySymbol,
-    required bool isMobile,
   }) {
     final branchesText = event.isAllBranches || event.branchNames.isEmpty
         ? strings.allBranchesScope
         : event.branchNames.join(' • ');
+    final textTheme = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
 
-    return Container(
-      padding: EdgeInsets.all(isMobile ? 12 : 14),
-      decoration: BoxDecoration(
-        color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: colorScheme.outlineVariant.withValues(alpha: 0.4)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            strings.campaignGeneralConditions,
-            style: GoogleFonts.cairo(
-              fontSize: 13,
-              fontWeight: FontWeight.bold,
-              color: colorScheme.primary,
-            ),
+    Widget bullet(IconData icon, String label) => Padding(
+          padding: const EdgeInsets.only(top: TashilSpacing.sm),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(icon, size: 18, color: scheme.primary),
+              const SizedBox(width: TashilSpacing.sm),
+              Expanded(
+                child: Text(
+                  label,
+                  style: textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 8),
-          _buildBulletItem(
-            icon: Icons.store_rounded,
-            label: 'الفروع والمنافذ: $branchesText',
-            colorScheme: colorScheme,
-          ),
-          const SizedBox(height: 5),
-          _buildBulletItem(
-            icon: Icons.qr_code_scanner_rounded,
-            label: 'فحص الفواتير: يتم التدقيق آلياً بواسطة الذكاء الاصطناعي مع منع التكرار.',
-            colorScheme: colorScheme,
-          ),
-          if (event.minimumSpend > 0) ...[
-            const SizedBox(height: 5),
-            _buildBulletItem(
-              icon: Icons.receipt_long_rounded,
-              label: 'الحد الأدنى لقيمة الفاتورة: ${event.minimumSpend.toInt()} $currencySymbol',
-              colorScheme: colorScheme,
-            ),
-          ],
-        ],
-      ),
-    );
-  }
+        );
 
-  Widget _buildBulletItem({
-    required IconData icon,
-    required String label,
-    required ColorScheme colorScheme,
-  }) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Icon(icon, size: 14, color: colorScheme.primary),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Text(
-            label,
-            style: GoogleFonts.cairo(
-              fontSize: 11.5,
-              fontWeight: FontWeight.w500,
-              color: colorScheme.onSurfaceVariant,
-            ),
+    return Card.filled(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(TashilSpacing.lg),
+        child: ReadingWidth(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                strings.campaignGeneralConditions,
+                style: textTheme.titleSmall?.copyWith(color: scheme.primary),
+              ),
+              bullet(Icons.store_rounded, 'الفروع والمنافذ: $branchesText'),
+              bullet(
+                Icons.qr_code_scanner_rounded,
+                'فحص الفواتير: يتم التدقيق آلياً بواسطة الذكاء الاصطناعي مع منع التكرار.',
+              ),
+              if (event.minimumSpend > 0)
+                bullet(
+                  Icons.receipt_long_rounded,
+                  'الحد الأدنى لقيمة الفاتورة: ${event.minimumSpend.toInt()} $currencySymbol',
+                ),
+            ],
           ),
         ),
-      ],
+      ),
     );
   }
 }
