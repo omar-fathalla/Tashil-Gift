@@ -77,6 +77,7 @@ class RepReceiptCaptureView extends StatelessWidget {
     required this.onScan,
     required this.terms,
     this.footer,
+    this.previewNotice,
   });
 
   final AppStrings strings;
@@ -128,6 +129,13 @@ class RepReceiptCaptureView extends StatelessWidget {
   final String terms;
   final Widget? footer;
 
+  /// TAG-92: brand portal preview. When set, this notice shows above the
+  /// receipt area, picking a photo is disabled and there is no scan button:
+  /// receipts are uploaded from the promoter link only.
+  final RepPreviewNotice? previewNotice;
+
+  bool get _isPreview => previewNotice != null;
+
   bool get _isAr => strings.isAr;
 
   @override
@@ -170,6 +178,10 @@ class RepReceiptCaptureView extends StatelessWidget {
                       const SizedBox(height: TashilSpacing.xl),
                       _customerFields(context),
                       const SizedBox(height: TashilSpacing.xl),
+                      if (previewNotice != null) ...[
+                        _PreviewNoticeCard(notice: previewNotice!),
+                        const SizedBox(height: TashilSpacing.lg),
+                      ],
                       if (partCount == 0)
                         _emptyReceipt(context)
                       else ...[
@@ -201,7 +213,7 @@ class RepReceiptCaptureView extends StatelessWidget {
                           scanProgress!,
                           const SizedBox(height: TashilSpacing.lg),
                         ],
-                        _scanButton(context),
+                        if (!_isPreview) _scanButton(context),
                       ],
                       if (terms.isNotEmpty) ...[
                         const SizedBox(height: TashilSpacing.xl),
@@ -368,14 +380,14 @@ class RepReceiptCaptureView extends StatelessWidget {
           children: [
             FilledButton.icon(
               style: FilledButton.styleFrom(minimumSize: pos),
-              onPressed: onCamera,
+              onPressed: _isPreview ? null : onCamera,
               icon: const Icon(Icons.camera_alt_rounded),
               label: Text(strings.captureReceiptAction),
             ),
             const SizedBox(height: TashilSpacing.md),
             FilledButton.tonalIcon(
               style: FilledButton.styleFrom(minimumSize: pos),
-              onPressed: onGallery,
+              onPressed: _isPreview ? null : onGallery,
               icon: const Icon(Icons.photo_library_rounded),
               label: Text(strings.pickFromGalleryAction),
             ),
@@ -743,4 +755,61 @@ class RepPageAction {
   final String label;
   final String tooltip;
   final VoidCallback onPressed;
+}
+
+/// TAG-92: texts of the brand portal preview notice.
+class RepPreviewNotice {
+  const RepPreviewNotice({required this.title, required this.body});
+
+  final String title;
+  final String body;
+}
+
+// TAG-92: C-22 filled card in the tertiary container role, so it reads as
+// information, not as an error.
+class _PreviewNoticeCard extends StatelessWidget {
+  const _PreviewNoticeCard({required this.notice});
+
+  final RepPreviewNotice notice;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final tt = Theme.of(context).textTheme;
+    return Card.filled(
+      key: const ValueKey('portal-preview-notice'),
+      margin: EdgeInsets.zero,
+      color: cs.tertiaryContainer,
+      child: Padding(
+        padding: const EdgeInsets.all(TashilSpacing.lg),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(Icons.visibility_outlined, color: cs.onTertiaryContainer),
+            const SizedBox(width: TashilSpacing.md),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    notice.title,
+                    style: tt.titleSmall?.copyWith(
+                      color: cs.onTertiaryContainer,
+                    ),
+                  ),
+                  const SizedBox(height: TashilSpacing.xs),
+                  Text(
+                    notice.body,
+                    style: tt.bodyMedium?.copyWith(
+                      color: cs.onTertiaryContainer,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
