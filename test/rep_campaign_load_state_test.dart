@@ -14,6 +14,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+// TAG-105: the page shows the campaign name (not its welcome title) and the
+// kit's C-10 select menu (package:material_ui).
+import 'package:material_ui/material_ui.dart' as kit;
 import 'package:mock_exceptions/mock_exceptions.dart';
 
 FirebaseException _fsError(String code) =>
@@ -406,10 +409,10 @@ void main() {
       );
       await _settle(tester);
 
-      expect(find.text('welcome Running'), findsOneWidget);
-      expect(find.text('welcome Tomorrow'), findsNothing);
-      expect(find.text('welcome Ended'), findsNothing);
-      expect(find.byType(DropdownButtonFormField<String>), findsNothing);
+      expect(find.text('Running'), findsOneWidget);
+      expect(find.text('Tomorrow'), findsNothing);
+      expect(find.text('Ended'), findsNothing);
+      expect(find.byType(kit.DropdownMenu<String>), findsNothing);
       expect(find.textContaining('عروض متاحة'), findsNothing);
     });
 
@@ -473,7 +476,7 @@ void main() {
       );
       await _settle(tester);
 
-      expect(find.text('welcome Tomorrow'), findsNothing);
+      expect(find.text('Tomorrow'), findsNothing);
       expect(find.byType(CampaignSuspendedScreen), findsNothing);
       expect(
         find.text('لا توجد حملة متاحة على هذا الرابط حاليًا.'),

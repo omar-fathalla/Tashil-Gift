@@ -107,6 +107,8 @@ flutter:
     # start-up stay as they are; lib/main_playground.dart loads it with a
     # FontLoader. The file name does not match google_fonts' lookup
     # (Cairo-Regular, Cairo-Bold, ...), so GoogleFonts.cairo() is unaffected.
+    # App pages built with the kit (M3Scope, TAG-105) do not load this file:
+    # they swap the kit's family for GoogleFonts.cairo, like the rest of the app.
     - assets/fonts/cairo/
 
   # An image asset can refer to one or more resolution-specific "variants", see

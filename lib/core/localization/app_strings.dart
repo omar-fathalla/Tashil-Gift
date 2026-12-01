@@ -1425,9 +1425,11 @@ class AppStrings {
     hi: 'ग्राहक का नाम (वैकल्पिक)',
   );
   String get customerPhoneLabel => _t(
-    ar: 'رقم هاتف العميل (للتواصل واستلام الجائزة)',
-    en: 'Customer Phone Number (For prize claim)',
-    hi: 'ग्राहक का फ़ोन नंबर (पुरस्कार प्राप्त करने के लिए)',
+    // TAG-105: short label so it fits the field at 360dp; the purpose
+    // (gift message on WhatsApp) is the field's supporting text.
+    ar: 'رقم هاتف العميل',
+    en: 'Customer phone number',
+    hi: 'ग्राहक का फ़ोन नंबर',
   );
   String get captureReceiptAction => _t(
     ar: 'التقاط صورة الفاتورة (كاميرا)',
@@ -1458,6 +1460,15 @@ class AppStrings {
     ar: 'كافة الفروع معتمدة',
     en: 'All branches authorized',
     hi: 'सभी शाखाएं अधिकृत हैं',
+  );
+  // TAG-105 (Mohamed, 1 Dec): short campaign card on the delegate page so
+  // the whole page fits one phone screen.
+  String get repWelcomeTitle =>
+      _t(ar: 'أهلاً بك', en: 'Welcome', hi: 'स्वागत है');
+  String get repUploadPrompt => _t(
+    ar: 'ارفع فواتير مشترياتك وادخل السحب',
+    en: 'Upload your purchase receipts and enter the draw',
+    hi: 'अपनी खरीद की रसीदें अपलोड करें और ड्रॉ में शामिल हों',
   );
   String get minSpendPrefix => _t(
     ar: 'الحد الأدنى للمشاركة:',
