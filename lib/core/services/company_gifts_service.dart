@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'claim_callable_fallback.dart';
+import 'emulator_callable.dart';
 import 'firebase_emulator_config.dart';
 import 'firebase_service.dart';
 import 'distributed_counter_service.dart';
@@ -105,9 +106,10 @@ class CompanyGiftsService {
 
   /// Synchronizes `availableQuantity` field in Firestore for all `company_gifts` docs
   /// based on total allocations in active campaigns.
-  Future<void> syncCompanyGiftsAvailableQuantities(String companySlug) async {
+  /// Returns false when the sync failed (TAG-39: callers can tell the admin).
+  Future<bool> syncCompanyGiftsAvailableQuantities(String companySlug) async {
     final slug = companySlug.toLowerCase().trim();
-    if (slug.isEmpty) return;
+    if (slug.isEmpty) return true;
 
     try {
       final gifts = await getGiftsForCompany(slug);
@@ -119,8 +121,11 @@ class CompanyGiftsService {
         });
       }
       await batch.commit();
-    } catch (_) {
-      // Best-effort sync to keep Firestore persistent fields aligned
+      return true;
+    } catch (e) {
+      // Best-effort sync to keep Firestore persistent fields aligned.
+      debugPrint('TAG-39: company gifts sync failed for $slug: $e');
+      return false;
     }
   }
 
@@ -165,7 +170,13 @@ class CompanyGiftsService {
     return usage;
   }
 
-  /// Stream of all stock movements and audit logs for a company (or a specific gift).
+  /// Max movements read per stream (AGENTS.md rule 9: bounded reads).
+  static const int stockMovementsLimit = 200;
+
+  /// Stream of the latest stock movements and audit logs for a company (or a
+  /// specific gift), newest first, capped at [stockMovementsLimit].
+  /// Uses the existing composite indexes `companySlug + timestamp desc` and
+  /// `companySlug + giftId + timestamp desc` (firestore.indexes.json).
   Stream<List<GiftStockMovement>> stockMovementsStream(String companySlug, {String? giftId}) {
     final slug = companySlug.toLowerCase().trim();
     if (slug.isEmpty) return Stream.value([]);
@@ -177,6 +188,8 @@ class CompanyGiftsService {
     if (giftId != null && giftId.isNotEmpty) {
       query = query.where('giftId', isEqualTo: giftId);
     }
+
+    query = query.orderBy('timestamp', descending: true).limit(stockMovementsLimit);
 
     return query.snapshots().map((snap) {
       final list = snap.docs.map((d) => GiftStockMovement.fromFirestore(d)).toList();
@@ -456,6 +469,7 @@ class CompanyGiftsService {
     final batch = _firestore.batch();
     batch.update(eventRef, {
       'allocatedPrizes': prizes.map((p) => p.toMap()).toList(),
+      'stockRev': FieldValue.increment(1), // TAG-38
     });
 
     // Write movement audit if there is a non-zero quantity change
@@ -995,6 +1009,7 @@ class CompanyGiftsService {
             await eDoc.reference.update({
               'allocatedPrizes': updatedAllocated,
               'promotionalRules': updatedRules,
+              'stockRev': FieldValue.increment(1), // TAG-38
             });
           }
         }
@@ -1138,6 +1153,7 @@ class CompanyGiftsService {
             _firestore.collection('events').doc(eventId).update({
               'allocatedPrizes': updatedAllocated,
               'promotionalRules': updatedRules,
+              'stockRev': FieldValue.increment(1), // TAG-38
             }).catchError((_) {});
           }
         }
@@ -1267,6 +1283,7 @@ class CompanyGiftsService {
         await _firestore.collection('events').doc(eventDoc.id).update({
           'allocatedPrizes': updatedPrizes,
           'promotionalRules': updatedRules,
+          'stockRev': FieldValue.increment(1), // TAG-38
         });
       }
     }
@@ -1346,6 +1363,7 @@ class CompanyGiftsService {
         if (eventChanged) {
           await _firestore.collection('events').doc(eventDoc.id).update({
             'allocatedPrizes': updatedPrizes,
+            'stockRev': FieldValue.increment(1), // TAG-38
           });
         }
       }
@@ -2043,11 +2061,20 @@ class CompanyGiftsService {
   }
 
   Future<Map<String, dynamic>> _callUpdateBranchAllocations(Map<String, dynamic> payload) async {
+    // TAG-91: the callable enforces App Check, and an emulator build has no
+    // App Check provider, so it goes through the loopback path with the
+    // local emulator header, like decrementCampaignPrize. Production and dev
+    // builds never take this path.
     try {
-      final res = await scopedFunctions()
-          .httpsCallable('updateBranchAllocations')
-          .call(payload);
-      final data = res.data;
+      final Object? data;
+      if (kFirebaseEmulator) {
+        data = await callEmulatorCallable('updateBranchAllocations', payload);
+      } else {
+        final res = await scopedFunctions()
+            .httpsCallable('updateBranchAllocations')
+            .call(payload);
+        data = res.data;
+      }
       return data is Map ? Map<String, dynamic>.from(data) : <String, dynamic>{};
     } on FirebaseFunctionsException catch (e) {
       final msg = (e.message ?? '').trim();

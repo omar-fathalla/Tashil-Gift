@@ -282,7 +282,8 @@ async function bulk(db, data, slug, performedBy) {
       warnings.push(...assertConsumedKept(snap.get("allocatedPrizes"), items[i].prizes, handedList[i]));
     });
     items.forEach((it, i) => {
-      const patch = { allocatedPrizes: it.prizes };
+      // TAG-38: a stock re-allocation; an open campaign edit must not overwrite it.
+      const patch = { allocatedPrizes: it.prizes, stockRev: FieldValue.increment(1) };
       if (it.branchNames && it.branchNames.length) patch.branchNames = it.branchNames;
       tx.update(refs[i], patch);
     });
@@ -326,6 +327,7 @@ async function settlement(db, data, slug, performedBy) {
     });
     tx.update(eventRef, {
       allocatedPrizes: prizes,
+      stockRev: FieldValue.increment(1),
       lastSettlementId: settlementRef.id,
       lastSettledAt: FieldValue.serverTimestamp(),
     });

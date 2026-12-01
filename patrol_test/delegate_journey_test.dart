@@ -1,0 +1,127 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:patrol/patrol.dart';
+
+import 'support/delegate.dart';
+import 'support/emulator.dart';
+import 'support/flows.dart';
+
+// TAG-90: the delegate (مندوب) journey from the delegate link
+// /promoter/<slug>, on the local emulators with the synthetic receipt.
+// The same journey runs in Maestro (maestro/emulator/delegate/).
+void main() {
+  patrolTest(
+    'delegate: campaign brief, gift stock, upload, 3 gifts, invoices log, duplicate',
+    ($) async {
+      assertEmulatorBuild();
+      await seedDelegateCampaigns();
+
+      await startAppAt($, '/promoter/$delegateSlug');
+      await waitOrDump(
+        $,
+        $('اسم العميل (اختياري)'),
+        timeout: const Duration(seconds: 60),
+      );
+
+      // 1. The campaign brief: the three spend tiers and their rewards.
+      await $(find.byIcon(Icons.campaign_rounded)).first.tap();
+      await waitOrDump($, $('دليل وقواعد الحملة'));
+      expect($('3 عروض'), findsOneWidget);
+      expect($('قسيمة شراء 50 جنيه'), findsWidgets);
+      await $('إغلاق الدليل').tap();
+
+      // 2. Gift stock before the upload: 5 of 5 for each gift.
+      await $(find.byIcon(Icons.card_giftcard_rounded)).first.tap();
+      await waitOrDump($, $('رصيد ومخزون الهدايا'));
+      expect($(RegExp('5 من إجمالي 5')), findsWidgets);
+      await $('إغلاق نافذة الرصيد').tap();
+
+      // 3. Customer details, then upload the receipt through the real file
+      // chooser and scan it (synthetic fixture: 1402 EGP, no Gemini).
+      await typeInto($, $(TextField).at(0), 'عميل المندوب');
+      await typeInto($, $(TextField).at(1), '01000000000');
+      final rounds = await allowSyntheticPreviewError(() async {
+        await uploadReceipt($, utf8.encode(syntheticReceiptBytes));
+        await $(
+          RegExp('الفرصة الحالية'),
+        ).waitUntilVisible(timeout: const Duration(seconds: 60));
+        return pickGiftEachRound($);
+      });
+      // 1402 EGP on a consuming 500/350/200 ladder: 500, 500, 350.
+      expect(rounds, 3);
+
+      // 4. Back to the next customer.
+      final done = $('تم (العميل التالي)');
+      await $.tester.ensureVisible(done.first);
+      await $.pump(const Duration(milliseconds: 300));
+      await done.tap();
+      await waitOrDump($, $('اسم العميل (اختياري)'));
+
+      // 5. The server recorded the receipt with 3 gifts and took them from stock.
+      final receipt = await delegateReceipt();
+      expect(receipt.status, 'accepted');
+      expect(receipt.claimed, 3);
+      expect(receipt.customerName, 'عميل المندوب');
+      expect(await delegateRemainingStock(), delegateStockUnits - 3);
+      expect(
+        await receiptImagePaths(companySlug: delegateSlug),
+        contains(startsWith('receipts/$delegateSlug/$delegateEventId/')),
+        reason: 'the receipt image must go through Storage, not a data: URL',
+      );
+      await $(find.byIcon(Icons.card_giftcard_rounded)).first.tap();
+      // 150: 5 -> 3, 100: 5 -> 4 (the "today" counters follow the receipt date).
+      await waitOrDump($, $(RegExp('3 من إجمالي 5')));
+      expect($(RegExp('4 من إجمالي 5')), findsWidgets);
+      await $('إغلاق نافذة الرصيد').tap();
+
+      // 6. The delegate's invoices log lists the receipt.
+      await $(find.byTooltip('سجل الفواتير والمدخلات للفروع')).first.tap();
+      await waitOrDump($, $(RegExp(RegExp.escape(receiptNumber))));
+      await $.tester.tapAt(const Offset(5, 5)); // close the dialog (barrier)
+      await $.pump(const Duration(seconds: 1));
+
+      // 7. The same receipt a second time is refused.
+      await allowSyntheticPreviewError(() async {
+        await uploadReceipt($, utf8.encode(syntheticReceiptBytes));
+        await waitOrDump(
+          $,
+          $('الفاتورة دي اترفعت واتقبلت قبل كده'),
+          timeout: const Duration(seconds: 60),
+        );
+      });
+      expect(
+        (await delegateReceipt()).claimed,
+        3,
+        reason: 'a duplicate must not claim again',
+      );
+    },
+  );
+
+  // Two ways in: the company link, and the same link naming the paused
+  // campaign (?event=), which loads that campaign directly.
+  for (final (label, path) in [
+    ('company link', '/promoter/$delegatePausedSlug'),
+    (
+      '?event= link',
+      '/promoter/$delegatePausedSlug?event=$delegatePausedEventId',
+    ),
+  ]) {
+    patrolTest(
+      'delegate: a campaign closed to delegates shows the suspended screen ($label)',
+      ($) async {
+        assertEmulatorBuild();
+        await seedDelegateCampaigns();
+
+        await startAppAt($, path);
+        await waitOrDump(
+          $,
+          $('تم إيقاف هذه الحملة الترويجية مؤقتاً'),
+          timeout: const Duration(seconds: 60),
+        );
+        expect($('اسم العميل (اختياري)'), findsNothing);
+      },
+    );
+  }
+}

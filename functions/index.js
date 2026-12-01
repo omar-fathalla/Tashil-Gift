@@ -13,6 +13,7 @@ const {
 } = require("./whatsapp_webhook_admin");
 const { handleSharePreview, SHARE_PREVIEW_MAX_INSTANCES } = require("./share_preview");
 const { autoCloseExpiredCampaigns } = require("./auto_close_campaigns");
+const { autoActivateCampaigns } = require("./auto_activate_campaigns");
 
 // Firebase Secrets (set via: firebase functions:secrets:set NAME)
 const geminiApiKey = defineSecret("GEMINI_API_KEY");
@@ -130,22 +131,58 @@ const { dryRunCampaignEligibilityHandler } = require("./campaign_dry_run");
 exports.dryRunCampaignEligibility = onCall(callableOptions, (request) =>
   dryRunCampaignEligibilityHandler(db, request));
 
+const { saveCampaignEditHandler } = require("./campaign_edit_save");
+/** TAG-38: campaign edit save (admins). Stock merged from the stored rows; stockRev guards re-allocations. */
+exports.saveCampaignEdit = onCall(callableOptions, (request) =>
+  saveCampaignEditHandler(db, request));
+
+const { saveCampaignProductSetHandler, resolveReceiptProductSetsHandler } = require("./campaign_product_set");
+/** TAG-101: writes a campaign's rule product sets (events/{id}/products) as one version; admins only. */
+exports.saveCampaignProductSet = onCall({ ...callableOptions, memory: "1GiB", timeoutSeconds: 540 }, (request) =>
+  saveCampaignProductSetHandler(db, request));
+/** TAG-101: members of each set-backed rule that a receipt's lines hit (the app's matcher input). */
+exports.resolveReceiptProductSets = onCall(callableOptions, (request) =>
+  resolveReceiptProductSetsHandler(db, request));
+
+// TAG-99 (1A): catalog version for the receipt page's catalog cache.
+const { onDocumentWritten } = require("firebase-functions/v2/firestore");
+const { changedSlugs, bumpCatalogVersions } = require("./catalog_meta");
+exports.onCompanyProductWritten = onDocumentWritten(
+  // No platform retry policy: deploying one needs `firebase deploy --force`,
+  // which our deploy workflows never pass. The bump retries in-process
+  // instead; a bump that still fails only costs a stale catalog cache until
+  // the next product write.
+  { document: "company_products/{productId}", region: "us-central1", memory: "256MiB" },
+  async (event) => {
+    const before = event.data && event.data.before && event.data.before.exists ? event.data.before.data() : null;
+    const after = event.data && event.data.after && event.data.after.exists ? event.data.after.data() : null;
+    const slugs = changedSlugs(before, after);
+    if (!slugs.length) return;
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await bumpCatalogVersions(db, slugs);
+        return;
+      } catch (e) {
+        if (attempt >= 4) throw e;
+        await new Promise((r) => setTimeout(r, 500 * 2 ** attempt));
+      }
+    }
+  },
+);
+
 const { updateBranchAllocationsHandler } = require("./branch_allocations");
 /** Branch balances save + weekend settlement (company portal ops users and staff). */
 exports.updateBranchAllocations = onCall(callableOptions, (request) =>
   updateBranchAllocationsHandler(db, request));
 
-const WAHA_PROXY_ALLOWED_ORIGINS = new Set([
-  "https://tashil-gift.web.app",
-  "https://tashil-gift.firebaseapp.com",
-  "https://gift.sw-point.com",
-  "https://www.gift.sw-point.com",
-]);
+// prod: tashil-gift hosts + gift.sw-point.com (unchanged); dev: the
+// tashil-gift-dev site and its preview channels only (functions/env_config.js).
+const { isWahaProxyOriginAllowed } = require("./env_config");
 const WAHA_PROXY_ALLOWED_ROLES = new Set(["super_admin", "admin", "partner"]);
 
 function applyWahaProxyCors(req, res) {
   const origin = req.headers.origin;
-  if (origin && WAHA_PROXY_ALLOWED_ORIGINS.has(origin)) {
+  if (isWahaProxyOriginAllowed(origin)) {
     res.set("Access-Control-Allow-Origin", origin);
     res.set("Vary", "Origin");
   }
@@ -363,8 +400,14 @@ exports.wahaWebhook = onRequest({
 });
 
 /**
- * Daily end-date auto-close (Cairo 00:10, right after the day-after-end cutoff).
- * Closes campaigns whose end date has passed; never reacts to stock levels.
+ * Daily campaign status sweep (Cairo 00:10, right after the day cutoff).
+ *  1. auto-close: closes campaigns whose end date has passed; never reacts to
+ *     stock levels and never sets pausedManually.
+ *  2. auto-activate (TAG-18): turns on campaigns that are off, were not stopped
+ *     by an admin (pausedManually !== true) and whose dates cover today.
+ * Both run on the same tick (one Cloud Scheduler job, no extra cost). The
+ * export name stays autoCloseExpiredCampaigns so a deploy updates the existing
+ * function instead of deleting it. A failure in one step does not skip the other.
  */
 exports.autoCloseExpiredCampaigns = onSchedule(
   {
@@ -376,7 +419,20 @@ exports.autoCloseExpiredCampaigns = onSchedule(
     retryCount: 0,
   },
   async () => {
-    await autoCloseExpiredCampaigns(db);
+    const failures = [];
+    const steps = [
+      ["autoCloseExpiredCampaigns", autoCloseExpiredCampaigns],
+      ["autoActivateCampaigns", autoActivateCampaigns],
+    ];
+    for (const [name, step] of steps) {
+      try {
+        await step(db);
+      } catch (err) {
+        failures.push(name);
+        console.error(JSON.stringify({ severity: "ERROR", fn: name, action: "failed", message: String((err && err.message) || err) }));
+      }
+    }
+    if (failures.length) throw new Error(`campaign status sweep failed: ${failures.join(", ")}`);
   },
 );
 

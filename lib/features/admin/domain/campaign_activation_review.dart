@@ -1,4 +1,3 @@
-import 'campaign_wording.dart';
 import 'event_model.dart';
 
 /// C-05: what the admin sees before a campaign is published, and the risky
@@ -12,10 +11,6 @@ class ReviewWarning {
 }
 
 class CampaignActivationReview {
-  /// TAG-43: appended to each tier-gift stock warning.
-  static const String tierStockHint =
-      'الصرف للشريحة دي ممكن يترفض أو يتخصم من رصيد هدية تانية. اختار الهدية الصحيحة في الشريحة أو ضيف لها رصيد في الفروع.';
-
   /// Label used for stock rows that are not tied to one branch.
   static const String generalPool = 'كل الفروع (رصيد عام)';
 
@@ -43,12 +38,14 @@ class CampaignActivationReview {
 
   /// [willBeActive]: the campaign is live right after saving (a new campaign
   /// is created active; an edit keeps its current state).
+  /// [pausedManually]: TAG-18, an admin turned it off from the dashboard switch,
+  /// so the daily auto-activate will not turn it on.
   factory CampaignActivationReview.of(
     EventModel e, {
     required bool isNew,
     bool? willBeActive,
+    bool? pausedManually,
     DateTime? now,
-    List<String> tierStockIssues = const [],
   }) {
     final today = now ?? DateTime.now();
     final active = willBeActive ?? (isNew ? true : e.isActive);
@@ -113,33 +110,41 @@ class CampaignActivationReview {
         w.add(ReviewWarning(ReviewLevel.warning, 'القاعدة "$title" مش مربوطة بأي منتج؛ أي صنف في الفاتورة بيتحسب.'));
       }
     }
+    // TAG-78: spend rules form one ladder (top tier + one remainder tier) only
+    // when their product lists are identical. Overlapping but different lists
+    // are separate offers, and the low one can repeat on the whole receipt.
+    if (e.spendLadderMode != 'consuming') {
+      final spend = e.promotionalRules.where((r) =>
+          r.conditionType != 'by_quantity' && r.conditionType != 'combo_spend' && r.minSpend > 0 &&
+          r.selectedBarcodes.any((b) => b.trim().isNotEmpty)).toList();
+      Set<String> codes(PromotionalRuleItem r) =>
+          r.selectedBarcodes.map((b) => b.trim()).where((b) => b.isNotEmpty).toSet();
+      String label(PromotionalRuleItem r) => r.ruleTitle.trim().isNotEmpty ? r.ruleTitle.trim() : r.id;
+      final reported = <String>{};
+      for (var i = 0; i < spend.length; i++) {
+        for (var j = i + 1; j < spend.length; j++) {
+          final a = codes(spend[i]), b = codes(spend[j]);
+          if (a.length == b.length && a.containsAll(b)) continue;
+          if (a.intersection(b).isEmpty) continue;
+          final key = '${spend[i].id}|${spend[j].id}';
+          if (!reported.add(key)) continue;
+          final onlyA = a.difference(b).length, onlyB = b.difference(a).length;
+          w.add(ReviewWarning(ReviewLevel.warning,
+              'القاعدتين "${label(spend[i])}" و"${label(spend[j])}" بيشتركوا في منتجات بس لستة المنتجات مش متطابقة '
+              '($onlyA صنف في الأولى بس، و$onlyB في التانية بس). كده مش هيتحسبوا سلم شرائح واحد، وكل قاعدة '
+              'هتتحسب لوحدها وممكن تتكرر على الفاتورة. خلّي قواعد الإنفاق بنفس المنتجات.'));
+        }
+      }
+    }
     if (e.allowMultipleChances && e.maxChancesPerReceipt <= 0) {
       w.add(const ReviewWarning(ReviewLevel.warning,
           'تعدد الفرص مفعّل من غير حد أقصى للفرص في الفاتورة الواحدة.'));
     }
 
-    // Stock.
-    if (e.allocatedPrizes.isEmpty || e.allocatedPrizes.every((p) => p.allocatedQuantity <= 0)) {
-      w.add(const ReviewWarning(ReviewLevel.danger,
-          'مفيش رصيد هدايا متوزّع؛ أي فاتورة مؤهلة هتقف عند "نفاد الرصيد".'));
-    } else {
-      for (final p in e.allocatedPrizes) {
-        if (p.allocatedQuantity > 0 && p.remainingQuantity <= 0) {
-          w.add(ReviewWarning(ReviewLevel.warning, 'رصيد "${CampaignWording.giftLabel(p.name)}" في ${_branchOf(p)} خلص (المتبقي صفر).'));
-        }
-      }
-      if (!e.isAllBranches) {
-        final hasGeneral = e.allocatedPrizes.any((p) => p.branchId.trim().isEmpty && p.branchName.trim().isEmpty && p.allocatedQuantity > 0);
-        for (var i = 0; i < e.branchIds.length; i++) {
-          final id = e.branchIds[i];
-          final name = i < e.branchNames.length ? e.branchNames[i] : id;
-          final has = e.allocatedPrizes.any((p) => (p.branchId == id || p.branchName == name) && p.allocatedQuantity > 0);
-          if (!has && !hasGeneral) {
-            w.add(ReviewWarning(ReviewLevel.warning, 'فرع "$name" مختار في الحملة ومالوش أي رصيد هدايا.'));
-          }
-        }
-      }
-    }
+    // TAG-45 (Mohamed, 25 Nov): no stock warnings when creating or editing a
+    // campaign (no stock distributed, sold-out rows, branches without stock,
+    // tier gifts without a matching stock row). Stock is managed on its own
+    // screens and the server still decides every claim.
 
     // Behaviour worth knowing about.
     if (e.customPrompt.trim().isEmpty) {
@@ -151,17 +156,28 @@ class CampaignActivationReview {
     if (e.allowComplementaryReceipts) {
       w.add(const ReviewWarning(ReviewLevel.info, 'الفواتير التكميلية مسموحة (أكتر من فاتورة لنفس العميل).'));
     }
+    // TAG-18: an off campaign whose dates cover today or later.
+    if (!active && e.endDate != null) {
+      final end = DateTime(e.endDate!.year, e.endDate!.month, e.endDate!.day);
+      if (!end.isBefore(todayDay)) {
+        if (pausedManually ?? e.pausedManually) {
+          w.add(const ReviewWarning(ReviewLevel.warning,
+              'الحملة متوقفة يدويًا، فمش هتتفعّل تلقائيًا في مواعيدها. لو عايزها تشتغل، فعّلها من مفتاح الحالة في لوحة التحكم.'));
+        } else if (e.startDate != null) {
+          final start = DateTime(e.startDate!.year, e.startDate!.month, e.startDate!.day);
+          final tomorrow = todayDay.add(const Duration(days: 1));
+          final on = start.isAfter(todayDay) ? start : tomorrow;
+          w.add(ReviewWarning(ReviewLevel.info,
+              'الحملة متوقفة دلوقتي، وهتتفعّل تلقائيًا يوم ${_day(on)} الساعة 12:10 بعد نص الليل. لو عايزها تشتغل قبل كده، فعّلها من مفتاح الحالة في لوحة التحكم.'));
+        }
+      }
+    }
     if (active) {
       w.add(ReviewWarning(ReviewLevel.info,
           isNew ? 'الحملة هتتفعّل وتظهر للمندوبين والفروع فورًا.' : 'الحملة مفعّلة؛ التعديل هيوصل للمندوبين والفروع فورًا.'));
     }
 
     w.sort((a, b) => a.level.index.compareTo(b.level.index));
-    // TAG-43: tier gifts with no stock row of the same gift. A warning only:
-    // the save goes on, and the server decides each claim.
-    for (final issue in tierStockIssues) {
-      w.add(ReviewWarning(ReviewLevel.warning, '$issue $tierStockHint'));
-    }
     return CampaignActivationReview._(e, isNew, byBranch, w);
   }
 

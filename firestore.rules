@@ -84,6 +84,16 @@ service cloud.firestore {
         && (!(('extracted_products') in data) || (data.extracted_products is list && data.extracted_products.size() <= 80));
     }
 
+    // TAG-18: campaign status fields. Only admins write events at all; this
+    // keeps the values honest: pausedManually is a bool, and when an admin
+    // writes statusUpdatedBy / statusUpdatedAt they are their own uid and the
+    // server time. The daily auto-activate / auto-close use the Admin SDK.
+    function validEventStatus(data, changed) {
+      return (!(('pausedManually') in data) || data.pausedManually is bool)
+        && (!changed.hasAny(['statusUpdatedBy']) || data.statusUpdatedBy == request.auth.uid)
+        && (!changed.hasAny(['statusUpdatedAt']) || data.statusUpdatedAt == request.time);
+    }
+
     function partnerReceiptUpdate() {
       return isPartnerOps()
         && sameCompany(resource.data.companySlug)
@@ -101,7 +111,11 @@ service cloud.firestore {
       allow list: if isAdmin()
         || (isAnonymous() && resource.data.isActive == true)
         || sameCompany(resource.data.companySlug);
-      allow create, update, delete: if isAdmin();
+      allow create: if isAdmin()
+        && validEventStatus(request.resource.data, request.resource.data.keys());
+      allow update: if isAdmin()
+        && validEventStatus(request.resource.data, request.resource.data.diff(resource.data).affectedKeys());
+      allow delete: if isAdmin();
 
       match /sharded_counters/{counterId} {
         allow read: if isAdmin() || sameCompany(eventData(eventId).companySlug);
@@ -121,6 +135,14 @@ service cloud.firestore {
           || (isAnonymous() && eventData(eventId).isActive == true)
           || sameCompany(eventData(eventId).companySlug);
         allow write: if isAdmin();
+      }
+
+      // TAG-99 (phase 2): a rule's product set, written and looked up by the
+      // server only (Admin SDK). Staff may read it for support; nobody writes
+      // it from a client.
+      match /products/{productDocId} {
+        allow read: if isAdmin();
+        allow write: if false;
       }
     }
 
@@ -161,6 +183,14 @@ service cloud.firestore {
         || isAnonymous()
         || sameCompany(resource.data.companySlug);
       allow write: if isAdmin();
+    }
+
+    // TAG-99 (1A): catalog version per company (receipt page cache key).
+    // Same readers as company_products; only the server writes it
+    // (functions/catalog_meta.js trigger).
+    match /company_products_meta/{slug} {
+      allow read: if isAdmin() || isAnonymous() || sameCompany(slug);
+      allow write: if false;
     }
 
     match /chain_products_catalog/{catId} {
@@ -317,6 +347,34 @@ service cloud.firestore {
     // claim, receipt check, stat and the auto-close job until it is published.
     match /event_drafts/{draftId} {
       allow read, write: if isAdmin();
+
+      // TAG-65: product lists / prompts of a large draft.
+      match /content/{docId} {
+        allow read, write: if isAdmin();
+      }
+    }
+
+    // TAG-43: why a campaign save did not land (written by the admin's
+    // browser, best effort). Create-only, small fixed fields; never edited.
+    match /save_failures/{failureId} {
+      allow read: if isAdmin();
+      allow create: if isAdmin()
+        && request.resource.data.keys().hasOnly([
+          'kind', 'op', 'code', 'message', 'eventId', 'companySlug', 'payloadBytes',
+          'elapsedMs', 'appVersion', 'userAgent', 'uid', 'createdAt'])
+        && request.resource.data.kind in ['timeout', 'late_success', 'late_error', 'error']
+        && request.resource.data.op in ['create', 'edit']
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.code is string && request.resource.data.code.size() <= 100
+        && request.resource.data.message is string && request.resource.data.message.size() <= 500
+        && request.resource.data.eventId is string && request.resource.data.eventId.size() <= 100
+        && request.resource.data.companySlug is string && request.resource.data.companySlug.size() <= 100
+        && request.resource.data.appVersion is string && request.resource.data.appVersion.size() <= 40
+        && request.resource.data.userAgent is string && request.resource.data.userAgent.size() <= 300
+        && request.resource.data.payloadBytes is int
+        && request.resource.data.elapsedMs is int;
+      allow update, delete: if false;
     }
 
     match /{document=**} {

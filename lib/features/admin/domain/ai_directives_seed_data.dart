@@ -1811,6 +1811,28 @@ class AiDirectivesSeedData {
           tags: ['min-spend', 'server-eligibility', 'ocr-brand-variants', 'page-alignment', 'air-89'],
           lastUpdated: '2026-11-15',
         ),
+        const AiDirectiveModel(
+          id: 'AIR-90',
+          code: 'SET_BACKED_RULE_BRAND_HINT_PROMPT_STANDARD',
+          orderIndex: 90,
+          category: AiDirectiveCategory.promotionalRules,
+          titleAr: 'معيار برومبت القواعد الكبيرة بكلمات الماركات فقط',
+          titleEn: 'Set-Backed Rule Brand-Hint Prompt Standard',
+          descriptionAr:
+              'القاعدة التي تُحفظ منتجاتها في events/{id}/products (TAG-101) لا تُرسل قائمة أصنافها للذكاء الاصطناعي. البرومبت يذكر كلمات الماركات المحفوظة في ملخص القاعدة (productSetBrandHints، حتى 40 كلمة) فقط، والذكاء الاصطناعي يقرأ كل سطور الفاتورة كما هي بالباركود والاسم، ثم تُبنى عضوية القاعدة من سطور الفاتورة نفسها على الخادم.',
+          descriptionEn:
+              'A rule whose products live in events/{id}/products (TAG-101) never sends its item list to the AI. The prompt names only the brand words kept on the rule summary (productSetBrandHints, up to 40), the AI reads every receipt line as printed with barcode and name, and rule membership is rebuilt server-side from those lines.',
+          logicAr:
+              '1. القاعدة ذات productSetVersion: البرومبت = عنوان القاعدة وشرطها + كلمات الماركات من الملخص.\n2. لا يُطلب من الذكاء الاصطناعي الحكم على انتماء سطر للقائمة؛ يكتفي بقراءة الاسم والباركود وسعر الوحدة بدقة.\n3. العضوية تُحسب بعد القراءة بنفس استعلامات الصرف (باركود أو بادئة 12/13 رقم أو اسم مطابق بعد التطبيع).\n4. القواعد الصغيرة (أقل من 500 صنف) لا تتغير.',
+          logicEn:
+              '1. Rule with productSetVersion: prompt = rule title and condition + summary brand words.\n2. The AI is never asked whether a line is on the list; it only reads name, barcode and unit price exactly.\n3. Membership is computed after reading with the same queries as the claim (barcode, 12/13-digit prefix, or normalized exact name).\n4. Small rules (under 500 items) are unchanged.',
+          exampleInput:
+              'قاعدة كنور فيها 50,000 صنف محفوظة كمجموعة منتجات، وفاتورة فيها 6 سطور.',
+          exampleOutput:
+              'البرومبت يذكر «كنور» فقط بدل 50,000 اسم، والخادم يرجع أعضاء القاعدة من الـ 6 سطور بحوالي 2 إلى 6 استعلامات.',
+          tags: ['product-set', 'prompt-size', 'brand-hints', 'tag-101', 'air-90'],
+          lastUpdated: '2026-11-30',
+        ),
       ];
 }
 

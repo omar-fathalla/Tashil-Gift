@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../../../core/services/e2e_semantics.dart';
 import '../../../core/services/firebase_service.dart';
 import '../../../core/localization/locale_provider.dart';
 import '../../../core/localization/app_strings.dart';
@@ -16,6 +17,7 @@ import '../../admin/domain/event_model.dart';
 import '../../admin/presentation/campaign_reports_screen.dart';
 import '../../validation/presentation/invoices_log_screen.dart';
 import 'company_vouchers_report_screen.dart';
+import 'company_prizes_stock_report_screen.dart';
 import 'branch_stock_balances_screen.dart';
 import 'daily_branch_sales_screen.dart';
 import 'campaigns_comparison_analytics_screen.dart';
@@ -297,6 +299,16 @@ class _CompanyManagerPortalScreenState extends ConsumerState<CompanyManagerPorta
           tooltip: strings.dailyBranchSalesNavTooltip,
           accentColor: colorScheme.onPrimaryFixedVariant,
         ),
+        // Appended last so existing tab indexes (cache keys) stay stable.
+        _PortalNavItem(
+          index: 4,
+          icon: Icons.inventory_2_outlined,
+          selectedIcon: Icons.inventory_2_rounded,
+          title: strings.partnerNavGiftStock,
+          subtitle: strings.giftStockNavSubtitle,
+          tooltip: strings.giftStockNavTooltip,
+          accentColor: colorScheme.primary,
+        ),
       ];
     }
 
@@ -363,6 +375,16 @@ class _CompanyManagerPortalScreenState extends ConsumerState<CompanyManagerPorta
         subtitle: strings.livePromoterSimulationNavSubtitle,
         tooltip: strings.livePromoterSimulationNavTooltip,
         accentColor: colorScheme.tertiary,
+      ),
+      // Appended last so existing tab indexes (cache keys, comparison idx 1) stay stable.
+      _PortalNavItem(
+        index: 7,
+        icon: Icons.inventory_2_outlined,
+        selectedIcon: Icons.inventory_2_rounded,
+        title: strings.partnerNavGiftStock,
+        subtitle: strings.giftStockNavSubtitle,
+        tooltip: strings.giftStockNavTooltip,
+        accentColor: colorScheme.secondary,
       ),
     ];
   }
@@ -751,6 +773,17 @@ class _CompanyManagerPortalScreenState extends ConsumerState<CompanyManagerPorta
             lockedEventId: lockedEventId,
             lockedCompanySlug: effectiveSlug,
           );
+        case 4:
+          // Read-only report: quota edits live in the Balances tab (callable).
+          return CompanyPrizesStockReportScreen(
+            key: ValueKey('agency_gift_stock_${effectiveSlug}_${activeEventId ?? 'all'}_${lockedEventId ?? 'unlocked'}'),
+            initialEventId: activeEventId,
+            lockedEventId: lockedEventId,
+            lockedCompanySlug: effectiveSlug,
+            lockedCompanyName: companyDisplayName,
+            isEmbedded: true,
+            isReadOnly: true,
+          );
         default:
           return const SizedBox.shrink();
       }
@@ -819,6 +852,17 @@ class _CompanyManagerPortalScreenState extends ConsumerState<CompanyManagerPorta
           activeEventId: activeEventId,
           initialEvent: initialEvent,
           isAr: AppStrings.of(ref).isAr,
+        );
+      case 7:
+        // Read-only report: quota edits live in the Balances tab (callable).
+        return CompanyPrizesStockReportScreen(
+          key: ValueKey('gift_stock_${effectiveSlug}_${activeEventId ?? 'all'}_${lockedEventId ?? 'unlocked'}'),
+          initialEventId: activeEventId,
+          lockedEventId: lockedEventId,
+          lockedCompanySlug: effectiveSlug,
+          lockedCompanyName: companyDisplayName,
+          isEmbedded: true,
+          isReadOnly: true,
         );
       default:
         return const SizedBox.shrink();
@@ -1005,11 +1049,15 @@ class _CompanyManagerPortalScreenState extends ConsumerState<CompanyManagerPorta
                             message: item.tooltip,
                             child: Icon(item.selectedIcon),
                           ),
-                          label: Text(
-                            item.title,
-                            maxLines: 2,
-                            textAlign: TextAlign.center,
-                            overflow: TextOverflow.ellipsis,
+                          label: Semantics(
+                            identifier: E2eIds.portalTab(item.index),
+                            container: true,
+                            child: Text(
+                              item.title,
+                              maxLines: 2,
+                              textAlign: TextAlign.center,
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
                         ),
                     ],
@@ -1085,29 +1133,33 @@ class _CompanyManagerPortalScreenState extends ConsumerState<CompanyManagerPorta
                           ),
                         const SizedBox(height: 4),
                         // 4. Portal Settings & Preferences Button
-                        Tooltip(
-                          message: isAr ? 'الإعدادات وتفضيلات النظام' : (isHi ? 'सेटिंग्स और प्राथमिकताएं' : 'Settings & Preferences'),
-                          child: Container(
-                            decoration: BoxDecoration(
-                              color: colorScheme.secondaryContainer.withValues(alpha: 0.6),
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(color: colorScheme.outlineVariant.withValues(alpha: 0.6)),
-                            ),
-                            child: IconButton(
-                              icon: Icon(Icons.tune_rounded, size: 18, color: colorScheme.primary),
-                              visualDensity: VisualDensity.compact,
-                              padding: const EdgeInsets.all(6),
-                              constraints: const BoxConstraints(),
-                              onPressed: () => _showPortalSettingsDialog(
-                                context: context,
-                                strings: strings,
-                                isAr: isAr,
-                                isHi: isHi,
-                                colorScheme: colorScheme,
-                                effectiveSlug: effectiveSlug,
-                                activeEventId: activeEventId,
-                                companyDisplayName: companyName,
-                                companyLogoUrl: companyLogoUrl,
+                        Semantics(
+                          identifier: E2eIds.portalSettings,
+                          container: true,
+                          child: Tooltip(
+                            message: isAr ? 'الإعدادات وتفضيلات النظام' : (isHi ? 'सेटिंग्स और प्राथमिकताएं' : 'Settings & Preferences'),
+                            child: Container(
+                              decoration: BoxDecoration(
+                                color: colorScheme.secondaryContainer.withValues(alpha: 0.6),
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(color: colorScheme.outlineVariant.withValues(alpha: 0.6)),
+                              ),
+                              child: IconButton(
+                                icon: Icon(Icons.tune_rounded, size: 18, color: colorScheme.primary),
+                                visualDensity: VisualDensity.compact,
+                                padding: const EdgeInsets.all(6),
+                                constraints: const BoxConstraints(),
+                                onPressed: () => _showPortalSettingsDialog(
+                                  context: context,
+                                  strings: strings,
+                                  isAr: isAr,
+                                  isHi: isHi,
+                                  colorScheme: colorScheme,
+                                  effectiveSlug: effectiveSlug,
+                                  activeEventId: activeEventId,
+                                  companyDisplayName: companyName,
+                                  companyLogoUrl: companyLogoUrl,
+                                ),
                               ),
                             ),
                           ),

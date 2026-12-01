@@ -3102,7 +3102,8 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
         if (ruleIdSet.add(key)) {
           combinedPromotionalRules.add(r);
         }
-        for (final sp in r.selectedProductNames) {
+        // TAG-101: a set-backed rule gives the prompt its brand words only.
+        for (final sp in r.isSetBacked ? r.productSet!.brandHints : r.selectedProductNames) {
           if (sp.trim().isNotEmpty) combinedReqProds.add(sp.trim());
         }
         for (final rb in r.requiredBrands) {

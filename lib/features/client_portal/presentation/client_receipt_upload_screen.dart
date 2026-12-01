@@ -1,3 +1,4 @@
+import 'package:al_mraay/core/services/product_set_membership.dart';
 import 'package:al_mraay/core/services/rep_device_id.dart';
 import 'package:al_mraay/core/constants/app_version_config.dart';
 import 'dart:async';
@@ -14,6 +15,8 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../../../core/services/e2e_semantics.dart';
+import '../../../core/services/synthetic_receipt_fixture.dart';
 import '../../../core/services/firebase_service.dart';
 import '../../../core/services/accepted_receipt_core.dart';
 import '../../../core/services/ai_receipt_service.dart';
@@ -27,8 +30,8 @@ import 'package:firebase_auth/firebase_auth.dart' show User;
 import '../../../core/services/ai_product_discovery_service.dart';
 import '../../../core/services/chain_products_intelligence_service.dart';
 import '../../../core/services/company_products_service.dart';
+import '../../../core/services/company_catalog_cache.dart';
 import '../../../core/services/retail_chains_service.dart';
-import '../../../core/utils/error_handler.dart';
 import '../../../core/utils/web_image_resizer.dart';
 import '../../../core/utils/arabic_numbers_utils.dart';
 import '../../../core/utils/slug_utils.dart';
@@ -53,6 +56,9 @@ import 'widgets/unified_multi_campaign_claim_screen.dart';
 import '../../../core/services/multi_campaign_receipt_evaluator.dart';
 import '../../../core/services/receipt_deduplication_helper.dart';
 import '../../../core/widgets/campaign_suspended_screen.dart';
+import '../../../core/widgets/portal_data_error_view.dart';
+import '../domain/campaign_load_state.dart';
+import '../domain/campaign_min_spend.dart';
 import '../../../core/utils/receipt_image_calibrator.dart';
 import '../../../core/widgets/optimistic_receipt_scanner_card.dart';
 
@@ -84,11 +90,16 @@ class _ClientReceiptUploadScreenState
   List<EventModel> _availableCompanyEvents = [];
   // 2.0.170: outcome of the last branch-docs load, logged on receipts.
   Map<String, dynamic> _lastBranchLoad = const {};
+  // TAG-99 (1A): outcome of the last catalog load, logged on receipts as
+  // `catalog_load` (used to be swallowed silently).
+  Map<String, dynamic> _lastCatalogLoad = const {};
   // 2.0.171: price sanity check (A) and spend near-miss (B), logged on receipts.
   Map<String, dynamic> _lastPriceCheck = const {};
   Map<String, dynamic> _lastNearMiss = const {};
   bool _isLoadingEvent = true;
-  String? _errorMessage;
+  // TAG-81: replaces the free-text _errorMessage (see campaign_load_state.dart).
+  CampaignLoadState _loadState = CampaignLoadState.ok;
+  Object? _loadError;
   StreamSubscription? _eventSubscription;
 
   final List<XFile> _receiptImages = [];
@@ -215,8 +226,72 @@ class _ClientReceiptUploadScreenState
     }
   }
 
-  void _subscribeToLiveEvent() {
+  void _setLoadFailure(CampaignLoadState state, [Object? error]) {
+    if (!mounted) return;
+    setState(() {
+      _loadState = state;
+      _loadError = error;
+      _isLoadingEvent = false;
+      _activeEvent = null;
+      _availableCompanyEvents = [];
+    });
+  }
+
+  /// TAG-81: every onError / catch goes through here.
+  void _handleLoadError(Object error, {required bool singleDoc}) {
+    if (!mounted) return;
+    bool hasSession;
+    try {
+      hasSession = ref.read(firebaseAuthProvider).currentUser != null;
+    } catch (_) {
+      hasSession = false;
+    }
+    final state = classifyCampaignLoadError(
+      error,
+      hasSession: hasSession,
+      singleDoc: singleDoc,
+    );
+    debugPrint(
+      '[RepCampaignLoad] $state (${campaignLoadErrorCode(error)}): $error',
+    );
+    _setLoadFailure(state, error);
+  }
+
+  /// TAG-81: with no Firebase user (e.g. anonymous sign-in failed in main),
+  /// try once to start an anonymous session. Returns the failure, or null.
+  Future<Object?> _ensureSessionForLoad() async {
+    try {
+      final auth = ref.read(firebaseAuthProvider);
+      if (auth.currentUser != null) return null;
+      // Keep the auth watcher from starting a second sign-in meanwhile.
+      _restoringSession = true;
+      try {
+        await ensureRepAnonymousSession(auth);
+      } finally {
+        _restoringSession = false;
+      }
+      if (auth.currentUser == null) {
+        return StateError('no-session');
+      }
+      return null;
+    } catch (e) {
+      debugPrint('[RepCampaignLoad] anonymous session failed: $e');
+      return e;
+    }
+  }
+
+  void _retryLoad() {
+    setState(() {
+      _isLoadingEvent = true;
+      _loadState = CampaignLoadState.ok;
+      _loadError = null;
+    });
+    _subscribeToLiveEvent();
+  }
+
+  Future<void> _subscribeToLiveEvent() async {
     _eventSubscription?.cancel();
+    _eventSubscription = null;
     final targetEventId = widget.initialEventId;
     final slug = (widget.companySlug ?? '').trim().toLowerCase();
 
@@ -226,16 +301,22 @@ class _ClientReceiptUploadScreenState
           _activeEvent = widget.event;
           _availableCompanyEvents = [widget.event!];
           _isLoadingEvent = false;
-          _errorMessage = null;
+          _loadState = CampaignLoadState.ok;
+          _loadError = null;
         });
         return;
       }
-      setState(() {
-        _activeEvent = null;
-        _availableCompanyEvents = [];
-        _errorMessage = 'رابط الحملة غير متوفر أو غير مكتمل.';
-        _isLoadingEvent = false;
-      });
+      _setLoadFailure(CampaignLoadState.noLink);
+      return;
+    }
+
+    final sessionFailure = await _ensureSessionForLoad();
+    if (!mounted) return;
+    if (sessionFailure != null) {
+      _setLoadFailure(
+        CampaignLoadState.sessionError,
+        sessionFailure is StateError ? null : sessionFailure,
+      );
       return;
     }
 
@@ -249,37 +330,18 @@ class _ClientReceiptUploadScreenState
             .collection('events')
             .doc(targetEventId)
             .snapshots()
-            .listen(
-              (snap) {
-                if (!mounted) return;
-                if (!snap.exists) {
-                  setState(() {
-                    _activeEvent = null;
-                    _availableCompanyEvents = [];
-                    _errorMessage =
-                        'لا يوجد أي فعاليات مسجلة لهذه الشركة حالياً.';
-                    _isLoadingEvent = false;
-                  });
-                  return;
-                }
-                _applyLiveEventDocs(
-                  [snap],
-                  targetEventId: targetEventId,
-                  slug: slug,
-                );
-              },
-              onError: (e) {
-                if (!mounted) return;
-                setState(() {
-                  _errorMessage = AppErrorHandler.getFriendlyMessage(
-                    e,
-                    defaultMessage:
-                        'حدث خطأ أثناء تحميل بيانات الحملة من الخادم.',
-                  );
-                  _isLoadingEvent = false;
-                });
-              },
-            );
+            .listen((snap) {
+              if (!mounted) return;
+              if (!snap.exists) {
+                _setLoadFailure(CampaignLoadState.noCampaign);
+                return;
+              }
+              _applyLiveEventDocs(
+                [snap],
+                targetEventId: targetEventId,
+                slug: slug,
+              );
+            }, onError: (Object e) => _handleLoadError(e, singleDoc: true));
         return;
       }
 
@@ -290,33 +352,16 @@ class _ClientReceiptUploadScreenState
         query = query.where('companySlug', isEqualTo: slug);
       }
 
-      _eventSubscription = query.snapshots().listen(
-        (snapshot) {
-          if (!mounted) return;
-          _applyLiveEventDocs(
-            snapshot.docs,
-            targetEventId: targetEventId,
-            slug: slug,
-          );
-        },
-        onError: (e) {
-          if (!mounted) return;
-          setState(() {
-            _errorMessage = AppErrorHandler.getFriendlyMessage(
-              e,
-              defaultMessage: 'حدث خطأ أثناء تحميل بيانات الحملة من الخادم.',
-            );
-            _isLoadingEvent = false;
-          });
-        },
-      );
+      _eventSubscription = query.snapshots().listen((snapshot) {
+        if (!mounted) return;
+        _applyLiveEventDocs(
+          snapshot.docs,
+          targetEventId: targetEventId,
+          slug: slug,
+        );
+      }, onError: (Object e) => _handleLoadError(e, singleDoc: false));
     } catch (e) {
-      if (mounted) {
-        setState(() {
-          _errorMessage = 'حدث خطأ أثناء الاتصال بالخادم.';
-          _isLoadingEvent = false;
-        });
-      }
+      _handleLoadError(e, singleDoc: false);
     }
   }
 
@@ -326,33 +371,38 @@ class _ClientReceiptUploadScreenState
     required String slug,
   }) async {
     if (!mounted) return;
-    final firestore = ref.read(firestoreProvider);
-    {
-      // Fallback if scoped query returned empty but targetEventId is provided
+    try {
+      final firestore = ref.read(firestoreProvider);
+      // Fallback if scoped query returned empty but targetEventId is provided.
+      // TAG-81: a denied get (paused campaign) used to throw outside any
+      // try/catch and leave the spinner running forever.
       if (docs.isEmpty && targetEventId != null && targetEventId.isNotEmpty) {
-        final singleDoc = await firestore
-            .collection('events')
-            .doc(targetEventId)
-            .get();
-        if (singleDoc.exists && mounted) {
+        final DocumentSnapshot<Map<String, dynamic>> singleDoc;
+        try {
+          singleDoc = await firestore
+              .collection('events')
+              .doc(targetEventId)
+              .get();
+        } catch (e) {
+          _handleLoadError(e, singleDoc: true);
+          return;
+        }
+        if (!mounted) return;
+        if (singleDoc.exists) {
           final singleEvent = EventModel.fromFirestore(singleDoc);
           setState(() {
             _availableCompanyEvents = [singleEvent];
             _activeEvent = singleEvent;
             _isLoadingEvent = false;
-            _errorMessage = null;
+            _loadState = CampaignLoadState.ok;
+            _loadError = null;
           });
           return;
         }
       }
 
       if (docs.isEmpty) {
-        setState(() {
-          _activeEvent = null;
-          _availableCompanyEvents = [];
-          _errorMessage = 'لا يوجد أي فعاليات مسجلة لهذه الشركة حالياً.';
-          _isLoadingEvent = false;
-        });
+        _setLoadFailure(CampaignLoadState.noCampaign);
         return;
       }
 
@@ -385,21 +435,23 @@ class _ClientReceiptUploadScreenState
                 ? slug
                 : (initialMatched?.targetCompany.toLowerCase().trim() ?? ''));
 
-      // 3. Find all campaigns for this company (active and promoter active)
-      List<EventModel> companyEvents = events.where((e) {
+      // 3. Find all campaigns for this company
+      final matchingCompany = events.where((e) {
         final eSlug = e.companySlug.trim().toLowerCase();
         final eTargetSlug = SlugUtils.toSlug(e.targetCompany).toLowerCase();
         final eTargetName = e.targetCompany.trim().toLowerCase();
-        final matchesCompany =
-            eSlug == effectiveSlug ||
+        return eSlug == effectiveSlug ||
             eTargetSlug == effectiveSlug ||
             eTargetName == effectiveSlug ||
             e.id == effectiveSlug ||
             (effectiveSlug.isNotEmpty &&
                 (eTargetName.contains(effectiveSlug) ||
                     effectiveSlug.contains(eTargetName)));
-        return matchesCompany && e.isActive && e.isPromoterActive;
       }).toList();
+      // ...that are active and open to reps.
+      List<EventModel> companyEvents = matchingCompany
+          .where((e) => e.isActive && e.isPromoterActive)
+          .toList();
 
       // Sort by creation date descending
       companyEvents.sort((a, b) {
@@ -441,16 +493,31 @@ class _ClientReceiptUploadScreenState
             _isAutoMultiCampaignMode = true;
           }
           _isLoadingEvent = false;
-          _errorMessage = null;
+          _loadState = CampaignLoadState.ok;
+          _loadError = null;
         });
-      } else {
+        return;
+      }
+
+      // TAG-81: the company has active campaigns, but all are paused for
+      // reps -> show the paused screen, not "no campaign".
+      final pausedForReps = matchingCompany
+          .where((e) => e.isActive && !e.isPromoterActive)
+          .toList();
+      if (pausedForReps.isNotEmpty) {
         setState(() {
           _availableCompanyEvents = [];
-          _activeEvent = null;
-          _errorMessage = 'لا توجد حملة مفعالة لهذه الشركة حالياً.';
+          _activeEvent = pausedForReps.first;
+          _loadState = CampaignLoadState.promoterPaused;
+          _loadError = null;
           _isLoadingEvent = false;
         });
+        return;
       }
+
+      _setLoadFailure(CampaignLoadState.noCampaign);
+    } catch (e) {
+      _handleLoadError(e, singleDoc: false);
     }
   }
 
@@ -609,6 +676,32 @@ class _ClientReceiptUploadScreenState
         );
       }
     }
+  }
+
+  /// TAG-90: emulator e2e builds only (FIREBASE_EMULATOR=true and
+  /// SYNTHETIC_RECEIPT_FIXTURE=true on a demo-* project). Maestro web cannot
+  /// answer the browser's file chooser, so the delegate journey puts the
+  /// synthetic receipt in place of a picked image. Prod and dev builds never
+  /// show the button ([SyntheticReceiptFixture.enabled] is false there).
+  void _useSyntheticReceiptForE2e() {
+    if (!SyntheticReceiptFixture.enabled) return;
+    final bytes = SyntheticReceiptFixture.imageBytes;
+    final file = XFile.fromData(
+      bytes,
+      name: 'synthetic-receipt.jpg',
+      mimeType: 'image/jpeg',
+      path: 'synthetic-receipt.jpg',
+    );
+    setState(() {
+      _receiptImageBytes
+        ..clear()
+        ..[file.path] = bytes;
+      _receiptPreviewBytes.clear();
+      _receiptImages
+        ..clear()
+        ..add(file);
+      _selectedPreviewIndex = 0;
+    });
   }
 
   void _showAddPartModal() {
@@ -1006,8 +1099,7 @@ class _ClientReceiptUploadScreenState
         for (int attempt = 1; attempt <= 2; attempt++) {
           branchLoadAttempts = attempt;
           try {
-            final list =
-                (campaignBranchIds.isEmpty && chainIdsJoined.isEmpty)
+            final list = (campaignBranchIds.isEmpty && chainIdsJoined.isEmpty)
                 ? await branchesSvc
                       .getBranchesForEvent(
                         retailChainId: primaryTargetEvent.retailChainId,
@@ -1037,14 +1129,20 @@ class _ClientReceiptUploadScreenState
         return <BranchModel>[];
       }
 
-      final productsFuture = productsService
-          .getProductsForCompany(primaryTargetEvent.companySlug)
-          .timeout(AiReceiptService.preScanLookupTimeout)
-          .catchError((_) => <CompanyProductItem>[]);
+      // TAG-99 (1A): cached per catalog version; the load outcome is kept
+      // (catalog_load) and shown instead of a silent empty list.
+      final productsFuture = CompanyCatalogCache.firestore(
+        firestore,
+        productsService,
+        timeout: AiReceiptService.preScanLookupTimeout,
+      ).load(primaryTargetEvent.companySlug);
       final branchesFuture = loadBranches();
       List<CompanyProductItem> catalogForPriceCheck = const [];
       try {
-        final catalogItems = await productsFuture;
+        final catalogLoad = await productsFuture;
+        _lastCatalogLoad = catalogLoad.toDiagnostics();
+        if (!catalogLoad.isOk) _showCatalogLoadWarning(catalogLoad.status);
+        final catalogItems = catalogLoad.items;
         catalogForPriceCheck = catalogItems;
         registeredBarcodes = catalogItems
             .map((e) => "${e.productName} (${e.barcode})")
@@ -1068,12 +1166,15 @@ class _ClientReceiptUploadScreenState
 
       // TAG-62: products/prompt may be in events/{id}/content (read once per
       // content version; no read when they are on the campaign doc).
-      final contentRepo = CampaignContentRepository(ref.read(firestoreProvider));
+      final contentRepo = CampaignContentRepository(
+        ref.read(firestoreProvider),
+      );
       final List<EventModel> contentEvents = isMultiScan
           ? await contentRepo.hydrateAll(_availableCompanyEvents)
           : const <EventModel>[];
-      final EventModel? contentActive =
-          _activeEvent == null ? null : await contentRepo.hydrate(_activeEvent!);
+      final EventModel? contentActive = _activeEvent == null
+          ? null
+          : await contentRepo.hydrate(_activeEvent!);
 
       List<String> combinedRequiredProducts = [];
       List<PromotionalRuleItem> combinedPromotionalRules = [];
@@ -1098,7 +1199,8 @@ class _ClientReceiptUploadScreenState
             if (ruleIdSet.add(key)) {
               combinedPromotionalRules.add(r);
             }
-            for (final sp in r.selectedProductNames) {
+            // TAG-101: a set-backed rule gives the prompt its brand words only.
+            for (final sp in r.isSetBacked ? r.productSet!.brandHints : r.selectedProductNames) {
               if (sp.trim().isNotEmpty) reqProdSet.add(sp.trim());
             }
             for (final rb in r.requiredBrands) {
@@ -1113,7 +1215,7 @@ class _ClientReceiptUploadScreenState
           contentActive!.requiredProducts,
         );
         for (final r in _activeEvent!.promotionalRules) {
-          for (final sp in r.selectedProductNames) {
+          for (final sp in r.isSetBacked ? r.productSet!.brandHints : r.selectedProductNames) {
             if (sp.trim().isNotEmpty) singleReqProds.add(sp.trim());
           }
           for (final rb in r.requiredBrands) {
@@ -1138,7 +1240,9 @@ class _ClientReceiptUploadScreenState
 
       // Run Gemini AI analysis
       run.step = ReceiptSaveStep.ai;
-      Future<AiReceiptAnalysisResult> analyze({String extraPrompt = ''}) => aiService
+      Future<AiReceiptAnalysisResult> analyze({
+        String extraPrompt = '',
+      }) => aiService
           .analyzeReceiptImage(
             bytes,
             mimeType,
@@ -1173,7 +1277,9 @@ class _ClientReceiptUploadScreenState
                 ? 0
                 : _activeEvent!.maxChancesPerReceipt,
             promotionalRules: combinedPromotionalRules,
-            spendLadderMode: isMultiScan ? 'exclusive' : _activeEvent!.spendLadderMode,
+            spendLadderMode: isMultiScan
+                ? 'exclusive'
+                : _activeEvent!.spendLadderMode,
             allowComplementaryReceipts:
                 _activeEvent?.allowComplementaryReceipts ?? false,
           )
@@ -1201,7 +1307,9 @@ class _ClientReceiptUploadScreenState
         List<PriceSanityFlag> afterFlags = const [];
         String reReadError = '';
         if (mounted) {
-          setState(() => _aiPhaseText = '2/3 جاري مراجعة أسعار منتجات العرض...');
+          setState(
+            () => _aiPhaseText = '2/3 جاري مراجعة أسعار منتجات العرض...',
+          );
         }
         try {
           final second = await analyze(
@@ -1234,6 +1342,23 @@ class _ClientReceiptUploadScreenState
           'ms': checkWatch.elapsedMilliseconds,
           if (reReadError.isNotEmpty) 'error': reReadError,
         };
+      }
+
+      // TAG-101: campaigns whose rules keep their products in
+      // events/{id}/products get the members of this receipt's lines (one
+      // server call per campaign, shared with the scan), so every matcher
+      // below reads the same members as the claim.
+      var receiptCompanyEvents = _availableCompanyEvents;
+      if (result.extractedProducts.isNotEmpty) {
+        if (_activeEvent != null) {
+          _activeEvent = await ProductSetMembership.hydrateEvent(_activeEvent!, result.extractedProducts);
+        }
+        if (isMultiScan && _availableCompanyEvents.any((e) => ProductSetMembership.needsMembers(e.promotionalRules))) {
+          receiptCompanyEvents = [
+            for (final e in _availableCompanyEvents)
+              await ProductSetMembership.hydrateEvent(e, result.extractedProducts),
+          ];
+        }
       }
 
       final previewImgUrl = 'data:$mimeType;base64,${base64Encode(bytes)}';
@@ -1401,7 +1526,7 @@ class _ClientReceiptUploadScreenState
       if (isMultiScan) {
         final summary = MultiCampaignReceiptEvaluator.evaluateAll(
           result: result,
-          campaigns: _availableCompanyEvents,
+          campaigns: receiptCompanyEvents,
         );
 
         if (summary.isMultiMatch) {
@@ -1518,9 +1643,13 @@ class _ClientReceiptUploadScreenState
                     detectedName: result.branchDetected,
                     receiptNumber: result.receiptNumber,
                   ),
-                  if (_lastBranchLoad.isNotEmpty) 'branch_load': _lastBranchLoad,
-        if (_lastPriceCheck.isNotEmpty) 'price_check': _lastPriceCheck,
-        if (_lastNearMiss.isNotEmpty) 'near_miss': _lastNearMiss,
+                  if (_lastBranchLoad.isNotEmpty)
+                    'branch_load': _lastBranchLoad,
+                  if (_lastCatalogLoad.isNotEmpty)
+                    'catalog_load': _lastCatalogLoad,
+                  if (_lastPriceCheck.isNotEmpty)
+                    'price_check': _lastPriceCheck,
+                  if (_lastNearMiss.isNotEmpty) 'near_miss': _lastNearMiss,
                   'receipt_date': result.receiptDate,
                   'analysis_duration_seconds': result.durationSeconds,
                   'analysis_duration_ms': result.durationMs,
@@ -1568,7 +1697,7 @@ class _ClientReceiptUploadScreenState
           if (_tryNearMissRetake(
             result: result,
             reasons: allUnfulfilled,
-            campaigns: _availableCompanyEvents,
+            campaigns: receiptCompanyEvents,
             allBytesList: allBytesList,
             allImagesList: allImagesList,
             recordEvent: primaryTargetEvent,
@@ -1603,12 +1732,16 @@ class _ClientReceiptUploadScreenState
       }
 
       final double totalValue = result.targetCompanyTotal;
-      if (_activeEvent!.minimumSpend > 0 &&
-          totalValue < _activeEvent!.minimumSpend) {
+      // TAG-88: the gate honours the rules' discount tolerance (200 - 5 = 195).
+      final double minSpendGate = campaignMinSpendGate(
+        _activeEvent!.minimumSpend,
+        _activeEvent!.promotionalRules,
+      );
+      if (minSpendGate > 0 && totalValue < minSpendGate) {
         if (!mounted) return;
         final activeCountry = ref.read(activeCountryProvider);
         final unfulfilledList = [
-          'إجمالي مشتريات منتجات ${_activeEvent!.targetCompany} في الفاتورة ($totalValue ${activeCountry.currencySymbol}) أقل من الحد الأدنى المطلوب لدخول السحب (${_activeEvent!.minimumSpend} ${activeCountry.currencySymbol}).',
+          'إجمالي مشتريات منتجات ${_activeEvent!.targetCompany} في الفاتورة ($totalValue ${activeCountry.currencySymbol}) أقل من الحد الأدنى المطلوب لدخول السحب ($minSpendGate ${activeCountry.currencySymbol}).',
         ];
         final conditions = [
           ValidationConditionItem(
@@ -1617,7 +1750,7 @@ class _ClientReceiptUploadScreenState
             icon: Icons.price_check_rounded,
             isMet: false,
             value:
-                '$totalValue / ${_activeEvent!.minimumSpend} ${activeCountry.currencySymbol}',
+                '$totalValue / $minSpendGate ${activeCountry.currencySymbol}',
           ),
         ];
 
@@ -1639,7 +1772,7 @@ class _ClientReceiptUploadScreenState
           allImagesList: allImagesList,
           activeEvent: _activeEvent!,
           rejectionReason:
-              'الحد الأدنى لقيمة المشتريات غير مستوفى ($totalValue / ${_activeEvent!.minimumSpend} ${activeCountry.currencySymbol})',
+              'الحد الأدنى لقيمة المشتريات غير مستوفى ($totalValue / $minSpendGate ${activeCountry.currencySymbol})',
           unfulfilledConditions: unfulfilledList,
           totalValue: totalValue,
         );
@@ -1648,7 +1781,7 @@ class _ClientReceiptUploadScreenState
           ReceiptIssueKind.belowMinimum,
           chips: _receiptChips(
             result,
-            minimumSpend: _activeEvent!.minimumSpend,
+            minimumSpend: minSpendGate,
             currency: activeCountry.currencySymbol,
           ),
           extraReasons: conditions.map((c) => c.description).toList(),
@@ -1735,7 +1868,7 @@ class _ClientReceiptUploadScreenState
           ReceiptIssueKind.promoNotMet,
           chips: _receiptChips(
             result,
-            minimumSpend: _activeEvent!.minimumSpend,
+            minimumSpend: minSpendGate,
             currency: activeCountry.currencySymbol,
           ),
           extraReasons: <String>{
@@ -1871,7 +2004,10 @@ class _ClientReceiptUploadScreenState
             : (result.chancesEarned > 0 ? result.chancesEarned : 1),
         allowMultipleChances: _activeEvent!.allowMultipleChances,
         maxChancesPerReceipt: _activeEvent!.maxChancesPerReceipt,
-        exclusiveLadder: PromotionalRuleMatcher.hasExclusiveSpendLadder(_activeEvent!.promotionalRules) &&
+        exclusiveLadder:
+            PromotionalRuleMatcher.hasExclusiveSpendLadder(
+              _activeEvent!.promotionalRules,
+            ) &&
             _activeEvent!.spendLadderMode != 'consuming',
       );
       final DocumentReference<Map<String, dynamic>> transactionRef = firestore
@@ -1899,6 +2035,7 @@ class _ClientReceiptUploadScreenState
           ),
         ),
         if (_lastBranchLoad.isNotEmpty) 'branch_load': _lastBranchLoad,
+        if (_lastCatalogLoad.isNotEmpty) 'catalog_load': _lastCatalogLoad,
         if (_lastPriceCheck.isNotEmpty) 'price_check': _lastPriceCheck,
         if (_lastNearMiss.isNotEmpty) 'near_miss': _lastNearMiss,
         if (primaryImageUrl.isNotEmpty) 'image_url': primaryImageUrl,
@@ -2036,7 +2173,10 @@ class _ClientReceiptUploadScreenState
             : (result.chancesEarned > 0 ? result.chancesEarned : 1),
         allowMultipleChances: _activeEvent!.allowMultipleChances,
         maxChancesPerReceipt: _activeEvent!.maxChancesPerReceipt,
-        exclusiveLadder: PromotionalRuleMatcher.hasExclusiveSpendLadder(_activeEvent!.promotionalRules) &&
+        exclusiveLadder:
+            PromotionalRuleMatcher.hasExclusiveSpendLadder(
+              _activeEvent!.promotionalRules,
+            ) &&
             _activeEvent!.spendLadderMode != 'consuming',
       );
 
@@ -2051,9 +2191,11 @@ class _ClientReceiptUploadScreenState
           (totalValue >= 500 ? 'scratchCard' : 'spinTheWheel');
       // Wheel, scratch, and direct gift do not name a consuming round.
       // A consuming campaign is sent to the round gift screen instead.
-      final bool consumingLadder = (currentEvent?.spendLadderMode ?? 'exclusive') == 'consuming';
+      final bool consumingLadder =
+          (currentEvent?.spendLadderMode ?? 'exclusive') == 'consuming';
 
-      if (!consumingLadder && (gameType == 'directGift' || gameType == 'direct_gift')) {
+      if (!consumingLadder &&
+          (gameType == 'directGift' || gameType == 'direct_gift')) {
         final designatedPrizeObj =
             (currentEvent?.availablePrizes.isNotEmpty ?? false)
             ? currentEvent!.availablePrizes.first
@@ -2195,36 +2337,48 @@ class _ClientReceiptUploadScreenState
         if (consumingLadder && awardRounds.isEmpty) {
           if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text(PromotionalRuleMatcher.missingSpendRulesMessage)),
+              SnackBar(
+                content: Text(PromotionalRuleMatcher.missingSpendRulesMessage),
+              ),
             );
           }
           _resetFormForNextCustomer();
-        } else await Navigator.of(context).push(
-          MaterialPageRoute(
-            builder: (context) => ChooseGiftScreen(
-              transactionId: transactionRef.id,
-              eventId: currentEventId,
-              companySlug: currentEvent?.companySlug ?? '',
-              prizes: awardRounds.isNotEmpty
-                  ? awardRounds.first.prizeNames
-                  : (candidateGifts.isNotEmpty ? candidateGifts : prizeNames),
-              roundPrizeNames: [for (final round in awardRounds) round.prizeNames],
-              roundGiftIds: [for (final round in awardRounds) round.giftIds],
-              roundUnitValues: [for (final round in awardRounds) round.unitValues],
-              roundRuleIds: [for (final round in awardRounds) round.ruleId],
-              roundTierMinSpends: [for (final round in awardRounds) round.tierMinSpend],
-              totalChances: awardRounds.isNotEmpty ? awardRounds.length : totalChances,
-              branchId: resolvedBranchId,
-              customerPhone: enteredPhone,
-              customerName: enteredName,
-              enableWhatsAppWinnerNotification: isWaEnabled,
+        } else
+          await Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (context) => ChooseGiftScreen(
+                transactionId: transactionRef.id,
+                eventId: currentEventId,
+                companySlug: currentEvent?.companySlug ?? '',
+                prizes: awardRounds.isNotEmpty
+                    ? awardRounds.first.prizeNames
+                    : (candidateGifts.isNotEmpty ? candidateGifts : prizeNames),
+                roundPrizeNames: [
+                  for (final round in awardRounds) round.prizeNames,
+                ],
+                roundGiftIds: [for (final round in awardRounds) round.giftIds],
+                roundUnitValues: [
+                  for (final round in awardRounds) round.unitValues,
+                ],
+                roundRuleIds: [for (final round in awardRounds) round.ruleId],
+                roundTierMinSpends: [
+                  for (final round in awardRounds) round.tierMinSpend,
+                ],
+                totalChances: awardRounds.isNotEmpty
+                    ? awardRounds.length
+                    : totalChances,
+                branchId: resolvedBranchId,
+                customerPhone: enteredPhone,
+                customerName: enteredName,
+                enableWhatsAppWinnerNotification: isWaEnabled,
+              ),
             ),
-          ),
-        );
+          );
         _resetFormForNextCustomer();
-      } else if (!consumingLadder && (gameType == 'scratch' ||
-          gameType == 'scratchCard' ||
-          (gameType.isEmpty && totalValue >= 500))) {
+      } else if (!consumingLadder &&
+          (gameType == 'scratch' ||
+              gameType == 'scratchCard' ||
+              (gameType.isEmpty && totalValue >= 500))) {
         final enteredPhone = _customerPhoneController.text
             .toEnglishDigits()
             .trim();
@@ -2361,6 +2515,32 @@ class _ClientReceiptUploadScreenState
           return;
         }
         final kind = classifyReceiptException(e);
+        if (kind == ReceiptIssueKind.permission &&
+            isDeviceCheckRejection(
+              code: repErrorCode(e),
+              currentUid: ref.read(firebaseAuthProvider).currentUser?.uid,
+              afterSessionRefresh: isSessionRetry,
+            )) {
+          unawaited(
+            reportReceiptSaveFailure(
+              step: 'device_check:${run.step}',
+              code: repErrorCode(e),
+              error: '$e',
+              uid: ref.read(firebaseAuthProvider).currentUser?.uid,
+              receiptNumber: run.receiptNumber,
+              campaignId: _activeEvent?.id,
+              companySlug: _activeEvent?.companySlug,
+            ),
+          );
+          _showIssue(
+            ReceiptIssueKind.appCheck,
+            errorCode: errorCodeWithStep(repErrorCode(e), run.step),
+            onPrimary: _receiptImages.isNotEmpty
+                ? _submitAndValidateReceipt
+                : null,
+          );
+          return;
+        }
         if (kind == ReceiptIssueKind.permission) {
           final f = diagnoseReceiptSaveFailure(
             error: e,
@@ -2490,6 +2670,22 @@ class _ClientReceiptUploadScreenState
       ),
       branch: branch,
       rawError: error,
+    );
+  }
+
+  /// TAG-99 (1A): the catalog did not load; the receipt still goes on and
+  /// the server re-checks it, but this must not pass unseen.
+  void _showCatalogLoadWarning(String status) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          _isAr
+              ? 'تعذر تحميل كتالوج منتجات الشركة ($status)، والفاتورة هتتراجع على السيرفر.'
+              : 'The company product catalog could not be loaded ($status); the receipt will be checked on the server.',
+        ),
+        duration: const Duration(seconds: 6),
+      ),
     );
   }
 
@@ -2684,11 +2880,7 @@ class _ClientReceiptUploadScreenState
     );
     _showIssue(
       ReceiptIssueKind.nearMissRetake,
-      chips: _receiptChips(
-        result,
-        minimumSpend: miss.threshold,
-        currency: cur,
-      ),
+      chips: _receiptChips(result, minimumSpend: miss.threshold, currency: cur),
       extraReasons: [
         _isAr
             ? 'قرينا إجمالي منتجات العرض ${miss.total.toStringAsFixed(2)} $cur، والمطلوب ${miss.threshold.toStringAsFixed(2)} $cur. الفرق صغير، وغالباً سعر اتقرا غلط من الصورة.'
@@ -2816,7 +3008,8 @@ class _ClientReceiptUploadScreenState
       );
     }
 
-    if (_errorMessage != null ||
+    // TAG-81: only a really paused campaign shows "الحملة موقوفة".
+    if (showsSuspendedScreen(_loadState) ||
         (_activeEvent != null &&
             (!_activeEvent!.isActive || !_activeEvent!.isPromoterActive))) {
       return CampaignSuspendedScreen(
@@ -2824,13 +3017,25 @@ class _ClientReceiptUploadScreenState
         event: _activeEvent,
         companySlug: widget.companySlug,
         companyName: _activeEvent?.targetCompany,
-        onRefresh: () {
-          setState(() {
-            _isLoadingEvent = true;
-            _errorMessage = null;
-          });
-          _subscribeToLiveEvent();
-        },
+        onRefresh: _retryLoad,
+      );
+    }
+
+    if (showsLoadErrorView(_loadState) || _activeEvent == null) {
+      final state = _activeEvent == null && _loadState == CampaignLoadState.ok
+          ? CampaignLoadState.noCampaign
+          : _loadState;
+      return Scaffold(
+        backgroundColor: colorScheme.surface,
+        body: PortalDataErrorView(
+          key: const ValueKey('rep-campaign-load-error'),
+          error: _loadError,
+          message: campaignLoadMessage(state),
+          detail: showsErrorCode(state)
+              ? campaignLoadErrorCode(_loadError)
+              : null,
+          onRetry: state == CampaignLoadState.noLink ? null : _retryLoad,
+        ),
       );
     }
 
@@ -2844,90 +3049,102 @@ class _ClientReceiptUploadScreenState
         companyLogoUrl: event.companyLogoUrl,
         customActions: [
           // 1. Campaign Concept & Offer Rules Action Button (Brief & Conditions)
-          Tooltip(
-            message: isAr
-                ? 'فكرة وشروط العرض + دليل وقواعد الحملة'
-                : 'Offer brief, terms & campaign guide',
-            waitDuration: const Duration(milliseconds: 400),
-            child: IconButton.filledTonal(
-              icon: Icon(
-                Icons.campaign_rounded,
-                size: isMobile ? 16 : 20,
-                color: colorScheme.primary,
+          Semantics(
+            identifier: E2eIds.promoterBrief,
+            container: true,
+            child: Tooltip(
+              message: isAr
+                  ? 'فكرة وشروط العرض + دليل وقواعد الحملة'
+                  : 'Offer brief, terms & campaign guide',
+              waitDuration: const Duration(milliseconds: 400),
+              child: IconButton.filledTonal(
+                icon: Icon(
+                  Icons.campaign_rounded,
+                  size: isMobile ? 16 : 20,
+                  color: colorScheme.primary,
+                ),
+                style: isMobile
+                    ? IconButton.styleFrom(
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        minimumSize: const Size(30, 30),
+                        padding: const EdgeInsets.all(5),
+                      )
+                    : null,
+                padding: EdgeInsets.all(isMobile ? 5 : 8),
+                constraints: isMobile ? const BoxConstraints() : null,
+                visualDensity: isMobile
+                    ? VisualDensity.compact
+                    : VisualDensity.standard,
+                onPressed: () {
+                  CampaignBriefDialog.show(context, event);
+                },
               ),
-              style: isMobile
-                  ? IconButton.styleFrom(
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      minimumSize: const Size(30, 30),
-                      padding: const EdgeInsets.all(5),
-                    )
-                  : null,
-              padding: EdgeInsets.all(isMobile ? 5 : 8),
-              constraints: isMobile ? const BoxConstraints() : null,
-              visualDensity: isMobile
-                  ? VisualDensity.compact
-                  : VisualDensity.standard,
-              onPressed: () {
-                CampaignBriefDialog.show(context, event);
-              },
             ),
           ),
           SizedBox(width: isMobile ? 2 : 6),
 
           // 2. Remaining Gift Inventory & Branch Balance Action Button
-          Tooltip(
-            message: strings.promoterGiftsBalanceTooltip,
-            waitDuration: const Duration(milliseconds: 400),
-            child: IconButton.filledTonal(
-              icon: Icon(
-                Icons.card_giftcard_rounded,
-                size: isMobile ? 16 : 20,
-                color: colorScheme.primary,
+          Semantics(
+            identifier: E2eIds.promoterGiftBalance,
+            container: true,
+            child: Tooltip(
+              message: strings.promoterGiftsBalanceTooltip,
+              waitDuration: const Duration(milliseconds: 400),
+              child: IconButton.filledTonal(
+                icon: Icon(
+                  Icons.card_giftcard_rounded,
+                  size: isMobile ? 16 : 20,
+                  color: colorScheme.primary,
+                ),
+                style: isMobile
+                    ? IconButton.styleFrom(
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        minimumSize: const Size(30, 30),
+                        padding: const EdgeInsets.all(5),
+                      )
+                    : null,
+                padding: EdgeInsets.all(isMobile ? 5 : 8),
+                constraints: isMobile ? const BoxConstraints() : null,
+                visualDensity: isMobile
+                    ? VisualDensity.compact
+                    : VisualDensity.standard,
+                onPressed: () {
+                  CampaignGiftBalanceDialog.show(context, event);
+                },
               ),
-              style: isMobile
-                  ? IconButton.styleFrom(
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      minimumSize: const Size(30, 30),
-                      padding: const EdgeInsets.all(5),
-                    )
-                  : null,
-              padding: EdgeInsets.all(isMobile ? 5 : 8),
-              constraints: isMobile ? const BoxConstraints() : null,
-              visualDensity: isMobile
-                  ? VisualDensity.compact
-                  : VisualDensity.standard,
-              onPressed: () {
-                CampaignGiftBalanceDialog.show(context, event);
-              },
             ),
           ),
           SizedBox(width: isMobile ? 2 : 6),
 
           // 3. Invoices Log & Branch History Reference Action Button
-          Tooltip(
-            message: strings.promoterInvoicesLogTooltip,
-            waitDuration: const Duration(milliseconds: 400),
-            child: IconButton.filledTonal(
-              icon: Icon(
-                Icons.receipt_long_rounded,
-                size: isMobile ? 16 : 20,
-                color: colorScheme.primary,
+          Semantics(
+            identifier: E2eIds.promoterInvoices,
+            container: true,
+            child: Tooltip(
+              message: strings.promoterInvoicesLogTooltip,
+              waitDuration: const Duration(milliseconds: 400),
+              child: IconButton.filledTonal(
+                icon: Icon(
+                  Icons.receipt_long_rounded,
+                  size: isMobile ? 16 : 20,
+                  color: colorScheme.primary,
+                ),
+                style: isMobile
+                    ? IconButton.styleFrom(
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        minimumSize: const Size(30, 30),
+                        padding: const EdgeInsets.all(5),
+                      )
+                    : null,
+                padding: EdgeInsets.all(isMobile ? 5 : 8),
+                constraints: isMobile ? const BoxConstraints() : null,
+                visualDensity: isMobile
+                    ? VisualDensity.compact
+                    : VisualDensity.standard,
+                onPressed: () {
+                  PromoterInvoicesDialog.show(context, event);
+                },
               ),
-              style: isMobile
-                  ? IconButton.styleFrom(
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      minimumSize: const Size(30, 30),
-                      padding: const EdgeInsets.all(5),
-                    )
-                  : null,
-              padding: EdgeInsets.all(isMobile ? 5 : 8),
-              constraints: isMobile ? const BoxConstraints() : null,
-              visualDensity: isMobile
-                  ? VisualDensity.compact
-                  : VisualDensity.standard,
-              onPressed: () {
-                PromoterInvoicesDialog.show(context, event);
-              },
             ),
           ),
           SizedBox(width: isMobile ? 2 : 6),
@@ -3652,6 +3869,24 @@ class _ClientReceiptUploadScreenState
                                             ),
                                           ),
                                         ),
+                                        if (SyntheticReceiptFixture
+                                            .enabled) ...[
+                                          const SizedBox(height: 12),
+                                          Semantics(
+                                            identifier:
+                                                E2eIds.useSyntheticReceipt,
+                                            child: OutlinedButton.icon(
+                                              onPressed:
+                                                  _useSyntheticReceiptForE2e,
+                                              icon: const Icon(
+                                                Icons.science_rounded,
+                                              ),
+                                              label: const Text(
+                                                'فاتورة تجريبية (emulator)',
+                                              ),
+                                            ),
+                                          ),
+                                        ],
                                         const SizedBox(height: 16),
                                         // Long Receipt Tip
                                         Container(
@@ -4210,6 +4445,7 @@ class _ClientReceiptUploadScreenState
         ),
         'is_branch_matched': result.isBranchMatched,
         if (_lastBranchLoad.isNotEmpty) 'branch_load': _lastBranchLoad,
+        if (_lastCatalogLoad.isNotEmpty) 'catalog_load': _lastCatalogLoad,
         if (_lastPriceCheck.isNotEmpty) 'price_check': _lastPriceCheck,
         if (_lastNearMiss.isNotEmpty) 'near_miss': _lastNearMiss,
         'is_handwritten': result.isHandwritten,

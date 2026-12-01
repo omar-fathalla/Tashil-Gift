@@ -24,18 +24,44 @@ function netLine(product) {
   return line;
 }
 
+// TAG-86: a prefix match is only the 12/13-digit POS variation: both codes
+// have at least 12 digits and differ by one. A truncated catalog code such as
+// 622115510 must not swallow every barcode that starts with it.
+const BARCODE_PREFIX_MIN_LENGTH = 12;
+function barcodePrefixVariant(receipt, catalog) {
+  const a = String(receipt || "").trim();
+  const b = String(catalog || "").trim();
+  if (!a || !b || a === b) return false;
+  const [shorter, longer] = a.length <= b.length ? [a, b] : [b, a];
+  if (shorter.length < BARCODE_PREFIX_MIN_LENGTH) return false;
+  if (longer.length - shorter.length !== 1) return false;
+  return longer.startsWith(shorter);
+}
+
+/**
+ * TAG-102: a rule that lists products (inline or as a product set) and saved
+ * matchBrandWords: false matches only those products: barcode, then the exact
+ * catalog name. No brand word, trigger word or company flag widens it. A rule
+ * without the field (saved before TAG-102) keeps the brand-word match.
+ */
+function listOnlyMatching(rule) {
+  if (!rule || rule.matchBrandWords !== false) return false;
+  const listed = (field) => Array.isArray(rule[field]) && rule[field].some((v) => String(v == null ? "" : v).trim());
+  const setBacked = typeof rule.productSetVersion === "string" && rule.productSetVersion.trim() !== "";
+  return listed("selectedBarcodes") || listed("selectedProductNames") ||
+    (setBacked && Number(rule.productSetCount) > 0);
+}
+
 function explicitMember(product, rule) {
   const barcode = String(product.barcode || "").trim();
   const barcodes = Array.isArray(rule.selectedBarcodes) ? rule.selectedBarcodes : [];
   if (barcode && barcodes.some((b) => String(b).trim() === barcode)) return true;
-  if (barcode.length >= 10 && barcodes.some((b) => {
-    const code = String(b).trim();
-    return code.startsWith(barcode) || barcode.startsWith(code);
-  })) return true;
+  if (barcodes.some((b) => barcodePrefixVariant(barcode, b))) return true;
   const name = norm(product.name);
   if (!name) return false;
   const names = Array.isArray(rule.selectedProductNames) ? rule.selectedProductNames : [];
   if (names.some((sel) => norm(sel) === name && norm(sel))) return true;
+  if (listOnlyMatching(rule)) return false;
   const brands = []
     .concat(rule.requiredBrands || [])
     .concat(String(rule.triggerProduct || "").trim().split(/\s+/).length <= 3 ? [rule.triggerProduct] : []);
@@ -56,11 +82,17 @@ function optionValue(option) {
 }
 
 function poolKey(rule) {
-  const codes = (Array.isArray(rule.selectedBarcodes) ? rule.selectedBarcodes : [])
-    .map((code) => String(code).trim())
-    .filter(Boolean)
-    .sort();
-  if (codes.length) return `barcodes:${codes.join(",")}`;
+  // TAG-101: a set-backed rule's lists hold only this receipt's members; its
+  // whole barcode set is identified by productSetHash (same grouping).
+  if (typeof rule.productSetVersion === "string" && rule.productSetVersion) {
+    if (Number(rule.productSetBarcodeCount) > 0 && rule.productSetHash) return `barcodes#${rule.productSetHash}`;
+  } else {
+    const codes = (Array.isArray(rule.selectedBarcodes) ? rule.selectedBarcodes : [])
+      .map((code) => String(code).trim())
+      .filter(Boolean)
+      .sort();
+    if (codes.length) return `barcodes:${codes.join(",")}`;
+  }
   const brands = (Array.isArray(rule.requiredBrands) ? rule.requiredBrands : []).map(norm).filter(Boolean).sort();
   if (brands.length) return `brands:${brands.join("|")}`;
   return `trigger:${norm(rule.triggerProduct || rule.id)}`;
@@ -327,6 +359,9 @@ module.exports = {
   norm,
   netLine,
   explicitMember,
+  listOnlyMatching,
+  barcodePrefixVariant,
+  poolKey,
   roundsFromRules,
   applyCap,
   verifyConsumingDecrements,

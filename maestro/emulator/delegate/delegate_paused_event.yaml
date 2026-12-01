@@ -1,0 +1,15 @@
+# TAG-90: the same paused campaign named in the link (?event=<id>). The
+# screen loads that campaign directly instead of searching the company's
+# campaigns, so this path is checked on its own.
+url: http://127.0.0.1:7360/promoter/fixture-delegate-paused?event=maestro-delegate-paused
+name: "delegate - campaign closed to delegates (event link)"
+tags:
+  - emulator
+  - delegate
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: "تم إيقاف هذه الحملة الترويجية مؤقتاً"
+    timeout: 90000
+- assertNotVisible: "اسم العميل \\(اختياري\\)"

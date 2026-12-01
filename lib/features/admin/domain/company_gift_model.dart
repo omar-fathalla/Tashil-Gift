@@ -1,5 +1,25 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+/// Reads a Firestore numeric field tolerantly (TAG-95): accepts `num` or a
+/// numeric string; anything else (e.g. "DEV-1") returns [fallback] instead of
+/// throwing and taking the whole gifts catalog down.
+int _asInt(dynamic value, int fallback) => _asIntOrNull(value) ?? fallback;
+
+int? _asIntOrNull(dynamic value) {
+  if (value is int) return value;
+  final d = value is num
+      ? value.toDouble()
+      : (value is String ? double.tryParse(value.trim()) : null);
+  return (d != null && d.isFinite) ? d.toInt() : null;
+}
+
+double _asDouble(dynamic value, double fallback) {
+  final d = value is num
+      ? value.toDouble()
+      : (value is String ? double.tryParse(value.trim()) : null);
+  return (d != null && d.isFinite) ? d : fallback;
+}
+
 /// Represents a single incoming supply batch for a gift/voucher (إذن توريد / دفعة استلام).
 class GiftSupplyBatch {
   final String id;
@@ -53,8 +73,8 @@ class GiftSupplyBatch {
 
     return GiftSupplyBatch(
       id: (map['id'] ?? 'batch_$fallbackIndex').toString(),
-      batchNumber: (map['batchNumber'] as num?)?.toInt() ?? fallbackIndex,
-      quantity: (map['quantity'] as num?)?.toInt() ?? 0,
+      batchNumber: _asInt(map['batchNumber'], fallbackIndex),
+      quantity: _asInt(map['quantity'], 0),
       supplyDate: parsedDate,
       referenceNumber: (map['referenceNumber'] ?? map['refNumber'] ?? map['poNumber'] ?? '').toString(),
       notes: (map['notes'] ?? '').toString(),
@@ -171,11 +191,11 @@ class GiftStockMovement {
       giftId: (data['giftId'] ?? '').toString(),
       giftName: (data['giftName'] ?? data['name'] ?? '').toString(),
       movementType: (data['movementType'] ?? 'supply_batch').toString(),
-      quantityChange: (data['quantityChange'] as num?)?.toInt() ?? (data['quantity'] as num?)?.toInt() ?? 0,
-      previousTotal: (data['previousTotal'] as num?)?.toInt() ?? 0,
-      newTotal: (data['newTotal'] as num?)?.toInt() ?? 0,
-      previousAvailable: (data['previousAvailable'] as num?)?.toInt() ?? 0,
-      newAvailable: (data['newAvailable'] as num?)?.toInt() ?? 0,
+      quantityChange: _asIntOrNull(data['quantityChange']) ?? _asInt(data['quantity'], 0),
+      previousTotal: _asInt(data['previousTotal'], 0),
+      newTotal: _asInt(data['newTotal'], 0),
+      previousAvailable: _asInt(data['previousAvailable'], 0),
+      newAvailable: _asInt(data['newAvailable'], 0),
       reference: (data['reference'] ?? data['referenceNumber'] ?? data['campaignName'] ?? '').toString(),
       notes: (data['notes'] ?? data['reason'] ?? '').toString(),
       performedBy: (data['performedBy'] ?? data['userName'] ?? '').toString(),
@@ -325,12 +345,12 @@ class CompanyGiftModel {
         : (isExplicitVoucherName ? 'voucher' : 'product');
 
     final rawUnitVal = (rawType == 'voucher' || isExplicitVoucherName)
-        ? ((data['unitValue'] as num?)?.toDouble() ?? 0.0)
+        ? _asDouble(data['unitValue'], 0.0)
         : 0.0;
-    final rawOrder = (data['orderIndex'] as num?)?.toInt() ?? (data['order'] as num?)?.toInt() ?? 0;
-    final totalQty = (data['totalQuantity'] as num?)?.toInt() ?? 0;
-    final availQty = (data['availableQuantity'] as num?)?.toInt() ?? 0;
-    final lowThresh = (data['lowStockThreshold'] as num?)?.toInt() ?? 0;
+    final rawOrder = _asIntOrNull(data['orderIndex']) ?? _asInt(data['order'], 0);
+    final totalQty = _asInt(data['totalQuantity'], 0);
+    final availQty = _asInt(data['availableQuantity'], 0);
+    final lowThresh = _asInt(data['lowStockThreshold'], 0);
     final rawImageUrl = (data['imageUrl'] as String?)?.trim();
     final effectiveImageUrl = rawImageUrl != null && rawImageUrl.isNotEmpty ? rawImageUrl : null;
     
@@ -376,7 +396,7 @@ class CompanyGiftModel {
       giftName: rawName,
       totalQuantity: totalQty,
       availableQuantity: availQty,
-      allocatedInOtherCampaigns: (data['allocatedInOtherCampaigns'] as num?)?.toInt() ?? 0,
+      allocatedInOtherCampaigns: _asInt(data['allocatedInOtherCampaigns'], 0),
       giftType: rawType,
       unitValue: rawUnitVal,
       orderIndex: rawOrder,

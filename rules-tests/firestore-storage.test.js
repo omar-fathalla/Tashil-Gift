@@ -209,6 +209,39 @@ describe("staff and partner claims", () => {
     await assertFails(setDoc(doc(admin(), "admins/new@example.com"), { role: "admin" }));
   });
 
+  test("TAG-18: the dashboard switch status fields are written by admins only, with their own uid and server time", async () => {
+    const sw = (db, active, uid) => updateDoc(doc(db, "events/camp-off"), {
+      isActive: active,
+      pausedManually: !active,
+      statusUpdatedAt: serverTimestamp(),
+      statusUpdatedBy: uid,
+    });
+    await assertSucceeds(sw(admin(), true, "admin-1"));
+    await assertSucceeds(sw(admin(), false, "admin-1"));
+    // Someone else's uid, a system actor name, or a client clock are refused.
+    await assertFails(sw(admin(), true, "super-1"));
+    await assertFails(sw(admin(), true, "system:auto-activate"));
+    await assertFails(updateDoc(doc(admin(), "events/camp-off"), {
+      isActive: true, pausedManually: false, statusUpdatedAt: new Date(), statusUpdatedBy: "admin-1",
+    }));
+    await assertSucceeds(sw(superAdmin(), true, "super-1"));
+    await assertFails(updateDoc(doc(admin(), "events/camp-off"), { pausedManually: "yes" }));
+    // Nobody but staff writes campaigns.
+    await assertFails(sw(partnerOps(), true, "partner-ops"));
+    await assertFails(sw(partner(), true, "partner-1"));
+    await assertFails(sw(anon(), true, "rep-1"));
+    // An edit that does not touch the status fields keeps working after a system write.
+    await testEnv.withSecurityRulesDisabled((ctx) => updateDoc(doc(ctx.firestore(), "events/camp-1"), {
+      statusUpdatedBy: "system:auto-activate", statusUpdatedAt: new Date(),
+    }));
+    await assertSucceeds(updateDoc(doc(admin(), "events/camp-1"), { eventName: "Renamed again", updatedBy: "admin-1" }));
+    // Creating a campaign without the status fields is unchanged.
+    await assertSucceeds(setDoc(doc(admin(), "events/new-camp"), { eventName: "New", companySlug: "acme", isActive: true }));
+    await assertFails(setDoc(doc(admin(), "events/new-camp-2"), {
+      eventName: "New", companySlug: "acme", isActive: true, statusUpdatedBy: "someone-else",
+    }));
+  });
+
   test("super_admin can read and write admins and portal credentials", async () => {
     await assertSucceeds(getDoc(doc(superAdmin(), "portal_credentials/acme")));
     await assertSucceeds(setDoc(doc(superAdmin(), "admins/ops@example.com"), {
@@ -321,6 +354,49 @@ describe("C-05 campaign drafts", () => {
   test("a draft is not a campaign: no receipt can be filed against it", async () => {
     await assertFails(getDoc(doc(anon(), "events/draft-1")));
     await assertFails(setDoc(doc(anon(), "receipts_transactions/on-draft"), receiptPayload({ campaignId: "draft-1" })));
+  });
+});
+
+describe("TAG-99 company_products_meta (catalog version)", () => {
+  beforeEach(async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), "company_products_meta/acme"), { version: 3 });
+      await setDoc(doc(ctx.firestore(), "company_products_meta/other-co"), { version: 1 });
+    });
+  });
+
+  test("anonymous reps and staff read it; the partner only for their company", async () => {
+    await assertSucceeds(getDoc(doc(anon(), "company_products_meta/acme")));
+    await assertSucceeds(getDoc(doc(admin(), "company_products_meta/acme")));
+    await assertSucceeds(getDoc(doc(partner(), "company_products_meta/acme")));
+    await assertFails(getDoc(doc(partner(), "company_products_meta/other-co")));
+    await assertFails(getDoc(doc(testEnv.unauthenticatedContext().firestore(), "company_products_meta/acme")));
+  });
+
+  test("no client writes it, not even admins (server trigger only)", async () => {
+    for (const db of [anon(), admin(), superAdmin(), partnerOps()]) {
+      await assertFails(setDoc(doc(db, "company_products_meta/acme"), { version: 99 }));
+      await assertFails(updateDoc(doc(db, "company_products_meta/acme"), { version: 4 }));
+      await assertFails(deleteDoc(doc(db, "company_products_meta/acme")));
+    }
+  });
+});
+
+describe("TAG-99 events/{id}/products (rule product sets)", () => {
+  beforeEach(async () => {
+    await testEnv.withSecurityRulesDisabled((ctx) =>
+      setDoc(doc(ctx.firestore(), "events/camp-1/products/1_622"), { kind: "barcode", barcode: "622", ruleIds: ["r1"], setVersion: 1 }));
+  });
+
+  test("only staff read it; no client writes it", async () => {
+    await assertSucceeds(getDoc(doc(admin(), "events/camp-1/products/1_622")));
+    for (const db of [anon(), partner(), partnerOps()]) {
+      await assertFails(getDoc(doc(db, "events/camp-1/products/1_622")));
+    }
+    for (const db of [anon(), admin(), superAdmin(), partnerOps()]) {
+      await assertFails(setDoc(doc(db, "events/camp-1/products/1_999"), { kind: "barcode", barcode: "999" }));
+      await assertFails(deleteDoc(doc(db, "events/camp-1/products/1_622")));
+    }
   });
 });
 
@@ -515,5 +591,79 @@ describe("whatsapp campaign media storage", () => {
     }));
     await assertSucceeds(deleteObject(ref(admin.storage(), adminPath)));
     await assertFails(deleteObject(ref(asPartner().storage(), adminPath)));
+  });
+});
+
+describe("TAG-43 campaign save diagnostics", () => {
+  const failure = (overrides = {}) => ({
+    kind: "late_error",
+    op: "create",
+    code: "unavailable",
+    message: "Failed to get document because the client is offline.",
+    eventId: "evt-1",
+    companySlug: "512",
+    payloadBytes: 300000,
+    elapsedMs: 15000,
+    appVersion: "2.0.188+248",
+    userAgent: "Mozilla/5.0",
+    uid: "admin-1",
+    createdAt: serverTimestamp(),
+    ...overrides,
+  });
+
+  test("save_failures: admin create-only with small fixed fields", async () => {
+    const db = admin();
+    await assertSucceeds(setDoc(doc(db, "save_failures/f1"), failure()));
+    await assertSucceeds(getDoc(doc(db, "save_failures/f1")));
+    await assertFails(updateDoc(doc(db, "save_failures/f1"), { code: "x" }));
+    await assertFails(deleteDoc(doc(db, "save_failures/f1")));
+    await assertFails(setDoc(doc(db, "save_failures/f2"), failure({ uid: "someone-else" })));
+    await assertFails(setDoc(doc(db, "save_failures/f3"), failure({ extra: "no" })));
+    await assertFails(setDoc(doc(db, "save_failures/f4"), failure({ kind: "other" })));
+    await assertFails(setDoc(doc(db, "save_failures/f5"), failure({ message: "x".repeat(501) })));
+    await assertFails(setDoc(doc(db, "save_failures/f6"), failure({ createdAt: new Date(0) })));
+    await assertFails(setDoc(doc(partner(), "save_failures/f7"), failure({ uid: "partner-1" })));
+    await assertFails(setDoc(doc(anon(), "save_failures/f8"), failure({ uid: "rep-1" })));
+    await assertFails(getDoc(doc(partner(), "save_failures/f1")));
+  });
+
+  // Mohamed's case: a NEW Unilever campaign, no gift stock allocated, active
+  // at once, a long product list, saved after «تفعيل رغم التحذيرات».
+  test("new zero-stock active Unilever campaign (~300KB) is allowed in one write", async () => {
+    const db = admin();
+    const products = Array.from({ length: 500 }, (_, i) => `منتج يونيليفر رقم ${i} شامبو كلير ضد القشرة 400 مل`);
+    const rules = Array.from({ length: 120 }, (_, i) => ({
+      id: `rule-${i}`,
+      title: `قاعدة ${i}`,
+      products: products.slice(0, 40),
+      minimumSpend: 200,
+    }));
+    const event = {
+      eventName: "حمله منتجات شركه يونيلفر",
+      targetCompany: "يونيليفر",
+      companySlug: "512",
+      retailChainId: "fathalla",
+      retailChainName: "أسواق فتح الله",
+      branchIds: ["b1", "b2", "b3", "b4", "b5", "b6"],
+      isActive: true,
+      gameType: "instant",
+      minimumSpend: 200,
+      requiredProducts: products,
+      promotionalRules: rules,
+      allocatedPrizes: [],
+      allowComplementaryReceipts: true,
+      enableWhatsAppWinnerNotification: true,
+      createdAt: serverTimestamp(),
+      lastSaveToken: "tok-1",
+    };
+    const bytes = Buffer.byteLength(JSON.stringify(event));
+    expect(bytes).toBeGreaterThan(250000);
+    const t0 = Date.now();
+    await assertSucceeds(setDoc(doc(db, "events/tag43-new"), event));
+    // The edit path writes the token with the changed fields.
+    await assertSucceeds(updateDoc(doc(db, "events/tag43-new"), { eventName: "renamed", updatedBy: "admin-1", updatedAt: serverTimestamp(), lastSaveToken: "tok-2" }));
+    console.log(`TAG-43 zero-stock create+edit of ${bytes} bytes: ${Date.now() - t0}ms`);
+    // Same doc for company "unilever" is equally allowed (rules do not look at the slug for admins).
+    await assertSucceeds(setDoc(doc(db, "events/tag43-new-2"), { ...event, companySlug: "unilever" }));
   });
 });

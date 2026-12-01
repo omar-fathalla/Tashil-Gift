@@ -1,7 +1,9 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:cloud_functions/cloud_functions.dart';
 
 import '../data/campaign_content_repository.dart';
 import 'event_model.dart';
+import 'campaign_save_confirmation.dart' show kCampaignSaveTokenField;
 
 /// Campaign edit refused before any write (Arabic message for the admin).
 class CampaignEditRejected implements Exception {
@@ -34,7 +36,10 @@ class CampaignEditSave {
   /// Same de-duplication EventModel.toFirestore applies to the draft rows.
   static List<AllocatedPrize> _dedupe(List<AllocatedPrize> list) {
     final seen = <String>{};
-    return [for (final p in list) if (seen.add(_rowKey(p))) p];
+    return [
+      for (final p in list)
+        if (seen.add(_rowKey(p))) p,
+    ];
   }
 
   static int _consumed(AllocatedPrize p) {
@@ -64,8 +69,10 @@ class CampaignEditSave {
     final result = List<int>.filled(drafts.length, -1);
     final used = <int>{};
 
-    void pass(bool Function(AllocatedPrize stored, AllocatedPrize draft) accepts,
-        {bool Function(AllocatedPrize draft)? eligible}) {
+    void pass(
+      bool Function(AllocatedPrize stored, AllocatedPrize draft) accepts, {
+      bool Function(AllocatedPrize draft)? eligible,
+    }) {
       for (var j = 0; j < drafts.length; j++) {
         if (result[j] >= 0) continue;
         final d = drafts[j];
@@ -81,15 +88,14 @@ class CampaignEditSave {
 
     pass((p, d) => _rowKey(p) == _rowKey(d));
     pass((p, d) => _sameGift(p, d) && (d.branchId.isEmpty || _sameBranch(p, d)));
-    pass(
-      _sameGift,
-      eligible: (d) => _isGeneral(d) || !list.any((p) => _sameGift(p, d) && _sameBranch(p, d)),
-    );
+    pass(_sameGift, eligible: (d) => _isGeneral(d) || !list.any((p) => _sameGift(p, d) && _sameBranch(p, d)));
     return result;
   }
 
   static String _label(AllocatedPrize p) {
-    final branch = p.branchName.trim().isNotEmpty ? p.branchName.trim() : (p.branchId.isNotEmpty ? p.branchId : 'كل الفروع');
+    final branch = p.branchName.trim().isNotEmpty
+        ? p.branchName.trim()
+        : (p.branchId.isNotEmpty ? p.branchId : 'كل الفروع');
     return '"${p.name}" في "$branch"';
   }
 
@@ -108,7 +114,10 @@ class CampaignEditSave {
 
     // 1. What did the admin change compared with the copy they opened?
     final openedOf = matchRows(opened, draftRows);
-    final usedOpened = {for (final o in openedOf) if (o >= 0) o};
+    final usedOpened = {
+      for (final o in openedOf)
+        if (o >= 0) o,
+    };
     var changed = false;
     for (var j = 0; j < draftRows.length; j++) {
       final o = openedOf[j];
@@ -129,7 +138,10 @@ class CampaignEditSave {
     // 2. Rebuild from the stored rows read in the transaction.
     final current = currentRaw.map(AllocatedPrize.fromMap).toList();
     final currentOf = matchRows(current, draftRows);
-    final usedCurrent = {for (final c in currentOf) if (c >= 0) c};
+    final usedCurrent = {
+      for (final c in currentOf)
+        if (c >= 0) c,
+    };
     final out = <Map<String, dynamic>>[];
     final problems = <String>[];
     for (var j = 0; j < draftRows.length; j++) {
@@ -204,6 +216,7 @@ class CampaignEditSave {
     required EventModel opened,
     required Map<String, dynamic> currentData,
     required String updatedBy,
+    String? saveToken,
   }) {
     final draftMap = draft.toFirestore();
     final openedMap = opened.toFirestore();
@@ -227,27 +240,78 @@ class CampaignEditSave {
     if (prizes != null) patch['allocatedPrizes'] = prizes;
     patch['updatedAt'] = FieldValue.serverTimestamp();
     patch['updatedBy'] = updatedBy;
+    // TAG-43: «تحقق» confirms this exact save by its token (no clock).
+    if (saveToken != null && saveToken.isNotEmpty) patch[kCampaignSaveTokenField] = saveToken;
     return patch;
   }
 
-  /// Runs the edit as one transaction on the stored campaign. No silent
-  /// success: offline / timeout / rejection all throw to the caller.
-  ///
-  /// A rejection is never thrown inside the transaction handler: on web,
-  /// FlutterFire wraps a Dart error thrown there into a JS error, so the
-  /// caller would lose the [CampaignEditRejected] type and its Arabic message.
-  /// The handler records the outcome in a [CampaignEditAttempt] instead
-  /// (runTransaction also returns null on web, so the result cannot be the
-  /// handler's return value), and the rejection is thrown after the
-  /// transaction has finished.
+  /// TAG-38: callable that applies the edit on the server (functions/campaign_edit_save.js).
+  static const String callableName = 'saveCampaignEdit';
+
+  /// Request for [callableName]: the editor-owned fields the admin changed
+  /// (draft vs [opened]; dates as epoch ms), both stock lists and the
+  /// stockRev of the campaign as opened. The server merges stock from the
+  /// stored rows in its transaction, exactly like [mergeAllocationsForEdit].
+  static Map<String, dynamic> buildRequest({required EventModel draft, required EventModel opened, String? saveToken}) {
+    final draftMap = draft.toFirestore();
+    final openedMap = opened.toFirestore();
+    final fields = <String, dynamic>{};
+    for (final key in EventModel.campaignEditorOwnedFields) {
+      if (key == 'allocatedPrizes') continue;
+      if (!draftMap.containsKey(key)) continue;
+      if (_deepEquals(draftMap[key], openedMap[key])) continue;
+      final value = draftMap[key];
+      fields[key] = value is Timestamp ? value.millisecondsSinceEpoch : value;
+    }
+    return {
+      'eventId': opened.id,
+      'fields': fields,
+      'openedPrizes': [for (final p in opened.allocatedPrizes) p.toMap()],
+      'draftPrizes': [for (final p in _dedupe(draft.allocatedPrizes)) p.toMap()],
+      'openedStockRev': opened.stockRev,
+      if (saveToken != null && saveToken.isNotEmpty) 'saveToken': saveToken,
+    };
+  }
+
+  /// Saves the edit through [callableName]. No silent success: offline /
+  /// timeout / rejection all throw to the caller. A refusal from the server
+  /// (stock below what was handed out, stock re-allocated elsewhere since
+  /// the page was opened, campaign deleted) becomes [CampaignEditRejected]
+  /// with the server's Arabic message; nothing was written then.
   static Future<void> save({
+    required FirebaseFunctions functions,
+    required EventModel draft,
+    required EventModel opened,
+    String? saveToken,
+  }) async {
+    try {
+      await functions
+          .httpsCallable(callableName, options: HttpsCallableOptions(timeout: const Duration(seconds: 60)))
+          .call<dynamic>(buildRequest(draft: draft, opened: opened, saveToken: saveToken));
+    } on FirebaseFunctionsException catch (e) {
+      throw rejectionFrom(e.code, e.message) ?? e;
+    }
+  }
+
+  /// [CampaignEditRejected] for a server refusal, or null for any other error.
+  static CampaignEditRejected? rejectionFrom(String code, String? message) {
+    const refusals = {'failed-precondition', 'invalid-argument', 'permission-denied', 'not-found'};
+    if (!refusals.contains(code)) return null;
+    final text = (message ?? '').trim();
+    return CampaignEditRejected(text.isNotEmpty ? text : 'لم يتم حفظ التعديل.');
+  }
+
+  /// Pre-TAG-38 client transaction, kept for tests and as the reference the
+  /// server port is checked against.
+  static Future<void> saveInClientTransaction({
     required FirebaseFirestore firestore,
     required EventModel draft,
     required EventModel opened,
     required String updatedBy,
+    String? saveToken,
   }) async {
     final ref = firestore.collection('events').doc(opened.id);
-    final attempt = CampaignEditAttempt(draft: draft, opened: opened, updatedBy: updatedBy);
+    final attempt = CampaignEditAttempt(draft: draft, opened: opened, updatedBy: updatedBy, saveToken: saveToken);
     await firestore.runTransaction<void>((tx) async {
       final snap = await tx.get(ref);
       final patch = attempt.plan(snap.exists ? snap.data() : null);
@@ -269,13 +333,14 @@ class CampaignEditAttempt {
   final EventModel draft;
   final EventModel opened;
   final String updatedBy;
+  final String? saveToken;
   String? _rejection;
   CampaignContentWrite? _contentWrite;
 
   /// TAG-62: content docs the latest planned patch goes with (null = none).
   CampaignContentWrite? get contentWrite => _contentWrite;
 
-  CampaignEditAttempt({required this.draft, required this.opened, required this.updatedBy});
+  CampaignEditAttempt({required this.draft, required this.opened, required this.updatedBy, this.saveToken});
 
   /// Rejection message of the latest attempt, or null if it can be written.
   String? get rejection => _rejection;
@@ -297,14 +362,11 @@ class CampaignEditAttempt {
         opened: opened,
         currentData: currentData,
         updatedBy: updatedBy,
+        saveToken: saveToken,
       );
       // TAG-62: changed products/prompt (or a stored copy too large to keep
       // inline) go to events/{id}/content; the patch gets the content fields.
-      final content = CampaignContentRepository.planForEdit(
-        patch: patch,
-        draft: draft,
-        currentData: currentData,
-      );
+      final content = CampaignContentRepository.planForEdit(patch: patch, draft: draft, currentData: currentData);
       _contentWrite = content;
       return content == null ? patch : content.applyToPatch(patch);
     } on CampaignEditRejected catch (e) {
