@@ -99,7 +99,9 @@ void main() {
       await $.pump(const Duration(milliseconds: 300));
       await $('الفواتير').tap();
       await waitOrDump($, $(RegExp(RegExp.escape(receiptNumber))));
-      await $.tester.tapAt(const Offset(5, 5)); // close the dialog (barrier)
+      // TAG-110: the log is full screen on phones (no barrier), so close it
+      // with its close button.
+      await $(const ValueKey('promoter_invoices_close')).tap();
       await $.pump(const Duration(seconds: 1));
 
       // 7. The same receipt a second time is refused.
