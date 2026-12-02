@@ -1833,6 +1833,28 @@ class AiDirectivesSeedData {
           tags: ['product-set', 'prompt-size', 'brand-hints', 'tag-101', 'air-90'],
           lastUpdated: '2026-11-30',
         ),
+        const AiDirectiveModel(
+          id: 'AIR-91',
+          code: 'CATALOG_BARCODE_FILL_FOR_UNBARCODED_LINES',
+          orderIndex: 91,
+          category: AiDirectiveCategory.promotionalRules,
+          titleAr: 'تكميل باركود السطر الناقص من كتالوج الشركة قبل قواعد العرض',
+          titleEn: 'Catalog Barcode Fill for Lines Read Without a Barcode',
+          descriptionAr:
+              'الذكاء الاصطناعي ينسخ الباركود المطبوع على السطر بالظبط ولا يخترع باركود مش مطبوع. السطر اللي اتقرا من غير باركود وباسم مقطوع أو مكتوب غلط (TAG-126) بياخد باركود منتجه من كتالوج شركة الحملة قبل مطابقة القواعد، بشرط مطابقة آمنة، والاسم ما بيتغيرش، والسطر بيتعلّم barcodeSource = catalog_fill.',
+          descriptionEn:
+              'The AI copies the printed line barcode exactly and never invents one. A line read with no barcode and a cut or misspelled name (TAG-126) gets its product barcode from the campaign company catalog before rule matching, only on a safe match; the name is kept and the line is marked barcodeSource = catalog_fill.',
+          logicAr:
+              '1. الأسطر اللي من غير باركود بس.\n2. توحيد الحروف بس (أ/إ/آ، ة/ه، ى/ي).\n3. كل كلمة في السطر تطابق كلمة في اسم الكتالوج: بالظبط، أو بداية كلمة مقطوعة (3 حروف على الأقل)، أو بفرق حرف واحد في كلمة واحدة بس. الكلمة الأولى بالظبط أو بفرق حرف، والأرقام بالظبط، وكلمتين على الأقل.\n4. مرشح واحد، أو لحد 30 مرشح كلهم في نفس قواعد العرض بالظبط، وكل مرشح متليست في قاعدة على الأقل. مع أكتر من مرشح يتاخد أصغر باركود.\n5. لو عضوية القواعد الكبيرة ما اتقريتش، ما يتكمّلش حاجة.',
+          logicEn:
+              '1. Lines with no barcode only.\n2. Letter unification only (أ/إ/آ، ة/ه، ى/ي).\n3. Every line word matches a catalog-name word: exactly, as the start of a cut word (3+ letters), or one letter apart in one word only. First word exact or one letter apart, numbers exact, at least two words.\n4. One candidate, or up to 30 candidates all listed in exactly the same offer rules, and each listed in at least one rule. With several, the smallest barcode is used.\n5. If set-backed rule membership cannot be read, nothing is filled.',
+          exampleInput:
+              'سطر «لواكر جاردينيا بسك» من غير باركود، والكتالوج فيه «لواكر جاردينا بسكويت ويفر بالبندق 125جم» (8000380152704).',
+          exampleOutput:
+              'السطر ياخد الباركود 8000380152704 ويتحسب في قاعدة الحملة اللي فيها المنتج، والاسم يفضل زي ما اتقرا.',
+          tags: ['catalog', 'barcode-fill', 'strict-matching', 'tag-126', 'air-91'],
+          lastUpdated: '2026-12-02',
+        ),
       ];
 }
 

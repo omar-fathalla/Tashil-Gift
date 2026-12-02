@@ -1,3 +1,4 @@
+import 'package:al_mraay/core/services/catalog_barcode_fill.dart';
 import 'package:al_mraay/core/services/product_set_membership.dart';
 import 'package:al_mraay/core/services/rep_device_id.dart';
 import 'package:al_mraay/core/constants/app_version_config.dart';
@@ -1097,6 +1098,7 @@ class _ClientReceiptUploadScreenState
       // Fetch company product barcodes catalog and branch signatures concurrently in parallel
       List<String> registeredBarcodes = [];
       Map<String, String> catalogBarcodeMap = {};
+      List<CatalogProductRef> catalogProducts = [];
       List<BranchModel> chainBranches = [];
 
       run.step = ReceiptSaveStep.lookup;
@@ -1185,6 +1187,12 @@ class _ClientReceiptUploadScreenState
             if (item.productName.isNotEmpty && item.barcode.isNotEmpty)
               item.productName: item.barcode,
         };
+        // TAG-126: every product (two may share a name).
+        catalogProducts = [
+          for (final item in catalogItems)
+            if (item.productName.isNotEmpty && item.barcode.isNotEmpty)
+              CatalogProductRef(name: item.productName, barcode: item.barcode),
+        ];
       } catch (_) {}
       chainBranches = await branchesFuture;
       branchLoadWatch.stop();
@@ -1292,6 +1300,7 @@ class _ClientReceiptUploadScreenState
             requiredProducts: combinedRequiredProducts,
             registeredBarcodes: registeredBarcodes,
             catalogBarcodeMap: catalogBarcodeMap,
+            catalogProducts: catalogProducts,
             retailChainName: primaryTargetEvent.retailChainName,
             allowedBranches: combinedAllowedBranches,
             isAllBranches: combinedIsAllBranches,
