@@ -20,6 +20,7 @@ import 'company_gifts_service.dart';
 import 'ai_model_config_service.dart';
 import 'synthetic_receipt_fixture.dart';
 import 'product_set_membership.dart';
+import 'catalog_barcode_fill.dart';
 
 final aiReceiptServiceProvider = Provider<AiReceiptService>((ref) {
   final config = ref.watch(aiModelConfigStreamProvider).valueOrNull;
@@ -40,6 +41,10 @@ class ExtractedProductItem {
   final double discountAmount;
   final double discountPercent;
 
+  /// Where [barcode] came from when it was not read off the receipt
+  /// (`catalog_fill`, TAG-126). Empty for a barcode read from the line.
+  final String barcodeSource;
+
   ExtractedProductItem({
     required this.name,
     required this.price,
@@ -49,6 +54,7 @@ class ExtractedProductItem {
     this.originalPrice,
     this.discountAmount = 0.0,
     this.discountPercent = 0.0,
+    this.barcodeSource = '',
   });
 
   double get totalPrice => price * quantity;
@@ -350,6 +356,7 @@ class ExtractedProductItem {
       originalPrice: rawOriginalPrice,
       discountAmount: rawDiscount,
       discountPercent: rawDiscountPercent,
+      barcodeSource: json['barcodeSource']?.toString().trim() ?? '',
     );
   }
 
@@ -365,6 +372,7 @@ class ExtractedProductItem {
       'discountPercent': discountPercent,
       'totalPrice': totalPrice,
       'isUnitNormalized': true,
+      if (barcodeSource.isNotEmpty) 'barcodeSource': barcodeSource,
     };
   }
 
@@ -377,6 +385,7 @@ class ExtractedProductItem {
     double? originalPrice,
     double? discountAmount,
     double? discountPercent,
+    String? barcodeSource,
   }) {
     return ExtractedProductItem(
       name: name ?? this.name,
@@ -387,6 +396,7 @@ class ExtractedProductItem {
       originalPrice: originalPrice ?? this.originalPrice,
       discountAmount: discountAmount ?? this.discountAmount,
       discountPercent: discountPercent ?? this.discountPercent,
+      barcodeSource: barcodeSource ?? this.barcodeSource,
     );
   }
 }
@@ -973,7 +983,7 @@ class AiReceiptService {
                   ),
                   'barcode': Schema.string(
                     description:
-                        'The product barcode or item code if detected or matched from company catalog. Return empty string if not found.',
+                        'The barcode or item code printed on this line: copy every digit exactly as printed. Never invent or guess a barcode that is not printed (AIR-91); return empty string if none is printed.',
                   ),
                   'originalPrice': Schema.number(
                     description:
@@ -1159,7 +1169,7 @@ class AiReceiptService {
             ),
             'barcode': Schema.string(
               description:
-                  'The product barcode or item code if detected. Return empty string if not found.',
+                  'The barcode or item code printed on this line: copy every digit exactly as printed. Never invent or guess a barcode that is not printed (AIR-91); return empty string if none is printed.',
             ),
             'originalPrice': Schema.number(
               description:
@@ -1544,6 +1554,7 @@ class AiReceiptService {
     List<String> requiredProducts = const [],
     List<String> registeredBarcodes = const [],
     Map<String, String> catalogBarcodeMap = const {},
+    List<CatalogProductRef> catalogProducts = const [],
     String retailChainName = '',
     List<String> allowedBranches = const [],
     bool isAllBranches = true,
@@ -1574,6 +1585,7 @@ class AiReceiptService {
           requiredProducts: requiredProducts,
           registeredBarcodes: registeredBarcodes,
           catalogBarcodeMap: catalogBarcodeMap,
+          catalogProducts: catalogProducts,
           retailChainName: retailChainName,
           allowedBranches: allowedBranches,
           isAllBranches: isAllBranches,
@@ -1605,6 +1617,7 @@ class AiReceiptService {
     List<String> requiredProducts = const [],
     List<String> registeredBarcodes = const [],
     Map<String, String> catalogBarcodeMap = const {},
+    List<CatalogProductRef> catalogProducts = const [],
     String retailChainName = '',
     List<String> allowedBranches = const [],
     bool isAllBranches = true,
@@ -2372,6 +2385,25 @@ isValid (boolean), receiptNumber (string), targetCompanyTotal (number), receiptD
           }
         }
 
+        // TAG-126 (AIR-91): a line read with no barcode gets its catalog
+        // barcode before the rules judge it (strict TAG-102 matching).
+        if (promotionalRules.isNotEmpty && result.extractedProducts.isNotEmpty) {
+          final catalog = catalogProducts.isNotEmpty
+              ? catalogProducts
+              : [
+                  for (final e in catalogBarcodeMap.entries)
+                    CatalogProductRef(name: e.key, barcode: e.value),
+                ];
+          final filled = await PromotionalRuleMatcher.fillMissingBarcodes(
+            products: result.extractedProducts,
+            catalog: catalog,
+            rules: promotionalRules,
+          );
+          if (!identical(filled, result.extractedProducts)) {
+            result = result.copyWith(extractedProducts: filled);
+          }
+        }
+
         // TAG-101: set-backed rules (products in events/{id}/products) get the
         // members these lines hit, as the claim does on the server.
         if (ProductSetMembership.needsMembers(promotionalRules) && result.extractedProducts.isNotEmpty) {
@@ -2555,19 +2587,8 @@ isValid (boolean), receiptNumber (string), targetCompanyTotal (number), receiptD
               return item;
             }
 
-            // 2. If barcode is empty, match name to get barcode from catalog
-            final itemNameLower = item.name.toLowerCase().trim();
-            for (final entry in catalogBarcodeMap.entries) {
-              final catName = entry.key.toLowerCase().trim();
-              if (catName.isNotEmpty &&
-                  (itemNameLower.contains(catName) ||
-                      catName.contains(itemNameLower))) {
-                return item.copyWith(
-                  barcode: entry.value,
-                  isTargetCompany: true,
-                );
-              }
-            }
+            // TAG-126: a line with no barcode was already filled (or left
+            // empty on purpose) by fillMissingBarcodes before the rules ran.
             return item;
           }).toList();
           result = result.copyWith(extractedProducts: enrichedProducts);
@@ -5060,6 +5081,80 @@ class PromotionalRuleMatcher {
           final n = _normalize(sel);
           return n.isNotEmpty && n == name;
         });
+  }
+
+  /// TAG-126 (AIR-91): [products] where each line read with no barcode gets
+  /// the barcode of its catalog product when that is safe (see
+  /// [CatalogBarcodeFill]): the name is kept and the line is marked
+  /// `barcodeSource: catalog_fill`. [catalog] is the campaign company's own
+  /// catalog. Membership of set-backed rules comes from the server for the
+  /// candidate barcodes; when it cannot be read nothing is filled. Returns
+  /// [products] itself when no line changes.
+  static Future<List<ExtractedProductItem>> fillMissingBarcodes({
+    required List<ExtractedProductItem> products,
+    required List<CatalogProductRef> catalog,
+    required List<PromotionalRuleItem> rules,
+  }) async {
+    if (catalog.isEmpty || products.isEmpty) return products;
+    final listingRules = rules.where((r) => r.hasListedItems).toList();
+    if (listingRules.isEmpty) return products;
+    final perLine = <int, List<String>>{};
+    for (int i = 0; i < products.length; i++) {
+      final p = products[i];
+      if (p.barcode.trim().isNotEmpty || p.name.trim().isEmpty) continue;
+      final found = CatalogBarcodeFill.candidates(p.name, catalog);
+      if (found.isNotEmpty && found.length <= kCatalogFillMaxCandidates) perLine[i] = found;
+    }
+    if (perLine.isEmpty) return products;
+    final nameOf = <String, String>{};
+    for (final item in catalog) {
+      nameOf.putIfAbsent(item.barcode.trim(), () => item.name);
+    }
+    final probes = <ExtractedProductItem>[
+      for (final barcode in {for (final c in perLine.values) ...c})
+        ExtractedProductItem(
+          name: nameOf[barcode] ?? '',
+          price: 0,
+          quantity: 1,
+          isTargetCompany: true,
+          barcode: barcode,
+        ),
+    ];
+    var judged = listingRules;
+    if (ProductSetMembership.needsMembers(judged)) {
+      if (probes.length > 80) return products;
+      try {
+        judged = await ProductSetMembership.hydrate(judged, probes);
+      } catch (_) {
+        return products;
+      }
+    }
+    final probeByBarcode = {for (final p in probes) p.barcode: p};
+    final memo = <String, Set<String>>{};
+    Set<String> rulesListing(String barcode) => memo.putIfAbsent(barcode, () {
+          final probe = probeByBarcode[barcode];
+          if (probe == null) return const <String>{};
+          // Barcode only: the catalog name of a candidate is not on the receipt.
+          final byBarcode = probe.copyWith(name: '');
+          return {
+            for (int r = 0; r < judged.length; r++)
+              if (listedItemMatch(byBarcode, judged[r]))
+                judged[r].id.isNotEmpty ? judged[r].id : 'rule_$r',
+          };
+        });
+    var changed = false;
+    final out = List<ExtractedProductItem>.of(products);
+    perLine.forEach((i, found) {
+      final barcode = CatalogBarcodeFill.choose(found, rulesListing);
+      if (barcode == null) return;
+      out[i] = out[i].copyWith(
+        barcode: barcode,
+        isTargetCompany: true,
+        barcodeSource: kBarcodeSourceCatalogFill,
+      );
+      changed = true;
+    });
+    return changed ? out : products;
   }
 
   static bool companySpendBypassAllowed(

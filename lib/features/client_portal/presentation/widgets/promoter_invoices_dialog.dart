@@ -1,3 +1,4 @@
+import 'package:al_mraay/core/services/catalog_barcode_fill.dart';
 import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -2179,6 +2180,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
     // Load knowledge context for retail chains & products
     List<String> registeredBarcodes = [];
     Map<String, String> catalogBarcodeMap = {};
+    List<CatalogProductRef> catalogProducts = [];
     List<BranchModel> chainBranches = [];
 
     final companySlug = activeEvent.companySlug.isNotEmpty
@@ -2204,6 +2206,12 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
           if (item.productName.isNotEmpty && item.barcode.isNotEmpty)
             item.productName: item.barcode,
       };
+      // TAG-126: every product (two may share a name).
+      catalogProducts = [
+        for (final item in catalogItems)
+          if (item.productName.isNotEmpty && item.barcode.isNotEmpty)
+            CatalogProductRef(name: item.productName, barcode: item.barcode),
+      ];
     } catch (_) {}
 
     // Combine required products, promotional rules, and branches across all active company events
@@ -2246,6 +2254,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
       requiredProducts: combinedReqProds.toList(),
       registeredBarcodes: registeredBarcodes,
       catalogBarcodeMap: catalogBarcodeMap,
+      catalogProducts: catalogProducts,
       retailChainName: activeEvent.retailChainName,
       allowedBranches: combinedBranches.toList(),
       isAllBranches: combinedIsAllBranches || activeEvent.isAllBranches,

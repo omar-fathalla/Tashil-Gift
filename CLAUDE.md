@@ -15,7 +15,7 @@
 3. **الـ PR يروح على `dev`** مش `main`. `main` = إنتاج، وأي push عليه بينشر.
 4. **ما تكتبش على Firestore الإنتاج** (`tashil-gift`) ولا تنسخ بيانات عملاء حقيقية لأي بيئة. للتجربة استخدم `tashil-gift-dev` أو الـ emulators.
 5. لو هترفع إصدار (بعد طلب صريح): `patch + 1` و`buildNumber + 1` في 3 أماكن متطابقة: `lib/core/constants/app_version_config.dart`, `pubspec.yaml`, `web/version.json` (`python3 tool/ci/check_version.py` بيتأكد).
-6. أي heuristic جديد للـ AI (قراية فواتير، POS quirk، معادلة سعر) لازم يتسجّل directive جديد `AIR-NN` في `lib/features/admin/domain/ai_directives_seed_data.dart` (آخر رقم حاليًا `AIR-90`).
+6. أي heuristic جديد للـ AI (قراية فواتير، POS quirk، معادلة سعر) لازم يتسجّل directive جديد `AIR-NN` في `lib/features/admin/domain/ai_directives_seed_data.dart` (آخر رقم حاليًا `AIR-91`).
 7. أي PR بيغيّر سلوك موصوف هنا أو في `docs/` يحدّث الملف ده في نفس الـ PR.
 8. المستخدم (محمد) بيكتب عامية مصرية. رد عليه بالعربي.
 
@@ -186,6 +186,8 @@ Hosting rewrites (`firebase.json`): `/waha/**` ← `wahaProxy`، روابط ال
 
 **أسباب الرفض** (بتظهر للمندوب في `ReceiptIssueDialog` بصياغة مفهومة مش نص تقني): صورة مش واضحة، خط يد، تلاعب، سكرين شوت، مش فاتورة POS حرارية، فرع أو سلسلة مش في الحملة، تاريخ برّه الفترة، قواعد العرض ما اتحققتش، مكررة، أو مصروفة قبل كده.
 **الشاشة متقفلش والفحص يستكمل (TAG-118):** طول ما الفحص والحفظ شغالين الصفحة بتطلب Screen Wake Lock (`ScreenWakeLock.hold`، `core/utils/screen_wake_lock.dart`)، ويتفك في الآخر، ومن غير أي رسالة لو المتصفح مش بيدعمه. وكل run لـ `_submitAndValidateReceiptImpl` جوه `ReceiptScanScope` بـ `scanId` جديد بيتبعت مع `receipt_fast`/`receipt_deep` بس. لو الصفحة اتخبّت (الشاشة قفلت) والطلب فشل بخطأ شبكة، `CloudGenerativeModel` بيستنى الصفحة ترجع ويعيد نفس الطلب بنفس الـ `scanId` مرة واحدة، والسيرفر (`receipt_scan_resume.js`) بيرجّع النتيجة اللي خلصت أو يستنى الطلب الأول من غير ما يكلّم الموديل تاني. مهلات الفحص على العميل (40s للطلب، 60s للفحص الأول، 75s للمرحلة) بتتحسب على الوقت اللي الصفحة كانت ظاهرة فيه بس (`PageVisibility.visibleTimeout`)، فقفل الشاشة مش بيقطع الاستكمال لما المندوب يفتحها. لو الصفحة ما اتخبّتش، المهلات زي الأول بالظبط. كل ده fail-open. رفع جديد أو إعادة تصوير = `scanId` جديد، فالنتيجة القديمة ما بتتستخدمش.
+
+**تكميل الباركود الناقص (TAG-126، AIR-91):** قبل مطابقة القواعد، السطر اللي اتقرا من غير باركود بياخد باركود منتجه من كتالوج شركة الحملة (`CatalogBarcodeFill` في `core/services/catalog_barcode_fill.dart`، و`PromotionalRuleMatcher.fillMissingBarcodes`): توحيد حروف بس، وكل كلمة تطابق بالظبط أو بداية كلمة مقطوعة أو بفرق حرف في كلمة واحدة، ومرشح واحد أو مرشحين كلهم في نفس القواعد (وكل واحد متليست في قاعدة). الاسم ما بيتغيرش، والسطر بيتعلّم `barcodeSource: catalog_fill`، والسيرفر بيشوف الباركود المكمّل. البرومبت بيقول للموديل ينسخ الباركود المطبوع وما يخترعش.
 
 **Near miss (2.0.171):** لو السبب الوحيد هو الإنفاق والفرق أقل من 10% من أقرب حد، بيطلب إعادة تصوير بدل الرفض النهائي (ولسه بيتسجّل rejected مع `near_miss`).
 
