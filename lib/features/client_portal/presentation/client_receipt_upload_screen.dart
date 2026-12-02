@@ -1126,7 +1126,7 @@ class _ClientReceiptUploadScreenState
 
       // Run Gemini AI analysis
       run.step = ReceiptSaveStep.ai;
-      Future<AiReceiptAnalysisResult> analyze({
+      Future<AiReceiptAnalysisResult> analyzeRaw({
         String extraPrompt = '',
       }) => aiService
           .analyzeReceiptImage(
@@ -1168,8 +1168,12 @@ class _ClientReceiptUploadScreenState
                 : _activeEvent!.spendLadderMode,
             allowComplementaryReceipts:
                 _activeEvent?.allowComplementaryReceipts ?? false,
-          )
-          .timeout(
+          );
+      // TAG-118: only visible time counts toward the ceiling, so a scan
+      // resumed after the phone screen locked is not cut off on unlock.
+      Future<AiReceiptAnalysisResult> analyze({String extraPrompt = ''}) =>
+          PageVisibility.visibleTimeout(
+            analyzeRaw(extraPrompt: extraPrompt),
             AiReceiptService.stage2Ceiling,
             onTimeout: () => throw TimeoutException(
               AiReceiptService.stage2TimeoutMessage,
@@ -1212,7 +1216,7 @@ class _ClientReceiptUploadScreenState
         try {
           final second = await analyze(
             extraPrompt: ReceiptPriceSanity.reReadPrompt(priceFlags),
-          ).timeout(AiReceiptService.stage2Ceiling);
+          );
           afterFlags = ReceiptPriceSanity.suspiciousLines(
             second.extractedProducts,
             catalogForPriceCheck,

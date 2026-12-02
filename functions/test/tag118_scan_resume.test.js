@@ -4,6 +4,7 @@ const test = require("node:test");
 const assert = require("node:assert");
 const {
   COLLECTION,
+  MAX_STORED_BYTES,
   RESULT_TTL_MS,
   PENDING_FRESH_MS,
   CLIENT_BUDGET_MS,
@@ -340,4 +341,36 @@ test("rate limit error on the first call propagates and no model call happens", 
   }), limited);
   assert.strictEqual(model, 0);
   assert.strictEqual(w.store.size, 0);
+});
+
+test("done write failure clears pending so a waiting resume answers at once (no model call)", async () => {
+  // set() fails (done write), delete() works.
+  const h = harness({ failSet: true });
+  await h.run(req());
+  const key = scanResultKey(UID, SCAN, req());
+  assert.strictEqual(h.store.has(key), false, "pending must be cleared");
+  // A resume now finds nothing pending -> runs normally instead of waiting ~41s.
+  const before = h.clock.now();
+  await h.run(req());
+  assert.strictEqual(h.clock.now() - before, 0);
+});
+
+test("pending cleared after a done write failure -> a waiter returns unavailable right away", async () => {
+  const h = harness();
+  const key = scanResultKey(UID, SCAN, req());
+  h.store.set(key, { uid: UID, status: "pending", createdAtMs: h.clock.now(), expiresAtMs: h.clock.now() + RESULT_TTL_MS });
+  const resume = createScanResume({ db: h.db, now: h.clock.now, wait: async (ms) => { h.clock.advance(ms); h.store.delete(key); } });
+  const start = h.clock.now();
+  await assert.rejects(resume.waitForPending(key, UID, start, start, 38000), (e) => e.code === "unavailable");
+  assert.ok(h.clock.now() - start <= 1000);
+});
+
+test("size is measured in UTF-8 bytes: a big Arabic answer under the char limit is not stored", async () => {
+  const h = harness();
+  // ~600k Arabic letters = ~1.2 MB in UTF-8, but only ~600k JS chars.
+  const arabic = { candidates: [{ content: { parts: [{ text: "ف".repeat(600 * 1024) }] } }] };
+  assert.ok(JSON.stringify(arabic).length < MAX_STORED_BYTES);
+  const out = await h.run(req(), { modelImpl: async () => ({ value: arabic, model: "m", hedged: false }) });
+  assert.strictEqual(out.response, arabic);
+  assert.strictEqual(h.store.size, 0);
 });

@@ -110,12 +110,16 @@ class PageVisibility {
   static WakeLockBackend _backend = ScreenWakeLock.platformBackend;
   static StreamSubscription<bool>? _sub;
   static int _hiddenCount = 0;
+  static Duration _hiddenClosed = Duration.zero;
+  static DateTime? _hiddenSince;
 
   @visibleForTesting
   static void useBackendForTest(WakeLockBackend backend) {
     _sub?.cancel();
     _sub = null;
     _hiddenCount = 0;
+    _hiddenClosed = Duration.zero;
+    _hiddenSince = null;
     _backend = backend;
   }
 
@@ -124,12 +128,86 @@ class PageVisibility {
     if (_sub != null) return;
     try {
       _sub = _backend.visibilityChanges().listen((visible) {
-        if (!visible) _hiddenCount += 1;
+        if (!visible) {
+          _hiddenCount += 1;
+          _hiddenSince ??= DateTime.now();
+        } else {
+          final since = _hiddenSince;
+          if (since != null) {
+            _hiddenClosed += DateTime.now().difference(since);
+            _hiddenSince = null;
+          }
+        }
       });
     } catch (_) {}
   }
 
   static int get hiddenCount => _hiddenCount;
+
+  /// Total time the page has spent hidden since listening started. A hidden
+  /// spell still open (or whose "visible" event is not delivered yet after a
+  /// frozen page resumes) counts up to now.
+  static Duration get hiddenTotal {
+    final since = _hiddenSince;
+    return since == null
+        ? _hiddenClosed
+        : _hiddenClosed + DateTime.now().difference(since);
+  }
+
+  /// TAG-118: like [Future.timeout], but only time while the page is visible
+  /// counts. A phone whose screen locked mid-scan does not "time out" the
+  /// moment the rep unlocks it; the limit keeps running from where it paused.
+  /// When the page never goes hidden this behaves exactly like `timeout`.
+  static Future<T> visibleTimeout<T>(
+    Future<T> future,
+    Duration limit, {
+    FutureOr<T> Function()? onTimeout,
+  }) {
+    ensureListening();
+    final done = Completer<T>();
+    final start = DateTime.now();
+    final hiddenAtStart = hiddenTotal;
+    Timer? timer;
+
+    void check() {
+      if (done.isCompleted) return;
+      if (!isVisible) {
+        untilVisible().then((_) => check());
+        return;
+      }
+      final visibleElapsed =
+          DateTime.now().difference(start) - (hiddenTotal - hiddenAtStart);
+      final remaining = limit - visibleElapsed;
+      if (remaining > Duration.zero) {
+        timer = Timer(remaining, check);
+        return;
+      }
+      if (onTimeout == null) {
+        done.completeError(TimeoutException('Future not completed', limit));
+        return;
+      }
+      try {
+        done.complete(onTimeout());
+      } catch (e, st) {
+        done.completeError(e, st);
+      }
+    }
+
+    timer = Timer(limit, check);
+    future.then(
+      (v) {
+        if (done.isCompleted) return;
+        timer?.cancel();
+        done.complete(v);
+      },
+      onError: (Object e, StackTrace st) {
+        if (done.isCompleted) return;
+        timer?.cancel();
+        done.completeError(e, st);
+      },
+    );
+    return done.future;
+  }
 
   static bool get isVisible {
     try {

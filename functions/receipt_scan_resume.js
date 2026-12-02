@@ -36,8 +36,8 @@ const PENDING_GRACE_MS = 3000;
  */
 const CLIENT_BUDGET_MS = 42000;
 const POLL_INTERVAL_MS = 1000;
-/** Stay well under Firestore's 1 MiB document limit. */
-const MAX_STORED_CHARS = 900 * 1024;
+/** Stay well under Firestore's 1 MiB document limit (UTF-8 bytes: Arabic is 2 bytes a letter). */
+const MAX_STORED_BYTES = 900 * 1024;
 
 /**
  * The scan id of a request that may be resumed, or null.
@@ -110,6 +110,15 @@ function sleep(ms) {
 function createScanResume({ db, now = Date.now, wait = sleep, toTimestamp = null }) {
   const ref = (key) => db.collection(COLLECTION).doc(key);
 
+  /** Drop the pending marker after a failed call. Never throws. */
+  async function clearPending(key) {
+    try {
+      await ref(key).delete();
+    } catch (err) {
+      console.warn(JSON.stringify({ fn: "geminiGenerate", event: "scan_resume_clear_failed", code: err && err.code }));
+    }
+  }
+
   /** Read the stored state. Throws on Firestore errors (caller fails open). */
   async function lookup(key, uid) {
     const snap = await ref(key).get();
@@ -166,9 +175,9 @@ function createScanResume({ db, now = Date.now, wait = sleep, toTimestamp = null
   async function storeDone(key, uid, response, servedBy) {
     try {
       const slim = slimResponse(response);
-      if (JSON.stringify(slim).length > MAX_STORED_CHARS) {
+      if (Buffer.byteLength(JSON.stringify(slim), "utf8") > MAX_STORED_BYTES) {
         console.warn(JSON.stringify({ fn: "geminiGenerate", event: "scan_resume_store_skipped", reason: "too_large" }));
-        await ref(key).delete();
+        await clearPending(key);
         return;
       }
       const t = now();
@@ -183,15 +192,8 @@ function createScanResume({ db, now = Date.now, wait = sleep, toTimestamp = null
       });
     } catch (err) {
       console.warn(JSON.stringify({ fn: "geminiGenerate", event: "scan_resume_store_failed", code: err && err.code }));
-    }
-  }
-
-  /** Drop the pending marker after a failed call. Never throws. */
-  async function clearPending(key) {
-    try {
-      await ref(key).delete();
-    } catch (err) {
-      console.warn(JSON.stringify({ fn: "geminiGenerate", event: "scan_resume_clear_failed", code: err && err.code }));
+      // Free a waiting resume right away instead of letting it wait ~41s.
+      await clearPending(key);
     }
   }
 
@@ -273,6 +275,7 @@ async function runWithScanResume({ uid, data, resume, consumeRateLimit, callMode
 
 module.exports = {
   COLLECTION,
+  MAX_STORED_BYTES,
   RESULT_TTL_MS,
   PENDING_FRESH_MS,
   CLIENT_BUDGET_MS,

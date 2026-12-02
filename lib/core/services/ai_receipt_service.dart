@@ -9,6 +9,7 @@ import 'package:al_mraay/features/admin/domain/event_model.dart';
 import 'package:al_mraay/features/admin/domain/retail_chain_model.dart';
 import '../config/ai_config.dart';
 import 'gemini_cloud_model.dart';
+import '../utils/screen_wake_lock.dart';
 import '../utils/arabic_numbers_utils.dart';
 import '../utils/barcode_match.dart';
 import '../utils/receipt_date_window.dart';
@@ -1413,7 +1414,11 @@ class AiReceiptService {
     // (a re-tap would otherwise join it forever). Entry is removed on success,
     // failure, timeout or cancel (whenComplete); failures are never cached.
     late final Future<CloudGenerateContentResponse> f;
-    f = run().timeout(firstCheckBudget + const Duration(seconds: 5)).then((r) {
+    // TAG-118: only visible time counts, so a locked screen cannot expire it.
+    f = PageVisibility.visibleTimeout(
+      run(),
+      firstCheckBudget + const Duration(seconds: 5),
+    ).then((r) {
       return r;
     // 2.0.151+212: block body on purpose. The arrow form returned the removed
     // map value (this very future) to whenComplete, which then awaited itself:
@@ -1438,20 +1443,32 @@ class AiReceiptService {
   }
 
   /// Executes Gemini generateContent with automatic exponential backoff retry on HTTP 429 quota errors.
-  Future<CloudGenerateContentResponse> _executeWithExponentialBackoff(
+  ///
+  /// TAG-118: the per-call wait and the [deadline] count only time while the
+  /// page is visible ([hiddenMark] = [PageVisibility.hiddenTotal] when the
+  /// deadline was set). A scan whose screen locked keeps its budget, so the
+  /// resumed call inside [CloudGenerativeModel] is not cut off on unlock.
+  static Future<CloudGenerateContentResponse> _executeWithExponentialBackoff(
     CloudGenerativeModel model,
     List<Content> contents, {
     int maxRetries = 3,
     int initialBackoffMs = 1500,
     DateTime? deadline,
+    Duration hiddenMark = Duration.zero,
+    Duration perCall = geminiCallTimeout,
   }) async {
     int attempt = 0;
     while (true) {
       attempt++;
-      final wait = attemptTimeout(deadline, geminiCallTimeout);
+      final visibleNow =
+          DateTime.now().subtract(PageVisibility.hiddenTotal - hiddenMark);
+      final wait = attemptTimeout(deadline, perCall, now: visibleNow);
       try {
         await _throttleClientRequest();
-        return await model.generateContent(contents).timeout(wait);
+        return await PageVisibility.visibleTimeout(
+          model.generateContent(contents),
+          wait,
+        );
       } catch (e) {
         final errStr = e.toString().toLowerCase();
         final isQuotaExhausted = errStr.contains('429') ||
@@ -1469,6 +1486,53 @@ class AiReceiptService {
       }
     }
   }
+
+  /// The first check: primary model, then the two fallbacks on a model
+  /// fault, all within [budget] of visible time (TAG-118).
+  static Future<CloudGenerateContentResponse> _firstCheck(
+    CloudGenerativeModel targetModel,
+    CloudGenerativeModel primaryFallback,
+    CloudGenerativeModel fallbackModel2,
+    List<Content> contentParts, {
+    Duration budget = firstCheckBudget,
+    Duration perCall = geminiCallTimeout,
+  }) async {
+    PageVisibility.ensureListening();
+    final hiddenMark = PageVisibility.hiddenTotal;
+    final firstDeadline = DateTime.now().add(budget);
+    CloudGenerateContentResponse r;
+    try {
+      r = await _executeWithExponentialBackoff(targetModel, contentParts,
+          deadline: firstDeadline, hiddenMark: hiddenMark, perCall: perCall);
+    } catch (e1) {
+      // 2.0.148+208: a timeout after 90s is not a model fault; re-running the
+      // same images on a fallback model only doubles the wait.
+      if (e1 is TimeoutException) rethrow;
+      debugPrint('⚠️ [AiReceiptService] Primary model failed: $e1. Escalating to primary fallback...');
+      try {
+        r = await _executeWithExponentialBackoff(primaryFallback, contentParts,
+            deadline: firstDeadline, hiddenMark: hiddenMark, perCall: perCall);
+      } catch (e2) {
+        if (e2 is TimeoutException) rethrow;
+        debugPrint('⚠️ [AiReceiptService] Primary fallback failed: $e2. Escalating to secondary fallback...');
+        r = await _executeWithExponentialBackoff(fallbackModel2, contentParts,
+            deadline: firstDeadline, hiddenMark: hiddenMark, perCall: perCall);
+      }
+    }
+    return r;
+  }
+
+  @visibleForTesting
+  static Future<CloudGenerateContentResponse> firstCheckForTest(
+    CloudGenerativeModel targetModel,
+    CloudGenerativeModel primaryFallback,
+    CloudGenerativeModel fallbackModel2,
+    List<Content> contentParts, {
+    required Duration budget,
+    required Duration perCall,
+  }) =>
+      _firstCheck(targetModel, primaryFallback, fallbackModel2, contentParts,
+          budget: budget, perCall: perCall);
 
   Future<AiReceiptAnalysisResult> analyzeReceiptImage(
     Uint8List imageBytes,
@@ -2029,29 +2093,15 @@ isValid (boolean), receiptNumber (string), targetCompanyTotal (number), receiptD
       final scanKey = forceDeepAudit
           ? null
           : _scanCacheKey(targetModel.model, finalPromptText, allImageParts);
-      final firstDeadline = DateTime.now().add(firstCheckBudget);
-      remoteResponse = await _dedupedGenerate(scanKey, () async {
-        CloudGenerateContentResponse r;
-        try {
-          r = await _executeWithExponentialBackoff(targetModel, contentParts,
-              deadline: firstDeadline);
-        } catch (e1) {
-          // 2.0.148+208: a timeout after 90s is not a model fault; re-running the
-          // same images on a fallback model only doubles the wait.
-          if (e1 is TimeoutException) rethrow;
-          debugPrint('⚠️ [AiReceiptService] Primary model failed: $e1. Escalating to primary fallback...');
-          try {
-            r = await _executeWithExponentialBackoff(primaryFallback, contentParts,
-                deadline: firstDeadline);
-          } catch (e2) {
-            if (e2 is TimeoutException) rethrow;
-            debugPrint('⚠️ [AiReceiptService] Primary fallback failed: $e2. Escalating to secondary fallback...');
-            r = await _executeWithExponentialBackoff(_fallbackModel2, contentParts,
-                deadline: firstDeadline);
-          }
-        }
-        return r;
-      });
+      remoteResponse = await _dedupedGenerate(
+        scanKey,
+        () => _firstCheck(
+          targetModel,
+          primaryFallback,
+          _fallbackModel2,
+          contentParts,
+        ),
+      );
       aiStopwatch.stop();
       aiDurationMs = aiStopwatch.elapsedMilliseconds;
       pipelineTier = forceDeepAudit ? 'deep_reasoning_tier' : 'fast_tier';

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:al_mraay/core/services/ai_receipt_service.dart';
 import 'package:al_mraay/core/services/gemini_cloud_model.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:al_mraay/core/services/receipt_scan_scope.dart';
@@ -319,6 +320,121 @@ void main() {
       );
       expect(c.payloads.length, 1);
       expect((c.payloads.single as Map).containsKey('scanId'), isFalse);
+    });
+  });
+
+  group('TAG-118 AiReceiptService first check (visible-time budgets)', () {
+    late _FakeBackend page;
+    setUp(() {
+      page = _FakeBackend();
+      PageVisibility.useBackendForTest(page);
+    });
+    tearDown(() => PageVisibility.useBackendForTest(ScreenWakeLock.platformBackend));
+
+    // Scaled down (attemptTimeout keeps a 3s floor): per-call 4s (app: 40s),
+    // budget 5s (app: 60s).
+    const perCall = Duration(seconds: 4);
+    const budget = Duration(seconds: 5);
+
+    CloudGenerativeModel m(String name, _FakeCallable c) => CloudGenerativeModel(
+          model: name,
+          requestTier: CloudGenerativeModel.receiptFastTier,
+          functions: _FakeFunctions(c),
+        );
+
+    test('screen locked longer than every budget -> resumed answer, one model, no timeout, no fallback', () async {
+      final primary = _FakeCallable((attempt, _) async {
+        if (attempt == 1) {
+          page.setVisible(false); // screen locks right after the call goes out
+          // Hidden longer than the whole first-check budget (app: ~70s of 60s).
+          await Future<void>.delayed(const Duration(seconds: 6));
+          page.setVisible(true);
+          throw FirebaseFunctionsException(code: 'deadline-exceeded', message: 'timeout');
+        }
+        return _answer; // server hands back the finished answer
+      });
+      final fb1 = _FakeCallable((_, _) async => _answer);
+      final fb2 = _FakeCallable((_, _) async => _answer);
+      final out = await ReceiptScanScope.run(
+        () => AiReceiptService.firstCheckForTest(
+          m('primary', primary),
+          m('fb1', fb1),
+          m('fb2', fb2),
+          [Content.text('x')],
+          budget: budget,
+          perCall: perCall,
+        ),
+      );
+      expect(out.text, '{"ok":1}');
+      expect(primary.payloads.length, 2);
+      expect((primary.payloads[1] as Map)['scanId'], (primary.payloads[0] as Map)['scanId']);
+      expect(fb1.payloads, isEmpty);
+      expect(fb2.payloads, isEmpty);
+    });
+
+    test('page stays visible -> the same per-call timeout as before', () async {
+      final slow = _FakeCallable((_, _) async {
+        await Future<void>.delayed(const Duration(seconds: 6));
+        return _answer;
+      });
+      final fb = _FakeCallable((_, _) async => _answer);
+      final sw = Stopwatch()..start();
+      await expectLater(
+        ReceiptScanScope.run(
+          () => AiReceiptService.firstCheckForTest(
+            m('primary', slow),
+            m('fb1', fb),
+            m('fb2', fb),
+            [Content.text('x')],
+            budget: budget,
+            perCall: perCall,
+          ),
+        ),
+        throwsA(isA<TimeoutException>()),
+      );
+      expect(sw.elapsed, lessThan(const Duration(milliseconds: 4800)));
+      expect(fb.payloads, isEmpty);
+    });
+  });
+
+  group('TAG-118 PageVisibility.visibleTimeout', () {
+    late _FakeBackend page;
+    setUp(() {
+      page = _FakeBackend();
+      PageVisibility.useBackendForTest(page);
+    });
+    tearDown(() => PageVisibility.useBackendForTest(ScreenWakeLock.platformBackend));
+
+    test('visible the whole time: times out like Future.timeout', () async {
+      final sw = Stopwatch()..start();
+      await expectLater(
+        PageVisibility.visibleTimeout(Completer<int>().future, const Duration(milliseconds: 100)),
+        throwsA(isA<TimeoutException>()),
+      );
+      expect(sw.elapsed, lessThan(const Duration(milliseconds: 400)));
+    });
+
+    test('hidden time does not count; result arriving after unlock wins', () async {
+      final c = Completer<int>();
+      final f = PageVisibility.visibleTimeout(c.future, const Duration(milliseconds: 200));
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      page.setVisible(false);
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      page.setVisible(true);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      c.complete(7);
+      expect(await f, 7);
+    });
+
+    test('after unlock the remaining visible time still runs out', () async {
+      final f = PageVisibility.visibleTimeout(Completer<int>().future, const Duration(milliseconds: 200),
+          onTimeout: () => -1);
+      page.setVisible(false);
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+      page.setVisible(true);
+      final sw = Stopwatch()..start();
+      expect(await f, -1);
+      expect(sw.elapsed, greaterThan(const Duration(milliseconds: 100)));
     });
   });
 }
