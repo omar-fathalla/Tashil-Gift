@@ -114,7 +114,7 @@ for (const reqPath of ["/c/almarai", "/portal/almarai", "/ops/almarai"]) {
     for (const marker of [
       "__tashilUnsupported",
       "window.tashilHardReload",
-      "window.tashilResizeReceiptImage",
+      "/receipt_resizer.js",
       "flutter_bootstrap.js",
     ]) {
       assert.ok(res.body.includes(marker), marker);
@@ -164,6 +164,8 @@ for (const [name, fetcher] of [
     assert.equal(res.statusCode, 200);
     assert.equal(res.headers["x-share-preview-shell"], "fallback");
     assert.match(res.body, /flutter_bootstrap\.js/);
+    // TAG-124: the receipt resizer is on the fallback page too.
+    assert.match(res.body, /<script src="\/receipt_resizer\.js" defer><\/script>/);
     assert.match(res.body, /<title>حملة الشتاء \(Almarai\) \| Tashil Gift<\/title>/);
   });
 }

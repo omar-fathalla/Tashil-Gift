@@ -214,18 +214,27 @@ class _ClientReceiptUploadScreenState
   // createImageBitmap/canvas path and limits as the scan), so HEIC / motion
   // photos / huge camera files still preview. Raw bytes stay the fallback.
   final Map<String, Uint8List> _receiptPreviewBytes = {};
+  // TAG-124: the browser resize started at pick time, keyed by XFile.path.
+  // Same limits and quality as the scan (ReceiptImageCalibrator defaults), so
+  // the scan sends these exact bytes instead of preparing the image again.
+  final Map<String, Future<WebResizedImage?>> _receiptPrepFutures = {};
+
+  void _clearReceiptPrep() {
+    _receiptPreviewBytes.clear();
+    _receiptPrepFutures.clear();
+  }
 
   Future<void> _preparePreviewBytes(String path, Uint8List raw) async {
     if (!kIsWeb) return;
     try {
-      final web = await resizeReceiptInBrowser(
+      final web = await (_receiptPrepFutures[path] ??= resizeReceiptInBrowser(
         raw,
         maxWidth: 1400,
         maxHeight: 1600,
         quality: 78,
         contrast: 1.25,
         brightness: 1.05,
-      );
+      ));
       if (web == null || !mounted) return;
       if (!_receiptImageBytes.containsKey(path)) return;
       setState(() => _receiptPreviewBytes[path] = web.bytes);
@@ -391,7 +400,7 @@ class _ClientReceiptUploadScreenState
     _clearCustomerDraft();
     _receiptImages.clear();
     _receiptImageBytes.clear();
-    _receiptPreviewBytes.clear();
+    _clearReceiptPrep();
     _selectedPreviewIndex = 0;
     _aiPhaseText = '';
     if (mounted) {
@@ -783,7 +792,8 @@ class _ClientReceiptUploadScreenState
       builder: (context, snap) {
         if (snap.hasData) {
           _receiptImageBytes[file.path] = snap.data!;
-          if (!_receiptPreviewBytes.containsKey(file.path)) {
+          if (!_receiptPreviewBytes.containsKey(file.path) &&
+              !_receiptPrepFutures.containsKey(file.path)) {
             unawaited(_preparePreviewBytes(file.path, snap.data!));
           }
           return Image.memory(
@@ -836,7 +846,7 @@ class _ClientReceiptUploadScreenState
           if (pickedBytes != null) {
             if (!append) {
               _receiptImageBytes.clear();
-              _receiptPreviewBytes.clear();
+              _clearReceiptPrep();
             }
             _receiptImageBytes[pickedFile.path] = pickedBytes;
           }
@@ -886,7 +896,7 @@ class _ClientReceiptUploadScreenState
       _receiptImageBytes
         ..clear()
         ..[file.path] = bytes;
-      _receiptPreviewBytes.clear();
+      _clearReceiptPrep();
       _receiptImages
         ..clear()
         ..add(file);
@@ -915,6 +925,7 @@ class _ClientReceiptUploadScreenState
         if (!_receiptImages.any((f) => f.path == removed.path)) {
           _receiptImageBytes.remove(removed.path);
           _receiptPreviewBytes.remove(removed.path);
+          _receiptPrepFutures.remove(removed.path);
         }
         if (_selectedPreviewIndex >= _receiptImages.length) {
           _selectedPreviewIndex = math.max(0, _receiptImages.length - 1);
@@ -927,7 +938,7 @@ class _ClientReceiptUploadScreenState
     setState(() {
       _receiptImages.clear();
       _receiptImageBytes.clear();
-      _receiptPreviewBytes.clear();
+      _clearReceiptPrep();
       _selectedPreviewIndex = 0;
     });
   }
@@ -982,6 +993,27 @@ class _ClientReceiptUploadScreenState
     });
   }
 
+  /// TAG-124: wait (briefly) for the frame that shows the loader.
+  Future<void> _waitForLoaderFrame() async {
+    try {
+      await WidgetsBinding.instance.endOfFrame.timeout(
+        const Duration(milliseconds: 250),
+      );
+    } catch (_) {}
+  }
+
+  /// TAG-124: the scan image for [path]. On web, the browser resize started
+  /// at pick time (same limits, quality, contrast and brightness as
+  /// [ReceiptImageCalibrator.calibrateReceiptBytes]) is awaited and reused;
+  /// otherwise, or if it failed, the calibrator runs as before.
+  Future<CalibratedImageResult> _calibrateForScan(
+    String path,
+    Uint8List raw,
+  ) => ReceiptImageCalibrator.reusePreparedOrCalibrate(
+    raw,
+    prepared: kIsWeb ? _receiptPrepFutures[path] : null,
+  );
+
   Future<void> _submitAndValidateReceiptImpl({
     bool isSessionRetry = false,
   }) async {
@@ -1013,6 +1045,9 @@ class _ClientReceiptUploadScreenState
     });
 
     try {
+      // TAG-124: let the loader paint before any heavy work, so the rep sees
+      // the tap was taken.
+      await _waitForLoaderFrame();
       // 2.0.148: make sure this tab still holds an anonymous rep session.
       await _restoreRepSession();
       // 1. Check event active dates if single focused campaign mode
@@ -1052,47 +1087,33 @@ class _ClientReceiptUploadScreenState
 
       if (mounted) {
         setState(() {
-          _previewImageBytes = rawPrimaryBytes;
+          _previewImageBytes =
+              _receiptPreviewBytes[primaryImage.path] ?? rawPrimaryBytes;
         });
       }
 
-      // Step 1: Calibrate primary image & thermal contrast
-      final primaryCalib = await ReceiptImageCalibrator.calibrateReceiptBytes(
+      // TAG-124: image prep starts now and runs while the catalog, branches
+      // and campaign content load (all after the session restore and the
+      // date checks above). On web it reuses the browser resize started at
+      // pick time, so the bytes sent are the same 1400x1600 / q78 JPEG.
+      final allImagesList = List<XFile>.from(_receiptImages);
+      final primaryCalibFuture = _calibrateForScan(
+        primaryImage.path,
         rawPrimaryBytes,
       );
-      final bytes = primaryCalib.bytes;
-      final mimeType = primaryCalib.mimeType;
-
-      // Step 2: Calibrate additional parts if present
       // 2.0.148+208: calibrate extra parts in parallel (order preserved).
-      final addCalibs = await Future.wait([
-        for (int i = 1; i < _receiptImages.length; i++)
-          (_receiptImageBytes[_receiptImages[i].path] != null
-                  ? Future.value(_receiptImageBytes[_receiptImages[i].path]!)
-                  : _receiptImages[i].readAsBytes())
+      final addCalibsFuture = Future.wait([
+        for (int i = 1; i < allImagesList.length; i++)
+          (_receiptImageBytes[allImagesList[i].path] != null
+                  ? Future.value(_receiptImageBytes[allImagesList[i].path]!)
+                  : allImagesList[i].readAsBytes())
               .then(
-                (addRaw) =>
-                    ReceiptImageCalibrator.calibrateReceiptBytes(addRaw),
+                (addRaw) => _calibrateForScan(allImagesList[i].path, addRaw),
               ),
       ]);
-      final List<Uint8List> additionalBytesList = [
-        for (final c in addCalibs) c.bytes,
-      ];
-      final List<String> additionalMimesList = [
-        for (final c in addCalibs) c.mimeType,
-      ];
-
-      final allBytesList = [bytes, ...additionalBytesList];
-      final allImagesList = List<XFile>.from(_receiptImages);
-
-      if (mounted) {
-        setState(() {
-          _latestCalibration = primaryCalib;
-          _previewImageBytes = primaryCalib.bytes;
-          _aiPhase = 1;
-          _aiPhaseText = '2/3 جاري قراءة وتدقيق الفاتورة بالذكاء الاصطناعي...';
-        });
-      }
+      // An early return below must not leave an unhandled error behind.
+      primaryCalibFuture.ignore();
+      addCalibsFuture.ignore();
 
       // Fetch company product barcodes catalog and branch signatures concurrently in parallel
       List<String> registeredBarcodes = [];
@@ -1276,6 +1297,31 @@ class _ClientReceiptUploadScreenState
                   _activeEvent!.minimumSpend,
                   (min, s) => s > 0 && (min <= 0 || s < min) ? s : min,
                 ));
+
+      // Step 1: Calibrate primary image & thermal contrast
+      final primaryCalib = await primaryCalibFuture;
+      final bytes = primaryCalib.bytes;
+      final mimeType = primaryCalib.mimeType;
+
+      // Step 2: Calibrate additional parts if present
+      final addCalibs = await addCalibsFuture;
+      final List<Uint8List> additionalBytesList = [
+        for (final c in addCalibs) c.bytes,
+      ];
+      final List<String> additionalMimesList = [
+        for (final c in addCalibs) c.mimeType,
+      ];
+
+      final allBytesList = [bytes, ...additionalBytesList];
+
+      if (mounted) {
+        setState(() {
+          _latestCalibration = primaryCalib;
+          _previewImageBytes = primaryCalib.bytes;
+          _aiPhase = 1;
+          _aiPhaseText = '2/3 جاري قراءة وتدقيق الفاتورة بالذكاء الاصطناعي...';
+        });
+      }
 
       // Run Gemini AI analysis
       run.step = ReceiptSaveStep.ai;
@@ -1678,7 +1724,7 @@ class _ClientReceiptUploadScreenState
           setState(() {
             _receiptImages.clear();
             _receiptImageBytes.clear();
-            _receiptPreviewBytes.clear();
+            _clearReceiptPrep();
             _selectedPreviewIndex = 0;
             _isAiLoading = false;
             _aiPhaseText = '';
@@ -2198,7 +2244,7 @@ class _ClientReceiptUploadScreenState
       setState(() {
         _receiptImages.clear();
         _receiptImageBytes.clear();
-        _receiptPreviewBytes.clear();
+        _clearReceiptPrep();
         _selectedPreviewIndex = 0;
       });
 
@@ -2646,7 +2692,7 @@ class _ClientReceiptUploadScreenState
     setState(() {
       _receiptImages.clear();
       _receiptImageBytes.clear();
-      _receiptPreviewBytes.clear();
+      _clearReceiptPrep();
       _selectedPreviewIndex = 0;
     });
   }
