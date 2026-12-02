@@ -24,7 +24,7 @@
 | `partnerPortalLogin` | callable | `partner_portal.js` | التحقق من يوزر/باسورد البوابة وإصدار custom token (مع `login_throttle.js`) |
 | `updateWhatsappWebhookConfig` | callable | `whatsapp_webhook_admin.js` | إعدادات webhook الـ WhatsApp |
 | `manageWhatsappSenderLink` | callable | `whatsapp_webhook_admin.js` | ربط رقم مرسل بحملة |
-| `sharePreview` | HTTP | `share_preview.js` | صفحات OpenGraph لروابط المشاركة (بتيجي من rewrites الـ hosting) |
+| `sharePreview` | HTTP | `share_preview.js` | صفحات OpenGraph لروابط المشاركة (بتيجي من rewrites الـ hosting). من TAG-123 بيرجّع `index.html` المنشور وبيبدّل بلوك `share-meta` بس، ولو ماقدرش يقراه بيرجع للـ template القديم |
 | `wahaProxy` | HTTP | `index.js` | proxy لـ WAHA (`/waha/**`) بـ ID token + origin allowlist |
 | `wahaWebhook` | HTTP (public) | `waha_webhook.js` | استقبال رسائل WhatsApp (HMAC)، تحليل الفاتورة والصرف |
 | `autoCloseExpiredCampaigns` | schedule `10 0 * * *` Africa/Cairo | `auto_close_campaigns.js` | قفل الحملات اللي عدّى يوم نهايتها |

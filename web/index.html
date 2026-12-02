@@ -6,7 +6,6 @@
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="Tashil Gift - Smart Multi-Company Promotion & Validation Platform by Switch Point">
 
   <!-- Preconnect to Firebase & Google Fonts for faster handshake -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -22,6 +21,12 @@
   <!-- Favicon -->
   <link rel="icon" type="image/svg+xml" href="favicon.svg"/>
   <link rel="icon" type="image/png" href="favicon.png"/>
+
+  <!-- share-meta:start
+       TAG-123: functions/share_preview.js swaps everything between these two
+       markers for the campaign's title, description and OG/Twitter tags on
+       /c/, /portal/, /ops/ ... links. Keep page-wide tags outside this block. -->
+  <meta name="description" content="Tashil Gift - Smart Multi-Company Promotion & Validation Platform by Switch Point">
 
   <!-- Open Graph / WhatsApp / Facebook -->
   <meta property="og:type" content="website">
@@ -39,6 +44,7 @@
   <meta name="twitter:image" content="icons/Icon-512.png">
 
   <title>Tashil Gift - تسهيل جيفت</title>
+  <!-- share-meta:end -->
   <link rel="manifest" href="manifest.json">
   <!-- 2.0.148+209: warm DNS/TLS to Firebase hosts the scan flow hits right after boot -->
   <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>

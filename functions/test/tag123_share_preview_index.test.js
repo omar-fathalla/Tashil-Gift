@@ -1,0 +1,196 @@
+// TAG-123: links served by sharePreview are built from the deployed
+// index.html, with only the share-meta block swapped for the campaign tags.
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const {
+  handleSharePreview,
+  clearSharePreviewCache,
+  setIndexHtmlFetcherForTest,
+} = require("../share_preview");
+
+const repoIndexHtml = fs
+  .readFileSync(path.join(__dirname, "../../web/index.html"), "utf8")
+  .replace("$FLUTTER_BASE_HREF", "/");
+
+// What tool/ci/stamp_env.py leaves in build/web/index.html for dev.
+const devIndexHtml = repoIndexHtml.replace(
+  /(<link rel="preconnect" href="https:\/\/)us-central1-[a-z0-9-]+\.cloudfunctions\.net(")/,
+  "$1us-central1-tashil-gift-dev.cloudfunctions.net$2",
+);
+
+function db(seed = {}) {
+  const docs = new Map(Object.entries(seed));
+  return {
+    collection(name) {
+      return {
+        doc(id) {
+          return {
+            async get() {
+              const data = docs.get(`${name}/${id}`);
+              return { exists: data !== undefined, data: () => (data === undefined ? undefined : { ...data }) };
+            },
+          };
+        },
+        where(field, _op, value) {
+          const q = {
+            limit() {
+              return q;
+            },
+            async get() {
+              const found = [];
+              for (const [key, data] of docs) {
+                if (key.startsWith(`${name}/`) && data[field] === value) found.push({ data: () => ({ ...data }) });
+              }
+              return { empty: found.length === 0, docs: found, size: found.length };
+            },
+          };
+          return q;
+        },
+      };
+    },
+  };
+}
+
+function mockRes() {
+  const res = {
+    statusCode: 200,
+    headers: {},
+    set(name, value) {
+      res.headers[String(name).toLowerCase()] = value;
+      return res;
+    },
+    status(code) {
+      res.statusCode = code;
+      return res;
+    },
+    send(body) {
+      res.body = body;
+      return res;
+    },
+    redirect(url) {
+      res.redirected = url;
+      res.statusCode = 302;
+      return res;
+    },
+  };
+  return res;
+}
+
+const SEED = {
+  "events/ev1": {
+    eventName: "حملة الشتاء",
+    targetCompany: "Almarai",
+    companySlug: "almarai",
+    isActive: true,
+    companyLogoUrl: "https://example.com/logo.png",
+  },
+};
+
+async function invoke({ reqPath = "/c/almarai", query = {}, fetcher, seed = SEED } = {}) {
+  setIndexHtmlFetcherForTest(fetcher || (async () => repoIndexHtml));
+  clearSharePreviewCache();
+  const res = mockRes();
+  await handleSharePreview(
+    { method: "GET", path: reqPath, query, headers: { "user-agent": "WhatsApp/2.23" } },
+    res,
+    db(seed),
+  );
+  return res;
+}
+
+function count(haystack, needle) {
+  return haystack.split(needle).length - 1;
+}
+
+test.after(() => setIndexHtmlFetcherForTest(null));
+
+for (const reqPath of ["/c/almarai", "/portal/almarai", "/ops/almarai"]) {
+  test(`${reqPath} is the index.html shell with the campaign tags`, async () => {
+    const res = await invoke({ reqPath });
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.headers["x-share-preview-shell"], "index");
+    for (const marker of [
+      "__tashilUnsupported",
+      "window.tashilHardReload",
+      "window.tashilResizeReceiptImage",
+      "flutter_bootstrap.js",
+    ]) {
+      assert.ok(res.body.includes(marker), marker);
+    }
+    assert.equal(res.body.includes("share-meta:"), false);
+    assert.equal(count(res.body, 'property="og:title"'), 1);
+    assert.equal(count(res.body, 'property="og:image"'), 1);
+    assert.equal(count(res.body, 'name="twitter:title"'), 1);
+    assert.equal(count(res.body, 'name="description"'), 1);
+    assert.equal(count(res.body, "<title>"), 1);
+    assert.match(res.body, /property="og:image" content="https:\/\/example\.com\/logo\.png"/);
+    if (reqPath.startsWith("/c/")) {
+      assert.match(res.body, /<title>حملة الشتاء \(Almarai\) \| Tashil Gift<\/title>/);
+    } else {
+      assert.match(res.body, /Almarai • بوابة الشريك/);
+    }
+    assert.equal(res.body.includes("Tashil Gift - تسهيل جيفت"), false);
+  });
+}
+
+test("dev shell keeps the dev functions preconnect", async () => {
+  const res = await invoke({ fetcher: async () => devIndexHtml });
+  assert.match(res.body, /preconnect" href="https:\/\/us-central1-tashil-gift-dev\.cloudfunctions\.net"/);
+});
+
+test("index fetched from the configured site origin, not the request", async () => {
+  const urls = [];
+  await invoke({
+    fetcher: async (url) => {
+      urls.push(url);
+      return repoIndexHtml;
+    },
+  });
+  assert.deepEqual(urls, ["https://tashil-gift.web.app/index.html"]);
+});
+
+for (const [name, fetcher] of [
+  ["fetch error", async () => {
+    throw new Error("network");
+  }],
+  ["timeout", () => new Promise((_, reject) => setTimeout(() => reject(new Error("aborted")), 5))],
+  ["no share-meta markers", async () => repoIndexHtml.replace(/<!-- share-meta:(start|end)/g, "<!-- x")],
+  ["not html", async () => ""],
+]) {
+  test(`${name} falls back to the built-in page`, async () => {
+    const res = await invoke({ fetcher });
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.headers["x-share-preview-shell"], "fallback");
+    assert.match(res.body, /flutter_bootstrap\.js/);
+    assert.match(res.body, /<title>حملة الشتاء \(Almarai\) \| Tashil Gift<\/title>/);
+  });
+}
+
+test("index is fetched once and reused from memory", async () => {
+  let calls = 0;
+  const fetcher = async () => {
+    calls += 1;
+    return repoIndexHtml;
+  };
+  setIndexHtmlFetcherForTest(fetcher);
+  for (let i = 0; i < 3; i += 1) {
+    const res = mockRes();
+    await handleSharePreview({ method: "GET", path: "/c/almarai", query: {}, headers: {} }, res, db(SEED));
+    assert.equal(res.headers["x-share-preview-shell"], "index");
+  }
+  assert.equal(calls, 1);
+});
+
+test("$ patterns and markup in query values stay literal and escaped", async () => {
+  const res = await invoke({
+    seed: {},
+    query: { companyName: "A$&B$'C<script>alert(1)</script>", logo: "https://x.test/$&.png" },
+  });
+  assert.equal(res.headers["x-share-preview-shell"], "index");
+  assert.ok(res.body.includes("A$&amp;B$&#039;C&lt;script&gt;alert(1)&lt;/script&gt;"));
+  assert.ok(res.body.includes('content="https://x.test/$&amp;.png"'));
+  assert.equal(res.body.includes("<script>alert(1)"), false);
+  assert.equal(count(res.body, "window.tashilHardReload ="), 1);
+});
