@@ -6,6 +6,10 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
+import '../../../core/utils/in_app_browser_detect.dart';
+import '../../../core/utils/leave_page_guard.dart' show browserUserAgent;
 import '../../../core/utils/receipt_scan_checks.dart';
 import '../../../core/utils/screen_wake_lock.dart';
 import '../../../core/services/receipt_scan_scope.dart';
@@ -90,6 +94,10 @@ class ClientReceiptUploadScreen extends ConsumerStatefulWidget {
     this.isPortalPreview = false,
   });
 
+  /// TAG-119: tests set a user agent here; null reads the browser's.
+  @visibleForTesting
+  static String Function()? debugUserAgent;
+
   @override
   ConsumerState<ClientReceiptUploadScreen> createState() =>
       _ClientReceiptUploadScreenState();
@@ -97,6 +105,84 @@ class ClientReceiptUploadScreen extends ConsumerStatefulWidget {
 
 class _ClientReceiptUploadScreenState
     extends ConsumerState<ClientReceiptUploadScreen> {
+  /// TAG-119: the user agent when the link is open inside an app's
+  /// browser (Facebook, Instagram...), else null. Read once.
+  late final String? _inAppUserAgent = _readInAppUserAgent();
+
+  String? _readInAppUserAgent() {
+    final override = ClientReceiptUploadScreen.debugUserAgent;
+    final ua = override != null ? override() : (kIsWeb ? browserUserAgent() : '');
+    return detectInAppBrowser(ua) ? ua : null;
+  }
+
+  RepInAppBrowserNotice? _inAppBrowserNotice(AppStrings strings) {
+    final ua = _inAppUserAgent;
+    if (ua == null || widget.isPortalPreview) return null;
+    final android = isAndroidUserAgent(ua);
+    final ios = isIosUserAgent(ua);
+    return RepInAppBrowserNotice(
+      title: strings.inAppBrowserTitle,
+      body: android
+          ? strings.inAppBrowserBodyAndroid
+          : ios
+              ? strings.inAppBrowserBodyIos
+              : strings.inAppBrowserBodyOther,
+      openLabel: android ? strings.openInChromeBtn : null,
+      onOpen: android ? _openInChrome : null,
+      copyLabel: strings.copyLinkBtn,
+      onCopy: _copyPageLink,
+    );
+  }
+
+  Future<void> _openInChrome() async {
+    try {
+      final ok = await launchUrl(
+        Uri.parse(chromeIntentUrl(Uri.base)),
+        webOnlyWindowName: '_self',
+      );
+      if (!ok) await _copyPageLink();
+    } catch (e) {
+      debugPrint('[RepReceipt] open in Chrome failed: $e');
+      await _copyPageLink();
+    }
+  }
+
+  Future<void> _copyPageLink() async {
+    final strings = AppStrings.of(ref);
+    final link = Uri.base.toString();
+    try {
+      await Clipboard.setData(ClipboardData(text: link));
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(strings.linkCopiedAlert),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } catch (e) {
+      // Some in-app browsers block the clipboard: show the link to copy by hand.
+      debugPrint('[RepReceipt] copy link failed: $e');
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(strings.copyLinkManuallyTitle),
+          content: SelectableText(
+            link,
+            key: const ValueKey('in-app-browser-link-text'),
+            textDirection: TextDirection.ltr,
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: Text(MaterialLocalizations.of(ctx).okButtonLabel),
+            ),
+          ],
+        ),
+      );
+    }
+  }
+
   ColorScheme get colorScheme => Theme.of(context).colorScheme;
 
   static const String kAutoAllCampaignsId = '__AUTO_ALL__';
@@ -3049,6 +3135,7 @@ class _ClientReceiptUploadScreenState
           terms: event.termsAndConditions,
           footer: isMobile ? null : const SwitchPointFooter(),
           // TAG-92: brand portal preview, no picking and no scan button.
+          inAppBrowserNotice: _inAppBrowserNotice(AppStrings.of(ref)),
           previewNotice: widget.isPortalPreview
               ? RepPreviewNotice(
                   title: isAr ? kPortalPreviewTitleAr : 'Preview only',

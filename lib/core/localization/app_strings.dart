@@ -1316,6 +1316,47 @@ class AppStrings {
     en: 'Clear All',
     hi: 'सभी साफ़ करें',
   );
+  // TAG-119: hint shown when the link is opened inside an app's browser.
+  String get inAppBrowserTitle => _t(
+    ar: 'افتح الرابط في المتصفح',
+    en: 'Open the link in your browser',
+    hi: 'लिंक अपने ब्राउज़र में खोलें',
+  );
+  String get inAppBrowserBodyAndroid => _t(
+    ar: 'الرابط مفتوح جوه أبلكيشن. للتصوير بشكل أفضل افتحه في Chrome.',
+    en: 'This link is open inside an app. For better photos, open it in Chrome.',
+    hi: 'यह लिंक किसी ऐप के अंदर खुला है। बेहतर फ़ोटो के लिए इसे Chrome में खोलें।',
+  );
+  String get inAppBrowserBodyIos => _t(
+    ar: 'الرابط مفتوح جوه أبلكيشن. اضغط ⋯ ثم «فتح في Safari» للتصوير بشكل أفضل.',
+    en: 'This link is open inside an app. Tap ⋯ then "Open in Safari" for better photos.',
+    hi: 'यह लिंक किसी ऐप के अंदर खुला है। बेहतर फ़ोटो के लिए ⋯ दबाएँ, फिर "Safari में खोलें"।',
+  );
+  String get inAppBrowserBodyOther => _t(
+    ar: 'الرابط مفتوح جوه أبلكيشن. للتصوير بشكل أفضل انسخ الرابط وافتحه في المتصفح.',
+    en: 'This link is open inside an app. For better photos, copy the link and open it in your browser.',
+    hi: 'यह लिंक किसी ऐप के अंदर खुला है। बेहतर फ़ोटो के लिए लिंक कॉपी करके ब्राउज़र में खोलें।',
+  );
+  String get openInChromeBtn => _t(
+    ar: 'افتح في Chrome',
+    en: 'Open in Chrome',
+    hi: 'Chrome में खोलें',
+  );
+  String get copyLinkBtn => _t(
+    ar: 'نسخ الرابط',
+    en: 'Copy link',
+    hi: 'लिंक कॉपी करें',
+  );
+  String get linkCopiedAlert => _t(
+    ar: 'اتنسخ الرابط. افتحه في المتصفح.',
+    en: 'Link copied. Open it in your browser.',
+    hi: 'लिंक कॉपी हो गया। इसे ब्राउज़र में खोलें।',
+  );
+  String get copyLinkManuallyTitle => _t(
+    ar: 'انسخ الرابط ده',
+    en: 'Copy this link',
+    hi: 'यह लिंक कॉपी करें',
+  );
   String get maxPartsReachedAlert => _t(
     ar: 'الحد الأقصى لأجزاء الفاتورة الواحدة هو 4 أجزاء متتالية.',
     en: 'Maximum number of parts for a single receipt is 4 consecutive images.',

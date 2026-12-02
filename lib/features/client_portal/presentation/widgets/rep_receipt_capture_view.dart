@@ -78,6 +78,7 @@ class RepReceiptCaptureView extends StatelessWidget {
     required this.terms,
     this.footer,
     this.previewNotice,
+    this.inAppBrowserNotice,
   });
 
   final AppStrings strings;
@@ -134,6 +135,11 @@ class RepReceiptCaptureView extends StatelessWidget {
   /// receipts are uploaded from the promoter link only.
   final RepPreviewNotice? previewNotice;
 
+  /// TAG-119: the link is open inside an app's browser (Facebook,
+  /// Instagram...). A hint above the campaign card; the page keeps working.
+  /// Never shown in the brand portal preview.
+  final RepInAppBrowserNotice? inAppBrowserNotice;
+
   bool get _isPreview => previewNotice != null;
 
   bool get _isAr => strings.isAr;
@@ -159,6 +165,10 @@ class RepReceiptCaptureView extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      if (inAppBrowserNotice != null && !_isPreview) ...[
+                        _InAppBrowserCard(notice: inAppBrowserNotice!),
+                        const SizedBox(height: TashilSpacing.lg),
+                      ],
                       _CampaignCard(
                         title: title,
                         campaignName: campaignName,
@@ -763,6 +773,104 @@ class RepPreviewNotice {
 
   final String title;
   final String body;
+}
+
+/// TAG-119: text and actions for the in-app browser hint.
+class RepInAppBrowserNotice {
+  const RepInAppBrowserNotice({
+    required this.title,
+    required this.body,
+    required this.copyLabel,
+    required this.onCopy,
+    this.openLabel,
+    this.onOpen,
+  });
+
+  final String title;
+  final String body;
+
+  /// Android only: opens the page in Chrome.
+  final String? openLabel;
+  final VoidCallback? onOpen;
+
+  final String copyLabel;
+  final VoidCallback onCopy;
+}
+
+// TAG-119: same C-22 filled card as the preview notice, in the secondary
+// container role (advice, not an error).
+class _InAppBrowserCard extends StatelessWidget {
+  const _InAppBrowserCard({required this.notice});
+
+  final RepInAppBrowserNotice notice;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final tt = Theme.of(context).textTheme;
+    return Card.filled(
+      key: const ValueKey('in-app-browser-notice'),
+      margin: EdgeInsets.zero,
+      color: cs.secondaryContainer,
+      child: Padding(
+        padding: const EdgeInsets.all(TashilSpacing.lg),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.open_in_browser_rounded,
+                    color: cs.onSecondaryContainer),
+                const SizedBox(width: TashilSpacing.md),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        notice.title,
+                        style: tt.titleSmall?.copyWith(
+                          color: cs.onSecondaryContainer,
+                        ),
+                      ),
+                      const SizedBox(height: TashilSpacing.xs),
+                      Text(
+                        notice.body,
+                        style: tt.bodyMedium?.copyWith(
+                          color: cs.onSecondaryContainer,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: TashilSpacing.md),
+            Wrap(
+              alignment: WrapAlignment.end,
+              spacing: TashilSpacing.sm,
+              runSpacing: TashilSpacing.sm,
+              children: [
+                TextButton.icon(
+                  key: const ValueKey('in-app-browser-copy'),
+                  onPressed: notice.onCopy,
+                  icon: const Icon(Icons.copy_rounded),
+                  label: Text(notice.copyLabel),
+                ),
+                if (notice.onOpen != null && notice.openLabel != null)
+                  FilledButton.icon(
+                    key: const ValueKey('in-app-browser-open'),
+                    onPressed: notice.onOpen,
+                    icon: const Icon(Icons.open_in_new_rounded),
+                    label: Text(notice.openLabel!),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 // TAG-92: C-22 filled card in the tertiary container role, so it reads as
