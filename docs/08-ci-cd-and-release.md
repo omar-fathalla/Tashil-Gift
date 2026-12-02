@@ -36,7 +36,7 @@ feature / fix branch  ──PR──►  dev  ──release PR──►  main  �
 
 مع كل نشر: `patch + 1` و `buildNumber + 1`. الإنتاج بيرفض إصدار مش أحدث من `https://tashil-gift.web.app/version.json` إلا في الـ rollback. الـ CI عمره ما بيرفع الإصدار بنفسه.
 
-الحالي: **2.0.191+251** (2026-11-26).
+الحالي: **2.0.199+259** (2026-12-02).
 
 ## Rollback
 
