@@ -64,6 +64,7 @@ import '../../../core/widgets/portal_data_error_view.dart';
 import '../domain/campaign_load_state.dart';
 import '../domain/campaign_min_spend.dart';
 import '../../../core/utils/receipt_image_calibrator.dart';
+import '../../../core/utils/rep_customer_draft.dart';
 import '../../../core/widgets/optimistic_receipt_scanner_card.dart';
 
 /// TAG-92: Arabic texts of the brand portal preview notice.
@@ -158,9 +159,66 @@ class _ClientReceiptUploadScreenState
   final _customerNameController = TextEditingController();
   final _picker = ImagePicker();
 
+  /// TAG-120: name/phone draft kept on the phone for 15 minutes.
+  final RepCustomerDraftStore _customerDraftStore = RepCustomerDraftStore();
+  String? _customerDraftKey;
+  Timer? _customerDraftSaveTimer;
+  bool _applyingCustomerDraft = false;
+
+  void _initCustomerDraft() {
+    if (widget.isPortalPreview) return;
+    final key = RepCustomerDraftStore.keyFor(
+      companySlug: widget.companySlug,
+      eventId: widget.initialEventId ?? widget.event?.id,
+    );
+    if (key == null) return;
+    _customerDraftKey = key;
+    unawaited(_restoreCustomerDraft(key));
+    _customerNameController.addListener(_scheduleCustomerDraftSave);
+    _customerPhoneController.addListener(_scheduleCustomerDraftSave);
+  }
+
+  Future<void> _restoreCustomerDraft(String key) async {
+    final draft = await _customerDraftStore.load(key);
+    if (draft == null || !mounted) return;
+    // Never overwrite what the rep already started typing, and do not let the
+    // restore itself refresh savedAt (the 15 minutes count from the typing).
+    _applyingCustomerDraft = true;
+    try {
+      if (_customerNameController.text.isEmpty && draft.name.isNotEmpty) {
+        _customerNameController.text = draft.name;
+      }
+      if (_customerPhoneController.text.isEmpty && draft.phone.isNotEmpty) {
+        _customerPhoneController.text = draft.phone;
+      }
+    } finally {
+      _applyingCustomerDraft = false;
+    }
+  }
+
+  void _scheduleCustomerDraftSave() {
+    final key = _customerDraftKey;
+    if (key == null || _applyingCustomerDraft) return;
+    _customerDraftSaveTimer?.cancel();
+    _customerDraftSaveTimer = Timer(const Duration(milliseconds: 400), () {
+      unawaited(_customerDraftStore.save(
+        key,
+        name: _customerNameController.text,
+        phone: _customerPhoneController.text,
+      ));
+    });
+  }
+
+  void _clearCustomerDraft() {
+    _customerDraftSaveTimer?.cancel();
+    final key = _customerDraftKey;
+    if (key != null) unawaited(_customerDraftStore.clear(key));
+  }
+
   @override
   void initState() {
     super.initState();
+    _initCustomerDraft();
     if (widget.event != null) {
       _activeEvent = widget.event;
       _availableCompanyEvents = [widget.event!];
@@ -230,14 +288,21 @@ class _ClientReceiptUploadScreenState
   void dispose() {
     _authSubscription?.cancel();
     _eventSubscription?.cancel();
+    _customerDraftSaveTimer?.cancel();
     _customerPhoneController.dispose();
     _customerNameController.dispose();
     super.dispose();
   }
 
+  /// TAG-120: lets widget tests run the reset every save/reject path uses.
+  @visibleForTesting
+  void debugResetFormForNextCustomer() => _resetFormForNextCustomer();
+
   void _resetFormForNextCustomer() {
     _customerNameController.clear();
     _customerPhoneController.clear();
+    // TAG-120: after the clear() above, so its listener save is cancelled too.
+    _clearCustomerDraft();
     _receiptImages.clear();
     _receiptImageBytes.clear();
     _receiptPreviewBytes.clear();
@@ -704,10 +769,12 @@ class _ClientReceiptUploadScreenState
         }
       }
     } catch (e) {
+      // TAG-120: the rep sees a translated hint, the details stay in the log.
+      debugPrint('[RepReceipt] image pick failed: $e');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('خطأ أثناء اختيار الصورة: $e'),
+            content: Text(AppStrings.of(ref).pickImageFailedAlert),
             behavior: SnackBarBehavior.floating,
           ),
         );

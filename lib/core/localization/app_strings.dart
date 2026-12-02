@@ -1316,6 +1316,12 @@ class AppStrings {
     en: 'Clear All',
     hi: 'सभी साफ़ करें',
   );
+  // TAG-120: shown when the camera/gallery pick fails (no exception text).
+  String get pickImageFailedAlert => _t(
+    ar: 'مقدرناش نفتح الكاميرا أو الصورة. جرّب تاني أو اختار من المعرض.',
+    en: "Couldn't open the camera or the photo. Try again or pick from the gallery.",
+    hi: 'कैमरा या फ़ोटो नहीं खुल सका। दोबारा कोशिश करें या गैलरी से चुनें।',
+  );
   String get maxPartsReachedAlert => _t(
     ar: 'الحد الأقصى لأجزاء الفاتورة الواحدة هو 4 أجزاء متتالية.',
     en: 'Maximum number of parts for a single receipt is 4 consecutive images.',
