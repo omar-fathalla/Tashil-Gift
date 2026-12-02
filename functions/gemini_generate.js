@@ -6,6 +6,8 @@ const { onCall, HttpsError } = require("firebase-functions/v2/https");
 const { consumeRateLimit, clientKey, RateLimitError } = require("./rate_limit");
 const { ALLOWED_MODEL_IDS, GEMINI_UPSTREAM_TIMEOUT_MS } = require("./ai_models");
 const { warmMinInstances } = require("./env_config");
+const { Timestamp } = require("firebase-admin/firestore");
+const { createScanResume, resumeScanId, runWithScanResume } = require("./receipt_scan_resume");
 const { loadRouteSettings, routeModel, isReceiptScanRequest, requestTierLabel, adaptGenerationConfig, hedgedCall } = require("./gemini_route");
 
 const ALLOWED_MODELS = new Set(ALLOWED_MODEL_IDS);
@@ -80,7 +82,10 @@ function createGeminiGenerate({ geminiApiKey, callableOptions, getDb }) {
         );
       }
 
-      if (getDb) {
+      // TAG-118: the rate limit now runs after the payload checks and after
+      // the scan-resume cache read (a finished answer costs no quota).
+      const applyRateLimit = async () => {
+        if (!getDb) return;
         try {
           await consumeRateLimit({
             db: getDb(),
@@ -93,7 +98,7 @@ function createGeminiGenerate({ geminiApiKey, callableOptions, getDb }) {
           }
           throw err;
         }
-      }
+      };
 
       const data = request.data || {};
       const model = normalizeModelName(data.model);
@@ -154,7 +159,9 @@ function createGeminiGenerate({ geminiApiKey, callableOptions, getDb }) {
       const primary = receiptScan ? routeModel(model, route) : model;
       const fallback = route ? route.fallback : null;
       const hedgeAfterMs = receiptScan && /flash/.test(primary) && fallback !== primary ? route.hedgeAfterMs : 0;
-      const deadline = AbortSignal.timeout(GEMINI_UPSTREAM_TIMEOUT_MS);
+      // TAG-118: the model deadline starts when the model is actually called
+      // (set in runModel below), not before the scan-resume cache step.
+      let deadline = null;
       const startedAt = Date.now();
 
       const callModel = async (target, hedgeSignal) => {
@@ -218,15 +225,30 @@ function createGeminiGenerate({ geminiApiKey, callableOptions, getDb }) {
         return parsed;
       };
 
-      let outcome;
-      try {
-        outcome = await hedgedCall(callModel, { primary, fallback, hedgeAfterMs });
-      } catch (err) {
-        console.log(JSON.stringify({ fn: "geminiGenerate", event: "scan_call", ok: false, tier: requestTierLabel(data), requested: model, primary, fallback, hedgeAfterMs, ms: Date.now() - startedAt, code: err && err.code }));
-        throw err;
-      }
-      console.log(JSON.stringify({ fn: "geminiGenerate", event: "scan_call", ok: true, tier: requestTierLabel(data), requested: model, primary, servedBy: outcome.model, hedged: outcome.hedged, ms: Date.now() - startedAt }));
-      return { response: outcome.value, servedBy: outcome.model, hedged: outcome.hedged };
+      const runModel = async () => {
+        deadline = AbortSignal.timeout(GEMINI_UPSTREAM_TIMEOUT_MS);
+        const modelStartedAt = Date.now();
+        let outcome;
+        try {
+          outcome = await hedgedCall(callModel, { primary, fallback, hedgeAfterMs });
+        } catch (err) {
+          console.log(JSON.stringify({ fn: "geminiGenerate", event: "scan_call", ok: false, tier: requestTierLabel(data), requested: model, primary, fallback, hedgeAfterMs, ms: Date.now() - modelStartedAt, code: err && err.code }));
+          throw err;
+        }
+        console.log(JSON.stringify({ fn: "geminiGenerate", event: "scan_call", ok: true, tier: requestTierLabel(data), requested: model, primary, servedBy: outcome.model, hedged: outcome.hedged, ms: Date.now() - modelStartedAt, totalMs: Date.now() - startedAt }));
+        return outcome;
+      };
+
+      // TAG-118: a rep scan with a scanId can be picked up again after the
+      // phone screen locked; everything else runs exactly as before.
+      return runWithScanResume({
+        uid: request.auth.uid,
+        data,
+        resume: getDb && resumeScanId(data) ? createScanResume({ db: getDb(), toTimestamp: (ms) => Timestamp.fromMillis(ms) }) : null,
+        consumeRateLimit: applyRateLimit,
+        callModel: runModel,
+        modelTimeoutMs: GEMINI_UPSTREAM_TIMEOUT_MS,
+      });
     },
   );
 }
