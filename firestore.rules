@@ -337,6 +337,13 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // TAG-118: server-only scan results kept briefly so a rep's scan can be
+    // picked up again after the phone screen locked. Reached only through the
+    // geminiGenerate callable, which checks the uid.
+    match /receipt_scan_results/{docId} {
+      allow read, write: if false;
+    }
+
     // Server-only partnerPortalLogin brute-force counters (hashed keys).
     match /loginThrottle/{docId} {
       allow read, write: if false;

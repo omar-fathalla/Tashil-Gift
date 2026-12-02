@@ -3,7 +3,9 @@ import 'dart:convert';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/foundation.dart';
 import 'package:google_generative_ai/google_generative_ai.dart';
+import '../utils/screen_wake_lock.dart';
 import 'firebase_scope.dart';
+import 'receipt_scan_scope.dart';
 
 /// Result of a server-proxied Gemini generateContent call.
 ///
@@ -111,6 +113,78 @@ class CloudGenerativeModel {
         withThinking: false);
   }
 
+  /// TAG-118: the current rep scan's id, only for receipt scan tiers.
+  @visibleForTesting
+  static String? scanIdForTier(String? tier) {
+    if (tier != receiptFastTier && tier != receiptDeepTier) return null;
+    return ReceiptScanScope.current?.scanId;
+  }
+
+  @visibleForTesting
+  Map<String, dynamic> buildRequestPayload({
+    required List<Object?> contentsJson,
+    required Map<String, dynamic>? configJson,
+    required List<SafetySetting> effectiveSafety,
+    String? scanId,
+  }) =>
+      <String, dynamic>{
+        'model': model,
+        'tier': ?requestTier,
+        'scanId': ?scanId,
+        'contents': contentsJson,
+        if (systemInstruction != null)
+          'systemInstruction': systemInstruction!.toJson(),
+        'generationConfig': ?configJson,
+        if (effectiveSafety.isNotEmpty)
+          'safetySettings': effectiveSafety.map((s) => s.toJson()).toList(),
+      };
+
+  /// TAG-118: if the phone screen locked (page hidden) while a rep scan call
+  /// was running and the call then failed with a connection-type error, wait
+  /// for the page to be visible and send the SAME request with the SAME scanId
+  /// once. The server returns the answer it already finished (or waits for
+  /// it) instead of scanning again. Any other failure is rethrown as before.
+  Future<HttpsCallableResult<dynamic>> _callResumable(
+    HttpsCallable callable,
+    Object? safePayload,
+    String? scanId,
+  ) async {
+    if (scanId != null) PageVisibility.ensureListening();
+    final hiddenBefore = PageVisibility.hiddenCount;
+    try {
+      return await callable.call(safePayload);
+    } on FirebaseFunctionsException catch (e) {
+      final hidden =
+          PageVisibility.hiddenCount != hiddenBefore || !PageVisibility.isVisible;
+      if (!shouldResumeScan(
+        scanId: scanId,
+        errorCode: e.code,
+        pageWasHidden: hidden,
+        alreadyResumed: false,
+      )) {
+        rethrow;
+      }
+      debugPrint('geminiGenerate: page was hidden during the scan (${e.code}); resuming');
+      await PageVisibility.untilVisible();
+      return callable.call(safePayload);
+    } catch (e) {
+      // Non-callable errors (e.g. a dropped fetch on web) count as 'internal'.
+      final hidden =
+          PageVisibility.hiddenCount != hiddenBefore || !PageVisibility.isVisible;
+      if (!shouldResumeScan(
+        scanId: scanId,
+        errorCode: 'internal',
+        pageWasHidden: hidden,
+        alreadyResumed: false,
+      )) {
+        rethrow;
+      }
+      debugPrint('geminiGenerate: page was hidden during the scan ($e); resuming');
+      await PageVisibility.untilVisible();
+      return callable.call(safePayload);
+    }
+  }
+
   Future<CloudGenerateContentResponse> _call(
     List<Object?> contentsJson,
     GenerationConfig? effectiveConfig,
@@ -126,16 +200,13 @@ class CloudGenerativeModel {
       configJson = {...?configJson, 'thinkingConfig': thinkingConfig};
     }
 
-    final payload = <String, dynamic>{
-      'model': model,
-      'tier': ?requestTier,
-      'contents': contentsJson,
-      if (systemInstruction != null)
-        'systemInstruction': systemInstruction!.toJson(),
-      'generationConfig': ?configJson,
-      if (effectiveSafety.isNotEmpty)
-        'safetySettings': effectiveSafety.map((s) => s.toJson()).toList(),
-    };
+    final scanId = scanIdForTier(requestTier);
+    final payload = buildRequestPayload(
+      contentsJson: contentsJson,
+      configJson: configJson,
+      effectiveSafety: effectiveSafety,
+      scanId: scanId,
+    );
 
     try {
       final callable = _functions.httpsCallable(
@@ -146,7 +217,7 @@ class CloudGenerativeModel {
       // toJson() leaves nested objects (e.g. Schema under responseSchema) that
       // the web callable cannot serialize ("e.hasOwnProperty is not a function").
       final safePayload = jsonDecode(jsonEncode(payload));
-      final result = await callable.call(safePayload);
+      final result = await _callResumable(callable, safePayload, scanId);
       final data = result.data;
       if (data is Map) {
         final map = Map<String, dynamic>.from(

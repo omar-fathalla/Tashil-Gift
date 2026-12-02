@@ -7,6 +7,8 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../../../core/utils/receipt_scan_checks.dart';
+import '../../../core/utils/screen_wake_lock.dart';
+import '../../../core/services/receipt_scan_scope.dart';
 import '../../../core/utils/receipt_branch_resolver.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -799,17 +801,27 @@ class _ClientReceiptUploadScreenState
     await _runGuard.run(() async {
       UpdatePromptGuard.begin();
       try {
-        _pendingSessionRetry = false;
-        // TAG-77: each scan runs in its own matcher memo, so the AI step, the
-        // gift step and the unfulfilled-reasons step reuse one rule match
-        // (same inputs -> same answer). A retry is a new scan.
-        await PromotionalMatchScope.run(() => _submitAndValidateReceiptImpl());
-        if (_pendingSessionRetry && mounted) {
+        // TAG-118: keep the phone screen on until the scan and save finish
+        // (released on success, failure or cancel; no-op where unsupported).
+        await ScreenWakeLock.hold(() async {
           _pendingSessionRetry = false;
+          // TAG-77: each scan runs in its own matcher memo, so the AI step, the
+          // gift step and the unfulfilled-reasons step reuse one rule match
+          // (same inputs -> same answer). A retry is a new scan.
+          // TAG-118: each run also gets a new scanId (ReceiptScanScope), so
+          // the silent session retry never reuses an earlier answer.
           await PromotionalMatchScope.run(
-            () => _submitAndValidateReceiptImpl(isSessionRetry: true),
+            () => ReceiptScanScope.run(() => _submitAndValidateReceiptImpl()),
           );
-        }
+          if (_pendingSessionRetry && mounted) {
+            _pendingSessionRetry = false;
+            await PromotionalMatchScope.run(
+              () => ReceiptScanScope.run(
+                () => _submitAndValidateReceiptImpl(isSessionRetry: true),
+              ),
+            );
+          }
+        });
       } finally {
         _pendingSessionRetry = false;
         UpdatePromptGuard.end();
@@ -1114,7 +1126,7 @@ class _ClientReceiptUploadScreenState
 
       // Run Gemini AI analysis
       run.step = ReceiptSaveStep.ai;
-      Future<AiReceiptAnalysisResult> analyze({
+      Future<AiReceiptAnalysisResult> analyzeRaw({
         String extraPrompt = '',
       }) => aiService
           .analyzeReceiptImage(
@@ -1156,8 +1168,12 @@ class _ClientReceiptUploadScreenState
                 : _activeEvent!.spendLadderMode,
             allowComplementaryReceipts:
                 _activeEvent?.allowComplementaryReceipts ?? false,
-          )
-          .timeout(
+          );
+      // TAG-118: only visible time counts toward the ceiling, so a scan
+      // resumed after the phone screen locked is not cut off on unlock.
+      Future<AiReceiptAnalysisResult> analyze({String extraPrompt = ''}) =>
+          PageVisibility.visibleTimeout(
+            analyzeRaw(extraPrompt: extraPrompt),
             AiReceiptService.stage2Ceiling,
             onTimeout: () => throw TimeoutException(
               AiReceiptService.stage2TimeoutMessage,
@@ -1200,7 +1216,7 @@ class _ClientReceiptUploadScreenState
         try {
           final second = await analyze(
             extraPrompt: ReceiptPriceSanity.reReadPrompt(priceFlags),
-          ).timeout(AiReceiptService.stage2Ceiling);
+          );
           afterFlags = ReceiptPriceSanity.suspiciousLines(
             second.extractedProducts,
             catalogForPriceCheck,
