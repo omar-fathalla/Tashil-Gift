@@ -183,6 +183,46 @@ void main() {
           products: lines, catalog: catalog, rules: [companyWide, brand]), lines), isTrue);
     });
 
+    test('more than 30 candidates: not filled', () async {
+      final many = [
+        for (int i = 0; i < 31; i++)
+          CatalogProductRef(name: 'لواكر جاردينا بسكويت ويفر طعم $i', barcode: '80003801${(10000 + i)}'),
+      ];
+      final rules = [_rule('sweets', [for (final c in many) c.barcode])];
+      final lines = [_line('لواكر جاردينيا بسك', 600)];
+      final out = await PromotionalRuleMatcher.fillMissingBarcodes(products: lines, catalog: many, rules: rules);
+      expect(identical(out, lines), isTrue);
+    });
+
+    test('never takes a line out of a company-wide rule it already counted in', () async {
+      // A company-wide spend rule (brand words allowed, so the company-spend
+      // bypass applies) that lists barcodes, but not the filled one. The line
+      // read with no barcode counts there today; filling it would push it
+      // outside that rule's catalog.
+      final companyWide = PromotionalRuleItem.fromMap({
+        'id': 'cw',
+        'ruleTitle': 'اشتري ب 200 جنيه من منتجات الشركة',
+        'triggerProduct': 'منتجات الشركة',
+        'conditionType': 'by_spend',
+        'minSpend': 200,
+        'selectedBarcodes': ['6221000000001'],
+        'rewardValue': '50',
+      });
+      final rules = [companyWide, _rule('sweets', [_gardenaHazelnut])];
+      final lines = [_line('لواكر جاردينيا بسك', 600)];
+      final matched = PromotionalRuleMatcher.matchAllWithMultipliers(
+        extractedProducts: lines,
+        promotionalRules: rules,
+        allowCampaignMultipliers: false,
+        capSpendToAiTotal: false,
+        spendLadderMode: 'exclusive',
+      );
+      expect(matched.map((m) => m.rule.id), contains('cw'), reason: 'counts through the company-spend bypass today');
+      final out = await PromotionalRuleMatcher.fillMissingBarcodes(products: lines, catalog: catalog, rules: rules);
+      expect(identical(out, lines), isTrue, reason: 'filling would push it outside the cw catalog');
+      expect(_eligible(out, rules), isTrue);
+    });
+
     group('set-backed rule (events/{id}/products)', () {
       final setRule = PromotionalRuleItem.fromMap({
         'id': 'sweets',
@@ -213,7 +253,7 @@ void main() {
         };
         final lines = [_line('لواكر جاردينيا بسك', 987)];
         final out = await PromotionalRuleMatcher.fillMissingBarcodes(products: lines, catalog: catalog, rules: [setRule]);
-        expect(asked!.single['barcode'], _gardenaHazelnut);
+        expect(asked!.map((l) => l['barcode']), contains(_gardenaHazelnut));
         expect(out.single.barcode, _gardenaHazelnut);
       });
 

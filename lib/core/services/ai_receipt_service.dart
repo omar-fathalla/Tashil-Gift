@@ -2387,13 +2387,14 @@ isValid (boolean), receiptNumber (string), targetCompanyTotal (number), receiptD
 
         // TAG-126 (AIR-91): a line read with no barcode gets its catalog
         // barcode before the rules judge it (strict TAG-102 matching).
+        final List<CatalogProductRef> fillCatalog = catalogProducts.isNotEmpty
+            ? catalogProducts
+            : [
+                for (final e in catalogBarcodeMap.entries)
+                  CatalogProductRef(name: e.key, barcode: e.value),
+              ];
         if (promotionalRules.isNotEmpty && result.extractedProducts.isNotEmpty) {
-          final catalog = catalogProducts.isNotEmpty
-              ? catalogProducts
-              : [
-                  for (final e in catalogBarcodeMap.entries)
-                    CatalogProductRef(name: e.key, barcode: e.value),
-                ];
+          final catalog = fillCatalog;
           final filled = await PromotionalRuleMatcher.fillMissingBarcodes(
             products: result.extractedProducts,
             catalog: catalog,
@@ -2589,6 +2590,13 @@ isValid (boolean), receiptNumber (string), targetCompanyTotal (number), receiptD
 
             // TAG-126: a line with no barcode was already filled (or left
             // empty on purpose) by fillMissingBarcodes before the rules ran.
+            // The old name->barcode `contains` fill is gone; a line whose name
+            // safely names a catalog product keeps the company flag it used
+            // to get, without a barcode.
+            if (!item.isTargetCompany &&
+                CatalogBarcodeFill.candidates(item.name, fillCatalog).isNotEmpty) {
+              return item.copyWith(isTargetCompany: true);
+            }
             return item;
           }).toList();
           result = result.copyWith(extractedProducts: enrichedProducts);
@@ -5096,8 +5104,7 @@ class PromotionalRuleMatcher {
     required List<PromotionalRuleItem> rules,
   }) async {
     if (catalog.isEmpty || products.isEmpty) return products;
-    final listingRules = rules.where((r) => r.hasListedItems).toList();
-    if (listingRules.isEmpty) return products;
+    if (!rules.any((r) => r.hasListedItems)) return products;
     final perLine = <int, List<String>>{};
     for (int i = 0; i < products.length; i++) {
       final p = products[i];
@@ -5120,15 +5127,22 @@ class PromotionalRuleMatcher {
           barcode: barcode,
         ),
     ];
-    var judged = listingRules;
-    if (ProductSetMembership.needsMembers(judged)) {
-      if (probes.length > 80) return products;
+    // Every rule, set-backed ones with the members of the candidates and of
+    // the lines as read (so "before" and "after" are judged the same way).
+    var judgedAll = rules;
+    if (ProductSetMembership.needsMembers(rules)) {
+      final asked = [...probes, for (final i in perLine.keys) products[i]];
+      if (asked.length > 80) return products;
       try {
-        judged = await ProductSetMembership.hydrate(judged, probes);
+        judgedAll = await ProductSetMembership.hydrate(rules, asked);
       } catch (_) {
         return products;
       }
     }
+    final judged = [
+      for (final r in judgedAll)
+        if (r.hasListedItems) r,
+    ];
     final probeByBarcode = {for (final p in probes) p.barcode: p};
     final memo = <String, Set<String>>{};
     Set<String> rulesListing(String barcode) => memo.putIfAbsent(barcode, () {
@@ -5142,16 +5156,31 @@ class PromotionalRuleMatcher {
                 judged[r].id.isNotEmpty ? judged[r].id : 'rule_$r',
           };
         });
+    // The fill must never take a line out of a rule it already counted in
+    // (e.g. the company-spend bypass of a company-wide rule whose own list
+    // does not hold the filled barcode).
+    bool losesARule(ExtractedProductItem before, ExtractedProductItem after) {
+      for (final r in judgedAll) {
+        if (_matchesProduct(before, r.triggerProduct, r, null, judgedAll) &&
+            !_matchesProduct(after, r.triggerProduct, r, null, judgedAll)) {
+          return true;
+        }
+      }
+      return false;
+    }
+
     var changed = false;
     final out = List<ExtractedProductItem>.of(products);
     perLine.forEach((i, found) {
       final barcode = CatalogBarcodeFill.choose(found, rulesListing);
       if (barcode == null) return;
-      out[i] = out[i].copyWith(
+      final filled = out[i].copyWith(
         barcode: barcode,
         isTargetCompany: true,
         barcodeSource: kBarcodeSourceCatalogFill,
       );
+      if (losesARule(out[i], filled)) return;
+      out[i] = filled;
       changed = true;
     });
     return changed ? out : products;
