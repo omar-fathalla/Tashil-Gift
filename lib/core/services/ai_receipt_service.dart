@@ -2861,8 +2861,8 @@ isValid (boolean), receiptNumber (string), targetCompanyTotal (number), receiptD
           );
         }
 
-        // TAG-101: catalog enrichment may have filled barcodes; reload the
-        // set-backed members for the final lines.
+        // TAG-101: reload the set-backed members for the final lines (the
+        // barcodes were filled before the first match, TAG-126).
         if (ProductSetMembership.needsMembers(promotionalRules) && result.extractedProducts.isNotEmpty) {
           promotionalRules = await ProductSetMembership.hydrate(promotionalRules, result.extractedProducts);
         }
@@ -5159,10 +5159,15 @@ class PromotionalRuleMatcher {
     // The fill must never take a line out of a rule it already counted in
     // (e.g. the company-spend bypass of a company-wide rule whose own list
     // does not hold the filled barcode).
+    // "Before" is judged as the final match would see the unfilled line: the
+    // enrichment flags it as a company product (its name names a catalog
+    // product), and the campaign brand words are passed as in the real match.
+    final campaignBrands = _extractCampaignBrands(judgedAll);
     bool losesARule(ExtractedProductItem before, ExtractedProductItem after) {
+      final asFinal = before.copyWith(isTargetCompany: true);
       for (final r in judgedAll) {
-        if (_matchesProduct(before, r.triggerProduct, r, null, judgedAll) &&
-            !_matchesProduct(after, r.triggerProduct, r, null, judgedAll)) {
+        if (_matchesProduct(asFinal, r.triggerProduct, r, campaignBrands, judgedAll) &&
+            !_matchesProduct(after, r.triggerProduct, r, campaignBrands, judgedAll)) {
           return true;
         }
       }

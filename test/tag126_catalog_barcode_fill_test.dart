@@ -68,6 +68,14 @@ void main() {
       expect(CatalogBarcodeFill.nameMatches('لواكر جاردينا بس', _gardenaName), isFalse);
     });
 
+    test('Arabic-Indic digits are numbers and must match exactly', () {
+      expect(CatalogBarcodeFill.nameMatches('لواكر جاردينا ١٢٥جم', _gardenaName), isTrue);
+      expect(CatalogBarcodeFill.nameMatches('لواكر جاردينا ١٢٠جم', _gardenaName), isFalse);
+      expect(CatalogBarcodeFill.candidates('لواكر جاردينا ١٢٠جم', const [
+        CatalogProductRef(name: _gardenaName, barcode: _gardenaHazelnut),
+      ]), isEmpty);
+    });
+
     test('oneLetterApart', () {
       expect(CatalogBarcodeFill.oneLetterApart('جاردينيا', 'جاردينا'), isTrue);
       expect(CatalogBarcodeFill.oneLetterApart('بسكوت', 'بسكويت'), isTrue);
@@ -221,6 +229,56 @@ void main() {
       final out = await PromotionalRuleMatcher.fillMissingBarcodes(products: lines, catalog: catalog, rules: rules);
       expect(identical(out, lines), isTrue, reason: 'filling would push it outside the cw catalog');
       expect(_eligible(out, rules), isTrue);
+    });
+
+    Set<String> matchedIds(List<ExtractedProductItem> lines, List<PromotionalRuleItem> rules) =>
+        PromotionalRuleMatcher.matchAllWithMultipliers(
+          extractedProducts: lines,
+          promotionalRules: rules,
+          allowCampaignMultipliers: false,
+          capSpendToAiTotal: false,
+          spendLadderMode: 'exclusive',
+        ).map((m) => m.rule.id).toSet();
+
+    test('guard: a line the model flagged as not a company product is judged as the final match sees it', () async {
+      final companyWide = PromotionalRuleItem.fromMap({
+        'id': 'cw',
+        'ruleTitle': 'اشتري ب 200 جنيه من منتجات الشركة',
+        'triggerProduct': 'منتجات الشركة',
+        'conditionType': 'by_spend',
+        'minSpend': 200,
+        'selectedBarcodes': ['6221000000001'],
+        'rewardValue': '50',
+      });
+      final rules = [companyWide, _rule('sweets', [_gardenaHazelnut])];
+      final lines = [_line('لواكر جاردينيا بسك', 600, target: false)];
+      // The enrichment flags it before the final match, so it counts in cw.
+      expect(matchedIds([lines.single.copyWith(isTargetCompany: true)], rules), contains('cw'));
+      final out = await PromotionalRuleMatcher.fillMissingBarcodes(products: lines, catalog: catalog, rules: rules);
+      expect(identical(out, lines), isTrue);
+    });
+
+    test('guard: a brand-words rule (pre TAG-102) keeps every line it counted', () async {
+      final brandRule = PromotionalRuleItem.fromMap({
+        'id': 'br',
+        'ruleTitle': 'اشتري ب 300 من لواكر',
+        'triggerProduct': 'لواكر',
+        'conditionType': 'by_spend',
+        'minSpend': 300,
+        'requiredBrands': ['لواكر'],
+        'selectedBarcodes': ['8000380199999'],
+        'rewardValue': '50',
+      });
+      final rules = [brandRule, _rule('sweets', [_gardenaHazelnut])];
+      for (final target in [true, false]) {
+        final lines = [_line('لواكر جاردينيا بسك', 600, target: target)];
+        final before = matchedIds([lines.single.copyWith(isTargetCompany: true)], rules);
+        final out = await PromotionalRuleMatcher.fillMissingBarcodes(products: lines, catalog: catalog, rules: rules);
+        final after = matchedIds(out, rules);
+        for (final id in before) {
+          expect(after, contains(id), reason: 'target=$target lost $id');
+        }
+      }
     });
 
     group('set-backed rule (events/{id}/products)', () {

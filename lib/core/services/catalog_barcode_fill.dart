@@ -39,7 +39,8 @@ class CatalogBarcodeFill {
   CatalogBarcodeFill._();
 
   /// Letter unification only, as `norm` in functions/consuming_spend_ladder.js.
-  static String normalize(String value) => value
+  /// Arabic-Indic digits become English digits first, so «١٢٥جم» is a number.
+  static String normalize(String value) => _englishDigits(value)
       .replaceAll(RegExp('[أإآ]'), 'ا')
       .replaceAll('ة', 'ه')
       .replaceAll('ى', 'ي')
@@ -49,6 +50,20 @@ class CatalogBarcodeFill {
       .replaceAll(RegExp(r'\s+'), ' ')
       .trim()
       .toLowerCase();
+
+  static String _englishDigits(String value) {
+    final b = StringBuffer();
+    for (final unit in value.runes) {
+      if (unit >= 0x0660 && unit <= 0x0669) {
+        b.writeCharCode(0x30 + unit - 0x0660);
+      } else if (unit >= 0x06F0 && unit <= 0x06F9) {
+        b.writeCharCode(0x30 + unit - 0x06F0);
+      } else {
+        b.writeCharCode(unit);
+      }
+    }
+    return b.toString();
+  }
 
   static List<String> _words(String value) =>
       normalize(value).split(' ').where((w) => w.isNotEmpty).toList();
