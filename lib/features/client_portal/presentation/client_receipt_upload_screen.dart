@@ -6,7 +6,13 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
+import '../../../core/utils/in_app_browser_detect.dart';
+import '../../../core/utils/leave_page_guard.dart' show browserUserAgent;
 import '../../../core/utils/receipt_scan_checks.dart';
+import '../../../core/utils/screen_wake_lock.dart';
+import '../../../core/services/receipt_scan_scope.dart';
 import '../../../core/utils/receipt_branch_resolver.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -62,6 +68,7 @@ import '../../../core/widgets/portal_data_error_view.dart';
 import '../domain/campaign_load_state.dart';
 import '../domain/campaign_min_spend.dart';
 import '../../../core/utils/receipt_image_calibrator.dart';
+import '../../../core/utils/rep_customer_draft.dart';
 import '../../../core/widgets/optimistic_receipt_scanner_card.dart';
 
 /// TAG-92: Arabic texts of the brand portal preview notice.
@@ -88,6 +95,10 @@ class ClientReceiptUploadScreen extends ConsumerStatefulWidget {
     this.isPortalPreview = false,
   });
 
+  /// TAG-119: tests set a user agent here; null reads the browser's.
+  @visibleForTesting
+  static String Function()? debugUserAgent;
+
   @override
   ConsumerState<ClientReceiptUploadScreen> createState() =>
       _ClientReceiptUploadScreenState();
@@ -95,6 +106,84 @@ class ClientReceiptUploadScreen extends ConsumerStatefulWidget {
 
 class _ClientReceiptUploadScreenState
     extends ConsumerState<ClientReceiptUploadScreen> {
+  /// TAG-119: the user agent when the link is open inside an app's
+  /// browser (Facebook, Instagram...), else null. Read once.
+  late final String? _inAppUserAgent = _readInAppUserAgent();
+
+  String? _readInAppUserAgent() {
+    final override = ClientReceiptUploadScreen.debugUserAgent;
+    final ua = override != null ? override() : (kIsWeb ? browserUserAgent() : '');
+    return detectInAppBrowser(ua) ? ua : null;
+  }
+
+  RepInAppBrowserNotice? _inAppBrowserNotice(AppStrings strings) {
+    final ua = _inAppUserAgent;
+    if (ua == null || widget.isPortalPreview) return null;
+    final android = isAndroidUserAgent(ua);
+    final ios = isIosUserAgent(ua);
+    return RepInAppBrowserNotice(
+      title: strings.inAppBrowserTitle,
+      body: android
+          ? strings.inAppBrowserBodyAndroid
+          : ios
+              ? strings.inAppBrowserBodyIos
+              : strings.inAppBrowserBodyOther,
+      openLabel: android ? strings.openInChromeBtn : null,
+      onOpen: android ? _openInChrome : null,
+      copyLabel: strings.copyLinkBtn,
+      onCopy: _copyPageLink,
+    );
+  }
+
+  Future<void> _openInChrome() async {
+    try {
+      final ok = await launchUrl(
+        Uri.parse(chromeIntentUrl(Uri.base)),
+        webOnlyWindowName: '_self',
+      );
+      if (!ok) await _copyPageLink();
+    } catch (e) {
+      debugPrint('[RepReceipt] open in Chrome failed: $e');
+      await _copyPageLink();
+    }
+  }
+
+  Future<void> _copyPageLink() async {
+    final strings = AppStrings.of(ref);
+    final link = Uri.base.toString();
+    try {
+      await Clipboard.setData(ClipboardData(text: link));
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(strings.linkCopiedAlert),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } catch (e) {
+      // Some in-app browsers block the clipboard: show the link to copy by hand.
+      debugPrint('[RepReceipt] copy link failed: $e');
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(strings.copyLinkManuallyTitle),
+          content: SelectableText(
+            link,
+            key: const ValueKey('in-app-browser-link-text'),
+            textDirection: TextDirection.ltr,
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: Text(MaterialLocalizations.of(ctx).okButtonLabel),
+            ),
+          ],
+        ),
+      );
+    }
+  }
+
   ColorScheme get colorScheme => Theme.of(context).colorScheme;
 
   static const String kAutoAllCampaignsId = '__AUTO_ALL__';
@@ -156,9 +245,66 @@ class _ClientReceiptUploadScreenState
   final _customerNameController = TextEditingController();
   final _picker = ImagePicker();
 
+  /// TAG-120: name/phone draft kept on the phone for 15 minutes.
+  final RepCustomerDraftStore _customerDraftStore = RepCustomerDraftStore();
+  String? _customerDraftKey;
+  Timer? _customerDraftSaveTimer;
+  bool _applyingCustomerDraft = false;
+
+  void _initCustomerDraft() {
+    if (widget.isPortalPreview) return;
+    final key = RepCustomerDraftStore.keyFor(
+      companySlug: widget.companySlug,
+      eventId: widget.initialEventId ?? widget.event?.id,
+    );
+    if (key == null) return;
+    _customerDraftKey = key;
+    unawaited(_restoreCustomerDraft(key));
+    _customerNameController.addListener(_scheduleCustomerDraftSave);
+    _customerPhoneController.addListener(_scheduleCustomerDraftSave);
+  }
+
+  Future<void> _restoreCustomerDraft(String key) async {
+    final draft = await _customerDraftStore.load(key);
+    if (draft == null || !mounted) return;
+    // Never overwrite what the rep already started typing, and do not let the
+    // restore itself refresh savedAt (the 15 minutes count from the typing).
+    _applyingCustomerDraft = true;
+    try {
+      if (_customerNameController.text.isEmpty && draft.name.isNotEmpty) {
+        _customerNameController.text = draft.name;
+      }
+      if (_customerPhoneController.text.isEmpty && draft.phone.isNotEmpty) {
+        _customerPhoneController.text = draft.phone;
+      }
+    } finally {
+      _applyingCustomerDraft = false;
+    }
+  }
+
+  void _scheduleCustomerDraftSave() {
+    final key = _customerDraftKey;
+    if (key == null || _applyingCustomerDraft) return;
+    _customerDraftSaveTimer?.cancel();
+    _customerDraftSaveTimer = Timer(const Duration(milliseconds: 400), () {
+      unawaited(_customerDraftStore.save(
+        key,
+        name: _customerNameController.text,
+        phone: _customerPhoneController.text,
+      ));
+    });
+  }
+
+  void _clearCustomerDraft() {
+    _customerDraftSaveTimer?.cancel();
+    final key = _customerDraftKey;
+    if (key != null) unawaited(_customerDraftStore.clear(key));
+  }
+
   @override
   void initState() {
     super.initState();
+    _initCustomerDraft();
     if (widget.event != null) {
       _activeEvent = widget.event;
       _availableCompanyEvents = [widget.event!];
@@ -228,14 +374,21 @@ class _ClientReceiptUploadScreenState
   void dispose() {
     _authSubscription?.cancel();
     _eventSubscription?.cancel();
+    _customerDraftSaveTimer?.cancel();
     _customerPhoneController.dispose();
     _customerNameController.dispose();
     super.dispose();
   }
 
+  /// TAG-120: lets widget tests run the reset every save/reject path uses.
+  @visibleForTesting
+  void debugResetFormForNextCustomer() => _resetFormForNextCustomer();
+
   void _resetFormForNextCustomer() {
     _customerNameController.clear();
     _customerPhoneController.clear();
+    // TAG-120: after the clear() above, so its listener save is cancelled too.
+    _clearCustomerDraft();
     _receiptImages.clear();
     _receiptImageBytes.clear();
     _receiptPreviewBytes.clear();
@@ -702,10 +855,12 @@ class _ClientReceiptUploadScreenState
         }
       }
     } catch (e) {
+      // TAG-120: the rep sees a translated hint, the details stay in the log.
+      debugPrint('[RepReceipt] image pick failed: $e');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('خطأ أثناء اختيار الصورة: $e'),
+            content: Text(AppStrings.of(ref).pickImageFailedAlert),
             behavior: SnackBarBehavior.floating,
           ),
         );
@@ -799,17 +954,27 @@ class _ClientReceiptUploadScreenState
     await _runGuard.run(() async {
       UpdatePromptGuard.begin();
       try {
-        _pendingSessionRetry = false;
-        // TAG-77: each scan runs in its own matcher memo, so the AI step, the
-        // gift step and the unfulfilled-reasons step reuse one rule match
-        // (same inputs -> same answer). A retry is a new scan.
-        await PromotionalMatchScope.run(() => _submitAndValidateReceiptImpl());
-        if (_pendingSessionRetry && mounted) {
+        // TAG-118: keep the phone screen on until the scan and save finish
+        // (released on success, failure or cancel; no-op where unsupported).
+        await ScreenWakeLock.hold(() async {
           _pendingSessionRetry = false;
+          // TAG-77: each scan runs in its own matcher memo, so the AI step, the
+          // gift step and the unfulfilled-reasons step reuse one rule match
+          // (same inputs -> same answer). A retry is a new scan.
+          // TAG-118: each run also gets a new scanId (ReceiptScanScope), so
+          // the silent session retry never reuses an earlier answer.
           await PromotionalMatchScope.run(
-            () => _submitAndValidateReceiptImpl(isSessionRetry: true),
+            () => ReceiptScanScope.run(() => _submitAndValidateReceiptImpl()),
           );
-        }
+          if (_pendingSessionRetry && mounted) {
+            _pendingSessionRetry = false;
+            await PromotionalMatchScope.run(
+              () => ReceiptScanScope.run(
+                () => _submitAndValidateReceiptImpl(isSessionRetry: true),
+              ),
+            );
+          }
+        });
       } finally {
         _pendingSessionRetry = false;
         UpdatePromptGuard.end();
@@ -1114,7 +1279,7 @@ class _ClientReceiptUploadScreenState
 
       // Run Gemini AI analysis
       run.step = ReceiptSaveStep.ai;
-      Future<AiReceiptAnalysisResult> analyze({
+      Future<AiReceiptAnalysisResult> analyzeRaw({
         String extraPrompt = '',
       }) => aiService
           .analyzeReceiptImage(
@@ -1156,8 +1321,12 @@ class _ClientReceiptUploadScreenState
                 : _activeEvent!.spendLadderMode,
             allowComplementaryReceipts:
                 _activeEvent?.allowComplementaryReceipts ?? false,
-          )
-          .timeout(
+          );
+      // TAG-118: only visible time counts toward the ceiling, so a scan
+      // resumed after the phone screen locked is not cut off on unlock.
+      Future<AiReceiptAnalysisResult> analyze({String extraPrompt = ''}) =>
+          PageVisibility.visibleTimeout(
+            analyzeRaw(extraPrompt: extraPrompt),
             AiReceiptService.stage2Ceiling,
             onTimeout: () => throw TimeoutException(
               AiReceiptService.stage2TimeoutMessage,
@@ -1200,7 +1369,7 @@ class _ClientReceiptUploadScreenState
         try {
           final second = await analyze(
             extraPrompt: ReceiptPriceSanity.reReadPrompt(priceFlags),
-          ).timeout(AiReceiptService.stage2Ceiling);
+          );
           afterFlags = ReceiptPriceSanity.suspiciousLines(
             second.extractedProducts,
             catalogForPriceCheck,
@@ -3033,6 +3202,7 @@ class _ClientReceiptUploadScreenState
           terms: event.termsAndConditions,
           footer: isMobile ? null : const SwitchPointFooter(),
           // TAG-92: brand portal preview, no picking and no scan button.
+          inAppBrowserNotice: _inAppBrowserNotice(AppStrings.of(ref)),
           previewNotice: widget.isPortalPreview
               ? RepPreviewNotice(
                   title: isAr ? kPortalPreviewTitleAr : 'Preview only',

@@ -14,6 +14,7 @@
 | باسوردات البوابات نص صريح | `companies/*` و `events/*` (`customAgencyPassword`) فيها باسوردات البوابات من غير hash. الـ rules بتقصرها على الأدمن والـ callable ما بيرجّعهاش، لكن أي تسريب لصلاحية أدمن أو backup بيكشفها | TAG-70 |
 | قراية anonymous واسعة | أي جلسة anonymous (أي حد فتح رابط حملة) تقدر تقرا `company_products` لكل الشركات، و`branches` و`retail_chains` كلها | TAG-71 |
 | CSP فيها `unsafe-eval` و `unsafe-inline` | غالبًا لازمين لـ Flutter web، محتاج تأكيد | — |
+| CSP بتمنع `apis.google.com/js/api.js` (خطأ متوقع في الـ console) | `firebase_auth_web` (6.3.0، `lib/src/interop/auth.dart:36`) بيعمل `initializeAuth` بـ `browserPopupRedirectResolver`، وده بيحاول يحمّل gapi لتسجيل الدخول بـ popup/redirect. التطبيق بيستخدم anonymous وcustom token وإيميل/باسورد بس، فمش محتاجينه، وسايبين الـ CSP من غير `apis.google.com` عمدًا. الخطأ ده متوقع ومش بيأثر على الصفحة | TAG-121 |
 
 ## جودة الكود
 

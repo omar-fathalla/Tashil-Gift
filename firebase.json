@@ -56,7 +56,7 @@
           },
           {
             "key": "Permissions-Policy",
-            "value": "geolocation=(), microphone=(), payment=(), usb=(), interest-cohort=()"
+            "value": "geolocation=(), microphone=(), payment=(), usb=()"
           },
           {
             "key": "Strict-Transport-Security",

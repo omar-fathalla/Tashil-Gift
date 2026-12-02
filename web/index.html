@@ -163,6 +163,94 @@
   </div>
 
   <script>
+    // TAG-122: feature check before anything else. Flutter web (CanvasKit) needs
+    // WebAssembly, Promise, fetch and the modern JS syntax dart2js emits. On a
+    // browser without them the app can never paint, so show a clear "update
+    // your browser" card instead of the endless splash. No user-agent sniffing
+    // for the decision; the UA only picks which hint/button to show.
+    window.tashilBrowserSupported = (function () {
+      try {
+        if (typeof WebAssembly !== 'object' || typeof WebAssembly.instantiate !== 'function') return false;
+        if (typeof Promise !== 'function' || typeof fetch !== 'function') return false;
+        new Function('var a = { b: 1 }; return a?.b ?? 0;');
+        return true;
+      } catch (e) {
+        return false;
+      }
+    })();
+
+    // One place that replaces the splash card content (TAG-122).
+    function showSplashNotice(title, lines, action) {
+      var loader = document.getElementById('app-splash-loader');
+      var card = loader && loader.querySelector('.splash-card');
+      if (!card) return;
+      while (card.firstChild) card.removeChild(card.firstChild);
+      var h = document.createElement('h1');
+      h.className = 'splash-title';
+      h.textContent = title;
+      card.appendChild(h);
+      for (var i = 0; i < lines.length; i++) {
+        var p = document.createElement('p');
+        p.className = 'splash-subtitle';
+        p.style.margin = '0 0 8px 0';
+        p.textContent = lines[i];
+        card.appendChild(p);
+      }
+      if (action) {
+        var a = document.createElement('a');
+        a.id = 'splash-action';
+        a.href = action.href;
+        a.textContent = action.label;
+        a.style.cssText = 'display:inline-block;margin-top:12px;padding:10px 24px;border-radius:20px;background:#5A5E1E;color:#fff;font-size:14px;text-decoration:none';
+        card.appendChild(a);
+      }
+    }
+
+    function showUnsupportedBrowserNotice() {
+      if (window.__tashilUnsupported) return;
+      window.__tashilUnsupported = true;
+      var ua = navigator.userAgent || '';
+      var isIos = /iPhone|iPad|iPod/.test(ua);
+      var isAndroid = /Android/.test(ua);
+      var lines = [
+        'المتصفح ده قديم ومش هيقدر يشغّل الصفحة.',
+        'This browser is too old to run this page.'
+      ];
+      var action = null;
+      if (isIos) {
+        lines.push('حدّث iOS أو افتح الرابط في Safari. لو Lockdown Mode شغال، اقفله للموقع ده.');
+        lines.push('Update iOS or open the link in Safari. If Lockdown Mode is on, turn it off for this site.');
+      } else if (isAndroid) {
+        lines.push('حدّث Chrome أو افتح الرابط في Chrome.');
+        lines.push('Update Chrome or open the link in Chrome.');
+        action = {
+          label: 'تحديث Chrome',
+          href: 'intent://details?id=com.android.chrome#Intent;scheme=market;package=com.android.vending;S.browser_fallback_url=' +
+            encodeURIComponent('https://play.google.com/store/apps/details?id=com.android.chrome') + ';end'
+        };
+      } else {
+        lines.push('حدّث المتصفح أو افتح الرابط في Chrome.');
+        lines.push('Update your browser or open the link in Chrome.');
+      }
+      showSplashNotice('حدّث المتصفح • Update your browser', lines, action);
+    }
+
+    if (!window.tashilBrowserSupported) {
+      showUnsupportedBrowserNotice();
+    } else {
+      // A browser that passes the check but still cannot parse main.dart.js
+      // fails with a SyntaxError before the first frame: same notice.
+      window.addEventListener('error', function (e) {
+        if (document.querySelector('flutter-view') || document.querySelector('flt-glass-pane')) return;
+        var file = (e && e.filename) || '';
+        var msg = (e && e.message) || '';
+        if (/main\.dart\.js|canvaskit/.test(file) && /SyntaxError/.test(msg)) {
+          showUnsupportedBrowserNotice();
+        }
+      });
+    }
+  </script>
+  <script>
     // Handle legacy hash URLs (e.g. /#/c/512?event=...) by converting them to clean path URLs before Flutter boots
     (function() {
       const hash = window.location.hash;
@@ -197,13 +285,14 @@
     // service worker / blocked CDN / hung init), offer a one-tap clean reload
     // instead of spinning forever; after 40s do it automatically once.
     setTimeout(function () {
+      if (window.__tashilUnsupported) return;
       const loader = document.getElementById('app-splash-loader');
       if (!loader || loader.classList.contains('loaded')) return;
       const card = loader.querySelector('.splash-card');
       if (card && !document.getElementById('splash-retry')) {
         const p = document.createElement('p');
         p.className = 'splash-subtitle';
-        p.textContent = 'التحميل بياخد وقت أطول من المعتاد.';
+        p.textContent = 'التحميل بياخد وقت أطول من المعتاد. لو المشكلة استمرت جرّب تفتح الرابط في Chrome.';
         const b = document.createElement('button');
         b.id = 'splash-retry';
         b.textContent = 'إعادة المحاولة';
@@ -213,6 +302,7 @@
       }
     }, 20000);
     setTimeout(function () {
+      if (window.__tashilUnsupported) return;
       const loader = document.getElementById('app-splash-loader');
       if (!loader || loader.classList.contains('loaded')) return;
       try {
@@ -239,7 +329,16 @@
       window.location.reload();
     };
   </script>
-  <script src="flutter_bootstrap.js" async></script>
+  <script>
+    // TAG-122: load Flutter only on a supported browser, so an old browser
+    // never downloads main.dart.js / canvaskit just to fail.
+    if (window.tashilBrowserSupported && !window.__tashilUnsupported) {
+      var bootstrap = document.createElement('script');
+      bootstrap.src = 'flutter_bootstrap.js';
+      bootstrap.async = true;
+      document.body.appendChild(bootstrap);
+    }
+  </script>
   <script>
     // 2.0.148+209: browser-native receipt resize (lib/core/utils/web_image_resizer_web.dart).
     // Decodes with the browser (so iOS Safari HEIC/HEIF and EXIF orientation work),
