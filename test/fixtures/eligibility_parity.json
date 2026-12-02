@@ -946,6 +946,111 @@
     "eligible": true,
     "pageValue": 200
    }
+  },
+  {
+   "name": "TAG-126: receipt 6/9/211/021226, line filled from the catalog (barcode 8000380152704) -> eligible on page and server",
+   "event": {
+    "allowMultipleChances": false,
+    "spendLadderMode": "exclusive",
+    "promotionalRules": [
+     {
+      "id": "sweets_rule",
+      "ruleTitle": "اشتري ب 500 جنيه من اصناف قسم الحلويات واحصل على فواتشر ب 50 جنيه",
+      "triggerProduct": "اصناف قسم الحلويات",
+      "conditionType": "by_spend",
+      "minSpend": 500,
+      "minQuantity": 1,
+      "discountTolerance": 0,
+      "matchBrandWords": false,
+      "selectedBarcodes": [
+       "8000380152704",
+       "8000380152711",
+       "6221000000001"
+      ],
+      "selectedProductNames": [
+       "لواكر جاردينا بسكويت ويفر بالبندق 125جم"
+      ],
+      "rewardType": "voucher",
+      "rewardValue": "50",
+      "rewardAmount": 50,
+      "allowMultipliers": false,
+      "linkedGifts": [
+       {
+        "giftId": "g50",
+        "giftName": "فواتشر 50 جنيه",
+        "quantity": 1,
+        "unitValue": 50,
+        "giftType": "voucher"
+       }
+      ]
+     }
+    ]
+   },
+   "receipt": [
+    {
+     "name": "لواكر جاردينيا بسك",
+     "price": 987,
+     "quantity": 1,
+     "isTargetCompany": true,
+     "barcode": "8000380152704"
+    }
+   ],
+   "expected": {
+    "eligible": true,
+    "units": 1
+   }
+  },
+  {
+   "name": "TAG-126: same line with no barcode and a cut name -> rejected on page and server (strict TAG-102 match)",
+   "event": {
+    "allowMultipleChances": false,
+    "spendLadderMode": "exclusive",
+    "promotionalRules": [
+     {
+      "id": "sweets_rule",
+      "ruleTitle": "اشتري ب 500 جنيه من اصناف قسم الحلويات واحصل على فواتشر ب 50 جنيه",
+      "triggerProduct": "اصناف قسم الحلويات",
+      "conditionType": "by_spend",
+      "minSpend": 500,
+      "minQuantity": 1,
+      "discountTolerance": 0,
+      "matchBrandWords": false,
+      "selectedBarcodes": [
+       "8000380152704",
+       "8000380152711",
+       "6221000000001"
+      ],
+      "selectedProductNames": [
+       "لواكر جاردينا بسكويت ويفر بالبندق 125جم"
+      ],
+      "rewardType": "voucher",
+      "rewardValue": "50",
+      "rewardAmount": 50,
+      "allowMultipliers": false,
+      "linkedGifts": [
+       {
+        "giftId": "g50",
+        "giftName": "فواتشر 50 جنيه",
+        "quantity": 1,
+        "unitValue": 50,
+        "giftType": "voucher"
+       }
+      ]
+     }
+    ]
+   },
+   "receipt": [
+    {
+     "name": "لواكر جاردينيا بسك",
+     "price": 987,
+     "quantity": 1,
+     "isTargetCompany": true,
+     "barcode": ""
+    }
+   ],
+   "expected": {
+    "eligible": false
+   }
   }
  ]
 }
