@@ -37,22 +37,38 @@ external JSObject? get _document;
 const String receiptResizerScriptPath = '/receipt_resizer.js';
 
 Future<bool>? _resizerLoad;
+DateTime? _resizerFailedAt;
+
+/// TAG-124: after a failed load, no new attempt for this long, so a scan
+/// right after a failed pick-time load goes straight to the Dart fallback
+/// instead of waiting for the timeout a second time.
+const Duration receiptResizerRetryAfter = Duration(seconds: 60);
 
 /// TAG-124: makes sure `window.tashilResizeReceiptImage` exists. index.html
 /// loads the script itself; on any other shell (the sharePreview fallback
 /// page, or if that tag failed) the script is added once here. Resolves
 /// false if it still is not there, and the caller falls back to Dart.
 Future<bool> ensureReceiptResizerLoaded({
-  Duration timeout = const Duration(seconds: 5),
+  Duration timeout = const Duration(seconds: 4),
 }) {
   if (_resizeFn != null) return Future.value(true);
   final pending = _resizerLoad;
   if (pending != null) return pending;
+  final failedAt = _resizerFailedAt;
+  if (failedAt != null &&
+      DateTime.now().difference(failedAt) < receiptResizerRetryAfter) {
+    return Future.value(false);
+  }
   final future = _injectResizerScript(timeout);
   _resizerLoad = future;
-  // A failed load may be retried on the next scan.
   future.then((ok) {
-    if (!ok) _resizerLoad = null;
+    if (ok) {
+      _resizerFailedAt = null;
+    } else {
+      // Retried only after [receiptResizerRetryAfter].
+      _resizerFailedAt = DateTime.now();
+      _resizerLoad = null;
+    }
   });
   return future;
 }
