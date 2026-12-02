@@ -203,7 +203,8 @@ function extractPreviewMetadata(resolvedEvent, query, isManagerPortal) {
 // TAG-123: the page served on /c/, /portal/, /ops/ ... is the deployed
 // index.html with only the block between these markers swapped for the
 // campaign tags. That keeps the old-browser check, the boot watchdog, the
-// per-environment preconnect, tashilHardReload and tashilResizeReceiptImage
+// per-environment preconnect, tashilHardReload and the receipt resizer
+// (/receipt_resizer.js, TAG-124)
 // on these links. buildPreviewHtml below stays as the fallback when the
 // index cannot be read.
 const SHARE_META_START = "<!-- share-meta:start";
@@ -503,6 +504,8 @@ function buildPreviewHtml({ pageTitle, pageDescription, companyLogoUrl }) {
   </script>
   <!-- Flutter Web Bootstrap -->
   <script src="/flutter_bootstrap.js" async></script>
+  <!-- TAG-124: browser-native receipt resize. -->
+  <script src="/receipt_resizer.js" defer></script>
 </body>
 </html>`;
 }
