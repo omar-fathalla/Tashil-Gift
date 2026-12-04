@@ -74,6 +74,10 @@ tags:
       - extendedWaitUntil:
           visible: "تهانينا! ألف مبروك"
           timeout: 30000
+      # TAG-93: WhatsApp is off for this campaign: no promise of a later message.
+      - scrollUntilVisible:
+          element: "إشعار الواتساب غير مفعّل لهذه الحملة"
+      - assertNotVisible: "إرسال الواتساب بعد اكتمال باقي السحوبات"
       - scrollUntilVisible:
           element: "اختيار الهدية التالية.*"
       - tapOn: "اختيار الهدية التالية.*"
@@ -86,6 +90,10 @@ tags:
     visible: "تهانينا! ألف مبروك"
     timeout: 30000
 - assertVisible: "قسيمة شراء 100 جنيه"
+# TAG-93: WhatsApp is off for this campaign: the card must not say it was sent.
+- scrollUntilVisible:
+    element: "إشعار الواتساب غير مفعّل لهذه الحملة"
+- assertNotVisible: "تم إرسال الواتساب بنجاح"
 - scrollUntilVisible:
     element: "تم \\(العميل التالي\\)"
 - tapOn: "تم \\(العميل التالي\\)"

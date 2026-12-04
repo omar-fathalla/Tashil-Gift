@@ -66,6 +66,11 @@ void main() {
       // 1402 EGP on a consuming 500/350/200 ladder: 500, 500, 350.
       expect(rounds, 3);
 
+      // TAG-93: WhatsApp is off for this campaign and a phone was entered:
+      // the last winner card says so and never claims a sent message.
+      expect($('إشعار الواتساب غير مفعّل لهذه الحملة'), findsOneWidget);
+      expect($('تم إرسال الواتساب بنجاح'), findsNothing);
+
       // 4. Back to the next customer.
       final done = $('تم (العميل التالي)');
       await $.tester.ensureVisible(done.first);

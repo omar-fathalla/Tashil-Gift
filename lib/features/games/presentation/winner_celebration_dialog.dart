@@ -23,6 +23,7 @@ Future<void> showWinnerCelebrationDialog({
   String? imageUrl,
   String? recipientPhone,
   Future<WhatsAppGatewayResult?>? whatsappDispatchFuture,
+  bool? whatsappEnabled,
 }) {
   return showGeneralDialog(
     context: context,
@@ -50,6 +51,7 @@ Future<void> showWinnerCelebrationDialog({
         imageUrl: imageUrl,
         recipientPhone: recipientPhone,
         whatsappDispatchFuture: whatsappDispatchFuture,
+        whatsappEnabled: whatsappEnabled,
       );
     },
   );
@@ -68,6 +70,13 @@ class WinnerCelebrationDialog extends ConsumerStatefulWidget {
   final String? recipientPhone;
   final Future<WhatsAppGatewayResult?>? whatsappDispatchFuture;
 
+  /// Whether the campaign sends a WhatsApp message to the winner.
+  /// `true`: enabled; `false`: disabled for the campaign (the card says so and
+  /// never promises or confirms a message); `null`: this screen does not know
+  /// and does not send one, so the card is hidden unless a dispatch future is
+  /// given. Success is only shown for a result with `isSuccess == true`.
+  final bool? whatsappEnabled;
+
   const WinnerCelebrationDialog({
     super.key,
     required this.prizeName,
@@ -81,6 +90,7 @@ class WinnerCelebrationDialog extends ConsumerStatefulWidget {
     this.imageUrl,
     this.recipientPhone,
     this.whatsappDispatchFuture,
+    this.whatsappEnabled,
   });
 
   @override
@@ -107,43 +117,43 @@ class _WinnerCelebrationDialogState extends ConsumerState<WinnerCelebrationDialo
     });
 
     // Listen to WhatsApp dispatch completion to show a floating toast alert for the promoter
-    widget.whatsappDispatchFuture?.then((result) {
-      if (!mounted || result == null) return;
+    widget.whatsappDispatchFuture?.then<void>((result) {
+      if (!mounted || result == null || !result.isSuccess) return;
       final phone = (result.recipientPhone ?? widget.recipientPhone ?? '').trim();
       final messenger = ScaffoldMessenger.maybeOf(context);
       if (messenger == null) return;
-      if (result.isSuccess) {
-        final cs = Theme.of(context).colorScheme;
-        messenger.showSnackBar(
-          SnackBar(
-            behavior: SnackBarBehavior.floating,
-            backgroundColor: cs.primary,
-            duration: const Duration(seconds: 4),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-            content: Directionality(
-              textDirection: TextDirection.rtl,
-              child: Row(
-                children: [
-                  Icon(Icons.mark_chat_read_rounded, color: cs.primaryContainer, size: 22),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      phone.isNotEmpty
-                          ? '✅ تنبيه للمندوبة: تم إرسال تهنئة الهدية للعميل على الواتساب ($phone) 📲'
-                          : '✅ تنبيه للمندوبة: تم إرسال تهنئة الهدية للعميل على الواتساب بنجاح 📲',
-                      style: GoogleFonts.cairo(
-                        fontSize: 13,
-                        fontWeight: FontWeight.bold,
-                        color: cs.onPrimary,
-                      ),
+      final cs = Theme.of(context).colorScheme;
+      messenger.showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: cs.primary,
+          duration: const Duration(seconds: 4),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          content: Directionality(
+            textDirection: TextDirection.rtl,
+            child: Row(
+              children: [
+                Icon(Icons.mark_chat_read_rounded, color: cs.primaryContainer, size: 22),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    phone.isNotEmpty
+                        ? '✅ تنبيه للمندوبة: تم إرسال تهنئة الهدية للعميل على الواتساب ($phone) 📲'
+                        : '✅ تنبيه للمندوبة: تم إرسال تهنئة الهدية للعميل على الواتساب بنجاح 📲',
+                    style: GoogleFonts.cairo(
+                      fontSize: 13,
+                      fontWeight: FontWeight.bold,
+                      color: cs.onPrimary,
                     ),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
-        );
-      }
+        ),
+      );
+    }, onError: (Object _) {
+      // The status card shows the failure; nothing to toast.
     });
 
     // Spawn 75 diverse festive particles from M3 dynamic tonal palette
@@ -657,287 +667,7 @@ class _WinnerCelebrationDialogState extends ConsumerState<WinnerCelebrationDialo
                         ),
 
                         // WhatsApp Status Card (Material Design 3)
-                        const SizedBox(height: 12),
-                        if (widget.remainingChances > 0) ...[
-                          if (widget.recipientPhone != null && widget.recipientPhone!.trim().isNotEmpty)
-                            Container(
-                              width: double.infinity,
-                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                              decoration: BoxDecoration(
-                                color: colorScheme.tertiaryContainer.withValues(alpha: 0.6),
-                                borderRadius: BorderRadius.circular(14),
-                                border: Border.all(
-                                  color: colorScheme.tertiary.withValues(alpha: 0.55),
-                                  width: 1.4,
-                                ),
-                              ),
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Row(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      Icon(Icons.schedule_rounded, color: colorScheme.onTertiaryContainer, size: 19),
-                                      const SizedBox(width: 8),
-                                      Flexible(
-                                        child: Text(
-                                          'إرسال الواتساب بعد اكتمال باقي السحوبات',
-                                          style: GoogleFonts.cairo(
-                                            fontSize: 13,
-                                            fontWeight: FontWeight.w800,
-                                            color: colorScheme.onTertiaryContainer,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 3),
-                                  Text(
-                                    'سيتم إرسال رسالة التهنئة بكافة الجوائز على الرقم (${widget.recipientPhone!.trim()}) فور استكمال باقي الفرص',
-                                    textAlign: TextAlign.center,
-                                    style: GoogleFonts.cairo(
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w600,
-                                      color: colorScheme.onTertiaryContainer,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            )
-                          else
-                            Container(
-                              width: double.infinity,
-                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                              decoration: BoxDecoration(
-                                color: colorScheme.secondaryContainer,
-                                borderRadius: BorderRadius.circular(14),
-                                border: Border.all(
-                                  color: colorScheme.secondary,
-                                  width: 1.4,
-                                ),
-                              ),
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Row(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      Icon(Icons.phone_missed_rounded, color: colorScheme.onSecondaryContainer, size: 19),
-                                      const SizedBox(width: 8),
-                                      Flexible(
-                                        child: Text(
-                                          'لم يتم إدخال رقم هاتف العميل',
-                                          style: GoogleFonts.cairo(
-                                            fontSize: 13,
-                                            fontWeight: FontWeight.w800,
-                                            color: colorScheme.onSecondaryContainer,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 3),
-                                  Text(
-                                    'لم يتم تسجيل رقم الهاتف عند إدخال الفاتورة، ولن يتم إرسال رسالة التهنئة بالجوائز',
-                                    textAlign: TextAlign.center,
-                                    style: GoogleFonts.cairo(
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w600,
-                                      color: colorScheme.onSecondaryContainer,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                        ] else ...[
-                          if (widget.recipientPhone == null || widget.recipientPhone!.trim().isEmpty)
-                            Container(
-                              width: double.infinity,
-                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                              decoration: BoxDecoration(
-                                color: colorScheme.secondaryContainer,
-                                borderRadius: BorderRadius.circular(14),
-                                border: Border.all(
-                                  color: colorScheme.secondary,
-                                  width: 1.4,
-                                ),
-                              ),
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Row(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      Icon(Icons.phone_missed_rounded, color: colorScheme.onSecondaryContainer, size: 19),
-                                      const SizedBox(width: 8),
-                                      Flexible(
-                                        child: Text(
-                                          'لم يتم إدخال رقم هاتف العميل',
-                                          style: GoogleFonts.cairo(
-                                            fontSize: 13,
-                                            fontWeight: FontWeight.w800,
-                                            color: colorScheme.onSecondaryContainer,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 3),
-                                  Text(
-                                    'لم يتم إدخال رقم هاتف العميل — لم يتم إرسال رسالة واتساب للعميل بالجوائز',
-                                    textAlign: TextAlign.center,
-                                    style: GoogleFonts.cairo(
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w600,
-                                      color: colorScheme.onSecondaryContainer,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            )
-                          else if (widget.whatsappDispatchFuture != null)
-                            FutureBuilder<WhatsAppGatewayResult?>(
-                              future: widget.whatsappDispatchFuture,
-                              builder: (context, snapshot) {
-                                final isWaiting = snapshot.connectionState == ConnectionState.waiting;
-                                final result = snapshot.data;
-                                final resolvedPhone = (result?.recipientPhone ?? widget.recipientPhone ?? '').trim();
-
-                                final isFailed = !isWaiting && result != null && !result.isSuccess;
-                                final isEnUi = ref.read(localeProvider).languageCode == 'en';
-                                final bgColor = isFailed
-                                    ? colorScheme.secondaryContainer
-                                    : colorScheme.tertiaryContainer.withValues(alpha: 0.6);
-                                final borderColor = isFailed
-                                    ? colorScheme.secondary
-                                    : colorScheme.tertiary.withValues(alpha: 0.65);
-                                final textColor = isFailed
-                                    ? colorScheme.onSecondaryContainer
-                                    : colorScheme.onTertiaryContainer;
-
-                                return AnimatedContainer(
-                                  duration: const Duration(milliseconds: 280),
-                                  width: double.infinity,
-                                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                                  decoration: BoxDecoration(
-                                    color: bgColor,
-                                    borderRadius: BorderRadius.circular(14),
-                                    border: Border.all(
-                                      color: borderColor,
-                                      width: 1.4,
-                                    ),
-                                  ),
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Row(
-                                        mainAxisAlignment: MainAxisAlignment.center,
-                                        children: [
-                                          if (isWaiting)
-                                            SizedBox(
-                                              width: 16,
-                                              height: 16,
-                                              child: CircularProgressIndicator(
-                                                strokeWidth: 2,
-                                                color: colorScheme.tertiary,
-                                              ),
-                                            )
-                                          else
-                                            Icon(
-                                              isFailed
-                                                  ? Icons.warning_amber_rounded
-                                                  : Icons.check_circle_rounded,
-                                              color: textColor,
-                                              size: 19,
-                                            ),
-                                          const SizedBox(width: 8),
-                                          Flexible(
-                                            child: Text(
-                                              isWaiting
-                                                  ? 'جاري إرسال رسالة الواتساب...'
-                                                  : (isFailed
-                                                      ? (isEnUi
-                                                          ? (resolvedPhone.isNotEmpty ? 'Message could not reach $resolvedPhone' : 'Message could not be delivered')
-                                                          : (resolvedPhone.isNotEmpty ? 'تعذر وصول الرسالة إلى الرقم $resolvedPhone' : 'تعذر وصول الرسالة'))
-                                                      : 'تم إرسال الواتساب بنجاح'),
-                                              style: GoogleFonts.cairo(
-                                                fontSize: 13,
-                                                fontWeight: FontWeight.w800,
-                                                color: textColor,
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                      const SizedBox(height: 3),
-                                      Text(
-                                        isWaiting
-                                            ? (resolvedPhone.isNotEmpty
-                                                ? 'يتم الآن إرسال تفاصيل الهدية إلى الرقم ($resolvedPhone)'
-                                                : 'يتم الآن إرسال رسالة تهنئة الهدية للعميل عبر الواتساب')
-                                            : (isFailed
-                                                ? (isEnUi ? 'Make sure the number is active on WhatsApp' : 'تأكد من تفعيل الرقم على الواتساب')
-                                                : (resolvedPhone.isNotEmpty
-                                                    ? 'تم إرسال رسالة التهنئة وتفاصيل الهدية للعميل على الرقم ($resolvedPhone)'
-                                                    : 'تم إرسال رسالة التهنئة وتفاصيل الهدية للعميل عبر الواتساب')),
-                                        textAlign: TextAlign.center,
-                                        style: GoogleFonts.cairo(
-                                          fontSize: 11.5,
-                                          fontWeight: FontWeight.w600,
-                                          color: textColor.withValues(alpha: 0.95),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                );
-                              },
-                            )
-                          else
-                            Container(
-                              width: double.infinity,
-                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                              decoration: BoxDecoration(
-                                color: colorScheme.tertiaryContainer.withValues(alpha: 0.6),
-                                borderRadius: BorderRadius.circular(14),
-                                border: Border.all(
-                                  color: colorScheme.tertiary.withValues(alpha: 0.65),
-                                  width: 1.4,
-                                ),
-                              ),
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Row(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      Icon(Icons.check_circle_rounded, color: colorScheme.onTertiaryContainer, size: 19),
-                                      const SizedBox(width: 8),
-                                      Flexible(
-                                        child: Text(
-                                          'تم إرسال الواتساب بنجاح',
-                                          style: GoogleFonts.cairo(
-                                            fontSize: 13,
-                                            fontWeight: FontWeight.w800,
-                                            color: colorScheme.onTertiaryContainer,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 3),
-                                  Text(
-                                    'تم إرسال رسالة التهنئة وتفاصيل الهدية للعميل على الرقم (${widget.recipientPhone!.trim()})',
-                                    textAlign: TextAlign.center,
-                                    style: GoogleFonts.cairo(
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w600,
-                                      color: colorScheme.onTertiaryContainer,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                        ],
+                        _buildWhatsAppStatusCard(colorScheme),
 
                         if (widget.remainingChances > 0) ...[
                           const SizedBox(height: 14),
@@ -1016,6 +746,187 @@ class _WinnerCelebrationDialogState extends ConsumerState<WinnerCelebrationDialo
           ),
         ],
       ),
+    );
+  }
+
+  /// WhatsApp status card. Only a dispatch result with `isSuccess == true`
+  /// is reported as sent; a disabled campaign never promises or confirms a
+  /// message, and a skipped (`null`) result or an unknown state stays neutral.
+  Widget _buildWhatsAppStatusCard(ColorScheme colorScheme) {
+    final isEnUi = ref.read(localeProvider).languageCode == 'en';
+    final phone = (widget.recipientPhone ?? '').trim();
+    final future = widget.whatsappDispatchFuture;
+    final enabled = widget.whatsappEnabled;
+
+    final neutral = (
+      bg: colorScheme.secondaryContainer,
+      border: colorScheme.secondary,
+      fg: colorScheme.onSecondaryContainer,
+    );
+    final positive = (
+      bg: colorScheme.tertiaryContainer.withValues(alpha: 0.6),
+      border: colorScheme.tertiary.withValues(alpha: 0.65),
+      fg: colorScheme.onTertiaryContainer,
+    );
+
+    Widget card({
+      required ({Color bg, Color border, Color fg}) palette,
+      required Widget leading,
+      required String title,
+      required String subtitle,
+      Key? key,
+    }) {
+      return Padding(
+        key: key,
+        padding: const EdgeInsets.only(top: 12),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 280),
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(
+            color: palette.bg,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: palette.border, width: 1.4),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  leading,
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      title,
+                      style: GoogleFonts.cairo(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w800,
+                        color: palette.fg,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 3),
+              Text(
+                subtitle,
+                textAlign: TextAlign.center,
+                style: GoogleFonts.cairo(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  color: palette.fg.withValues(alpha: 0.95),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    Icon icon(IconData data, Color color) => Icon(data, color: color, size: 19);
+
+    // Disabled for the campaign: say so; no promise, no success.
+    if (enabled == false) {
+      return card(
+        key: const ValueKey('winner-whatsapp-disabled'),
+        palette: neutral,
+        leading: icon(Icons.notifications_off_rounded, neutral.fg),
+        title: isEnUi
+            ? 'WhatsApp notification is off for this campaign'
+            : 'إشعار الواتساب غير مفعّل لهذه الحملة',
+        subtitle: isEnUi
+            ? 'No WhatsApp message will be sent to the customer for this campaign'
+            : 'لن يتم إرسال رسالة واتساب للعميل بالجوائز في هذه الحملة',
+      );
+    }
+
+    // This screen neither knows the setting nor sends a message: no card.
+    if (enabled == null && future == null) return const SizedBox.shrink();
+
+    if (phone.isEmpty) {
+      return card(
+        key: const ValueKey('winner-whatsapp-no-phone'),
+        palette: neutral,
+        leading: icon(Icons.phone_missed_rounded, neutral.fg),
+        title: 'لم يتم إدخال رقم هاتف العميل',
+        subtitle: widget.remainingChances > 0
+            ? 'لم يتم تسجيل رقم الهاتف عند إدخال الفاتورة، ولن يتم إرسال رسالة التهنئة بالجوائز'
+            : 'لم يتم إدخال رقم هاتف العميل — لم يتم إرسال رسالة واتساب للعميل بالجوائز',
+      );
+    }
+
+    if (widget.remainingChances > 0) {
+      // The message goes out after the last chance, only when explicitly enabled.
+      if (enabled != true) return const SizedBox.shrink();
+      return card(
+        key: const ValueKey('winner-whatsapp-pending'),
+        palette: positive,
+        leading: icon(Icons.schedule_rounded, positive.fg),
+        title: 'إرسال الواتساب بعد اكتمال باقي السحوبات',
+        subtitle: 'سيتم إرسال رسالة التهنئة بكافة الجوائز على الرقم ($phone) فور استكمال باقي الفرص',
+      );
+    }
+
+    final notConfirmed = card(
+      key: const ValueKey('winner-whatsapp-not-confirmed'),
+      palette: neutral,
+      leading: icon(Icons.info_outline_rounded, neutral.fg),
+      title: isEnUi ? 'WhatsApp message not confirmed' : 'لم يتم تأكيد إرسال رسالة الواتساب',
+      subtitle: isEnUi
+          ? 'No WhatsApp message was confirmed from this screen — do not tell the customer it arrived'
+          : 'لا توجد رسالة واتساب مؤكدة من هذه الشاشة — لا تُبلغ العميل بوصولها',
+    );
+
+    if (future == null) return notConfirmed;
+
+    return FutureBuilder<WhatsAppGatewayResult?>(
+      future: future,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return card(
+            key: const ValueKey('winner-whatsapp-sending'),
+            palette: positive,
+            leading: SizedBox(
+              width: 16,
+              height: 16,
+              child: CircularProgressIndicator(strokeWidth: 2, color: colorScheme.tertiary),
+            ),
+            title: 'جاري إرسال رسالة الواتساب...',
+            subtitle: 'يتم الآن إرسال تفاصيل الهدية إلى الرقم ($phone)',
+          );
+        }
+
+        final result = snapshot.hasError ? null : snapshot.data;
+        final resolvedPhone = (result?.recipientPhone ?? phone).trim();
+
+        if (result?.isSuccess == true) {
+          return card(
+            key: const ValueKey('winner-whatsapp-sent'),
+            palette: positive,
+            leading: icon(Icons.check_circle_rounded, positive.fg),
+            title: 'تم إرسال الواتساب بنجاح',
+            subtitle: resolvedPhone.isNotEmpty
+                ? 'تم إرسال رسالة التهنئة وتفاصيل الهدية للعميل على الرقم ($resolvedPhone)'
+                : 'تم إرسال رسالة التهنئة وتفاصيل الهدية للعميل عبر الواتساب',
+          );
+        }
+
+        if (snapshot.hasError || result != null) {
+          return card(
+            key: const ValueKey('winner-whatsapp-failed'),
+            palette: neutral,
+            leading: icon(Icons.warning_amber_rounded, neutral.fg),
+            title: isEnUi
+                ? (resolvedPhone.isNotEmpty ? 'Message could not reach $resolvedPhone' : 'Message could not be delivered')
+                : (resolvedPhone.isNotEmpty ? 'تعذر وصول الرسالة إلى الرقم $resolvedPhone' : 'تعذر وصول الرسالة'),
+            subtitle: isEnUi ? 'Make sure the number is active on WhatsApp' : 'تأكد من تفعيل الرقم على الواتساب',
+          );
+        }
+
+        // Skipped / in progress elsewhere / unknown: never claim success or a reason.
+        return notConfirmed;
+      },
     );
   }
 }

@@ -880,6 +880,7 @@ class _DirectGiftClaimScreenState extends ConsumerState<DirectGiftClaimScreen>
       linkedGifts: _effectiveLinkedGifts,
       remainingChances: 0,
       recipientPhone: effectivePhone.isNotEmpty ? effectivePhone : null,
+      whatsappEnabled: _isWhatsAppWinnerNotificationEnabled,
       whatsappDispatchFuture: _isWhatsAppWinnerNotificationEnabled ? _whatsappFuture : null,
       onNextChance: null,
       onNextCustomer: () {
