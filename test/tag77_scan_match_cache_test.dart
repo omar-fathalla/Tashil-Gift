@@ -134,8 +134,12 @@ void main() {
       final copyRules = [for (final r in rules) PromotionalRuleItem.fromMap(r.toMap())];
       expect(fingerprint(PromotionalRuleMatcher.matchAllWithMultipliers(result: base, promotionalRules: copyRules)), expectedBase);
       final stats = PromotionalMatchScope.statsOf(PromotionalMatchScope.current!);
-      expect(stats.misses, 3);
-      expect(stats.hits, 1);
+      // TAG-127: the base receipt has a line that the narrow offer holds
+      // outside its own list and the ladder accepts, so it is priced 3 ways
+      // (as before, narrow offer kept to its list, without the narrow offer):
+      // base 3 misses, cleared 1, base again 3 hits, copied rules 3 misses.
+      expect(stats.misses, 7);
+      expect(stats.hits, 3);
     });
   });
 

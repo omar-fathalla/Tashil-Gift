@@ -3812,15 +3812,47 @@ class PromotionalRuleMatcher {
     int? maxUnitsPerReceipt,
     String spendLadderMode = 'exclusive',
   }) {
-    List<MatchedPromotionalRuleResult> run(List<PromotionalRuleItem> rules) => _matchAllUncappedInScope(
+    List<MatchedPromotionalRuleResult> run(
+      List<PromotionalRuleItem> rules, {
+      Set<String>? generalAcceptedLines,
+    }) =>
+        _matchAllUncappedInScope(
           result: result,
           extractedProducts: extractedProducts,
           promotionalRules: rules,
           allowCampaignMultipliers: allowCampaignMultipliers,
           capSpendToAiTotal: capSpendToAiTotal,
           spendLadderMode: spendLadderMode,
+          generalAcceptedLines: generalAcceptedLines,
         );
-    var raw = run(promotionalRules);
+    // A cap of 1 is the old one-gift clamp. On an exclusive ladder it must not
+    // drop the remainder tier; a cap set above 1 still trims, switch on or off.
+    final int cap;
+    if (maxUnitsPerReceipt == null) {
+      cap = 0;
+    } else {
+      final bool ladder = EventModel.normalizeSpendLadderMode(spendLadderMode) != 'consuming' &&
+          hasExclusiveSpendLadder(promotionalRules);
+      cap = ladder
+          ? (maxUnitsPerReceipt > 1 ? maxUnitsPerReceipt : 0)
+          : (allowCampaignMultipliers && maxUnitsPerReceipt > 0 ? maxUnitsPerReceipt : 0);
+    }
+    List<MatchedPromotionalRuleResult> capped(List<MatchedPromotionalRuleResult> m) => cap <= 0
+        ? m
+        : capMatchedRuleUnits(
+            m,
+            allowMultipleChances: true,
+            maxChancesPerReceipt: cap,
+          );
+    // Each way of pricing is compared after the per-receipt cap (TAG-127), so
+    // the way that wins is the one that pays most once trimmed. On a tie the
+    // earlier way stays.
+    var best = capped(run(promotionalRules));
+    void consider(List<MatchedPromotionalRuleResult> m) {
+      final c = capped(m);
+      if (matchedValue(c) > matchedValue(best)) best = c;
+    }
+
     // TAG-102: a line counts toward one offer only. When a special offer
     // holds a company line that a company-wide spend rule would also count,
     // the receipt gets whichever way pays the customer more.
@@ -3830,24 +3862,25 @@ class PromotionalRuleMatcher {
           : extractedProducts;
       final holding = specialRulesHoldingCompanyLines(lines, promotionalRules);
       if (holding.isNotEmpty) {
-        final alternative = run(promotionalRules.where((r) => !holding.contains(r.id)).toList());
-        if (matchedValue(alternative) > matchedValue(raw)) raw = alternative;
+        consider(run(promotionalRules.where((r) => !holding.contains(r.id)).toList()));
+      }
+      // TAG-127: a narrow offer (its own list, «from the following items
+      // only») also took lines outside its list that a company-wide spend rule
+      // accepts by its brand words (an item missing from the lists, a carton
+      // barcode). Two more ways are priced: the narrow offer kept to its own
+      // list for those lines, and the campaign without the narrow offers that
+      // hold them. The receipt keeps the way that pays the customer most, so
+      // it never gets less than before.
+      final accepted = linesAcceptedByGeneralSpendRule(lines, promotionalRules);
+      if (accepted.isNotEmpty) {
+        final narrow = narrowRulesHoldingGeneralLines(lines, promotionalRules, accepted);
+        if (narrow.isNotEmpty) {
+          consider(run(promotionalRules, generalAcceptedLines: accepted));
+          consider(run(promotionalRules.where((r) => !narrow.contains(r.id)).toList()));
+        }
       }
     }
-    if (maxUnitsPerReceipt == null) return raw;
-    // A cap of 1 is the old one-gift clamp. On an exclusive ladder it must not
-    // drop the remainder tier; a cap set above 1 still trims, switch on or off.
-    final bool ladder = EventModel.normalizeSpendLadderMode(spendLadderMode) != 'consuming' &&
-        hasExclusiveSpendLadder(promotionalRules);
-    final int cap = ladder
-        ? (maxUnitsPerReceipt > 1 ? maxUnitsPerReceipt : 0)
-        : (allowCampaignMultipliers && maxUnitsPerReceipt > 0 ? maxUnitsPerReceipt : 0);
-    if (cap <= 0) return raw;
-    return capMatchedRuleUnits(
-      raw,
-      allowMultipleChances: true,
-      maxChancesPerReceipt: cap,
-    );
+    return best;
   }
 
   /// TAG-102: ids of the narrow spend rules (not company-wide) that hold, by
@@ -3873,6 +3906,77 @@ class PromotionalRuleMatcher {
     }
     return out;
   }
+
+  /// TAG-127: a spend rule that covers the whole company and matches by its
+  /// brand words (not list-only). Its acceptance of a line is what keeps a
+  /// narrow offer off that line.
+  static bool _isGeneralBrandWordSpendRule(PromotionalRuleItem r) =>
+      !r.isCombo &&
+      (r.isSpendBased || r.conditionType == 'by_spend') &&
+      isCompanyWideSpendRule(r) &&
+      !r.listOnlyMatching;
+
+  /// TAG-127: a spend offer with its own product list that does not cover the
+  /// whole company (e.g. «300 -> 50 from the following items only»).
+  static bool isNarrowListedSpendRule(PromotionalRuleItem r) =>
+      !r.isCombo &&
+      (r.isSpendBased || r.conditionType == 'by_spend') &&
+      r.hasListedItems &&
+      !isCompanyWideSpendRule(r);
+
+  /// TAG-127: key of a receipt line for [linesAcceptedByGeneralSpendRule]:
+  /// what decides a match (company flag, barcode, name), so a copy of the
+  /// same line has the same key.
+  static String generalLineKey(ExtractedProductItem p) =>
+      '${p.isTargetCompany ? 1 : 0}|${p.barcode.trim()}|${_normalize(p.name)}';
+
+  /// TAG-127: keys ([generalLineKey]) of the company lines of [lines] that a
+  /// company-wide spend rule of [rules] accepts by its own list or brand
+  /// words. The company flag alone (the spend bypass) does not count, so a
+  /// company line with no barcode and no brand word is not in the set.
+  static Set<String> linesAcceptedByGeneralSpendRule(
+    List<ExtractedProductItem> lines,
+    List<PromotionalRuleItem> rules,
+  ) {
+    final general = rules.where(_isGeneralBrandWordSpendRule).toList();
+    if (general.isEmpty || !rules.any(isNarrowListedSpendRule)) return const {};
+    final out = <String>{};
+    for (final line in lines) {
+      // Like the server's ladder pool, only a company line can move there.
+      if (!line.isTargetCompany) continue;
+      final key = generalLineKey(line);
+      if (out.contains(key)) continue;
+      if (general.any((g) => _matchesProduct(line, g.triggerProduct, g, null, rules, false))) {
+        out.add(key);
+      }
+    }
+    return out;
+  }
+
+  /// TAG-127: ids of the narrow offers ([isNarrowListedSpendRule]) that, by
+  /// their own match, hold a line of [lines] outside their own list while a
+  /// company-wide spend rule accepts it ([accepted]).
+  static Set<String> narrowRulesHoldingGeneralLines(
+    List<ExtractedProductItem> lines,
+    List<PromotionalRuleItem> rules,
+    Set<String> accepted,
+  ) {
+    final out = <String>{};
+    for (final rule in rules) {
+      if (!isNarrowListedSpendRule(rule)) continue;
+      final holds = lines.any((line) =>
+          accepted.contains(generalLineKey(line)) &&
+          !listedItemMatch(line, rule) &&
+          _matchesProduct(line, rule.triggerProduct, rule, null, rules, false));
+      if (holds) out.add(rule.id);
+    }
+    return out;
+  }
+
+  /// TAG-127: while one way of pricing a receipt is computed, the keys of the
+  /// lines a narrow offer may not take outside its own list. Null otherwise.
+  /// The matcher is synchronous, so the value never leaks between receipts.
+  static Set<String>? _generalAcceptedLineKeys;
 
   /// Total value of a match: each rule's unit value times its units.
   static double matchedValue(List<MatchedPromotionalRuleResult> matches) =>
@@ -4057,8 +4161,13 @@ class PromotionalRuleMatcher {
     bool allowCampaignMultipliers = true,
     bool capSpendToAiTotal = true,
     String spendLadderMode = 'exclusive',
+    Set<String>? generalAcceptedLines,
   }) {
-    List<MatchedPromotionalRuleResult> compute() => _matchAllUncapped(
+    List<MatchedPromotionalRuleResult> compute() {
+      final previous = _generalAcceptedLineKeys;
+      _generalAcceptedLineKeys = generalAcceptedLines;
+      try {
+        return _matchAllUncapped(
           result: result,
           extractedProducts: extractedProducts,
           promotionalRules: promotionalRules,
@@ -4066,6 +4175,10 @@ class PromotionalRuleMatcher {
           capSpendToAiTotal: capSpendToAiTotal,
           spendLadderMode: spendLadderMode,
         );
+      } finally {
+        _generalAcceptedLineKeys = previous;
+      }
+    }
     final scope = PromotionalMatchScope.current;
     if (scope == null || promotionalRules.isEmpty) return compute();
     final effectiveProducts =
@@ -4080,6 +4193,7 @@ class PromotionalRuleMatcher {
       allowCampaignMultipliers: allowCampaignMultipliers,
       capSpendToAiTotal: capSpendToAiTotal,
       spendLadderMode: spendLadderMode,
+      generalAcceptedLines: generalAcceptedLines,
     );
     return scope._lookup(key, promotionalRules, compute);
   }
@@ -4091,12 +4205,19 @@ class PromotionalRuleMatcher {
     required bool allowCampaignMultipliers,
     required bool capSpendToAiTotal,
     required String spendLadderMode,
+    Set<String>? generalAcceptedLines,
   }) {
     final b = StringBuffer()
       ..write(allowCampaignMultipliers ? 'M1' : 'M0')
       ..write(capSpendToAiTotal ? 'C1' : 'C0')
       ..write('|')
       ..write(spendLadderMode);
+    // TAG-127: the guarded pricing is a different answer for the same lines.
+    if (generalAcceptedLines != null) {
+      b
+        ..write('|G')
+        ..write(jsonEncode((generalAcceptedLines.toList()..sort())));
+    }
     if (result == null) {
       b.write('|R-');
     } else {
@@ -5218,6 +5339,16 @@ class PromotionalRuleMatcher {
     // company flag widens it.
     if (rule != null && rule.listOnlyMatching) {
       return listedItemMatch(product, rule);
+    }
+    // TAG-127: in the guarded pricing a narrow offer does not take a line
+    // outside its own list that a company-wide spend rule accepts.
+    final guardKeys = _generalAcceptedLineKeys;
+    if (guardKeys != null &&
+        rule != null &&
+        isNarrowListedSpendRule(rule) &&
+        guardKeys.contains(generalLineKey(product)) &&
+        !listedItemMatch(product, rule)) {
+      return false;
     }
     // Company spend bypass: a target-company product counts toward a spend rule
     // even when its (often OCR-misspelled) name doesn't match the rule's brands.
