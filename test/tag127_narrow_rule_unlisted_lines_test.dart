@@ -152,6 +152,55 @@ void main() {
     });
   });
 
+  group('review follow-ups', () {
+    test('a line with no barcode but the full name of a rule_1 item stays with rule_1', () {
+      // The fixture keeps barcodes only; give rule_1 two catalog names.
+      const names = ['اكس اسبراي دارك تمبتيشن 150 مل', 'لوكس شاور جيل سوفت روز 500 مل'];
+      final named = [
+        for (final r in rules)
+          r.id == 'rule_1'
+              ? PromotionalRuleItem.fromMap({...r.toMap(), 'selectedProductNames': names})
+              : r,
+      ];
+      final m = match([line(names[0], '', 160), line(names[1], '', 160)], named);
+      expect(unitsByRule(m), {'rule_1': 1});
+    });
+
+    test('a competitor line with a ladder brand word is not accepted (server pool is company lines)', () {
+      final l = line('شامبو منافس 400 مل', '', 400, target: false);
+      expect(PromotionalRuleMatcher.linesAcceptedByGeneralSpendRule([l], rules), isEmpty);
+      expect(
+        vouchers(match([...receipt1110(), l], rules)),
+        vouchers(match(receipt1110(), rules)),
+      );
+    });
+
+    test('tie: when the extra ways pay the same, the first way is kept', () {
+      // 320 of an unlisted shampoo: rule_1 1 x 50 or the 200 tier 1 x 50.
+      final m = match([line('صانسيلك شامبو 350 + بلسم 350 عرض 2 اون 2', '6221155611604', 320)], rules);
+      expect(vouchers(m), 50);
+      expect(unitsByRule(m), {'rule_1': 1});
+    });
+
+    test('the cap is applied before the ways are compared', () {
+      // Cap 2 on 1,110: the ladder (200 + 100) keeps both units; rule_1 x3
+      // would be trimmed to 100. The capped ladder wins.
+      final m = match(receipt1110(), rules, maxUnits: 2);
+      expect(vouchers(m), 300);
+    });
+
+    test('1,110 carton inside a scan memo gives the same answer', () async {
+      final outside = vouchers(match(receipt1110(), rules));
+      final inside = await PromotionalMatchScope.run(() async {
+        final first = vouchers(match(receipt1110(), rules));
+        expect(vouchers(match(receipt1110(), rules)), first);
+        return first;
+      });
+      expect(inside, outside);
+      expect(inside, 300);
+    });
+  });
+
   group('what a company-wide rule accepts (no company bypass)', () {
     test('an unlisted line with a ladder brand word is accepted', () {
       final keys = PromotionalRuleMatcher.linesAcceptedByGeneralSpendRule(receipt1110(), rules);
