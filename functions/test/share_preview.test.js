@@ -6,6 +6,7 @@ const {
   matchSharePreviewRoute,
   handleSharePreview,
   clearSharePreviewCache,
+  setIndexHtmlFetcherForTest,
   SHARE_PREVIEW_MAX_INSTANCES,
   SHARE_PREVIEW_REWRITES,
   SLUG_CAMPAIGN_LOOKUP_LIMIT,
@@ -19,6 +20,13 @@ const firebaseJson = JSON.parse(
   fs.readFileSync(path.join(__dirname, "../../firebase.json"), "utf8"),
 );
 const hostingRewrites = firebaseJson.hosting.rewrites;
+
+// TAG-123: serve the repo's web/index.html as the deployed shell, so every
+// route test below also covers the index-based page.
+const repoIndexHtml = fs
+  .readFileSync(path.join(__dirname, "../../web/index.html"), "utf8")
+  .replace("$FLUTTER_BASE_HREF", "/");
+setIndexHtmlFetcherForTest(async () => repoIndexHtml);
 
 function createDb(seed = {}) {
   const docs = new Map(Object.entries(seed));
