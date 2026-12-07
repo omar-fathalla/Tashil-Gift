@@ -73,7 +73,8 @@ void main() {
 
       // Check header title & company subtitle
       expect(find.text('سجل السحب والتوزيع اليومي للهدايا'), findsOneWidget);
-      expect(find.text('مهرجان يونيليفر الصيفي (يونيليفر)'), findsOneWidget);
+      // TAG-134: names are bidi-isolated (FSI/PDI).
+      expect(find.text('\u2068مهرجان يونيليفر الصيفي\u2069 (\u2068يونيليفر\u2069)'), findsOneWidget);
 
       // Check M3 Segmented Tabs
       expect(find.text('حركة السحب والتوزيع اليومي'), findsOneWidget);
