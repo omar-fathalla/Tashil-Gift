@@ -3014,30 +3014,22 @@ class _ClientReceiptUploadScreenState
     AiReceiptAnalysisResult r,
     List<String> reasons,
     double minimumSpend,
-  ) {
-    final msg = '${r.message} ${reasons.join(' ')}';
-    if (r.isHandwritten) return ReceiptIssueKind.handwritten;
-    if (r.isTampered) return ReceiptIssueKind.tampered;
-    if (r.isScreenCapture) return ReceiptIssueKind.screenCapture;
-    if (!r.isThermalPosReceipt) return ReceiptIssueKind.notReceipt;
-    final fromText = classifyConditionText(msg);
-    if (fromText == ReceiptIssueKind.unreadable ||
-        fromText == ReceiptIssueKind.incomplete ||
-        fromText == ReceiptIssueKind.notReceipt) {
-      return fromText;
-    }
-    final hasProducts =
+  ) => kindForInvalidReceipt(
+    isHandwritten: r.isHandwritten,
+    isTampered: r.isTampered,
+    isScreenCapture: r.isScreenCapture,
+    isThermalPosReceipt: r.isThermalPosReceipt,
+    message: r.message,
+    reasons: reasons,
+    hasProducts:
         r.extractedProducts.any((p) => p.isTargetCompany) ||
-        r.targetCompanyTotal > 0;
-    if (!hasProducts) return ReceiptIssueKind.noProducts;
-    if (_chainMet(r) == false) return ReceiptIssueKind.wrongChain;
-    if (!r.isBranchMatched) return ReceiptIssueKind.wrongBranch;
-    if (_dateMet(r) == false) return ReceiptIssueKind.outOfDate;
-    if (minimumSpend > 0 && r.targetCompanyTotal < minimumSpend) {
-      return ReceiptIssueKind.belowMinimum;
-    }
-    return reasons.isNotEmpty ? classifyConditionText(reasons.first) : fromText;
-  }
+        r.targetCompanyTotal > 0,
+    chainMet: _chainMet(r),
+    isBranchMatched: r.isBranchMatched,
+    dateMet: _dateMet(r),
+    minimumSpend: minimumSpend,
+    targetCompanyTotal: r.targetCompanyTotal,
+  );
 
   bool? _chainMet(AiReceiptAnalysisResult r) {
     final allowed = (_activeEvent?.retailChainName ?? '').trim();

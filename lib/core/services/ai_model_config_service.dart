@@ -113,14 +113,6 @@ class GeminiModelPreset {
       isLatest: true,
     ),
     GeminiModelPreset(
-      id: AiModels.gemini38Pro,
-      titleAr: 'جيميناي 3.8 برو (High الاستدلال والتدقيق العميق)',
-      titleEn: '${AiModels.gemini38ProLabel} (High Reasoning & Deep Audit)',
-      descriptionAr: 'قدرات استدلال وتفكير متقدمة لحساب العروض المركبة وحزم الكومبو والخصومات متعددة الشروط.',
-      badge: 'استدلال عميق 🧠',
-      isLatest: true,
-    ),
-    GeminiModelPreset(
       id: AiModels.gemini36Flash,
       titleAr: 'جيميناي 3.6 فلاش (الاحتياطي الأول)',
       titleEn: '${AiModels.gemini36FlashLabel} (Primary Fallback)',
@@ -207,7 +199,11 @@ class AiModelConfig {
       primaryModel: primary != null && primary.isNotEmpty ? primary : AiModels.defaultPrimary,
       fallbackModel: fallback != null && fallback.isNotEmpty ? fallback : AiModels.defaultFallback,
       fastTierModel: fastTier != null && fastTier.isNotEmpty ? fastTier : AiModels.defaultFastTier,
-      deepAuditModel: deepAudit != null && deepAudit.isNotEmpty ? deepAudit : AiModels.defaultDeepAudit,
+      deepAuditModel: deepAudit != null &&
+              deepAudit.isNotEmpty &&
+              !AiModels.unavailableDeepAuditModels.contains(deepAudit)
+          ? deepAudit
+          : AiModels.defaultDeepAudit,
       agentMode: AiAgentMode.fromCode(modeCode),
       thinkingBudget: budget,
       customModelIdentifier: custom != null && custom.isNotEmpty ? custom : null,

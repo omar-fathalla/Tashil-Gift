@@ -232,7 +232,7 @@ Hosting rewrites (`firebase.json`): `/waha/**` ← `wahaProxy`، روابط ال
 * **`CampaignBriefDialog`** — فكرة الحملة وقواعد العرض بصياغة مفهومة والفروع المشاركة متجمعة حسب السلسلة (بالـ ID أولًا، والاسم fallback للحملات القديمة).
 * **`CampaignGiftBalanceDialog`** — هدايا الحملة، سجل الصرف اليومي بتنقّل بالتاريخ، ورصيد الفرع. المندوب يقدر «يثبّت» فرعه (محفوظ محليًا).
 * **`PromoterInvoicesDialog`** — سجل فواتير المندوب: فواتيره هو (`submittedByUid`)، وتاريخ الفرع كله عن طريق `listBranchReceipts` (المندوب الـ anonymous مش بيقدر يقرا فواتير غيره مباشرة). بحث وفلترة بالفرع والتاريخ. إعادة الفحص (قواعد سريعة أو AI كامل) **للأدمن بس**.
-* **`ReceiptIssueDialog`** — مكان واحد لكل أسباب الرفض والأخطاء التقنية، بعنوان وتلميح «تعمل إيه» بالعربي والإنجليزي، وكود الخطأ صغير للدعم.
+* **`ReceiptIssueDialog`** — مكان واحد لكل أسباب الرفض والأخطاء التقنية، بعنوان وتلميح «تعمل إيه» بالعربي والإنجليزي، وكود الخطأ صغير للدعم. اختيار السبب في `kindForInvalidReceipt` (دالة pure، ترتيب ثابت)، والنص الحر بيتصنّف بـ `classifyConditionText`: «غير معتمد» لوحدها مش «مش بون كاشير» (TAG-125: رفض الفرع/السلسلة كان بيظهر «الصورة ليست بون كاشير»).
 * **`UnifiedMultiCampaignClaimScreen`** — لما فاتورة واحدة تستحق من أكتر من حملة لنفس الشركة: خانات أرقام الفواتشر لكل حملة وصرف الكل.
 
 ### 7.3 الألعاب وصرف الهدايا (`features/games/presentation/`)
@@ -418,8 +418,9 @@ feature branch ──PR──► dev ──(version PR)──► release PR ─�
 | `dev-deploy.yml` | يدوي | نشر ref معيّن على `tashil-gift-dev` |
 | `deploy-dev-backend.yml` | يدوي | functions وrules وindexes على dev |
 | `deploy-production.yml` | push على `main` أو يدوي (rollback بـ `ref` و`allow_older_version`) | hosting + functions + firestore:rules على `tashil-gift` |
+| `deploy-prod-indexes.yml` | يدوي بس | مقارنة indexes الإنتاج بالملف، ونشرها بعد موافقة `production` (TAG-76) |
 
-* الـ indexes ما بتتنشرش أوتوماتيك على الإنتاج (TAG-76).
+* الـ indexes ما بتتنشرش أوتوماتيك على الإنتاج. بتتنشر يدوي بـ `deploy-prod-indexes.yml` (TAG-76): الـ jobs الاتنين ورا موافقة environment `production`؛ `mode=diff` بيقارن بس، و`mode=deploy` بينشر من commit موجود على `main` بس، ومن غير `--force` (عمره ما بيمسح index).
 * **صلاحيات IAM للنشر (TAG-103):** أول Firestore trigger (`onCompanyProductWritten`) احتاج `roles/datastore.viewer` لحساب النشر و roles لـ Pub/Sub service agent وcompute default SA، وEventarc محتاج دقايق بعد الإضافة. القايمة والأوامر في `docs/08-ci-cd-and-release.md` («صلاحيات IAM للنشر»)؛ راجعها قبل أي مشروع جديد أو trigger جديد. `deploy-production.yml` فيه preflight (`tool/ci/firestore_deploy_preflight.py`، قراية بس) بيوقف قبل النشر لو حساب النشر مش قادر يقرا `databases/(default)`، ولو النشر فشل الـ summary بيحذّر إن الـ rules والـ functions ممكن تكون اتنشرت جزئيًا.
 * بيانات dev الوهمية: `tool/seed_dev.js` (أو push على `dev` فيه `[seed]` في **عنوان** الـ commit؛ ما بيغيّرش أي باسورد موجود). باسورد `dev-admin@example.com` ثابت = GitHub secret `DEV_ADMIN_PASSWORD` (كل نشر على `dev` بيرجّعه ليه، `tool/dev/pin_dev_admin_password.js`). ما تغيّرش باسوردات dev من غير ما تسأل محمد. التفاصيل في `docs/DEV_ENVIRONMENT.md`.
 * بعد أي نشر مصرّح بيه اذكر: الإصدار (`v2.0.X (Build #N)`)، و https://console.firebase.google.com/project/tashil-gift/overview ، و https://tashil-gift.web.app (AGENTS.md #3).

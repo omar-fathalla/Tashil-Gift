@@ -21,11 +21,11 @@ void main() {
       expect(AiAgentMode.highReasoning.displayNameAr, contains('الاستدلال'));
     });
 
-    test('GeminiModelPreset presets contains 3.7 and 3.8 models', () {
+    test('GeminiModelPreset presets contains 3.7 and 3.8-flash models, not 3.8-pro', () {
       final ids = GeminiModelPreset.presets.map((p) => p.id).toList();
       expect(ids, contains('gemini-3.7-flash'));
       expect(ids, contains('gemini-3.8-flash'));
-      expect(ids, contains('gemini-3.8-pro'));
+      expect(ids, isNot(contains('gemini-3.8-pro'))); // TAG-116: not available to the API key
       expect(ids, contains('gemini-3.6-flash'));
       expect(ids, contains('gemini-2.5-flash'));
     });
