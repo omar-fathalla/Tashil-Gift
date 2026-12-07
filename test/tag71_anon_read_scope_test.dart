@@ -1,6 +1,8 @@
 import 'package:al_mraay/core/services/company_catalog_cache.dart';
 import 'package:al_mraay/core/services/company_products_service.dart';
 import 'package:al_mraay/core/services/retail_chains_service.dart';
+import 'package:al_mraay/core/utils/store_code_branch_resolver.dart';
+import 'package:al_mraay/features/admin/domain/retail_chain_model.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -99,6 +101,38 @@ void main() {
       expect(b1.receiptSignature?.headerKeywords, ['FATHALLA']);
       expect(b1.receiptSignature?.commercialReg, '');
       expect(list[1].receiptSignature, isNull);
+    });
+
+    test('StoreCodeBranchResolver picks the same branch from the callable result and the full doc', () {
+      // Full branch docs as the admin reads them (incl. fields the callable drops).
+      final full = [
+        BranchModel.fromMap({
+          'retailChainId': 'gomla', 'retailChainName': 'جملة ماركت', 'branchName': 'جملة 418',
+          'branchCode': 'GML-418', 'city': 'القاهرة', 'address': 'a',
+          'receiptSignature': {'storeId': '418', 'receiptPattern': '0001/418/20261201',
+            'commercialReg': 'CR', 'footerKeywords': ['x']},
+        }, 'g418'),
+        BranchModel.fromMap({
+          'retailChainId': 'gomla', 'branchName': 'جملة 77', 'branchCode': '77',
+        }, 'g77'),
+      ];
+      // The same branches as listCampaignBranches returns them (projectBranch).
+      final viaServer = RetailChainsService.parseCampaignBranches({
+        'branches': [
+          {'id': 'g418', 'branchName': 'جملة 418', 'branchCode': 'GML-418', 'retailChainId': 'gomla',
+            'retailChainName': 'جملة ماركت', 'city': 'القاهرة', 'address': 'a',
+            'receiptSignature': {'storeId': '418', 'receiptPattern': '0001/418/20261201', 'posNumberPattern': '',
+              'taxNumber': '', 'hotline': '', 'headerKeywords': []}},
+          {'id': 'g77', 'branchName': 'جملة 77', 'branchCode': '77', 'retailChainId': 'gomla',
+            'retailChainName': '', 'city': '', 'address': ''},
+        ],
+      });
+      for (final receipt in ['0093/418/20261205', '12/77/20261205', '5/999/20261205']) {
+        expect(StoreCodeBranchResolver.resolve(receipt, viaServer)?.id,
+            StoreCodeBranchResolver.resolve(receipt, full)?.id, reason: receipt);
+      }
+      expect(StoreCodeBranchResolver.resolve('0093/418/20261205', viaServer)?.id, 'g418');
+      expect(StoreCodeBranchResolver.resolve('12/77/20261205', viaServer)?.id, 'g77');
     });
 
     test('bad payloads give an empty list', () {
