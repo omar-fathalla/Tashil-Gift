@@ -4164,7 +4164,15 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                       ));
                       return;
                     }
-                    final keepFallback = scoped && existingRule?.productScope != null;
+                    // TAG-128 review: converting an existing rule keeps its
+                    // fields exactly as stored (older app versions read them).
+                    final matchFields = CampaignEditSave.ruleMatchFields(
+                      existing: existingRule,
+                      scoped: scoped,
+                      conditionType: conditionType,
+                      hasPickedProducts: selectedProductNames.isNotEmpty || selectedBarcodes.isNotEmpty,
+                      requiredBrands: requiredBrands,
+                    );
 
                     final updatedRule = PromotionalRuleItem(
                       id: ruleId,
@@ -4176,12 +4184,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                       maxSpend: maxSpend != null && maxSpend > 0 ? maxSpend : null,
                       discountTolerance: discountTolerance,
                       matchMode: matchMode,
-                      requiredBrands: keepFallback
-                          ? existingRule!.requiredBrands
-                          : conditionType == 'combo_spend' ||
-                                  (selectedProductNames.isEmpty && selectedBarcodes.isEmpty)
-                              ? requiredBrands
-                              : const <String>[],
+                      requiredBrands: matchFields.requiredBrands,
                       selectedProductIds: selectedProductIds,
                       selectedBarcodes: selectedBarcodes,
                       selectedProductNames: selectedProductNames,
@@ -4195,14 +4198,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                       linkedGifts: finalLinkedGifts,
                       gameType: selectedRuleGameType,
                       rewardOptions: List<RewardOption>.from(dialogRewardOptions),
-                      // TAG-102: combo bundles need their brand words.
-                      // TAG-102: a rule with picked products counts them only.
-                      matchBrandWords: keepFallback
-                          ? existingRule!.matchBrandWords
-                          : conditionType == 'combo_spend' ||
-                                  (selectedProductNames.isEmpty && selectedBarcodes.isEmpty)
-                              ? null
-                              : false,
+                      matchBrandWords: matchFields.matchBrandWords,
                       productScope: scoped
                           ? ProductScope(excludeRuleIds: scopeIds, brandWords: scopeWords)
                           : null,

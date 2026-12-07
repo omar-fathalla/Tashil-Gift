@@ -274,6 +274,29 @@ class CampaignEditSave {
     return null;
   }
 
+  /// The brand words and matchBrandWords the rule dialog saves.
+  /// TAG-102: combo bundles keep their brand words; a rule with picked
+  /// products matches them only (matchBrandWords false, no brand words).
+  /// TAG-128 (review): a rule saved with a productScope keeps both fields of
+  /// the stored rule [existing] exactly as they were, even when the scope is
+  /// new, because older app versions still match by those fields.
+  static ({List<String> requiredBrands, bool? matchBrandWords}) ruleMatchFields({
+    required PromotionalRuleItem? existing,
+    required bool scoped,
+    required String conditionType,
+    required bool hasPickedProducts,
+    required List<String> requiredBrands,
+  }) {
+    if (scoped && existing != null) {
+      return (requiredBrands: existing.requiredBrands, matchBrandWords: existing.matchBrandWords);
+    }
+    final brandWords = conditionType == 'combo_spend' || !hasPickedProducts;
+    return (
+      requiredBrands: brandWords ? requiredBrands : const <String>[],
+      matchBrandWords: brandWords ? null : false,
+    );
+  }
+
   /// TAG-128: ids of the rules whose productScope the admin removed in this
   /// editor ([opened] had it, [draft] keeps the rule without it). The server
   /// refuses such a removal unless the id is listed, so an older editor that

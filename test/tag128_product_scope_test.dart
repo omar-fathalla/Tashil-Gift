@@ -34,7 +34,7 @@ PromotionalRuleItem _ladder(String id, double min, {Map<String, dynamic>? scope 
       'selectedBarcodes': ['6221155607584'],
       'requiredBrands': ['دوف'],
       'rewardValue': '50',
-      if (scope != null) 'productScope': scope,
+      'productScope': ?scope,
     });
 
 ExtractedProductItem _line(String name, double price, String barcode, {bool company = true}) =>
@@ -122,6 +122,54 @@ void main() {
       for (final rules in bad) {
         expect(CampaignEditSave.productScopeProblem(rules), isNotNull);
       }
+    });
+
+    test('converting an existing listed rule keeps requiredBrands and matchBrandWords as stored', () {
+      final stored = _ladder('rule_2', 200, scope: null); // list + brand words, matchBrandWords null
+      expect(stored.matchBrandWords, isNull);
+      final fields = CampaignEditSave.ruleMatchFields(
+        existing: stored,
+        scoped: true,
+        conditionType: 'by_spend',
+        hasPickedProducts: true,
+        requiredBrands: const [],
+      );
+      final converted = stored.copyWith(
+        requiredBrands: fields.requiredBrands,
+        productScope: const ProductScope(excludeRuleIds: ['rule_1'], brandWords: ['دوف']),
+      );
+      final map = converted.toMap();
+      expect(map['requiredBrands'], ['دوف']);
+      expect(map.containsKey('matchBrandWords'), isFalse);
+      expect(map['selectedBarcodes'], ['6221155607584']);
+      expect(map['productScope'], isNotNull);
+      // Without a scope the dialog still applies TAG-102 (picked products only).
+      final plain = CampaignEditSave.ruleMatchFields(
+        existing: stored,
+        scoped: false,
+        conditionType: 'by_spend',
+        hasPickedProducts: true,
+        requiredBrands: const ['دوف'],
+      );
+      expect(plain.requiredBrands, isEmpty);
+      expect(plain.matchBrandWords, isFalse);
+    });
+
+    test('the old matcher on a converted rule gives today\'s answer (fields unchanged)', () {
+      // An older app ignores productScope: same rule without the field.
+      final rules = [_rule1(), _ladder('rule_2', 200), _ladder('rule_3', 400)];
+      final legacy = [for (final r in rules) PromotionalRuleItem.fromMap(Map.of(r.toMap())..remove('productScope'))];
+      final before = [_rule1(), _ladder('rule_2', 200, scope: null), _ladder('rule_3', 400, scope: null)];
+      final line = [_line('دوف شامبو 400 مل', 210, '6221155607584')];
+      int units(List<PromotionalRuleItem> r) => PromotionalRuleMatcher.matchAllWithMultipliers(
+            extractedProducts: line,
+            promotionalRules: r,
+            allowCampaignMultipliers: true,
+            capSpendToAiTotal: false,
+            spendLadderMode: 'exclusive',
+          ).fold<int>(0, (s, m) => s + m.multiplier);
+      expect(units(legacy), units(before));
+      expect(legacy.map((r) => r.toMap()).toList(), before.map((r) => r.toMap()).toList());
     });
 
     test('a scope removed in this editor is sent as productScopeCleared', () {
