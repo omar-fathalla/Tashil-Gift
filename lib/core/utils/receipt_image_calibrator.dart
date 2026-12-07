@@ -184,6 +184,37 @@ class ReceiptImageCalibrator {
     }
   }
 
+  /// TAG-124: the scan image when a browser resize was already started at
+  /// pick time ([prepared], same defaults as [calibrateReceiptBytes]). Its
+  /// result is reused as is; if there is none, or it failed, this runs
+  /// [calibrateReceiptBytes] as before.
+  static Future<CalibratedImageResult> reusePreparedOrCalibrate(
+    Uint8List rawBytes, {
+    Future<WebResizedImage?>? prepared,
+  }) async {
+    if (prepared != null) {
+      final sw = Stopwatch()..start();
+      WebResizedImage? web;
+      try {
+        web = await prepared;
+      } catch (_) {
+        web = null;
+      }
+      if (web != null && web.bytes.isNotEmpty) {
+        sw.stop();
+        return CalibratedImageResult(
+          bytes: web.bytes,
+          originalSize: rawBytes.lengthInBytes,
+          calibratedSize: web.bytes.lengthInBytes,
+          width: web.width,
+          height: web.height,
+          duration: sw.elapsed,
+        );
+      }
+    }
+    return calibrateReceiptBytes(rawBytes);
+  }
+
   /// Synchronous receipt calibration execution (used by isolates or Web).
   static CalibratedImageResult calibrateReceiptBytesSync(CalibrationParams params) {
     final stopwatch = Stopwatch()..start();
