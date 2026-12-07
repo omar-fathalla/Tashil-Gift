@@ -171,7 +171,7 @@ void main() {
 
       expect(find.byType(M3SupportingPaneLayout), findsNothing);
       expect(find.text('دليل وقواعد الحملة'), findsNothing);
-      expect(find.text('مرجع سريع للبروموتر والمبيعات'), findsNothing);
+      expect(find.text('مرجع سريع للمندوب والمبيعات'), findsNothing);
       expect(find.text('عرض مهرجان الصيف'), findsOneWidget);
       expect(find.byIcon(Icons.camera_alt_rounded), findsOneWidget);
       expect(tester.takeException(), isNull);

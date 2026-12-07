@@ -4088,9 +4088,9 @@ class AppStrings {
   String repGuideOffersCount(int n) => _t(ar: '$n عروض', en: '$n offers', hi: '$n ऑफ़र');
   String get repGuideTitle => _t(ar: 'دليل وقواعد الحملة', en: 'Campaign Guide', hi: 'अभियान गाइड');
   String get repGuideSubtitle => _t(
-    ar: 'مرجع سريع للبروموتر والمبيعات',
-    en: 'Promoter quick reference',
-    hi: 'प्रमोटर के लिए त्वरित संदर्भ',
+    ar: 'مرجع سريع للمندوب والمبيعات',
+    en: 'Rep quick reference',
+    hi: 'प्रतिनिधि के लिए त्वरित संदर्भ',
   );
   String get repGuidePrizesBtn => _t(ar: 'الهدايا', en: 'Prizes', hi: 'उपहार');
   String get repGuideInvoicesBtn => _t(ar: 'الفواتير', en: 'Invoices', hi: 'बिल');
