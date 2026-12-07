@@ -53,6 +53,8 @@ beforeEach(async () => {
   await testEnv.clearFirestore();
   await testEnv.withSecurityRulesDisabled(async (ctx) => {
     const db = ctx.firestore();
+    // The TAG-71 switch is on (reconcile --enable-rules); see "switch off" below.
+    await setDoc(doc(db, "public_company_slugs/_ready"), { note: "on" });
     // Companies with a running campaign (written by the server trigger).
     for (const slug of ["acme", "512", "unilever"]) {
       await setDoc(doc(db, `public_company_slugs/${slug}`), { slug, eventIds: ["e1"] });
@@ -172,5 +174,32 @@ describe("TAG-71 retail_chains", () => {
   test("admin and partners still list chains", async () => {
     await assertSucceeds(getDocs(collection(admin(), "retail_chains")));
     await assertSucceeds(getDocs(collection(partner(), "retail_chains")));
+  });
+});
+
+describe("TAG-71 switch off (no public_company_slugs/_ready): anon reads as before", () => {
+  beforeEach(async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await deleteDoc(doc(ctx.firestore(), "public_company_slugs/_ready"));
+    });
+  });
+
+  test("catalog and meta of any company, with or without a filter", async () => {
+    await assertSucceeds(getDocs(query(collection(anon(), "company_products"), where("companySlug", "==", "rival"))));
+    await assertSucceeds(getDoc(doc(anon(), "company_products/p-rival")));
+    await assertSucceeds(getDocs(collection(anon(), "company_products")));
+    await assertSucceeds(getDoc(doc(anon(), "company_products_meta/rival")));
+  });
+
+  test("old web bundle: list all branches and chains", async () => {
+    await assertSucceeds(getDocs(collection(anon(), "branches")));
+    await assertSucceeds(getDocs(collection(anon(), "retail_chains")));
+  });
+
+  test("still no client writes and no anon read of public_company_slugs", async () => {
+    await assertFails(setDoc(doc(anon(), "public_company_slugs/_ready"), { note: "x" }));
+    await assertFails(setDoc(doc(admin(), "public_company_slugs/_ready"), { note: "x" }));
+    await assertFails(getDoc(doc(anon(), "public_company_slugs/_ready")));
+    await assertFails(getDocs(query(collection(guest(), "company_products"), where("companySlug", "==", "acme"))));
   });
 });

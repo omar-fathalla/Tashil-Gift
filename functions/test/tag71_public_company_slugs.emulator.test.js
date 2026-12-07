@@ -9,7 +9,12 @@
 const test = require("node:test");
 const assert = require("node:assert");
 const admin = require("../admin_sdk");
-const { reconcilePublicSlugs, recomputePublicSlugs } = require("../public_company_slugs");
+const {
+  reconcilePublicSlugs,
+  recomputePublicSlugs,
+  setRulesSentinel,
+  isRulesSentinelSet,
+} = require("../public_company_slugs");
 
 const PROJECT = process.env.GCLOUD_PROJECT || "";
 const RUN = !!process.env.FIRESTORE_EMULATOR_HOST && PROJECT.startsWith("demo-");
@@ -71,4 +76,40 @@ test("reconcile on real Firestore: dry-run reports, apply writes, second run unc
   // Direct recompute of a slug with no campaign is a no-op.
   const none = await recomputePublicSlugs(db, ["t71-nothing"]);
   assert.strictEqual(none.set.length + none.delete.length, 0);
+});
+
+test("trigger race (review 939789a0 note 2): one campaign closes while another opens, same company", { skip: !RUN }, async () => {
+  const db = admin.firestore();
+  const pub = db.collection("public_company_slugs").doc("t71-race");
+  const a = db.collection("events").doc("T71_race_a");
+  const b = db.collection("events").doc("T71_race_b");
+  await a.set({ companySlug: "t71-race", isActive: true });
+  await waitFor(async () => (await pub.get()).exists, "doc for a");
+  for (let round = 0; round < 3; round += 1) {
+    const [open, close] = round % 2 === 0 ? [b, a] : [a, b];
+    await Promise.all([close.set({ companySlug: "t71-race", isActive: false }), open.set({ companySlug: "t71-race", isActive: true })]);
+    const want = [open.id];
+    await waitFor(async () => {
+      const d = await pub.get();
+      return d.exists && JSON.stringify(d.data().eventIds) === JSON.stringify(want);
+    }, `round ${round} doc = ${want}`);
+    await new Promise((r) => setTimeout(r, 2000)); // let both triggers finish
+    const d = await pub.get();
+    assert.ok(d.exists, `round ${round}: doc must stay`);
+    assert.deepStrictEqual(d.data().eventIds, want);
+  }
+  await a.delete();
+  await b.delete();
+  await waitFor(async () => !(await pub.get()).exists, "race docs removed");
+});
+
+test("rules sentinel: enable/disable, and reconcile never deletes it", { skip: !RUN }, async () => {
+  const db = admin.firestore();
+  await setRulesSentinel(db, true);
+  assert.strictEqual(await isRulesSentinelSet(db), true);
+  const plan = await reconcilePublicSlugs(db, { apply: true });
+  assert.ok(!plan.delete.some((r) => r.slug === "_ready"));
+  assert.strictEqual(await isRulesSentinelSet(db), true);
+  await setRulesSentinel(db, false);
+  assert.strictEqual(await isRulesSentinelSet(db), false);
 });

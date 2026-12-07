@@ -12,6 +12,9 @@ const {
   branchesForEvent,
   projectBranch,
   listCampaignBranchesHandler,
+  SENTINEL_ID,
+  setRulesSentinel,
+  isRulesSentinelSet,
 } = require("../public_company_slugs");
 
 /** Minimal in-memory Firestore: collections of {id: data}. */
@@ -23,7 +26,10 @@ function memDb(init = {}) {
   const query = (name) => ({
     select: () => query(name),
     limit: () => query(name),
-    get: async () => ({ docs: [...col(name).entries()].map(([id, d]) => snapOf(id, d)) }),
+    get: async () => {
+      const docs = [...col(name).entries()].map(([id, d]) => snapOf(id, d));
+      return { docs, size: docs.length };
+    },
   });
   const db = {
     cols,
@@ -264,4 +270,78 @@ test("listCampaignBranches: running campaign only; same branches as getBranchesF
   await assert.rejects(listCampaignBranchesHandler(db, req("all", { auth: undefined })), /Sign-in/);
   await assert.rejects(listCampaignBranchesHandler(db, req("")), /eventId/);
   await assert.rejects(listCampaignBranchesHandler(db, req("a/b")), /eventId/);
+});
+
+// ------------------------------------------------- review 939789a0 notes 1+2
+
+test("race: a trigger that read stale events re-reads after its write and fixes the doc", async () => {
+  const db = memDb({ events: { x: { companySlug: "acme", isActive: true } } });
+  await recomputePublicSlugs(db, ["acme"]); // acme -> [x]
+  const stale = new Map(db.cols.events); // trigger A's view: x running... then x closes
+  stale.set("x", { companySlug: "acme", isActive: false }); // A sees x closed, y not yet open
+  // Commit both writes: x closes, y opens. Trigger B (for y) runs first and wins the read.
+  db.cols.events.set("x", { companySlug: "acme", isActive: false });
+  db.cols.events.set("y", { companySlug: "acme", isActive: true });
+  await recomputePublicSlugs(db, ["acme"]);
+  assert.deepStrictEqual(db.cols.public_company_slugs.get("acme").eventIds, ["y"]);
+  // Trigger A: its first events read is stale -> deletes the doc, then verifies.
+  let reads = 0;
+  const staleDb = {
+    ...db,
+    collection: (name) => {
+      const c = db.collection(name);
+      if (name !== "events") return c;
+      return { ...c, select: () => ({ get: async () => {
+        reads++;
+        const src = reads === 1 ? stale : db.cols.events;
+        return { docs: [...src.entries()].map(([id, d]) => ({ id, exists: true, data: () => ({ ...d }) })) };
+      } }) };
+    },
+  };
+  const res = await recomputePublicSlugs(staleDb, ["acme"]);
+  assert.strictEqual(res.rounds, 2, "stale write + fix");
+  assert.deepStrictEqual(db.cols.public_company_slugs.get("acme").eventIds, ["y"]);
+});
+
+test("recompute with nothing to change writes nothing and does one read", async () => {
+  const db = memDb({ events: { x: { companySlug: "acme", isActive: true } } });
+  await recomputePublicSlugs(db, ["acme"]);
+  const w = db.writes;
+  const res = await recomputePublicSlugs(db, ["acme"]);
+  assert.strictEqual(res.rounds, 0);
+  assert.strictEqual(db.writes, w);
+});
+
+test("sentinel _ready is never a company slug and reconcile keeps it", async () => {
+  assert.deepStrictEqual(catalogSlugs("_ready"), []);
+  assert.deepStrictEqual(catalogSlugs(" _READY "), []);
+  const db = memDb({ events: { x: { companySlug: "acme", isActive: true } } });
+  assert.strictEqual(await isRulesSentinelSet(db), false);
+  await setRulesSentinel(db, true);
+  assert.strictEqual(await isRulesSentinelSet(db), true);
+  const plan = await reconcilePublicSlugs(db, { apply: true });
+  assert.ok(!plan.delete.some((r) => r.slug === SENTINEL_ID));
+  assert.ok(!plan.skip.some((r) => r.slug === SENTINEL_ID));
+  assert.deepStrictEqual(slugsIn(db), [SENTINEL_ID, "acme"].sort());
+  // A campaign whose slug is "_ready" never touches the sentinel.
+  db.cols.events.set("bad", { companySlug: "_ready", isActive: false });
+  await reconcilePublicSlugs(db, { apply: true });
+  assert.strictEqual(await isRulesSentinelSet(db), true);
+  await setRulesSentinel(db, false);
+  assert.strictEqual(await isRulesSentinelSet(db), false);
+});
+
+test("listCampaignBranches warns when the branches read hits the limit", async () => {
+  const branches = {};
+  for (let i = 0; i < 5000; i++) branches[`b${i}`] = { branchName: `B${i}` };
+  const db = memDb({ events: { e1: { isActive: true } }, branches });
+  const warns = [];
+  const orig = console.warn;
+  console.warn = (...a) => warns.push(a);
+  let res;
+  try {
+    res = await listCampaignBranchesHandler(db, req("e1"));
+  } finally { console.warn = orig; }
+  assert.strictEqual(res.branches.length, 5000);
+  assert.ok(warns.some((a) => String(a[0]).includes("hit the limit")));
 });

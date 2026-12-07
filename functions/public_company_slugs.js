@@ -16,12 +16,21 @@ const { FieldValue } = require("firebase-admin/firestore");
 const { consumeRateLimit, clientKey, RateLimitError } = require("./rate_limit");
 
 const COLLECTION = "public_company_slugs";
+/**
+ * Review 939789a0 note 1: the narrowed anonymous reads in firestore.rules
+ * apply only while public_company_slugs/_ready exists. Without it anonymous
+ * reads stay as before TAG-71, so a release can put rules, trigger and
+ * Hosting live in any order. The reconcile script writes it (--enable-rules)
+ * after the backfill and after the new Hosting is live; deleting it
+ * (--disable-rules) is the rollback. Never a company slug.
+ */
+const SENTINEL_ID = "_ready";
 
 /** Same as CompanyCatalogCache.catalogSlugs (lib/core/services/company_catalog_cache.dart). */
 function catalogSlugs(companySlug) {
   const clean = String(companySlug == null ? "" : companySlug).trim().toLowerCase();
   if (clean === "512" || clean === "unilever" || clean === "يونيليفر") return ["512", "unilever"];
-  if (!clean || clean.includes("/") || clean.length > 128) return [];
+  if (!clean || clean.includes("/") || clean.length > 128 || clean === SENTINEL_ID) return [];
   return [clean];
 }
 
@@ -109,7 +118,9 @@ async function readExisting(db, slugs) {
     snaps.forEach((s, i) => { if (s.exists) existing.set(slugs[i], s.data() || {}); });
   } else {
     const snap = await db.collection(COLLECTION).get();
-    for (const d of snap.docs) existing.set(d.id, d.data() || {});
+    for (const d of snap.docs) {
+      if (d.id !== SENTINEL_ID) existing.set(d.id, d.data() || {});
+    }
   }
   return existing;
 }
@@ -125,13 +136,34 @@ async function applyPlan(db, plan) {
   await Promise.all(writes);
 }
 
-/** Recomputes the given slugs from all events (idempotent; no slug/isActive query). */
-async function recomputePublicSlugs(db, slugs) {
-  if (!slugs.length) return { set: [], delete: [], skip: [] };
-  const [events, existing] = await Promise.all([readAllEvents(db), readExisting(db, slugs)]);
-  const plan = planPublicSlugs(events, existing, slugs);
-  await applyPlan(db, plan);
-  return plan;
+function planChanges(plan) {
+  return plan.set.length + plan.delete.length;
+}
+
+/**
+ * Recomputes the given slugs from all events (idempotent; no slug/isActive query).
+ *
+ * Review 939789a0 note 2: no transaction on purpose (it would lock every
+ * events doc that claims write to). Instead, after writing, read again and
+ * re-apply until the plan is empty (max `verifyRounds`). Two triggers for
+ * the same company racing (one campaign closes, one opens): each re-reads
+ * after its own write, and the one that writes last re-reads after both
+ * event writes are committed, so the doc ends right.
+ */
+async function recomputePublicSlugs(db, slugs, { verifyRounds = 3 } = {}) {
+  const empty = { set: [], delete: [], skip: [], rounds: 0 };
+  if (!slugs.length) return empty;
+  let first = null;
+  let rounds = 0;
+  for (let i = 0; i <= verifyRounds; i += 1) {
+    const [events, existing] = await Promise.all([readAllEvents(db), readExisting(db, slugs)]);
+    const plan = planPublicSlugs(events, existing, slugs);
+    if (!first) first = plan;
+    if (!planChanges(plan)) break;
+    await applyPlan(db, plan);
+    rounds += 1;
+  }
+  return { ...first, rounds };
 }
 
 /** Full reconcile (script). dryRun by default. */
@@ -140,6 +172,20 @@ async function reconcilePublicSlugs(db, { apply = false } = {}) {
   const plan = planPublicSlugs(events, existing, null);
   if (apply) await applyPlan(db, plan);
   return plan;
+}
+
+/** Writes (enable) or deletes (disable) the rules sentinel. */
+async function setRulesSentinel(db, enabled) {
+  const ref = db.collection(COLLECTION).doc(SENTINEL_ID);
+  if (enabled) {
+    await ref.set({ enabledAt: FieldValue.serverTimestamp(), note: "TAG-71 anonymous read scope on" });
+  } else {
+    await ref.delete();
+  }
+}
+
+async function isRulesSentinelSet(db) {
+  return (await db.collection(COLLECTION).doc(SENTINEL_ID).get()).exists;
 }
 
 // ---------------------------------------------------------------- branches
@@ -260,6 +306,12 @@ async function listCampaignBranchesHandler(db, request) {
   if (!isCampaignRunning(ev)) throw new HttpsError("permission-denied", "Campaign is not open to reps.");
 
   const snap = await db.collection("branches").limit(BRANCH_LIMITS.maxBranches).get();
+  if (snap.size >= BRANCH_LIMITS.maxBranches) {
+    // Review 939789a0 note 3: the app's getAllBranches has no limit; make a gap visible.
+    console.warn("[listCampaignBranches] branches read hit the limit; result may differ from getAllBranches", {
+      eventId, limit: BRANCH_LIMITS.maxBranches,
+    });
+  }
   const all = snap.docs.map((d) => ({ id: d.id, data: d.data() || {} }));
   const list = branchesForEvent(all, {
     retailChainId: ev.retailChainId,
@@ -271,6 +323,9 @@ async function listCampaignBranchesHandler(db, request) {
 
 module.exports = {
   COLLECTION,
+  SENTINEL_ID,
+  setRulesSentinel,
+  isRulesSentinelSet,
   catalogSlugs,
   isCampaignRunning,
   shouldRecompute,
