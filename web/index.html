@@ -53,12 +53,29 @@
   <link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin>
 
   <style>
+    /* TAG-129: boot splash. Colours are ColorScheme.fromSeed(AppTheme.defaultSeedColor)
+       (light; the app always opens light). test/tag129_splash_colors_test.dart checks
+       these hex values against the Flutter scheme. Keep web/index.html and the
+       functions/share_preview.js fallback identical. */
+    /* Each var() line has a plain hex line above it for browsers without
+       CSS variables (the TAG-122 notice must still be readable there). */
+    :root {
+      --md-primary: #5C631D;
+      --md-on-primary: #FFFFFF;
+      --md-surface: #FCFAEC;
+      --md-on-surface: #1C1C14;
+      --md-on-surface-variant: #47483B;
+      --md-secondary-container: #E3E5C1;
+      --md-surface-container: #F0EEE1;
+    }
+
     html, body {
       margin: 0;
       padding: 0;
       width: 100%;
       height: 100%;
-      background-color: #F8FAF3;
+      background-color: #FCFAEC;
+      background-color: var(--md-surface);
       font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
       overflow: hidden;
     }
@@ -70,9 +87,10 @@
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      background-color: #F8FAF3;
+      background-color: #FCFAEC;
+      background-color: var(--md-surface);
       z-index: 999999;
-      transition: opacity 0.28s cubic-bezier(0.4, 0, 0.2, 1), visibility 0.28s;
+      transition: opacity 0.2s cubic-bezier(0.2, 0, 0, 1), visibility 0.2s;
     }
 
     #app-splash-loader.loaded {
@@ -81,54 +99,77 @@
       pointer-events: none;
     }
 
+    /* Stays in the markup: the old-browser notice and the 20s watchdog
+       write into it (TAG-122). Plain until one of them adds .has-notice. */
     .splash-card {
       display: flex;
       flex-direction: column;
       align-items: center;
-      padding: 32px 40px;
-      border-radius: 24px;
-      background: #FFFFFF;
-      border: 1px solid rgba(74, 93, 35, 0.14);
-      box-shadow: 0 12px 32px rgba(74, 93, 35, 0.06);
       max-width: 320px;
       width: 85%;
       text-align: center;
+      color: #1C1C14;
+      color: var(--md-on-surface);
+      border-radius: 24px;
     }
 
-    .splash-logo-badge {
-      width: 64px;
-      height: 64px;
-      border-radius: 18px;
-      background: linear-gradient(135deg, #4A5D23 0%, #637B30 100%);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      color: #FFFFFF;
-      font-size: 28px;
-      font-weight: 900;
-      box-shadow: 0 6px 16px rgba(74, 93, 35, 0.25);
-      margin-bottom: 16px;
-      animation: pulseBadge 1.8s infinite ease-in-out;
+    .splash-card.has-notice {
+      padding: 24px;
+      background-color: #F0EEE1;
+      background-color: var(--md-surface-container);
+      box-sizing: border-box;
+    }
+
+    #splash-wordmark {
+      font-size: 36px;
+      line-height: 44px;
+      font-weight: 700;
+      letter-spacing: 0;
+      color: #5C631D;
+      color: var(--md-primary);
+      margin: 0 0 24px 0;
     }
 
     .splash-title {
       font-size: 18px;
-      font-weight: 800;
-      color: #1B1C18;
-      margin: 0 0 6px 0;
+      font-weight: 700;
+      color: #1C1C14;
+      color: var(--md-on-surface);
+      margin: 0 0 8px 0;
     }
 
     .splash-subtitle {
-      font-size: 13px;
-      color: #5C5F52;
-      margin: 0 0 20px 0;
+      font-size: 14px;
+      color: #47483B;
+      color: var(--md-on-surface-variant);
+      margin: 0 0 8px 0;
     }
 
+    .splash-button {
+      display: inline-block;
+      margin-top: 16px;
+      padding: 10px 24px;
+      border: 0;
+      border-radius: 20px;
+      background-color: #5C631D;
+      background-color: var(--md-primary);
+      color: #FFFFFF;
+      color: var(--md-on-primary);
+      font: inherit;
+      font-size: 14px;
+      font-weight: 500;
+      text-decoration: none;
+      cursor: pointer;
+    }
+
+    /* M3 2024 linear progress (year2023: false): 4dp, rounded ends,
+       indicator = primary, track = secondaryContainer, 4dp gap between them. */
     .m3-linear-progress {
-      width: 100%;
-      height: 6px;
-      background-color: #E3E8D8;
-      border-radius: 999px;
+      width: 160px;
+      height: 4px;
+      background-color: #E3E5C1;
+      background-color: var(--md-secondary-container);
+      border-radius: 2px;
       overflow: hidden;
       position: relative;
     }
@@ -137,32 +178,46 @@
       position: absolute;
       top: 0;
       bottom: 0;
-      width: 45%;
-      background-color: #4A5D23;
-      border-radius: 999px;
-      animation: m3Indeterminate 1.25s infinite cubic-bezier(0.4, 0, 0.2, 1);
+      width: 40%;
+      background-color: #5C631D;
+      background-color: var(--md-primary);
+      border-radius: 2px;
+      box-shadow: 0 0 0 4px #FCFAEC;
+      box-shadow: 0 0 0 4px var(--md-surface);
+      animation: m3Indeterminate 1.6s infinite cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    .splash-card.has-notice .m3-linear-progress {
+      margin-bottom: 16px;
+    }
+
+    .splash-card.has-notice .m3-linear-progress-bar {
+      box-shadow: 0 0 0 4px #F0EEE1;
+      box-shadow: 0 0 0 4px var(--md-surface-container);
     }
 
     @keyframes m3Indeterminate {
-      0% { right: -45%; width: 35%; }
-      50% { width: 55%; }
-      100% { right: 100%; width: 35%; }
+      0% { right: -40%; width: 30%; }
+      50% { width: 50%; }
+      100% { right: 110%; width: 30%; }
     }
 
-    @keyframes pulseBadge {
-      0%, 100% { transform: scale(1); }
-      50% { transform: scale(1.05); }
+    @media (prefers-reduced-motion: reduce) {
+      .m3-linear-progress-bar {
+        animation: none;
+        right: 30%;
+        width: 40%;
+      }
+      #app-splash-loader { transition: none; }
     }
   </style>
 </head>
 <body>
-  <!-- Instant M3 HTML Splash Screen (Eliminates White Screen) -->
+  <!-- TAG-129: boot splash = the word "Tashil" + an M3 linear progress bar. -->
   <div id="app-splash-loader">
     <div class="splash-card">
-      <div class="splash-logo-badge">G</div>
-      <h1 class="splash-title">تسهيل جيفت • Tashil Gift</h1>
-      <p class="splash-subtitle">جاري تهيئة بوابة العمليات الذكية...</p>
-      <div class="m3-linear-progress">
+      <div id="splash-wordmark" lang="en" dir="ltr">Tashil</div>
+      <div class="m3-linear-progress" role="progressbar" aria-label="جاري التحميل">
         <div class="m3-linear-progress-bar"></div>
       </div>
     </div>
@@ -190,6 +245,7 @@
       var loader = document.getElementById('app-splash-loader');
       var card = loader && loader.querySelector('.splash-card');
       if (!card) return;
+      card.classList.add('has-notice');
       while (card.firstChild) card.removeChild(card.firstChild);
       var h = document.createElement('h1');
       h.className = 'splash-title';
@@ -198,7 +254,6 @@
       for (var i = 0; i < lines.length; i++) {
         var p = document.createElement('p');
         p.className = 'splash-subtitle';
-        p.style.margin = '0 0 8px 0';
         p.textContent = lines[i];
         card.appendChild(p);
       }
@@ -207,7 +262,7 @@
         a.id = 'splash-action';
         a.href = action.href;
         a.textContent = action.label;
-        a.style.cssText = 'display:inline-block;margin-top:12px;padding:10px 24px;border-radius:20px;background:#5A5E1E;color:#fff;font-size:14px;text-decoration:none';
+        a.className = 'splash-button';
         card.appendChild(a);
       }
     }
@@ -296,13 +351,14 @@
       if (!loader || loader.classList.contains('loaded')) return;
       const card = loader.querySelector('.splash-card');
       if (card && !document.getElementById('splash-retry')) {
+        card.classList.add('has-notice');
         const p = document.createElement('p');
         p.className = 'splash-subtitle';
         p.textContent = 'التحميل بياخد وقت أطول من المعتاد. لو المشكلة استمرت جرّب تفتح الرابط في Chrome.';
         const b = document.createElement('button');
         b.id = 'splash-retry';
         b.textContent = 'إعادة المحاولة';
-        b.style.cssText = 'margin-top:12px;padding:10px 24px;border:0;border-radius:20px;background:#5A5E1E;color:#fff;font-size:14px;cursor:pointer';
+        b.className = 'splash-button';
         b.onclick = function () { window.tashilHardReload ? window.tashilHardReload() : location.reload(); };
         card.appendChild(p); card.appendChild(b);
       }

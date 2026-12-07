@@ -104,6 +104,23 @@ function count(haystack, needle) {
   return haystack.split(needle).length - 1;
 }
 
+// TAG-129: the boot splash is the word "Tashil" and an M3 progress bar only.
+function assertTashilSplash(body) {
+  const loader = body.match(/<div id="app-splash-loader">[\s\S]*?\n  <\/div>\n/);
+  assert.ok(loader, "splash markup");
+  const splash = loader[0];
+  assert.match(splash, /<div id="splash-wordmark" lang="en" dir="ltr">Tashil<\/div>/);
+  assert.match(splash, /class="splash-card"/);
+  assert.match(splash, /role="progressbar" aria-label="جاري التحميل"/);
+  const visibleText = splash.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+  assert.equal(visibleText, "Tashil");
+  for (const gone of ["splash-logo-badge", "جاري تهيئة", "تسهيل جيفت", "splash-subtitle"]) {
+    assert.equal(splash.includes(gone), false, gone);
+  }
+  assert.equal(body.includes("جاري تهيئة"), false);
+  assert.equal(body.includes('class="splash-logo-badge"'), false);
+}
+
 test.after(() => setIndexHtmlFetcherForTest(null));
 
 for (const reqPath of ["/c/almarai", "/portal/almarai", "/ops/almarai"]) {
@@ -132,6 +149,7 @@ for (const reqPath of ["/c/almarai", "/portal/almarai", "/ops/almarai"]) {
       assert.match(res.body, /Almarai • بوابة الشريك/);
     }
     assert.equal(res.body.includes("Tashil Gift - تسهيل جيفت"), false);
+    assertTashilSplash(res.body);
   });
 }
 
@@ -167,8 +185,16 @@ for (const [name, fetcher] of [
     // TAG-124: the receipt resizer is on the fallback page too.
     assert.match(res.body, /<script src="\/receipt_resizer\.js" defer><\/script>/);
     assert.match(res.body, /<title>حملة الشتاء \(Almarai\) \| Tashil Gift<\/title>/);
+    assert.match(res.body, /property="og:title" content="حملة الشتاء \(Almarai\) \| Tashil Gift"/);
+    assertTashilSplash(res.body);
   });
 }
+
+test("fallback splash CSS matches web/index.html", async () => {
+  const res = await invoke({ fetcher: async () => "" });
+  const css = (html) => html.match(/<style>[\s\S]*?<\/style>/)[0];
+  assert.equal(css(res.body), css(repoIndexHtml));
+});
 
 test("index is fetched once and reused from memory", async () => {
   let calls = 0;
