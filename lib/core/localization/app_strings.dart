@@ -4080,7 +4080,105 @@ class AppStrings {
     hi: 'लिंक और क्यूआर दिखाने के लिए व्यवसाय नंबर और जुड़ने का कोड सहेजें।',
   );
   String get webhookShareLink => _t(ar: 'فتح الرابط', en: 'Open link', hi: 'लिंक खोलें');
+
+  // ---------------------------------------------------------------------------
+  // TAG-113: rep campaign guide and gift balance dialogs. The Arabic text is
+  // exactly the text the dialogs showed before (Maestro and Patrol look for it).
+  // ---------------------------------------------------------------------------
+  String repGuideOffersCount(int n) => _t(ar: '$n عروض', en: '$n offers', hi: '$n ऑफ़र');
+  String get repGuideTitle => _t(ar: 'دليل وقواعد الحملة', en: 'Campaign Guide', hi: 'अभियान गाइड');
+  String get repGuideSubtitle => _t(
+    ar: 'مرجع سريع للمندوب والمبيعات',
+    en: 'Rep quick reference',
+    hi: 'प्रतिनिधि के लिए त्वरित संदर्भ',
+  );
+  String get repGuidePrizesBtn => _t(ar: 'الهدايا', en: 'Prizes', hi: 'उपहार');
+  String get repGuideInvoicesBtn => _t(ar: 'الفواتير', en: 'Invoices', hi: 'बिल');
+  String get repGuideActiveLabel => _t(ar: 'نشط ومعتمد', en: 'Active', hi: 'सक्रिय');
+  String get repGuideInactiveLabel => _t(ar: 'غير نشط', en: 'Inactive', hi: 'निष्क्रिय');
+  String get repGuideMinimumSpend => _t(ar: 'الحد الأدنى', en: 'Minimum spend', hi: 'न्यूनतम खर्च');
+  String get repGuideFrom => _t(ar: 'من', en: 'From', hi: 'से');
+  String get repGuideToInclusive => _t(
+    ar: 'إلى (آخر يوم شامل)',
+    en: 'To (inclusive)',
+    hi: 'तक (अंतिम दिन सहित)',
+  );
+  String get repGuideParticipatingOrgs => _t(
+    ar: 'الجهات والفروع المشاركة',
+    en: 'Participating organizations & branches',
+    hi: 'भाग लेने वाले संगठन और शाखाएँ',
+  );
+  String get repGuideParticipatingBranches => _t(
+    ar: 'الفروع المشاركة',
+    en: 'Participating branches',
+    hi: 'भाग लेने वाली शाखाएँ',
+  );
+  String get repGuideAllBranches => _t(ar: 'كل الفروع', en: 'All branches', hi: 'सभी शाखाएँ');
+  String repGuideBranchCount(int n) => _t(ar: '$n فرع', en: '$n branches', hi: '$n शाखाएँ');
+  String repGuideBuyQuantity(int n, String product) => _t(
+    ar: '$n من [$product]',
+    en: '$n of [$product]',
+    hi: '[$product] में से $n',
+  );
+  String repGuideBranchesCondition(String branches) => _t(
+    ar: 'الفروع والمنافذ: $branches',
+    en: 'Branches & outlets: $branches',
+    hi: 'शाखाएँ और आउटलेट: $branches',
+  );
+  String get repGuideReceiptAuditCondition => _t(
+    ar: 'فحص الفواتير: يتم التدقيق آلياً بواسطة الذكاء الاصطناعي مع منع التكرار.',
+    en: 'Invoice check: every invoice is checked automatically by AI, and duplicates are blocked.',
+    hi: 'बिल जाँच: हर बिल की एआई से स्वचालित जाँच होती है और डुप्लिकेट रोके जाते हैं।',
+  );
+  String repGuideMinInvoiceCondition(int amount, String currency) => _t(
+    ar: 'الحد الأدنى لقيمة الفاتورة: $amount $currency',
+    en: 'Minimum invoice value: $amount $currency',
+    hi: 'न्यूनतम बिल राशि: $amount $currency',
+  );
+
+  String get repBalanceBackToToday => _t(
+    ar: 'الرجوع لليوم الحالي',
+    en: 'Back to today',
+    hi: 'आज पर वापस जाएँ',
+  );
+  String repBalancePieces(int n) => _t(ar: '$n قطعة', en: '$n pcs', hi: '$n पीस');
+  String repBalanceInvoices(int n) => _t(ar: '$n فاتورة', en: '$n invoices', hi: '$n बिल');
+  String get repBalanceDisbursedToday => _t(ar: 'منصرف اليوم', en: 'Given out today', hi: 'आज वितरित');
+  String get repBalancePinnedHint => _t(
+    ar: 'تم تثبيت هذا الفرع كافتراضي (يفتح تلقائياً عند فتح النافذة)',
+    en: 'This branch is pinned as your default (it opens automatically with this window)',
+    hi: 'यह शाखा डिफ़ॉल्ट के रूप में पिन है (विंडो खुलते ही अपने-आप खुलती है)',
+  );
+  String get repBalancePinHint => _t(
+    ar: 'انقر لتثبيت هذا الفرع كفرعك الافتراضي الدائم',
+    en: 'Tap to pin this branch as your permanent default',
+    hi: 'इस शाखा को अपनी स्थायी डिफ़ॉल्ट शाखा के रूप में पिन करने के लिए टैप करें',
+  );
+  String get repBalanceUnpin => _t(ar: 'إلغاء التثبيت', en: 'Unpin', hi: 'अनपिन करें');
+
+  /// Long date for the rep's gift balance: «الإثنين، 7 ديسمبر 2026».
+  String repBalanceLongDate(DateTime dt) {
+    const arDays = ['الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت', 'الأحد'];
+    const enDays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+    const hiDays = ['सोमवार', 'मंगलवार', 'बुधवार', 'गुरुवार', 'शुक्रवार', 'शनिवार', 'रविवार'];
+    const arMonths = [
+      'يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو',
+      'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر',
+    ];
+    const enMonths = [
+      'January', 'February', 'March', 'April', 'May', 'June',
+      'July', 'August', 'September', 'October', 'November', 'December',
+    ];
+    const hiMonths = [
+      'जनवरी', 'फ़रवरी', 'मार्च', 'अप्रैल', 'मई', 'जून',
+      'जुलाई', 'अगस्त', 'सितंबर', 'अक्टूबर', 'नवंबर', 'दिसंबर',
+    ];
+    final d = (dt.weekday - 1) % 7;
+    final m = (dt.month - 1) % 12;
+    return _t(
+      ar: '${arDays[d]}، ${dt.day} ${arMonths[m]} ${dt.year}',
+      en: '${enDays[d]}, ${dt.day} ${enMonths[m]} ${dt.year}',
+      hi: '${hiDays[d]}, ${dt.day} ${hiMonths[m]} ${dt.year}',
+    );
+  }
 }
-
-
-
