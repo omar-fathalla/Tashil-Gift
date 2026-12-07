@@ -66,8 +66,9 @@ void main() {
       MaterialApp(
         theme: ThemeData(
           colorScheme: scheme,
-          progressIndicatorTheme:
-              const ProgressIndicatorThemeData(year2023: false),
+          // Same opt-in as lib/core/design/app_theme.dart.
+          // ignore: deprecated_member_use
+          progressIndicatorTheme: const ProgressIndicatorThemeData(year2023: false),
         ),
         home: const Scaffold(
           body: Center(
@@ -76,18 +77,20 @@ void main() {
         ),
       ),
     );
-    final colors = <Color>{};
+    // Compare as ARGB ints: Paint.color and the scheme can be different
+    // Color instances for the same value.
+    final colors = <int>{};
     expect(
       find.byType(LinearProgressIndicator),
       paints
         ..everything((Symbol method, List<dynamic> args) {
           for (final a in args) {
-            if (a is Paint) colors.add(a.color);
+            if (a is Paint) colors.add(a.color.toARGB32());
           }
           return true;
         }),
     );
-    expect(colors, contains(scheme.primary));
-    expect(colors, contains(scheme.secondaryContainer));
+    expect(colors, contains(scheme.primary.toARGB32()));
+    expect(colors, contains(scheme.secondaryContainer.toARGB32()));
   });
 }
