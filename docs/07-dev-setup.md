@@ -81,11 +81,11 @@ flutter run -d chrome --web-port 8080
 الماك مفيهوش `fvm`، والنسخ الافتراضية في الـ PATH غير اللي الـ CI بيستخدمها (Flutter 3.41.2 من brew، و`python3` = 3.9 بتاع Xcode، وnode 26). الحل سطر PATH واحد في أول كل terminal، من غير ما نثبّت أو نغيّر أي أداة:
 
 ```bash
-export PATH="$HOME/toolchains/flutter-3.44.5/bin:/opt/homebrew/opt/node@22/bin:/opt/homebrew/opt/python@3.12/libexec/bin:$HOME/.pub-cache/bin:$HOME/.maestro/bin:$PATH"
+export PATH="$HOME/toolchains/flutter-3.44.5/bin:/opt/homebrew/opt/node@22/bin:/opt/homebrew/opt/python@3.12/libexec/bin:$HOME/.pub-cache/bin:$HOME/.maestro/bin:$HOME/.maestro/chromedriver:$PATH"
 ```
 
 * `python@3.12/libexec/bin` فيه `python3` من غير رقم (فولدر `python@3.12/bin` فيه `python3.12` بس، و`run_gate.sh` بينادي `python3` بالاسم، فلو حطيته هيفضل 3.9 والطبقة 3 تفشل).
-* `~/.pub-cache/bin` فيه `patrol` (4.10.0)، و`~/.maestro/bin` فيه `maestro` (2.13.0). ChromeDriver لازم يبقى نفس نسخة Chrome.
+* `~/.pub-cache/bin` فيه `patrol` (4.10.0)، و`~/.maestro/bin` فيه `maestro` (2.13.0)، و`~/.maestro/chromedriver` فيه `chromedriver` (لازم يبقى نفس نسخة Chrome).
 * Java 21 من `JAVA_HOME` في `~/.zshrc` (JBR 21 بتاع Android Studio).
 
 **اتأكد قبل ما تشغّل:**
@@ -108,8 +108,9 @@ node -v             # v22.x
 
 * الخطة من غير تشغيل: `bash tool/ci/run_gate.sh --all --dry-run`. النتيجة في `build/gate/SUMMARY.md`.
 * الطبقات 5 و6 بيرفضوا يشتغلوا لو `functions/.secret.local` أو `functions/.env.local` موجودين (`tool/ci/e2e_safety.sh`). ده مقصود، مش فشل في الكود.
-* كل الـ emulators على `demo-*` من غير credentials، ومفيش طبقة بتكتب على `tashil-gift-dev` أو الإنتاج.
-* **الـ sandbox:** الطبقات 1 و2 و4 و5 و6 بتفتح ports محلية (`127.0.0.1`). جوه sandbox بيمنع ده بتفشل بسبب البيئة. شغّلها برّه الـ sandbox لحد ما محمد يقرر غير كده، وما تعتبرش «not set up here» أو فشل الـ sandbox نجاح.
+* كل الـ emulators على `demo-*`، ومفيش طبقة بتكتب على `tashil-gift-dev` أو الإنتاج. **على الماك:** السكربتات بتعمل unset لـ `GOOGLE_APPLICATION_CREDENTIALS` بس، لكن لو فيه `~/.config/gcloud/application_default_credentials.json` الـ functions emulator بيلاقيه ويطبع «Application Default Credentials detected». الأأمن تشغّل الطبقات 4 و5 و6 بـ `CLOUDSDK_CONFIG=$(mktemp -d)` قبل الأمر.
+* **الـ sandbox (اتجرّب 7/12):** `run_gate.sh` بيكتب اللوج بـ `> >(tee ...)`، والـ sandbox بيمنع `/dev/fd`، فكل الطبقات بتفشل فورًا (0s، `FAIL (1)`) جواه. وكمان الطبقات 4 و5 و6 محتاجة ports محلية (`127.0.0.1`: 8080 و9099 و7358 و7360). شغّل البوابة برّه الـ sandbox لحد ما محمد يقرر غير كده، وما تعتبرش «not set up here» أو فشل الـ sandbox نجاح.
+* لو الطبقة 5 أو 6 قالت «port taken» على 8080، فيه Firestore emulator قديم لسه شغال: `lsof -nP -iTCP:8080 -sTCP:LISTEN` وبعدين `kill <PID>` لو طلع `cloud-firestore-emulator`.
 
 ## Build
 
