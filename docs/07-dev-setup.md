@@ -59,7 +59,7 @@ flutter run -d chrome --web-port 8080
 
 ### البوابة (TAG-82)
 
-`bash tool/ci/run_gate.sh` بيشوف الملفات اللي اتغيرت عن `origin/dev` ويشغّل الأدوات اللي ليها علاقة بيها بس (الجدول في `tool/ci/gate_buckets.py` و `.claude/skills/test/SKILL.md`). `--all` للفول تيست، `--only <tool>` لأداة واحدة، `--dry-run` للخطة. النتيجة في `build/gate/SUMMARY.md`. أداة 4 محتاجة Java 21، وكل الـ emulators على `demo-*` من غير credentials.
+`bash tool/ci/run_gate.sh` بيشوف الملفات اللي اتغيرت عن `origin/dev` ويشغّل الأدوات اللي ليها علاقة بيها بس (الجدول في `tool/ci/gate_buckets.py` و `.claude/skills/test/SKILL.md`). `--all` للفول تيست، `--only <tool>` لأداة واحدة، `--dry-run` للخطة. النتيجة في `build/gate/SUMMARY.md`. أداة 4 محتاجة Java 21، وكل الـ emulators على `demo-*` (شوف ملاحظة ملف الـ ADC تحت في تشغيل الماك).
 
 | الأمر | بيختبر إيه | الحالة المعروفة |
 |---|---|---|
@@ -108,7 +108,7 @@ node -v             # v22.x
 
 * الخطة من غير تشغيل: `bash tool/ci/run_gate.sh --all --dry-run`. النتيجة في `build/gate/SUMMARY.md`.
 * الطبقات 5 و6 بيرفضوا يشتغلوا لو `functions/.secret.local` أو `functions/.env.local` موجودين (`tool/ci/e2e_safety.sh`). ده مقصود، مش فشل في الكود.
-* كل الـ emulators على `demo-*`، ومفيش طبقة بتكتب على `tashil-gift-dev` أو الإنتاج. **على الماك:** السكربتات بتعمل unset لـ `GOOGLE_APPLICATION_CREDENTIALS` بس، لكن لو فيه `~/.config/gcloud/application_default_credentials.json` الـ functions emulator بيلاقيه ويطبع «Application Default Credentials detected». الأأمن تشغّل الطبقات 4 و5 و6 بـ `CLOUDSDK_CONFIG=$(mktemp -d)` قبل الأمر.
+* كل الـ emulators على `demo-*`، ومفيش طبقة بتكتب على `tashil-gift-dev` أو الإنتاج. **على الماك (ملف الـ ADC):** السكربتات بتعمل unset لمتغيرات الـ credentials بس (`GOOGLE_APPLICATION_CREDENTIALS` و`GOOGLE_CLOUD_PROJECT` و`GCLOUD_PROJECT` و`FIREBASE_TOKEN`، `tool/ci/run_gate.sh:77`)، مش لملف الـ ADC. الـ functions (`firebase-admin` ← `google-auth-library`) بتقرا `~/.config/gcloud/application_default_credentials.json` مباشرة من `$HOME`، و`CLOUDSDK_CONFIG` مش بيأثر عليها. علشان الملف مايبقاش متاح أثناء الطبقات 4 و5 و6: انقله مؤقتًا قبلها `mv ~/.config/gcloud/application_default_credentials.json{,.bak}` ورجّعه بعدها `mv ~/.config/gcloud/application_default_credentials.json{.bak,}`. التأكيد: `ls ~/.config/gcloud/application_default_credentials.json` يفشل أثناء التشغيل. اختفاء رسالة «Application Default Credentials detected» من اللوج لوحده مش دليل. شيل الملف نهائيًا (`gcloud auth application-default revoke`) قرار محمد.
 * **الـ sandbox (اتجرّب 7/12):** `run_gate.sh` بيكتب اللوج بـ `> >(tee ...)`، والـ sandbox بيمنع `/dev/fd`، فكل الطبقات بتفشل فورًا (0s، `FAIL (1)`) جواه. وكمان الطبقات 4 و5 و6 محتاجة ports محلية (`127.0.0.1`: 8080 و9099 و7358 و7360). شغّل البوابة برّه الـ sandbox لحد ما محمد يقرر غير كده، وما تعتبرش «not set up here» أو فشل الـ sandbox نجاح.
 * لو الطبقة 5 أو 6 قالت «port taken» على 8080، فيه Firestore emulator قديم لسه شغال: `lsof -nP -iTCP:8080 -sTCP:LISTEN` وبعدين `kill <PID>` لو طلع `cloud-firestore-emulator`.
 
