@@ -59,6 +59,7 @@
 | شركة الدعاية (`agency_ops`) | `/ops/<slug>` (`/agency`, `/operations`) أو `/ep/<eventId>` (`/event-portal`) | نفس الفكرة بـ `partnerAccess=ops`. `/ep/` ممكن يبقى ليه يوزر خاص بالحملة (`lockedEventId` في الـ claims) | الفواتير والأرصدة والفواتشر والمبيعات لشركته، وتعديل الأرصدة والفواتير |
 | المندوب / العميل | `/c/<slug>` (`/client`, `/promoter`, `/submit`) أو `/e/<eventId>` (`/event`) | جلسة Anonymous تلقائية | رفع فواتير لحملات نشطة للشركة دي، ورؤية فواتيره هو |
 
+* **يوزر الحملة الخاص (TAG-135):** شاشات `/ep/` بتعمل كل الـ queries بفلتر الحملة على السيرفر (`PortalScope` في `features/company_portal/domain/portal_scope.dart`: `events` بالـ `documentId` والباقي بـ `campaignId`)، لأن الـ rules بترفض أي query ممكن يرجّع حملة تانية لما المفتاح `rules_switches/ep_lock` يكون شغال. أي query جديد في البوابة لازم يعدّي من `PortalScope`.
 * الـ claims بتتحط بـ `setUserRole` (super_admin بس) لحسابات الإيميل، وبـ `partnerPortalLogin` لحسابات البوابة (uid شكله `portal_<hash>`، وفيه `credVersion`؛ تغيير الباسورد بيزوّد الـ version فيطرد الجلسات القديمة).
 * البوابات بتشتغل على Firebase app منفصل اسمه `partner-portal` (`lib/core/services/firebase_scope.dart`)، عشان دخول البوابة في تاب ما يمسحش جلسة المندوب الـ anonymous في تاب تاني. في أي كود بيتنادى من البوابة استخدم `scopedFirestore()` / `scopedFunctions()` / الـ providers، مش `FirebaseFirestore.instance`.
 * الجلسة الـ anonymous بتتعمل بس على الروابط العامة (`routeNeedsAnonymousSession`)، مش في زيارات الأدمن.
@@ -149,6 +150,7 @@ Hosting rewrites (`firebase.json`): `/waha/**` ← `wahaProxy`، روابط ال
 | `whatsapp_*` | inbound، status، outbox، sender_links، webhook_config، webhook_campaigns | السيرفر بيكتب |
 | `admins`, `portal_credentials`, `portal_access_logs` | إدارة الدخول | super_admin |
 | `portal_secrets`, `portal_secrets_by_user` | hash باسوردات البوابات (TAG-70) | السيرفر بس، ولا حتى الأدمن |
+| `rules_switches/ep_lock` | مفتاح قفل يوزر الحملة الخاص على حملته (TAG-135) | السيرفر بس. لما يكون موجود، الجلسة اللي فيها `lockedEventId` بتوصل لحملتها بس (الحملة ومحتواها، الفواتير، التسويات، المبيعات اليومية بـ `campaignId`)، ومرفوض عليها `marketing_contacts` و`gift_stock_movements` و`portal_access_logs`. بيتعمل بـ `functions/scripts/ep_lock_switch.js --on` بعد ما الـ Hosting الجديد ينزل، و`--off` هو الرجوع. الـ callables التلاتة (`decrementCampaignPrize`، `replaceReceipt`، `updateBranchAllocations`) مقفولة على الحملة من غير المفتاح |
 | `rateLimits`, `loginThrottle` | حماية | السيرفر بس |
 | `receipt_scan_results` | نتيجة فحص فاتورة المندوب لمدة 15 دقيقة، مفتاحها sha256(uid + `scanId` + الطلب) (TAG-118) | السيرفر بس، والوصول من خلال `geminiGenerate`. TTL على `expiresAt` |
 

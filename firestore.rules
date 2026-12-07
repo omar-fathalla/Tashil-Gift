@@ -42,6 +42,26 @@ service cloud.firestore {
       return isPartner() && partnerSlug().size() > 0 && slug == partnerSlug();
     }
 
+    // TAG-135: a campaign user (/ep/ custom login) carries lockedEventId in
+    // its token. Once rules_switches/ep_lock exists (ep_lock_switch.js --on)
+    // that session only reaches its own campaign. The exists() runs only for
+    // tokens that carry the claim. Without the switch nothing changes.
+    function lockedEvent() {
+      return isPartner() ? request.auth.token.get('lockedEventId', '') : '';
+    }
+
+    function epLockOn() {
+      return exists(/databases/$(database)/documents/rules_switches/ep_lock);
+    }
+
+    function eventAllowed(id) {
+      return lockedEvent() == '' || !epLockOn() || id == lockedEvent();
+    }
+
+    function notCampaignUser() {
+      return lockedEvent() == '' || !epLockOn();
+    }
+
     function eventPath(eventId) {
       return /databases/$(database)/documents/events/$(eventId);
     }
@@ -120,6 +140,7 @@ service cloud.firestore {
     function partnerReceiptUpdate() {
       return isPartnerOps()
         && sameCompany(resource.data.companySlug)
+        && eventAllowed(resource.data.get('campaignId', ''))
         && request.resource.data.companySlug == resource.data.companySlug
         && request.resource.data.submittedByUid == resource.data.submittedByUid
         && request.resource.data.campaignId == resource.data.campaignId;
@@ -128,12 +149,12 @@ service cloud.firestore {
     match /events/{eventId} {
       allow get: if isAdmin()
         || (isAnonymous() && resource.data.isActive == true)
-        || sameCompany(resource.data.companySlug);
+        || (sameCompany(resource.data.companySlug) && eventAllowed(eventId));
       // List is allowed only when every candidate document is an active campaign.
       // Clients must query isActive == true (and companySlug for a company link).
       allow list: if isAdmin()
         || (isAnonymous() && resource.data.isActive == true)
-        || sameCompany(resource.data.companySlug);
+        || (sameCompany(resource.data.companySlug) && eventAllowed(eventId));
       allow create: if isAdmin()
         && validEventStatus(request.resource.data, request.resource.data.keys())
         && eventCredsCreateOk(request.resource.data);
@@ -143,11 +164,13 @@ service cloud.firestore {
       allow delete: if isAdmin();
 
       match /sharded_counters/{counterId} {
-        allow read: if isAdmin() || sameCompany(eventData(eventId).companySlug);
+        allow read: if isAdmin()
+          || (sameCompany(eventData(eventId).companySlug) && eventAllowed(eventId));
         allow write: if isAdmin();
 
         match /shards/{shardId} {
-          allow read: if isAdmin() || sameCompany(eventData(eventId).companySlug);
+          allow read: if isAdmin()
+          || (sameCompany(eventData(eventId).companySlug) && eventAllowed(eventId));
           allow write: if isAdmin();
         }
       }
@@ -158,7 +181,7 @@ service cloud.firestore {
       match /content/{docId} {
         allow read: if isAdmin()
           || (isAnonymous() && eventData(eventId).isActive == true)
-          || sameCompany(eventData(eventId).companySlug);
+          || (sameCompany(eventData(eventId).companySlug) && eventAllowed(eventId));
         allow write: if isAdmin();
       }
 
@@ -174,14 +197,15 @@ service cloud.firestore {
     match /receipts_transactions/{txId} {
       allow get: if isAdmin()
         || (isAnonymous() && resource.data.submittedByUid == request.auth.uid)
-        || sameCompany(resource.data.companySlug);
+        || (sameCompany(resource.data.companySlug) && eventAllowed(resource.data.get('campaignId', '')));
       allow list: if isAdmin()
         || (isAnonymous() && resource.data.submittedByUid == request.auth.uid)
-        || sameCompany(resource.data.companySlug);
+        || (sameCompany(resource.data.companySlug) && eventAllowed(resource.data.get('campaignId', '')));
       allow create: if isAdmin()
         || (isAnonymous() && validAnonymousReceipt(request.resource.data))
         || (isPartnerOps()
             && sameCompany(request.resource.data.companySlug)
+            && eventAllowed(request.resource.data.get('campaignId', ''))
             && request.resource.data.submittedByUid == request.auth.uid
             && request.resource.data.keys().size() <= 80);
       allow update: if isAdmin() || partnerReceiptUpdate();
@@ -194,7 +218,7 @@ service cloud.firestore {
     }
 
     match /gift_stock_movements/{movementId} {
-      allow read: if isAdmin() || sameCompany(resource.data.companySlug);
+      allow read: if isAdmin() || (sameCompany(resource.data.companySlug) && notCampaignUser());
       allow create, update, delete: if isAdmin();
     }
 
@@ -231,6 +255,11 @@ service cloud.firestore {
     // (--enable-rules) and deletes it for rollback (--disable-rules).
     function anonScopeOn() {
       return exists(/databases/$(database)/documents/public_company_slugs/_ready);
+    }
+
+    // TAG-135 switch: server only (functions/scripts/ep_lock_switch.js).
+    match /rules_switches/{docId} {
+      allow read, write: if false;
     }
 
     match /public_company_slugs/{slug} {
@@ -299,12 +328,14 @@ service cloud.firestore {
     }
 
     match /daily_campaign_branch_sales/{docId} {
-      allow read: if isAdmin() || sameCompany(resource.data.companySlug);
+      allow read: if isAdmin()
+        || (sameCompany(resource.data.companySlug) && eventAllowed(resource.data.get('campaignId', '')));
       allow write: if isAdmin();
     }
 
     match /campaign_stock_settlements/{docId} {
-      allow read: if isAdmin() || sameCompany(resource.data.companySlug);
+      allow read: if isAdmin()
+        || (sameCompany(resource.data.companySlug) && eventAllowed(resource.data.get('campaignId', '')));
       allow write: if isAdmin();
     }
 
@@ -338,16 +369,21 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // TAG-135: no field ties a contact to a campaign, so a campaign user
+    // (lockedEventId, switch on) gets none of it.
     match /marketing_contacts/{contactId} {
-      allow read: if isAdmin() || sameCompany(resource.data.companySlug);
+      allow read: if isAdmin() || (sameCompany(resource.data.companySlug) && notCampaignUser());
       allow create: if isAdmin()
         || (sameCompany(request.resource.data.companySlug)
+            && notCampaignUser()
             && request.resource.data.keys().size() <= 40);
       allow update: if isAdmin()
         || (request.resource.data.keys().size() <= 40
             && sameCompany(resource.data.companySlug)
-            && sameCompany(request.resource.data.companySlug));
-      allow delete: if isAdmin() || (isPartner() && sameCompany(resource.data.companySlug));
+            && sameCompany(request.resource.data.companySlug)
+            && notCampaignUser());
+      allow delete: if isAdmin()
+        || (isPartner() && sameCompany(resource.data.companySlug) && notCampaignUser());
     }
 
     match /discovered_products_inbox/{inboxId} {
@@ -358,6 +394,7 @@ service cloud.firestore {
       allow read: if isAdmin();
       allow create: if isAdmin()
         || (sameCompany(request.resource.data.companySlug)
+            && notCampaignUser()
             && request.resource.data.keys().size() <= 30);
       allow update, delete: if isAdmin();
     }
