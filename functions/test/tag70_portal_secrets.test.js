@@ -183,6 +183,27 @@ test("a username used by the same role in the same company is refused (company a
   await call({ action: "set", target: "agency", companySlug: "beta", username: "ops" });
 });
 
+test("review f8fb4771 #1: usernames not hashed yet still count as taken", async () => {
+  // Company agency user "ops" has no hash yet: a campaign may not take it.
+  const a = setup();
+  await assert.rejects(a.call({ action: "set", target: "campaign", eventId: "e1", username: "Ops" }), /يوزر العمليات/);
+
+  // Another flagged campaign with a legacy username and no hash yet.
+  const b = setup({
+    "events/e3": { companySlug: "acme", eventName: "E3", isActive: true, hasCustomAgencyCredentials: true, customAgencyUsername: "camp3" },
+  });
+  await assert.rejects(b.call({ action: "set", target: "campaign", eventId: "e1", username: "CAMP3" }), /حملة تانية/);
+  // The company agency user may not take it either.
+  await assert.rejects(b.call({ action: "set", target: "agency", companySlug: "acme", username: "camp3" }), /يوزر حملة/);
+  // Once e3 is hashed, the lookup check takes over (still refused).
+  await b.call({ action: "set", target: "campaign", eventId: "e3" });
+  await assert.rejects(b.call({ action: "set", target: "agency", companySlug: "acme", username: "camp3" }), /مستخدم/);
+  // A free name and an unflagged campaign's old username are fine.
+  const c = setup({ "events/e4": { companySlug: "acme", hasCustomAgencyCredentials: false, customAgencyUsername: "old4" } });
+  await c.call({ action: "set", target: "campaign", eventId: "e1", username: "old4" });
+  await c.call({ action: "set", target: "agency", companySlug: "acme", username: "fresh" });
+});
+
 test("same username in two companies: both log in after their hashes exist", async () => {
   const { call, login } = setup();
   const a = await call({ action: "set", target: "brand", companySlug: "acme", username: "shared" });
