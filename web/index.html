@@ -332,15 +332,12 @@
       }
     }
 
+    // TAG-132: dismiss ONLY on flutter-first-frame. This listener is added
+    // before flutter_bootstrap.js is appended, so the event cannot be missed.
+    // Do not dismiss when <flutter-view> appears: Flutter inserts it ~1.5-2s
+    // before it paints, which left a blank screen on slow phones. If the
+    // first frame never comes, the watchdog below takes over.
     window.addEventListener('flutter-first-frame', dismissSplashLoader);
-    // Fallback observer in case flutter-first-frame already fired
-    const observer = new MutationObserver(() => {
-      if (document.querySelector('flutter-view') || document.querySelector('flt-glass-pane')) {
-        dismissSplashLoader();
-        observer.disconnect();
-      }
-    });
-    observer.observe(document.body, { childList: true, subtree: true });
 
     // 2.0.172: splash watchdog. If Flutter has not painted after 20s (stale
     // service worker / blocked CDN / hung init), offer a one-tap clean reload

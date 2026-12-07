@@ -192,8 +192,7 @@ class _CompanyManagerPortalScreenState extends ConsumerState<CompanyManagerPorta
         companyName: creds.companyName,
         portalUrl: url,
         username: creds.effectiveAgencyUsername,
-        password: creds.effectiveAgencyPassword,
-        campaignName: creds.eventName,
+          campaignName: creds.eventName,
         isCustomCampaignTier: creds.hasCustomAgencyCredentials,
         isAr: strings.isAr,
       );
@@ -226,8 +225,7 @@ class _CompanyManagerPortalScreenState extends ConsumerState<CompanyManagerPorta
         companyName: creds.companyName,
         portalUrl: url,
         username: creds.brandManagerUsername,
-        password: creds.brandManagerPassword,
-        isAr: strings.isAr,
+          isAr: strings.isAr,
       );
       await Clipboard.setData(ClipboardData(text: card));
     } catch (_) {

@@ -127,7 +127,7 @@ Hosting rewrites (`firebase.json`): `/waha/**` ← `wahaProxy`، روابط ال
 
 | المجموعة | المحتوى | ملاحظات |
 |---|---|---|
-| `companies/{slug}` | الشركة: الاسم، اللوجو، يوزرات البوابات (`brandManagerUsername/Password`, `agencyOpsUsername/Password`, `brand/agencyCredentialVersion`)، `whatsappGatewayConfig` | الباسوردات نص صريح (TAG-70). أدمن بس |
+| `companies/{slug}` | الشركة: الاسم، اللوجو، يوزرات البوابات (`brandManagerUsername`, `agencyOpsUsername`, `brand/agencyCredentialVersion`)، `whatsappGatewayConfig` | الباسوردات في `portal_secrets` (TAG-70)، والـ rules بترفض كتابة باسورد هنا. أدمن بس |
 | `company_products_meta/{slug}` | `version` للكتالوج (TAG-99)، السيرفر بس بيكتبه | قراية زي `company_products`، مفيش كتابة من العميل |
 | `public_company_slugs/{slug}` | الشركات اللي ليها حملة شغالة (TAG-71)، السيرفر بس بيكتبه | المندوب الـ anonymous بيقرا كتالوج الشركة دي بس. بعد تفعيل حملة لشركة جديدة الـ trigger بيكتبه في ثواني، والكتالوج بيعيد القراية مرة لو اترفض. **مفتاح التشغيل:** القيود دي بتشتغل بس لما مستند `public_company_slugs/_ready` يكون موجود (`reconcile_public_company_slugs.js --enable-rules` بعد الـ `--apply` وبعد ما الـ Hosting الجديد ينزل)؛ من غيره المندوب بيقرا زي قبل TAG-71، و`--disable-rules` هو الرجوع |
 | `events/{id}/products/{docId}` | مجموعة منتجات القاعدة (TAG-99 المرحلة 2: مستند `barcode` ومستند `name`) | السيرفر بس، والأدمن يقرا. متوصلة بالصرف والتجربة وحفظ التعديل وصفحة المندوب والمحرر (TAG-101). القاعدة بتشيل ملخص (`productSetVersion`, `productSetCount`, `productSetHash`...) مش القوايم. مستند `_meta_{version}` بيتكتب آخر حاجة، ولو مش موجود الصرف بيترفض (`campaign_product_set_unavailable`) |
@@ -148,6 +148,7 @@ Hosting rewrites (`firebase.json`): `/waha/**` ← `wahaProxy`، روابط ال
 | `marketing_contacts`, `company_supervisors` | جمهور WhatsApp التسويقي ومشرفين الشركة | |
 | `whatsapp_*` | inbound، status، outbox، sender_links، webhook_config، webhook_campaigns | السيرفر بيكتب |
 | `admins`, `portal_credentials`, `portal_access_logs` | إدارة الدخول | super_admin |
+| `portal_secrets`, `portal_secrets_by_user` | hash باسوردات البوابات (TAG-70) | السيرفر بس، ولا حتى الأدمن |
 | `rateLimits`, `loginThrottle` | حماية | السيرفر بس |
 | `receipt_scan_results` | نتيجة فحص فاتورة المندوب لمدة 15 دقيقة، مفتاحها sha256(uid + `scanId` + الطلب) (TAG-118) | السيرفر بس، والوصول من خلال `geminiGenerate`. TTL على `expiresAt` |
 
@@ -161,7 +162,7 @@ Hosting rewrites (`firebase.json`): `/waha/**` ← `wahaProxy`، روابط ال
 * هدايا: `allocatedPrizes` (لكل فرع×هدية: `allocatedQuantity`, `remainingQuantity`, `branchId`, `giftType`, `unitValue`).
 * فروع: `retailChainId`, `branchIds`, `branchNames`, `isAllBranches`.
 * فرص: `allowMultipleChances`, `multiplierBasis`, `maxChancesPerReceipt`, `spendLadderMode` (`exclusive` افتراضي | `consuming`).
-* إعدادات: `voucherSerialMode` (`required`|`optional`|`hidden`)، `allowComplementaryReceipts`، `enableWhatsAppWinnerNotification`، `customAgencyUsername/Password/CredentialVersion`، `contentInfo` (المنتجات/البرومبت جوه المستند ولا في `content/`).
+* إعدادات: `voucherSerialMode` (`required`|`optional`|`hidden`)، `allowComplementaryReceipts`، `enableWhatsAppWinnerNotification`، `hasCustomAgencyCredentials` و`customAgencyCredentialVersion` (اليوزر والباسورد في `portal_secrets`، ومحرر الحملة و`saveCampaignEdit` بيرفضوا الحقول دي، TAG-70)، `contentInfo` (المنتجات/البرومبت جوه المستند ولا في `content/`).
 
 ### مستند الفاتورة (`receipts_transactions`)
 
@@ -215,6 +216,7 @@ Hosting rewrites (`firebase.json`): `/waha/**` ← `wahaProxy`، روابط ال
 
 * **`AuthScreen`** (`features/auth/presentation/auth_screen.dart`) — `/login` أو `/` لغير الأدمن. دخول الأدمن بإيميل وباسورد، مع «تذكرني». الصلاحية من الـ claim `role`؛ لو مسجّل ومفيش claim أدمن بيفضل على الشاشة دي.
 * **`PortalAuthGuard` + `PartnerPortalLoginScreen`** (`partner_portal_login_screen.dart`) — بيلف بوابات البراند والعمليات. بيعدّي الأدمن مباشرة. بيتحقق من الجلسة المحفوظة مقابل `credentialVersion` الحالي (`partnerPortalInfo`)، ويفصل الأدوار (`brand_manager` ≠ `agency_ops`)، ويعدّي `lockedEventId` لبوابة الحملة الواحدة. الدخول عن طريق `partnerPortalLogin` (فيه throttle بعد محاولات كتير: HTTP 429 و`Retry-After`). المنطق في `core/services/partner_portal_auth_service.dart`.
+* **الباسوردات hash على السيرفر بس (TAG-70):** الباسورد متخزن scrypt في `portal_secrets` (ومستند `portal_secrets_by_user/{sha256(slug|role|user)}` بيشاور عليه)، والمجموعتين مقفولين على أي عميل حتى الأدمن. التطبيق مابيعرفش الباسورد خالص: `PortalCredentialsDialog` وشاشة إنشاء الحملة بيعرضوا اليوزر وحالته بس، و«باسورد جديد» بينادي `setPortalCredentials` اللي بيرجّع الباسورد الجديد **مرة واحدة** وبيزوّد الـ version وبيعمل `revokeRefreshTokens` للجلسة القديمة. يوزر العمليات الخاص بالحملة (تفعيل وإلغاء) من الـ callable ده بس، ومستند الحملة مابقاش فيه اليوزر ولا الباسورد. الـ entity اللي مالهاش hash لسه بتدخل بالحقل القديم أو الافتراضي طول ما `PORTAL_PASSWORD_FALLBACK` مش `off` (لحد ما النقل يخلص على الإنتاج، `functions/scripts/migrate_portal_secrets.js`).
 
 ### 7.2 بوابة المندوب (عامة، Anonymous)
 
@@ -229,7 +231,7 @@ Hosting rewrites (`firebase.json`): `/waha/**` ← `wahaProxy`، روابط ال
   * **التصميم (TAG-105):** جسم الصفحة كله من الـ M3 kit (`lib/core/design/`) في `widgets/rep_receipt_capture_view.dart`، والشاشة نفسها فيها المنطق بس. الـ kit مبني على `package:material_ui` (أنواع `Theme` و`TextField`... مختلفة عن `flutter/material`)، فالجسم ملفوف في `M3Scope` (`lib/core/design/m3_scope.dart`) اللي بيدّي الـ theme من نفس لون التطبيق وخط Cairo بتاع التطبيق (`GoogleFonts.cairo`، مش ملف الـ playground)، و`main.dart` فيه `WesternDigitsMaterialLocalizations.delegate` علشان الـ sheets. كارت الحملة قصير بطلب محمد (1 ديسمبر): «أهلاً بك» + اسم الحملة + «ارفع فواتير مشترياتك وادخل السحب» + الحد الأدنى، ونصوص الترحيب بتاعة الحملة (`welcomeTitle`/`welcomeMessage`) مابتظهرش في الصفحة دي. في التست دوّر على `kit.TextField` (import `material_ui` as kit) أو بالـ keys `E2eIds.promoterCustomerName`/`promoterCustomerPhone`.
   * **متصفح جوه أبلكيشن (TAG-119):** لو الرابط مفتوح جوه Facebook/Messenger/Instagram/TikTok/Snapchat/LINE (`detectInAppBrowser`، `core/utils/in_app_browser_detect.dart`)، بيظهر كارت فوق كارت الحملة: على Android زرار «افتح في Chrome» (`intent://` مع fallback للصفحة نفسها)، وعلى iPhone نص «فتح في Safari»، و«نسخ الرابط» في الحالتين (ولو الـ clipboard ممنوع بيظهر الرابط نفسه للنسخ). الصفحة بتفضل شغالة عادي، وWhatsApp مش منهم. مش بيظهر في محاكاة المندوب. في التست: `ClientReceiptUploadScreen.debugUserAgent`.
   * **متصفح قديم (TAG-122):** `web/index.html` بيفحص قبل تحميل `flutter_bootstrap.js` (WebAssembly، Promise، fetch، `?.`/`??`). لو ناقص حاجة بيعرض رسالة «حدّث المتصفح» (عربي وإنجليزي، وعلى Android زرار «تحديث Chrome») ومش بيحمّل Flutter خالص، والـ watchdog (إعادة المحاولة بعد 20s والـ reload بعد 40s) مش بيشتغل. على لينكات `/c/` بيشتغل من TAG-123 (قبلها كان على `/` بس).
-  * **شاشة التحميل الأولانية (TAG-129):** HTML قبل Flutter في `web/index.html` (ونفس الـ CSS والـ markup في الـ fallback بتاع `share_preview.js`): كلمة **Tashil** بس (`#splash-wordmark`) وشريط تحميل M3 2024 (`primary` على `secondaryContainer`)، من غير لوجو ولا نص تاني بطلب محمد. الألوان CSS variables في `:root` من `ColorScheme.fromSeed(AppTheme.defaultSeedColor)` فاتح بس (التطبيق بيفتح فاتح دايمًا)، و`test/tag129_splash_colors_test.dart` بيتأكد إنها نفس الـ scheme، فلو غيّرت الـ seed حدّث الـ hex. `.splash-card` لازم يفضل في الـ markup لأن رسالة «حدّث المتصفح» والـ watchdog بيكتبوا فيه (وبيدّوه `has-notice`). **خط Cairo قبل أول frame (TAG-133):** `main()` بيبدأ تحميل أوزان Cairo (400/500/600/700) أول حاجة (`startCairoPreload`، `core/theme/cairo_font_preload.dart`) بالتوازي مع Firebase، وقبل `runApp` بيستنى `GoogleFonts.pendingFonts()` لحد 3 ثواني (fail-open)، فأول frame ما بيبقاش فيه مربعات بدل العربي في أي شاشة.
+  * **شاشة التحميل الأولانية (TAG-129):** HTML قبل Flutter في `web/index.html` (ونفس الـ CSS والـ markup في الـ fallback بتاع `share_preview.js`): كلمة **Tashil** بس (`#splash-wordmark`) وشريط تحميل M3 2024 (`primary` على `secondaryContainer`)، من غير لوجو ولا نص تاني بطلب محمد. الألوان CSS variables في `:root` من `ColorScheme.fromSeed(AppTheme.defaultSeedColor)` فاتح بس (التطبيق بيفتح فاتح دايمًا)، و`test/tag129_splash_colors_test.dart` بيتأكد إنها نفس الـ scheme، فلو غيّرت الـ seed حدّث الـ hex. `.splash-card` لازم يفضل في الـ markup لأن رسالة «حدّث المتصفح» والـ watchdog بيكتبوا فيه (وبيدّوه `has-notice`). **بتختفي على `flutter-first-frame` بس (TAG-132):** مفيش MutationObserver على `flutter-view` (كان بيقفلها قبل أول رسمة بـ 1.5-2 ثانية فتبان صفحة فاضية)، والـ listener بيتسجّل قبل تحميل `flutter_bootstrap.js`. الـ fallback بتاع `share_preview.js` فيه نفس الـ dismiss ونفس الـ watchdog (20s زرار إعادة المحاولة، 40s reload مرة واحدة). **خط Cairo قبل أول frame (TAG-133):** `main()` بيبدأ تحميل أوزان Cairo (400/500/600/700) أول حاجة (`startCairoPreload`، `core/theme/cairo_font_preload.dart`) بالتوازي مع Firebase، وقبل `runApp` بيستنى `GoogleFonts.pendingFonts()` لحد 3 ثواني (fail-open)، فأول frame ما بيبقاش فيه مربعات بدل العربي في أي شاشة.
   * **سرعة الفحص (TAG-124):** تجهيز الصورة (1400×1600، JPEG 78، تباين 1.25، إضاءة 1.05) بيبدأ بالمتصفح وقت اختيار الصورة (`_receiptPrepFutures`)، والفحص بيستعمل نفس النتيجة (`ReceiptImageCalibrator.reusePreparedOrCalibrate`) بدل ما يجهّز تاني، ولو مش موجودة يرجع للـ calibrator زي الأول. الدالة `tashilResizeReceiptImage` بقت في `web/receipt_resizer.js` (من غير كاش)، و`index.html` وصفحة الـ fallback بتاع `sharePreview` بيحمّلوه، والـ Dart بيحمّله بنفسه لو مش موجود. التحميل بيظهر قبل أي شغل تقيل (`_waitForLoaderFrame`)، والتجهيز بيمشي بالتوازي مع الكتالوج والفروع ومحتوى الحملة بعد استعادة الـ session وفحص تواريخ الحملة. ترتيب dupCheck ← الرفع ← الحفظ ← العرض ما اتغيرش. **ممنوع تقلل المقاس أو الجودة** (شرط محمد).
 * **`CampaignBriefDialog`** — فكرة الحملة وقواعد العرض بصياغة مفهومة والفروع المشاركة متجمعة حسب السلسلة (بالـ ID أولًا، والاسم fallback للحملات القديمة).
 * **`CampaignGiftBalanceDialog`** — هدايا الحملة، سجل الصرف اليومي بتنقّل بالتاريخ، ورصيد الفرع. المندوب يقدر «يثبّت» فرعه (محفوظ محليًا).
@@ -333,7 +335,7 @@ Hosting rewrites (`firebase.json`): `/waha/**` ← `wahaProxy`، روابط ال
 
 ## 8. Cloud Functions (`functions/`)
 
-23 دالة منشورة. التفاصيل في `docs/05-cloud-functions.md`. كل الـ callables عليها `enforceAppCheck: true`، `us-central1`، 256MiB.
+24 دالة منشورة. التفاصيل في `docs/05-cloud-functions.md`. كل الـ callables عليها `enforceAppCheck: true`، `us-central1`، 256MiB.
 
 | الدالة | النوع | الدور |
 |---|---|---|
@@ -347,7 +349,8 @@ Hosting rewrites (`firebase.json`): `/waha/**` ← `wahaProxy`، روابط ال
 | `dryRunCampaignEligibility` | callable | «جرّب على فاتورة» من غير كتابة |
 | `updateBranchAllocations` | callable | حفظ أرصدة الفروع والتسوية |
 | `setUserRole` | callable | claims الأدوار (super_admin بس) |
-| `partnerPortalInfo` / `partnerPortalLogin` | callable | بيانات البوابة العامة / الدخول وإصدار custom token |
+| `partnerPortalInfo` / `partnerPortalLogin` | callable | بيانات البوابة العامة / الدخول (hash من `portal_secrets`) وإصدار custom token |
+| `setPortalCredentials` | callable (أدمن بس، App Check monitored) | TAG-70: `status` / `set` (باسورد جديد يرجع مرة واحدة، تغيير اليوزر، تفعيل يوزر الحملة) / `disable`، مع `revokeRefreshTokens` |
 | `sendWinnerWhatsApp` | callable | رسالة الفائز |
 | `updateWhatsappWebhookConfig` / `manageWhatsappSenderLink` | callable | إعدادات الـ webhook وربط الأرقام |
 | `sharePreview` | HTTP | صفحات OpenGraph |
@@ -457,7 +460,7 @@ feature branch ──PR──► dev ──(version PR)──► release PR ─�
 * **شاشات يتيمة:** `MysteryBoxScreen` ديمو بس (7.6). محتاج قرار: نوصّل ولا نشيل. (`ValidationScreen` اتشالت في TAG-80، و`CompanyPrizesStockReportScreen` اتوصلت في TAG-79.)
 * ~~**رسالة «الحملة موقوفة» مضللة**~~: اتصلحت في TAG-81 (`CampaignLoadState`)؛ شاشة الإيقاف بتظهر بس للحملة الموقوفة فعلًا.
 * **منطق الأهلية متكرر** في Dart وNode؛ عليه اختبار تطابق مشترك (TAG-72).
-* **باسوردات البوابات نص صريح** في `companies` و`events` (TAG-70).
+* ~~**باسوردات البوابات نص صريح**~~: TAG-70 نقلها لـ `portal_secrets` (hash). لسه على الإنتاج: النقل، مسح النص الصريح، وتغيير الباسوردات الافتراضية والمكشوفة (كل خطوة بموافقة محمد).
 * ~~**قراية anonymous واسعة**~~: اتقفلت في TAG-71 (الكتالوج لشركة ليها حملة شغالة بس، والفروع بالـ id أو بالسلسلة، والسلاسل بالـ id).
 * **ملفات ضخمة** صعب تتراجع (TAG-36 لصفحة الحملة).
 * **`docs/07` و`docs/08`** لسه بيقولوا إن بيئة dev «لسه ما اتدمجتش»؛ هي اتدمجت وشغالة (Hosting + 19 function + rules + seed). الأوامر في القسم 10 هنا هي الحالية.

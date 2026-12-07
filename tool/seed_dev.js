@@ -110,20 +110,45 @@ async function main() {
   const batch = db.batch();
   const put = (col, id, doc) => batch.set(db.collection(col).doc(id), { ...doc, ...FIXTURE, seededAt: now }, { merge: true });
 
+  // TAG-70: portal passwords live only as hashes in portal_secrets (server
+  // module, same scrypt as setPortalCredentials). A role that already has a
+  // hash is left alone; otherwise the password already on the company doc is
+  // hashed as is (dev passwords never change), else a new one is made. The
+  // plaintext field is removed from the company doc.
+  const ps = fnRequire("./portal_secrets.js");
+  const { sessionUid } = fnRequire("./portal_credentials_admin.js");
   for (const c of data.companies) {
     const existing = (await db.collection("companies").doc(c.slug).get()).data() || {};
-    const creds = {
-      brandManagerUsername: existing.brandManagerUsername || `brand_${c.slug}`,
-      brandManagerPassword: existing.brandManagerPassword || randomPassword("Bm#dev"),
-      agencyOpsUsername: existing.agencyOpsUsername || `ops_${c.slug}`,
-      agencyOpsPassword: existing.agencyOpsPassword || randomPassword("Op#dev"),
-    };
-    if (!existing.brandManagerPassword || credentialsOut) printed.push(`company ${c.slug}: /portal/${c.slug}  ${creds.brandManagerUsername} / ${creds.brandManagerPassword}`);
-    if (!existing.agencyOpsPassword || credentialsOut) printed.push(`company ${c.slug}: /ops/${c.slug}     ${creds.agencyOpsUsername} / ${creds.agencyOpsPassword}`);
+    const fields = {};
+    for (const r of [
+      { role: ps.ROLE_BRAND, user: "brandManagerUsername", pass: "brandManagerPassword", version: "brandCredentialVersion", defUser: `brand_${c.slug}`, prefix: "Bm#dev", path: `/portal/${c.slug} ` },
+      { role: ps.ROLE_AGENCY, user: "agencyOpsUsername", pass: "agencyOpsPassword", version: "agencyCredentialVersion", defUser: `ops_${c.slug}`, prefix: "Op#dev", path: `/ops/${c.slug}    ` },
+    ]) {
+      const secretId = ps.companySecretId(c.slug, r.role);
+      const secret = (await db.collection(ps.SECRETS).doc(secretId).get()).data();
+      const version = existing[r.version] || 1;
+      fields[r.version] = version;
+      fields[r.pass] = FieldValue.delete();
+      if (secret) {
+        fields[r.user] = secret.username;
+        if (credentialsOut) printed.push(`company ${c.slug}: ${r.path} ${secret.username} / (unchanged, hashed; use the password you saved)`);
+        continue;
+      }
+      const username = existing[r.user] || r.defUser;
+      const password = existing[r.pass] || randomPassword(r.prefix);
+      fields[r.user] = username;
+      const key = ps.lookupKey(c.slug, r.role, username);
+      batch.set(db.collection(ps.SECRETS).doc(secretId), {
+        kind: "company", slug: c.slug, role: r.role, username, ...(await ps.hashPassword(password)),
+        credentialVersion: version, lookupKey: key, sessionUid: sessionUid(c.slug, r.role, username, null),
+        updatedAt: now, updatedBy: "tool/seed_dev.js",
+      });
+      batch.set(db.collection(ps.LOOKUP).doc(key), { secretId, slug: c.slug, role: r.role });
+      if (!existing[r.pass] || credentialsOut) printed.push(`company ${c.slug}: ${r.path} ${username} / ${password}`);
+    }
     put("companies", c.slug, {
       name: c.name, slug: c.slug, logoUrl: "", productsCount: data.products.filter((p) => p.companySlug === c.slug).length,
-      brandCredentialVersion: existing.brandCredentialVersion || 1, agencyCredentialVersion: existing.agencyCredentialVersion || 1,
-      createdAt: existing.createdAt || new Date(), ...creds,
+      createdAt: existing.createdAt || new Date(), ...fields,
     });
   }
   for (const ch of data.chains) {
