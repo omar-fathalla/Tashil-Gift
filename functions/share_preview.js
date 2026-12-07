@@ -549,14 +549,55 @@ function buildPreviewHtml({ pageTitle, pageDescription, companyLogoUrl }) {
       }
     }
 
+    // TAG-132: dismiss ONLY on flutter-first-frame (same as web/index.html).
     window.addEventListener('flutter-first-frame', dismissSplashLoader);
-    var observer = new MutationObserver(function() {
-      if (document.querySelector('flutter-view') || document.querySelector('flt-glass-pane')) {
-        dismissSplashLoader();
-        observer.disconnect();
+
+    window.tashilHardReload = window.tashilHardReload || function() {
+      var done = function() { window.location.reload(); };
+      try {
+        var jobs = [];
+        if ('serviceWorker' in navigator) {
+          jobs.push(navigator.serviceWorker.getRegistrations().then(function(regs) {
+            return Promise.all(regs.map(function(r) { return r.unregister(); }));
+          }));
+        }
+        if (window.caches) {
+          jobs.push(caches.keys().then(function(keys) {
+            return Promise.all(keys.map(function(k) { return caches.delete(k); }));
+          }));
+        }
+        Promise.all(jobs).then(done, done);
+      } catch (e) { done(); }
+    };
+
+    // Splash watchdog (same as web/index.html): retry button after 20s,
+    // one automatic clean reload after 40s.
+    setTimeout(function() {
+      var loader = document.getElementById('app-splash-loader');
+      if (!loader || loader.classList.contains('loaded')) return;
+      var card = loader.querySelector('.splash-card');
+      if (card && !document.getElementById('splash-retry')) {
+        card.classList.add('has-notice');
+        var p = document.createElement('p');
+        p.className = 'splash-subtitle';
+        p.textContent = 'التحميل بياخد وقت أطول من المعتاد. لو المشكلة استمرت جرّب تفتح الرابط في Chrome.';
+        var b = document.createElement('button');
+        b.id = 'splash-retry';
+        b.textContent = 'إعادة المحاولة';
+        b.className = 'splash-button';
+        b.onclick = function() { window.tashilHardReload(); };
+        card.appendChild(p); card.appendChild(b);
       }
-    });
-    observer.observe(document.body, { childList: true, subtree: true });
+    }, 20000);
+    setTimeout(function() {
+      var loader = document.getElementById('app-splash-loader');
+      if (!loader || loader.classList.contains('loaded')) return;
+      try {
+        if (sessionStorage.getItem('tashil_splash_autoreload')) return;
+        sessionStorage.setItem('tashil_splash_autoreload', '1');
+      } catch (e) { return; }
+      window.tashilHardReload();
+    }, 40000);
   </script>
   <!-- Flutter Web Bootstrap -->
   <script src="/flutter_bootstrap.js" async></script>
