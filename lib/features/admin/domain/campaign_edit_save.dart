@@ -248,6 +248,44 @@ class CampaignEditSave {
   /// TAG-38: callable that applies the edit on the server (functions/campaign_edit_save.js).
   static const String callableName = 'saveCampaignEdit';
 
+  /// TAG-128: the problem with the rules' «every company product except
+  /// rule X» scopes, or null. Same checks as assertProductScopes in
+  /// functions/campaign_edit_save.js (a new campaign is written without the
+  /// server, so the editor checks before saving).
+  static String? productScopeProblem(List<PromotionalRuleItem> rules, {String? spendLadderMode}) {
+    final scoped = rules.where((r) => r.hasProductScope).toList();
+    if (scoped.isEmpty) return null;
+    if (EventModel.normalizeSpendLadderMode(spendLadderMode) == 'consuming') {
+      return 'قاعدة «كل منتجات الشركة ما عدا» مش متاحة في حملة الشرائح المتتالية لسه.';
+    }
+    for (final rule in scoped) {
+      final scope = rule.productScope!;
+      final title = rule.ruleTitle.trim().isNotEmpty ? rule.ruleTitle.trim() : rule.id;
+      if (!scope.isAllCompanyExcept) return 'نوع نطاق المنتجات في القاعدة «$title» غير معروف.';
+      if (scope.excludeRuleIds.isEmpty) return 'القاعدة «$title» لازم تحدد العرض اللي أصنافه مستثناة.';
+      if (scope.brandWords.isEmpty) return 'القاعدة «$title» لازم يبقى فيها كلمات ماركات الشركة.';
+      for (final id in scope.excludeRuleIds) {
+        final other = rules.where((r) => r.id.trim() == id).firstOrNull;
+        if (other == null) return 'القاعدة «$title» بتستثني قاعدة مش موجودة ($id).';
+        if (id == rule.id.trim()) return 'القاعدة «$title» مينفعش تستثني نفسها.';
+        if (other.hasProductScope) return 'القاعدة «$title» بتستثني قاعدة هي كمان «كل منتجات الشركة ما عدا».';
+      }
+    }
+    return null;
+  }
+
+  /// TAG-128: ids of the rules whose productScope the admin removed in this
+  /// editor ([opened] had it, [draft] keeps the rule without it). The server
+  /// refuses such a removal unless the id is listed, so an older editor that
+  /// drops the unknown field cannot clear it by accident.
+  static List<String> productScopeCleared({required EventModel draft, required EventModel opened}) {
+    final kept = {for (final r in draft.promotionalRules) r.id: r};
+    return [
+      for (final r in opened.promotionalRules)
+        if (r.hasProductScope && kept[r.id] != null && !kept[r.id]!.hasProductScope) r.id,
+    ];
+  }
+
   /// Request for [callableName]: the editor-owned fields the admin changed
   /// (draft vs [opened]; dates as epoch ms), both stock lists and the
   /// stockRev of the campaign as opened. The server merges stock from the
@@ -270,6 +308,8 @@ class CampaignEditSave {
       'draftPrizes': [for (final p in _dedupe(draft.allocatedPrizes)) p.toMap()],
       'openedStockRev': opened.stockRev,
       if (saveToken != null && saveToken.isNotEmpty) 'saveToken': saveToken,
+      if (productScopeCleared(draft: draft, opened: opened).isNotEmpty)
+        'productScopeCleared': productScopeCleared(draft: draft, opened: opened),
     };
   }
 

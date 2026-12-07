@@ -3036,6 +3036,12 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
     List<String> selectedProductNames = List<String>.from(existingRule?.selectedProductNames ?? []);
     List<String> requiredBrands = List<String>.from(existingRule?.requiredBrands ?? []);
     String matchMode = existingRule?.matchMode ?? 'OR';
+    // TAG-128: «every company product except the items of rule X».
+    bool useProductScope = existingRule?.productScope != null;
+    final Set<String> scopeExcludeIds = {...?existingRule?.productScope?.excludeRuleIds};
+    final scopeBrandWordsController = TextEditingController(
+      text: existingRule?.productScope?.brandWords.join('، ') ?? '',
+    );
     // TAG-102: a new rule matches only the products picked for it (barcode,
     // then the exact name). A rule saved before TAG-102 keeps brand words on
     // until the admin turns them off.
@@ -3273,6 +3279,72 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                         ),
                       ),
                       const SizedBox(height: 12),
+
+                      // TAG-128: the ladder covers every company product
+                      // except another offer's items (and their cartons).
+                      if (conditionType == 'by_spend') ...[
+                        Builder(builder: (context) {
+                          final textTheme = Theme.of(context).textTheme;
+                          final others = _promotionalRules
+                              .where((r) => r.id.isNotEmpty && r.id != existingRule?.id && !r.hasProductScope)
+                              .toList();
+                          return Container(
+                            padding: const EdgeInsets.all(8),
+                            decoration: BoxDecoration(
+                              color: colorScheme.surfaceContainerHigh,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                SwitchListTile(
+                                  contentPadding: EdgeInsets.zero,
+                                  value: useProductScope,
+                                  title: Text(strings.productScopeToggle, style: textTheme.titleSmall),
+                                  subtitle: Text(strings.productScopeHelp, style: textTheme.bodySmall),
+                                  onChanged: (v) => setDialogState(() => useProductScope = v),
+                                ),
+                                if (useProductScope) ...[
+                                  Text(strings.productScopeExcludeLabel, style: textTheme.labelLarge),
+                                  const SizedBox(height: 8),
+                                  if (others.isEmpty)
+                                    Text(strings.productScopeNoOtherRules, style: textTheme.bodySmall)
+                                  else
+                                    Wrap(
+                                      spacing: 8,
+                                      runSpacing: 8,
+                                      children: [
+                                        for (final r in others)
+                                          FilterChip(
+                                            label: Text(r.ruleTitle.isNotEmpty ? r.ruleTitle : r.id,
+                                                overflow: TextOverflow.ellipsis),
+                                            selected: scopeExcludeIds.contains(r.id),
+                                            onSelected: (v) => setDialogState(() {
+                                              if (v) {
+                                                scopeExcludeIds.add(r.id);
+                                              } else {
+                                                scopeExcludeIds.remove(r.id);
+                                              }
+                                            }),
+                                          ),
+                                      ],
+                                    ),
+                                  const SizedBox(height: 8),
+                                  TextField(
+                                    controller: scopeBrandWordsController,
+                                    decoration: InputDecoration(
+                                      labelText: strings.productScopeBrandWordsLabel,
+                                      border: const OutlineInputBorder(),
+                                      isDense: true,
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          );
+                        }),
+                        const SizedBox(height: 16),
+                      ],
 
                       if (conditionType == 'combo_spend') ...[
                         Container(
@@ -4073,6 +4145,27 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                         ? existingRule!.id
                         : 'rule_${isEditing ? ruleIndex + 1 : _promotionalRules.length + 1}';
 
+                    // TAG-128: the scope needs the excluded offer and the
+                    // company's brand words. The rule's other fields stay as
+                    // they were (older app versions still read them).
+                    final scoped = useProductScope && conditionType == 'by_spend';
+                    final scopeWords = scopeBrandWordsController.text
+                        .split(RegExp(r'[,،\n]'))
+                        .map((w) => w.trim())
+                        .where((w) => w.isNotEmpty)
+                        .toList();
+                    final scopeIds = scopeExcludeIds.where((id) => id != ruleId).toList()..sort();
+                    if (scoped && (scopeIds.isEmpty || scopeWords.isEmpty)) {
+                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                        content: Text(scopeIds.isEmpty
+                            ? strings.productScopeMissingExclude
+                            : strings.productScopeMissingBrands),
+                        backgroundColor: colorScheme.error,
+                      ));
+                      return;
+                    }
+                    final keepFallback = scoped && existingRule?.productScope != null;
+
                     final updatedRule = PromotionalRuleItem(
                       id: ruleId,
                       ruleTitle: title,
@@ -4083,10 +4176,12 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                       maxSpend: maxSpend != null && maxSpend > 0 ? maxSpend : null,
                       discountTolerance: discountTolerance,
                       matchMode: matchMode,
-                      requiredBrands: conditionType == 'combo_spend' ||
-                              (selectedProductNames.isEmpty && selectedBarcodes.isEmpty)
-                          ? requiredBrands
-                          : const <String>[],
+                      requiredBrands: keepFallback
+                          ? existingRule!.requiredBrands
+                          : conditionType == 'combo_spend' ||
+                                  (selectedProductNames.isEmpty && selectedBarcodes.isEmpty)
+                              ? requiredBrands
+                              : const <String>[],
                       selectedProductIds: selectedProductIds,
                       selectedBarcodes: selectedBarcodes,
                       selectedProductNames: selectedProductNames,
@@ -4102,10 +4197,15 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                       rewardOptions: List<RewardOption>.from(dialogRewardOptions),
                       // TAG-102: combo bundles need their brand words.
                       // TAG-102: a rule with picked products counts them only.
-                      matchBrandWords: conditionType == 'combo_spend' ||
-                              (selectedProductNames.isEmpty && selectedBarcodes.isEmpty)
-                          ? null
-                          : false,
+                      matchBrandWords: keepFallback
+                          ? existingRule!.matchBrandWords
+                          : conditionType == 'combo_spend' ||
+                                  (selectedProductNames.isEmpty && selectedBarcodes.isEmpty)
+                              ? null
+                              : false,
+                      productScope: scoped
+                          ? ProductScope(excludeRuleIds: scopeIds, brandWords: scopeWords)
+                          : null,
                     );
 
                     setState(() {
@@ -4463,6 +4563,22 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
             'حُذفت كل هدايا قواعد الحملة من الكتالوج، فلم تعد للحملة أي قاعدة. اربط هدية بقاعدة أو أوقف الحملة أولاً، ثم احفظ.',
             style: GoogleFonts.cairo(),
           ),
+          backgroundColor: Theme.of(context).colorScheme.error,
+        ),
+      );
+      return;
+    }
+
+    // TAG-128: «every company product except rule X» must point at a rule
+    // that exists (a new campaign is written without the server check).
+    final scopeProblem = CampaignEditSave.productScopeProblem(
+      _promotionalRules,
+      spendLadderMode: (_openedEvent ?? widget.eventToEdit)?.spendLadderMode,
+    );
+    if (scopeProblem != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(scopeProblem),
           backgroundColor: Theme.of(context).colorScheme.error,
         ),
       );

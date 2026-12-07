@@ -3901,7 +3901,9 @@ class PromotionalRuleMatcher {
       final holds = lines.any((line) =>
           line.isTargetCompany &&
           _matchesProduct(line, rule.triggerProduct, rule, null, rules, false) &&
-          general.any((g) => listedItemMatch(line, g)));
+          general.any((g) => g.hasProductScope
+              ? productScopeMember(line, g, rules)
+              : listedItemMatch(line, g)));
       if (holds) out.add(rule.id);
     }
     return out;
@@ -5148,6 +5150,8 @@ class PromotionalRuleMatcher {
   /// names the company (e.g. «من منتجات شركه يونيلفر»), or an umbrella
   /// company name such as يونيليفر / نستله.
   static bool isCompanyWideSpendRule(PromotionalRuleItem rule) {
+    // TAG-128: «every company product except …» covers the company.
+    if (rule.hasProductScope) return true;
     if (!_ruleHasItemScope(rule)) return true;
     final text = '${_normalize(rule.ruleTitle)} ${_normalize(rule.triggerProduct)}';
     if (_companyWideMarkers.any((m) => text.contains(_normalize(m)))) return true;
@@ -5320,9 +5324,40 @@ class PromotionalRuleMatcher {
     return !_barcodeOutsideRuleCatalog(product, rule);
   }
 
+  /// TAG-128: whether [product] counts for the «every company product
+  /// except rule X» rule [rule] of [rules] (functions/product_scope.js
+  /// productScopeMember). The rule's own listed item, or a company line with
+  /// a readable name, and never an item of an excluded rule (its barcode,
+  /// 12/13-digit variant, 14-digit carton, or exact name; brand words do not
+  /// count). Fails closed: unknown rules or a missing excluded rule match
+  /// nothing.
+  static bool productScopeMember(
+    ExtractedProductItem product,
+    PromotionalRuleItem rule,
+    List<PromotionalRuleItem>? rules,
+  ) {
+    final scope = rule.productScope;
+    if (scope == null || !scope.isAllCompanyExcept || rules == null) return false;
+    final excluded = <PromotionalRuleItem>[];
+    for (final id in scope.excludeRuleIds.toSet()) {
+      final other = rules.where((r) => r.id.trim() == id).toList();
+      if (other.isEmpty || identical(other.first, rule)) return false;
+      excluded.add(other.first);
+    }
+    if (excluded.isEmpty) return false;
+    final named = RegExp(r'[\p{L}\p{N}]', unicode: true).hasMatch(_normalize(product.name));
+    final inScope = listedItemMatch(product, rule) || (product.isTargetCompany && named);
+    if (!inScope) return false;
+    final barcode = product.barcode.trim();
+    return !excluded.any((o) =>
+        listedItemMatch(product, o) ||
+        (barcode.isNotEmpty && o.selectedBarcodes.any((b) => gtin14CartonMatch(barcode, b))));
+  }
+
   static bool _ruleHasItemScope(PromotionalRuleItem? rule) =>
       rule != null &&
-      (rule.hasListedItems ||
+      (rule.hasProductScope ||
+          rule.hasListedItems ||
           rule.requiredBrands.any((b) => b.trim().isNotEmpty));
 
   static bool _matchesProduct(
@@ -5337,6 +5372,10 @@ class PromotionalRuleMatcher {
     // matches its own products only: the barcode (or its 12/13-digit
     // variant), then the exact catalog name. No brand word, trigger word or
     // company flag widens it.
+    // TAG-128: a productScope decides first, before any list check.
+    if (rule != null && rule.hasProductScope) {
+      return productScopeMember(product, rule, siblingRules);
+    }
     if (rule != null && rule.listOnlyMatching) {
       return listedItemMatch(product, rule);
     }
@@ -5374,7 +5413,7 @@ class PromotionalRuleMatcher {
           (other.isSpendBased || other.conditionType == 'by_spend') &&
           _ruleHasItemScope(other) &&
           _matchesProduct(product, other.triggerProduct, other, dynamicBrands,
-              null, false));
+              other.hasProductScope ? siblingRules : null, false));
       if (belongsToOtherScopedRule &&
           !_matchesProduct(
               product, triggerProduct, rule, dynamicBrands, null, false)) {
@@ -5436,9 +5475,12 @@ class PromotionalRuleMatcher {
             other.id != rule.id &&
             !other.isCombo &&
             (other.isSpendBased || other.conditionType == 'by_spend') &&
-            other.listedBarcodeCount > 0 &&
-            isCompanyWideSpendRule(other) &&
-            !_barcodeOutsideRuleCatalog(product, other));
+            // TAG-128: a productScope rule takes the line by its scope.
+            (other.hasProductScope
+                ? productScopeMember(product, other, siblingRules)
+                : other.listedBarcodeCount > 0 &&
+                    isCompanyWideSpendRule(other) &&
+                    !_barcodeOutsideRuleCatalog(product, other)));
 
     // 0. Exact catalog-name match: a product whose name equals one of the
     // rule's selected product names belongs to the rule's item scope.
@@ -6295,6 +6337,13 @@ class PromotionalRuleMatcher {
   /// Spend rules on the same product set share one pool, whatever their wording.
   static String? _spendPoolKey(PromotionalRuleItem rule) {
     if (!rule.isSpendBased || rule.isCombo) return null;
+    // TAG-128: rules that exclude the same rules form one ladder (server:
+    // exclusive_spend_ladder.barcodeKey).
+    final scope = rule.productScope;
+    if (scope != null) {
+      final ids = scope.excludeRuleIds.toSet().toList()..sort();
+      return 'spend_pool_scope:${scope.type}:${ids.join(',')}';
+    }
     // TAG-101: the whole set is identified by its hash (same grouping).
     if (rule.isSetBacked) {
       final set = rule.productSet!;

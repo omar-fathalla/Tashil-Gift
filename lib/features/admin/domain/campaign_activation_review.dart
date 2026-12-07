@@ -221,6 +221,11 @@ class CampaignActivationReview {
     final cond = r.conditionType == 'by_quantity'
         ? 'كمية ${r.minQuantity} على الأقل'
         : 'شراء بـ ${_num(r.minSpend)} على الأقل${r.maxSpend != null ? ' وحتى ${_num(r.maxSpend!)}' : ''}';
+    // TAG-128: «every company product except the items of rule X».
+    final productScope = r.productScope;
+    if (productScope != null) {
+      return '$title: $cond من كل منتجات الشركة ما عدا أصناف: ${productScope.excludeRuleIds.join('، ')}';
+    }
     final products = scope.isEmpty
         ? (r.selectedBarcodes.isNotEmpty ? ' (${r.selectedBarcodes.length} باركود)' : '')
         : ' من: ${scope.take(4).join('، ')}${scope.length > 4 ? '…' : ''}';
