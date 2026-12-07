@@ -416,6 +416,8 @@ describe("TAG-99 company_products_meta (catalog version)", () => {
   beforeEach(async () => {
     await testEnv.withSecurityRulesDisabled(async (ctx) => {
       await setDoc(doc(ctx.firestore(), "company_products_meta/acme"), { version: 3 });
+      // TAG-71: anon reads the meta only for a company with a running campaign.
+      await setDoc(doc(ctx.firestore(), "public_company_slugs/acme"), { slug: "acme" });
       await setDoc(doc(ctx.firestore(), "company_products_meta/other-co"), { version: 1 });
     });
   });
