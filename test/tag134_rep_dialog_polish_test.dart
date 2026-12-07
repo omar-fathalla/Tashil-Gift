@@ -170,7 +170,7 @@ void main() {
 
       await tester.tap(find.text(AppStrings.fromLocale('ar').allTimeShortcut).last);
       await tester.pumpAndSettle();
-      expect(find.text('منصرف كل الوقت'), findsOneWidget);
+      expect(find.text('المنصرف كله'), findsOneWidget);
     });
 
     testWidgets('subtitle isolates a Latin company name', (tester) async {

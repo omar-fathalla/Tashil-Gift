@@ -4216,7 +4216,7 @@ class AppStrings {
   String repBalanceInvoices(int n) => _t(ar: '$n فاتورة', en: '$n invoices', hi: '$n बिल');
   String get repBalanceDisbursedToday => _t(ar: 'منصرف اليوم', en: 'Given out today', hi: 'आज वितरित');
   String get repBalanceDisbursedOnDay => _t(ar: 'منصرف في اليوم ده', en: 'Given out that day', hi: 'उस दिन वितरित');
-  String get repBalanceDisbursedAllTime => _t(ar: 'منصرف كل الوقت', en: 'Given out (all time)', hi: 'कुल वितरित');
+  String get repBalanceDisbursedAllTime => _t(ar: 'المنصرف كله', en: 'Given out (all time)', hi: 'कुल वितरित');
   /// TAG-134: label above the per-gift disbursed count, matching the period shown.
   String repBalanceDisbursedLabel({required bool isToday, required bool isAllTime}) =>
       isAllTime ? repBalanceDisbursedAllTime : (isToday ? repBalanceDisbursedToday : repBalanceDisbursedOnDay);
