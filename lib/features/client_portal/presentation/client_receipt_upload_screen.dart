@@ -39,6 +39,8 @@ import '../../../core/services/chain_products_intelligence_service.dart';
 import '../../../core/services/company_products_service.dart';
 import '../../../core/services/company_catalog_cache.dart';
 import '../../../core/services/retail_chains_service.dart';
+import 'package:cloud_functions/cloud_functions.dart';
+import '../../../core/services/firebase_scope.dart';
 import '../../../core/utils/web_image_resizer.dart';
 import '../../../core/utils/arabic_numbers_utils.dart';
 import '../../../core/utils/slug_utils.dart';
@@ -346,6 +348,21 @@ class _ClientReceiptUploadScreenState
     if (widget.isPortalPreview) return false;
     final u = ref.read(firebaseAuthProvider).currentUser;
     return u != null && !u.isAnonymous;
+  }
+
+  bool get _isAnonymousRepSession {
+    final u = ref.read(firebaseAuthProvider).currentUser;
+    return u != null && u.isAnonymous;
+  }
+
+  /// TAG-71: branches of an all-branches campaign with no chain, from the
+  /// server (same list as RetailChainsService.getBranchesForEvent).
+  Future<List<BranchModel>> _listCampaignBranchesViaServer(String eventId) async {
+    final res = await scopedFunctions()
+        .httpsCallable('listCampaignBranches',
+            options: HttpsCallableOptions(timeout: AiReceiptService.preScanLookupTimeout))
+        .call<dynamic>({'eventId': eventId});
+    return RetailChainsService.parseCampaignBranches(res.data);
   }
 
   void _watchRepSession() {
@@ -1156,12 +1173,14 @@ class _ClientReceiptUploadScreenState
           branchLoadAttempts = attempt;
           try {
             final list = (campaignBranchIds.isEmpty && chainIdsJoined.isEmpty)
-                ? await branchesSvc
-                      .getBranchesForEvent(
-                        retailChainId: primaryTargetEvent.retailChainId,
-                        branchIds: primaryTargetEvent.branchIds,
-                        branchNames: primaryTargetEvent.branchNames,
-                      )
+                ? await (_isAnonymousRepSession && primaryTargetEvent.id.isNotEmpty
+                          // TAG-71: anonymous sessions can't list all branches.
+                          ? _listCampaignBranchesViaServer(primaryTargetEvent.id)
+                          : branchesSvc.getBranchesForEvent(
+                              retailChainId: primaryTargetEvent.retailChainId,
+                              branchIds: primaryTargetEvent.branchIds,
+                              branchNames: primaryTargetEvent.branchNames,
+                            ))
                       .timeout(AiReceiptService.preScanLookupTimeout)
                 : await branchesSvc
                       .getCampaignBranches(

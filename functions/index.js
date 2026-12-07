@@ -170,6 +170,38 @@ exports.onCompanyProductWritten = onDocumentWritten(
   },
 );
 
+// TAG-71: public_company_slugs/{slug} (anonymous catalog read scope) follows
+// the running campaigns. Early exit unless isActive/isPromoterActive/
+// companySlug changed (claims write allocatedPrizes on every receipt).
+const {
+  shouldRecompute: shouldRecomputePublicSlugs,
+  affectedSlugs: affectedPublicSlugs,
+  recomputePublicSlugs,
+  listCampaignBranchesHandler,
+} = require("./public_company_slugs");
+exports.onEventWrittenPublicSlugs = onDocumentWritten(
+  { document: "events/{eventId}", region: "us-central1", memory: "256MiB" },
+  async (event) => {
+    const before = event.data && event.data.before && event.data.before.exists ? event.data.before.data() : null;
+    const after = event.data && event.data.after && event.data.after.exists ? event.data.after.data() : null;
+    if (!shouldRecomputePublicSlugs(before, after)) return;
+    const slugs = affectedPublicSlugs(before, after);
+    if (!slugs.length) return;
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await recomputePublicSlugs(db, slugs);
+        return;
+      } catch (e) {
+        if (attempt >= 4) throw e;
+        await new Promise((r) => setTimeout(r, 500 * 2 ** attempt));
+      }
+    }
+  },
+);
+/** TAG-71: branches of a running campaign with no branchIds/chain (anonymous reps). */
+exports.listCampaignBranches = onCall(callableOptions, (request) =>
+  listCampaignBranchesHandler(db, request));
+
 const { updateBranchAllocationsHandler } = require("./branch_allocations");
 /** Branch balances save + weekend settlement (company portal ops users and staff). */
 exports.updateBranchAllocations = onCall(callableOptions, (request) =>

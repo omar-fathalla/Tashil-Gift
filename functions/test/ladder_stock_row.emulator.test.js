@@ -7,6 +7,7 @@
  * Run from functions/: npm run test:emulator
  */
 const test = require("node:test");
+const { settlePublicSlug } = require("./settle_public_slug");
 const assert = require("node:assert/strict");
 const admin = require("../admin_sdk");
 const { applyCampaignPrizeClaim } = require("../security_functions")._testing;
@@ -48,6 +49,7 @@ async function seed(id, optionGiftId) {
     timestamp: admin.firestore.Timestamp.now(), game_played: false,
     extracted_products: [{ name: "كادبري", price: 520, quantity: 1, barcode: BARCODE, isTargetCompany: true }],
   });
+  await settlePublicSlug(db, "cadbury-fixture");
 }
 
 const stocks = async (id) => (await db.collection("events").doc(`E_${id}`).get()).data()
