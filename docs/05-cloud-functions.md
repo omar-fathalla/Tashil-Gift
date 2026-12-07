@@ -21,7 +21,8 @@
 | `updateBranchAllocations` | callable | `branch_allocations.js` | حفظ أرصدة الفروع وتسوية نهاية الأسبوع |
 | `sendWinnerWhatsApp` | callable | `winner_whatsapp.js` | رسالة WhatsApp للفائز |
 | `partnerPortalInfo` | callable | `partner_portal.js` | اسم ولوجو الشركة وإصدارات بيانات الدخول |
-| `partnerPortalLogin` | callable | `partner_portal.js` | التحقق من يوزر/باسورد البوابة وإصدار custom token (مع `login_throttle.js`) |
+| `partnerPortalLogin` | callable | `partner_portal.js` | التحقق من يوزر/باسورد البوابة (hash من `portal_secrets`، والرجوع للحقل/الافتراضي بس للـ entity اللي مالهاش hash وطول ما `PORTAL_PASSWORD_FALLBACK` مش `off`) وإصدار custom token (مع `login_throttle.js`) |
+| `setPortalCredentials` | callable | `portal_credentials_admin.js` | TAG-70، أدمن بس: `status`، `set` (brand/agency/campaign: باسورد جديد بيرجع مرة واحدة، اليوزر، تفعيل يوزر الحملة)، `disable`. بيزوّد الـ version وبيعمل `revokeRefreshTokens` للـ uid القديم |
 | `updateWhatsappWebhookConfig` | callable | `whatsapp_webhook_admin.js` | إعدادات webhook الـ WhatsApp |
 | `manageWhatsappSenderLink` | callable | `whatsapp_webhook_admin.js` | ربط رقم مرسل بحملة |
 | `sharePreview` | HTTP | `share_preview.js` | صفحات OpenGraph لروابط المشاركة (بتيجي من rewrites الـ hosting). من TAG-123 بيرجّع `index.html` المنشور وبيبدّل بلوك `share-meta` بس، ولو ماقدرش يقراه بيرجع للـ template القديم |

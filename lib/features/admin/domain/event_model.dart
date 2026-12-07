@@ -1338,6 +1338,12 @@ class EventModel {
     'voucherSerialMode',
     'allowComplementaryReceipts',
     'enableWhatsAppWinnerNotification',
+  };
+
+  /// TAG-70: written by the `setPortalCredentials` callable only. Read for
+  /// display ([fromFirestore]); never in [toFirestore] / [toEditFirestore],
+  /// and the server refuses an edit that sends any of them.
+  static const Set<String> portalCredentialFields = {
     'hasCustomAgencyCredentials',
     'customAgencyUsername',
     'customAgencyPassword',
@@ -1382,10 +1388,6 @@ class EventModel {
       'voucherSerialMode': voucherSerialMode,
       'allowComplementaryReceipts': allowComplementaryReceipts,
       'enableWhatsAppWinnerNotification': enableWhatsAppWinnerNotification,
-      'hasCustomAgencyCredentials': hasCustomAgencyCredentials,
-      'customAgencyUsername': customAgencyUsername,
-      'customAgencyPassword': customAgencyPassword,
-      'customAgencyCredentialVersion': customAgencyCredentialVersion,
     };
   }
 

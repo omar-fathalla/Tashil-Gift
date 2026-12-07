@@ -79,6 +79,8 @@ class CampaignDryRun {
     'createdAt',
     'customAgencyUsername',
     'customAgencyPassword',
+    'hasCustomAgencyCredentials',
+    'customAgencyCredentialVersion',
     'customPrompt',
     'aiValidationSummary',
     'promotionalIdea',

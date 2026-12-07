@@ -407,6 +407,17 @@ const partnerPortal = require("./partner_portal");
 exports.partnerPortalInfo = partnerPortal.partnerPortalInfo;
 exports.partnerPortalLogin = partnerPortal.partnerPortalLogin;
 
+const { setPortalCredentialsHandler } = require("./portal_credentials_admin");
+/**
+ * TAG-70: staff-only writer of portal usernames/passwords (hashes in
+ * portal_secrets). App Check monitored like the other portal callables: the
+ * Android/iOS admin builds cannot mint tokens; staff claims + rate limit gate it.
+ */
+exports.setPortalCredentials = onCall(
+  { region: "us-central1", memory: "256MiB", enforceAppCheck: false },
+  (request) => setPortalCredentialsHandler(db, request, { auth: admin.auth() }),
+);
+
 /**
  * Cloud Function: wahaWebhook
  * Server-to-server WAHA receiver. Auth is WAHA_WEBHOOK_SECRET (header + HMAC), not App Check.

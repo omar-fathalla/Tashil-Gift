@@ -40,9 +40,19 @@ const EDITOR_FIELDS = new Set([
   "branchNames", "isAllBranches", "allowMultipleChances", "multiplierBasis",
   "maxChancesPerReceipt", "promotionalIdea", "aiValidationSummary", "promotionalRules",
   "requireVoucherSerials", "voucherSerialMode", "allowComplementaryReceipts",
-  "enableWhatsAppWinnerNotification", "hasCustomAgencyCredentials", "customAgencyUsername",
-  "customAgencyPassword", "customAgencyCredentialVersion",
+  "enableWhatsAppWinnerNotification",
 ]);
+/**
+ * TAG-70: the campaign's own agency user is written by setPortalCredentials
+ * only. An old admin bundle still sends these on every save: refuse with a
+ * reload hint instead of ignoring them (or writing a plaintext password).
+ */
+const PORTAL_CREDENTIAL_FIELDS = new Set([
+  "hasCustomAgencyCredentials", "customAgencyUsername", "customAgencyPassword", "customAgencyCredentialVersion",
+]);
+const PORTAL_FIELDS_MOVED =
+  "بيانات دخول بوابة العمليات الخاصة بالحملة بقت بتتحفظ من «بيانات الدخول» بس، والنسخة اللي فاتحها قديمة. " +
+  "حدّث الصفحة (Reload) واحفظ تاني. لم يتغير أي شيء في الحملة.";
 const DATE_FIELDS = new Set(["startDate", "endDate"]);
 
 const STOCK_MOVED =
@@ -247,6 +257,7 @@ function cleanFields(fields) {
   if (!plainObject(fields)) throw bad("بيانات التعديل غير صالحة.");
   const out = {};
   for (const [key, value] of Object.entries(fields)) {
+    if (PORTAL_CREDENTIAL_FIELDS.has(key)) throw new HttpsError("failed-precondition", PORTAL_FIELDS_MOVED);
     if (!EDITOR_FIELDS.has(key)) throw bad(`الحقل ${key} لا يتعدل من صفحة الحملة.`);
     if (DATE_FIELDS.has(key)) {
       if (value == null) out[key] = null;
@@ -487,5 +498,7 @@ module.exports = {
   productSetVersionsOf,
   EditRejected,
   EDITOR_FIELDS,
+  PORTAL_CREDENTIAL_FIELDS,
+  PORTAL_FIELDS_MOVED,
   STOCK_MOVED,
 };
