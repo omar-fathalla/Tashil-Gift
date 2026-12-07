@@ -101,7 +101,7 @@ class _CampaignBriefDialogState extends ConsumerState<CampaignBriefDialog> {
   Widget build(BuildContext context) {
     final strings = AppStrings.of(ref);
     final isAr = strings.isAr;
-    final currencySymbol = ref.watch(activeCountryProvider).currencySymbol;
+    final currencySymbol = ref.watch(activeCountryProvider).currencySymbolFor(strings.languageCode);
     final eventDocStream = _ensureEventDocStream();
 
     return M3Scope(

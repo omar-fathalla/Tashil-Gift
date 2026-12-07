@@ -429,24 +429,27 @@ class PromotionalRuleItem {
 
   /// Human-readable summary of the condition
   String get conditionSummaryText {
+    // TAG-134: a rule saved with only listed barcodes/names (no free-text
+    // product) used to show «[]».
+    final productText = triggerProduct.trim().isEmpty ? 'منتجات العرض' : '[$triggerProduct]';
     final spendInt = minSpend == minSpend.roundToDouble() ? minSpend.toInt() : minSpend;
     final toleranceText = discountTolerance > 0 ? ' (سماحية خصومات ${discountTolerance.toInt()} ج.م)' : '';
     if (hasSpendRange) {
       final maxSpendInt = maxSpend == maxSpend!.roundToDouble() ? maxSpend!.toInt() : maxSpend;
       if (isCombo) {
-        final brandsList = requiredBrands.isNotEmpty ? requiredBrands.join(' و ') : triggerProduct;
+        final brandsList = requiredBrands.isNotEmpty ? requiredBrands.join(' و ') : (triggerProduct.trim().isEmpty ? 'منتجات العرض' : triggerProduct);
         return 'شراء بقيمة من $spendInt إلى $maxSpendInt ج.م من ($brandsList معاً)$toleranceText';
       } else {
-        return 'شراء بقيمة من $spendInt إلى $maxSpendInt ج.م من [$triggerProduct]$toleranceText';
+        return 'شراء بقيمة من $spendInt إلى $maxSpendInt ج.م من $productText$toleranceText';
       }
     }
     if (isCombo) {
-      final brandsList = requiredBrands.isNotEmpty ? requiredBrands.join(' و ') : triggerProduct;
+      final brandsList = requiredBrands.isNotEmpty ? requiredBrands.join(' و ') : (triggerProduct.trim().isEmpty ? 'منتجات العرض' : triggerProduct);
       return 'شراء بقيمة $spendInt ج.م أو أكثر من ($brandsList معاً)$toleranceText';
     } else if (isSpendBased) {
-      return 'شراء بقيمة $spendInt ج.م أو أكثر من [$triggerProduct]$toleranceText';
+      return 'شراء بقيمة $spendInt ج.م أو أكثر من $productText$toleranceText';
     } else {
-      return 'شراء كمية ($minQuantity) قطعة أو أكثر من [$triggerProduct]';
+      return 'شراء كمية ($minQuantity) قطعة أو أكثر من $productText';
     }
   }
 

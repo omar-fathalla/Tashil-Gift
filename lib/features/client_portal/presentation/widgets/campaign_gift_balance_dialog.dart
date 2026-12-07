@@ -446,7 +446,7 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
   Widget build(BuildContext context) {
     final strings = AppStrings.of(ref);
     final isAr = strings.isAr;
-    final currencySymbol = ref.watch(activeCountryProvider).currencySymbol;
+    final currencySymbol = ref.watch(activeCountryProvider).currencySymbolFor(strings.languageCode);
 
     Stream<DocumentSnapshot<Map<String, dynamic>>>? eventDocStream;
     Stream<QuerySnapshot<Map<String, dynamic>>>? transactionsStream;
@@ -738,7 +738,9 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
     final title = _selectedTab == 0
         ? strings.promoterDailyDisbursalTitle
         : strings.promoterGiftsBalanceTitle;
-    final subtitle = '${event.eventName} (${event.targetCompany})';
+    // TAG-134: isolate each name so a Latin company name inside Arabic text
+    // keeps its brackets in the right place.
+    final subtitle = '\u2068${event.eventName}\u2069 (\u2068${event.targetCompany}\u2069)';
 
     final mode = Padding(
       padding: const EdgeInsets.fromLTRB(
@@ -870,7 +872,10 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
             Row(
               children: [
                 IconButton(
-                  icon: const Icon(Icons.chevron_right_rounded),
+                  // TAG-134: chevron_left/right mirror in RTL (matchTextDirection),
+                  // so «previous» uses chevron_left to point to the line start.
+                  key: const ValueKey('rep-balance-prev-day'),
+                  icon: const Icon(Icons.chevron_left_rounded),
                   tooltip: strings.previousDayTooltip,
                   onPressed: () {
                     setState(() {
@@ -895,7 +900,8 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
                   ),
                 ),
                 IconButton(
-                  icon: const Icon(Icons.chevron_left_rounded),
+                  key: const ValueKey('rep-balance-next-day'),
+                  icon: const Icon(Icons.chevron_right_rounded),
                   tooltip: strings.nextDayTooltip,
                   onPressed: _isToday(_selectedDate)
                       ? null
@@ -1010,7 +1016,13 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                Text(strings.repBalanceDisbursedToday, style: textTheme.labelSmall),
+                Text(
+                  strings.repBalanceDisbursedLabel(
+                    isToday: _isToday(_selectedDate),
+                    isAllTime: _isAllTime,
+                  ),
+                  style: textTheme.labelSmall,
+                ),
                 Text(
                   strings.repBalancePieces(disbursedCount),
                   style: textTheme.titleMedium?.copyWith(

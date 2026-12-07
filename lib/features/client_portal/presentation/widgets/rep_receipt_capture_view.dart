@@ -281,16 +281,14 @@ class RepReceiptCaptureView extends StatelessWidget {
   Widget _campaignPicker(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     return DropdownMenu<String>(
-      key: const ValueKey('rep-campaign-picker'),
+      // TAG-134: DropdownMenu only rewrites its field text when
+      // initialSelection changes, so a language switch needs a new key.
+      key: ValueKey('rep-campaign-picker-${strings.languageCode}'),
       expandedInsets: EdgeInsets.zero,
       initialSelection: selectedCampaignId,
-      label: Text(
-        _isAr ? 'الحملة أو العرض للفاتورة' : 'Offer / campaign for the receipt',
-      ),
+      label: Text(strings.repCampaignPickerLabel),
       leadingIcon: const Icon(Icons.layers_rounded),
-      helperText: _isAr
-          ? '${campaigns.length - 1} عروض متاحة'
-          : '${campaigns.length - 1} offers available',
+      helperText: strings.repOffersAvailable(campaigns.length - 1),
       onSelected: (id) {
         if (id != null) onCampaignSelected(id);
       },
@@ -357,9 +355,7 @@ class RepReceiptCaptureView extends StatelessWidget {
             decoration: InputDecoration(
               labelText: strings.customerPhoneLabel,
               prefixIcon: const Icon(Icons.phone_outlined),
-              helperText: _isAr
-                  ? 'اكتب الرقم علشان العميل يوصله تهنئة الهدية على الواتساب'
-                  : 'Add the number to send the gift message on WhatsApp',
+              helperText: strings.repPhoneWhatsappHelper,
               helperMaxLines: 2,
               suffixIcon: phoneController.text.isEmpty
                   ? null
