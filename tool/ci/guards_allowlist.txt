@@ -7,6 +7,10 @@
 prod-project     | .github/workflows/deploy-production.yml | * | production deploy and its live checks
 firebase-project | .github/workflows/deploy-production.yml | --project tashil-gift | production deploy (environment approval)
 
+# --- Manual production indexes workflow (TAG-76, Mohamed approved 2026-12-07): both jobs wait for the production environment. ---
+prod-project     | .github/workflows/deploy-prod-indexes.yml | * | manual production indexes diff/deploy behind the production environment
+firebase-project | .github/workflows/deploy-prod-indexes.yml | --project tashil-gift | manual production indexes diff/deploy behind the production environment
+
 # --- Text that names prod but runs nothing against it. ---
 prod-project | .github/workflows/checks.yml | description: "prod (default, tashil-gift | input description of app_env
 prod-project | firebase.json | "bucket": "tashil-gift.firebasestorage.app" | prod Storage rules target; tool/dev/render_firebase_dev_json.py swaps it for dev
