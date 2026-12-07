@@ -30,3 +30,19 @@ bool barcodePrefixVariant(String receipt, String catalog) {
   if (longer.length - shorter.length != 1) return false;
   return longer.startsWith(shorter);
 }
+
+/// TAG-128 (Mohamed, 7 Dec): a 14-digit carton (GTIN-14) of an item carries
+/// the item's EAN-13 without its check digit in digits 2-13. Compares those
+/// 12 digits with the first 12 of the 13-digit code, either way round. Used
+/// only by the exclusion list of an «all company except» rule; mirrors
+/// gtin14CartonMatch in functions/product_scope.js.
+bool gtin14CartonMatch(String a, String b) {
+  final x = a.trim();
+  final y = b.trim();
+  final digits = RegExp(r'^\d+$');
+  if (!digits.hasMatch(x) || !digits.hasMatch(y)) return false;
+  final carton = x.length == 14 ? x : y;
+  final unit = identical(carton, x) ? y : x;
+  if (carton.length != 14 || unit.length != 13) return false;
+  return carton.substring(1, 13) == unit.substring(0, 12);
+}

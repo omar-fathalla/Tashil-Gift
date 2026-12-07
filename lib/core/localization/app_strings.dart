@@ -3168,6 +3168,15 @@ class AppStrings {
     hi: '🦷 मौखिक देखभाल बंडल मूल्य सीमा के साथ (95-140-190 EGP)',
   );
   String get requiredBrandsLabel => _t(ar: 'العلامات التجارية المشروطة معاً في الفاتورة:', en: 'Required Brands Together in Receipt:', hi: 'रसीद में एक साथ आवश्यक ब्रांड:');
+  // TAG-128: «every company product except rule X» spend scope.
+  String get productScopeToggle => _t(ar: 'كل منتجات الشركة ما عدا أصناف عرض تاني', en: 'All company products except another offer\'s items', hi: 'कंपनी के सभी उत्पाद, दूसरे ऑफ़र की वस्तुओं को छोड़कर');
+  String get productScopeHelp => _t(ar: 'أي منتج للشركة يتحسب في القاعدة دي، حتى لو جديد ومش في القايمة، ما عدا أصناف العروض اللي تختارها تحت (وكرتونتها).', en: 'Any company product counts for this rule, even a new one not on the list, except the items (and cartons) of the offers you pick below.', hi: 'कंपनी का कोई भी उत्पाद इस नियम में गिना जाता है, नया भी, नीचे चुने गए ऑफ़र की वस्तुओं (और कार्टन) को छोड़कर।');
+  String get productScopeExcludeLabel => _t(ar: 'ما عدا أصناف:', en: 'Except the items of:', hi: 'इनकी वस्तुओं को छोड़कर:');
+  String get productScopeBrandWordsLabel => _t(ar: 'ماركات الشركة في الحملة (افصل بفاصلة)', en: 'Company brands in the campaign (comma separated)', hi: 'अभियान में कंपनी के ब्रांड (कॉमा से अलग)');
+  String get productScopeNoOtherRules => _t(ar: 'ضيف العرض الخاص الأول، وبعدين اختاره هنا.', en: 'Add the special offer first, then pick it here.', hi: 'पहले विशेष ऑफ़र जोड़ें, फिर उसे यहाँ चुनें।');
+  String get productScopeMissingExclude => _t(ar: 'اختار العرض اللي أصنافه مستثناة.', en: 'Pick the offer whose items are excluded.', hi: 'वह ऑफ़र चुनें जिसकी वस्तुएँ बाहर हैं।');
+  String get productScopeMissingBrands => _t(ar: 'اكتب ماركات الشركة في الحملة.', en: 'Enter the company brands of the campaign.', hi: 'अभियान के कंपनी ब्रांड लिखें।');
+  String productScopeSummary(String rules) => _t(ar: 'كل منتجات الشركة ما عدا أصناف: $rules', en: 'All company products except the items of: $rules', hi: 'कंपनी के सभी उत्पाद, इनकी वस्तुओं को छोड़कर: $rules');
   String get selectFromCatalogBtn => _t(ar: 'اختيار من الكتالوج', en: 'Select from Catalog', hi: 'कैटलॉग से चुनें');
   String get chooseProductsFromCatalogTitle => _t(ar: 'اختيار الأصناف والباركودات المعتمدة من كتالوج الشركة', en: 'Select Approved Products & Barcodes from Catalog', hi: 'कैटलॉग से स्वीकृत उत्पाद और बारकोड चुनें');
   String get searchCatalogProductsHint => _t(ar: 'بحث باسم الصنف أو الباركود...', en: 'Search by product name or barcode...', hi: 'उत्पाद के नाम या बारकोड से खोजें...');

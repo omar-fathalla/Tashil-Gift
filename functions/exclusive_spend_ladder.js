@@ -1,6 +1,7 @@
 "use strict";
 
 const { explicitMember, listOnlyMatching } = require("./consuming_spend_ladder");
+const { hasProductScope, productScopeKey, productScopeMember } = require("./product_scope");
 
 /**
  * Server bound for exclusive spend ladders (spendLadderMode unset/"exclusive").
@@ -24,6 +25,9 @@ function isExclusiveSpendRule(rule) {
 }
 
 function barcodeKey(rule) {
+  // TAG-128: productScope decides the pool before any list: the rules that
+  // exclude the same rules (Unilever 200 / 400 / 700) form one ladder.
+  if (hasProductScope(rule)) return productScopeKey(rule);
   // TAG-101: set-backed rule (lists hydrated per receipt): the summary hash.
   if (typeof rule.productSetVersion === "string" && rule.productSetVersion) {
     return Number(rule.productSetBarcodeCount) > 0 && rule.productSetHash ? `#${rule.productSetHash}` : "";
@@ -85,7 +89,7 @@ function poolUnits(tiers, spend, allowMultiple) {
   return 0;
 }
 
-function exclusiveLadderUnits(event, receipt) {
+function exclusiveLadderUnits(event, receipt, outsideBrand) {
   if (!event || event.spendLadderMode === "consuming") return null;
   const rules = Array.isArray(event.promotionalRules) ? event.promotionalRules : [];
   if (!rules.length) return null;
@@ -101,6 +105,15 @@ function exclusiveLadderUnits(event, receipt) {
   }
   const allowMultiple = event.allowMultipleChances === true;
   const companyTotal = Number(receipt.target_company_total);
+  // TAG-128: a productScope rule needs the campaign's brand check; loaded
+  // lazily (campaign_eligibility requires this module).
+  let brandCheck = outsideBrand;
+  if (!brandCheck && rules.some(hasProductScope)) {
+    const { scopeOf } = require("./campaign_eligibility");
+    const { namesBrandOutsideCampaign } = require("./known_brands");
+    const texts = scopeOf(event).texts;
+    brandCheck = (name) => namesBrandOutsideCampaign(name, texts);
+  }
   let units = 0;
   for (const tiers of pools.values()) {
     tiers.sort((a, b) => Number(b.minSpend) - Number(a.minSpend));
@@ -108,8 +121,9 @@ function exclusiveLadderUnits(event, receipt) {
     for (const product of products) {
       if (!product || typeof product !== "object") continue;
       // TAG-102: the company flag does not stand in for a list-only tier.
-      const member = tiers.some((rule) => explicitMember(product, rule) ||
-        (product.isTargetCompany === true && !listOnlyMatching(rule)));
+      const member = tiers.some((rule) => (hasProductScope(rule)
+        ? productScopeMember(product, rule, rules, brandCheck)
+        : explicitMember(product, rule) || (product.isTargetCompany === true && !listOnlyMatching(rule))));
       if (member) spend += grossLine(product);
     }
     if (Number.isFinite(companyTotal) && companyTotal > 0 && spend > companyTotal) spend = companyTotal;
