@@ -69,6 +69,7 @@ import '../../../core/services/receipt_deduplication_helper.dart';
 import '../../../core/widgets/campaign_suspended_screen.dart';
 import '../../../core/widgets/portal_data_error_view.dart';
 import '../domain/campaign_load_state.dart';
+import '../domain/campaign_picker_mode.dart';
 import '../domain/campaign_min_spend.dart';
 import '../../../core/utils/receipt_image_calibrator.dart';
 import '../../../core/utils/rep_customer_draft.dart';
@@ -701,12 +702,17 @@ class _ClientReceiptUploadScreenState
           selected = companyEvents.first;
         }
 
+        // TAG-140: keep the rep's own choice across live updates (every
+        // claim rewrites allocatedPrizes on a campaign document).
+        final autoMode = autoModeAfterSnapshot(
+          currentAuto: _isAutoMultiCampaignMode,
+          previousActiveId: _activeEvent?.id,
+          campaignIds: [for (final e in companyEvents) e.id],
+        );
         setState(() {
           _availableCompanyEvents = companyEvents;
           _activeEvent = selected;
-          if (companyEvents.length > 1) {
-            _isAutoMultiCampaignMode = true;
-          }
+          _isAutoMultiCampaignMode = autoMode;
           _isLoadingEvent = false;
           _loadState = CampaignLoadState.ok;
           _loadError = null;
