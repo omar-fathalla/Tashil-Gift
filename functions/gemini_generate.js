@@ -6,6 +6,9 @@ const { onCall, HttpsError } = require("firebase-functions/v2/https");
 const { consumeRateLimit, clientKey, RateLimitError } = require("./rate_limit");
 const { ALLOWED_MODEL_IDS, GEMINI_UPSTREAM_TIMEOUT_MS } = require("./ai_models");
 const { warmMinInstances } = require("./env_config");
+const { Timestamp } = require("firebase-admin/firestore");
+const { createScanResume, resumeScanId, runWithScanResume } = require("./receipt_scan_resume");
+const { loadRouteSettings, routeModel, isReceiptScanRequest, requestTierLabel, adaptGenerationConfig, hedgedCall } = require("./gemini_route");
 
 const ALLOWED_MODELS = new Set(ALLOWED_MODEL_IDS);
 
@@ -79,7 +82,10 @@ function createGeminiGenerate({ geminiApiKey, callableOptions, getDb }) {
         );
       }
 
-      if (getDb) {
+      // TAG-118: the rate limit now runs after the payload checks and after
+      // the scan-resume cache read (a finished answer costs no quota).
+      const applyRateLimit = async () => {
+        if (!getDb) return;
         try {
           await consumeRateLimit({
             db: getDb(),
@@ -92,7 +98,7 @@ function createGeminiGenerate({ geminiApiKey, callableOptions, getDb }) {
           }
           throw err;
         }
-      }
+      };
 
       const data = request.data || {};
       const model = normalizeModelName(data.model);
@@ -144,52 +150,105 @@ function createGeminiGenerate({ geminiApiKey, callableOptions, getDb }) {
       if (data.tools) body.tools = data.tools;
       if (data.toolConfig) body.toolConfig = data.toolConfig;
 
-      const url =
-        "https://generativelanguage.googleapis.com/v1beta/models/" +
-        encodeURIComponent(model) +
-        ":generateContent?key=" +
-        encodeURIComponent(apiKey);
+      // TAG-107: the server picks the model (reps cannot read ai_engine) and,
+      // for flash models, hedges a slow call with the fallback model.
+      // Only rep receipt reads are rerouted or hedged; other callers keep the
+      // requested model. No hedge when the fallback is the primary itself.
+      const receiptScan = isReceiptScanRequest(data);
+      const route = receiptScan ? await loadRouteSettings(getDb ? getDb() : null) : null;
+      const primary = receiptScan ? routeModel(model, route) : model;
+      const fallback = route ? route.fallback : null;
+      const hedgeAfterMs = receiptScan && /flash/.test(primary) && fallback !== primary ? route.hedgeAfterMs : 0;
+      // TAG-118: the model deadline starts when the model is actually called
+      // (set in runModel below), not before the scan-resume cache step.
+      let deadline = null;
+      const startedAt = Date.now();
 
-      let response;
-      try {
-        response = await fetch(url, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body),
-          signal: AbortSignal.timeout(GEMINI_UPSTREAM_TIMEOUT_MS),
-        });
-      } catch (err) {
-        if (err && (err.name === "TimeoutError" || err.name === "AbortError")) {
-          console.warn(`geminiGenerate upstream timeout after ${GEMINI_UPSTREAM_TIMEOUT_MS}ms (model ${model})`);
-          throw new HttpsError("deadline-exceeded", "Gemini did not answer in time.");
+      const callModel = async (target, hedgeSignal) => {
+        const targetBody = target === model
+          ? body
+          : { ...body, ...(body.generationConfig ? { generationConfig: adaptGenerationConfig(body.generationConfig, target) } : {}) };
+        const url =
+          "https://generativelanguage.googleapis.com/v1beta/models/" +
+          encodeURIComponent(target) +
+          ":generateContent?key=" +
+          encodeURIComponent(apiKey);
+
+        let response;
+        try {
+          response = await fetch(url, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(targetBody),
+            signal: AbortSignal.any([deadline, hedgeSignal]),
+          });
+        } catch (err) {
+          if (deadline.aborted) {
+            console.warn(`geminiGenerate upstream timeout after ${GEMINI_UPSTREAM_TIMEOUT_MS}ms (model ${target})`);
+            throw new HttpsError("deadline-exceeded", "Gemini did not answer in time.");
+          }
+          if (hedgeSignal.aborted) throw new HttpsError("cancelled", "Superseded by the other model.");
+          console.error("geminiGenerate network error:", err);
+          throw new HttpsError("unavailable", "Failed to reach Gemini API.");
         }
-        console.error("geminiGenerate network error:", err);
-        throw new HttpsError("unavailable", "Failed to reach Gemini API.");
-      }
 
-      const responseText = await response.text();
-      let parsed;
-      try {
-        parsed = JSON.parse(responseText);
-      } catch (_) {
-        parsed = { rawText: responseText.slice(0, 500) };
-      }
-
-      if (!response.ok) {
-        const message =
-          (parsed && parsed.error && parsed.error.message) ||
-          `Gemini HTTP ${response.status}`;
-        console.error("geminiGenerate upstream error:", response.status, message);
-        if (response.status === 429) {
-          throw new HttpsError("resource-exhausted", message);
+        let responseText;
+        try {
+          responseText = await response.text();
+        } catch (err) {
+          if (deadline.aborted) {
+            console.warn(`geminiGenerate upstream timeout after ${GEMINI_UPSTREAM_TIMEOUT_MS}ms (model ${target})`);
+            throw new HttpsError("deadline-exceeded", "Gemini did not answer in time.");
+          }
+          throw new HttpsError("unavailable", "Gemini response was cut off.");
         }
-        if (response.status === 400) {
-          throw new HttpsError("invalid-argument", message);
+        let parsed;
+        try {
+          parsed = JSON.parse(responseText);
+        } catch (_) {
+          parsed = { rawText: responseText.slice(0, 500) };
         }
-        throw new HttpsError("internal", message);
-      }
 
-      return { response: parsed };
+        if (!response.ok) {
+          const message =
+            (parsed && parsed.error && parsed.error.message) ||
+            `Gemini HTTP ${response.status}`;
+          console.error("geminiGenerate upstream error:", response.status, message, `(model ${target})`);
+          if (response.status === 429) {
+            throw new HttpsError("resource-exhausted", message);
+          }
+          if (response.status === 400) {
+            throw new HttpsError("invalid-argument", message);
+          }
+          throw new HttpsError("internal", message);
+        }
+        return parsed;
+      };
+
+      const runModel = async () => {
+        deadline = AbortSignal.timeout(GEMINI_UPSTREAM_TIMEOUT_MS);
+        const modelStartedAt = Date.now();
+        let outcome;
+        try {
+          outcome = await hedgedCall(callModel, { primary, fallback, hedgeAfterMs });
+        } catch (err) {
+          console.log(JSON.stringify({ fn: "geminiGenerate", event: "scan_call", ok: false, tier: requestTierLabel(data), requested: model, primary, fallback, hedgeAfterMs, ms: Date.now() - modelStartedAt, code: err && err.code }));
+          throw err;
+        }
+        console.log(JSON.stringify({ fn: "geminiGenerate", event: "scan_call", ok: true, tier: requestTierLabel(data), requested: model, primary, servedBy: outcome.model, hedged: outcome.hedged, ms: Date.now() - modelStartedAt, totalMs: Date.now() - startedAt }));
+        return outcome;
+      };
+
+      // TAG-118: a rep scan with a scanId can be picked up again after the
+      // phone screen locked; everything else runs exactly as before.
+      return runWithScanResume({
+        uid: request.auth.uid,
+        data,
+        resume: getDb && resumeScanId(data) ? createScanResume({ db: getDb(), toTimestamp: (ms) => Timestamp.fromMillis(ms) }) : null,
+        consumeRateLimit: applyRateLimit,
+        callModel: runModel,
+        modelTimeoutMs: GEMINI_UPSTREAM_TIMEOUT_MS,
+      });
     },
   );
 }

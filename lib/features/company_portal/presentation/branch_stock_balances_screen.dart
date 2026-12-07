@@ -1,3 +1,4 @@
+import '../../../core/services/e2e_semantics.dart';
 import '../../../core/services/shared_prize_pool.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -1616,31 +1617,35 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
 
             // Bottom Floating Save Bar
             Center(
-              child: FilledButton.icon(
-                onPressed: _isSaving
-                    ? null
-                    : () => _saveAllBalances(
-                          events: events,
-                          masterGifts: effectiveGifts,
-                          branches: allBranches,
-                        ),
-                icon: _isSaving
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                      )
-                    : const Icon(Icons.save_rounded, size: 20),
-                label: Text(
-                  _isSaving ? (isAr ? 'جاري حفظ الأرصدة...' : 'Saving Balances...') : strings.saveAllBalancesBtn,
-                  style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 15),
-                ),
-                style: FilledButton.styleFrom(
-                  backgroundColor: colorScheme.primary,
-                  foregroundColor: colorScheme.onPrimary,
-                  padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 16),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                  elevation: 4,
+              child: Semantics(
+                identifier: E2eIds.balancesSave,
+                container: true,
+                child: FilledButton.icon(
+                  onPressed: _isSaving
+                      ? null
+                      : () => _saveAllBalances(
+                            events: events,
+                            masterGifts: effectiveGifts,
+                            branches: allBranches,
+                          ),
+                  icon: _isSaving
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                        )
+                      : const Icon(Icons.save_rounded, size: 20),
+                  label: Text(
+                    _isSaving ? (isAr ? 'جاري حفظ الأرصدة...' : 'Saving Balances...') : strings.saveAllBalancesBtn,
+                    style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 15),
+                  ),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: colorScheme.primary,
+                    foregroundColor: colorScheme.onPrimary,
+                    padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 16),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                    elevation: 4,
+                  ),
                 ),
               ),
             ),
@@ -3042,35 +3047,38 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
                   SizedBox(
                     width: 92,
                     height: 38,
-                    child: TextField(
-                      controller: controller,
-                      keyboardType: TextInputType.number,
-                      inputFormatters: [const ArabicToEnglishDigitsFormatter.digitsOnly()],
-                      onChanged: (_) => setState(() {}),
-                      textAlign: TextAlign.center,
-                      style: GoogleFonts.cairo(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 13.5,
-                        color: colorScheme.onSurface,
-                      ),
-                      decoration: InputDecoration(
-                        isDense: true,
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-                        filled: true,
-                        fillColor: colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          borderSide: BorderSide(color: colorScheme.outlineVariant),
+                    child: Semantics(
+                      identifier: E2eIds.balanceCell,
+                      child: TextField(
+                        controller: controller,
+                        keyboardType: TextInputType.number,
+                        inputFormatters: [const ArabicToEnglishDigitsFormatter.digitsOnly()],
+                        onChanged: (_) => setState(() {}),
+                        textAlign: TextAlign.center,
+                        style: GoogleFonts.cairo(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 13.5,
+                          color: colorScheme.onSurface,
                         ),
-                        enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          borderSide: BorderSide(color: colorScheme.outlineVariant.withValues(alpha: 0.7)),
+                        decoration: InputDecoration(
+                          isDense: true,
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                          filled: true,
+                          fillColor: colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide: BorderSide(color: colorScheme.outlineVariant),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide: BorderSide(color: colorScheme.outlineVariant.withValues(alpha: 0.7)),
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide: BorderSide(color: colorScheme.primary, width: 2),
+                          ),
+                          hoverColor: colorScheme.primary.withValues(alpha: 0.04),
                         ),
-                        focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          borderSide: BorderSide(color: colorScheme.primary, width: 2),
-                        ),
-                        hoverColor: colorScheme.primary.withValues(alpha: 0.04),
                       ),
                     ),
                   ),
@@ -3563,29 +3571,32 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
                         SizedBox(
                           width: 78,
                           height: 38,
-                          child: TextField(
-                            controller: controller,
-                            keyboardType: TextInputType.number,
-                            inputFormatters: [const ArabicToEnglishDigitsFormatter.digitsOnly()],
-                            onChanged: (_) => setState(() {}),
-                            textAlign: TextAlign.center,
-                            style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 13, color: colorScheme.onSurface),
-                            decoration: InputDecoration(
-                              isDense: true,
-                              contentPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
-                              filled: true,
-                              fillColor: colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(10),
-                                borderSide: BorderSide(color: colorScheme.outlineVariant),
-                              ),
-                              enabledBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(10),
-                                borderSide: BorderSide(color: colorScheme.outlineVariant.withValues(alpha: 0.7)),
-                              ),
-                              focusedBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(10),
-                                borderSide: BorderSide(color: colorScheme.primary, width: 2),
+                          child: Semantics(
+                            identifier: E2eIds.balanceCell,
+                            child: TextField(
+                              controller: controller,
+                              keyboardType: TextInputType.number,
+                              inputFormatters: [const ArabicToEnglishDigitsFormatter.digitsOnly()],
+                              onChanged: (_) => setState(() {}),
+                              textAlign: TextAlign.center,
+                              style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 13, color: colorScheme.onSurface),
+                              decoration: InputDecoration(
+                                isDense: true,
+                                contentPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+                                filled: true,
+                                fillColor: colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                  borderSide: BorderSide(color: colorScheme.outlineVariant),
+                                ),
+                                enabledBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                  borderSide: BorderSide(color: colorScheme.outlineVariant.withValues(alpha: 0.7)),
+                                ),
+                                focusedBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                  borderSide: BorderSide(color: colorScheme.primary, width: 2),
+                                ),
                               ),
                             ),
                           ),

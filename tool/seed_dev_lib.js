@@ -102,7 +102,11 @@ function buildSeedData(now = Date.now()) {
     { id: "dev-gift-card-100", companySlug: "devco-choco", companyName: companies[0].name, giftName: "كارت مشتريات 100 جنيه (تجربة)", giftType: "voucher", unitValue: 100, totalQuantity: 50 },
     { id: "dev-gift-mug", companySlug: "devco-choco", companyName: companies[0].name, giftName: "مج تجربة", giftType: "product", unitValue: 0, totalQuantity: 30 },
     { id: "dev-gift-clean-bag", companySlug: "devco-clean", companyName: companies[1].name, giftName: "شنطة تجربة", giftType: "product", unitValue: 0, totalQuantity: 20 },
-  ];
+  ].map((g) => ({
+    ...g,
+    // batchNumber must be a number: GiftSupplyBatch reads it as int (TAG-95).
+    batches: [{ id: `${g.id}-b1`, batchNumber: 1, quantity: g.totalQuantity, supplyDate: new Date(now), referenceNumber: "DEV", notes: "بيانات تجربة", addedBy: "seed_dev" }],
+  }));
   const chocoBarcodes = products.filter((p) => p.companySlug === "devco-choco").map((p) => p.barcode);
   const baseEvent = (over) => Object.assign({
     targetCompany: companies[0].name,
@@ -135,8 +139,13 @@ function buildSeedData(now = Date.now()) {
   }, over);
   const events = [
     { id: "dev-campaign-active", ...baseEvent({ eventName: "حملة تجربة شغالة", isActive: true, startDate: new Date(now - DAY), endDate: new Date(now + 20 * DAY) }) },
-    { id: "dev-campaign-paused", ...baseEvent({ eventName: "حملة تجربة موقوفة", isActive: false, startDate: new Date(now - DAY), endDate: new Date(now + 20 * DAY) }) },
+    { id: "dev-campaign-paused", ...baseEvent({ eventName: "حملة تجربة موقوفة", isActive: false, pausedManually: true, startDate: new Date(now - DAY), endDate: new Date(now + 20 * DAY) }) },
     { id: "dev-campaign-scheduled", ...baseEvent({ eventName: "حملة تجربة تبدأ بكرة", isActive: true, startDate: new Date(now + DAY), endDate: new Date(now + 15 * DAY) }) },
+    // TAG-98 (QA-23): off but NOT paused by an admin, window open today, so the
+    // auto-activate job turns it on. pausedManually:false is written explicitly
+    // because the seed merges (merge:true): leaving it out would keep a stale
+    // `true` from an earlier switch-off (QA-24) and the job would skip it.
+    { id: "dev-campaign-awaiting-activation", ...baseEvent({ eventName: "حملة تجربة مستنية التفعيل", isActive: false, pausedManually: false, startDate: new Date(now), endDate: new Date(now + 20 * DAY) }) },
     { id: "dev-campaign-ended", ...baseEvent({ eventName: "حملة تجربة خلصت", isActive: false, startDate: new Date(now - 30 * DAY), endDate: new Date(now - 2 * DAY) }) },
   ];
   const drafts = [

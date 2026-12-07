@@ -1,0 +1,53 @@
+import 'package:flutter/semantics.dart';
+
+import 'e2e_semantics_style.dart';
+
+/// Maestro web (TAG-82 PR 3) reads the browser's accessibility tree, and
+/// Flutter web builds that tree only after the user turns on accessibility.
+/// An e2e build passes `--dart-define=E2E_SEMANTICS=true` to build it from the
+/// start. A normal build (prod or dev) leaves this false and is unchanged.
+const bool kE2eSemantics = bool.fromEnvironment('E2E_SEMANTICS');
+
+SemanticsHandle? _e2eSemanticsHandle;
+
+/// Call once in `main()` after `WidgetsFlutterBinding.ensureInitialized()`.
+void enableE2eSemanticsIfRequested() {
+  if (!kE2eSemantics || _e2eSemanticsHandle != null) return;
+  _e2eSemanticsHandle = SemanticsBinding.instance.ensureSemantics();
+  pinE2eSemanticsHostLeft();
+}
+
+/// Stable `Semantics(identifier: ...)` values the e2e flows select by, so a
+/// flow does not depend on the Arabic text or the browser locale. Keep them in
+/// sync with `maestro/**`.
+abstract final class E2eIds {
+  static const loginEmail = 'e2e-login-email';
+  static const loginPassword = 'e2e-login-password';
+  static const loginSubmit = 'e2e-login-submit';
+  static const campaignCard = 'e2e-campaign-card';
+  static const campaignActions = 'e2e-campaign-actions';
+  static const campaignEdit = 'e2e-campaign-edit';
+  static const campaignEditorTitle = 'e2e-campaign-editor-title';
+
+  // TAG-90: delegate (promoter) journey.
+  static const promoterBrief = 'e2e-promoter-brief';
+  static const promoterGiftBalance = 'e2e-promoter-gift-balance';
+  static const promoterInvoices = 'e2e-promoter-invoices';
+  // TAG-105: the kit page's fields and scan button (text finders still work).
+  static const promoterCustomerName = 'e2e-promoter-customer-name';
+  static const promoterCustomerPhone = 'e2e-promoter-customer-phone';
+  static const promoterScanReceipt = 'e2e-promoter-scan-receipt';
+  static const useSyntheticReceipt = 'e2e-use-synthetic-receipt';
+
+  // TAG-91: agency (ops) portal journey. Every editable branch balance cell
+  // carries this id; a flow picks one with `index:`.
+  static const balanceCell = 'e2e-balance-cell';
+  static const balancesSave = 'e2e-balances-save';
+  static const portalUsername = 'e2e-portal-username';
+  static const portalPassword = 'e2e-portal-password';
+  static const portalSettings = 'e2e-portal-settings';
+
+  /// Portal navigation rail item by tab index (agency: 0 invoices,
+  /// 1 balances, 2 vouchers, 3 daily sales, 4 gift stock).
+  static String portalTab(int index) => 'e2e-portal-tab-$index';
+}

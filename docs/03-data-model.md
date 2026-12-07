@@ -9,6 +9,8 @@
 | `events/{id}/sharded_counters/.../shards` | عدادات موزّعة للحملة | الأدمن والشريك | الأدمن |
 | `receipts_transactions/{txId}` | كل فاتورة اترفعت ونتيجة الـ AI والهدايا المصروفة | الأدمن، صاحب الرفع، الشريك لنفس الشركة | anonymous بشروط `validAnonymousReceipt`، الشريك ops، الأدمن. صرف الهدايا من السيرفر |
 | `companies/{id}` | الشركات (فيها بيانات دخول البوابات) | الأدمن | الأدمن |
+| `company_products_meta/{slug}` | `version` و`updatedAt` لكتالوج الشركة (TAG-99) | الأدمن والمجهول والشريك لشركته | السيرفر بس (trigger) |
+| `events/{id}/products/{docId}` | مجموعة منتجات القاعدة (TAG-99 المرحلة 2): `kind: barcode` (`barcode`, `barcodeKeys`, `ruleIds`, `setVersion`) أو `kind: name` (`name`, `normName`, `ruleIds`, `setVersion`)، و`_meta_{version}` (`complete`, `summaries`) بيتكتب آخر حاجة. القاعدة بتشيل الملخص بس (`productSetVersion`, `productSetCount`, `productSetBarcodeCount`, `productSetNameCount`, `productSetHash`, `productSetCoveredBrandTokens`, `productSetBrandHints`...). متوصلة بالصرف والتجربة والمحرر وصفحة المندوب (TAG-101) | الأدمن | السيرفر بس |
 | `company_products/{id}` | كتالوج منتجات الشركة (باركود، اسم، براند) | الأدمن (وغيره حسب القاعدة) | الأدمن |
 | `company_gifts/{giftId}` | مخزون الهدايا والفواتشر (`CompanyGiftModel`، دفعات توريد) | الأدمن والشريك | الأدمن |
 | `gift_stock_movements/{id}` | حركات المخزون | الأدمن والشريك | الأدمن |
@@ -28,6 +30,7 @@
 | `event_drafts/{id}` | مسودات الحملات (C-05) | الأدمن | الأدمن |
 | `whatsapp_*` (inbound, status, outbox, sender_links, webhook_config, webhook_campaigns) | WhatsApp | الأدمن | السيرفر بس |
 | `rateLimits`, `loginThrottle` | حماية من الإساءة | محدش | السيرفر بس |
+| `receipt_scan_results` | نتيجة فحص فاتورة لمدة 15 دقيقة عشان الاستكمال بعد قفل الشاشة (TAG-118) | محدش | السيرفر بس |
 | `shards`, `sharded_counters` (root) | عدادات قديمة | الأدمن | الأدمن |
 
 أي مسار مش مذكور مقفول (`allow read, write: if false`).

@@ -136,6 +136,14 @@ service cloud.firestore {
           || sameCompany(eventData(eventId).companySlug);
         allow write: if isAdmin();
       }
+
+      // TAG-99 (phase 2): a rule's product set, written and looked up by the
+      // server only (Admin SDK). Staff may read it for support; nobody writes
+      // it from a client.
+      match /products/{productDocId} {
+        allow read: if isAdmin();
+        allow write: if false;
+      }
     }
 
     match /receipts_transactions/{txId} {
@@ -175,6 +183,14 @@ service cloud.firestore {
         || isAnonymous()
         || sameCompany(resource.data.companySlug);
       allow write: if isAdmin();
+    }
+
+    // TAG-99 (1A): catalog version per company (receipt page cache key).
+    // Same readers as company_products; only the server writes it
+    // (functions/catalog_meta.js trigger).
+    match /company_products_meta/{slug} {
+      allow read: if isAdmin() || isAnonymous() || sameCompany(slug);
+      allow write: if false;
     }
 
     match /chain_products_catalog/{catId} {
@@ -321,6 +337,13 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // TAG-118: server-only scan results kept briefly so a rep's scan can be
+    // picked up again after the phone screen locked. Reached only through the
+    // geminiGenerate callable, which checks the uid.
+    match /receipt_scan_results/{docId} {
+      allow read, write: if false;
+    }
+
     // Server-only partnerPortalLogin brute-force counters (hashed keys).
     match /loginThrottle/{docId} {
       allow read, write: if false;
@@ -331,6 +354,11 @@ service cloud.firestore {
     // claim, receipt check, stat and the auto-close job until it is published.
     match /event_drafts/{draftId} {
       allow read, write: if isAdmin();
+
+      // TAG-65: product lists / prompts of a large draft.
+      match /content/{docId} {
+        allow read, write: if isAdmin();
+      }
     }
 
     // TAG-43: why a campaign save did not land (written by the admin's

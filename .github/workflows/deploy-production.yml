@@ -128,8 +128,19 @@ jobs:
             echo "- Previous Hosting release: Firebase console -> Hosting -> Release history (it can be rolled back from there too)."
           } >> "$GITHUB_STEP_SUMMARY"
 
+      # TAG-103: the deploy reads databases/(default) (Firestore triggers such
+      # as onCompanyProductWritten, and firestore:rules). Without
+      # roles/datastore.viewer it 403s halfway through; fail here first with
+      # the fix. Read-only (one GET). The other trigger roles (Pub/Sub and
+      # compute service accounts) cannot be checked with this key: see
+      # docs/08-ci-cd-and-release.md.
+      - name: Preflight - deploy account can read the Firestore database
+        run: python3 _ci/tool/ci/firestore_deploy_preflight.py --project tashil-gift
+
       # Non-interactive: firebase-tools stops instead of deleting functions
       # that are no longer in the source. No --force, no indexes.
+      # One command on purpose: firebase-tools releases Hosting last, only after
+      # functions and rules succeed, so a failed function never ships a new UI.
       - name: firebase deploy (hosting, functions, firestore:rules)
         run: |
           npx -y "firebase-tools@${FIREBASE_TOOLS_VERSION}" deploy \
@@ -157,6 +168,18 @@ jobs:
             echo "- Live: https://tashil-gift.web.app"
             echo "- Firebase console: https://console.firebase.google.com/project/tashil-gift/overview"
             echo "- Rollback: run this workflow manually with the previous main SHA and allow_older_version = true."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Failure summary (partial deploy warning)
+        if: failure()
+        run: |
+          {
+            echo "### Production deploy FAILED"
+            echo "- Version: ${{ needs.checks.outputs.version }}, commit \`${{ needs.checks.outputs.sha }}\`"
+            echo "- **Firestore rules and some or all Cloud Functions may already be deployed**, while Hosting can still serve the previous version (new backend, old UI)."
+            echo "- If a step before the deploy step failed (for example the preflight), nothing was deployed; the preflight error names the missing role and the command."
+            echo "- Fix the cause (IAM: docs/08-ci-cd-and-release.md), then **Re-run jobs** on this same run. Do not add --force or change --only."
+            echo "- Check: https://tashil-gift.web.app/version.json and https://console.firebase.google.com/project/tashil-gift/functions"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Remove deploy credentials

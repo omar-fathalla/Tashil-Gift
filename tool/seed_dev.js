@@ -18,7 +18,8 @@
  *          --skip-auth, --credentials-out <file> (write new passwords to a
  *          file instead of stdout; used by CI; existing portal passwords are
  *          included), --reset-passwords (give existing test users a new
- *          password; used by CI so a lost password is never a dead end). Optional env: DEV_ADMIN_PASSWORD (else a random one is
+ *          password; local use only, never in CI: the dev admin password is
+ *          pinned to the GitHub secret DEV_ADMIN_PASSWORD). Optional env: DEV_ADMIN_PASSWORD (else a random one is
  *          generated and printed ONCE, when the user is first created).
  *
  * Idempotent: fixed document ids + merge writes; existing passwords are kept.
@@ -140,7 +141,6 @@ async function main() {
     const { id, ...rest } = g;
     put("company_gifts", id, {
       ...rest, availableQuantity: g.totalQuantity, allocatedInOtherCampaigns: 0, orderIndex: 0, lowStockThreshold: 5,
-      batches: [{ id: `${id}-b1`, batchNumber: "DEV-1", quantity: g.totalQuantity, supplyDate: new Date(), referenceNumber: "DEV", notes: "بيانات تجربة", addedBy: "seed_dev" }],
       createdAt: new Date(),
     });
   }

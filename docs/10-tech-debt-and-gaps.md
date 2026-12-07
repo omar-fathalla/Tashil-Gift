@@ -14,6 +14,7 @@
 | باسوردات البوابات نص صريح | `companies/*` و `events/*` (`customAgencyPassword`) فيها باسوردات البوابات من غير hash. الـ rules بتقصرها على الأدمن والـ callable ما بيرجّعهاش، لكن أي تسريب لصلاحية أدمن أو backup بيكشفها | TAG-70 |
 | قراية anonymous واسعة | أي جلسة anonymous (أي حد فتح رابط حملة) تقدر تقرا `company_products` لكل الشركات، و`branches` و`retail_chains` كلها | TAG-71 |
 | CSP فيها `unsafe-eval` و `unsafe-inline` | غالبًا لازمين لـ Flutter web، محتاج تأكيد | — |
+| CSP بتمنع `apis.google.com/js/api.js` (خطأ متوقع في الـ console) | `firebase_auth_web` (6.3.0، `lib/src/interop/auth.dart:36`) بيعمل `initializeAuth` بـ `browserPopupRedirectResolver`، وده بيحاول يحمّل gapi لتسجيل الدخول بـ popup/redirect. التطبيق بيستخدم anonymous وcustom token وإيميل/باسورد بس، فمش محتاجينه، وسايبين الـ CSP من غير `apis.google.com` عمدًا. الخطأ ده متوقع ومش بيأثر على الصفحة | TAG-121 |
 
 ## جودة الكود
 
@@ -22,6 +23,7 @@
 | ملفات ضخمة | `create_event_screen.dart` ~10 آلاف سطر، `invoices_log_screen.dart` ~8.5 ألف، `ai_receipt_service.dart` ~6 آلاف. صعب تتراجع وتتختبر | TAG-36 (تقسيم صفحة الحملة)، الباقي لسه |
 | منطق الأهلية متكرر في مكانين | `PromotionalRuleMatcher` (Dart، للعرض) و `campaign_eligibility.js` (السيرفر، المرجع). أي اختلاف بينهم = العميل يشوف «كسبت» والسيرفر يرفض (زي TAG-67 و TAG-69) | TAG-72 |
 | 7 ملفات اختبار فاشلة (14 اختبار) | `tool/ci/known_failing_tests.txt`، مش بتوقّف الـ CI | TAG-73 |
+| قواعد العروض والرصيد جوه مستند الحملة | كل قاعدة بتنسخ قايمة المنتجات كاملة، وكل صرف بيكتب `allocatedPrizes` على نفس المستند. وفيه 7 كتّاب للرصيد في العميل بيعملوا read-modify-write من غير transaction (الجرد في [plans/TAG-99/1B](plans/TAG-99/1B-campaign-stock-current.md)). وكمان في `updateBranchAllocations`: `settlement` بتكتب الـ array اللي العميل حسبها من غير `assertConsumedKept` ولا مقارنة `stockRev`، فبتمسح أي صرف حصل بعد قراية الشاشة، و`assertConsumedKept` في `bulk` بتسيب الصفوف من غير `branchName`. 1ب بتنقل ده زي ما هو، وتصليحه محتاج تيكت لوحدها وموافقة | TAG-99 |
 | نقل المحتوى لـ `content/` لسه ناقص | مراحل 2 و 3، والمسودات و«جرّب على فاتورة» بيعدّوا حد الحجم | TAG-63، TAG-64، TAG-65، TAG-66 |
 | «نجاح كداب» بعد مهلة الحفظ في شاشات تانية | الشركات والسلاسل والمنتجات | TAG-35 |
 | مؤجلات C-02 | حفظ الحملة من السيرفر مع `stockRev`، legacy tally، تنظيف `linkedGifts`، نقل الفرع | TAG-37 → TAG-38..42 |

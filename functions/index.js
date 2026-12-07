@@ -131,6 +131,45 @@ const { dryRunCampaignEligibilityHandler } = require("./campaign_dry_run");
 exports.dryRunCampaignEligibility = onCall(callableOptions, (request) =>
   dryRunCampaignEligibilityHandler(db, request));
 
+const { saveCampaignEditHandler } = require("./campaign_edit_save");
+/** TAG-38: campaign edit save (admins). Stock merged from the stored rows; stockRev guards re-allocations. */
+exports.saveCampaignEdit = onCall(callableOptions, (request) =>
+  saveCampaignEditHandler(db, request));
+
+const { saveCampaignProductSetHandler, resolveReceiptProductSetsHandler } = require("./campaign_product_set");
+/** TAG-101: writes a campaign's rule product sets (events/{id}/products) as one version; admins only. */
+exports.saveCampaignProductSet = onCall({ ...callableOptions, memory: "1GiB", timeoutSeconds: 540 }, (request) =>
+  saveCampaignProductSetHandler(db, request));
+/** TAG-101: members of each set-backed rule that a receipt's lines hit (the app's matcher input). */
+exports.resolveReceiptProductSets = onCall(callableOptions, (request) =>
+  resolveReceiptProductSetsHandler(db, request));
+
+// TAG-99 (1A): catalog version for the receipt page's catalog cache.
+const { onDocumentWritten } = require("firebase-functions/v2/firestore");
+const { changedSlugs, bumpCatalogVersions } = require("./catalog_meta");
+exports.onCompanyProductWritten = onDocumentWritten(
+  // No platform retry policy: deploying one needs `firebase deploy --force`,
+  // which our deploy workflows never pass. The bump retries in-process
+  // instead; a bump that still fails only costs a stale catalog cache until
+  // the next product write.
+  { document: "company_products/{productId}", region: "us-central1", memory: "256MiB" },
+  async (event) => {
+    const before = event.data && event.data.before && event.data.before.exists ? event.data.before.data() : null;
+    const after = event.data && event.data.after && event.data.after.exists ? event.data.after.data() : null;
+    const slugs = changedSlugs(before, after);
+    if (!slugs.length) return;
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await bumpCatalogVersions(db, slugs);
+        return;
+      } catch (e) {
+        if (attempt >= 4) throw e;
+        await new Promise((r) => setTimeout(r, 500 * 2 ** attempt));
+      }
+    }
+  },
+);
+
 const { updateBranchAllocationsHandler } = require("./branch_allocations");
 /** Branch balances save + weekend settlement (company portal ops users and staff). */
 exports.updateBranchAllocations = onCall(callableOptions, (request) =>
@@ -377,7 +416,10 @@ exports.autoCloseExpiredCampaigns = onSchedule(
     timeZone: "Africa/Cairo",
     memory: "256MiB",
     timeoutSeconds: 120,
-    retryCount: 0,
+    // TAG-112: both steps are idempotent (each campaign is re-read in a
+    // transaction), so a failed run is retried, spread over a few minutes.
+    retryCount: 2,
+    minBackoffSeconds: 60,
   },
   async () => {
     const failures = [];

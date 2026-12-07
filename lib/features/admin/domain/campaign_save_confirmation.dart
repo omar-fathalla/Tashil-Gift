@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+export '../../../core/utils/confirmed_write.dart' show WriteNotConfirmedException;
 
 /// N-01: a campaign save counts as done only after the server confirmed it.
 ///
@@ -40,6 +41,9 @@ class CampaignSaveTexts {
   static const notYet = 'الحملة لسه مش موجودة على السيرفر. اتأكد من النت ودوس «تحقق» تاني، أو دوس الحفظ تاني (مش هيعمل حملة مكررة).';
   static const verifyFailed = 'ماقدرناش نوصل للسيرفر عشان نتأكد. اتأكد من النت وجرّب «تحقق» تاني.';
   static const chainBranchUnconfirmed = 'الحفظ لسه ما اتأكدش. دوس «تحقق» بعد ما النت يرجع.';
+  // TAG-39
+  static const giftsSyncFailed =
+      'الحملة اتحفظت، بس تحديث أرصدة هدايا الشركة ما اكتملش. افتح صفحة هدايا الشركة واتأكد من الأرقام.';
 
   // TAG-43
   static const failedTitle = 'الحفظ فشل والحملة ما اتحفظتش';
@@ -220,12 +224,6 @@ class CampaignSaveFlow {
 
 /// N-01: a chain/branch write that was not confirmed in time. [path] is the
 /// document to read from the server before treating it as saved.
-class WriteNotConfirmedException implements Exception {
-  final String path;
-  const WriteNotConfirmedException(this.path);
-  @override
-  String toString() => CampaignSaveTexts.chainBranchUnconfirmed;
-}
 
 /// Reads [ref] from the server only (never the cache).
 Future<Map<String, dynamic>?> readCampaignDocFromServer(DocumentReference<Map<String, dynamic>> ref) async {

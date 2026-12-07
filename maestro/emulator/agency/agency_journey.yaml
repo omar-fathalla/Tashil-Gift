@@ -1,0 +1,110 @@
+# TAG-91: the advertising agency (agency_ops) journey on the local emulators
+# (seed: maestro/support/seed_agency.mjs). Same steps as
+# patrol_test/agency_portal_test.dart, which also reads the saved balance back
+# from the server. The portal users exist only inside the emulator; they are
+# not secrets. /agency/<slug> is an alias of /ops/<slug>.
+url: http://127.0.0.1:7360/agency/fixture-agency
+name: "agency - refused logins, receipt KPI, edit and save a branch balance, tabs, sign out"
+tags:
+  - emulator
+  - agency
+env:
+  AGENCY_USER: ops_fixture_agency
+  AGENCY_PASS: fixture-ops-pass
+  BRAND_USER: brand_fixture_agency
+  BRAND_PASS: fixture-brand-pass
+---
+# Each login (subflows/login.yaml) reopens the app with a clean state.
+
+# 1. Brand credentials do not open the agency portal.
+- runFlow:
+    file: subflows/login.yaml
+    env:
+      USER: ${BRAND_USER}
+      PASS: ${BRAND_PASS}
+- extendedWaitUntil:
+    visible: ".*بيانات الدخول هذه خاصة بالبوابة التنفيذية.*"
+    timeout: 30000
+
+# 2. A wrong password is refused.
+- runFlow:
+    file: subflows/login.yaml
+    env:
+      USER: ${AGENCY_USER}
+      PASS: wrong-password
+- extendedWaitUntil:
+    visible: ".*غير صحيحة لبوابة العمليات.*"
+    timeout: 30000
+
+# 3. The agency account opens the portal on the invoices tab, and the seeded
+#    receipt is counted: 520 EGP of campaign products, accepted.
+- runFlow:
+    file: subflows/login.yaml
+    env:
+      USER: ${AGENCY_USER}
+      PASS: ${AGENCY_PASS}
+- extendedWaitUntil:
+    visible: ".*•.*بوابة شركة الدعاية والعمليات.*"
+    timeout: 60000
+- assertNotVisible: "تسجيل الدخول للبوابة"
+- extendedWaitUntil:
+    visible: ".*520(\\.0)? ج\\.م.*"
+    timeout: 45000
+- assertVisible: ".*فاتورة مقبولة.*"
+
+# Tabs, the balance cells and the save button are selected by their e2e ids.
+
+# 4. Branch balances: change one cell and save through the server
+#    (updateBranchAllocations). Maestro web types at the cursor and cannot
+#    clear a filled field, so the cell 6 gains a digit (61 or 16); the exact
+#    number is Patrol's job, which reads the saved value back.
+- tapOn:
+    id: e2e-portal-tab-1
+# The matrix and the save button sit below the fold.
+- scrollUntilVisible:
+    element:
+      id: e2e-balance-cell
+      index: 0
+    centerElement: true
+    timeout: 30000
+- tapOn:
+    id: e2e-balance-cell
+    index: 0
+- inputText: "1"
+- scrollUntilVisible:
+    element:
+      id: e2e-balances-save
+    centerElement: true
+- tapOn:
+    id: e2e-balances-save
+- extendedWaitUntil:
+    visible: ".*تم حفظ وتثبيت كافة الأرصدة بنجاح.*"
+    timeout: 45000
+- assertNotVisible: ".*خطأ أثناء الحفظ.*"
+
+# 5. The other agency tabs open.
+- tapOn:
+    id: e2e-portal-tab-2
+- waitForAnimationToEnd:
+    timeout: 5000
+- tapOn:
+    id: e2e-portal-tab-3
+- waitForAnimationToEnd:
+    timeout: 5000
+- tapOn:
+    id: e2e-portal-tab-4
+- extendedWaitUntil:
+    visible: ".*قسيمة شراء 100 جنيه.*"
+    timeout: 30000
+
+# 6. Sign out from the settings dialog: back to the login form.
+- tapOn:
+    id: e2e-portal-settings
+# The footer and the emulator banner cover the bottom of the dialog.
+- scrollUntilVisible:
+    element: "(?s)(.*\\s)?تسجيل الخروج من البوابة(\\s.*)?"
+    centerElement: true
+- tapOn: "(?s)(.*\\s)?تسجيل الخروج من البوابة(\\s.*)?"
+- extendedWaitUntil:
+    visible: "تسجيل الدخول للبوابة"
+    timeout: 30000

@@ -201,6 +201,68 @@ class RewardOption {
 }
 
 /// Represents a structured promotional rule/offer condition (e.g. "Buy 1 Axe/Rexona spray -> Get 50 EGP voucher" or "Buy >= 100 EGP of Signal + Closeup -> Get 25 EGP voucher")
+/// TAG-101 (TAG-99 phase 2): the inline summary of a rule whose product
+/// lists live in `events/{id}/products` (written by the server callable
+/// `saveCampaignProductSet`). Field names match functions/product_set.js.
+class ProductSetSummary {
+  final String version;
+  final int count;
+  final int barcodeCount;
+  final int nameCount;
+  final String hash;
+  final List<String> coveredBrandTokens;
+  final List<String> brandHints;
+  final bool mentionsRollOn;
+  final List<String> brandsInNames;
+  /// Campaign doc id the summary was read from (in memory only).
+  final String eventId;
+
+  const ProductSetSummary({
+    required this.version,
+    this.count = 0,
+    this.barcodeCount = 0,
+    this.nameCount = 0,
+    this.hash = '',
+    this.coveredBrandTokens = const [],
+    this.brandHints = const [],
+    this.mentionsRollOn = false,
+    this.brandsInNames = const [],
+    this.eventId = '',
+  });
+
+  static ProductSetSummary? fromRuleMap(Map<String, dynamic> data, {String eventId = ''}) {
+    final version = data['productSetVersion']?.toString().trim() ?? '';
+    if (version.isEmpty) return null;
+    List<String> strings(Object? v) =>
+        (v as List?)?.map((e) => e.toString().trim()).where((e) => e.isNotEmpty).toList() ?? const [];
+    return ProductSetSummary(
+      version: version,
+      count: (data['productSetCount'] as num?)?.toInt() ?? 0,
+      barcodeCount: (data['productSetBarcodeCount'] as num?)?.toInt() ?? 0,
+      nameCount: (data['productSetNameCount'] as num?)?.toInt() ?? 0,
+      hash: data['productSetHash']?.toString() ?? '',
+      coveredBrandTokens: strings(data['productSetCoveredBrandTokens']),
+      brandHints: strings(data['productSetBrandHints']),
+      mentionsRollOn: data['productSetMentionsRollOn'] == true,
+      brandsInNames: strings(data['productSetBrandsInNames']),
+      eventId: eventId,
+    );
+  }
+
+  Map<String, dynamic> toRuleFields() => {
+        'productSetVersion': version,
+        'productSetCount': count,
+        'productSetBarcodeCount': barcodeCount,
+        'productSetNameCount': nameCount,
+        'productSetHash': hash,
+        'productSetCoveredBrandTokens': coveredBrandTokens,
+        'productSetBrandHints': brandHints,
+        'productSetMentionsRollOn': mentionsRollOn,
+        'productSetBrandsInNames': brandsInNames,
+        'hasItemScope': count > 0,
+      };
+}
+
 class PromotionalRuleItem {
   final String id;
   final String ruleTitle;
@@ -224,6 +286,16 @@ class PromotionalRuleItem {
   final List<LinkedGiftAllocation> linkedGifts; // Multiple allocated gifts/vouchers for this rule
   final String? gameType; // Specific delivery game: 'directGift' | 'scratch' | 'wheel' | 'chooseGift' | null (inherit from event)
   final List<RewardOption> rewardOptions; // Optional: customer picks exactly one (empty = legacy single reward)
+  /// TAG-101: set when the rule's products live in events/{id}/products. The
+  /// in-memory lists then hold only what was loaded for this use: the members
+  /// one receipt's lines hit (ProductSetMembership), or the whole set in the
+  /// editor. [toMap] never writes the lists of such a rule.
+  final ProductSetSummary? productSet;
+  /// TAG-102: whether [requiredBrands] (and a short trigger word) count a
+  /// product that is not in the rule's own list. false: a rule that lists
+  /// products matches by barcode, then the exact catalog name, only. null
+  /// (rules saved before TAG-102): today's behaviour, brand words count.
+  final bool? matchBrandWords;
 
   PromotionalRuleItem({
     required this.id,
@@ -248,7 +320,26 @@ class PromotionalRuleItem {
     this.linkedGifts = const [],
     this.gameType,
     this.rewardOptions = const [],
+    this.productSet,
+    this.matchBrandWords,
   });
+
+  /// TAG-102: the rule names products and must match only those products
+  /// (barcode, then exact catalog name): no brand word, no company flag.
+  bool get listOnlyMatching => matchBrandWords == false && hasListedItems;
+
+  bool get isSetBacked => productSet != null;
+
+  /// Barcodes in the whole product set (not only the loaded members).
+  int get listedBarcodeCount =>
+      productSet?.barcodeCount ?? selectedBarcodes.where((b) => b.trim().isNotEmpty).length;
+
+  /// Names in the whole product set (not only the loaded members).
+  int get listedNameCount =>
+      productSet?.nameCount ?? selectedProductNames.where((n) => n.trim().isNotEmpty).length;
+
+  /// The rule names products (barcodes or names), wherever they are stored.
+  bool get hasListedItems => listedBarcodeCount > 0 || listedNameCount > 0;
 
   /// True when the customer must choose one of several rewards for this rule.
   bool get hasRewardChoice => rewardOptions.length > 1;
@@ -310,7 +401,9 @@ class PromotionalRuleItem {
     }
   }
 
-  factory PromotionalRuleItem.fromMap(Map<String, dynamic> data) {
+  /// [eventId]: the campaign the rule was read from; a set-backed rule needs
+  /// it to load its members (never stored on the rule).
+  factory PromotionalRuleItem.fromMap(Map<String, dynamic> data, {String eventId = ''}) {
     List<LinkedGiftAllocation> parsedLinkedGifts = [];
     if (data['linkedGifts'] is List) {
       parsedLinkedGifts = (data['linkedGifts'] as List)
@@ -394,6 +487,8 @@ class PromotionalRuleItem {
       linkedGifts: parsedLinkedGifts,
       gameType: data['gameType']?.toString(),
       rewardOptions: parsedRewardOptions,
+      productSet: ProductSetSummary.fromRuleMap(data, eventId: eventId),
+      matchBrandWords: data['matchBrandWords'] is bool ? data['matchBrandWords'] as bool : null,
     );
   }
 
@@ -412,9 +507,11 @@ class PromotionalRuleItem {
       if (conditionType != 'by_quantity' && discountTolerance > 0) 'discountTolerance': discountTolerance,
       'matchMode': matchMode,
       if (requiredBrands.isNotEmpty) 'requiredBrands': requiredBrands,
-      if (selectedProductIds.isNotEmpty) 'selectedProductIds': selectedProductIds,
-      if (selectedBarcodes.isNotEmpty) 'selectedBarcodes': selectedBarcodes,
-      if (selectedProductNames.isNotEmpty) 'selectedProductNames': selectedProductNames,
+      // TAG-101: a set-backed rule stores the summary, never the lists.
+      if (productSet != null) ...productSet!.toRuleFields(),
+      if (productSet == null && selectedProductIds.isNotEmpty) 'selectedProductIds': selectedProductIds,
+      if (productSet == null && selectedBarcodes.isNotEmpty) 'selectedBarcodes': selectedBarcodes,
+      if (productSet == null && selectedProductNames.isNotEmpty) 'selectedProductNames': selectedProductNames,
       'rewardType': rewardType,
       'rewardValue': rewardValue,
       'rewardAmount': rewardAmount,
@@ -424,6 +521,7 @@ class PromotionalRuleItem {
       if (linkedGifts.isNotEmpty) 'linkedGifts': linkedGifts.map((g) => g.toMap()).toList(),
       if (gameType != null && gameType!.isNotEmpty) 'gameType': gameType,
       if (rewardOptions.isNotEmpty) 'rewardOptions': rewardOptions.map((o) => o.toMap()).toList(),
+      if (matchBrandWords != null) 'matchBrandWords': matchBrandWords,
     };
   }
 
@@ -450,6 +548,9 @@ class PromotionalRuleItem {
     List<LinkedGiftAllocation>? linkedGifts,
     String? gameType,
     List<RewardOption>? rewardOptions,
+    ProductSetSummary? productSet,
+    bool clearProductSet = false,
+    bool? matchBrandWords,
   }) {
     return PromotionalRuleItem(
       id: id ?? this.id,
@@ -474,6 +575,8 @@ class PromotionalRuleItem {
       linkedGifts: linkedGifts ?? this.linkedGifts,
       gameType: gameType ?? this.gameType,
       rewardOptions: rewardOptions ?? this.rewardOptions,
+      productSet: clearProductSet ? null : (productSet ?? this.productSet),
+      matchBrandWords: matchBrandWords ?? this.matchBrandWords,
     );
   }
 }
@@ -727,6 +830,10 @@ class EventModel {
   final String customAgencyPassword;
   final int customAgencyCredentialVersion;
 
+  /// TAG-38: bumped by every stock-allocation write (campaign edit, branch
+  /// balances, settlement), never by a claim. Read only: the server sets it.
+  final int stockRev;
+
   /// TAG-62: where requiredProducts / customPrompt live (inline on this
   /// document or in events/{id}/content). Read with CampaignContentRepository.
   final CampaignContentInfo contentInfo;
@@ -778,6 +885,7 @@ class EventModel {
     this.customAgencyUsername = '',
     this.customAgencyPassword = '',
     this.customAgencyCredentialVersion = 1,
+    this.stockRev = 0,
     this.contentInfo = const CampaignContentInfo(),
   });
 
@@ -1084,7 +1192,10 @@ class EventModel {
       promotionalIdea: data['promotionalIdea']?.toString() ?? '',
       aiValidationSummary: data['aiValidationSummary']?.toString() ?? '',
       promotionalRules: (data['promotionalRules'] as List<dynamic>?)
-              ?.map((e) => PromotionalRuleItem.fromMap(Map<String, dynamic>.from(e as Map)))
+              ?.map((e) => PromotionalRuleItem.fromMap(
+                    Map<String, dynamic>.from(e as Map),
+                    eventId: id,
+                  ))
               .toList() ??
           [],
       gameType: data['gameType'] ?? 'wheel',
@@ -1109,6 +1220,7 @@ class EventModel {
       customAgencyUsername: (data['customAgencyUsername'] ?? '').toString(),
       customAgencyPassword: (data['customAgencyPassword'] ?? '').toString(),
       customAgencyCredentialVersion: (data['customAgencyCredentialVersion'] as num?)?.toInt() ?? 1,
+      stockRev: (data['stockRev'] as num?)?.toInt() ?? 0,
       contentInfo: CampaignContentInfo.fromEventData(data),
     );
   }
@@ -1284,6 +1396,7 @@ class EventModel {
     String? customAgencyUsername,
     String? customAgencyPassword,
     int? customAgencyCredentialVersion,
+    int? stockRev,
     CampaignContentInfo? contentInfo,
   }) {
     return EventModel(
@@ -1328,6 +1441,7 @@ class EventModel {
       customAgencyUsername: customAgencyUsername ?? this.customAgencyUsername,
       customAgencyPassword: customAgencyPassword ?? this.customAgencyPassword,
       customAgencyCredentialVersion: customAgencyCredentialVersion ?? this.customAgencyCredentialVersion,
+      stockRev: stockRev ?? this.stockRev,
       contentInfo: contentInfo ?? this.contentInfo,
     );
   }

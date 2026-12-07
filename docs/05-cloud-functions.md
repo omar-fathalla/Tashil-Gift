@@ -24,10 +24,13 @@
 | `partnerPortalLogin` | callable | `partner_portal.js` | التحقق من يوزر/باسورد البوابة وإصدار custom token (مع `login_throttle.js`) |
 | `updateWhatsappWebhookConfig` | callable | `whatsapp_webhook_admin.js` | إعدادات webhook الـ WhatsApp |
 | `manageWhatsappSenderLink` | callable | `whatsapp_webhook_admin.js` | ربط رقم مرسل بحملة |
-| `sharePreview` | HTTP | `share_preview.js` | صفحات OpenGraph لروابط المشاركة (بتيجي من rewrites الـ hosting) |
+| `sharePreview` | HTTP | `share_preview.js` | صفحات OpenGraph لروابط المشاركة (بتيجي من rewrites الـ hosting). من TAG-123 بيرجّع `index.html` المنشور وبيبدّل بلوك `share-meta` بس، ولو ماقدرش يقراه بيرجع للـ template القديم |
 | `wahaProxy` | HTTP | `index.js` | proxy لـ WAHA (`/waha/**`) بـ ID token + origin allowlist |
 | `wahaWebhook` | HTTP (public) | `waha_webhook.js` | استقبال رسائل WhatsApp (HMAC)، تحليل الفاتورة والصرف |
 | `autoCloseExpiredCampaigns` | schedule `10 0 * * *` Africa/Cairo | `auto_close_campaigns.js` | قفل الحملات اللي عدّى يوم نهايتها |
+| `onCompanyProductWritten` | Firestore `onDocumentWritten` على `company_products/{id}` (إعادة محاولة جوه الدالة، من غير retry policy عشان النشر ما يحتاجش `--force`) | `catalog_meta.js` | TAG-99: بيزوّد `company_products_meta/{slug}.version` للـ slug القديم والجديد. العميل بيقارن الـ version بالمساواة بس، فزيادة مكررة من retry بتكلف قراية كتالوج زيادة بس |
+| `saveCampaignProductSet` | callable (staff، 1GiB، 540s) | `campaign_product_set.js`, `product_set.js` | TAG-101: `write` يكتب version جديد لمنتجات القواعد (BulkWriter، مستند `_meta_` آخر حاجة، ويرفض لو التساويين ما اتحققوش) ويرجّع الملخصات. `prune` يمسح الـ versions اللي الحملة مش بتقراها |
+| `resolveReceiptProductSets` | callable | `campaign_product_set.js` | TAG-101: صفحة المندوب تبعت سطور الفاتورة (≤80) وترجع أعضاء كل قاعدة set-backed اللي السطور دي لمستهم بس (2 إلى 6 استعلامات). الحملة لازم تكون نشطة لغير الـ staff |
 
 على فرع `feat/tag18-auto-activate` (TAG-18، In Review): `auto_activate_campaigns.js` للتفعيل التلقائي يوم البداية.
 
@@ -42,7 +45,7 @@
 
 ## سكربتات (`functions/scripts/`)
 
-* `migrate_campaign_content.js`: نقل المنتجات/البرومبت لـ `content/` (dry-run افتراضي؛ TAG-63).
+* `migrate_campaign_content.js`: نقل المنتجات/البرومبت لـ `content/` (dry-run افتراضي؛ TAG-63). بيقبل `tashil-gift-dev` و`tashil-gift` و`demo-*` بس. كل حملة بتتكتب بشرط `lastUpdateTime`، فلو اتعدّلت أو اتصرف منها بعد القراية بتطلع `error` ومفيش حاجة بتتكتب، وبنعيد التشغيل لحد ما كله يبقى `skip`. التقرير بيتطبع دايمًا ومعاه `summary`، والـ exit code بيبقى 1 لو فيه أي `error`.
 * `audit_claim_eligibility.js`: تقارير.
 * `bootstrap-super-admin.js` و `shared_pool_report.js` اتشالوا في TAG-83 لأنهم كانوا بيكلموا `tashil-gift` (الإنتاج) افتراضيًا. إزاي تدي super admin من غيرهم: الجزء اللي جاي.
 * `check_hosting_cache_emulator.js`, `run_hosting_cache_emulator.sh`: اختبار headers الـ cache.

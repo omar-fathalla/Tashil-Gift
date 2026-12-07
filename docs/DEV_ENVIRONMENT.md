@@ -151,7 +151,7 @@ https://github.com/omar-fathalla/Tashil-Gift/settings/variables/actions
 * **شركتين**: `devco-choco` و `devco-clean`، ومعاهم حسابات بوابة الشركة: Brand `/portal/<slug>` و Agency `/ops/<slug>`.
 * **سلسلتين و3 فروع**: `dev-chain-a_101` و `dev-chain-a_102` و `dev-chain-b_201`، والأخير مش في الحملة.
 * **4 منتجات** بباركود يبدأ بـ `999`، و**3 هدايا** فيها «كارت مشتريات 100 جنيه (تجربة)».
-* **4 حملات**: شغالة، موقوفة، تبدأ بكرة، وخلصت. وكمان مسودة في `event_drafts`.
+* **5 حملات** كلها لـ `devco-choco` على `dev-chain-a_101` و `dev-chain-a_102`: شغالة، موقوفة (`pausedManually: true`، التفعيل التلقائي بيسيبها)، تبدأ بكرة، خلصت، و«حملة تجربة مستنية التفعيل» (`dev-campaign-awaiting-activation`: `isActive: false` و`pausedManually: false` صريحة، وبتبدأ يوم الـ seed). وكمان مسودة في `event_drafts`.
 * **أدمن تجربة**: `dev-admin@example.com` بدور `super_admin`.
 * **المندوب**: بيدخل Anonymous من رابط الحملة، والسكربت بيطبع الروابط.
 * **6 صور فواتير** بتترفع على `gs://tashil-gift-dev.firebasestorage.app/dev_fixtures/receipts/`.
@@ -164,7 +164,9 @@ https://github.com/omar-fathalla/Tashil-Gift/settings/variables/actions
 * على `demo-*` من غير emulators على localhost.
 
 ### التشغيل
-**أسهل طريقة (من غير Cloud Shell):** أي دمج في `dev` رسالته فيها `[seed]` بيشغّل السكربت في GitHub Actions بحساب النشر بتاع dev. كلمات السر الجديدة ما بتظهرش في الـ log؛ بتتحط في artifact اسمه `dev-seed-credentials` بيتمسح بعد يوم. نزّله من صفحة الـ run (Summary ← Artifacts).
+**أسهل طريقة (من غير Cloud Shell):** أي دمج في `dev` **عنوانه** (أول سطر في رسالة الـ commit) فيه `[seed]` بيشغّل السكربت في GitHub Actions بحساب النشر بتاع dev. الكلمة لو جت في وصف الـ commit بس (زي اللي بيتنسخ في الـ squash) مش بتشغّله. السكربت ده **عمره ما بيغيّر باسورد موجود**؛ بيضيف البيانات الناقصة بس، ولو حساب تجربة مش موجود بيعمله ويحط باسورده في artifact اسمه `dev-seed-credentials` بيتمسح بعد يوم (Summary ← Artifacts). الباسوردات ما بتظهرش في الـ log.
+
+> **باسورد الأدمن ثابت.** باسورد `dev-admin@example.com` هو اللي محمد حاطه في GitHub secret اسمه `DEV_ADMIN_PASSWORD` (Settings ← Secrets and variables ← Actions). كل نشر على `dev` بيرجّع الأدمن للباسورد ده، ومفيش commit ولا PR ولا seed يقدر يغيّره. لتغييره: غيّر قيمة الـ secret بس، وهيتطبّق مع أول دمج في `dev`. زرار Reset password في Firebase Console مش هينفع، لأن الحساب على `example.com` والإيميل مش هيوصل لحد.
 
 **يدوي:**
 ```bash
@@ -182,6 +184,16 @@ npx -y firebase-tools@15.37.0 emulators:exec --project demo-tashil-dev --only fi
 * تقدر تشغله أكتر من مرة، لأن الـ ids ثابتة والكتابة merge، وكلمات السر الموجودة ما بتتغيرش.
 * بعد أول دخول للأدمن، اعمل sign out وادخل تاني عشان الـ claim يتفعّل.
 
+### إعادة الـ seed واختبارات التفعيل التلقائي (QA-23 و QA-31)
+* إعادة الـ seed بترجّع `remainingQuantity` في الحملات و`availableQuantity` في الهدايا لكل بيانات التجربة، فبتبوّظ أي اختبار شغال في نفس الوقت. اعملها قبل QA-23 على طول، وبعد ما الاختبارات التانية تخلص بس.
+* **QA-23** (التفعيل التلقائي يوم البداية): المهمة الليلية بتفعّل «حملة تجربة مستنية التفعيل» 00:10 بتوقيت القاهرة، فلازم تعيد الـ seed الأول:
+  1. أعد الـ seed على `tashil-gift-dev` بس، **من غير `--reset-passwords`** (دمج فيه `[seed]` في العنوان أو الأمر اليدوي فوق).
+  2. اتأكد إن «حملة تجربة مستنية التفعيل» مقفولة و`pausedManually: false`.
+  3. من Cloud Scheduler على `tashil-gift-dev` دوس Force run على مهمة `autoCloseExpiredCampaigns` (هي اللي بتشغّل الإقفال والتفعيل التلقائي مع بعض).
+  4. المتوقع: خلال دقيقة الحملة بقت `isActive: true` و`statusUpdatedBy = system:auto-activate`، و«حملة تجربة موقوفة» فضلت مقفولة.
+  5. لو الحملة اتقفلت بالسويتش (QA-24) قبل كده: إعادة الـ seed بترجّع `pausedManually: false` (الـ seed بيكتبها صريحة عشان الكتابة merge)، فالـ Force run بيفعّلها تاني.
+* **QA-31** (صفحة المندوب): بعد أول تفعيل ليلي، «حملة تجربة مستنية التفعيل» بتبقى حملة شغالة تانية وبتظهر في `/c/devco-choco` على الفرعين. ما تفترضش عدد عروض ثابت.
+
 ### صور الفواتير والمتوقع منها
 | الملف | السيناريو | المتوقع |
 |---|---|---|
@@ -197,6 +209,8 @@ npx -y firebase-tools@15.37.0 emulators:exec --project demo-tashil-dev --only fi
 ## 5. مسار الإصدار والحالات في Linear
 
 PR على `dev` ← معاينة على dev ← دمج في `dev` ← تجربة على https://tashil-gift-dev.web.app ← موافقة محمد ← PR من `dev` لـ `main` ← `deploy-production.yml` ينشر على الإنتاج.
+
+ملف «خطوات التيست» لكل إصدار بيتعمل من [templates/test-steps.md](templates/test-steps.md) (TAG-26): التيست كله على dev، والإنتاج بياخد فحص سريع بس من غير بيانات.
 
 | الحالة | معناها |
 |---|---|

@@ -6,7 +6,6 @@
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="Tashil Gift - Smart Multi-Company Promotion & Validation Platform by Switch Point">
 
   <!-- Preconnect to Firebase & Google Fonts for faster handshake -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -22,6 +21,12 @@
   <!-- Favicon -->
   <link rel="icon" type="image/svg+xml" href="favicon.svg"/>
   <link rel="icon" type="image/png" href="favicon.png"/>
+
+  <!-- share-meta:start
+       TAG-123: functions/share_preview.js swaps everything between these two
+       markers for the campaign's title, description and OG/Twitter tags on
+       /c/, /portal/, /ops/ ... links. Keep page-wide tags outside this block. -->
+  <meta name="description" content="Tashil Gift - Smart Multi-Company Promotion & Validation Platform by Switch Point">
 
   <!-- Open Graph / WhatsApp / Facebook -->
   <meta property="og:type" content="website">
@@ -39,6 +44,7 @@
   <meta name="twitter:image" content="icons/Icon-512.png">
 
   <title>Tashil Gift - تسهيل جيفت</title>
+  <!-- share-meta:end -->
   <link rel="manifest" href="manifest.json">
   <!-- 2.0.148+209: warm DNS/TLS to Firebase hosts the scan flow hits right after boot -->
   <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
@@ -163,6 +169,94 @@
   </div>
 
   <script>
+    // TAG-122: feature check before anything else. Flutter web (CanvasKit) needs
+    // WebAssembly, Promise, fetch and the modern JS syntax dart2js emits. On a
+    // browser without them the app can never paint, so show a clear "update
+    // your browser" card instead of the endless splash. No user-agent sniffing
+    // for the decision; the UA only picks which hint/button to show.
+    window.tashilBrowserSupported = (function () {
+      try {
+        if (typeof WebAssembly !== 'object' || typeof WebAssembly.instantiate !== 'function') return false;
+        if (typeof Promise !== 'function' || typeof fetch !== 'function') return false;
+        new Function('var a = { b: 1 }; return a?.b ?? 0;');
+        return true;
+      } catch (e) {
+        return false;
+      }
+    })();
+
+    // One place that replaces the splash card content (TAG-122).
+    function showSplashNotice(title, lines, action) {
+      var loader = document.getElementById('app-splash-loader');
+      var card = loader && loader.querySelector('.splash-card');
+      if (!card) return;
+      while (card.firstChild) card.removeChild(card.firstChild);
+      var h = document.createElement('h1');
+      h.className = 'splash-title';
+      h.textContent = title;
+      card.appendChild(h);
+      for (var i = 0; i < lines.length; i++) {
+        var p = document.createElement('p');
+        p.className = 'splash-subtitle';
+        p.style.margin = '0 0 8px 0';
+        p.textContent = lines[i];
+        card.appendChild(p);
+      }
+      if (action) {
+        var a = document.createElement('a');
+        a.id = 'splash-action';
+        a.href = action.href;
+        a.textContent = action.label;
+        a.style.cssText = 'display:inline-block;margin-top:12px;padding:10px 24px;border-radius:20px;background:#5A5E1E;color:#fff;font-size:14px;text-decoration:none';
+        card.appendChild(a);
+      }
+    }
+
+    function showUnsupportedBrowserNotice() {
+      if (window.__tashilUnsupported) return;
+      window.__tashilUnsupported = true;
+      var ua = navigator.userAgent || '';
+      var isIos = /iPhone|iPad|iPod/.test(ua);
+      var isAndroid = /Android/.test(ua);
+      var lines = [
+        'المتصفح ده قديم ومش هيقدر يشغّل الصفحة.',
+        'This browser is too old to run this page.'
+      ];
+      var action = null;
+      if (isIos) {
+        lines.push('حدّث iOS أو افتح الرابط في Safari. لو Lockdown Mode شغال، اقفله للموقع ده.');
+        lines.push('Update iOS or open the link in Safari. If Lockdown Mode is on, turn it off for this site.');
+      } else if (isAndroid) {
+        lines.push('حدّث Chrome أو افتح الرابط في Chrome.');
+        lines.push('Update Chrome or open the link in Chrome.');
+        action = {
+          label: 'تحديث Chrome',
+          href: 'intent://details?id=com.android.chrome#Intent;scheme=market;package=com.android.vending;S.browser_fallback_url=' +
+            encodeURIComponent('https://play.google.com/store/apps/details?id=com.android.chrome') + ';end'
+        };
+      } else {
+        lines.push('حدّث المتصفح أو افتح الرابط في Chrome.');
+        lines.push('Update your browser or open the link in Chrome.');
+      }
+      showSplashNotice('حدّث المتصفح • Update your browser', lines, action);
+    }
+
+    if (!window.tashilBrowserSupported) {
+      showUnsupportedBrowserNotice();
+    } else {
+      // A browser that passes the check but still cannot parse main.dart.js
+      // fails with a SyntaxError before the first frame: same notice.
+      window.addEventListener('error', function (e) {
+        if (document.querySelector('flutter-view') || document.querySelector('flt-glass-pane')) return;
+        var file = (e && e.filename) || '';
+        var msg = (e && e.message) || '';
+        if (/main\.dart\.js|canvaskit/.test(file) && /SyntaxError/.test(msg)) {
+          showUnsupportedBrowserNotice();
+        }
+      });
+    }
+  </script>
+  <script>
     // Handle legacy hash URLs (e.g. /#/c/512?event=...) by converting them to clean path URLs before Flutter boots
     (function() {
       const hash = window.location.hash;
@@ -197,13 +291,14 @@
     // service worker / blocked CDN / hung init), offer a one-tap clean reload
     // instead of spinning forever; after 40s do it automatically once.
     setTimeout(function () {
+      if (window.__tashilUnsupported) return;
       const loader = document.getElementById('app-splash-loader');
       if (!loader || loader.classList.contains('loaded')) return;
       const card = loader.querySelector('.splash-card');
       if (card && !document.getElementById('splash-retry')) {
         const p = document.createElement('p');
         p.className = 'splash-subtitle';
-        p.textContent = 'التحميل بياخد وقت أطول من المعتاد.';
+        p.textContent = 'التحميل بياخد وقت أطول من المعتاد. لو المشكلة استمرت جرّب تفتح الرابط في Chrome.';
         const b = document.createElement('button');
         b.id = 'splash-retry';
         b.textContent = 'إعادة المحاولة';
@@ -213,6 +308,7 @@
       }
     }, 20000);
     setTimeout(function () {
+      if (window.__tashilUnsupported) return;
       const loader = document.getElementById('app-splash-loader');
       if (!loader || loader.classList.contains('loaded')) return;
       try {
@@ -239,86 +335,17 @@
       window.location.reload();
     };
   </script>
-  <script src="flutter_bootstrap.js" async></script>
   <script>
-    // 2.0.148+209: browser-native receipt resize (lib/core/utils/web_image_resizer_web.dart).
-    // Decodes with the browser (so iOS Safari HEIC/HEIF and EXIF orientation work),
-    // scales to fit maxW x maxH, applies the same brightness-then-contrast math as
-    // package:image adjustColor, and encodes JPEG. Resolves null on any failure so
-    // Dart falls back to the pure-Dart calibrator.
-    window.tashilResizeReceiptImage = async function (bytes, maxW, maxH, quality, contrast, brightness) {
-      let url = null;
-      try {
-        const blob = new Blob([bytes]);
-        let src = null, w = 0, h = 0;
-        if (typeof createImageBitmap === 'function') {
-          try {
-            src = await createImageBitmap(blob, { imageOrientation: 'from-image' });
-            w = src.width; h = src.height;
-          } catch (_) { src = null; }
-        }
-        if (!src) {
-          url = URL.createObjectURL(blob);
-          src = await new Promise(function (res, rej) {
-            const im = new Image();
-            im.onload = function () { res(im); };
-            im.onerror = rej;
-            im.src = url;
-          });
-          w = src.naturalWidth; h = src.naturalHeight;
-        }
-        if (!w || !h) return null;
-        const scale = Math.min(1, maxW / w, maxH / h);
-        const tw = Math.max(1, Math.round(w * scale));
-        const th = Math.max(1, Math.round(h * scale));
-        let canvas, ctx;
-        if (typeof OffscreenCanvas === 'function') {
-          canvas = new OffscreenCanvas(tw, th);
-          ctx = canvas.getContext('2d');
-        }
-        if (!ctx) {
-          canvas = document.createElement('canvas');
-          canvas.width = tw; canvas.height = th;
-          ctx = canvas.getContext('2d');
-        }
-        if (!ctx) return null;
-        ctx.imageSmoothingEnabled = true;
-        ctx.imageSmoothingQuality = 'high';
-        ctx.drawImage(src, 0, 0, tw, th);
-        if (src.close) { try { src.close(); } catch (_) {} }
-        if (contrast !== 1 || brightness !== 1) {
-          const c = Math.max(0, Math.min(2, contrast));
-          const inv = 1 - c;
-          const b = Math.max(0, brightness);
-          const data = ctx.getImageData(0, 0, tw, th);
-          const d = data.data;
-          for (let i = 0; i < d.length; i += 4) {
-            for (let k = 0; k < 3; k++) {
-              let v = (d[i + k] / 255) * b;
-              v = 0.5 * inv + v * c;
-              d[i + k] = v <= 0 ? 0 : v >= 1 ? 255 : Math.round(v * 255);
-            }
-          }
-          ctx.putImageData(data, 0, 0);
-        }
-        const q = quality / 100;
-        let out;
-        if (canvas.convertToBlob) {
-          out = await canvas.convertToBlob({ type: 'image/jpeg', quality: q });
-        } else {
-          out = await new Promise(function (res) { canvas.toBlob(res, 'image/jpeg', q); });
-        }
-        if (!out) return null;
-        const buf = new Uint8Array(await out.arrayBuffer());
-        canvas.width = 0; canvas.height = 0; // release canvas memory early (iOS Safari)
-        return { bytes: buf, width: tw, height: th };
-      } catch (e) {
-        console.warn('tashilResizeReceiptImage failed', e);
-        return null;
-      } finally {
-        if (url) URL.revokeObjectURL(url);
-      }
-    };
+    // TAG-122: load Flutter only on a supported browser, so an old browser
+    // never downloads main.dart.js / canvaskit just to fail.
+    if (window.tashilBrowserSupported && !window.__tashilUnsupported) {
+      var bootstrap = document.createElement('script');
+      bootstrap.src = 'flutter_bootstrap.js';
+      bootstrap.async = true;
+      document.body.appendChild(bootstrap);
+    }
   </script>
+  <!-- TAG-124: browser-native receipt resize (window.tashilResizeReceiptImage). -->
+  <script src="/receipt_resizer.js" defer></script>
 </body>
 </html>

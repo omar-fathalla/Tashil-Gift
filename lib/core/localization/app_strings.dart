@@ -1316,6 +1316,53 @@ class AppStrings {
     en: 'Clear All',
     hi: 'सभी साफ़ करें',
   );
+  // TAG-119: hint shown when the link is opened inside an app's browser.
+  String get inAppBrowserTitle => _t(
+    ar: 'افتح الرابط في المتصفح',
+    en: 'Open the link in your browser',
+    hi: 'लिंक अपने ब्राउज़र में खोलें',
+  );
+  String get inAppBrowserBodyAndroid => _t(
+    ar: 'الرابط مفتوح جوه أبلكيشن. للتصوير بشكل أفضل افتحه في Chrome.',
+    en: 'This link is open inside an app. For better photos, open it in Chrome.',
+    hi: 'यह लिंक किसी ऐप के अंदर खुला है। बेहतर फ़ोटो के लिए इसे Chrome में खोलें।',
+  );
+  String get inAppBrowserBodyIos => _t(
+    ar: 'الرابط مفتوح جوه أبلكيشن. اضغط ⋯ ثم «فتح في Safari» للتصوير بشكل أفضل.',
+    en: 'This link is open inside an app. Tap ⋯ then "Open in Safari" for better photos.',
+    hi: 'यह लिंक किसी ऐप के अंदर खुला है। बेहतर फ़ोटो के लिए ⋯ दबाएँ, फिर "Safari में खोलें"।',
+  );
+  String get inAppBrowserBodyOther => _t(
+    ar: 'الرابط مفتوح جوه أبلكيشن. للتصوير بشكل أفضل انسخ الرابط وافتحه في المتصفح.',
+    en: 'This link is open inside an app. For better photos, copy the link and open it in your browser.',
+    hi: 'यह लिंक किसी ऐप के अंदर खुला है। बेहतर फ़ोटो के लिए लिंक कॉपी करके ब्राउज़र में खोलें।',
+  );
+  String get openInChromeBtn => _t(
+    ar: 'افتح في Chrome',
+    en: 'Open in Chrome',
+    hi: 'Chrome में खोलें',
+  );
+  String get copyLinkBtn => _t(
+    ar: 'نسخ الرابط',
+    en: 'Copy link',
+    hi: 'लिंक कॉपी करें',
+  );
+  String get linkCopiedAlert => _t(
+    ar: 'اتنسخ الرابط. افتحه في المتصفح.',
+    en: 'Link copied. Open it in your browser.',
+    hi: 'लिंक कॉपी हो गया। इसे ब्राउज़र में खोलें।',
+  );
+  String get copyLinkManuallyTitle => _t(
+    ar: 'انسخ الرابط ده',
+    en: 'Copy this link',
+    hi: 'यह लिंक कॉपी करें',
+  );
+  // TAG-120: shown when the camera/gallery pick fails (no exception text).
+  String get pickImageFailedAlert => _t(
+    ar: 'مقدرناش نفتح الكاميرا أو الصورة. جرّب تاني أو اختار من المعرض.',
+    en: "Couldn't open the camera or the photo. Try again or pick from the gallery.",
+    hi: 'कैमरा या फ़ोटो नहीं खुल सका। दोबारा कोशिश करें या गैलरी से चुनें।',
+  );
   String get maxPartsReachedAlert => _t(
     ar: 'الحد الأقصى لأجزاء الفاتورة الواحدة هو 4 أجزاء متتالية.',
     en: 'Maximum number of parts for a single receipt is 4 consecutive images.',
@@ -1425,9 +1472,11 @@ class AppStrings {
     hi: 'ग्राहक का नाम (वैकल्पिक)',
   );
   String get customerPhoneLabel => _t(
-    ar: 'رقم هاتف العميل (للتواصل واستلام الجائزة)',
-    en: 'Customer Phone Number (For prize claim)',
-    hi: 'ग्राहक का फ़ोन नंबर (पुरस्कार प्राप्त करने के लिए)',
+    // TAG-105: short label so it fits the field at 360dp; the purpose
+    // (gift message on WhatsApp) is the field's supporting text.
+    ar: 'رقم هاتف العميل',
+    en: 'Customer phone number',
+    hi: 'ग्राहक का फ़ोन नंबर',
   );
   String get captureReceiptAction => _t(
     ar: 'التقاط صورة الفاتورة (كاميرا)',
@@ -1458,6 +1507,15 @@ class AppStrings {
     ar: 'كافة الفروع معتمدة',
     en: 'All branches authorized',
     hi: 'सभी शाखाएं अधिकृत हैं',
+  );
+  // TAG-105 (Mohamed, 1 Dec): short campaign card on the delegate page so
+  // the whole page fits one phone screen.
+  String get repWelcomeTitle =>
+      _t(ar: 'أهلاً بك', en: 'Welcome', hi: 'स्वागत है');
+  String get repUploadPrompt => _t(
+    ar: 'ارفع فواتير مشترياتك وادخل السحب',
+    en: 'Upload your purchase receipts and enter the draw',
+    hi: 'अपनी खरीद की रसीदें अपलोड करें और ड्रॉ में शामिल हों',
   );
   String get minSpendPrefix => _t(
     ar: 'الحد الأدنى للمشاركة:',
@@ -1836,6 +1894,18 @@ class AppStrings {
     ar: 'متبقي قليل',
     en: 'Low Stock',
     hi: 'कम स्टॉक',
+  );
+  /// TAG-109: count left in a branch, in the branch picker («5 متبقي»).
+  String remainingInBranchShort(int n) => _t(
+    ar: '$n متبقي',
+    en: '$n left',
+    hi: '$n शेष',
+  );
+  /// TAG-109: pin the selected branch as the default.
+  String get pinBranchAction => _t(
+    ar: 'تثبيت',
+    en: 'Pin',
+    hi: 'पिन करें',
   );
   String get giftStatusEmpty => _t(
     ar: 'نفد المخزون',

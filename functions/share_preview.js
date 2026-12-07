@@ -200,6 +200,114 @@ function extractPreviewMetadata(resolvedEvent, query, isManagerPortal) {
   };
 }
 
+// TAG-123: the page served on /c/, /portal/, /ops/ ... is the deployed
+// index.html with only the block between these markers swapped for the
+// campaign tags. That keeps the old-browser check, the boot watchdog, the
+// per-environment preconnect, tashilHardReload and the receipt resizer
+// (/receipt_resizer.js, TAG-124)
+// on these links. buildPreviewHtml below stays as the fallback when the
+// index cannot be read.
+const SHARE_META_START = "<!-- share-meta:start";
+const SHARE_META_END = "<!-- share-meta:end -->";
+const INDEX_HTML_TTL_MS = 5 * 60 * 1000;
+const INDEX_HTML_FAILURE_TTL_MS = 30 * 1000;
+const INDEX_HTML_FETCH_TIMEOUT_MS = 1500;
+const INDEX_HTML_MAX_CHARS = 512 * 1024;
+
+let indexHtmlCache = null; // { html, at } for the last good copy
+let indexHtmlFailureAt = 0;
+let indexHtmlInflight = null;
+
+async function fetchIndexHtml(url, timeoutMs) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch(url, {
+      signal: controller.signal,
+      redirect: "error",
+      headers: { accept: "text/html" },
+    });
+    if (!response.ok) throw new Error(`index.html HTTP ${response.status}`);
+    return await response.text();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+let indexHtmlFetcher = fetchIndexHtml;
+
+function isUsableIndexHtml(html) {
+  if (typeof html !== "string" || html.length === 0 || html.length > INDEX_HTML_MAX_CHARS) return false;
+  const start = html.indexOf(SHARE_META_START);
+  const end = html.indexOf(SHARE_META_END);
+  if (start < 0 || end < start) return false;
+  if (html.indexOf(SHARE_META_START, start + 1) >= 0) return false;
+  if (html.indexOf(SHARE_META_END, end + 1) >= 0) return false;
+  return html.includes("flutter_bootstrap.js");
+}
+
+/**
+ * The deployed index.html, from this environment's own Hosting origin
+ * (env_config, never the request Host). Cached in memory. Returns null when
+ * it cannot be read, so the caller falls back to buildPreviewHtml.
+ */
+function loadIndexHtml() {
+  const now = Date.now();
+  if (indexHtmlCache && now - indexHtmlCache.at < INDEX_HTML_TTL_MS) {
+    return Promise.resolve(indexHtmlCache.html);
+  }
+  if (!indexHtmlCache && indexHtmlFailureAt && now - indexHtmlFailureAt < INDEX_HTML_FAILURE_TTL_MS) {
+    return Promise.resolve(null);
+  }
+  if (!indexHtmlInflight) {
+    indexHtmlInflight = (async () => {
+      try {
+        const html = await indexHtmlFetcher(`${publicSiteOrigin()}/index.html`, INDEX_HTML_FETCH_TIMEOUT_MS);
+        if (!isUsableIndexHtml(html)) throw new Error("index.html has no share-meta block");
+        indexHtmlCache = { html, at: Date.now() };
+        indexHtmlFailureAt = 0;
+        return html;
+      } catch (error) {
+        console.warn(`sharePreview could not read index.html: ${error && error.message}`);
+        indexHtmlFailureAt = Date.now();
+        // A stale copy is still a better page than the old template.
+        return indexHtmlCache ? indexHtmlCache.html : null;
+      } finally {
+        indexHtmlInflight = null;
+      }
+    })();
+  }
+  return indexHtmlInflight;
+}
+
+function buildShareMetaBlock({ pageTitle, pageDescription, companyLogoUrl }) {
+  const escapedTitle = escapeHtml(pageTitle);
+  const escapedDesc = escapeHtml(pageDescription);
+  const escapedLogo = escapeHtml(companyLogoUrl);
+  return `<meta name="description" content="${escapedDesc}">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Tashil Gift">
+  <meta property="og:title" content="${escapedTitle}">
+  <meta property="og:description" content="${escapedDesc}">
+  <meta property="og:image" content="${escapedLogo}">
+  <meta property="og:image:secure_url" content="${escapedLogo}">
+  <meta property="og:image:alt" content="${escapedTitle}">
+  <meta property="og:image:width" content="600">
+  <meta property="og:image:height" content="600">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="${escapedTitle}">
+  <meta name="twitter:description" content="${escapedDesc}">
+  <meta name="twitter:image" content="${escapedLogo}">
+  <title>${escapedTitle}</title>`;
+}
+
+/** index.html with the share-meta block replaced (slices, so `$` in values is literal). */
+function buildPageFromIndex(indexHtml, meta) {
+  const start = indexHtml.indexOf(SHARE_META_START);
+  const end = indexHtml.indexOf(SHARE_META_END) + SHARE_META_END.length;
+  return indexHtml.slice(0, start) + buildShareMetaBlock(meta) + indexHtml.slice(end);
+}
+
 /**
  * Builds HTML page template with rich OpenGraph / Twitter meta tags and Instant M3 Splash Loader
  */
@@ -396,6 +504,8 @@ function buildPreviewHtml({ pageTitle, pageDescription, companyLogoUrl }) {
   </script>
   <!-- Flutter Web Bootstrap -->
   <script src="/flutter_bootstrap.js" async></script>
+  <!-- TAG-124: browser-native receipt resize. -->
+  <script src="/receipt_resizer.js" defer></script>
 </body>
 </html>`;
 }
@@ -403,6 +513,17 @@ function buildPreviewHtml({ pageTitle, pageDescription, companyLogoUrl }) {
 
 function clearSharePreviewCache() {
   eventPreviewCache.clear();
+  indexHtmlCache = null;
+  indexHtmlFailureAt = 0;
+  indexHtmlInflight = null;
+}
+
+/** Tests only: replace the index.html fetch. Pass null to restore it. */
+function setIndexHtmlFetcherForTest(fetcher) {
+  indexHtmlFetcher = fetcher || fetchIndexHtml;
+  indexHtmlCache = null;
+  indexHtmlFailureAt = 0;
+  indexHtmlInflight = null;
 }
 
 function requestPath(req) {
@@ -453,6 +574,9 @@ async function handleSharePreview(req, res, db) {
     return;
   }
 
+  // Runs alongside the Firestore lookup below, not after it.
+  const indexHtmlPromise = loadIndexHtml();
+
   try {
     const query = (req && req.query) || {};
     const eventIdParam = query.event || "";
@@ -500,7 +624,9 @@ async function handleSharePreview(req, res, db) {
     const meta = extractPreviewMetadata(resolvedEvent, query, route.manager);
     res.set("Cache-Control", PREVIEW_CACHE_CONTROL);
     res.set("Content-Type", "text/html; charset=utf-8");
-    res.status(200).send(buildPreviewHtml(meta));
+    const indexHtml = await indexHtmlPromise;
+    res.set("X-Share-Preview-Shell", indexHtml ? "index" : "fallback");
+    res.status(200).send(indexHtml ? buildPageFromIndex(indexHtml, meta) : buildPreviewHtml(meta));
   } catch (error) {
     console.error("Error generating share preview:", error);
     res.redirect("/index.html");
@@ -511,6 +637,9 @@ module.exports = {
   matchSharePreviewRoute,
   handleSharePreview,
   clearSharePreviewCache,
+  setIndexHtmlFetcherForTest,
+  SHARE_META_START,
+  SHARE_META_END,
   PREVIEW_CACHE_CONTROL,
   NOT_FOUND_CACHE_CONTROL,
   SHARE_PREVIEW_MAX_INSTANCES,

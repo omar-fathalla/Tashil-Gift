@@ -1,0 +1,2152 @@
+{
+ "_doc": "TAG-72: shared client/server eligibility fixtures. test/tag72_eligibility_parity_test.dart runs PromotionalRuleMatcher, functions/test/tag72_eligibility_parity.test.js runs evaluateClaimEligibility, on the same cases. Optional expected.pageValue is checked on the page only (TAG-102 best-value choice; the server checks units as an upper bound).",
+ "cases": [
+  {
+   "name": "knorr ladder: 390 on one list -> top tier 250 + remainder 60 (2 units)",
+   "event": {
+    "minimumSpend": 60,
+    "promotionalRules": [
+     {
+      "id": "rule_1",
+      "ruleTitle": "rule_1",
+      "triggerProduct": "كنور",
+      "conditionType": "by_spend",
+      "minSpend": 60,
+      "minQuantity": 1,
+      "discountTolerance": 0,
+      "selectedBarcodes": [
+       "6221155000000",
+       "6221155000001",
+       "6221155000002",
+       "6221155000003",
+       "6221155000004",
+       "6221155000005",
+       "6221155000006",
+       "6221155000007",
+       "6221155000008",
+       "6221155000009",
+       "6221155000010",
+       "6221155000011",
+       "6221155000012",
+       "6221155000013",
+       "6221155000014",
+       "6221155000015",
+       "6221155000016",
+       "6221155000017",
+       "6221155000018",
+       "6221155000019",
+       "6221155000020",
+       "6221155000021",
+       "6221155000022",
+       "6221155000023",
+       "6221155000024",
+       "6221155000025",
+       "6221155000026",
+       "6221155000027"
+      ],
+      "rewardType": "voucher",
+      "rewardValue": "25",
+      "allowMultipliers": true
+     },
+     {
+      "id": "rule_2",
+      "ruleTitle": "rule_2",
+      "triggerProduct": "كنور",
+      "conditionType": "by_spend",
+      "minSpend": 170,
+      "minQuantity": 1,
+      "discountTolerance": 0,
+      "selectedBarcodes": [
+       "6221155000000",
+       "6221155000001",
+       "6221155000002",
+       "6221155000003",
+       "6221155000004",
+       "6221155000005",
+       "6221155000006",
+       "6221155000007",
+       "6221155000008",
+       "6221155000009",
+       "6221155000010",
+       "6221155000011",
+       "6221155000012",
+       "6221155000013",
+       "6221155000014",
+       "6221155000015",
+       "6221155000016",
+       "6221155000017",
+       "6221155000018",
+       "6221155000019",
+       "6221155000020",
+       "6221155000021",
+       "6221155000022",
+       "6221155000023",
+       "6221155000024",
+       "6221155000025",
+       "6221155000026",
+       "6221155000027"
+      ],
+      "rewardType": "voucher",
+      "rewardValue": "25",
+      "allowMultipliers": true
+     },
+     {
+      "id": "rule_3",
+      "ruleTitle": "rule_3",
+      "triggerProduct": "كنور",
+      "conditionType": "by_spend",
+      "minSpend": 250,
+      "minQuantity": 1,
+      "discountTolerance": 0,
+      "selectedBarcodes": [
+       "6221155000000",
+       "6221155000001",
+       "6221155000002",
+       "6221155000003",
+       "6221155000004",
+       "6221155000005",
+       "6221155000006",
+       "6221155000007",
+       "6221155000008",
+       "6221155000009",
+       "6221155000010",
+       "6221155000011",
+       "6221155000012",
+       "6221155000013",
+       "6221155000014",
+       "6221155000015",
+       "6221155000016",
+       "6221155000017",
+       "6221155000018",
+       "6221155000019",
+       "6221155000020",
+       "6221155000021",
+       "6221155000022",
+       "6221155000023",
+       "6221155000024",
+       "6221155000025",
+       "6221155000026",
+       "6221155000027"
+      ],
+      "rewardType": "voucher",
+      "rewardValue": "25",
+      "allowMultipliers": true
+     }
+    ]
+   },
+   "receipt": [
+    {
+     "name": "كنور مرقة 24 مكعب",
+     "price": 26,
+     "quantity": 15,
+     "barcode": "6221155000000",
+     "isTargetCompany": true
+    }
+   ],
+   "expected": {
+    "eligible": true,
+    "units": 2
+   }
+  },
+  {
+   "name": "knorr ladder: 52 below every tier -> not eligible",
+   "event": {
+    "minimumSpend": 60,
+    "promotionalRules": [
+     {
+      "id": "rule_1",
+      "ruleTitle": "rule_1",
+      "triggerProduct": "كنور",
+      "conditionType": "by_spend",
+      "minSpend": 60,
+      "minQuantity": 1,
+      "discountTolerance": 0,
+      "selectedBarcodes": [
+       "6221155000000",
+       "6221155000001",
+       "6221155000002",
+       "6221155000003",
+       "6221155000004",
+       "6221155000005",
+       "6221155000006",
+       "6221155000007",
+       "6221155000008",
+       "6221155000009",
+       "6221155000010",
+       "6221155000011",
+       "6221155000012",
+       "6221155000013",
+       "6221155000014",
+       "6221155000015",
+       "6221155000016",
+       "6221155000017",
+       "6221155000018",
+       "6221155000019",
+       "6221155000020",
+       "6221155000021",
+       "6221155000022",
+       "6221155000023",
+       "6221155000024",
+       "6221155000025",
+       "6221155000026",
+       "6221155000027"
+      ],
+      "rewardType": "voucher",
+      "rewardValue": "25",
+      "allowMultipliers": true
+     },
+     {
+      "id": "rule_2",
+      "ruleTitle": "rule_2",
+      "triggerProduct": "كنور",
+      "conditionType": "by_spend",
+      "minSpend": 170,
+      "minQuantity": 1,
+      "discountTolerance": 0,
+      "selectedBarcodes": [
+       "6221155000000",
+       "6221155000001",
+       "6221155000002",
+       "6221155000003",
+       "6221155000004",
+       "6221155000005",
+       "6221155000006",
+       "6221155000007",
+       "6221155000008",
+       "6221155000009",
+       "6221155000010",
+       "6221155000011",
+       "6221155000012",
+       "6221155000013",
+       "6221155000014",
+       "6221155000015",
+       "6221155000016",
+       "6221155000017",
+       "6221155000018",
+       "6221155000019",
+       "6221155000020",
+       "6221155000021",
+       "6221155000022",
+       "6221155000023",
+       "6221155000024",
+       "6221155000025",
+       "6221155000026",
+       "6221155000027"
+      ],
+      "rewardType": "voucher",
+      "rewardValue": "25",
+      "allowMultipliers": true
+     },
+     {
+      "id": "rule_3",
+      "ruleTitle": "rule_3",
+      "triggerProduct": "كنور",
+      "conditionType": "by_spend",
+      "minSpend": 250,
+      "minQuantity": 1,
+      "discountTolerance": 0,
+      "selectedBarcodes": [
+       "6221155000000",
+       "6221155000001",
+       "6221155000002",
+       "6221155000003",
+       "6221155000004",
+       "6221155000005",
+       "6221155000006",
+       "6221155000007",
+       "6221155000008",
+       "6221155000009",
+       "6221155000010",
+       "6221155000011",
+       "6221155000012",
+       "6221155000013",
+       "6221155000014",
+       "6221155000015",
+       "6221155000016",
+       "6221155000017",
+       "6221155000018",
+       "6221155000019",
+       "6221155000020",
+       "6221155000021",
+       "6221155000022",
+       "6221155000023",
+       "6221155000024",
+       "6221155000025",
+       "6221155000026",
+       "6221155000027"
+      ],
+      "rewardType": "voucher",
+      "rewardValue": "25",
+      "allowMultipliers": true
+     }
+    ]
+   },
+   "receipt": [
+    {
+     "name": "كنور مرقة 24 مكعب",
+     "price": 52,
+     "quantity": 1,
+     "barcode": "6221155000000",
+     "isTargetCompany": true
+    }
+   ],
+   "expected": {
+    "eligible": false
+   }
+  },
+  {
+   "name": "TAG-88: 199 with 5 tolerance on a 200 rule -> eligible",
+   "event": {
+    "minimumSpend": 200,
+    "promotionalRules": [
+     {
+      "id": "rule_2",
+      "ruleTitle": "rule_2",
+      "triggerProduct": "كنور",
+      "conditionType": "by_spend",
+      "minSpend": 200,
+      "minQuantity": 1,
+      "discountTolerance": 5,
+      "selectedBarcodes": [
+       "6281006411111"
+      ],
+      "rewardType": "voucher",
+      "rewardValue": "25",
+      "allowMultipliers": true
+     }
+    ]
+   },
+   "receipt": [
+    {
+     "name": "فازلين كريم",
+     "price": 199,
+     "quantity": 1,
+     "barcode": "6281006411111",
+     "isTargetCompany": true
+    }
+   ],
+   "expected": {
+    "eligible": true,
+    "units": 1
+   }
+  },
+  {
+   "name": "TAG-67: another Unilever brand flagged as company does not count for Knorr",
+   "event": {
+    "minimumSpend": 60,
+    "promotionalRules": [
+     {
+      "id": "rule_1",
+      "ruleTitle": "rule_1",
+      "triggerProduct": "كنور",
+      "conditionType": "by_spend",
+      "minSpend": 60,
+      "minQuantity": 1,
+      "discountTolerance": 0,
+      "selectedBarcodes": [
+       "6221155000000",
+       "6221155000001",
+       "6221155000002",
+       "6221155000003",
+       "6221155000004",
+       "6221155000005",
+       "6221155000006",
+       "6221155000007",
+       "6221155000008",
+       "6221155000009",
+       "6221155000010",
+       "6221155000011",
+       "6221155000012",
+       "6221155000013",
+       "6221155000014",
+       "6221155000015",
+       "6221155000016",
+       "6221155000017",
+       "6221155000018",
+       "6221155000019",
+       "6221155000020",
+       "6221155000021",
+       "6221155000022",
+       "6221155000023",
+       "6221155000024",
+       "6221155000025",
+       "6221155000026",
+       "6221155000027"
+      ],
+      "rewardType": "voucher",
+      "rewardValue": "25",
+      "allowMultipliers": true
+     },
+     {
+      "id": "rule_2",
+      "ruleTitle": "rule_2",
+      "triggerProduct": "كنور",
+      "conditionType": "by_spend",
+      "minSpend": 170,
+      "minQuantity": 1,
+      "discountTolerance": 0,
+      "selectedBarcodes": [
+       "6221155000000",
+       "6221155000001",
+       "6221155000002",
+       "6221155000003",
+       "6221155000004",
+       "6221155000005",
+       "6221155000006",
+       "6221155000007",
+       "6221155000008",
+       "6221155000009",
+       "6221155000010",
+       "6221155000011",
+       "6221155000012",
+       "6221155000013",
+       "6221155000014",
+       "6221155000015",
+       "6221155000016",
+       "6221155000017",
+       "6221155000018",
+       "6221155000019",
+       "6221155000020",
+       "6221155000021",
+       "6221155000022",
+       "6221155000023",
+       "6221155000024",
+       "6221155000025",
+       "6221155000026",
+       "6221155000027"
+      ],
+      "rewardType": "voucher",
+      "rewardValue": "25",
+      "allowMultipliers": true
+     },
+     {
+      "id": "rule_3",
+      "ruleTitle": "rule_3",
+      "triggerProduct": "كنور",
+      "conditionType": "by_spend",
+      "minSpend": 250,
+      "minQuantity": 1,
+      "discountTolerance": 0,
+      "selectedBarcodes": [
+       "6221155000000",
+       "6221155000001",
+       "6221155000002",
+       "6221155000003",
+       "6221155000004",
+       "6221155000005",
+       "6221155000006",
+       "6221155000007",
+       "6221155000008",
+       "6221155000009",
+       "6221155000010",
+       "6221155000011",
+       "6221155000012",
+       "6221155000013",
+       "6221155000014",
+       "6221155000015",
+       "6221155000016",
+       "6221155000017",
+       "6221155000018",
+       "6221155000019",
+       "6221155000020",
+       "6221155000021",
+       "6221155000022",
+       "6221155000023",
+       "6221155000024",
+       "6221155000025",
+       "6221155000026",
+       "6221155000027"
+      ],
+      "rewardType": "voucher",
+      "rewardValue": "25",
+      "allowMultipliers": true
+     }
+    ]
+   },
+   "receipt": [
+    {
+     "name": "دوف شامبو",
+     "price": 120,
+     "quantity": 1,
+     "barcode": "6221155999990",
+     "isTargetCompany": true
+    }
+   ],
+   "expected": {
+    "eligible": false
+   }
+  },
+  {
+   "name": "TAG-86: 9-digit catalog code does not prefix-match a 13-digit Dove barcode",
+   "event": {
+    "minimumSpend": 60,
+    "promotionalRules": [
+     {
+      "id": "rule_1",
+      "ruleTitle": "rule_1",
+      "triggerProduct": "كنور",
+      "conditionType": "by_spend",
+      "minSpend": 60,
+      "minQuantity": 1,
+      "discountTolerance": 0,
+      "selectedBarcodes": [
+       "622115510",
+       "6221155000000",
+       "6221155000001",
+       "6221155000002"
+      ],
+      "rewardType": "voucher",
+      "rewardValue": "25",
+      "allowMultipliers": true
+     }
+    ]
+   },
+   "receipt": [
+    {
+     "name": "كنور مرقة",
+     "price": 52,
+     "quantity": 1,
+     "barcode": "6221155000000",
+     "isTargetCompany": true
+    },
+    {
+     "name": "دوف كريم بيوتي",
+     "price": 100,
+     "quantity": 1,
+     "barcode": "6221155101204",
+     "isTargetCompany": true
+    }
+   ],
+   "expected": {
+    "eligible": false
+   }
+  },
+  {
+   "name": "quantity rule: 2 pieces of the product -> eligible",
+   "event": {
+    "minimumSpend": 0,
+    "promotionalRules": [
+     {
+      "id": "q",
+      "ruleTitle": "q",
+      "triggerProduct": "كنور",
+      "conditionType": "by_quantity",
+      "minSpend": 0,
+      "minQuantity": 2,
+      "discountTolerance": 0,
+      "selectedBarcodes": [
+       "6223000000017"
+      ],
+      "rewardType": "voucher",
+      "rewardValue": "25",
+      "allowMultipliers": true
+     }
+    ]
+   },
+   "receipt": [
+    {
+     "name": "كادبري ديري ميلك",
+     "price": 20,
+     "quantity": 2,
+     "barcode": "6223000000017",
+     "isTargetCompany": true
+    }
+   ],
+   "expected": {
+    "eligible": true
+   }
+  },
+  {
+   "name": "quantity rule: 1 piece is not enough",
+   "event": {
+    "minimumSpend": 0,
+    "promotionalRules": [
+     {
+      "id": "q",
+      "ruleTitle": "q",
+      "triggerProduct": "كنور",
+      "conditionType": "by_quantity",
+      "minSpend": 0,
+      "minQuantity": 3,
+      "discountTolerance": 0,
+      "selectedBarcodes": [
+       "6223000000017"
+      ],
+      "rewardType": "voucher",
+      "rewardValue": "25",
+      "allowMultipliers": true
+     }
+    ]
+   },
+   "receipt": [
+    {
+     "name": "كادبري ديري ميلك",
+     "price": 20,
+     "quantity": 1,
+     "barcode": "6223000000017",
+     "isTargetCompany": true
+    }
+   ],
+   "expected": {
+    "eligible": false
+   }
+  },
+  {
+   "name": "TAG-102: list-only rule ignores a brand word: another Clear shampoo does not count",
+   "event": {
+    "promotionalRules": [
+     {
+      "id": "rule_1",
+      "ruleTitle": "عرض شامبو كلير 400 مل",
+      "triggerProduct": "شامبو كلير 400 مل",
+      "conditionType": "by_spend",
+      "minSpend": 100,
+      "minQuantity": 1,
+      "discountTolerance": 0,
+      "selectedBarcodes": [
+       "6221155300001"
+      ],
+      "rewardType": "voucher",
+      "rewardValue": "50",
+      "rewardAmount": 50,
+      "allowMultipliers": true,
+      "linkedGifts": [
+       {
+        "giftId": "g50",
+        "giftName": "فواتشر 50 جنيه",
+        "quantity": 1,
+        "unitValue": 50,
+        "giftType": "voucher"
+       }
+      ],
+      "requiredBrands": [
+       "كلير"
+      ],
+      "matchBrandWords": false
+     }
+    ]
+   },
+   "receipt": [
+    {
+     "name": "كلير شامبو ضد القشرة 180 مل",
+     "barcode": "6221155300099",
+     "price": 150,
+     "quantity": 1,
+     "isTargetCompany": true
+    }
+   ],
+   "expected": {
+    "eligible": false
+   }
+  },
+  {
+   "name": "TAG-102: list-only rule counts its own barcode",
+   "event": {
+    "promotionalRules": [
+     {
+      "id": "rule_1",
+      "ruleTitle": "عرض شامبو كلير 400 مل",
+      "triggerProduct": "شامبو كلير 400 مل",
+      "conditionType": "by_spend",
+      "minSpend": 100,
+      "minQuantity": 1,
+      "discountTolerance": 0,
+      "selectedBarcodes": [
+       "6221155300001"
+      ],
+      "rewardType": "voucher",
+      "rewardValue": "50",
+      "rewardAmount": 50,
+      "allowMultipliers": true,
+      "linkedGifts": [
+       {
+        "giftId": "g50",
+        "giftName": "فواتشر 50 جنيه",
+        "quantity": 1,
+        "unitValue": 50,
+        "giftType": "voucher"
+       }
+      ],
+      "requiredBrands": [
+       "كلير"
+      ],
+      "matchBrandWords": false
+     }
+    ]
+   },
+   "receipt": [
+    {
+     "name": "كلير شامبو 400 مل",
+     "barcode": "6221155300001",
+     "price": 150,
+     "quantity": 1,
+     "isTargetCompany": true
+    }
+   ],
+   "expected": {
+    "eligible": true,
+    "units": 1
+   }
+  },
+  {
+   "name": "TAG-102: rule saved before TAG-102 keeps the brand-word match",
+   "event": {
+    "promotionalRules": [
+     {
+      "id": "rule_1",
+      "ruleTitle": "عرض شامبو كلير 400 مل",
+      "triggerProduct": "شامبو كلير 400 مل",
+      "conditionType": "by_spend",
+      "minSpend": 100,
+      "minQuantity": 1,
+      "discountTolerance": 0,
+      "selectedBarcodes": [
+       "6221155300001"
+      ],
+      "rewardType": "voucher",
+      "rewardValue": "50",
+      "rewardAmount": 50,
+      "allowMultipliers": true,
+      "linkedGifts": [
+       {
+        "giftId": "g50",
+        "giftName": "فواتشر 50 جنيه",
+        "quantity": 1,
+        "unitValue": 50,
+        "giftType": "voucher"
+       }
+      ],
+      "requiredBrands": [
+       "كلير"
+      ]
+     }
+    ]
+   },
+   "receipt": [
+    {
+     "name": "كلير شامبو ضد القشرة 180 مل",
+     "barcode": "6221155300099",
+     "price": 150,
+     "quantity": 1,
+     "isTargetCompany": true
+    }
+   ],
+   "expected": {
+    "eligible": true
+   }
+  },
+  {
+   "name": "TAG-102: Unilever 815, Rexona listed in the 300 offer and in the general ladder -> the higher-value ladder",
+   "event": {
+    "allowMultipleChances": true,
+    "spendLadderMode": "exclusive",
+    "promotionalRules": [
+     {
+      "id": "rule_1",
+      "ruleTitle": "اشترى ب300ج من الاصناف التالية فقط (اكس اسبراي-سيجنال 120مل-لوكس شاور جيل 500مل) تحصل على فواتشر ب50ج",
+      "triggerProduct": "منتجات اكس و سيجنال و لوكس شاور جيل و ريكسونا",
+      "conditionType": "by_spend",
+      "minSpend": 300,
+      "minQuantity": 1,
+      "discountTolerance": 0,
+      "selectedBarcodes": [
+       "6221155201928",
+       "6221155100001"
+      ],
+      "rewardType": "voucher",
+      "rewardValue": "50",
+      "rewardAmount": 50,
+      "allowMultipliers": true,
+      "linkedGifts": [
+       {
+        "giftId": "g50",
+        "giftName": "فواتشر 50 جنيه",
+        "quantity": 1,
+        "unitValue": 50,
+        "giftType": "voucher"
+       }
+      ],
+      "requiredBrands": [
+       "اكس",
+       "ريكسونا"
+      ]
+     },
+     {
+      "id": "rule_2",
+      "ruleTitle": "اشتري ب 200 جنيه من منتجات شركه يونيلفر واحصل على فواتشر ب 50 جنيه",
+      "triggerProduct": "اشتري ب 200 جنيه من منتجات شركه يونيلفر واحصل على فواتشر ب 50 جنيه",
+      "conditionType": "by_spend",
+      "minSpend": 200,
+      "minQuantity": 1,
+      "discountTolerance": 0,
+      "selectedBarcodes": [
+       "6221155200723",
+       "6221155400000",
+       "6221155400001",
+       "6221155400002",
+       "6221155400003",
+       "6221155400004",
+       "6221155400005",
+       "6221155400006",
+       "6221155400007",
+       "6221155400008",
+       "6221155400009",
+       "6221155400010",
+       "6221155400011",
+       "6221155400012",
+       "6221155400013",
+       "6221155400014",
+       "6221155400015",
+       "6221155400016",
+       "6221155400017",
+       "6221155400018",
+       "6221155400019",
+       "6221155400020",
+       "6221155400021",
+       "6221155400022",
+       "6221155400023",
+       "6221155400024",
+       "6221155201928"
+      ],
+      "rewardType": "voucher",
+      "rewardValue": "50",
+      "rewardAmount": 50,
+      "allowMultipliers": true,
+      "linkedGifts": [
+       {
+        "giftId": "g50",
+        "giftName": "فواتشر 50 جنيه",
+        "quantity": 1,
+        "unitValue": 50,
+        "giftType": "voucher"
+       }
+      ]
+     },
+     {
+      "id": "rule_3",
+      "ruleTitle": "اشتري ب 400 جنيه من منتجات شركه يونيلفر واحصل على فواتشر ب 100 جنيه",
+      "triggerProduct": "اشتري ب 400 جنيه من منتجات شركه يونيلفر واحصل على فواتشر ب 100 جنيه",
+      "conditionType": "by_spend",
+      "minSpend": 400,
+      "minQuantity": 1,
+      "discountTolerance": 0,
+      "selectedBarcodes": [
+       "6221155200723",
+       "6221155400000",
+       "6221155400001",
+       "6221155400002",
+       "6221155400003",
+       "6221155400004",
+       "6221155400005",
+       "6221155400006",
+       "6221155400007",
+       "6221155400008",
+       "6221155400009",
+       "6221155400010",
+       "6221155400011",
+       "6221155400012",
+       "6221155400013",
+       "6221155400014",
+       "6221155400015",
+       "6221155400016",
+       "6221155400017",
+       "6221155400018",
+       "6221155400019",
+       "6221155400020",
+       "6221155400021",
+       "6221155400022",
+       "6221155400023",
+       "6221155400024",
+       "6221155201928"
+      ],
+      "rewardType": "voucher",
+      "rewardValue": "100",
+      "rewardAmount": 100,
+      "allowMultipliers": true,
+      "linkedGifts": [
+       {
+        "giftId": "g100",
+        "giftName": "فواتشر 100 جنيه",
+        "quantity": 1,
+        "unitValue": 100,
+        "giftType": "voucher"
+       }
+      ]
+     },
+     {
+      "id": "rule_4",
+      "ruleTitle": "اشتري ب 700 جنيه من منتجات شركه يونيلفر واحصل على فواتشر ب200 جنيه",
+      "triggerProduct": "اشتري ب 700 جنيه من منتجات شركه يونيلفر واحصل على فواتشر ب200 جنيه",
+      "conditionType": "by_spend",
+      "minSpend": 700,
+      "minQuantity": 1,
+      "discountTolerance": 0,
+      "selectedBarcodes": [
+       "6221155200723",
+       "6221155400000",
+       "6221155400001",
+       "6221155400002",
+       "6221155400003",
+       "6221155400004",
+       "6221155400005",
+       "6221155400006",
+       "6221155400007",
+       "6221155400008",
+       "6221155400009",
+       "6221155400010",
+       "6221155400011",
+       "6221155400012",
+       "6221155400013",
+       "6221155400014",
+       "6221155400015",
+       "6221155400016",
+       "6221155400017",
+       "6221155400018",
+       "6221155400019",
+       "6221155400020",
+       "6221155400021",
+       "6221155400022",
+       "6221155400023",
+       "6221155400024",
+       "6221155201928"
+      ],
+      "rewardType": "voucher",
+      "rewardValue": "200",
+      "rewardAmount": 200,
+      "allowMultipliers": true,
+      "linkedGifts": [
+       {
+        "giftId": "g200",
+        "giftName": "فواتشر 200 جنيه",
+        "quantity": 1,
+        "unitValue": 200,
+        "giftType": "voucher"
+       }
+      ]
+     }
+    ]
+   },
+   "receipt": [
+    {
+     "name": "لوكس صابون بالورد 165جم شرنك 4 قطعة",
+     "barcode": "6221155200723",
+     "price": 140,
+     "quantity": 1,
+     "isTargetCompany": true
+    },
+    {
+     "name": "ريكسونا اسبراي رجالي ادفانسد اكسترا كول",
+     "barcode": "6221155201928",
+     "price": 75,
+     "quantity": 9,
+     "isTargetCompany": true
+    }
+   ],
+   "expected": {
+    "eligible": true,
+    "pageValue": 200
+   }
+  },
+  {
+   "name": "TAG-126: receipt 6/9/211/021226, line filled from the catalog (barcode 8000380152704) -> eligible on page and server",
+   "event": {
+    "allowMultipleChances": false,
+    "spendLadderMode": "exclusive",
+    "promotionalRules": [
+     {
+      "id": "sweets_rule",
+      "ruleTitle": "اشتري ب 500 جنيه من اصناف قسم الحلويات واحصل على فواتشر ب 50 جنيه",
+      "triggerProduct": "اصناف قسم الحلويات",
+      "conditionType": "by_spend",
+      "minSpend": 500,
+      "minQuantity": 1,
+      "discountTolerance": 0,
+      "matchBrandWords": false,
+      "selectedBarcodes": [
+       "8000380152704",
+       "8000380152711",
+       "6221000000001"
+      ],
+      "selectedProductNames": [
+       "لواكر جاردينا بسكويت ويفر بالبندق 125جم"
+      ],
+      "rewardType": "voucher",
+      "rewardValue": "50",
+      "rewardAmount": 50,
+      "allowMultipliers": false,
+      "linkedGifts": [
+       {
+        "giftId": "g50",
+        "giftName": "فواتشر 50 جنيه",
+        "quantity": 1,
+        "unitValue": 50,
+        "giftType": "voucher"
+       }
+      ]
+     }
+    ]
+   },
+   "receipt": [
+    {
+     "name": "لواكر جاردينيا بسك",
+     "price": 987,
+     "quantity": 1,
+     "isTargetCompany": true,
+     "barcode": "8000380152704"
+    }
+   ],
+   "expected": {
+    "eligible": true,
+    "units": 1
+   }
+  },
+  {
+   "name": "TAG-126: same line with no barcode and a cut name -> rejected on page and server (strict TAG-102 match)",
+   "event": {
+    "allowMultipleChances": false,
+    "spendLadderMode": "exclusive",
+    "promotionalRules": [
+     {
+      "id": "sweets_rule",
+      "ruleTitle": "اشتري ب 500 جنيه من اصناف قسم الحلويات واحصل على فواتشر ب 50 جنيه",
+      "triggerProduct": "اصناف قسم الحلويات",
+      "conditionType": "by_spend",
+      "minSpend": 500,
+      "minQuantity": 1,
+      "discountTolerance": 0,
+      "matchBrandWords": false,
+      "selectedBarcodes": [
+       "8000380152704",
+       "8000380152711",
+       "6221000000001"
+      ],
+      "selectedProductNames": [
+       "لواكر جاردينا بسكويت ويفر بالبندق 125جم"
+      ],
+      "rewardType": "voucher",
+      "rewardValue": "50",
+      "rewardAmount": 50,
+      "allowMultipliers": false,
+      "linkedGifts": [
+       {
+        "giftId": "g50",
+        "giftName": "فواتشر 50 جنيه",
+        "quantity": 1,
+        "unitValue": 50,
+        "giftType": "voucher"
+       }
+      ]
+     }
+    ]
+   },
+   "receipt": [
+    {
+     "name": "لواكر جاردينيا بسك",
+     "price": 987,
+     "quantity": 1,
+     "isTargetCompany": true,
+     "barcode": ""
+    }
+   ],
+   "expected": {
+    "eligible": false
+   }
+  },
+  {
+   "name": "TAG-127: Unilever 773, an unlisted Sunsilk 2-on-2 line no longer goes to the 300 offer -> 700 tier (200)",
+   "event": {
+    "allowMultipleChances": true,
+    "maxChancesPerReceipt": 12,
+    "spendLadderMode": "exclusive",
+    "promotionalRules": [
+     {
+      "id": "rule_1",
+      "ruleTitle": "اشترى ب300ج من الاصناف التالية فقط (اكس اسبراي-سيجنال 120مل-لوكس شاور جيل 500مل) تحصل على فواتشر ب50ج",
+      "triggerProduct": "منتجات اكس و أكس و اسبراي و لوكس و سيجنال و معجون و 150ML و ريكسونا150مل+25%زيادة و (ريكسونا و Rexona و ريكسوناv8 و دوف و كلوس و كلير و كريم و صابون و شامبو و مزيل و لايف (261 صنف)",
+      "minQuantity": 1,
+      "conditionType": "by_spend",
+      "minSpend": 300,
+      "discountTolerance": 5,
+      "matchMode": "OR",
+      "requiredBrands": [
+       "اكس",
+       "أكس",
+       "اسبراي",
+       "لوكس",
+       "سيجنال",
+       "معجون",
+       "150ML",
+       "ريكسونا150مل+25%زيادة",
+       "(ريكسونا",
+       "Rexona",
+       "ريكسوناv8",
+       "دوف",
+       "كلوس",
+       "كلير",
+       "كريم",
+       "صابون",
+       "شامبو",
+       "مزيل",
+       "لايف"
+      ],
+      "selectedBarcodes": [
+       "6221155137111",
+       "6221155115003",
+       "6221048047060",
+       "6221155607447"
+      ],
+      "rewardType": "voucher",
+      "rewardValue": "قسيمة مشتريات بقيمة 50 ج.م",
+      "rewardAmount": 50,
+      "allowMultipliers": true,
+      "linkedGifts": [
+       {
+        "giftId": "xQ6QzEhvtgtCazyEgl2k",
+        "giftName": "فواتشر 50 جنيه",
+        "quantity": 1,
+        "unitValue": 50,
+        "giftType": "voucher"
+       }
+      ],
+      "gameType": "directGift"
+     },
+     {
+      "id": "rule_2",
+      "ruleTitle": "اشتري ب 200 جنيه من منتجات شركه يونيلفر واحصل على فواتشر ب 50 جنيه",
+      "triggerProduct": "منتجات تريزيمى و كريم و تريزيمي و صانسيلك و شامبو و صنسيلك و كلير و جود و صابون و سيجنال و معجون و لوكس و فازلين و لايف و اكس و أكس و دوف و ريكسونا150مل+25%زيادة و (ريكسونا و Rexona و ريكسوناv8 و اسبراي و فرشة و كلوس و فير و مزيل و كامى و كامي و تريزمى و ميست و جودمورنينج و بوندز و كليرمان و كليرشامبو و سيجنال75 و سجنال و تريسمي و تريسمى و سيجال و كمفورت و فيراند و ماكسيل و اولويز و جلواندلافلى و ماكستيلا و كليرشامبوللرجال و سجتال و سوفي و زيتون و كير و صانصيلك و سيجنال100مل و لويا و ريسكسونا و ريكوسونا و سيجتال و رنجه و كليرشامبونعومة و كليررجالى و كليركللير و جلاكسى و كليرشامبوللرجال360مل (3331 صنف)",
+      "minQuantity": 1,
+      "conditionType": "by_spend",
+      "minSpend": 200,
+      "discountTolerance": 5,
+      "matchMode": "OR",
+      "requiredBrands": [
+       "تريزيمى",
+       "كريم",
+       "تريزيمي",
+       "صانسيلك",
+       "شامبو",
+       "صنسيلك",
+       "كلير",
+       "جود",
+       "صابون",
+       "سيجنال",
+       "معجون",
+       "لوكس",
+       "فازلين",
+       "لايف",
+       "اكس",
+       "أكس",
+       "دوف",
+       "ريكسونا150مل+25%زيادة",
+       "(ريكسونا",
+       "Rexona",
+       "ريكسوناv8",
+       "اسبراي",
+       "فرشة",
+       "كلوس",
+       "فير",
+       "مزيل",
+       "كامى",
+       "كامي",
+       "تريزمى",
+       "ميست",
+       "جودمورنينج",
+       "بوندز",
+       "كليرمان",
+       "كليرشامبو",
+       "سيجنال75",
+       "سجنال",
+       "تريسمي",
+       "تريسمى",
+       "سيجال",
+       "كمفورت",
+       "فيراند",
+       "ماكسيل",
+       "اولويز",
+       "جلواندلافلى",
+       "ماكستيلا",
+       "كليرشامبوللرجال",
+       "سجتال",
+       "سوفي",
+       "زيتون",
+       "كير",
+       "صانصيلك",
+       "سيجنال100مل",
+       "لويا",
+       "ريسكسونا",
+       "ريكوسونا",
+       "سيجتال",
+       "رنجه",
+       "كليرشامبونعومة",
+       "كليررجالى",
+       "كليركللير",
+       "جلاكسى",
+       "كليرشامبوللرجال360مل"
+      ],
+      "selectedBarcodes": [
+       "6221155607584",
+       "6221155612175",
+       "6221155611086",
+       "6221155200716"
+      ],
+      "rewardType": "voucher",
+      "rewardValue": "قسيمة مشتريات بقيمة 50 ج.م",
+      "rewardAmount": 50,
+      "allowMultipliers": true,
+      "linkedGifts": [
+       {
+        "giftId": "xQ6QzEhvtgtCazyEgl2k",
+        "giftName": "فواتشر 50 جنيه",
+        "quantity": 1,
+        "unitValue": 50,
+        "giftType": "voucher"
+       }
+      ],
+      "gameType": "directGift"
+     },
+     {
+      "id": "rule_3",
+      "ruleTitle": "اشتري ب 400 جنيه من منتجات شركه يونيلفر واحصل على فواتشر ب 100 جنيه",
+      "triggerProduct": "منتجات تريزيمى و كريم و تريزيمي و صانسيلك و شامبو و صنسيلك و كلير و جود و صابون و سيجنال و معجون و لوكس و فازلين و لايف و اكس و أكس و دوف و ريكسونا150مل+25%زيادة و (ريكسونا و Rexona و ريكسوناv8 و اسبراي و فرشة و كلوس و فير و مزيل و كامى و كامي و تريزمى و ميست و جودمورنينج و بوندز و كليرمان و كليرشامبو و سيجنال75 و سجنال و تريسمي و تريسمى و سيجال و كمفورت و فيراند و ماكسيل و اولويز و جلواندلافلى و ماكستيلا و كليرشامبوللرجال و سجتال و سوفي و زيتون و كير و صانصيلك و سيجنال100مل و لويا و ريسكسونا و ريكوسونا و سيجتال و رنجه و كليرشامبونعومة و كليررجالى و كليركللير و جلاكسى و كليرشامبوللرجال360مل (3331 صنف)",
+      "minQuantity": 1,
+      "conditionType": "by_spend",
+      "minSpend": 400,
+      "discountTolerance": 5,
+      "matchMode": "OR",
+      "requiredBrands": [
+       "تريزيمى",
+       "كريم",
+       "تريزيمي",
+       "صانسيلك",
+       "شامبو",
+       "صنسيلك",
+       "كلير",
+       "جود",
+       "صابون",
+       "سيجنال",
+       "معجون",
+       "لوكس",
+       "فازلين",
+       "لايف",
+       "اكس",
+       "أكس",
+       "دوف",
+       "ريكسونا150مل+25%زيادة",
+       "(ريكسونا",
+       "Rexona",
+       "ريكسوناv8",
+       "اسبراي",
+       "فرشة",
+       "كلوس",
+       "فير",
+       "مزيل",
+       "كامى",
+       "كامي",
+       "تريزمى",
+       "ميست",
+       "جودمورنينج",
+       "بوندز",
+       "كليرمان",
+       "كليرشامبو",
+       "سيجنال75",
+       "سجنال",
+       "تريسمي",
+       "تريسمى",
+       "سيجال",
+       "كمفورت",
+       "فيراند",
+       "ماكسيل",
+       "اولويز",
+       "جلواندلافلى",
+       "ماكستيلا",
+       "كليرشامبوللرجال",
+       "سجتال",
+       "سوفي",
+       "زيتون",
+       "كير",
+       "صانصيلك",
+       "سيجنال100مل",
+       "لويا",
+       "ريسكسونا",
+       "ريكوسونا",
+       "سيجتال",
+       "رنجه",
+       "كليرشامبونعومة",
+       "كليررجالى",
+       "كليركللير",
+       "جلاكسى",
+       "كليرشامبوللرجال360مل"
+      ],
+      "selectedBarcodes": [
+       "6221155607584",
+       "6221155612175",
+       "6221155611086",
+       "6221155200716"
+      ],
+      "rewardType": "voucher",
+      "rewardValue": "قسيمة مشتريات بقيمة 100 ج.م",
+      "rewardAmount": 100,
+      "allowMultipliers": true,
+      "linkedGifts": [
+       {
+        "giftId": "5lxGxD5mK5bfBdStVC2i",
+        "giftName": "فواتشر 100 جنيه",
+        "quantity": 1,
+        "unitValue": 100,
+        "giftType": "voucher"
+       }
+      ],
+      "gameType": "directGift"
+     },
+     {
+      "id": "rule_4",
+      "ruleTitle": "اشتري ب 700 جنيه من منتجات شركه يونيلفر واحصل على فواتشر ب200 جنيه",
+      "triggerProduct": "منتجات تريزيمى و كريم و تريزيمي و صانسيلك و شامبو و صنسيلك و كلير و جود و صابون و سيجنال و معجون و لوكس و فازلين و لايف و اكس و أكس و دوف و ريكسونا150مل+25%زيادة و (ريكسونا و Rexona و ريكسوناv8 و اسبراي و فرشة و كلوس و فير و مزيل و كامى و كامي و تريزمى و ميست و جودمورنينج و بوندز و كليرمان و كليرشامبو و سيجنال75 و سجنال و تريسمي و تريسمى و سيجال و كمفورت و فيراند و ماكسيل و اولويز و جلواندلافلى و ماكستيلا و كليرشامبوللرجال و سجتال و سوفي و زيتون و كير و صانصيلك و سيجنال100مل و لويا و ريسكسونا و ريكوسونا و سيجتال و رنجه و كليرشامبونعومة و كليررجالى و كليركللير و جلاكسى و كليرشامبوللرجال360مل (3331 صنف)",
+      "minQuantity": 1,
+      "conditionType": "by_spend",
+      "minSpend": 700,
+      "discountTolerance": 5,
+      "matchMode": "OR",
+      "requiredBrands": [
+       "تريزيمى",
+       "كريم",
+       "تريزيمي",
+       "صانسيلك",
+       "شامبو",
+       "صنسيلك",
+       "كلير",
+       "جود",
+       "صابون",
+       "سيجنال",
+       "معجون",
+       "لوكس",
+       "فازلين",
+       "لايف",
+       "اكس",
+       "أكس",
+       "دوف",
+       "ريكسونا150مل+25%زيادة",
+       "(ريكسونا",
+       "Rexona",
+       "ريكسوناv8",
+       "اسبراي",
+       "فرشة",
+       "كلوس",
+       "فير",
+       "مزيل",
+       "كامى",
+       "كامي",
+       "تريزمى",
+       "ميست",
+       "جودمورنينج",
+       "بوندز",
+       "كليرمان",
+       "كليرشامبو",
+       "سيجنال75",
+       "سجنال",
+       "تريسمي",
+       "تريسمى",
+       "سيجال",
+       "كمفورت",
+       "فيراند",
+       "ماكسيل",
+       "اولويز",
+       "جلواندلافلى",
+       "ماكستيلا",
+       "كليرشامبوللرجال",
+       "سجتال",
+       "سوفي",
+       "زيتون",
+       "كير",
+       "صانصيلك",
+       "سيجنال100مل",
+       "لويا",
+       "ريسكسونا",
+       "ريكوسونا",
+       "سيجتال",
+       "رنجه",
+       "كليرشامبونعومة",
+       "كليررجالى",
+       "كليركللير",
+       "جلاكسى",
+       "كليرشامبوللرجال360مل"
+      ],
+      "selectedBarcodes": [
+       "6221155607584",
+       "6221155612175",
+       "6221155611086",
+       "6221155200716"
+      ],
+      "rewardType": "voucher",
+      "rewardValue": "قسيمة مشتريات بقيمة 200 ج.م",
+      "rewardAmount": 200,
+      "allowMultipliers": true,
+      "linkedGifts": [
+       {
+        "giftId": "ujfaoWPkjpY8gAditXoj",
+        "giftName": "فواتشر 200 جنيه",
+        "quantity": 1,
+        "unitValue": 200,
+        "giftType": "voucher"
+       }
+      ],
+      "gameType": "directGift"
+     }
+    ]
+   },
+   "receipt": [
+    {
+     "name": "دوف شامبو 400 مل",
+     "price": 139,
+     "quantity": 1,
+     "isTargetCompany": true,
+     "barcode": "6221155607584"
+    },
+    {
+     "name": "صانسيلك شامبو 600 مل",
+     "price": 295,
+     "quantity": 1,
+     "isTargetCompany": true,
+     "barcode": "6221155612175"
+    },
+    {
+     "name": "صانسيلك شامبو 350 + بلسم 350 عرض 2 اون 2",
+     "price": 339,
+     "quantity": 1,
+     "isTargetCompany": true,
+     "barcode": "6221155611604"
+    }
+   ],
+   "expected": {
+    "eligible": true,
+    "pageValue": 200
+   }
+  },
+  {
+   "name": "TAG-127: Unilever 1110, a 14-digit soap carton on no list -> 700 tier + 400 tier (300), not 3 x 50",
+   "event": {
+    "allowMultipleChances": true,
+    "maxChancesPerReceipt": 12,
+    "spendLadderMode": "exclusive",
+    "promotionalRules": [
+     {
+      "id": "rule_1",
+      "ruleTitle": "اشترى ب300ج من الاصناف التالية فقط (اكس اسبراي-سيجنال 120مل-لوكس شاور جيل 500مل) تحصل على فواتشر ب50ج",
+      "triggerProduct": "منتجات اكس و أكس و اسبراي و لوكس و سيجنال و معجون و 150ML و ريكسونا150مل+25%زيادة و (ريكسونا و Rexona و ريكسوناv8 و دوف و كلوس و كلير و كريم و صابون و شامبو و مزيل و لايف (261 صنف)",
+      "minQuantity": 1,
+      "conditionType": "by_spend",
+      "minSpend": 300,
+      "discountTolerance": 5,
+      "matchMode": "OR",
+      "requiredBrands": [
+       "اكس",
+       "أكس",
+       "اسبراي",
+       "لوكس",
+       "سيجنال",
+       "معجون",
+       "150ML",
+       "ريكسونا150مل+25%زيادة",
+       "(ريكسونا",
+       "Rexona",
+       "ريكسوناv8",
+       "دوف",
+       "كلوس",
+       "كلير",
+       "كريم",
+       "صابون",
+       "شامبو",
+       "مزيل",
+       "لايف"
+      ],
+      "selectedBarcodes": [
+       "6221155137111",
+       "6221155115003",
+       "6221048047060",
+       "6221155607447"
+      ],
+      "rewardType": "voucher",
+      "rewardValue": "قسيمة مشتريات بقيمة 50 ج.م",
+      "rewardAmount": 50,
+      "allowMultipliers": true,
+      "linkedGifts": [
+       {
+        "giftId": "xQ6QzEhvtgtCazyEgl2k",
+        "giftName": "فواتشر 50 جنيه",
+        "quantity": 1,
+        "unitValue": 50,
+        "giftType": "voucher"
+       }
+      ],
+      "gameType": "directGift"
+     },
+     {
+      "id": "rule_2",
+      "ruleTitle": "اشتري ب 200 جنيه من منتجات شركه يونيلفر واحصل على فواتشر ب 50 جنيه",
+      "triggerProduct": "منتجات تريزيمى و كريم و تريزيمي و صانسيلك و شامبو و صنسيلك و كلير و جود و صابون و سيجنال و معجون و لوكس و فازلين و لايف و اكس و أكس و دوف و ريكسونا150مل+25%زيادة و (ريكسونا و Rexona و ريكسوناv8 و اسبراي و فرشة و كلوس و فير و مزيل و كامى و كامي و تريزمى و ميست و جودمورنينج و بوندز و كليرمان و كليرشامبو و سيجنال75 و سجنال و تريسمي و تريسمى و سيجال و كمفورت و فيراند و ماكسيل و اولويز و جلواندلافلى و ماكستيلا و كليرشامبوللرجال و سجتال و سوفي و زيتون و كير و صانصيلك و سيجنال100مل و لويا و ريسكسونا و ريكوسونا و سيجتال و رنجه و كليرشامبونعومة و كليررجالى و كليركللير و جلاكسى و كليرشامبوللرجال360مل (3331 صنف)",
+      "minQuantity": 1,
+      "conditionType": "by_spend",
+      "minSpend": 200,
+      "discountTolerance": 5,
+      "matchMode": "OR",
+      "requiredBrands": [
+       "تريزيمى",
+       "كريم",
+       "تريزيمي",
+       "صانسيلك",
+       "شامبو",
+       "صنسيلك",
+       "كلير",
+       "جود",
+       "صابون",
+       "سيجنال",
+       "معجون",
+       "لوكس",
+       "فازلين",
+       "لايف",
+       "اكس",
+       "أكس",
+       "دوف",
+       "ريكسونا150مل+25%زيادة",
+       "(ريكسونا",
+       "Rexona",
+       "ريكسوناv8",
+       "اسبراي",
+       "فرشة",
+       "كلوس",
+       "فير",
+       "مزيل",
+       "كامى",
+       "كامي",
+       "تريزمى",
+       "ميست",
+       "جودمورنينج",
+       "بوندز",
+       "كليرمان",
+       "كليرشامبو",
+       "سيجنال75",
+       "سجنال",
+       "تريسمي",
+       "تريسمى",
+       "سيجال",
+       "كمفورت",
+       "فيراند",
+       "ماكسيل",
+       "اولويز",
+       "جلواندلافلى",
+       "ماكستيلا",
+       "كليرشامبوللرجال",
+       "سجتال",
+       "سوفي",
+       "زيتون",
+       "كير",
+       "صانصيلك",
+       "سيجنال100مل",
+       "لويا",
+       "ريسكسونا",
+       "ريكوسونا",
+       "سيجتال",
+       "رنجه",
+       "كليرشامبونعومة",
+       "كليررجالى",
+       "كليركللير",
+       "جلاكسى",
+       "كليرشامبوللرجال360مل"
+      ],
+      "selectedBarcodes": [
+       "6221155607584",
+       "6221155612175",
+       "6221155611086",
+       "6221155200716"
+      ],
+      "rewardType": "voucher",
+      "rewardValue": "قسيمة مشتريات بقيمة 50 ج.م",
+      "rewardAmount": 50,
+      "allowMultipliers": true,
+      "linkedGifts": [
+       {
+        "giftId": "xQ6QzEhvtgtCazyEgl2k",
+        "giftName": "فواتشر 50 جنيه",
+        "quantity": 1,
+        "unitValue": 50,
+        "giftType": "voucher"
+       }
+      ],
+      "gameType": "directGift"
+     },
+     {
+      "id": "rule_3",
+      "ruleTitle": "اشتري ب 400 جنيه من منتجات شركه يونيلفر واحصل على فواتشر ب 100 جنيه",
+      "triggerProduct": "منتجات تريزيمى و كريم و تريزيمي و صانسيلك و شامبو و صنسيلك و كلير و جود و صابون و سيجنال و معجون و لوكس و فازلين و لايف و اكس و أكس و دوف و ريكسونا150مل+25%زيادة و (ريكسونا و Rexona و ريكسوناv8 و اسبراي و فرشة و كلوس و فير و مزيل و كامى و كامي و تريزمى و ميست و جودمورنينج و بوندز و كليرمان و كليرشامبو و سيجنال75 و سجنال و تريسمي و تريسمى و سيجال و كمفورت و فيراند و ماكسيل و اولويز و جلواندلافلى و ماكستيلا و كليرشامبوللرجال و سجتال و سوفي و زيتون و كير و صانصيلك و سيجنال100مل و لويا و ريسكسونا و ريكوسونا و سيجتال و رنجه و كليرشامبونعومة و كليررجالى و كليركللير و جلاكسى و كليرشامبوللرجال360مل (3331 صنف)",
+      "minQuantity": 1,
+      "conditionType": "by_spend",
+      "minSpend": 400,
+      "discountTolerance": 5,
+      "matchMode": "OR",
+      "requiredBrands": [
+       "تريزيمى",
+       "كريم",
+       "تريزيمي",
+       "صانسيلك",
+       "شامبو",
+       "صنسيلك",
+       "كلير",
+       "جود",
+       "صابون",
+       "سيجنال",
+       "معجون",
+       "لوكس",
+       "فازلين",
+       "لايف",
+       "اكس",
+       "أكس",
+       "دوف",
+       "ريكسونا150مل+25%زيادة",
+       "(ريكسونا",
+       "Rexona",
+       "ريكسوناv8",
+       "اسبراي",
+       "فرشة",
+       "كلوس",
+       "فير",
+       "مزيل",
+       "كامى",
+       "كامي",
+       "تريزمى",
+       "ميست",
+       "جودمورنينج",
+       "بوندز",
+       "كليرمان",
+       "كليرشامبو",
+       "سيجنال75",
+       "سجنال",
+       "تريسمي",
+       "تريسمى",
+       "سيجال",
+       "كمفورت",
+       "فيراند",
+       "ماكسيل",
+       "اولويز",
+       "جلواندلافلى",
+       "ماكستيلا",
+       "كليرشامبوللرجال",
+       "سجتال",
+       "سوفي",
+       "زيتون",
+       "كير",
+       "صانصيلك",
+       "سيجنال100مل",
+       "لويا",
+       "ريسكسونا",
+       "ريكوسونا",
+       "سيجتال",
+       "رنجه",
+       "كليرشامبونعومة",
+       "كليررجالى",
+       "كليركللير",
+       "جلاكسى",
+       "كليرشامبوللرجال360مل"
+      ],
+      "selectedBarcodes": [
+       "6221155607584",
+       "6221155612175",
+       "6221155611086",
+       "6221155200716"
+      ],
+      "rewardType": "voucher",
+      "rewardValue": "قسيمة مشتريات بقيمة 100 ج.م",
+      "rewardAmount": 100,
+      "allowMultipliers": true,
+      "linkedGifts": [
+       {
+        "giftId": "5lxGxD5mK5bfBdStVC2i",
+        "giftName": "فواتشر 100 جنيه",
+        "quantity": 1,
+        "unitValue": 100,
+        "giftType": "voucher"
+       }
+      ],
+      "gameType": "directGift"
+     },
+     {
+      "id": "rule_4",
+      "ruleTitle": "اشتري ب 700 جنيه من منتجات شركه يونيلفر واحصل على فواتشر ب200 جنيه",
+      "triggerProduct": "منتجات تريزيمى و كريم و تريزيمي و صانسيلك و شامبو و صنسيلك و كلير و جود و صابون و سيجنال و معجون و لوكس و فازلين و لايف و اكس و أكس و دوف و ريكسونا150مل+25%زيادة و (ريكسونا و Rexona و ريكسوناv8 و اسبراي و فرشة و كلوس و فير و مزيل و كامى و كامي و تريزمى و ميست و جودمورنينج و بوندز و كليرمان و كليرشامبو و سيجنال75 و سجنال و تريسمي و تريسمى و سيجال و كمفورت و فيراند و ماكسيل و اولويز و جلواندلافلى و ماكستيلا و كليرشامبوللرجال و سجتال و سوفي و زيتون و كير و صانصيلك و سيجنال100مل و لويا و ريسكسونا و ريكوسونا و سيجتال و رنجه و كليرشامبونعومة و كليررجالى و كليركللير و جلاكسى و كليرشامبوللرجال360مل (3331 صنف)",
+      "minQuantity": 1,
+      "conditionType": "by_spend",
+      "minSpend": 700,
+      "discountTolerance": 5,
+      "matchMode": "OR",
+      "requiredBrands": [
+       "تريزيمى",
+       "كريم",
+       "تريزيمي",
+       "صانسيلك",
+       "شامبو",
+       "صنسيلك",
+       "كلير",
+       "جود",
+       "صابون",
+       "سيجنال",
+       "معجون",
+       "لوكس",
+       "فازلين",
+       "لايف",
+       "اكس",
+       "أكس",
+       "دوف",
+       "ريكسونا150مل+25%زيادة",
+       "(ريكسونا",
+       "Rexona",
+       "ريكسوناv8",
+       "اسبراي",
+       "فرشة",
+       "كلوس",
+       "فير",
+       "مزيل",
+       "كامى",
+       "كامي",
+       "تريزمى",
+       "ميست",
+       "جودمورنينج",
+       "بوندز",
+       "كليرمان",
+       "كليرشامبو",
+       "سيجنال75",
+       "سجنال",
+       "تريسمي",
+       "تريسمى",
+       "سيجال",
+       "كمفورت",
+       "فيراند",
+       "ماكسيل",
+       "اولويز",
+       "جلواندلافلى",
+       "ماكستيلا",
+       "كليرشامبوللرجال",
+       "سجتال",
+       "سوفي",
+       "زيتون",
+       "كير",
+       "صانصيلك",
+       "سيجنال100مل",
+       "لويا",
+       "ريسكسونا",
+       "ريكوسونا",
+       "سيجتال",
+       "رنجه",
+       "كليرشامبونعومة",
+       "كليررجالى",
+       "كليركللير",
+       "جلاكسى",
+       "كليرشامبوللرجال360مل"
+      ],
+      "selectedBarcodes": [
+       "6221155607584",
+       "6221155612175",
+       "6221155611086",
+       "6221155200716"
+      ],
+      "rewardType": "voucher",
+      "rewardValue": "قسيمة مشتريات بقيمة 200 ج.م",
+      "rewardAmount": 200,
+      "allowMultipliers": true,
+      "linkedGifts": [
+       {
+        "giftId": "ujfaoWPkjpY8gAditXoj",
+        "giftName": "فواتشر 200 جنيه",
+        "quantity": 1,
+        "unitValue": 200,
+        "giftType": "voucher"
+       }
+      ],
+      "gameType": "directGift"
+     }
+    ]
+   },
+   "receipt": [
+    {
+     "name": "صابون كلاسيكية 110 جرام كرتونة × 48",
+     "price": 1110,
+     "quantity": 1,
+     "isTargetCompany": true,
+     "barcode": "06221155215987"
+    }
+   ],
+   "expected": {
+    "eligible": true,
+    "pageValue": 300
+   }
+  },
+  {
+   "name": "TAG-127: 250 of 300-offer items + 60 unlisted shampoo keeps 50 (never less than before)",
+   "event": {
+    "allowMultipleChances": true,
+    "maxChancesPerReceipt": 12,
+    "spendLadderMode": "exclusive",
+    "promotionalRules": [
+     {
+      "id": "rule_1",
+      "ruleTitle": "اشترى ب300ج من الاصناف التالية فقط (اكس اسبراي-سيجنال 120مل-لوكس شاور جيل 500مل) تحصل على فواتشر ب50ج",
+      "triggerProduct": "منتجات اكس و أكس و اسبراي و لوكس و سيجنال و معجون و 150ML و ريكسونا150مل+25%زيادة و (ريكسونا و Rexona و ريكسوناv8 و دوف و كلوس و كلير و كريم و صابون و شامبو و مزيل و لايف (261 صنف)",
+      "minQuantity": 1,
+      "conditionType": "by_spend",
+      "minSpend": 300,
+      "discountTolerance": 5,
+      "matchMode": "OR",
+      "requiredBrands": [
+       "اكس",
+       "أكس",
+       "اسبراي",
+       "لوكس",
+       "سيجنال",
+       "معجون",
+       "150ML",
+       "ريكسونا150مل+25%زيادة",
+       "(ريكسونا",
+       "Rexona",
+       "ريكسوناv8",
+       "دوف",
+       "كلوس",
+       "كلير",
+       "كريم",
+       "صابون",
+       "شامبو",
+       "مزيل",
+       "لايف"
+      ],
+      "selectedBarcodes": [
+       "6221155137111",
+       "6221155115003",
+       "6221048047060",
+       "6221155607447"
+      ],
+      "rewardType": "voucher",
+      "rewardValue": "قسيمة مشتريات بقيمة 50 ج.م",
+      "rewardAmount": 50,
+      "allowMultipliers": true,
+      "linkedGifts": [
+       {
+        "giftId": "xQ6QzEhvtgtCazyEgl2k",
+        "giftName": "فواتشر 50 جنيه",
+        "quantity": 1,
+        "unitValue": 50,
+        "giftType": "voucher"
+       }
+      ],
+      "gameType": "directGift"
+     },
+     {
+      "id": "rule_2",
+      "ruleTitle": "اشتري ب 200 جنيه من منتجات شركه يونيلفر واحصل على فواتشر ب 50 جنيه",
+      "triggerProduct": "منتجات تريزيمى و كريم و تريزيمي و صانسيلك و شامبو و صنسيلك و كلير و جود و صابون و سيجنال و معجون و لوكس و فازلين و لايف و اكس و أكس و دوف و ريكسونا150مل+25%زيادة و (ريكسونا و Rexona و ريكسوناv8 و اسبراي و فرشة و كلوس و فير و مزيل و كامى و كامي و تريزمى و ميست و جودمورنينج و بوندز و كليرمان و كليرشامبو و سيجنال75 و سجنال و تريسمي و تريسمى و سيجال و كمفورت و فيراند و ماكسيل و اولويز و جلواندلافلى و ماكستيلا و كليرشامبوللرجال و سجتال و سوفي و زيتون و كير و صانصيلك و سيجنال100مل و لويا و ريسكسونا و ريكوسونا و سيجتال و رنجه و كليرشامبونعومة و كليررجالى و كليركللير و جلاكسى و كليرشامبوللرجال360مل (3331 صنف)",
+      "minQuantity": 1,
+      "conditionType": "by_spend",
+      "minSpend": 200,
+      "discountTolerance": 5,
+      "matchMode": "OR",
+      "requiredBrands": [
+       "تريزيمى",
+       "كريم",
+       "تريزيمي",
+       "صانسيلك",
+       "شامبو",
+       "صنسيلك",
+       "كلير",
+       "جود",
+       "صابون",
+       "سيجنال",
+       "معجون",
+       "لوكس",
+       "فازلين",
+       "لايف",
+       "اكس",
+       "أكس",
+       "دوف",
+       "ريكسونا150مل+25%زيادة",
+       "(ريكسونا",
+       "Rexona",
+       "ريكسوناv8",
+       "اسبراي",
+       "فرشة",
+       "كلوس",
+       "فير",
+       "مزيل",
+       "كامى",
+       "كامي",
+       "تريزمى",
+       "ميست",
+       "جودمورنينج",
+       "بوندز",
+       "كليرمان",
+       "كليرشامبو",
+       "سيجنال75",
+       "سجنال",
+       "تريسمي",
+       "تريسمى",
+       "سيجال",
+       "كمفورت",
+       "فيراند",
+       "ماكسيل",
+       "اولويز",
+       "جلواندلافلى",
+       "ماكستيلا",
+       "كليرشامبوللرجال",
+       "سجتال",
+       "سوفي",
+       "زيتون",
+       "كير",
+       "صانصيلك",
+       "سيجنال100مل",
+       "لويا",
+       "ريسكسونا",
+       "ريكوسونا",
+       "سيجتال",
+       "رنجه",
+       "كليرشامبونعومة",
+       "كليررجالى",
+       "كليركللير",
+       "جلاكسى",
+       "كليرشامبوللرجال360مل"
+      ],
+      "selectedBarcodes": [
+       "6221155607584",
+       "6221155612175",
+       "6221155611086",
+       "6221155200716"
+      ],
+      "rewardType": "voucher",
+      "rewardValue": "قسيمة مشتريات بقيمة 50 ج.م",
+      "rewardAmount": 50,
+      "allowMultipliers": true,
+      "linkedGifts": [
+       {
+        "giftId": "xQ6QzEhvtgtCazyEgl2k",
+        "giftName": "فواتشر 50 جنيه",
+        "quantity": 1,
+        "unitValue": 50,
+        "giftType": "voucher"
+       }
+      ],
+      "gameType": "directGift"
+     },
+     {
+      "id": "rule_3",
+      "ruleTitle": "اشتري ب 400 جنيه من منتجات شركه يونيلفر واحصل على فواتشر ب 100 جنيه",
+      "triggerProduct": "منتجات تريزيمى و كريم و تريزيمي و صانسيلك و شامبو و صنسيلك و كلير و جود و صابون و سيجنال و معجون و لوكس و فازلين و لايف و اكس و أكس و دوف و ريكسونا150مل+25%زيادة و (ريكسونا و Rexona و ريكسوناv8 و اسبراي و فرشة و كلوس و فير و مزيل و كامى و كامي و تريزمى و ميست و جودمورنينج و بوندز و كليرمان و كليرشامبو و سيجنال75 و سجنال و تريسمي و تريسمى و سيجال و كمفورت و فيراند و ماكسيل و اولويز و جلواندلافلى و ماكستيلا و كليرشامبوللرجال و سجتال و سوفي و زيتون و كير و صانصيلك و سيجنال100مل و لويا و ريسكسونا و ريكوسونا و سيجتال و رنجه و كليرشامبونعومة و كليررجالى و كليركللير و جلاكسى و كليرشامبوللرجال360مل (3331 صنف)",
+      "minQuantity": 1,
+      "conditionType": "by_spend",
+      "minSpend": 400,
+      "discountTolerance": 5,
+      "matchMode": "OR",
+      "requiredBrands": [
+       "تريزيمى",
+       "كريم",
+       "تريزيمي",
+       "صانسيلك",
+       "شامبو",
+       "صنسيلك",
+       "كلير",
+       "جود",
+       "صابون",
+       "سيجنال",
+       "معجون",
+       "لوكس",
+       "فازلين",
+       "لايف",
+       "اكس",
+       "أكس",
+       "دوف",
+       "ريكسونا150مل+25%زيادة",
+       "(ريكسونا",
+       "Rexona",
+       "ريكسوناv8",
+       "اسبراي",
+       "فرشة",
+       "كلوس",
+       "فير",
+       "مزيل",
+       "كامى",
+       "كامي",
+       "تريزمى",
+       "ميست",
+       "جودمورنينج",
+       "بوندز",
+       "كليرمان",
+       "كليرشامبو",
+       "سيجنال75",
+       "سجنال",
+       "تريسمي",
+       "تريسمى",
+       "سيجال",
+       "كمفورت",
+       "فيراند",
+       "ماكسيل",
+       "اولويز",
+       "جلواندلافلى",
+       "ماكستيلا",
+       "كليرشامبوللرجال",
+       "سجتال",
+       "سوفي",
+       "زيتون",
+       "كير",
+       "صانصيلك",
+       "سيجنال100مل",
+       "لويا",
+       "ريسكسونا",
+       "ريكوسونا",
+       "سيجتال",
+       "رنجه",
+       "كليرشامبونعومة",
+       "كليررجالى",
+       "كليركللير",
+       "جلاكسى",
+       "كليرشامبوللرجال360مل"
+      ],
+      "selectedBarcodes": [
+       "6221155607584",
+       "6221155612175",
+       "6221155611086",
+       "6221155200716"
+      ],
+      "rewardType": "voucher",
+      "rewardValue": "قسيمة مشتريات بقيمة 100 ج.م",
+      "rewardAmount": 100,
+      "allowMultipliers": true,
+      "linkedGifts": [
+       {
+        "giftId": "5lxGxD5mK5bfBdStVC2i",
+        "giftName": "فواتشر 100 جنيه",
+        "quantity": 1,
+        "unitValue": 100,
+        "giftType": "voucher"
+       }
+      ],
+      "gameType": "directGift"
+     },
+     {
+      "id": "rule_4",
+      "ruleTitle": "اشتري ب 700 جنيه من منتجات شركه يونيلفر واحصل على فواتشر ب200 جنيه",
+      "triggerProduct": "منتجات تريزيمى و كريم و تريزيمي و صانسيلك و شامبو و صنسيلك و كلير و جود و صابون و سيجنال و معجون و لوكس و فازلين و لايف و اكس و أكس و دوف و ريكسونا150مل+25%زيادة و (ريكسونا و Rexona و ريكسوناv8 و اسبراي و فرشة و كلوس و فير و مزيل و كامى و كامي و تريزمى و ميست و جودمورنينج و بوندز و كليرمان و كليرشامبو و سيجنال75 و سجنال و تريسمي و تريسمى و سيجال و كمفورت و فيراند و ماكسيل و اولويز و جلواندلافلى و ماكستيلا و كليرشامبوللرجال و سجتال و سوفي و زيتون و كير و صانصيلك و سيجنال100مل و لويا و ريسكسونا و ريكوسونا و سيجتال و رنجه و كليرشامبونعومة و كليررجالى و كليركللير و جلاكسى و كليرشامبوللرجال360مل (3331 صنف)",
+      "minQuantity": 1,
+      "conditionType": "by_spend",
+      "minSpend": 700,
+      "discountTolerance": 5,
+      "matchMode": "OR",
+      "requiredBrands": [
+       "تريزيمى",
+       "كريم",
+       "تريزيمي",
+       "صانسيلك",
+       "شامبو",
+       "صنسيلك",
+       "كلير",
+       "جود",
+       "صابون",
+       "سيجنال",
+       "معجون",
+       "لوكس",
+       "فازلين",
+       "لايف",
+       "اكس",
+       "أكس",
+       "دوف",
+       "ريكسونا150مل+25%زيادة",
+       "(ريكسونا",
+       "Rexona",
+       "ريكسوناv8",
+       "اسبراي",
+       "فرشة",
+       "كلوس",
+       "فير",
+       "مزيل",
+       "كامى",
+       "كامي",
+       "تريزمى",
+       "ميست",
+       "جودمورنينج",
+       "بوندز",
+       "كليرمان",
+       "كليرشامبو",
+       "سيجنال75",
+       "سجنال",
+       "تريسمي",
+       "تريسمى",
+       "سيجال",
+       "كمفورت",
+       "فيراند",
+       "ماكسيل",
+       "اولويز",
+       "جلواندلافلى",
+       "ماكستيلا",
+       "كليرشامبوللرجال",
+       "سجتال",
+       "سوفي",
+       "زيتون",
+       "كير",
+       "صانصيلك",
+       "سيجنال100مل",
+       "لويا",
+       "ريسكسونا",
+       "ريكوسونا",
+       "سيجتال",
+       "رنجه",
+       "كليرشامبونعومة",
+       "كليررجالى",
+       "كليركللير",
+       "جلاكسى",
+       "كليرشامبوللرجال360مل"
+      ],
+      "selectedBarcodes": [
+       "6221155607584",
+       "6221155612175",
+       "6221155611086",
+       "6221155200716"
+      ],
+      "rewardType": "voucher",
+      "rewardValue": "قسيمة مشتريات بقيمة 200 ج.م",
+      "rewardAmount": 200,
+      "allowMultipliers": true,
+      "linkedGifts": [
+       {
+        "giftId": "ujfaoWPkjpY8gAditXoj",
+        "giftName": "فواتشر 200 جنيه",
+        "quantity": 1,
+        "unitValue": 200,
+        "giftType": "voucher"
+       }
+      ],
+      "gameType": "directGift"
+     }
+    ]
+   },
+   "receipt": [
+    {
+     "name": "اكس اسبراي",
+     "price": 125,
+     "quantity": 1,
+     "isTargetCompany": true,
+     "barcode": "6221155137111"
+    },
+    {
+     "name": "لوكس شاور جيل",
+     "price": 125,
+     "quantity": 1,
+     "isTargetCompany": true,
+     "barcode": "6221155115003"
+    },
+    {
+     "name": "صانسيلك شامبو 350 + بلسم 350 عرض 2 اون 2",
+     "price": 60,
+     "quantity": 1,
+     "isTargetCompany": true,
+     "barcode": "6221155611604"
+    }
+   ],
+   "expected": {
+    "eligible": true,
+    "pageValue": 50
+   }
+  }
+ ]
+}

@@ -23,11 +23,14 @@ const SHELL_FILES = [
   "/flutter_service_worker.js",
   "/version.json",
   "/manifest.json",
+  // TAG-124: browser receipt resizer, loaded by the rep page.
+  "/receipt_resizer.js",
 ];
 
 const ORIGINAL_SOURCES = [
   "**",
-  "@(index.html|flutter.js|flutter_bootstrap.js|flutter_service_worker.js|version.json|manifest.json)",
+  // TAG-124: + receipt_resizer.js.
+  "@(index.html|flutter.js|flutter_bootstrap.js|flutter_service_worker.js|version.json|manifest.json|receipt_resizer.js)",
   "/",
   "**/!(*.*)",
   "main.dart.js",

@@ -9,6 +9,7 @@ import 'package:al_mraay/features/admin/domain/event_model.dart';
 import 'package:al_mraay/features/admin/domain/retail_chain_model.dart';
 import '../config/ai_config.dart';
 import 'gemini_cloud_model.dart';
+import '../utils/screen_wake_lock.dart';
 import '../utils/arabic_numbers_utils.dart';
 import '../utils/barcode_match.dart';
 import '../utils/receipt_date_window.dart';
@@ -18,6 +19,8 @@ import 'campaign_ai_assistant_service.dart';
 import 'company_gifts_service.dart';
 import 'ai_model_config_service.dart';
 import 'synthetic_receipt_fixture.dart';
+import 'product_set_membership.dart';
+import 'catalog_barcode_fill.dart';
 
 final aiReceiptServiceProvider = Provider<AiReceiptService>((ref) {
   final config = ref.watch(aiModelConfigStreamProvider).valueOrNull;
@@ -38,6 +41,10 @@ class ExtractedProductItem {
   final double discountAmount;
   final double discountPercent;
 
+  /// Where [barcode] came from when it was not read off the receipt
+  /// (`catalog_fill`, TAG-126). Empty for a barcode read from the line.
+  final String barcodeSource;
+
   ExtractedProductItem({
     required this.name,
     required this.price,
@@ -47,6 +54,7 @@ class ExtractedProductItem {
     this.originalPrice,
     this.discountAmount = 0.0,
     this.discountPercent = 0.0,
+    this.barcodeSource = '',
   });
 
   double get totalPrice => price * quantity;
@@ -348,6 +356,7 @@ class ExtractedProductItem {
       originalPrice: rawOriginalPrice,
       discountAmount: rawDiscount,
       discountPercent: rawDiscountPercent,
+      barcodeSource: json['barcodeSource']?.toString().trim() ?? '',
     );
   }
 
@@ -363,6 +372,7 @@ class ExtractedProductItem {
       'discountPercent': discountPercent,
       'totalPrice': totalPrice,
       'isUnitNormalized': true,
+      if (barcodeSource.isNotEmpty) 'barcodeSource': barcodeSource,
     };
   }
 
@@ -375,6 +385,7 @@ class ExtractedProductItem {
     double? originalPrice,
     double? discountAmount,
     double? discountPercent,
+    String? barcodeSource,
   }) {
     return ExtractedProductItem(
       name: name ?? this.name,
@@ -385,6 +396,7 @@ class ExtractedProductItem {
       originalPrice: originalPrice ?? this.originalPrice,
       discountAmount: discountAmount ?? this.discountAmount,
       discountPercent: discountPercent ?? this.discountPercent,
+      barcodeSource: barcodeSource ?? this.barcodeSource,
     );
   }
 }
@@ -971,7 +983,7 @@ class AiReceiptService {
                   ),
                   'barcode': Schema.string(
                     description:
-                        'The product barcode or item code if detected or matched from company catalog. Return empty string if not found.',
+                        'The barcode or item code printed on this line: copy every digit exactly as printed. Never invent or guess a barcode that is not printed (AIR-91); return empty string if none is printed.',
                   ),
                   'originalPrice': Schema.number(
                     description:
@@ -1052,6 +1064,8 @@ class AiReceiptService {
           ],
         ),
       ),
+      // TAG-111: forensic / main-model reads keep their own model on the server.
+      requestTier: CloudGenerativeModel.receiptDeepTier,
     );
   }
 
@@ -1155,7 +1169,7 @@ class AiReceiptService {
             ),
             'barcode': Schema.string(
               description:
-                  'The product barcode or item code if detected. Return empty string if not found.',
+                  'The barcode or item code printed on this line: copy every digit exactly as printed. Never invent or guess a barcode that is not printed (AIR-91); return empty string if none is printed.',
             ),
             'originalPrice': Schema.number(
               description:
@@ -1232,6 +1246,7 @@ class AiReceiptService {
         responseSchema: _fastTierSchema,
       ),
       thinkingConfig: fastTierThinkingConfig(name),
+      requestTier: CloudGenerativeModel.receiptFastTier,
     );
   }
 
@@ -1260,6 +1275,12 @@ class AiReceiptService {
   static const String stage2TimeoutMessage =
       'الفحص أخد وقت أطول من المعتاد (timeout). اضغط "حاول تاني" لإعادة الفحص.';
 
+  /// TAG-107: the price re-read (a second full Gemini call) runs only when
+  /// the first read took less than this; otherwise the rep would wait twice.
+  static const Duration priceReReadSkipAfter = Duration(seconds: 25);
+  static bool shouldPriceReRead(Duration firstScan) =>
+      firstScan < priceReReadSkipAfter;
+
   /// Catalog/branch lookups before the AI call (were unbounded).
   static const Duration preScanLookupTimeout = Duration(seconds: 8);
 
@@ -1274,6 +1295,14 @@ class AiReceiptService {
     }
     return remaining < perCall ? remaining : perCall;
   }
+
+  /// TAG-111: the request tier each scan model sends to geminiGenerate.
+  @visibleForTesting
+  static Map<String, String?> scanModelTiersForTest(String name) => {
+        'fast': _createFastTierModel(name).requestTier,
+        'main': _createModel(name).requestTier,
+        'deep': _createDeepAuditModel(name).requestTier,
+      };
 
   static CloudGenerativeModel _createDeepAuditModel(String name) {
     return CloudGenerativeModel(
@@ -1294,6 +1323,8 @@ class AiReceiptService {
         maxOutputTokens: 8192,
         responseSchema: _fastTierSchema,
       ),
+      // TAG-111: forensic / main-model reads keep their own model on the server.
+      requestTier: CloudGenerativeModel.receiptDeepTier,
     );
   }
 
@@ -1393,7 +1424,11 @@ class AiReceiptService {
     // (a re-tap would otherwise join it forever). Entry is removed on success,
     // failure, timeout or cancel (whenComplete); failures are never cached.
     late final Future<CloudGenerateContentResponse> f;
-    f = run().timeout(firstCheckBudget + const Duration(seconds: 5)).then((r) {
+    // TAG-118: only visible time counts, so a locked screen cannot expire it.
+    f = PageVisibility.visibleTimeout(
+      run(),
+      firstCheckBudget + const Duration(seconds: 5),
+    ).then((r) {
       return r;
     // 2.0.151+212: block body on purpose. The arrow form returned the removed
     // map value (this very future) to whenComplete, which then awaited itself:
@@ -1418,20 +1453,32 @@ class AiReceiptService {
   }
 
   /// Executes Gemini generateContent with automatic exponential backoff retry on HTTP 429 quota errors.
-  Future<CloudGenerateContentResponse> _executeWithExponentialBackoff(
+  ///
+  /// TAG-118: the per-call wait and the [deadline] count only time while the
+  /// page is visible ([hiddenMark] = [PageVisibility.hiddenTotal] when the
+  /// deadline was set). A scan whose screen locked keeps its budget, so the
+  /// resumed call inside [CloudGenerativeModel] is not cut off on unlock.
+  static Future<CloudGenerateContentResponse> _executeWithExponentialBackoff(
     CloudGenerativeModel model,
     List<Content> contents, {
     int maxRetries = 3,
     int initialBackoffMs = 1500,
     DateTime? deadline,
+    Duration hiddenMark = Duration.zero,
+    Duration perCall = geminiCallTimeout,
   }) async {
     int attempt = 0;
     while (true) {
       attempt++;
-      final wait = attemptTimeout(deadline, geminiCallTimeout);
+      final visibleNow =
+          DateTime.now().subtract(PageVisibility.hiddenTotal - hiddenMark);
+      final wait = attemptTimeout(deadline, perCall, now: visibleNow);
       try {
         await _throttleClientRequest();
-        return await model.generateContent(contents).timeout(wait);
+        return await PageVisibility.visibleTimeout(
+          model.generateContent(contents),
+          wait,
+        );
       } catch (e) {
         final errStr = e.toString().toLowerCase();
         final isQuotaExhausted = errStr.contains('429') ||
@@ -1450,6 +1497,53 @@ class AiReceiptService {
     }
   }
 
+  /// The first check: primary model, then the two fallbacks on a model
+  /// fault, all within [budget] of visible time (TAG-118).
+  static Future<CloudGenerateContentResponse> _firstCheck(
+    CloudGenerativeModel targetModel,
+    CloudGenerativeModel primaryFallback,
+    CloudGenerativeModel fallbackModel2,
+    List<Content> contentParts, {
+    Duration budget = firstCheckBudget,
+    Duration perCall = geminiCallTimeout,
+  }) async {
+    PageVisibility.ensureListening();
+    final hiddenMark = PageVisibility.hiddenTotal;
+    final firstDeadline = DateTime.now().add(budget);
+    CloudGenerateContentResponse r;
+    try {
+      r = await _executeWithExponentialBackoff(targetModel, contentParts,
+          deadline: firstDeadline, hiddenMark: hiddenMark, perCall: perCall);
+    } catch (e1) {
+      // 2.0.148+208: a timeout after 90s is not a model fault; re-running the
+      // same images on a fallback model only doubles the wait.
+      if (e1 is TimeoutException) rethrow;
+      debugPrint('⚠️ [AiReceiptService] Primary model failed: $e1. Escalating to primary fallback...');
+      try {
+        r = await _executeWithExponentialBackoff(primaryFallback, contentParts,
+            deadline: firstDeadline, hiddenMark: hiddenMark, perCall: perCall);
+      } catch (e2) {
+        if (e2 is TimeoutException) rethrow;
+        debugPrint('⚠️ [AiReceiptService] Primary fallback failed: $e2. Escalating to secondary fallback...');
+        r = await _executeWithExponentialBackoff(fallbackModel2, contentParts,
+            deadline: firstDeadline, hiddenMark: hiddenMark, perCall: perCall);
+      }
+    }
+    return r;
+  }
+
+  @visibleForTesting
+  static Future<CloudGenerateContentResponse> firstCheckForTest(
+    CloudGenerativeModel targetModel,
+    CloudGenerativeModel primaryFallback,
+    CloudGenerativeModel fallbackModel2,
+    List<Content> contentParts, {
+    required Duration budget,
+    required Duration perCall,
+  }) =>
+      _firstCheck(targetModel, primaryFallback, fallbackModel2, contentParts,
+          budget: budget, perCall: perCall);
+
   Future<AiReceiptAnalysisResult> analyzeReceiptImage(
     Uint8List imageBytes,
     String mimeType, {
@@ -1460,6 +1554,7 @@ class AiReceiptService {
     List<String> requiredProducts = const [],
     List<String> registeredBarcodes = const [],
     Map<String, String> catalogBarcodeMap = const {},
+    List<CatalogProductRef> catalogProducts = const [],
     String retailChainName = '',
     List<String> allowedBranches = const [],
     bool isAllBranches = true,
@@ -1490,6 +1585,7 @@ class AiReceiptService {
           requiredProducts: requiredProducts,
           registeredBarcodes: registeredBarcodes,
           catalogBarcodeMap: catalogBarcodeMap,
+          catalogProducts: catalogProducts,
           retailChainName: retailChainName,
           allowedBranches: allowedBranches,
           isAllBranches: isAllBranches,
@@ -1521,6 +1617,7 @@ class AiReceiptService {
     List<String> requiredProducts = const [],
     List<String> registeredBarcodes = const [],
     Map<String, String> catalogBarcodeMap = const {},
+    List<CatalogProductRef> catalogProducts = const [],
     String retailChainName = '',
     List<String> allowedBranches = const [],
     bool isAllBranches = true,
@@ -1563,8 +1660,14 @@ class AiReceiptService {
 
       final Set<String> effectiveRequiredProducts = Set<String>.from(requiredProducts);
       for (final r in promotionalRules) {
-        for (final sp in r.selectedProductNames) {
-          if (sp.trim().isNotEmpty) effectiveRequiredProducts.add(sp.trim());
+        // TAG-101: a set-backed rule (50k products) gives the prompt its
+        // brand words only, never the product list.
+        if (r.isSetBacked) {
+          effectiveRequiredProducts.addAll(r.productSet!.brandHints);
+        } else {
+          for (final sp in r.selectedProductNames) {
+            if (sp.trim().isNotEmpty) effectiveRequiredProducts.add(sp.trim());
+          }
         }
         for (final rb in r.requiredBrands) {
           if (rb.trim().isNotEmpty) effectiveRequiredProducts.add(rb.trim());
@@ -2003,29 +2106,15 @@ isValid (boolean), receiptNumber (string), targetCompanyTotal (number), receiptD
       final scanKey = forceDeepAudit
           ? null
           : _scanCacheKey(targetModel.model, finalPromptText, allImageParts);
-      final firstDeadline = DateTime.now().add(firstCheckBudget);
-      remoteResponse = await _dedupedGenerate(scanKey, () async {
-        CloudGenerateContentResponse r;
-        try {
-          r = await _executeWithExponentialBackoff(targetModel, contentParts,
-              deadline: firstDeadline);
-        } catch (e1) {
-          // 2.0.148+208: a timeout after 90s is not a model fault; re-running the
-          // same images on a fallback model only doubles the wait.
-          if (e1 is TimeoutException) rethrow;
-          debugPrint('⚠️ [AiReceiptService] Primary model failed: $e1. Escalating to primary fallback...');
-          try {
-            r = await _executeWithExponentialBackoff(primaryFallback, contentParts,
-                deadline: firstDeadline);
-          } catch (e2) {
-            if (e2 is TimeoutException) rethrow;
-            debugPrint('⚠️ [AiReceiptService] Primary fallback failed: $e2. Escalating to secondary fallback...');
-            r = await _executeWithExponentialBackoff(_fallbackModel2, contentParts,
-                deadline: firstDeadline);
-          }
-        }
-        return r;
-      });
+      remoteResponse = await _dedupedGenerate(
+        scanKey,
+        () => _firstCheck(
+          targetModel,
+          primaryFallback,
+          _fallbackModel2,
+          contentParts,
+        ),
+      );
       aiStopwatch.stop();
       aiDurationMs = aiStopwatch.elapsedMilliseconds;
       pipelineTier = forceDeepAudit ? 'deep_reasoning_tier' : 'fast_tier';
@@ -2296,6 +2385,32 @@ isValid (boolean), receiptNumber (string), targetCompanyTotal (number), receiptD
           }
         }
 
+        // TAG-126 (AIR-91): a line read with no barcode gets its catalog
+        // barcode before the rules judge it (strict TAG-102 matching).
+        final List<CatalogProductRef> fillCatalog = catalogProducts.isNotEmpty
+            ? catalogProducts
+            : [
+                for (final e in catalogBarcodeMap.entries)
+                  CatalogProductRef(name: e.key, barcode: e.value),
+              ];
+        if (promotionalRules.isNotEmpty && result.extractedProducts.isNotEmpty) {
+          final catalog = fillCatalog;
+          final filled = await PromotionalRuleMatcher.fillMissingBarcodes(
+            products: result.extractedProducts,
+            catalog: catalog,
+            rules: promotionalRules,
+          );
+          if (!identical(filled, result.extractedProducts)) {
+            result = result.copyWith(extractedProducts: filled);
+          }
+        }
+
+        // TAG-101: set-backed rules (products in events/{id}/products) get the
+        // members these lines hit, as the claim does on the server.
+        if (ProductSetMembership.needsMembers(promotionalRules) && result.extractedProducts.isNotEmpty) {
+          promotionalRules = await ProductSetMembership.hydrate(promotionalRules, result.extractedProducts);
+        }
+
         if (spendLadderMode == 'consuming') {
           final hasSpendRules = promotionalRules.any(PromotionalRuleMatcher.isConsumingSpendRule);
           if (!hasSpendRules) {
@@ -2473,18 +2588,14 @@ isValid (boolean), receiptNumber (string), targetCompanyTotal (number), receiptD
               return item;
             }
 
-            // 2. If barcode is empty, match name to get barcode from catalog
-            final itemNameLower = item.name.toLowerCase().trim();
-            for (final entry in catalogBarcodeMap.entries) {
-              final catName = entry.key.toLowerCase().trim();
-              if (catName.isNotEmpty &&
-                  (itemNameLower.contains(catName) ||
-                      catName.contains(itemNameLower))) {
-                return item.copyWith(
-                  barcode: entry.value,
-                  isTargetCompany: true,
-                );
-              }
+            // TAG-126: a line with no barcode was already filled (or left
+            // empty on purpose) by fillMissingBarcodes before the rules ran.
+            // The old name->barcode `contains` fill is gone; a line whose name
+            // safely names a catalog product keeps the company flag it used
+            // to get, without a barcode.
+            if (!item.isTargetCompany &&
+                CatalogBarcodeFill.candidates(item.name, fillCatalog).isNotEmpty) {
+              return item.copyWith(isTargetCompany: true);
             }
             return item;
           }).toList();
@@ -2748,6 +2859,12 @@ isValid (boolean), receiptNumber (string), targetCompanyTotal (number), receiptD
                 ? 'تم التحقق من الفاتورة ومطابقة الفرع بنجاح.'
                 : result.message,
           );
+        }
+
+        // TAG-101: reload the set-backed members for the final lines (the
+        // barcodes were filled before the first match, TAG-126).
+        if (ProductSetMembership.needsMembers(promotionalRules) && result.extractedProducts.isNotEmpty) {
+          promotionalRules = await ProductSetMembership.hydrate(promotionalRules, result.extractedProducts);
         }
 
         // Promotional rules deterministic reconciliation in Dart
@@ -3309,7 +3426,9 @@ class PromotionalRuleMatcher {
       if (rule.ruleTitle.trim().isNotEmpty) {
         brands.add(rule.ruleTitle.trim());
       }
-      for (final pName in rule.selectedProductNames) {
+      // TAG-101: a set-backed rule's first words come from its summary.
+      final names = rule.isSetBacked ? rule.productSet!.brandHints : rule.selectedProductNames;
+      for (final pName in names) {
         final words = pName.trim().split(' ');
         if (words.isNotEmpty && words.first.length >= 3) {
           brands.add(words.first);
@@ -3693,29 +3812,175 @@ class PromotionalRuleMatcher {
     int? maxUnitsPerReceipt,
     String spendLadderMode = 'exclusive',
   }) {
-    final raw = _matchAllUncappedInScope(
-      result: result,
-      extractedProducts: extractedProducts,
-      promotionalRules: promotionalRules,
-      allowCampaignMultipliers: allowCampaignMultipliers,
-      capSpendToAiTotal: capSpendToAiTotal,
-      spendLadderMode: spendLadderMode,
-    );
-    if (maxUnitsPerReceipt == null) return raw;
+    List<MatchedPromotionalRuleResult> run(
+      List<PromotionalRuleItem> rules, {
+      Set<String>? generalAcceptedLines,
+    }) =>
+        _matchAllUncappedInScope(
+          result: result,
+          extractedProducts: extractedProducts,
+          promotionalRules: rules,
+          allowCampaignMultipliers: allowCampaignMultipliers,
+          capSpendToAiTotal: capSpendToAiTotal,
+          spendLadderMode: spendLadderMode,
+          generalAcceptedLines: generalAcceptedLines,
+        );
     // A cap of 1 is the old one-gift clamp. On an exclusive ladder it must not
     // drop the remainder tier; a cap set above 1 still trims, switch on or off.
-    final bool ladder = EventModel.normalizeSpendLadderMode(spendLadderMode) != 'consuming' &&
-        hasExclusiveSpendLadder(promotionalRules);
-    final int cap = ladder
-        ? (maxUnitsPerReceipt > 1 ? maxUnitsPerReceipt : 0)
-        : (allowCampaignMultipliers && maxUnitsPerReceipt > 0 ? maxUnitsPerReceipt : 0);
-    if (cap <= 0) return raw;
-    return capMatchedRuleUnits(
-      raw,
-      allowMultipleChances: true,
-      maxChancesPerReceipt: cap,
-    );
+    final int cap;
+    if (maxUnitsPerReceipt == null) {
+      cap = 0;
+    } else {
+      final bool ladder = EventModel.normalizeSpendLadderMode(spendLadderMode) != 'consuming' &&
+          hasExclusiveSpendLadder(promotionalRules);
+      cap = ladder
+          ? (maxUnitsPerReceipt > 1 ? maxUnitsPerReceipt : 0)
+          : (allowCampaignMultipliers && maxUnitsPerReceipt > 0 ? maxUnitsPerReceipt : 0);
+    }
+    List<MatchedPromotionalRuleResult> capped(List<MatchedPromotionalRuleResult> m) => cap <= 0
+        ? m
+        : capMatchedRuleUnits(
+            m,
+            allowMultipleChances: true,
+            maxChancesPerReceipt: cap,
+          );
+    // Each way of pricing is compared after the per-receipt cap (TAG-127), so
+    // the way that wins is the one that pays most once trimmed. On a tie the
+    // earlier way stays.
+    var best = capped(run(promotionalRules));
+    void consider(List<MatchedPromotionalRuleResult> m) {
+      final c = capped(m);
+      if (matchedValue(c) > matchedValue(best)) best = c;
+    }
+
+    // TAG-102: a line counts toward one offer only. When a special offer
+    // holds a company line that a company-wide spend rule would also count,
+    // the receipt gets whichever way pays the customer more.
+    if (EventModel.normalizeSpendLadderMode(spendLadderMode) != 'consuming') {
+      final lines = (result != null && result.extractedProducts.isNotEmpty)
+          ? result.extractedProducts
+          : extractedProducts;
+      final holding = specialRulesHoldingCompanyLines(lines, promotionalRules);
+      if (holding.isNotEmpty) {
+        consider(run(promotionalRules.where((r) => !holding.contains(r.id)).toList()));
+      }
+      // TAG-127: a narrow offer (its own list, «from the following items
+      // only») also took lines outside its list that a company-wide spend rule
+      // accepts by its brand words (an item missing from the lists, a carton
+      // barcode). Two more ways are priced: the narrow offer kept to its own
+      // list for those lines, and the campaign without the narrow offers that
+      // hold them. The receipt keeps the way that pays the customer most, so
+      // it never gets less than before.
+      final accepted = linesAcceptedByGeneralSpendRule(lines, promotionalRules);
+      if (accepted.isNotEmpty) {
+        final narrow = narrowRulesHoldingGeneralLines(lines, promotionalRules, accepted);
+        if (narrow.isNotEmpty) {
+          consider(run(promotionalRules, generalAcceptedLines: accepted));
+          consider(run(promotionalRules.where((r) => !narrow.contains(r.id)).toList()));
+        }
+      }
+    }
+    return best;
   }
+
+  /// TAG-102: ids of the narrow spend rules (not company-wide) that hold, by
+  /// their own match, a company line of [lines] while the campaign also has a
+  /// company-wide spend rule that lists that line too (barcode or full name).
+  static Set<String> specialRulesHoldingCompanyLines(
+    List<ExtractedProductItem> lines,
+    List<PromotionalRuleItem> rules,
+  ) {
+    bool spend(PromotionalRuleItem r) => !r.isCombo && (r.isSpendBased || r.conditionType == 'by_spend');
+    final general = rules.where((r) => spend(r) && isCompanyWideSpendRule(r) && !r.listOnlyMatching).toList();
+    if (general.isEmpty) return const {};
+    final out = <String>{};
+    for (final rule in rules) {
+      if (!spend(rule) || general.contains(rule)) continue;
+      // Only a line the general rule lists too (barcode or full name) is in
+      // both offers; a line only the special offer lists stays with it.
+      final holds = lines.any((line) =>
+          line.isTargetCompany &&
+          _matchesProduct(line, rule.triggerProduct, rule, null, rules, false) &&
+          general.any((g) => listedItemMatch(line, g)));
+      if (holds) out.add(rule.id);
+    }
+    return out;
+  }
+
+  /// TAG-127: a spend rule that covers the whole company and matches by its
+  /// brand words (not list-only). Its acceptance of a line is what keeps a
+  /// narrow offer off that line.
+  static bool _isGeneralBrandWordSpendRule(PromotionalRuleItem r) =>
+      !r.isCombo &&
+      (r.isSpendBased || r.conditionType == 'by_spend') &&
+      isCompanyWideSpendRule(r) &&
+      !r.listOnlyMatching;
+
+  /// TAG-127: a spend offer with its own product list that does not cover the
+  /// whole company (e.g. «300 -> 50 from the following items only»).
+  static bool isNarrowListedSpendRule(PromotionalRuleItem r) =>
+      !r.isCombo &&
+      (r.isSpendBased || r.conditionType == 'by_spend') &&
+      r.hasListedItems &&
+      !isCompanyWideSpendRule(r);
+
+  /// TAG-127: key of a receipt line for [linesAcceptedByGeneralSpendRule]:
+  /// what decides a match (company flag, barcode, name), so a copy of the
+  /// same line has the same key.
+  static String generalLineKey(ExtractedProductItem p) =>
+      '${p.isTargetCompany ? 1 : 0}|${p.barcode.trim()}|${_normalize(p.name)}';
+
+  /// TAG-127: keys ([generalLineKey]) of the company lines of [lines] that a
+  /// company-wide spend rule of [rules] accepts by its own list or brand
+  /// words. The company flag alone (the spend bypass) does not count, so a
+  /// company line with no barcode and no brand word is not in the set.
+  static Set<String> linesAcceptedByGeneralSpendRule(
+    List<ExtractedProductItem> lines,
+    List<PromotionalRuleItem> rules,
+  ) {
+    final general = rules.where(_isGeneralBrandWordSpendRule).toList();
+    if (general.isEmpty || !rules.any(isNarrowListedSpendRule)) return const {};
+    final out = <String>{};
+    for (final line in lines) {
+      // Like the server's ladder pool, only a company line can move there.
+      if (!line.isTargetCompany) continue;
+      final key = generalLineKey(line);
+      if (out.contains(key)) continue;
+      if (general.any((g) => _matchesProduct(line, g.triggerProduct, g, null, rules, false))) {
+        out.add(key);
+      }
+    }
+    return out;
+  }
+
+  /// TAG-127: ids of the narrow offers ([isNarrowListedSpendRule]) that, by
+  /// their own match, hold a line of [lines] outside their own list while a
+  /// company-wide spend rule accepts it ([accepted]).
+  static Set<String> narrowRulesHoldingGeneralLines(
+    List<ExtractedProductItem> lines,
+    List<PromotionalRuleItem> rules,
+    Set<String> accepted,
+  ) {
+    final out = <String>{};
+    for (final rule in rules) {
+      if (!isNarrowListedSpendRule(rule)) continue;
+      final holds = lines.any((line) =>
+          accepted.contains(generalLineKey(line)) &&
+          !listedItemMatch(line, rule) &&
+          _matchesProduct(line, rule.triggerProduct, rule, null, rules, false));
+      if (holds) out.add(rule.id);
+    }
+    return out;
+  }
+
+  /// TAG-127: while one way of pricing a receipt is computed, the keys of the
+  /// lines a narrow offer may not take outside its own list. Null otherwise.
+  /// The matcher is synchronous, so the value never leaks between receipts.
+  static Set<String>? _generalAcceptedLineKeys;
+
+  /// Total value of a match: each rule's unit value times its units.
+  static double matchedValue(List<MatchedPromotionalRuleResult> matches) =>
+      matches.fold<double>(0, (sum, m) => sum + _ruleUnitValue(m) * matchedRuleUnits(m));
 
   /// Number of gift units a matched rule hands over.
   /// Award units of one matched rule = its offer count (multiplier). A rule
@@ -3759,6 +4024,8 @@ class PromotionalRuleMatcher {
     })) {
       return true;
     }
+    // TAG-102: a list-only rule never matches by a brand word.
+    if (rule.listOnlyMatching) return false;
     final brands = <String>[
       ...rule.requiredBrands,
       if (rule.triggerProduct.trim().isNotEmpty &&
@@ -3894,8 +4161,13 @@ class PromotionalRuleMatcher {
     bool allowCampaignMultipliers = true,
     bool capSpendToAiTotal = true,
     String spendLadderMode = 'exclusive',
+    Set<String>? generalAcceptedLines,
   }) {
-    List<MatchedPromotionalRuleResult> compute() => _matchAllUncapped(
+    List<MatchedPromotionalRuleResult> compute() {
+      final previous = _generalAcceptedLineKeys;
+      _generalAcceptedLineKeys = generalAcceptedLines;
+      try {
+        return _matchAllUncapped(
           result: result,
           extractedProducts: extractedProducts,
           promotionalRules: promotionalRules,
@@ -3903,6 +4175,10 @@ class PromotionalRuleMatcher {
           capSpendToAiTotal: capSpendToAiTotal,
           spendLadderMode: spendLadderMode,
         );
+      } finally {
+        _generalAcceptedLineKeys = previous;
+      }
+    }
     final scope = PromotionalMatchScope.current;
     if (scope == null || promotionalRules.isEmpty) return compute();
     final effectiveProducts =
@@ -3917,6 +4193,7 @@ class PromotionalRuleMatcher {
       allowCampaignMultipliers: allowCampaignMultipliers,
       capSpendToAiTotal: capSpendToAiTotal,
       spendLadderMode: spendLadderMode,
+      generalAcceptedLines: generalAcceptedLines,
     );
     return scope._lookup(key, promotionalRules, compute);
   }
@@ -3928,12 +4205,19 @@ class PromotionalRuleMatcher {
     required bool allowCampaignMultipliers,
     required bool capSpendToAiTotal,
     required String spendLadderMode,
+    Set<String>? generalAcceptedLines,
   }) {
     final b = StringBuffer()
       ..write(allowCampaignMultipliers ? 'M1' : 'M0')
       ..write(capSpendToAiTotal ? 'C1' : 'C0')
       ..write('|')
       ..write(spendLadderMode);
+    // TAG-127: the guarded pricing is a different answer for the same lines.
+    if (generalAcceptedLines != null) {
+      b
+        ..write('|G')
+        ..write(jsonEncode((generalAcceptedLines.toList()..sort())));
+    }
     if (result == null) {
       b.write('|R-');
     } else {
@@ -4114,11 +4398,20 @@ class PromotionalRuleMatcher {
                     } else if (isBarcodeMatch) {
                       // Look up in rule's selectedProductNames for corresponding catalog brand
                       bool matchedCatalogBrand = false;
-                      for (final sel in rule.selectedProductNames) {
-                        if (_normalize(sel).contains(rbNorm)) {
+                      // TAG-101: set-backed rule -> the summary says which
+                      // required brands its names contain.
+                      if (rule.isSetBacked) {
+                        if (rule.productSet!.brandsInNames.contains(rb)) {
                           foundBrands.add(rb);
                           matchedCatalogBrand = true;
-                          break;
+                        }
+                      } else {
+                        for (final sel in rule.selectedProductNames) {
+                          if (_normalize(sel).contains(rbNorm)) {
+                            foundBrands.add(rb);
+                            matchedCatalogBrand = true;
+                            break;
+                          }
                         }
                       }
                       if (!matchedCatalogBrand &&
@@ -4866,10 +5159,7 @@ class PromotionalRuleMatcher {
   /// named in its text is a sample of the catalog, not a restriction.
   static bool isBroadCompanyWideSpendRule(PromotionalRuleItem rule) {
     if (!isCompanyWideSpendRule(rule)) return false;
-    final listed = math.max(
-      rule.selectedBarcodes.where((b) => b.trim().isNotEmpty).length,
-      rule.selectedProductNames.where((n) => n.trim().isNotEmpty).length,
-    );
+    final listed = math.max(rule.listedBarcodeCount, rule.listedNameCount);
     return listed >= 20;
   }
 
@@ -4880,7 +5170,7 @@ class PromotionalRuleMatcher {
   static bool isBarcodeScopedSpendRule(PromotionalRuleItem rule) {
     if (rule.isCombo) return false;
     if (!(rule.isSpendBased || rule.conditionType == 'by_spend')) return false;
-    if (!rule.selectedBarcodes.any((b) => b.trim().isNotEmpty)) return false;
+    if (rule.listedBarcodeCount == 0) return false;
     return !isCompanyWideSpendRule(rule);
   }
 
@@ -4894,7 +5184,9 @@ class PromotionalRuleMatcher {
         .map((b) => b.trim())
         .where((b) => b.isNotEmpty)
         .toList();
-    if (catalog.isEmpty) return false;
+    // TAG-101: a set-backed rule holds this receipt's members only, which is
+    // exact for this line; whether it lists barcodes at all is the summary's.
+    if (rule.listedBarcodeCount == 0) return false;
     if (catalog.contains(barcode)) return false;
     if (catalog.any((b) => barcodePrefixVariant(barcode, b))) {
       return false;
@@ -4904,6 +5196,122 @@ class PromotionalRuleMatcher {
 
   /// Whether a company-flagged product may count toward [rule] without
   /// matching the rule's brands (TAG-67).
+  /// TAG-102: the product is one of the rule's listed products: same barcode
+  /// (or the 12/13-digit variant), else the exact catalog name.
+  static bool listedItemMatch(ExtractedProductItem product, PromotionalRuleItem rule) {
+    final barcode = product.barcode.trim();
+    if (barcode.isNotEmpty && rule.selectedBarcodes.isNotEmpty) {
+      if (rule.selectedBarcodes.any((b) => b.trim() == barcode)) return true;
+      if (rule.selectedBarcodes.any((b) => barcodePrefixVariant(barcode, b))) return true;
+    }
+    final name = _normalize(product.name);
+    return name.isNotEmpty &&
+        rule.selectedProductNames.any((sel) {
+          final n = _normalize(sel);
+          return n.isNotEmpty && n == name;
+        });
+  }
+
+  /// TAG-126 (AIR-91): [products] where each line read with no barcode gets
+  /// the barcode of its catalog product when that is safe (see
+  /// [CatalogBarcodeFill]): the name is kept and the line is marked
+  /// `barcodeSource: catalog_fill`. [catalog] is the campaign company's own
+  /// catalog. Membership of set-backed rules comes from the server for the
+  /// candidate barcodes; when it cannot be read nothing is filled. Returns
+  /// [products] itself when no line changes.
+  static Future<List<ExtractedProductItem>> fillMissingBarcodes({
+    required List<ExtractedProductItem> products,
+    required List<CatalogProductRef> catalog,
+    required List<PromotionalRuleItem> rules,
+  }) async {
+    if (catalog.isEmpty || products.isEmpty) return products;
+    if (!rules.any((r) => r.hasListedItems)) return products;
+    final perLine = <int, List<String>>{};
+    for (int i = 0; i < products.length; i++) {
+      final p = products[i];
+      if (p.barcode.trim().isNotEmpty || p.name.trim().isEmpty) continue;
+      final found = CatalogBarcodeFill.candidates(p.name, catalog);
+      if (found.isNotEmpty && found.length <= kCatalogFillMaxCandidates) perLine[i] = found;
+    }
+    if (perLine.isEmpty) return products;
+    final nameOf = <String, String>{};
+    for (final item in catalog) {
+      nameOf.putIfAbsent(item.barcode.trim(), () => item.name);
+    }
+    final probes = <ExtractedProductItem>[
+      for (final barcode in {for (final c in perLine.values) ...c})
+        ExtractedProductItem(
+          name: nameOf[barcode] ?? '',
+          price: 0,
+          quantity: 1,
+          isTargetCompany: true,
+          barcode: barcode,
+        ),
+    ];
+    // Every rule, set-backed ones with the members of the candidates and of
+    // the lines as read (so "before" and "after" are judged the same way).
+    var judgedAll = rules;
+    if (ProductSetMembership.needsMembers(rules)) {
+      final asked = [...probes, for (final i in perLine.keys) products[i]];
+      if (asked.length > 80) return products;
+      try {
+        judgedAll = await ProductSetMembership.hydrate(rules, asked);
+      } catch (_) {
+        return products;
+      }
+    }
+    final judged = [
+      for (final r in judgedAll)
+        if (r.hasListedItems) r,
+    ];
+    final probeByBarcode = {for (final p in probes) p.barcode: p};
+    final memo = <String, Set<String>>{};
+    Set<String> rulesListing(String barcode) => memo.putIfAbsent(barcode, () {
+          final probe = probeByBarcode[barcode];
+          if (probe == null) return const <String>{};
+          // Barcode only: the catalog name of a candidate is not on the receipt.
+          final byBarcode = probe.copyWith(name: '');
+          return {
+            for (int r = 0; r < judged.length; r++)
+              if (listedItemMatch(byBarcode, judged[r]))
+                judged[r].id.isNotEmpty ? judged[r].id : 'rule_$r',
+          };
+        });
+    // The fill must never take a line out of a rule it already counted in
+    // (e.g. the company-spend bypass of a company-wide rule whose own list
+    // does not hold the filled barcode).
+    // "Before" is judged as the final match would see the unfilled line: the
+    // enrichment flags it as a company product (its name names a catalog
+    // product), and the campaign brand words are passed as in the real match.
+    final campaignBrands = _extractCampaignBrands(judgedAll);
+    bool losesARule(ExtractedProductItem before, ExtractedProductItem after) {
+      final asFinal = before.copyWith(isTargetCompany: true);
+      for (final r in judgedAll) {
+        if (_matchesProduct(asFinal, r.triggerProduct, r, campaignBrands, judgedAll) &&
+            !_matchesProduct(after, r.triggerProduct, r, campaignBrands, judgedAll)) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    var changed = false;
+    final out = List<ExtractedProductItem>.of(products);
+    perLine.forEach((i, found) {
+      final barcode = CatalogBarcodeFill.choose(found, rulesListing);
+      if (barcode == null) return;
+      final filled = out[i].copyWith(
+        barcode: barcode,
+        isTargetCompany: true,
+        barcodeSource: kBarcodeSourceCatalogFill,
+      );
+      if (losesARule(out[i], filled)) return;
+      out[i] = filled;
+      changed = true;
+    });
+    return changed ? out : products;
+  }
+
   static bool companySpendBypassAllowed(
     ExtractedProductItem product,
     PromotionalRuleItem rule,
@@ -4914,8 +5322,7 @@ class PromotionalRuleMatcher {
 
   static bool _ruleHasItemScope(PromotionalRuleItem? rule) =>
       rule != null &&
-      (rule.selectedBarcodes.any((b) => b.trim().isNotEmpty) ||
-          rule.selectedProductNames.any((n) => n.trim().isNotEmpty) ||
+      (rule.hasListedItems ||
           rule.requiredBrands.any((b) => b.trim().isNotEmpty));
 
   static bool _matchesProduct(
@@ -4926,6 +5333,23 @@ class PromotionalRuleMatcher {
     List<PromotionalRuleItem>? siblingRules,
     bool allowCompanySpendBypass = true,
   ]) {
+    // TAG-102: a rule that lists products and does not ask for brand words
+    // matches its own products only: the barcode (or its 12/13-digit
+    // variant), then the exact catalog name. No brand word, trigger word or
+    // company flag widens it.
+    if (rule != null && rule.listOnlyMatching) {
+      return listedItemMatch(product, rule);
+    }
+    // TAG-127: in the guarded pricing a narrow offer does not take a line
+    // outside its own list that a company-wide spend rule accepts.
+    final guardKeys = _generalAcceptedLineKeys;
+    if (guardKeys != null &&
+        rule != null &&
+        isNarrowListedSpendRule(rule) &&
+        guardKeys.contains(generalLineKey(product)) &&
+        !listedItemMatch(product, rule)) {
+      return false;
+    }
     // Company spend bypass: a target-company product counts toward a spend rule
     // even when its (often OCR-misspelled) name doesn't match the rule's brands.
     // Exception: if the rule has its own item scope (barcodes / names / brands)
@@ -4961,8 +5385,7 @@ class PromotionalRuleMatcher {
     if (!isCompanySpendRule &&
         triggerProduct.trim().isEmpty &&
         (rule == null ||
-            (rule.selectedBarcodes.isEmpty &&
-                rule.selectedProductNames.isEmpty &&
+            (!rule.hasListedItems &&
                 rule.requiredBrands.isEmpty))) {
       return false;
     }
@@ -5013,7 +5436,7 @@ class PromotionalRuleMatcher {
             other.id != rule.id &&
             !other.isCombo &&
             (other.isSpendBased || other.conditionType == 'by_spend') &&
-            other.selectedBarcodes.any((b) => b.trim().isNotEmpty) &&
+            other.listedBarcodeCount > 0 &&
             isCompanyWideSpendRule(other) &&
             !_barcodeOutsideRuleCatalog(product, other));
 
@@ -5871,7 +6294,13 @@ class PromotionalRuleMatcher {
 
   /// Spend rules on the same product set share one pool, whatever their wording.
   static String? _spendPoolKey(PromotionalRuleItem rule) {
-    if (!rule.isSpendBased || rule.isCombo || rule.selectedBarcodes.isEmpty) return null;
+    if (!rule.isSpendBased || rule.isCombo) return null;
+    // TAG-101: the whole set is identified by its hash (same grouping).
+    if (rule.isSetBacked) {
+      final set = rule.productSet!;
+      return set.barcodeCount > 0 && set.hash.isNotEmpty ? 'spend_pool_#${set.hash}' : null;
+    }
+    if (rule.selectedBarcodes.isEmpty) return null;
     final codes = rule.selectedBarcodes.map((b) => b.trim()).where((b) => b.isNotEmpty).toSet().toList()..sort();
     if (codes.isEmpty) return null;
     return 'spend_pool_${codes.join(',')}';

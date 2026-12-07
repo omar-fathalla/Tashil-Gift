@@ -1,16 +1,22 @@
-import 'package:al_mraay/core/config/ai_config.dart';
+import 'package:al_mraay/core/services/catalog_barcode_fill.dart';
 import 'dart:convert';
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart' hide TextDirection;
+import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:http/http.dart' as http;
 
+import '../../../../core/design/m3_scope.dart';
+import '../../../../core/design/tokens.dart';
+import '../../../../core/design/widgets/dialogs.dart';
+import '../../../../core/design/widgets/pos_widgets.dart' show EmptyState;
+import '../../../../core/design/widgets/sheets.dart';
+import '../../../../core/design/widgets/snackbars.dart';
+import '../../../../core/design/widgets/summary_card.dart';
 import '../../../../core/services/firebase_service.dart';
 import '../../../../core/services/ai_receipt_service.dart';
 import '../../../../core/services/receipt_deduplication_helper.dart';
@@ -35,8 +41,30 @@ import '../../../../core/services/firebase_scope.dart';
 enum PromoterDateFilter { today, custom, all }
 enum PromoterStatusFilter { all, accepted, rejected }
 
-/// Interactive Material Design 3 Dialog displaying the Invoices Log for Promoters
-/// with branch filtering, persistent branch pinning, real-time sync, and detailed search.
+/// The delegate's invoices log (TAG-110, M3 kit; see `docs/m3-catalog.md`).
+///
+/// Built only from the kit, top to bottom:
+/// * Container: C-27 dialog opened with [showTashilDialog] (F-17). Full
+///   screen with a C-21 app bar on compact (< 600dp), a basic dialog from
+///   600dp. The close button keeps the tooltip «إغلاق» (Maestro taps it) and
+///   the key `promoter_invoices_close` (Patrol taps it).
+/// * Numbers: P-07 [SummaryCard] facts (count, rejected, sales).
+/// * Filters: C-11 chips (branch, date, status), C-09 search bar, a C-28
+///   action sheet for «يوم / فترة» and the C-14 date and date range pickers.
+/// * List: C-22 outlined cards; each invoice is a C-23 row (number, time,
+///   amount), status and details as `labelMedium` texts in role colours,
+///   rejection reasons on `errorContainer`, the image as a C-01 button.
+/// * Recheck (admins only, unchanged guards): C-01 tonal button, disabled
+///   while that receipt is being rechecked; C-27 dialogs for the options,
+///   the success (one primary action chosen by the campaign's game type)
+///   and «still rejected».
+/// * Messages: C-30 [showTashilSnackBar] inside the dialog's own messenger.
+/// * Empty and error: P-06 [EmptyState].
+///
+/// The data and the actions (stream, branch history, filters, recheck,
+/// opening the gift screens) are unchanged; the gift screens keep the app's
+/// old theme. The dialog adds its own [M3Scope] because its route is built
+/// outside the receipt page's scope.
 class PromoterInvoicesDialog extends ConsumerStatefulWidget {
   final EventModel event;
 
@@ -45,29 +73,11 @@ class PromoterInvoicesDialog extends ConsumerStatefulWidget {
     required this.event,
   });
 
-  /// Static helper to display the dialog smoothly with M3 scale and fade transitions
+  /// Opens the log with the M3 enter and exit transition.
   static Future<void> show(BuildContext context, EventModel event) {
-    return showGeneralDialog(
+    return showTashilDialog<void>(
       context: context,
-      barrierDismissible: true,
-      barrierLabel: 'PromoterInvoicesDialog',
-      barrierColor: Colors.black54,
-      transitionDuration: const Duration(milliseconds: 300),
-      pageBuilder: (ctx, anim1, anim2) {
-        return PromoterInvoicesDialog(event: event);
-      },
-      transitionBuilder: (ctx, anim1, anim2, child) {
-        return ScaleTransition(
-          scale: CurvedAnimation(
-            parent: anim1,
-            curve: Curves.easeOutCubic,
-          ),
-          child: FadeTransition(
-            opacity: anim1,
-            child: child,
-          ),
-        );
-      },
+      builder: (ctx) => PromoterInvoicesDialog(event: event),
     );
   }
 
@@ -372,6 +382,50 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
     } catch (_) {}
   }
 
+  /// Test hook (TAG-110): opens the recheck success dialog with these
+  /// arguments, so tests can check its one primary action per game type.
+  @visibleForTesting
+  void debugShowRecheckSuccess({
+    required EventModel winningCampaign,
+    required String docId,
+    String? prizeTitle,
+    int totalChances = 1,
+    String? resolvedBranchId,
+    String? resolvedBranchName,
+    List<LinkedGiftAllocation> resolvedLinkedGifts = const [],
+    List<SpendAwardRound> awardRounds = const [],
+    VoidCallback? onViewAccepted,
+  }) {
+    _showRecheckSuccessDialog(
+      context: context,
+      isAr: true,
+      strings: AppStrings.of(ref),
+      winningCampaign: winningCampaign,
+      docId: docId,
+      prizeTitle: prizeTitle,
+      totalChances: totalChances,
+      resolvedBranchId: resolvedBranchId,
+      resolvedBranchName: resolvedBranchName,
+      resolvedLinkedGifts: resolvedLinkedGifts,
+      awardRounds: awardRounds,
+      onViewAccepted: onViewAccepted,
+    );
+  }
+
+  /// Test hook (TAG-110): marks a receipt as being rechecked, the state the
+  /// recheck button shows while [_executeRecheck] runs.
+  @visibleForTesting
+  void debugMarkRechecking(String docId) => setState(() => _recheckingDocIds.add(docId));
+
+  /// Messages shown inside the dialog (the app's own messenger is behind it).
+  final GlobalKey<ScaffoldMessengerState> _messengerKey = GlobalKey<ScaffoldMessengerState>();
+
+  void _snack(String message) {
+    final ctx = _messengerKey.currentContext;
+    if (ctx == null) return;
+    showTashilSnackBar(ctx, message);
+  }
+
   Future<void> _togglePinBranch(String branchName) async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -385,13 +439,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
           setState(() {
             _pinnedBranch = null;
           });
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(strings.branchUnpinnedSuccess),
-              duration: const Duration(seconds: 2),
-              behavior: SnackBarBehavior.floating,
-            ),
-          );
+          _snack(strings.branchUnpinnedSuccess);
         }
       } else {
         // Pin
@@ -401,15 +449,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
           setState(() {
             _pinnedBranch = branchName;
           });
-          final colorScheme = Theme.of(context).colorScheme;
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('${strings.branchPinnedSuccess}: $branchName'),
-              duration: const Duration(seconds: 2),
-              backgroundColor: colorScheme.primary,
-              behavior: SnackBarBehavior.floating,
-            ),
-          );
+          _snack('${strings.branchPinnedSuccess}: $branchName');
         }
       }
     } catch (_) {}
@@ -427,13 +467,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
 
   void _copyText(String text, String message) {
     Clipboard.setData(ClipboardData(text: text));
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        duration: const Duration(seconds: 2),
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
+    _snack(message);
   }
 
   bool _matchesDateFilter(DateTime? dt) {
@@ -514,48 +548,37 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
     final strings = AppStrings.of(ref);
     final isAr = strings.isAr;
     final activeCountry = ref.watch(activeCountryProvider);
     final currencySymbol = activeCountry.currencySymbol;
-    final mediaQuery = MediaQuery.of(context);
-    final screenWidth = mediaQuery.size.width;
-    final screenHeight = mediaQuery.size.height;
-    final isMobile = screenWidth < 650;
 
     _initStream();
     _ensureBranchHistory();
 
-    return Directionality(
-      textDirection: isAr ? TextDirection.rtl : TextDirection.ltr,
-      child: Dialog(
-        backgroundColor: colorScheme.surfaceContainerHigh,
-        surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(isMobile ? 20 : 28),
-          side: BorderSide(
-            color: colorScheme.outlineVariant.withValues(alpha: 0.6),
-            width: 1,
-          ),
-        ),
-        insetPadding: EdgeInsets.symmetric(
-          horizontal: isMobile ? 10 : 28,
-          vertical: isMobile ? 12 : 24,
-        ),
-        child: Container(
-          width: isMobile ? double.infinity : 980,
-          height: isMobile ? screenHeight * 0.94 : screenHeight * 0.88,
-          constraints: const BoxConstraints(maxWidth: 1060, maxHeight: 920),
-          child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+    return M3Scope(
+      child: Directionality(
+        textDirection: isAr ? TextDirection.rtl : TextDirection.ltr,
+        child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
             stream: _invoicesStream,
             builder: (context, snapshot) {
               final cacheKey = widget.event.id.isNotEmpty ? widget.event.id : widget.event.companySlug;
               final cachedInvoices = _cachedCampaignInvoices[cacheKey];
 
               if (snapshot.hasError && (cachedInvoices == null || cachedInvoices.isEmpty)) {
-                return _buildErrorState(colorScheme, strings, snapshot.error);
+                return _buildFrame(
+                  context: context,
+                  strings: strings,
+                  isAr: isAr,
+                  summary: null,
+                  filters: null,
+                  slivers: [
+                    SliverFillRemaining(
+                      hasScrollBody: false,
+                      child: _buildErrorState(context, strings, snapshot.error),
+                    ),
+                  ],
+                );
               }
 
               // 1. Strictly Canonical Branches from Event definition
@@ -714,311 +737,246 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
                 totalSales += val;
               }
 
-              return Column(
-                children: [
-                  // 1. Dialog Header
-                  _buildHeader(
-                    context: context,
-                    colorScheme: colorScheme,
-                    strings: strings,
-                    isMobile: isMobile,
-                    filteredCount: filteredInvoices.length,
-                    totalAccepted: totalAcceptedInvoices,
-                    totalRejected: totalRejectedInvoices,
-                    totalSales: totalSales,
-                    currencySymbol: currencySymbol,
-                    isAr: isAr,
-                  ),
+              final Widget list;
+              if (snapshot.connectionState == ConnectionState.waiting && campaignInvoices.isEmpty) {
+                list = const SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Center(child: CircularProgressIndicator()),
+                );
+              } else if (filteredInvoices.isEmpty) {
+                list = SliverToBoxAdapter(child: _buildEmptyState(context, strings));
+              } else {
+                list = _buildInvoicesList(
+                  context: context,
+                  strings: strings,
+                  invoices: filteredInvoices,
+                  currencySymbol: currencySymbol,
+                  activeCountry: activeCountry,
+                  isAr: isAr,
+                );
+              }
 
-                  const Divider(height: 1, thickness: 1),
-
-                  // 2. Filter & Search Controls (Branches Bar + Date Chips + Status Chips + Search Box)
-                  _buildFilterControls(
-                    context: context,
-                    colorScheme: colorScheme,
-                    strings: strings,
-                    isMobile: isMobile,
-                    availableBranches: canonicalBranches,
-                    branchCounts: branchInvoiceCounts,
-                    totalCount: totalCampaignInvoices,
-                    acceptedCount: totalAcceptedInvoices,
-                    rejectedCount: totalRejectedInvoices,
-                    isAr: isAr,
-                  ),
-
-                  const Divider(height: 1, thickness: 1),
-
+              return _buildFrame(
+                context: context,
+                strings: strings,
+                isAr: isAr,
+                summary: _buildSummary(
+                  context: context,
+                  strings: strings,
+                  filteredCount: filteredInvoices.length,
+                  totalRejected: totalRejectedInvoices,
+                  totalSales: totalSales,
+                  currencySymbol: currencySymbol,
+                  isAr: isAr,
+                ),
+                filters: _buildFilterControls(
+                  context: context,
+                  strings: strings,
+                  availableBranches: canonicalBranches,
+                  branchCounts: branchInvoiceCounts,
+                  totalCount: totalCampaignInvoices,
+                  acceptedCount: totalAcceptedInvoices,
+                  rejectedCount: totalRejectedInvoices,
+                  isAr: isAr,
+                ),
+                slivers: [
                   if (_otherSessionCount > 0 &&
                       _branchRemoteKey != null &&
                       _branchRemoteKey == _selectedBranch)
-                    _buildOtherSessionsNote(colorScheme, isAr),
-
-                  // 3. Invoices List View
-                  Expanded(
-                    child: snapshot.connectionState == ConnectionState.waiting && campaignInvoices.isEmpty
-                        ? const Center(child: CircularProgressIndicator())
-                        : filteredInvoices.isEmpty
-                            ? _buildEmptyState(colorScheme, strings, isMobile)
-                            : _buildInvoicesList(
-                                context: context,
-                                colorScheme: colorScheme,
-                                strings: strings,
-                                isMobile: isMobile,
-                                invoices: filteredInvoices,
-                                currencySymbol: currencySymbol,
-                                activeCountry: activeCountry,
-                                isAr: isAr,
-                              ),
-                  ),
+                    SliverToBoxAdapter(child: _buildOtherSessionsNote(context, isAr)),
+                  list,
                 ],
               );
             },
+          ),
+      ),
+    );
+  }
+
+  /// Full screen on compact, a basic dialog from 600dp. Both carry their own
+  /// [ScaffoldMessenger] so messages show above the dialog.
+  Widget _buildFrame({
+    required BuildContext context,
+    required AppStrings strings,
+    required bool isAr,
+    required Widget? summary,
+    required Widget? filters,
+    required List<Widget> slivers,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    final size = MediaQuery.sizeOf(context);
+    final compact = size.width < TashilSizes.compactMax;
+    final isAnonymous = ref.read(firebaseAuthProvider).currentUser?.isAnonymous ?? false;
+
+    final close = IconButton(
+      key: const ValueKey('promoter_invoices_close'),
+      icon: const Icon(Icons.close_rounded),
+      tooltip: strings.close,
+      onPressed: () => Navigator.of(context).pop(),
+    );
+
+    final heading = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(strings.promoterInvoicesDialogTitle, maxLines: 1, overflow: TextOverflow.ellipsis),
+        Text(
+          '${widget.event.eventName} — ${widget.event.targetCompany}',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+        ),
+      ],
+    );
+
+    final content = CustomScrollView(
+      controller: _scrollController,
+      slivers: [
+        SliverToBoxAdapter(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (isAnonymous)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    TashilSpacing.lg,
+                    TashilSpacing.sm,
+                    TashilSpacing.lg,
+                    0,
+                  ),
+                  child: Text(
+                    Directionality.of(context) == TextDirection.rtl
+                        ? 'تظهر فواتيرك المرفوعة من هذا الجهاز فقط (السجل محفوظ على هذا الجهاز)'
+                        : 'Showing receipts uploaded from this device (history saved on this device)',
+                    key: const Key('promoter_invoices_device_note'),
+                    style: textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ?summary,
+              ?filters,
+            ],
+          ),
+        ),
+        ...slivers,
+      ],
+    );
+
+    if (compact) {
+      return Dialog.fullscreen(
+        child: ScaffoldMessenger(
+          key: _messengerKey,
+          child: Scaffold(
+            appBar: AppBar(
+              automaticallyImplyLeading: false,
+              leading: close,
+              title: heading,
+            ),
+            body: content,
+          ),
+        ),
+      );
+    }
+
+    return Dialog(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: 980,
+          maxHeight: (size.height * 0.88).clamp(0, 920),
+        ),
+        child: SizedBox(
+          height: (size.height * 0.88).clamp(0, 920),
+          child: ScaffoldMessenger(
+            key: _messengerKey,
+            child: Scaffold(
+              backgroundColor: scheme.surfaceContainerHigh,
+              body: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Padding(
+                    padding: const EdgeInsetsDirectional.fromSTEB(
+                      TashilSpacing.xl,
+                      TashilSpacing.lg,
+                      TashilSpacing.sm,
+                      TashilSpacing.sm,
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: DefaultTextStyle.merge(
+                            style: textTheme.headlineSmall,
+                            child: heading,
+                          ),
+                        ),
+                        close,
+                      ],
+                    ),
+                  ),
+                  const Divider(height: 1),
+                  Expanded(child: content),
+                ],
+              ),
+            ),
           ),
         ),
       ),
     );
   }
 
-  Widget _buildHeader({
+  /// Count, rejected and sales for the current filters (P-07 facts).
+  Widget _buildSummary({
     required BuildContext context,
-    required ColorScheme colorScheme,
     required AppStrings strings,
-    required bool isMobile,
     required int filteredCount,
-    required int totalAccepted,
     required int totalRejected,
     required double totalSales,
     required String currencySymbol,
     required bool isAr,
   }) {
-    return Container(
-      padding: EdgeInsets.symmetric(
-        horizontal: isMobile ? 14 : 22,
-        vertical: isMobile ? 12 : 16,
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        TashilSpacing.lg,
+        TashilSpacing.md,
+        TashilSpacing.lg,
+        0,
       ),
-      decoration: BoxDecoration(
-        color: colorScheme.surfaceContainerLowest,
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(isMobile ? 20 : 28),
-        ),
-      ),
-      child: Row(
-        children: [
-          // Icon Container
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              gradient: themeGradient(colorScheme),
-              borderRadius: BorderRadius.circular(14),
-              boxShadow: [
-                BoxShadow(
-                  color: colorScheme.primary.withValues(alpha: 0.25),
-                  blurRadius: 8,
-                  offset: const Offset(0, 3),
-                ),
-              ],
+      child: SummaryCard(
+        icon: Icons.receipt_long_rounded,
+        title: isAr ? 'الفواتير المعروضة' : 'Shown invoices',
+        labels: [
+          if (_pinnedBranch != null && _pinnedBranch!.isNotEmpty)
+            SummaryLabel(
+              _pinnedBranch!,
+              container: scheme.secondaryContainer,
+              onContainer: scheme.onSecondaryContainer,
             ),
-            child: const Icon(
-              Icons.receipt_long_rounded,
-              color: Colors.white,
-              size: 22,
+        ],
+        trailingValue: '$filteredCount فاتورة',
+        facts: [
+          if (totalRejected > 0)
+            SummaryFact(
+              label: isAr ? 'المرفوضة' : 'Rejected',
+              value: isAr ? '$totalRejected مرفوضة' : '$totalRejected Rejected',
+              icon: Icons.cancel_rounded,
             ),
-          ),
-          const SizedBox(width: 12),
-
-          // Titles & Subtitles
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Row(
-                  children: [
-                    Flexible(
-                      child: Text(
-                        strings.promoterInvoicesDialogTitle,
-                        style: GoogleFonts.cairo(
-                          fontWeight: FontWeight.bold,
-                          fontSize: isMobile ? 15 : 18,
-                          color: colorScheme.onSurface,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    if (_pinnedBranch != null && _pinnedBranch!.isNotEmpty) ...[
-                      const SizedBox(width: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: colorScheme.primaryContainer.withValues(alpha: 0.5),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: colorScheme.primary.withValues(alpha: 0.3)),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(Icons.push_pin_rounded, size: 12, color: colorScheme.primary),
-                            const SizedBox(width: 4),
-                            Text(
-                              _pinnedBranch!,
-                              style: GoogleFonts.cairo(
-                                fontSize: 11,
-                                fontWeight: FontWeight.bold,
-                                color: colorScheme.primary,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-                if (ref.read(firebaseAuthProvider).currentUser?.isAnonymous ?? false)
-                  Text(
-                    Directionality.of(context) == TextDirection.rtl
-                        ? 'تظهر فواتيرك المرفوعة من هذا الجهاز فقط (السجل محفوظ على هذا الجهاز)'
-                        : 'Showing receipts uploaded from this device (history saved on this device)',
-                    key: const Key('promoter_invoices_device_note'),
-                    style: GoogleFonts.cairo(fontSize: 11, color: colorScheme.onSurfaceVariant),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                Text(
-                  '${widget.event.eventName} — ${widget.event.targetCompany}',
-                  style: GoogleFonts.cairo(
-                    fontSize: isMobile ? 11.5 : 12.5,
-                    color: colorScheme.onSurfaceVariant,
-                    fontWeight: FontWeight.w500,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ],
-            ),
-          ),
-
-          // Live Quick Stats (Count & Sales Pill)
-          if (!isMobile) ...[
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-              decoration: BoxDecoration(
-                color: colorScheme.primaryContainer.withValues(alpha: 0.5),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: colorScheme.primary.withValues(alpha: 0.2)),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.tag_rounded, size: 16, color: colorScheme.primary),
-                  const SizedBox(width: 4),
-                  Text(
-                    '$filteredCount فاتورة',
-                    style: GoogleFonts.cairo(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 13,
-                      color: colorScheme.onPrimaryContainer,
-                    ),
-                  ),
-                  if (totalRejected > 0) ...[
-                    const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: colorScheme.errorContainer,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.cancel_rounded, size: 12, color: colorScheme.onErrorContainer),
-                          const SizedBox(width: 4),
-                          Text(
-                            isAr ? '$totalRejected مرفوضة' : '$totalRejected Rejected',
-                            style: GoogleFonts.cairo(
-                              fontSize: 11,
-                              fontWeight: FontWeight.bold,
-                              color: colorScheme.onErrorContainer,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                  const SizedBox(width: 12),
-                  Container(width: 1, height: 16, color: colorScheme.outlineVariant),
-                  const SizedBox(width: 12),
-                  Icon(Icons.monetization_on_rounded, size: 16, color: colorScheme.onTertiaryFixedVariant),
-                  const SizedBox(width: 4),
-                  Text(
-                    '${totalSales.toStringAsFixed(totalSales == totalSales.roundToDouble() ? 0 : 2)} $currencySymbol',
-                    style: GoogleFonts.cairo(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 13,
-                      color: colorScheme.onTertiaryFixedVariant,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 12),
-          ] else ...[
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              decoration: BoxDecoration(
-                color: colorScheme.primaryContainer.withValues(alpha: 0.5),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    '#$filteredCount',
-                    style: GoogleFonts.cairo(fontSize: 11, fontWeight: FontWeight.bold, color: colorScheme.primary),
-                  ),
-                  if (totalRejected > 0) ...[
-                    const SizedBox(width: 4),
-                    Icon(Icons.cancel_rounded, size: 10, color: colorScheme.onErrorContainer),
-                    const SizedBox(width: 2),
-                    Text(
-                      '$totalRejected',
-                      style: GoogleFonts.cairo(fontSize: 10, fontWeight: FontWeight.bold, color: colorScheme.onErrorContainer),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            const SizedBox(width: 6),
-          ],
-
-          // Close Dialog Button
-          IconButton.filledTonal(
-            icon: const Icon(Icons.close_rounded, size: 20),
-            tooltip: strings.close,
-            style: IconButton.styleFrom(
-              padding: const EdgeInsets.all(8),
-              visualDensity: VisualDensity.compact,
-            ),
-            onPressed: () => Navigator.of(context).pop(),
+          SummaryFact(
+            label: isAr ? 'المبيعات' : 'Sales',
+            value:
+                '${totalSales.toStringAsFixed(totalSales == totalSales.roundToDouble() ? 0 : 2)} $currencySymbol',
+            icon: Icons.payments_rounded,
           ),
         ],
+        margin: EdgeInsets.zero,
       ),
-    );
-  }
-
-  LinearGradient themeGradient(ColorScheme colorScheme) {
-    return LinearGradient(
-      colors: [colorScheme.primary, colorScheme.tertiary],
-      begin: Alignment.topLeft,
-      end: Alignment.bottomRight,
     );
   }
 
   Widget _buildFilterControls({
     required BuildContext context,
-    required ColorScheme colorScheme,
     required AppStrings strings,
-    required bool isMobile,
     required List<String> availableBranches,
     required Map<String, int> branchCounts,
     required int totalCount,
@@ -1026,290 +984,141 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
     required int rejectedCount,
     required bool isAr,
   }) {
-    return Container(
-      padding: EdgeInsets.symmetric(
-        horizontal: isMobile ? 12 : 18,
-        vertical: isMobile ? 10 : 12,
-      ),
-      color: colorScheme.surfaceContainerLowest,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // 1. Branch Selector & Pin Action Bar
-          Row(
-            children: [
-              Icon(Icons.storefront_rounded, size: 18, color: colorScheme.primary),
-              const SizedBox(width: 6),
-              Text(
-                strings.branchField,
-                style: GoogleFonts.cairo(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 13,
-                  color: colorScheme.onSurface,
-                ),
-              ),
-              const SizedBox(width: 8),
+    final textTheme = Theme.of(context).textTheme;
+    final hasBranch = _selectedBranch != null && _selectedBranch!.isNotEmpty;
+    final isPinned = hasBranch && _pinnedBranch == _selectedBranch;
 
-              // Pin Button for active branch
-              if (_selectedBranch != null && _selectedBranch!.isNotEmpty) ...[
-                Tooltip(
-                  message: _pinnedBranch == _selectedBranch
-                      ? strings.unpinBranchTooltip
-                      : strings.pinMyBranchTooltip,
-                  child: InkWell(
-                    onTap: () => _togglePinBranch(_selectedBranch!),
-                    borderRadius: BorderRadius.circular(12),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: _pinnedBranch == _selectedBranch
-                            ? colorScheme.primary
-                            : colorScheme.surfaceContainerHighest,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: _pinnedBranch == _selectedBranch
-                              ? colorScheme.primary
-                              : colorScheme.outlineVariant,
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            _pinnedBranch == _selectedBranch
-                                ? Icons.push_pin_rounded
-                                : Icons.push_pin_outlined,
-                            size: 13,
-                            color: _pinnedBranch == _selectedBranch
-                                ? colorScheme.onPrimary
-                                : colorScheme.onSurfaceVariant,
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            _pinnedBranch == _selectedBranch
-                                ? strings.pinnedBranchBadge
-                                : strings.pinMyBranchTooltip,
-                            style: GoogleFonts.cairo(
-                              fontSize: 11,
-                              fontWeight: FontWeight.bold,
-                              color: _pinnedBranch == _selectedBranch
-                                  ? colorScheme.onPrimary
-                                  : colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
+    Widget chipRow(List<Widget> chips) => SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.lg),
+          child: Row(
+            children: [
+              for (final (i, c) in chips.indexed) ...[
+                if (i > 0) const SizedBox(width: TashilSpacing.sm),
+                c,
               ],
             ],
           ),
-          const SizedBox(height: 8),
+        );
 
-          // Horizontal Branches Chips Bar
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
+    return Padding(
+      padding: const EdgeInsets.only(top: TashilSpacing.md, bottom: TashilSpacing.sm),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // 1. Branch + pin action
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.lg),
             child: Row(
               children: [
-                // "All Branches" Chip with total count
-                ChoiceChip(
-                  label: Text('${strings.promoterAllBranchesOption} ($totalCount)'),
-                  labelStyle: GoogleFonts.cairo(
-                    fontWeight: _selectedBranch == null || _selectedBranch!.isEmpty
-                        ? FontWeight.bold
-                        : FontWeight.w500,
-                    fontSize: 12,
+                Expanded(child: Text(strings.branchField, style: textTheme.titleSmall)),
+                if (hasBranch)
+                  TextButton.icon(
+                    onPressed: () => _togglePinBranch(_selectedBranch!),
+                    icon: Icon(isPinned ? Icons.push_pin_rounded : Icons.push_pin_outlined),
+                    label: Text(isPinned ? strings.pinnedBranchBadge : strings.pinMyBranchTooltip),
                   ),
-                  selected: _selectedBranch == null || _selectedBranch!.isEmpty,
-                  onSelected: (selected) {
-                    setState(() {
-                      _selectedBranch = null;
-                      _displayedCount = _pageSize;
-                    });
-                  },
-                  showCheckmark: true,
-                  avatar: const Icon(Icons.all_inclusive_rounded, size: 16),
-                ),
-                const SizedBox(width: 8),
-
-                // Individual Canonical Branch Chips with count
-                ...availableBranches.map((branchName) {
-                  final isSelected = _selectedBranch == branchName;
-                  final isPinned = _pinnedBranch == branchName;
-                  final count = branchCounts[branchName] ?? 0;
-
-                  return Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: ChoiceChip(
-                      label: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (isPinned) ...[
-                            Icon(
-                              Icons.push_pin_rounded,
-                              size: 12,
-                              color: isSelected ? colorScheme.primary : colorScheme.onSurfaceVariant,
-                            ),
-                            const SizedBox(width: 4),
-                          ],
-                          Text('$branchName ($count)'),
-                        ],
-                      ),
-                      labelStyle: GoogleFonts.cairo(
-                        fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                        fontSize: 12,
-                      ),
-                      selected: isSelected,
-                      selectedColor: colorScheme.primaryContainer,
-                      onSelected: (selected) {
-                        setState(() {
-                          _selectedBranch = selected ? branchName : null;
-                          _displayedCount = _pageSize;
-                        });
-                      },
-                    ),
-                  );
-                }),
               ],
             ),
           ),
-          const SizedBox(height: 12),
-
-          // 2. Search Box
-          _buildSearchField(colorScheme, strings),
-          const SizedBox(height: 10),
-
-          // 3. Filter Row: Date Chips + Status Chips
-          if (isMobile) ...[
-            _buildDateFilterChips(context, colorScheme, strings, isAr),
-            const SizedBox(height: 8),
-            _buildStatusFilterChips(colorScheme, strings, acceptedCount, rejectedCount, isAr),
-          ] else ...[
-            Row(
-              children: [
-                Expanded(
-                  child: _buildDateFilterChips(context, colorScheme, strings, isAr),
-                ),
-                const SizedBox(width: 14),
-                _buildStatusFilterChips(colorScheme, strings, acceptedCount, rejectedCount, isAr),
-              ],
+          const SizedBox(height: TashilSpacing.xs),
+          chipRow([
+            ChoiceChip(
+              avatar: const Icon(Icons.all_inclusive_rounded),
+              label: Text('${strings.promoterAllBranchesOption} ($totalCount)'),
+              selected: !hasBranch,
+              onSelected: (selected) {
+                setState(() {
+                  _selectedBranch = null;
+                  _displayedCount = _pageSize;
+                });
+              },
             ),
-          ],
+            for (final branchName in availableBranches)
+              ChoiceChip(
+                avatar: _pinnedBranch == branchName ? const Icon(Icons.push_pin_rounded) : null,
+                label: Text('$branchName (${branchCounts[branchName] ?? 0})'),
+                selected: _selectedBranch == branchName,
+                onSelected: (selected) {
+                  setState(() {
+                    _selectedBranch = selected ? branchName : null;
+                    _displayedCount = _pageSize;
+                  });
+                },
+              ),
+          ]),
+          const SizedBox(height: TashilSpacing.md),
+
+          // 2. Search (C-09)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.lg),
+            child: _buildSearchField(strings),
+          ),
+          const SizedBox(height: TashilSpacing.md),
+
+          // 3. Date and status (C-11)
+          chipRow(_buildDateFilterChips(context, strings, isAr)),
+          const SizedBox(height: TashilSpacing.sm),
+          chipRow(_buildStatusFilterChips(strings, acceptedCount, rejectedCount, isAr)),
         ],
       ),
     );
   }
 
-  Widget _buildSearchField(ColorScheme colorScheme, AppStrings strings) {
-    return TextField(
+  Widget _buildSearchField(AppStrings strings) {
+    return SearchBar(
       controller: _searchController,
+      hintText: strings.searchInvoicesPlaceholder,
+      leading: const Icon(Icons.search_rounded),
+      trailing: [
+        if (_searchController.text.isNotEmpty)
+          IconButton(
+            icon: const Icon(Icons.clear_rounded),
+            tooltip: strings.isAr ? 'مسح' : 'Clear',
+            onPressed: () {
+              _searchController.clear();
+              setState(() {
+                _displayedCount = _pageSize;
+              });
+            },
+          ),
+      ],
       onChanged: (_) {
         setState(() {
           _displayedCount = _pageSize;
         });
       },
-      decoration: InputDecoration(
-        hintText: strings.searchInvoicesPlaceholder,
-        hintStyle: GoogleFonts.cairo(fontSize: 12.5, color: colorScheme.onSurfaceVariant.withValues(alpha: 0.7)),
-        prefixIcon: const Icon(Icons.search_rounded, size: 20),
-        suffixIcon: _searchController.text.isNotEmpty
-            ? IconButton(
-                icon: const Icon(Icons.clear_rounded, size: 18),
-                onPressed: () {
-                  _searchController.clear();
-                  setState(() {
-                    _displayedCount = _pageSize;
-                  });
-                },
-              )
-            : null,
-        isDense: true,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        filled: true,
-        fillColor: colorScheme.surfaceContainerHigh,
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(color: colorScheme.outlineVariant),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(color: colorScheme.outlineVariant.withValues(alpha: 0.5)),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(color: colorScheme.primary, width: 1.5),
-        ),
-      ),
     );
   }
 
-  Widget _buildDateFilterChips(
+  List<Widget> _buildDateFilterChips(
     BuildContext context,
-    ColorScheme colorScheme,
     AppStrings strings,
     bool isAr,
   ) {
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          // 1. Default "Today" Chip
-          _buildDateChip(
-            label: isAr ? 'اليوم' : 'Today',
-            filter: PromoterDateFilter.today,
-            colorScheme: colorScheme,
-            icon: Icons.today_rounded,
-          ),
-          const SizedBox(width: 6),
-
-          // 2. Interactive Animated Date Picker Chip (Single Day or Range)
-          _buildCustomDateChip(
-            context: context,
-            colorScheme: colorScheme,
-            strings: strings,
-            isAr: isAr,
-          ),
-          const SizedBox(width: 6),
-
-          // 3. "All" Dates Chip
-          _buildDateChip(
-            label: isAr ? 'الكل' : 'All',
-            filter: PromoterDateFilter.all,
-            colorScheme: colorScheme,
-          ),
-        ],
+    return [
+      _buildDateChip(
+        label: isAr ? 'اليوم' : 'Today',
+        filter: PromoterDateFilter.today,
+        icon: Icons.today_rounded,
       ),
-    );
+      _buildCustomDateChip(context: context, strings: strings, isAr: isAr),
+      _buildDateChip(
+        label: isAr ? 'الكل' : 'All',
+        filter: PromoterDateFilter.all,
+      ),
+    ];
   }
 
   Widget _buildDateChip({
     required String label,
     required PromoterDateFilter filter,
-    required ColorScheme colorScheme,
     IconData? icon,
   }) {
-    final isSelected = _dateFilter == filter;
     return FilterChip(
-      avatar: icon != null
-          ? Icon(
-              icon,
-              size: 14,
-              color: isSelected ? colorScheme.onPrimary : colorScheme.primary,
-            )
-          : null,
+      avatar: icon != null ? Icon(icon) : null,
       label: Text(label),
-      labelStyle: GoogleFonts.cairo(
-        fontSize: 11.5,
-        fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-        color: isSelected ? colorScheme.onPrimary : colorScheme.onSurfaceVariant,
-      ),
-      selected: isSelected,
-      selectedColor: colorScheme.primary,
-      showCheckmark: false,
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-      visualDensity: VisualDensity.compact,
+      selected: _dateFilter == filter,
       onSelected: (selected) {
         setState(() {
           _dateFilter = filter;
@@ -1321,9 +1130,10 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
     );
   }
 
+  /// «يوم / فترة»: one day or a range. When a custom date is set, the chip
+  /// shows it and gets a clear button (C-11 input-chip pattern).
   Widget _buildCustomDateChip({
     required BuildContext context,
-    required ColorScheme colorScheme,
     required AppStrings strings,
     required bool isAr,
   }) {
@@ -1338,394 +1148,131 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
     } else {
       customLabel = isAr ? 'يوم / فترة...' : 'Date / Range...';
     }
+    final hasCustomValue =
+        isCustomActive && (_customSelectedDate != null || _customSelectedRange != null);
 
     return FilterChip(
-      avatar: Icon(
-        Icons.calendar_month_rounded,
-        size: 15,
-        color: isCustomActive ? colorScheme.onPrimary : colorScheme.primary,
-      ),
-      label: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(customLabel),
-          if (isCustomActive && (_customSelectedDate != null || _customSelectedRange != null)) ...[
-            const SizedBox(width: 4),
-            InkWell(
-              onTap: () {
-                setState(() {
-                  _dateFilter = PromoterDateFilter.today;
-                  _customSelectedDate = null;
-                  _customSelectedRange = null;
-                  _displayedCount = _pageSize;
-                });
-              },
-              child: Icon(
-                Icons.close_rounded,
-                size: 14,
-                color: isCustomActive ? colorScheme.onPrimary : colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ],
-        ],
-      ),
-      labelStyle: GoogleFonts.cairo(
-        fontSize: 11.5,
-        fontWeight: isCustomActive ? FontWeight.bold : FontWeight.w500,
-        color: isCustomActive ? colorScheme.onPrimary : colorScheme.onSurfaceVariant,
-      ),
+      avatar: const Icon(Icons.calendar_month_rounded),
+      label: Text(customLabel),
       selected: isCustomActive,
-      selectedColor: colorScheme.primary,
       showCheckmark: false,
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-      visualDensity: VisualDensity.compact,
-      onSelected: (_) {
-        _showAnimatedDateSelectionSheet(
-          context: context,
-          colorScheme: colorScheme,
-          strings: strings,
-          isAr: isAr,
-        );
-      },
+      deleteIcon: const Icon(Icons.close_rounded),
+      onDeleted: hasCustomValue
+          ? () {
+              setState(() {
+                _dateFilter = PromoterDateFilter.today;
+                _customSelectedDate = null;
+                _customSelectedRange = null;
+                _displayedCount = _pageSize;
+              });
+            }
+          : null,
+      onSelected: (_) => _showAnimatedDateSelectionSheet(
+        context: context,
+        strings: strings,
+        isAr: isAr,
+      ),
     );
   }
 
-  void _showAnimatedDateSelectionSheet({
+  /// C-28 action sheet: one day or a range, then the C-14 picker.
+  Future<void> _showAnimatedDateSelectionSheet({
     required BuildContext context,
-    required ColorScheme colorScheme,
     required AppStrings strings,
     required bool isAr,
-  }) {
-    showModalBottomSheet(
+  }) async {
+    final choice = await showActionSheet<String>(
       context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      builder: (sheetCtx) {
-        return Container(
-          padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            color: colorScheme.surfaceContainerHighest,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.15),
-                blurRadius: 16,
-                offset: const Offset(0, -4),
-              ),
-            ],
+      title: strings.pickDateOrRangeTitle,
+      groups: [
+        [
+          SheetAction(
+            label: strings.singleDayOption,
+            supportingText: strings.singleDaySubtitle,
+            icon: Icons.calendar_today_rounded,
+            value: 'day',
           ),
-          child: SafeArea(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Center(
-                  child: Container(
-                    width: 40,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: colorScheme.outlineVariant,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: colorScheme.primaryContainer,
-                        shape: BoxShape.circle,
-                      ),
-                      child: Icon(Icons.date_range_rounded, color: colorScheme.primary, size: 22),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            strings.pickDateOrRangeTitle,
-                            style: GoogleFonts.cairo(
-                              fontSize: 16,
-                              fontWeight: FontWeight.bold,
-                              color: colorScheme.onSurface,
-                            ),
-                          ),
-                          Text(
-                            isAr
-                                ? 'حدد يوم محدد أو اختر فترة زمنية لعرض فواتيرها'
-                                : 'Select a single day or date range to filter invoices',
-                            style: GoogleFonts.cairo(
-                              fontSize: 12,
-                              color: colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 18),
-
-                // Option 1: Single Day Card
-                Material(
-                  color: Colors.transparent,
-                  child: InkWell(
-                    onTap: () async {
-                      Navigator.pop(sheetCtx);
-                      final picked = await showDatePicker(
-                        context: context,
-                        initialDate: _customSelectedDate ?? DateTime.now(),
-                        firstDate: DateTime(2020),
-                        lastDate: DateTime(2035),
-                        builder: (ctx, child) {
-                          return Theme(
-                            data: Theme.of(ctx).copyWith(
-                              colorScheme: colorScheme,
-                            ),
-                            child: child!,
-                          );
-                        },
-                      );
-                      if (picked != null) {
-                        setState(() {
-                          _dateFilter = PromoterDateFilter.custom;
-                          _customSelectedDate = picked;
-                          _customSelectedRange = null;
-                          _displayedCount = _pageSize;
-                        });
-                      }
-                    },
-                    borderRadius: BorderRadius.circular(16),
-                    child: Container(
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color: colorScheme.surface,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(
-                          color: (_dateFilter == PromoterDateFilter.custom && _customSelectedDate != null)
-                              ? colorScheme.primary
-                              : colorScheme.outlineVariant.withValues(alpha: 0.6),
-                          width: (_dateFilter == PromoterDateFilter.custom && _customSelectedDate != null) ? 1.5 : 1,
-                        ),
-                      ),
-                      child: Row(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(10),
-                            decoration: BoxDecoration(
-                              color: colorScheme.primaryContainer.withValues(alpha: 0.6),
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Icon(Icons.calendar_today_rounded, color: colorScheme.primary, size: 22),
-                          ),
-                          const SizedBox(width: 14),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  strings.singleDayOption,
-                                  style: GoogleFonts.cairo(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.bold,
-                                    color: colorScheme.onSurface,
-                                  ),
-                                ),
-                                Text(
-                                  strings.singleDaySubtitle,
-                                  style: GoogleFonts.cairo(
-                                    fontSize: 12,
-                                    color: colorScheme.onSurfaceVariant,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          Icon(Icons.chevron_right_rounded, color: colorScheme.onSurfaceVariant),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 10),
-
-                // Option 2: Date Range Card (Animated Material Range Picker)
-                Material(
-                  color: Colors.transparent,
-                  child: InkWell(
-                    onTap: () async {
-                      Navigator.pop(sheetCtx);
-                      final pickedRange = await showDateRangePicker(
-                        context: context,
-                        initialDateRange: _customSelectedRange ??
-                            DateTimeRange(
-                              start: DateTime.now().subtract(const Duration(days: 7)),
-                              end: DateTime.now(),
-                            ),
-                        firstDate: DateTime(2020),
-                        lastDate: DateTime(2035),
-                        builder: (ctx, child) {
-                          return Theme(
-                            data: Theme.of(ctx).copyWith(
-                              colorScheme: colorScheme,
-                            ),
-                            child: child!,
-                          );
-                        },
-                      );
-                      if (pickedRange != null) {
-                        setState(() {
-                          _dateFilter = PromoterDateFilter.custom;
-                          _customSelectedRange = pickedRange;
-                          _customSelectedDate = null;
-                          _displayedCount = _pageSize;
-                        });
-                      }
-                    },
-                    borderRadius: BorderRadius.circular(16),
-                    child: Container(
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color: colorScheme.surface,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(
-                          color: (_dateFilter == PromoterDateFilter.custom && _customSelectedRange != null)
-                              ? colorScheme.primary
-                              : colorScheme.outlineVariant.withValues(alpha: 0.6),
-                          width: (_dateFilter == PromoterDateFilter.custom && _customSelectedRange != null) ? 1.5 : 1,
-                        ),
-                      ),
-                      child: Row(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(10),
-                            decoration: BoxDecoration(
-                              color: colorScheme.tertiaryContainer.withValues(alpha: 0.6),
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Icon(Icons.date_range_rounded, color: colorScheme.tertiary, size: 22),
-                          ),
-                          const SizedBox(width: 14),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  strings.dateRangeOption,
-                                  style: GoogleFonts.cairo(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.bold,
-                                    color: colorScheme.onSurface,
-                                  ),
-                                ),
-                                Text(
-                                  strings.dateRangeSubtitle,
-                                  style: GoogleFonts.cairo(
-                                    fontSize: 12,
-                                    color: colorScheme.onSurfaceVariant,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          Icon(Icons.chevron_right_rounded, color: colorScheme.onSurfaceVariant),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 12),
-              ],
-            ),
+          SheetAction(
+            label: strings.dateRangeOption,
+            supportingText: strings.dateRangeSubtitle,
+            icon: Icons.date_range_rounded,
+            value: 'range',
           ),
-        );
-      },
+        ],
+      ],
     );
+    if (!mounted || choice == null || !context.mounted) return;
+
+    if (choice == 'day') {
+      final picked = await showDatePicker(
+        context: context,
+        initialDate: _customSelectedDate ?? DateTime.now(),
+        firstDate: DateTime(2020),
+        lastDate: DateTime(2035),
+      );
+      if (picked != null) {
+        setState(() {
+          _dateFilter = PromoterDateFilter.custom;
+          _customSelectedDate = picked;
+          _customSelectedRange = null;
+          _displayedCount = _pageSize;
+        });
+      }
+    } else {
+      final pickedRange = await showDateRangePicker(
+        context: context,
+        initialDateRange: _customSelectedRange ??
+            DateTimeRange(
+              start: DateTime.now().subtract(const Duration(days: 7)),
+              end: DateTime.now(),
+            ),
+        firstDate: DateTime(2020),
+        lastDate: DateTime(2035),
+      );
+      if (pickedRange != null) {
+        setState(() {
+          _dateFilter = PromoterDateFilter.custom;
+          _customSelectedRange = pickedRange;
+          _customSelectedDate = null;
+          _displayedCount = _pageSize;
+        });
+      }
+    }
   }
 
-  Widget _buildStatusFilterChips(
-    ColorScheme colorScheme,
+  List<Widget> _buildStatusFilterChips(
     AppStrings strings,
     int acceptedCount,
     int rejectedCount,
     bool isAr,
   ) {
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _buildStatusChip(
-            label: strings.all,
-            filter: PromoterStatusFilter.all,
-            count: null,
-            colorScheme: colorScheme,
-          ),
-          const SizedBox(width: 6),
-          _buildStatusChip(
-            label: isAr ? 'المعتمدة' : 'Accepted',
-            filter: PromoterStatusFilter.accepted,
-            count: acceptedCount,
-            colorScheme: colorScheme,
-            activeColor: colorScheme.onTertiaryFixedVariant,
-            icon: Icons.check_circle_rounded,
-          ),
-          const SizedBox(width: 6),
-          _buildStatusChip(
-            label: isAr ? 'المرفوضة' : 'Rejected',
-            filter: PromoterStatusFilter.rejected,
-            count: rejectedCount,
-            colorScheme: colorScheme,
-            activeColor: colorScheme.onErrorContainer,
-            icon: Icons.cancel_rounded,
-          ),
-        ],
+    return [
+      _buildStatusChip(label: strings.all, filter: PromoterStatusFilter.all, count: null),
+      _buildStatusChip(
+        label: isAr ? 'المعتمدة' : 'Accepted',
+        filter: PromoterStatusFilter.accepted,
+        count: acceptedCount,
+        icon: Icons.check_circle_rounded,
       ),
-    );
+      _buildStatusChip(
+        label: isAr ? 'المرفوضة' : 'Rejected',
+        filter: PromoterStatusFilter.rejected,
+        count: rejectedCount,
+        icon: Icons.cancel_rounded,
+      ),
+    ];
   }
 
   Widget _buildStatusChip({
     required String label,
     required PromoterStatusFilter filter,
     required int? count,
-    required ColorScheme colorScheme,
-    Color? activeColor,
     IconData? icon,
   }) {
-    final isSelected = _statusFilter == filter;
-    final primaryColor = activeColor ?? colorScheme.primary;
-
     return FilterChip(
-      avatar: icon != null
-          ? Icon(
-              icon,
-              size: 14,
-              color: isSelected ? Colors.white : primaryColor,
-            )
-          : null,
-      label: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(label),
-          if (count != null) ...[
-            const SizedBox(width: 4),
-            Text('($count)'),
-          ],
-        ],
-      ),
-      labelStyle: GoogleFonts.cairo(
-        fontSize: 11.5,
-        fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-        color: isSelected ? Colors.white : colorScheme.onSurfaceVariant,
-      ),
-      selected: isSelected,
-      selectedColor: primaryColor,
-      showCheckmark: false,
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-      visualDensity: VisualDensity.compact,
+      avatar: icon != null ? Icon(icon) : null,
+      label: Text(count != null ? '$label ($count)' : label),
+      selected: _statusFilter == filter,
       onSelected: (selected) {
         setState(() {
           _statusFilter = filter;
@@ -1737,9 +1284,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
 
   Widget _buildInvoicesList({
     required BuildContext context,
-    required ColorScheme colorScheme,
     required AppStrings strings,
-    required bool isMobile,
     required List<Map<String, dynamic>> invoices,
     required String currencySymbol,
     required CountryCurrency activeCountry,
@@ -1747,52 +1292,64 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
   }) {
     final visibleInvoices = invoices.take(_displayedCount).toList();
 
-    return ListView.builder(
-      controller: _scrollController,
-      padding: EdgeInsets.symmetric(
-        horizontal: isMobile ? 10 : 18,
-        vertical: 12,
+    return SliverPadding(
+      padding: const EdgeInsets.fromLTRB(
+        TashilSpacing.lg,
+        TashilSpacing.sm,
+        TashilSpacing.lg,
+        TashilSpacing.lg,
       ),
-      itemCount: visibleInvoices.length + (visibleInvoices.length < invoices.length ? 1 : 0),
-      itemBuilder: (context, index) {
-        if (index == visibleInvoices.length) {
-          return const Center(
-            child: Padding(
-              padding: EdgeInsets.all(16.0),
-              child: SizedBox(
-                width: 24,
-                height: 24,
-                child: CircularProgressIndicator(strokeWidth: 2.5),
+      sliver: SliverList.builder(
+        itemCount: visibleInvoices.length + (visibleInvoices.length < invoices.length ? 1 : 0),
+        itemBuilder: (context, index) {
+          if (index == visibleInvoices.length) {
+            return const Center(
+              child: Padding(
+                padding: EdgeInsets.all(TashilSpacing.lg),
+                child: CircularProgressIndicator(),
               ),
-            ),
+            );
+          }
+
+          final data = visibleInvoices[index];
+          final docId = (data['docId'] ?? data['id'] ?? 'inv-$index').toString();
+          final isExpanded = _expandedDocIds.contains(docId);
+
+          return _buildInvoiceCard(
+            context: context,
+            strings: strings,
+            docId: docId,
+            data: data,
+            isExpanded: isExpanded,
+            currencySymbol: currencySymbol,
+            activeCountry: activeCountry,
+            isAr: isAr,
           );
-        }
+        },
+      ),
+    );
+  }
 
-        final data = visibleInvoices[index];
-        final docId = (data['docId'] ?? data['id'] ?? 'inv-$index').toString();
-        final isExpanded = _expandedDocIds.contains(docId);
-
-        return _buildInvoiceCard(
-          context: context,
-          colorScheme: colorScheme,
-          strings: strings,
-          isMobile: isMobile,
-          docId: docId,
-          data: data,
-          isExpanded: isExpanded,
-          currencySymbol: currencySymbol,
-          activeCountry: activeCountry,
-          isAr: isAr,
-        );
-      },
+  /// One status or detail line on an invoice card: icon and `labelMedium`
+  /// text in a role colour (display-only values are not chips).
+  Widget _detail(BuildContext context, IconData icon, String text, {Color? color}) {
+    final scheme = Theme.of(context).colorScheme;
+    final c = color ?? scheme.onSurfaceVariant;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 16, color: c),
+        const SizedBox(width: TashilSpacing.xs),
+        Flexible(
+          child: Text(text, style: Theme.of(context).textTheme.labelMedium?.copyWith(color: c)),
+        ),
+      ],
     );
   }
 
   Widget _buildInvoiceCard({
     required BuildContext context,
-    required ColorScheme colorScheme,
     required AppStrings strings,
-    required bool isMobile,
     required String docId,
     required Map<String, dynamic> data,
     required bool isExpanded,
@@ -1800,6 +1357,8 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
     required CountryCurrency activeCountry,
     required bool isAr,
   }) {
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
     final receiptNumber = (data['receipt_number'] ?? 'INV-N/A').toString().trim();
     final totalVal = (data['target_company_total'] ?? data['total_value'] as num?)?.toDouble() ?? 0.0;
     final invoiceVal = data['total_value'] is num ? (data['total_value'] as num).toDouble() : totalVal;
@@ -1855,396 +1414,180 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
     final extractedProducts = (data['extracted_products'] as List<dynamic>?) ?? [];
     final aiMessage = (data['aiMessage'] ?? '').toString().trim();
     final chances = (data['chances_earned'] as num?)?.toInt() ?? 1;
+    final voucherSerials = (data['voucher_serials'] as List?) ?? const [];
 
-    return Card(
-      margin: const EdgeInsets.only(bottom: 12),
-      elevation: 0,
-      color: colorScheme.surfaceContainerLow,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(
-          color: isValid
-              ? colorScheme.outlineVariant.withValues(alpha: 0.6)
-              : colorScheme.errorContainer,
-          width: 1,
-        ),
-      ),
+    return Card.outlined(
+      margin: const EdgeInsets.only(bottom: TashilSpacing.sm),
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: () => _toggleExpand(docId),
-        borderRadius: BorderRadius.circular(16),
         child: Padding(
-          padding: EdgeInsets.all(isMobile ? 12 : 16),
+          padding: const EdgeInsets.only(bottom: TashilSpacing.md),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Card Top Row: Receipt Number & Amount
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // Receipt Icon + Number
-                  Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: isValid
-                          ? colorScheme.primaryContainer.withValues(alpha: 0.6)
-                          : colorScheme.errorContainer,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Icon(
-                      isValid ? Icons.receipt_rounded : Icons.receipt_long_rounded,
-                      size: 20,
-                      color: isValid ? colorScheme.primary : colorScheme.onErrorContainer,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Flexible(
-                              child: Text(
-                                receiptNumber,
-                                style: GoogleFonts.cairo(
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: isMobile ? 13.5 : 15,
-                                  color: colorScheme.onSurface,
-                                ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                            const SizedBox(width: 6),
-                            InkWell(
-                              onTap: () => _copyText(receiptNumber, '${strings.receiptNumberCopied}: $receiptNumber'),
-                              borderRadius: BorderRadius.circular(8),
-                              child: Padding(
-                                padding: const EdgeInsets.all(4),
-                                child: Icon(
-                                  Icons.copy_rounded,
-                                  size: 14,
-                                  color: colorScheme.onSurfaceVariant,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        if (formattedTime.isNotEmpty) ...[
-                          Text(
-                            formattedTime,
-                            style: GoogleFonts.cairo(
-                              fontSize: 11,
-                              color: colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-
-                  // Total Amount Badge
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: isValid ? colorScheme.tertiaryContainer : colorScheme.errorContainer,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: isValid ? colorScheme.tertiaryFixedDim : colorScheme.errorContainer),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Text(
-                          '${totalVal.toStringAsFixed(totalVal == totalVal.roundToDouble() ? 0 : 2)} $currencySymbol',
-                          style: GoogleFonts.cairo(
-                            fontWeight: FontWeight.bold,
-                            fontSize: isMobile ? 12.5 : 14,
-                            color: isValid ? colorScheme.onTertiaryContainer : colorScheme.onErrorContainer,
-                          ),
-                        ),
-                        if (showInvoiceNet)
-                          Text(
-                            isAr ? 'صافي الفاتورة $invoiceVal' : 'Invoice net $invoiceVal',
-                            style: GoogleFonts.cairo(fontSize: 9, color: colorScheme.onSurfaceVariant),
-                          ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-
-              // Badges Row: Store / Branch / AI status / Game status
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  // Branch & Store Badge
-                  if (branch.isNotEmpty || storeChain.isNotEmpty) ...[
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                      decoration: BoxDecoration(
-                        color: colorScheme.surfaceContainerHighest,
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: colorScheme.outlineVariant.withValues(alpha: 0.6)),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.storefront_rounded, size: 13, color: colorScheme.primary),
-                          const SizedBox(width: 4),
-                          Text(
-                            storeChain.isNotEmpty
-                                ? (branch.isNotEmpty ? '$storeChain - $branch' : storeChain)
-                                : branch,
-                            style: GoogleFonts.cairo(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w600,
-                              color: colorScheme.onSurface,
-                            ),
-                          ),
-                        ],
+              // Number, time and amount (C-23)
+              ListTile(
+                leading: CircleAvatar(
+                  backgroundColor: isValid ? scheme.primary : scheme.error,
+                  foregroundColor: isValid ? scheme.onPrimary : scheme.onError,
+                  child: Icon(isValid ? Icons.receipt_rounded : Icons.receipt_long_rounded),
+                ),
+                title: Text(receiptNumber, maxLines: 1, overflow: TextOverflow.ellipsis),
+                subtitle: formattedTime.isNotEmpty ? Text(formattedTime) : null,
+                trailing: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(
+                      '${totalVal.toStringAsFixed(totalVal == totalVal.roundToDouble() ? 0 : 2)} $currencySymbol',
+                      style: textTheme.titleMedium?.copyWith(
+                        color: isValid ? scheme.primary : scheme.error,
                       ),
                     ),
+                    if (showInvoiceNet)
+                      Text(
+                        isAr ? 'صافي الفاتورة $invoiceVal' : 'Invoice net $invoiceVal',
+                        style: textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
+                      ),
                   ],
-
-                  // AI Acceptance/Rejection Chip
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: isValid ? colorScheme.tertiaryContainer : colorScheme.errorContainer,
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: isValid ? colorScheme.tertiaryFixedDim : colorScheme.errorContainer),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          isValid ? Icons.verified_rounded : Icons.cancel_rounded,
-                          size: 13,
-                          color: isValid ? colorScheme.onTertiaryFixedVariant : colorScheme.onErrorContainer,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          isValid ? 'معتمدة ومقبولة' : 'مرفوضة وغير مقبولة',
-                          style: GoogleFonts.cairo(
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
-                            color: isValid ? colorScheme.onTertiaryFixedVariant : colorScheme.onErrorContainer,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  // Customer Phone & Name
-                  if (customerPhone.isNotEmpty) ...[
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                      decoration: BoxDecoration(
-                        color: colorScheme.surfaceContainerHighest,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.phone_rounded, size: 12, color: colorScheme.onSurfaceVariant),
-                          const SizedBox(width: 4),
-                          Text(
-                            customerPhone,
-                            style: GoogleFonts.cairo(
-                              fontSize: 11,
-                              color: colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                          if (customerName.isNotEmpty) ...[
-                            Text(
-                              ' ($customerName)',
-                              style: GoogleFonts.cairo(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w600,
-                                color: colorScheme.onSurface,
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ],
-
-                  // Chances / Prizes
-                  if (prizeWon.isNotEmpty) ...[
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                      decoration: BoxDecoration(
-                        color: colorScheme.secondaryContainer,
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: colorScheme.primaryFixedDim),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.card_giftcard_rounded, size: 13, color: colorScheme.onSecondaryContainer),
-                          const SizedBox(width: 4),
-                          Text(
-                            'الجائزة: $prizeWon',
-                            style: GoogleFonts.cairo(
-                              fontSize: 11,
-                              fontWeight: FontWeight.bold,
-                              color: colorScheme.onSecondaryContainer,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ] else if (gamePlayed) ...[
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                      decoration: BoxDecoration(
-                        color: colorScheme.primaryContainer,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Text(
-                        'تم السحب ($chances فرص)',
-                        style: GoogleFonts.cairo(
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
-                          color: colorScheme.onPrimaryFixedVariant,
-                        ),
-                      ),
-                    ),
-                  ],
-                  if ((data['voucher_serials'] as List?)?.isNotEmpty ?? false) ...[
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                      decoration: BoxDecoration(
-                        color: colorScheme.secondaryContainer,
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: colorScheme.primaryFixedDim),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.confirmation_number_rounded, size: 12, color: colorScheme.onSecondaryContainer),
-                          const SizedBox(width: 4),
-                          Text(
-                            isAr
-                                ? 'كروت الفواتشر: ${(data['voucher_serials'] as List).join(" | ")}'
-                                : 'Voucher Cards: ${(data['voucher_serials'] as List).join(" | ")}',
-                            style: GoogleFonts.cairo(
-                              fontSize: 11,
-                              fontWeight: FontWeight.bold,
-                              color: colorScheme.onSecondaryContainer,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ],
+                ),
               ),
 
-              // If Rejected: Prominent Rejection Alert Box with Reasons and Recheck Button
-              if (!isValid) ...[
-                const SizedBox(height: 10),
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: colorScheme.errorContainer.withValues(alpha: 0.85),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: colorScheme.errorContainer),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Icon(Icons.report_problem_rounded, size: 18, color: colorScheme.onErrorContainer),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              isAr ? 'سبب الرفض وعدم الاستحقاق:' : 'Rejection Reason:',
-                              style: GoogleFonts.cairo(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.bold,
-                                color: colorScheme.onErrorContainer,
-                              ),
-                            ),
-                          ),
-                          _buildRecheckButton(
-                            docId: docId,
-                            data: data,
-                            colorScheme: colorScheme,
-                            strings: strings,
-                            activeCountry: activeCountry,
-                            isAr: isAr,
-                            isDense: true,
-                          ),
-                        ],
+              // Status and details
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.lg),
+                child: Wrap(
+                  spacing: TashilSpacing.md,
+                  runSpacing: TashilSpacing.xs,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    TextButton.icon(
+                      onPressed: () => _copyText(receiptNumber, '${strings.receiptNumberCopied}: $receiptNumber'),
+                      icon: const Icon(Icons.copy_rounded),
+                      label: Text(isAr ? 'نسخ الرقم' : 'Copy number'),
+                    ),
+                    _detail(
+                      context,
+                      isValid ? Icons.verified_rounded : Icons.cancel_rounded,
+                      isValid ? 'معتمدة ومقبولة' : 'مرفوضة وغير مقبولة',
+                      color: isValid ? scheme.primary : scheme.error,
+                    ),
+                    if (branch.isNotEmpty || storeChain.isNotEmpty)
+                      _detail(
+                        context,
+                        Icons.storefront_rounded,
+                        storeChain.isNotEmpty
+                            ? (branch.isNotEmpty ? '$storeChain - $branch' : storeChain)
+                            : branch,
                       ),
-                      const SizedBox(height: 8),
-                      ...unfulfilledConditions.map(
-                        (reason) => Padding(
-                          padding: const EdgeInsets.only(bottom: 4),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                    if (customerPhone.isNotEmpty)
+                      _detail(
+                        context,
+                        Icons.phone_rounded,
+                        customerName.isNotEmpty ? '$customerPhone ($customerName)' : customerPhone,
+                      ),
+                    if (prizeWon.isNotEmpty)
+                      _detail(context, Icons.card_giftcard_rounded, 'الجائزة: $prizeWon', color: scheme.secondary)
+                    else if (gamePlayed)
+                      _detail(context, Icons.casino_rounded, 'تم السحب ($chances فرص)', color: scheme.secondary),
+                    if (voucherSerials.isNotEmpty)
+                      _detail(
+                        context,
+                        Icons.confirmation_number_rounded,
+                        isAr
+                            ? 'كروت الفواتشر: ${voucherSerials.join(" | ")}'
+                            : 'Voucher Cards: ${voucherSerials.join(" | ")}',
+                        color: scheme.secondary,
+                      ),
+                  ],
+                ),
+              ),
+
+              // Rejected: reasons and (admins only) the recheck action
+              if (!isValid)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    TashilSpacing.lg,
+                    TashilSpacing.md,
+                    TashilSpacing.lg,
+                    0,
+                  ),
+                  child: Card.filled(
+                    margin: EdgeInsets.zero,
+                    color: scheme.errorContainer,
+                    child: Padding(
+                      padding: const EdgeInsets.all(TashilSpacing.md),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
                             children: [
-                              Padding(
-                                padding: const EdgeInsets.only(top: 6),
-                                child: Icon(Icons.circle, size: 5, color: colorScheme.onErrorContainer),
-                              ),
-                              const SizedBox(width: 8),
+                              Icon(Icons.report_problem_rounded, color: scheme.onErrorContainer),
+                              const SizedBox(width: TashilSpacing.sm),
                               Expanded(
                                 child: Text(
-                                  reason,
-                                  style: GoogleFonts.cairo(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                    color: colorScheme.onErrorContainer,
-                                    height: 1.35,
-                                  ),
+                                  isAr ? 'سبب الرفض وعدم الاستحقاق:' : 'Rejection Reason:',
+                                  style: textTheme.titleSmall?.copyWith(color: scheme.onErrorContainer),
                                 ),
                               ),
                             ],
                           ),
-                        ),
+                          const SizedBox(height: TashilSpacing.sm),
+                          for (final reason in unfulfilledConditions)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: TashilSpacing.xs),
+                              child: Text(
+                                '• $reason',
+                                style: textTheme.bodyMedium?.copyWith(color: scheme.onErrorContainer),
+                              ),
+                            ),
+                          _buildRecheckButton(
+                            context: context,
+                            docId: docId,
+                            data: data,
+                            strings: strings,
+                            activeCountry: activeCountry,
+                            isAr: isAr,
+                          ),
+                        ],
                       ),
-                    ],
+                    ),
                   ),
                 ),
-              ],
 
-              // Expandable Itemized Products & Image Details
+              // Expanded: AI note, products and the image
               if (isExpanded) ...[
-                const SizedBox(height: 12),
-                const Divider(height: 1),
-                const SizedBox(height: 10),
-
-                if (aiMessage.isNotEmpty) ...[
-                  Text(
-                    'ملاحظة الذكاء الاصطناعي: $aiMessage',
-                    style: GoogleFonts.cairo(
-                      fontSize: 11.5,
-                      color: colorScheme.onSurfaceVariant,
-                      fontStyle: FontStyle.italic,
+                const Padding(
+                  padding: EdgeInsets.only(top: TashilSpacing.md),
+                  child: Divider(height: 1, indent: TashilSpacing.lg, endIndent: TashilSpacing.lg),
+                ),
+                if (aiMessage.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      TashilSpacing.lg,
+                      TashilSpacing.md,
+                      TashilSpacing.lg,
+                      0,
+                    ),
+                    child: Text(
+                      'ملاحظة الذكاء الاصطناعي: $aiMessage',
+                      style: textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
                     ),
                   ),
-                  const SizedBox(height: 8),
-                ],
-
-                // Extracted Products List
                 if (extractedProducts.isNotEmpty) ...[
-                  Text(
-                    'المنتجات المكتشفة في الفاتورة (${extractedProducts.length}):',
-                    style: GoogleFonts.cairo(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 12,
-                      color: colorScheme.onSurface,
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      TashilSpacing.lg,
+                      TashilSpacing.md,
+                      TashilSpacing.lg,
+                      0,
+                    ),
+                    child: Text(
+                      'المنتجات المكتشفة في الفاتورة (${extractedProducts.length}):',
+                      style: textTheme.titleSmall,
                     ),
                   ),
-                  const SizedBox(height: 6),
                   ...extractedProducts.map((p) {
                     final pMap = p is Map ? Map<String, dynamic>.from(p) : <String, dynamic>{};
                     final name = (pMap['name'] ?? pMap['product_name'] ?? 'منتج').toString();
@@ -2253,66 +1596,41 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
                     final lineLabel = ExtractedProductItem.lineTotalLabel(pMap, arabic: isAr);
                     final isTarget = pMap['is_target_company'] != false;
 
-                    return Container(
-                      margin: const EdgeInsets.only(bottom: 4),
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                      decoration: BoxDecoration(
-                        color: isTarget ? colorScheme.primaryContainer.withValues(alpha: 0.35) : colorScheme.surface,
-                        borderRadius: BorderRadius.circular(8),
+                    return ListTile(
+                      dense: true,
+                      leading: Icon(
+                        isTarget ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
+                        color: isTarget ? scheme.primary : scheme.onSurfaceVariant,
                       ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            isTarget ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
-                            size: 14,
-                            color: isTarget ? colorScheme.tertiary : colorScheme.onSurfaceVariant,
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              name,
-                              style: GoogleFonts.cairo(
-                                fontSize: 12,
-                                fontWeight: isTarget ? FontWeight.bold : FontWeight.normal,
-                                color: colorScheme.onSurface,
-                              ),
-                            ),
-                          ),
-                          Text(
-                            'الكمية: $qty | السعر: ${price.toStringAsFixed(price == price.roundToDouble() ? 0 : 2)} | السطر ${lineLabel.primary}${lineLabel.grossNote == null ? '' : ' (${lineLabel.grossNote})'} $currencySymbol',
-                            style: GoogleFonts.cairo(
-                              fontSize: 11.5,
-                              color: colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
+                      title: Text(name),
+                      subtitle: Text(
+                        'الكمية: $qty | السعر: ${price.toStringAsFixed(price == price.roundToDouble() ? 0 : 2)} | السطر ${lineLabel.primary}${lineLabel.grossNote == null ? '' : ' (${lineLabel.grossNote})'} $currencySymbol',
                       ),
                     );
                   }),
                 ],
-
-                // Action Buttons Row (Image Zoom)
-                if (imageUrl.isNotEmpty) ...[
-                  const SizedBox(height: 12),
-                  Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: OutlinedButton.icon(
-                      onPressed: () => _showReceiptImageZoomDialog(
-                        context,
-                        allReceiptUrls.isNotEmpty ? allReceiptUrls.first : imageUrl,
-                        receiptNumber,
-                        imageUrls: allReceiptUrls.length > 1 ? allReceiptUrls : null,
-                      ),
-                      icon: const Icon(Icons.zoom_in_rounded, size: 16),
-                      label: Text(strings.receiptZoomImage, style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold)),
-                      style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                        visualDensity: VisualDensity.compact,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                if (imageUrl.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      TashilSpacing.lg,
+                      TashilSpacing.md,
+                      TashilSpacing.lg,
+                      0,
+                    ),
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: OutlinedButton.icon(
+                        onPressed: () => _showReceiptImageZoomDialog(
+                          context,
+                          allReceiptUrls.isNotEmpty ? allReceiptUrls.first : imageUrl,
+                          receiptNumber,
+                          imageUrls: allReceiptUrls.length > 1 ? allReceiptUrls : null,
+                        ),
+                        icon: const Icon(Icons.zoom_in_rounded),
+                        label: Text(strings.receiptZoomImage),
                       ),
                     ),
                   ),
-                ],
               ],
             ],
           ),
@@ -2321,97 +1639,52 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
     );
   }
 
+  /// Admins only (unchanged): hidden for everyone else, and disabled with a
+  /// «جاري الفحص...» label while this receipt is being rechecked.
   Widget _buildRecheckButton({
+    required BuildContext context,
     required String docId,
     required Map<String, dynamic> data,
-    required ColorScheme colorScheme,
     required AppStrings strings,
     required CountryCurrency activeCountry,
     required bool isAr,
-    required bool isDense,
   }) {
     if (!ref.watch(isAdminProvider)) {
       return const SizedBox.shrink();
     }
     final isRechecking = _recheckingDocIds.contains(docId);
 
-    if (isRechecking) {
-      return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-        decoration: BoxDecoration(
-          color: colorScheme.secondaryContainer,
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: colorScheme.primaryFixedDim),
+    return Padding(
+      padding: const EdgeInsets.only(top: TashilSpacing.sm),
+      child: Align(
+        alignment: AlignmentDirectional.centerEnd,
+        child: FilledButton.tonalIcon(
+          key: ValueKey('promoter_recheck_$docId'),
+          onPressed: isRechecking
+              ? null
+              : () => _promptRecheckOptions(
+                    context: context,
+                    inv: data,
+                    event: widget.event,
+                    strings: strings,
+                    colorScheme: Theme.of(context).colorScheme,
+                    activeCountry: activeCountry,
+                    isAr: isAr,
+                  ),
+          icon: isRechecking
+              ? const SizedBox.square(
+                  dimension: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(Icons.refresh_rounded),
+          label: Text(isRechecking ? (isAr ? 'جاري الفحص...' : 'Rechecking...') : strings.recheckInvoiceAction),
         ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SizedBox(
-              width: 12,
-              height: 12,
-              child: CircularProgressIndicator(strokeWidth: 2, color: colorScheme.secondary),
-            ),
-            const SizedBox(width: 6),
-            Text(
-              isAr ? 'جاري الفحص...' : 'Rechecking...',
-              style: GoogleFonts.cairo(fontSize: 11, fontWeight: FontWeight.bold, color: colorScheme.onSecondaryContainer),
-            ),
-          ],
-        ),
-      );
-    }
-
-    if (isDense) {
-      return FilledButton.tonalIcon(
-        onPressed: () => _promptRecheckOptions(
-          context: context,
-          inv: data,
-          event: widget.event,
-          strings: strings,
-          colorScheme: colorScheme,
-          activeCountry: activeCountry,
-          isAr: isAr,
-        ),
-        icon: const Icon(Icons.refresh_rounded, size: 13),
-        label: Text(
-          strings.recheckInvoiceAction,
-          style: GoogleFonts.cairo(fontSize: 11, fontWeight: FontWeight.bold),
-        ),
-        style: FilledButton.styleFrom(
-          backgroundColor: colorScheme.errorContainer,
-          foregroundColor: colorScheme.onErrorContainer,
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
-          visualDensity: VisualDensity.compact,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-        ),
-      );
-    }
-
-    return FilledButton.icon(
-      onPressed: () => _promptRecheckOptions(
-        context: context,
-        inv: data,
-        event: widget.event,
-        strings: strings,
-        colorScheme: colorScheme,
-        activeCountry: activeCountry,
-        isAr: isAr,
-      ),
-      icon: const Icon(Icons.sync_rounded, size: 16),
-      label: Text(
-        strings.recheckInvoiceAction,
-        style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold),
-      ),
-      style: FilledButton.styleFrom(
-        backgroundColor: colorScheme.primary,
-        foregroundColor: colorScheme.onPrimary,
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-        visualDensity: VisualDensity.compact,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
       ),
     );
   }
 
+  /// C-27 dialog with the two recheck modes as list rows. The full AI scan
+  /// is disabled when the receipt has no image (unchanged).
   void _promptRecheckOptions({
     required BuildContext context,
     required Map<String, dynamic> inv,
@@ -2425,213 +1698,71 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
     final hasImage = (inv['image_url']?.toString().isNotEmpty ?? false) ||
         (inv['storage_path']?.toString().isNotEmpty ?? false);
 
-    showDialog(
+    showTashilDialog<void>(
       context: context,
-      builder: (dialogCtx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: colorScheme.primaryContainer.withValues(alpha: 0.5),
-                shape: BoxShape.circle,
+      builder: (dialogCtx) => M3Scope(
+        child: AlertDialog(
+          icon: const Icon(Icons.sync_rounded),
+          title: Text('${strings.recheckInvoiceAction} (#$receiptNumber)'),
+          scrollable: true,
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(isAr ? 'اختر أسلوب إعادة التحقق بعد تحديث الشروط أو الكتالوج:' : 'Select re-verification mode:'),
+              const SizedBox(height: TashilSpacing.sm),
+              ListTile(
+                key: const ValueKey('promoter_recheck_quick'),
+                leading: const Icon(Icons.bolt_rounded),
+                title: Text(strings.quickRecheckTitle),
+                subtitle: Text(strings.quickRecheckSubtitle),
+                onTap: () {
+                  Navigator.pop(dialogCtx);
+                  _executeRecheck(
+                    inv: inv,
+                    event: event,
+                    isFullAiScan: false,
+                    strings: strings,
+                    colorScheme: colorScheme,
+                    activeCountry: activeCountry,
+                    isAr: isAr,
+                  );
+                },
               ),
-              child: Icon(Icons.sync_rounded, color: colorScheme.primary, size: 22),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '${strings.recheckInvoiceAction} (#$receiptNumber)',
-                    style: GoogleFonts.cairo(fontSize: 16, fontWeight: FontWeight.bold),
-                  ),
-                  Text(
-                    isAr ? 'اختر أسلوب إعادة التحقق بعد تحديث الشروط أو الكتالوج:' : 'Select re-verification mode:',
-                    style: TextStyle(fontSize: 11.5, color: colorScheme.onSurfaceVariant),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // Option 1: Quick Rule Re-match
-            InkWell(
-              onTap: () {
-                Navigator.pop(dialogCtx);
-                _executeRecheck(
-                  inv: inv,
-                  event: event,
-                  isFullAiScan: false,
-                  strings: strings,
-                  colorScheme: colorScheme,
-                  activeCountry: activeCountry,
-                  isAr: isAr,
-                );
-              },
-              borderRadius: BorderRadius.circular(14),
-              child: Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: colorScheme.secondaryContainer.withValues(alpha: 0.7),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: colorScheme.primaryFixedDim),
+              ListTile(
+                key: const ValueKey('promoter_recheck_full_ai'),
+                enabled: hasImage,
+                leading: const Icon(Icons.psychology_rounded),
+                title: Text(strings.fullAiRecheckTitle),
+                subtitle: Text(
+                  hasImage
+                      ? strings.fullAiRecheckSubtitle
+                      : (isAr ? 'غير متاح: لا توجد صورة مرفقة لهذه الفاتورة' : 'Not available: No image attached'),
                 ),
-                child: Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: colorScheme.secondaryContainer,
-                        shape: BoxShape.circle,
-                      ),
-                      child: Icon(Icons.bolt_rounded, color: colorScheme.onSecondaryContainer, size: 22),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Flexible(
-                                child: Text(
-                                  strings.quickRecheckTitle,
-                                  style: TextStyle(
-                                    fontSize: 13.5,
-                                    fontWeight: FontWeight.bold,
-                                    color: colorScheme.onSecondaryContainer,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 6),
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
-                                decoration: BoxDecoration(
-                                  color: colorScheme.secondaryFixedDim,
-                                  borderRadius: BorderRadius.circular(6),
-                                ),
-                                child: Text(
-                                  isAr ? '⚡ فوري' : '⚡ Instant',
-                                  style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.bold, color: colorScheme.onSecondaryContainer),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 3),
-                          Text(
-                            strings.quickRecheckSubtitle,
-                            style: TextStyle(fontSize: 11, color: colorScheme.onSecondaryContainer, height: 1.3),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
+                onTap: hasImage
+                    ? () {
+                        Navigator.pop(dialogCtx);
+                        _executeRecheck(
+                          inv: inv,
+                          event: event,
+                          isFullAiScan: true,
+                          strings: strings,
+                          colorScheme: colorScheme,
+                          activeCountry: activeCountry,
+                          isAr: isAr,
+                        );
+                      }
+                    : null,
               ),
-            ),
-
-            const SizedBox(height: 10),
-
-            // Option 2: Full AI Re-Scan (AiConfig.fastTierModel)
-            InkWell(
-              onTap: hasImage
-                  ? () {
-                      Navigator.pop(dialogCtx);
-                      _executeRecheck(
-                        inv: inv,
-                        event: event,
-                        isFullAiScan: true,
-                        strings: strings,
-                        colorScheme: colorScheme,
-                        activeCountry: activeCountry,
-                        isAr: isAr,
-                      );
-                    }
-                  : null,
-              borderRadius: BorderRadius.circular(14),
-              child: Opacity(
-                opacity: hasImage ? 1.0 : 0.45,
-                child: Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: colorScheme.primaryContainer.withValues(alpha: 0.25),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: colorScheme.primary.withValues(alpha: 0.3)),
-                  ),
-                  child: Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          color: colorScheme.primary.withValues(alpha: 0.15),
-                          shape: BoxShape.circle,
-                        ),
-                        child: Icon(Icons.psychology_rounded, color: colorScheme.primary, size: 22),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Flexible(
-                                  child: Text(
-                                    strings.fullAiRecheckTitle,
-                                    style: TextStyle(
-                                      fontSize: 13.5,
-                                      fontWeight: FontWeight.bold,
-                                      color: colorScheme.onSurface,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 6),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
-                                  decoration: BoxDecoration(
-                                    color: colorScheme.primary.withValues(alpha: 0.15),
-                                    borderRadius: BorderRadius.circular(6),
-                                  ),
-                                  child: Text(
-                                    AiConfig.fastTierModel,
-                                    style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.bold, color: colorScheme.primary),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 3),
-                            Text(
-                              hasImage
-                                  ? strings.fullAiRecheckSubtitle
-                                  : (isAr ? 'غير متاح: لا توجد صورة مرفقة لهذه الفاتورة' : 'Not available: No image attached'),
-                              style: TextStyle(
-                                fontSize: 11,
-                                color: hasImage ? colorScheme.onSurfaceVariant : colorScheme.error,
-                                height: 1.3,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogCtx),
-            child: Text(isAr ? 'إلغاء' : 'Cancel'),
+            ],
           ),
-        ],
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogCtx),
+              child: Text(isAr ? 'إلغاء' : 'Cancel'),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -2741,13 +1872,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(isAr ? 'حدث خطأ أثناء إعادة الفحص: $e' : 'Error re-checking invoice: $e'),
-            backgroundColor: colorScheme.error,
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
+        _snack(isAr ? 'حدث خطأ أثناء إعادة الفحص: $e' : 'Error re-checking invoice: $e');
       }
     } finally {
       if (mounted) {
@@ -3055,6 +2180,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
     // Load knowledge context for retail chains & products
     List<String> registeredBarcodes = [];
     Map<String, String> catalogBarcodeMap = {};
+    List<CatalogProductRef> catalogProducts = [];
     List<BranchModel> chainBranches = [];
 
     final companySlug = activeEvent.companySlug.isNotEmpty
@@ -3080,6 +2206,12 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
           if (item.productName.isNotEmpty && item.barcode.isNotEmpty)
             item.productName: item.barcode,
       };
+      // TAG-126: every product (two may share a name).
+      catalogProducts = [
+        for (final item in catalogItems)
+          if (item.productName.isNotEmpty && item.barcode.isNotEmpty)
+            CatalogProductRef(name: item.productName, barcode: item.barcode),
+      ];
     } catch (_) {}
 
     // Combine required products, promotional rules, and branches across all active company events
@@ -3102,7 +2234,8 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
         if (ruleIdSet.add(key)) {
           combinedPromotionalRules.add(r);
         }
-        for (final sp in r.selectedProductNames) {
+        // TAG-101: a set-backed rule gives the prompt its brand words only.
+        for (final sp in r.isSetBacked ? r.productSet!.brandHints : r.selectedProductNames) {
           if (sp.trim().isNotEmpty) combinedReqProds.add(sp.trim());
         }
         for (final rb in r.requiredBrands) {
@@ -3121,6 +2254,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
       requiredProducts: combinedReqProds.toList(),
       registeredBarcodes: registeredBarcodes,
       catalogBarcodeMap: catalogBarcodeMap,
+      catalogProducts: catalogProducts,
       retailChainName: activeEvent.retailChainName,
       allowedBranches: combinedBranches.toList(),
       isAllBranches: combinedIsAllBranches || activeEvent.isAllBranches,
@@ -3379,354 +2513,224 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
           : 'Promotional Choice Reward (${candidatePrizes.length} Options)';
     }
 
-    showDialog(
+    // C-27: one primary action chosen by the campaign's game type (the same
+    // if / else-if chain and arguments as before), «عرض في المقبولة», and a
+    // close button in the title. Never a list of games.
+    showTashilDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        icon: Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: colorScheme.tertiaryContainer,
-            shape: BoxShape.circle,
-          ),
-          child: Icon(Icons.check_circle_rounded, size: 48, color: colorScheme.onTertiaryFixedVariant),
-        ),
-        title: Text(
-          isReassignedToSisterCampaign
-              ? (isAr ? 'تم استيفاء الشروط وتأهيل الفاتورة!' : 'Receipt Qualified for Campaign!')
-              : strings.recheckSuccessTitle,
-          textAlign: TextAlign.center,
-          style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 18),
-        ),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                isReassignedToSisterCampaign
-                    ? (isAr
-                        ? 'تبيّن بعد التدقيق أن الفاتورة مطابقة ومستوفاة لشروط حملة (${winningCampaign?.eventName ?? ""}) وتم اعتمادها بنجاح!'
-                        : 'Receipt matches campaign (${winningCampaign?.eventName ?? ""}) and has been successfully approved!')
-                    : strings.recheckSuccessMessage,
-                textAlign: TextAlign.center,
-                style: GoogleFonts.cairo(color: colorScheme.onSurfaceVariant, fontSize: 13.5),
-              ),
-              const SizedBox(height: 12),
+      builder: (ctx) {
+        final scheme = Theme.of(ctx).colorScheme;
+        final textTheme = Theme.of(ctx).textTheme;
 
-              // Interactive Game / Gift Selection Banner
-              if (isChooseGift) ...[
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: colorScheme.secondaryContainer.withValues(alpha: 0.8),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: colorScheme.primaryFixedDim),
+        Widget info(IconData icon, String text) => ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: CircleAvatar(
+                backgroundColor: scheme.primary,
+                foregroundColor: scheme.onPrimary,
+                child: Icon(icon),
+              ),
+              title: Text(text),
+            );
+
+        return M3Scope(
+          child: Builder(
+            builder: (ctx) => AlertDialog(
+              icon: const Icon(Icons.check_circle_rounded),
+              title: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      isReassignedToSisterCampaign
+                          ? (isAr ? 'تم استيفاء الشروط وتأهيل الفاتورة!' : 'Receipt Qualified for Campaign!')
+                          : strings.recheckSuccessTitle,
+                      textAlign: TextAlign.center,
+                    ),
                   ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(6),
-                            decoration: BoxDecoration(
-                              color: colorScheme.secondaryFixedDim,
-                              shape: BoxShape.circle,
-                            ),
-                            child: Icon(Icons.touch_app_rounded, color: colorScheme.onSecondaryContainer, size: 18),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  isAr ? 'نظام اختيار الهدية (Choice Reward) 🎁' : 'Choice Reward System 🎁',
-                                  style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 13, color: colorScheme.onSecondaryContainer),
-                                ),
-                                Text(
-                                  isAr ? 'يحق للعميل اختيار هديته من بين الخيارات التالية:' : 'Customer can pick a gift from available choices:',
-                                  style: TextStyle(fontSize: 11, color: colorScheme.onSecondaryContainer),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
+                  IconButton(
+                    key: const ValueKey('recheck_success_close'),
+                    icon: const Icon(Icons.close_rounded),
+                    tooltip: isAr ? 'إغلاق' : 'Close',
+                    onPressed: () => Navigator.pop(ctx),
+                  ),
+                ],
+              ),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      isReassignedToSisterCampaign
+                          ? (isAr
+                              ? 'تبيّن بعد التدقيق أن الفاتورة مطابقة ومستوفاة لشروط حملة (${winningCampaign?.eventName ?? ""}) وتم اعتمادها بنجاح!'
+                              : 'Receipt matches campaign (${winningCampaign?.eventName ?? ""}) and has been successfully approved!')
+                          : strings.recheckSuccessMessage,
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: TashilSpacing.md),
+                    if (isChooseGift) ...[
+                      info(
+                        Icons.touch_app_rounded,
+                        isAr ? 'نظام اختيار الهدية: يحق للعميل اختيار هديته' : 'Choice reward: the customer picks a gift',
                       ),
-                      if (consumingLadder && effectiveRounds.isNotEmpty) ...[
-                        const SizedBox(height: 10),
-                        ...effectiveRounds.asMap().entries.map((entry) => Padding(
-                          padding: const EdgeInsets.only(bottom: 6),
-                          child: Text(
-                            entry.value.roundLine(entry.key, effectiveRounds.length, arabic: isAr),
-                            style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold, color: colorScheme.onSecondaryContainer),
-                          ),
-                        )),
-                      ] else if (candidatePrizes.isNotEmpty) ...[
-                        const SizedBox(height: 10),
+                      if (consumingLadder && effectiveRounds.isNotEmpty)
+                        for (final entry in effectiveRounds.asMap().entries)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: TashilSpacing.xs),
+                            child: Text(
+                              entry.value.roundLine(entry.key, effectiveRounds.length, arabic: isAr),
+                              style: textTheme.labelLarge,
+                            ),
+                          )
+                      else if (candidatePrizes.isNotEmpty)
                         Wrap(
-                          spacing: 6,
-                          runSpacing: 6,
-                          children: candidatePrizes.map((p) => Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(color: colorScheme.primaryFixedDim),
-                              boxShadow: [
-                                BoxShadow(color: colorScheme.secondaryContainer.withValues(alpha: 0.5), blurRadius: 3, offset: const Offset(0, 1)),
-                              ],
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(Icons.card_giftcard_rounded, size: 13, color: colorScheme.onSecondaryContainer),
-                                const SizedBox(width: 5),
-                                Text(
-                                  p,
-                                  style: GoogleFonts.cairo(fontSize: 11.5, fontWeight: FontWeight.bold, color: colorScheme.onSecondaryContainer),
-                                ),
-                              ],
-                            ),
-                          )).toList(),
+                          spacing: TashilSpacing.md,
+                          runSpacing: TashilSpacing.xs,
+                          children: [
+                            for (final p in candidatePrizes)
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(Icons.card_giftcard_rounded, size: 16, color: scheme.primary),
+                                  const SizedBox(width: TashilSpacing.xs),
+                                  Text(p, style: textTheme.labelMedium),
+                                ],
+                              ),
+                          ],
                         ),
-                      ],
-                    ],
-                  ),
-                ),
-              ] else if (isWheel) ...[
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: colorScheme.secondaryContainer,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: colorScheme.primaryFixedDim),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(Icons.rotate_right_rounded, color: colorScheme.onSecondaryContainer, size: 24),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          isAr ? 'آلية الجائزة: عجلة الحظ 🎡 (قم بتدوير العجلة لتحديد الهدية)' : 'Wheel of Fortune 🎡 (Spin wheel to pick gift)',
-                          style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 12.5, color: colorScheme.onSecondaryContainer),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ] else if (isScratch) ...[
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: colorScheme.primaryContainer,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: colorScheme.primaryFixedDim),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(Icons.auto_awesome_rounded, color: colorScheme.primary, size: 24),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          isAr ? 'آلية الجائزة: كارت الخربشة ✨ (قم بالخربشة لكشف الهدية)' : 'Scratch Card ✨ (Scratch to reveal gift)',
-                          style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 12.5, color: colorScheme.onPrimaryContainer),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ] else ...[
-                // Direct Gift
-                if (effectiveTitle.isNotEmpty)
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: colorScheme.primaryContainer,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: colorScheme.primaryFixedDim),
+                    ] else if (isWheel)
+                      info(
+                        Icons.rotate_right_rounded,
+                        isAr ? 'آلية الجائزة: عجلة الحظ (قم بتدوير العجلة لتحديد الهدية)' : 'Wheel of Fortune (spin to pick the gift)',
+                      )
+                    else if (isScratch)
+                      info(
+                        Icons.auto_awesome_rounded,
+                        isAr ? 'آلية الجائزة: كارت الخربشة (قم بالخربشة لكشف الهدية)' : 'Scratch Card (scratch to reveal the gift)',
+                      )
+                    else if (effectiveTitle.isNotEmpty)
+                      info(Icons.card_giftcard_rounded, effectiveTitle),
+                    const SizedBox(height: TashilSpacing.sm),
+                    Text(
+                      isAr
+                          ? 'تم تحديث حالة الفاتورة ونقلها تلقائياً إلى قسم "الفواتير المقبولة" وحذف سبب الرفض.'
+                          : 'Status updated: Moved automatically to "Accepted Invoices" and rejection reason cleared.',
+                      textAlign: TextAlign.center,
+                      style: textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
                     ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.card_giftcard_rounded, color: colorScheme.primary, size: 20),
-                        const SizedBox(width: 8),
-                        Flexible(
-                          child: Text(
-                            effectiveTitle,
-                            style: GoogleFonts.cairo(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 13,
-                              color: colorScheme.onPrimaryContainer,
+                  ],
+                ),
+              ),
+              actions: [
+                if (onViewAccepted != null)
+                  TextButton.icon(
+                    onPressed: () {
+                      Navigator.pop(ctx);
+                      onViewAccepted();
+                    },
+                    icon: const Icon(Icons.visibility_outlined),
+                    label: Text(isAr ? 'عرض في المقبولة' : 'View in Accepted'),
+                  ),
+                // Primary Action Button (Game / Choice / Direct Claim)
+                if (docId != null && docId.isNotEmpty && winningCampaign != null) ...[
+                  if ((consumingLadder && effectiveRounds.isNotEmpty) || (isChooseGift && !consumingLadder))
+                    FilledButton.icon(
+                      key: const ValueKey('recheck_success_primary'),
+                      onPressed: () {
+                        Navigator.pop(ctx);
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (context) => ChooseGiftScreen(
+                              transactionId: docId,
+                              eventId: winningCampaign.id,
+                              companySlug: winningCampaign.companySlug,
+                              prizes: effectiveRounds.isNotEmpty ? effectiveRounds.first.prizeNames : candidatePrizes,
+                              roundPrizeNames: [for (final round in effectiveRounds) round.prizeNames],
+                              roundGiftIds: [for (final round in effectiveRounds) round.giftIds],
+                              roundUnitValues: [for (final round in effectiveRounds) round.unitValues],
+                              roundRuleIds: [for (final round in effectiveRounds) round.ruleId],
+                              roundTierMinSpends: [for (final round in effectiveRounds) round.tierMinSpend],
+                              totalChances: effectiveRounds.isNotEmpty
+                                  ? effectiveRounds.length
+                                  : (totalChances > 0 ? totalChances : 1),
+                              branchId: resolvedBranchId,
                             ),
                           ),
-                        ),
-                      ],
+                        );
+                      },
+                      icon: const Icon(Icons.card_giftcard_rounded),
+                      label: Text(isAr ? 'اختيار وتسليم الهدية للعميل الآن' : 'Pick & Claim Gift Now'),
+                    )
+                  else if (!consumingLadder && isWheel)
+                    FilledButton.icon(
+                      key: const ValueKey('recheck_success_primary'),
+                      onPressed: () {
+                        Navigator.pop(ctx);
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (context) => SpinTheWheelScreen(
+                              transactionId: docId,
+                              eventId: winningCampaign.id,
+                              prizes: candidatePrizes,
+                              totalChances: totalChances > 0 ? totalChances : 1,
+                              branchId: resolvedBranchId ?? branchIdOrName,
+                              branchName: resolvedBranchName,
+                            ),
+                          ),
+                        );
+                      },
+                      icon: const Icon(Icons.rotate_right_rounded),
+                      label: Text(isAr ? 'تدوير العجلة لتحديد الهدية' : 'Spin Wheel for Gift'),
+                    )
+                  else if (!consumingLadder && isScratch)
+                    FilledButton.icon(
+                      key: const ValueKey('recheck_success_primary'),
+                      onPressed: () {
+                        Navigator.pop(ctx);
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (context) => ScratchCardScreen(
+                              transactionId: docId,
+                              eventId: winningCampaign.id,
+                              prizes: candidatePrizes,
+                              totalChances: totalChances > 0 ? totalChances : 1,
+                            ),
+                          ),
+                        );
+                      },
+                      icon: const Icon(Icons.auto_awesome_rounded),
+                      label: Text(isAr ? 'خربشة الكارت لكشف الهدية' : 'Scratch Card for Gift'),
+                    )
+                  else if (!consumingLadder && isDirect)
+                    FilledButton.icon(
+                      key: const ValueKey('recheck_success_primary'),
+                      onPressed: () {
+                        Navigator.pop(ctx);
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (context) => DirectGiftClaimScreen(
+                              transactionId: docId,
+                              eventId: winningCampaign.id,
+                              prizeName: prizeTitle ?? 'هدية معتمدة',
+                              quantity: 1,
+                              branchId: resolvedBranchId,
+                              unitValue: resolvedUnitValue,
+                              isVoucher: resolvedIsVoucher,
+                              linkedGifts: resolvedLinkedGifts,
+                              requireVoucherSerials: winningCampaign.requireVoucherSerials, voucherSerialMode: winningCampaign.voucherSerialMode,
+                            ),
+                          ),
+                        );
+                      },
+                      icon: const Icon(Icons.check_circle_outline_rounded),
+                      label: Text(isAr ? 'صرف وتسليم الهدية للعميل' : 'Deliver Gift to Customer'),
                     ),
-                  ),
+                ],
               ],
-
-              const SizedBox(height: 10),
-              Text(
-                isAr
-                    ? 'تم تحديث حالة الفاتورة ونقلها تلقائياً إلى قسم "الفواتير المقبولة" وحذف سبب الرفض.'
-                    : 'Status updated: Moved automatically to "Accepted Invoices" and rejection reason cleared.',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 11.5, color: colorScheme.outline),
-              ),
-            ],
-          ),
-        ),
-        actionsAlignment: MainAxisAlignment.center,
-        actions: [
-          // Primary Action Button (Game / Choice / Direct Claim)
-          if (docId != null && docId.isNotEmpty && winningCampaign != null) ...[
-            if ((consumingLadder && effectiveRounds.isNotEmpty) || (isChooseGift && !consumingLadder))
-              FilledButton.icon(
-                onPressed: () {
-                  Navigator.pop(ctx);
-                  Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (context) => ChooseGiftScreen(
-                        transactionId: docId,
-                        eventId: winningCampaign.id,
-                        companySlug: winningCampaign.companySlug,
-                        prizes: effectiveRounds.isNotEmpty ? effectiveRounds.first.prizeNames : candidatePrizes,
-                        roundPrizeNames: [for (final round in effectiveRounds) round.prizeNames],
-                        roundGiftIds: [for (final round in effectiveRounds) round.giftIds],
-                        roundUnitValues: [for (final round in effectiveRounds) round.unitValues],
-                        roundRuleIds: [for (final round in effectiveRounds) round.ruleId],
-                        roundTierMinSpends: [for (final round in effectiveRounds) round.tierMinSpend],
-                        totalChances: effectiveRounds.isNotEmpty
-                            ? effectiveRounds.length
-                            : (totalChances > 0 ? totalChances : 1),
-                        branchId: resolvedBranchId,
-                      ),
-                    ),
-                  );
-                },
-                icon: const Icon(Icons.card_giftcard_rounded, size: 18),
-                label: Text(
-                  isAr ? '🎁 اختيار وتسليم الهدية للعميل الآن' : '🎁 Pick & Claim Gift Now',
-                  style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
-                ),
-                style: FilledButton.styleFrom(
-                  backgroundColor: colorScheme.primary,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
-                ),
-              )
-            else if (!consumingLadder && isWheel)
-              FilledButton.icon(
-                onPressed: () {
-                  Navigator.pop(ctx);
-                  Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (context) => SpinTheWheelScreen(
-                        transactionId: docId,
-                        eventId: winningCampaign.id,
-                        prizes: candidatePrizes,
-                        totalChances: totalChances > 0 ? totalChances : 1,
-                        branchId: resolvedBranchId ?? branchIdOrName,
-                        branchName: resolvedBranchName,
-                      ),
-                    ),
-                  );
-                },
-                icon: const Icon(Icons.rotate_right_rounded, size: 18),
-                label: Text(
-                  isAr ? '🎡 تدوير العجلة لتحديد الهدية' : '🎡 Spin Wheel for Gift',
-                  style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
-                ),
-                style: FilledButton.styleFrom(
-                  backgroundColor: colorScheme.onSecondaryFixedVariant,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
-                ),
-              )
-            else if (!consumingLadder && isScratch)
-              FilledButton.icon(
-                onPressed: () {
-                  Navigator.pop(ctx);
-                  Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (context) => ScratchCardScreen(
-                        transactionId: docId,
-                        eventId: winningCampaign.id,
-                        prizes: candidatePrizes,
-                        totalChances: totalChances > 0 ? totalChances : 1,
-                      ),
-                    ),
-                  );
-                },
-                icon: const Icon(Icons.auto_awesome_rounded, size: 18),
-                label: Text(
-                  isAr ? '✨ خربشة الكارت لكشف الهدية' : '✨ Scratch Card for Gift',
-                  style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
-                ),
-                style: FilledButton.styleFrom(
-                  backgroundColor: colorScheme.primary,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
-                ),
-              )
-            else if (!consumingLadder && isDirect)
-              FilledButton.icon(
-                onPressed: () {
-                  Navigator.pop(ctx);
-                  Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (context) => DirectGiftClaimScreen(
-                        transactionId: docId,
-                        eventId: winningCampaign.id,
-                        prizeName: prizeTitle ?? 'هدية معتمدة',
-                        quantity: 1,
-                        branchId: resolvedBranchId,
-                        unitValue: resolvedUnitValue,
-                        isVoucher: resolvedIsVoucher,
-                        linkedGifts: resolvedLinkedGifts,
-                        requireVoucherSerials: winningCampaign.requireVoucherSerials, voucherSerialMode: winningCampaign.voucherSerialMode,
-                      ),
-                    ),
-                  );
-                },
-                icon: const Icon(Icons.check_circle_outline_rounded, size: 18),
-                label: Text(
-                  isAr ? '📦 صرف وتسليم الهدية للعميل' : '📦 Deliver Gift to Customer',
-                  style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
-                ),
-                style: FilledButton.styleFrom(
-                  backgroundColor: colorScheme.onTertiaryFixedVariant,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
-                ),
-              ),
-          ],
-
-          if (onViewAccepted != null)
-            OutlinedButton.icon(
-              onPressed: () {
-                Navigator.pop(ctx);
-                onViewAccepted();
-              },
-              icon: const Icon(Icons.visibility_outlined, size: 16),
-              label: Text(
-                isAr ? 'عرض في المقبولة' : 'View in Accepted',
-                style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
-              ),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: colorScheme.onTertiaryFixedVariant,
-                side: BorderSide(color: colorScheme.tertiaryFixedDim),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-              ),
             ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text(isAr ? 'إغلاق' : 'Close', style: GoogleFonts.cairo()),
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 
@@ -3738,72 +2742,37 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
     bool canRunFullAi = false,
     VoidCallback? onRunFullAi,
   }) {
-    showDialog(
+    showTashilDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        icon: Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: colorScheme.secondaryContainer,
-            shape: BoxShape.circle,
-          ),
-          child: Icon(Icons.warning_amber_rounded, size: 48, color: colorScheme.onSecondaryFixedVariant),
-        ),
-        title: Text(
-          strings.recheckStillRejectedMessage,
-          textAlign: TextAlign.center,
-          style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 16),
-        ),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              ...reasons.map(
-                (r) => Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 3),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.only(top: 5),
-                        child: Icon(Icons.circle, size: 6, color: colorScheme.onSecondaryFixedVariant),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          r,
-                          style: TextStyle(fontSize: 12.5, color: colorScheme.onSurface, height: 1.3),
-                        ),
-                      ),
-                    ],
+      builder: (ctx) => M3Scope(
+        child: AlertDialog(
+          icon: const Icon(Icons.warning_amber_rounded),
+          title: Text(strings.recheckStillRejectedMessage, textAlign: TextAlign.center),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final r in reasons)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: TashilSpacing.xs / 2),
+                    child: Text('• $r'),
                   ),
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(isAr ? 'إغلاق' : 'Close'),
+            ),
+            if (canRunFullAi && onRunFullAi != null)
+              TextButton(
+                onPressed: onRunFullAi,
+                child: Text(isAr ? 'مسح شامل بالذكاء الاصطناعي' : 'Full AI Re-Scan'),
+              ),
+          ],
         ),
-        actionsAlignment: MainAxisAlignment.center,
-        actions: [
-          if (canRunFullAi && onRunFullAi != null)
-            FilledButton.icon(
-              onPressed: onRunFullAi,
-              icon: const Icon(Icons.psychology_rounded, size: 18),
-              label: Text(isAr ? 'مسح شامل بالذكاء الاصطناعي' : 'Full AI Re-Scan', style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
-              style: FilledButton.styleFrom(
-                backgroundColor: Theme.of(context).colorScheme.primary,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-              ),
-            ),
-          OutlinedButton(
-            onPressed: () => Navigator.pop(ctx),
-            style: OutlinedButton.styleFrom(
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-            ),
-            child: Text(isAr ? 'إغلاق' : 'Close', style: GoogleFonts.cairo()),
-          ),
-        ],
       ),
     );
   }
@@ -3817,101 +2786,45 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
     );
   }
 
-  Widget _buildOtherSessionsNote(ColorScheme colorScheme, bool isAr) {
-    return Container(
-      width: double.infinity,
-      margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      decoration: BoxDecoration(
-        color: colorScheme.tertiaryContainer,
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Row(
-        children: [
-          Icon(Icons.devices_other_rounded, size: 18, color: colorScheme.onTertiaryContainer),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              isAr
-                  ? 'يتضمن السجل $_otherSessionCount فاتورة لهذا الفرع مسجلة من جلسة/جهاز آخر.'
-                  : 'Includes $_otherSessionCount receipt(s) for this branch from another session/device.',
-              style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.w600, color: colorScheme.onTertiaryContainer),
-            ),
+  Widget _buildOtherSessionsNote(BuildContext context, bool isAr) {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(TashilSpacing.lg, TashilSpacing.sm, TashilSpacing.lg, 0),
+      child: Card.filled(
+        margin: EdgeInsets.zero,
+        color: scheme.secondaryContainer,
+        child: ListTile(
+          leading: Icon(Icons.devices_other_rounded, color: scheme.onSecondaryContainer),
+          title: Text(
+            isAr
+                ? 'يتضمن السجل $_otherSessionCount فاتورة لهذا الفرع مسجلة من جلسة/جهاز آخر.'
+                : 'Includes $_otherSessionCount receipt(s) for this branch from another session/device.',
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: scheme.onSecondaryContainer),
           ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildEmptyState(ColorScheme colorScheme, AppStrings strings, bool isMobile) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32.0),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: colorScheme.surfaceContainerHighest,
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                Icons.receipt_long_outlined,
-                size: isMobile ? 42 : 56,
-                color: colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
-              ),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              _searchController.text.isNotEmpty
-                  ? strings.noInvoicesFoundSearch
-                  : (_selectedBranch != null && _selectedBranch!.isNotEmpty
-                      ? strings.noInvoicesForBranch
-                      : 'لا توجد فواتير مسجلة في هذه الحملة حتى الآن.'),
-              textAlign: TextAlign.center,
-              style: GoogleFonts.cairo(
-                fontSize: isMobile ? 13.5 : 15,
-                fontWeight: FontWeight.bold,
-                color: colorScheme.onSurface,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              'ستظهر جميع الفواتير التي يقوم البروموتر برفعها وتدقيقها بالذكاء الاصطناعي هنا مباشرة.',
-              textAlign: TextAlign.center,
-              style: GoogleFonts.cairo(
-                fontSize: 12,
-                color: colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ],
         ),
       ),
     );
   }
 
-  Widget _buildErrorState(ColorScheme colorScheme, AppStrings strings, Object? error) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(Icons.error_outline_rounded, size: 48, color: colorScheme.error),
-            const SizedBox(height: 12),
-            Text(
-              AppErrorHandler.getFriendlyMessage(error, defaultMessage: 'حدث خطأ أثناء تحميل الفواتير'),
-              textAlign: TextAlign.center,
-              style: GoogleFonts.cairo(color: colorScheme.error, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 16),
-            FilledButton.tonal(
-              onPressed: () => Navigator.of(context).pop(),
-              child: Text(strings.close),
-            ),
-          ],
-        ),
+  Widget _buildEmptyState(BuildContext context, AppStrings strings) {
+    return EmptyState(
+      icon: Icons.receipt_long_outlined,
+      title: _searchController.text.isNotEmpty
+          ? strings.noInvoicesFoundSearch
+          : (_selectedBranch != null && _selectedBranch!.isNotEmpty
+              ? strings.noInvoicesForBranch
+              : 'لا توجد فواتير مسجلة في هذه الحملة حتى الآن.'),
+      message: 'ستظهر جميع الفواتير التي يقوم البروموتر برفعها وتدقيقها بالذكاء الاصطناعي هنا مباشرة.',
+    );
+  }
+
+  Widget _buildErrorState(BuildContext context, AppStrings strings, Object? error) {
+    return EmptyState(
+      icon: Icons.error_outline_rounded,
+      title: AppErrorHandler.getFriendlyMessage(error, defaultMessage: 'حدث خطأ أثناء تحميل الفواتير'),
+      action: FilledButton.tonal(
+        onPressed: () => Navigator.of(context).pop(),
+        child: Text(strings.close),
       ),
     );
   }

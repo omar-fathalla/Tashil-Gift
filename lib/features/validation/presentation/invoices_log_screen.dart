@@ -1,3 +1,4 @@
+import 'package:al_mraay/core/services/catalog_barcode_fill.dart';
 import 'package:al_mraay/core/widgets/slow_load_placeholder.dart';
 import 'package:al_mraay/core/config/ai_config.dart';
 import 'dart:convert';
@@ -1762,6 +1763,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
     // Load knowledge context for retail chains & products
     List<String> registeredBarcodes = [];
     Map<String, String> catalogBarcodeMap = {};
+    List<CatalogProductRef> catalogProducts = [];
     List<BranchModel> chainBranches = [];
 
     final companySlug = activeEvent.companySlug.isNotEmpty
@@ -1787,6 +1789,12 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
           if (item.productName.isNotEmpty && item.barcode.isNotEmpty)
             item.productName: item.barcode,
       };
+      // TAG-126: every product (two may share a name).
+      catalogProducts = [
+        for (final item in catalogItems)
+          if (item.productName.isNotEmpty && item.barcode.isNotEmpty)
+            CatalogProductRef(name: item.productName, barcode: item.barcode),
+      ];
     } catch (_) {}
 
     // Combine required products, promotional rules, and branches across all active company events
@@ -1809,7 +1817,8 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
         if (ruleIdSet.add(key)) {
           combinedPromotionalRules.add(r);
         }
-        for (final sp in r.selectedProductNames) {
+        // TAG-101: a set-backed rule gives the prompt its brand words only.
+        for (final sp in r.isSetBacked ? r.productSet!.brandHints : r.selectedProductNames) {
           if (sp.trim().isNotEmpty) combinedReqProds.add(sp.trim());
         }
         for (final rb in r.requiredBrands) {
@@ -1828,6 +1837,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
       requiredProducts: combinedReqProds.toList(),
       registeredBarcodes: registeredBarcodes,
       catalogBarcodeMap: catalogBarcodeMap,
+      catalogProducts: catalogProducts,
       retailChainName: activeEvent.retailChainName,
       allowedBranches: combinedBranches.toList(),
       isAllBranches: combinedIsAllBranches || activeEvent.isAllBranches,

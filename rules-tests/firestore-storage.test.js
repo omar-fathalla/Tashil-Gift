@@ -16,6 +16,9 @@ const {
   where,
   getDocs,
   serverTimestamp,
+  writeBatch,
+  increment,
+  deleteField,
 } = require("firebase/firestore");
 const { ref, uploadBytes, getBytes, listAll, deleteObject, updateMetadata } = require("firebase/storage");
 
@@ -242,6 +245,39 @@ describe("staff and partner claims", () => {
     }));
   });
 
+  test("TAG-115: deleting a campaign's last gift switches it off in one batch with the admin's uid", async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, "events/gift-camp"), {
+        eventName: "QA-06", companySlug: "acme", isActive: true, stockRev: 0,
+        promotionalRules: [{ id: "r", linkedGiftId: "g1" }],
+      });
+      await setDoc(doc(db, "company_gifts/g1"), { companySlug: "acme", giftName: "QA" });
+      await setDoc(doc(db, "company_gifts/g2"), { companySlug: "acme", giftName: "QA 2" });
+    });
+    const cascade = (db, actor, giftId) => {
+      const batch = writeBatch(db);
+      batch.update(doc(db, "events/gift-camp"), {
+        promotionalRules: [], allocatedPrizes: [], stockRev: increment(1),
+        isActive: false, pausedManually: true, statusUpdatedAt: serverTimestamp(),
+        statusUpdatedBy: actor, statusReason: "gift_deleted",
+      });
+      batch.delete(doc(db, `company_gifts/${giftId}`));
+      return batch.commit();
+    };
+    // The old actor name is refused, and then the gift is not deleted either.
+    await assertFails(cascade(admin(), "system:gift-deleted", "g2"));
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      expect((await getDoc(doc(ctx.firestore(), "company_gifts/g2"))).exists()).toBe(true);
+    });
+    await assertSucceeds(cascade(admin(), "admin-1", "g1"));
+    // Switching it back on clears the reason.
+    await assertSucceeds(updateDoc(doc(admin(), "events/gift-camp"), {
+      isActive: true, pausedManually: false, statusUpdatedAt: serverTimestamp(),
+      statusUpdatedBy: "admin-1", statusReason: deleteField(),
+    }));
+  });
+
   test("super_admin can read and write admins and portal credentials", async () => {
     await assertSucceeds(getDoc(doc(superAdmin(), "portal_credentials/acme")));
     await assertSucceeds(setDoc(doc(superAdmin(), "admins/ops@example.com"), {
@@ -277,6 +313,25 @@ describe("staff and partner claims", () => {
       await assertFails(setDoc(doc(admin(), path), { status: "stored" }));
       await assertFails(getDoc(doc(partner(), path)));
       await assertFails(getDoc(doc(anon(), path)));
+    }
+  });
+
+  test("TAG-118: receipt_scan_results is server-only (no rep, owner, partner or staff access)", async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), "receipt_scan_results/k1"), {
+        uid: "rep-1",
+        status: "done",
+        response: { candidates: [] },
+        createdAtMs: 1,
+        expiresAtMs: 2,
+      });
+    });
+    for (const db of [anon(), otherAnon(), partner(), partnerOps(), admin(), superAdmin()]) {
+      await assertFails(getDoc(doc(db, "receipt_scan_results/k1")));
+      await assertFails(getDocs(collection(db, "receipt_scan_results")));
+      await assertFails(setDoc(doc(db, "receipt_scan_results/k2"), { uid: "rep-1", status: "done" }));
+      await assertFails(updateDoc(doc(db, "receipt_scan_results/k1"), { status: "pending" }));
+      await assertFails(deleteDoc(doc(db, "receipt_scan_results/k1")));
     }
   });
 
@@ -354,6 +409,49 @@ describe("C-05 campaign drafts", () => {
   test("a draft is not a campaign: no receipt can be filed against it", async () => {
     await assertFails(getDoc(doc(anon(), "events/draft-1")));
     await assertFails(setDoc(doc(anon(), "receipts_transactions/on-draft"), receiptPayload({ campaignId: "draft-1" })));
+  });
+});
+
+describe("TAG-99 company_products_meta (catalog version)", () => {
+  beforeEach(async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), "company_products_meta/acme"), { version: 3 });
+      await setDoc(doc(ctx.firestore(), "company_products_meta/other-co"), { version: 1 });
+    });
+  });
+
+  test("anonymous reps and staff read it; the partner only for their company", async () => {
+    await assertSucceeds(getDoc(doc(anon(), "company_products_meta/acme")));
+    await assertSucceeds(getDoc(doc(admin(), "company_products_meta/acme")));
+    await assertSucceeds(getDoc(doc(partner(), "company_products_meta/acme")));
+    await assertFails(getDoc(doc(partner(), "company_products_meta/other-co")));
+    await assertFails(getDoc(doc(testEnv.unauthenticatedContext().firestore(), "company_products_meta/acme")));
+  });
+
+  test("no client writes it, not even admins (server trigger only)", async () => {
+    for (const db of [anon(), admin(), superAdmin(), partnerOps()]) {
+      await assertFails(setDoc(doc(db, "company_products_meta/acme"), { version: 99 }));
+      await assertFails(updateDoc(doc(db, "company_products_meta/acme"), { version: 4 }));
+      await assertFails(deleteDoc(doc(db, "company_products_meta/acme")));
+    }
+  });
+});
+
+describe("TAG-99 events/{id}/products (rule product sets)", () => {
+  beforeEach(async () => {
+    await testEnv.withSecurityRulesDisabled((ctx) =>
+      setDoc(doc(ctx.firestore(), "events/camp-1/products/1_622"), { kind: "barcode", barcode: "622", ruleIds: ["r1"], setVersion: 1 }));
+  });
+
+  test("only staff read it; no client writes it", async () => {
+    await assertSucceeds(getDoc(doc(admin(), "events/camp-1/products/1_622")));
+    for (const db of [anon(), partner(), partnerOps()]) {
+      await assertFails(getDoc(doc(db, "events/camp-1/products/1_622")));
+    }
+    for (const db of [anon(), admin(), superAdmin(), partnerOps()]) {
+      await assertFails(setDoc(doc(db, "events/camp-1/products/1_999"), { kind: "barcode", barcode: "999" }));
+      await assertFails(deleteDoc(doc(db, "events/camp-1/products/1_622")));
+    }
   });
 });
 

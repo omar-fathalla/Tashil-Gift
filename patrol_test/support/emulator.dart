@@ -171,13 +171,14 @@ Future<int> receiptClaimedUnits() async {
   return values?.length ?? 0;
 }
 
-/// Receipt images the upload stored in the Storage emulator for the test
-/// fixture company (`receipts/fixture-co/...`, under the event id or `multi_bundles/`). The upload falls back to
-/// an inline data: URL when Storage fails, so this is the only proof that the
-/// image really went through storage.rules.
-Future<List<String>> receiptImagePaths() async {
+/// Receipt images the upload stored in the Storage emulator for a company
+/// (`receipts/<slug>/...`, under the event id or `multi_bundles/`; the test
+/// fixture company by default). The upload falls back to an inline data: URL
+/// when Storage fails, so this is the only proof that the image really went
+/// through storage.rules.
+Future<List<String>> receiptImagePaths({String companySlug = 'fixture-co'}) async {
   final bucket = kFirebaseEmulatorOptions.storageBucket;
-  final prefix = Uri.encodeQueryComponent('receipts/fixture-co/');
+  final prefix = Uri.encodeQueryComponent('receipts/$companySlug/');
   final url = Uri.parse('http://$host:9199/v0/b/$bucket/o?prefix=$prefix');
   final res = await http.get(url, headers: {'authorization': 'Bearer owner'});
   if (res.statusCode >= 300) throw StateError('${res.statusCode} $url\n${res.body}');

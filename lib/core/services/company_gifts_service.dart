@@ -7,11 +7,14 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'claim_callable_fallback.dart';
+import 'emulator_callable.dart';
 import 'firebase_emulator_config.dart';
 import 'firebase_service.dart';
 import 'distributed_counter_service.dart';
 import '../../features/admin/domain/company_gift_model.dart';
 import '../../features/admin/domain/event_model.dart';
+import '../../features/admin/domain/campaign_status_toggle.dart';
+import '../../features/admin/domain/linked_gift_cleanup.dart';
 import 'firebase_scope.dart';
 
 final companyGiftsServiceProvider = Provider<CompanyGiftsService>((ref) {
@@ -19,6 +22,14 @@ final companyGiftsServiceProvider = Provider<CompanyGiftsService>((ref) {
   final counterService = ref.watch(distributedCounterServiceProvider);
   return CompanyGiftsService(firestore, counterService: counterService);
 });
+
+/// TAG-115: deleting a gift could not be finished; nothing was written.
+class GiftDeleteException implements Exception {
+  final String message;
+  const GiftDeleteException(this.message);
+  @override
+  String toString() => message;
+}
 
 class CompanyGiftsService {
   final FirebaseFirestore _firestore;
@@ -105,9 +116,10 @@ class CompanyGiftsService {
 
   /// Synchronizes `availableQuantity` field in Firestore for all `company_gifts` docs
   /// based on total allocations in active campaigns.
-  Future<void> syncCompanyGiftsAvailableQuantities(String companySlug) async {
+  /// Returns false when the sync failed (TAG-39: callers can tell the admin).
+  Future<bool> syncCompanyGiftsAvailableQuantities(String companySlug) async {
     final slug = companySlug.toLowerCase().trim();
-    if (slug.isEmpty) return;
+    if (slug.isEmpty) return true;
 
     try {
       final gifts = await getGiftsForCompany(slug);
@@ -119,8 +131,11 @@ class CompanyGiftsService {
         });
       }
       await batch.commit();
-    } catch (_) {
-      // Best-effort sync to keep Firestore persistent fields aligned
+      return true;
+    } catch (e) {
+      // Best-effort sync to keep Firestore persistent fields aligned.
+      debugPrint('TAG-39: company gifts sync failed for $slug: $e');
+      return false;
     }
   }
 
@@ -464,6 +479,7 @@ class CompanyGiftsService {
     final batch = _firestore.batch();
     batch.update(eventRef, {
       'allocatedPrizes': prizes.map((p) => p.toMap()).toList(),
+      'stockRev': FieldValue.increment(1), // TAG-38
     });
 
     // Write movement audit if there is a non-zero quantity change
@@ -1003,6 +1019,7 @@ class CompanyGiftsService {
             await eDoc.reference.update({
               'allocatedPrizes': updatedAllocated,
               'promotionalRules': updatedRules,
+              'stockRev': FieldValue.increment(1), // TAG-38
             });
           }
         }
@@ -1146,6 +1163,7 @@ class CompanyGiftsService {
             _firestore.collection('events').doc(eventId).update({
               'allocatedPrizes': updatedAllocated,
               'promotionalRules': updatedRules,
+              'stockRev': FieldValue.increment(1), // TAG-38
             }).catchError((_) {});
           }
         }
@@ -1174,14 +1192,36 @@ class CompanyGiftsService {
     });
   }
 
+  /// Max writes in one atomic batch (Firestore allows 500).
+  static const int _maxBatchWrites = 450;
+
+  static const String deleteNoActorText =
+      'مش قادرين نحدد حساب الأدمن. سجّل دخول تاني وجرّب المسح.';
+  static const String deleteFailedText =
+      'المسح ماكملش ومفيش حاجة اتغيرت: الهدية والحملات زي ما هي. جرّب تاني.';
+  static const String deleteTooManyText =
+      'الهدية دي مربوطة بحملات كتير أوي ومش هينفع تتمسح مرة واحدة. كلّم الدعم.';
+
   /// Completely deletes a gift from the master inventory and cascades deletion
   /// across all campaigns/events and promotional rules of that company.
+  ///
+  /// TAG-115: [actorUid] is the signed-in admin; a campaign this switches off
+  /// records it in `statusUpdatedBy` (the rules accept only the caller's own
+  /// uid) and the reason in `statusReason`. The campaign updates and the gift
+  /// delete go in one batch: either all of them land or none does, so a
+  /// failure never leaves a deleted gift with campaigns still pointing at it.
+  /// Throws [GiftDeleteException] (Arabic message) before any write when the
+  /// uid is empty, and when the batch fails.
   Future<void> deleteGiftCascade({
     required String giftId,
+    required String actorUid,
     String? companySlug,
     String? giftName,
     String performedBy = 'مسؤول النظام',
   }) async {
+    final actor = actorUid.trim();
+    if (actor.isEmpty) throw const GiftDeleteException(deleteNoActorText);
+
     String slug = companySlug?.toLowerCase().trim() ?? '';
     String targetName = giftName?.trim() ?? '';
 
@@ -1200,108 +1240,91 @@ class CompanyGiftsService {
       }
     }
 
-    // 2. Delete the master company_gifts doc
-    await giftDocRef.delete();
-
-    // 3. Cascade clean up across events of this company
+    // 2. Work out the campaign updates.
+    // TAG-100: matched by gift id; the name is used only for a reference
+    // without an id and only as an exact match. Only the deleted gift's links
+    // leave a rule; a rule goes only when that gift was its last gift. With
+    // no company known, no name is used, so another company's campaign with
+    // a same-named gift is never touched.
+    final byNameAllowed = slug.isNotEmpty;
+    if (!byNameAllowed) {
+      debugPrint('deleteGiftCascade($giftId): no companySlug, cleaning campaigns by gift id only');
+    }
     Query<Map<String, dynamic>> eventsQuery = _firestore.collection('events');
     if (slug.isNotEmpty) {
       eventsQuery = eventsQuery.where('companySlug', isEqualTo: slug);
     }
 
     final eventsSnap = await eventsQuery.get();
-    final cleanTarget = _normalizePrizeText(targetName);
 
+    final updates = <DocumentReference<Map<String, dynamic>>, Map<String, Object?>>{};
     for (final eventDoc in eventsSnap.docs) {
-      final eventData = eventDoc.data();
-      final allocatedPrizesRaw = eventData['allocatedPrizes'] as List<dynamic>? ?? [];
-      bool eventChanged = false;
-
-      final updatedPrizes = allocatedPrizesRaw.where((p) {
-        if (p is! Map<String, dynamic>) return false;
-        final pGiftId = (p['giftId'] ?? '').toString().trim();
-        final pName = (p['name'] ?? '').toString().trim();
-        final cleanPName = _normalizePrizeText(pName);
-
-        final matchesId = pGiftId.isNotEmpty && pGiftId == giftId;
-        final matchesName = cleanTarget.isNotEmpty &&
-            (cleanPName == cleanTarget || cleanPName.contains(cleanTarget) || cleanTarget.contains(cleanPName));
-
-        if (matchesId || matchesName) {
-          eventChanged = true;
-          return false; // Remove this prize
-        }
-        return true;
-      }).toList();
-
-      // Also clean up promotional rules
-      final rulesRaw = eventData['promotionalRules'] as List<dynamic>? ?? [];
-      final updatedRules = rulesRaw.where((r) {
-        if (r is! Map<String, dynamic>) return true;
-        final rGiftId = (r['linkedGiftId'] ?? '').toString().trim();
-        final rGiftName = (r['linkedGiftName'] ?? '').toString().trim();
-        final cleanRGiftName = _normalizePrizeText(rGiftName);
-
-        final matchesId = rGiftId.isNotEmpty && rGiftId == giftId;
-        final matchesName = cleanTarget.isNotEmpty &&
-            (cleanRGiftName == cleanTarget || cleanRGiftName.contains(cleanTarget) || cleanTarget.contains(cleanRGiftName));
-
-        if (matchesId || matchesName) {
-          eventChanged = true;
-          return false; // Remove rule
-        }
-
-        // Also check linkedGifts array inside the rule
-        final linkedGiftsRaw = r['linkedGifts'] as List<dynamic>? ?? [];
-        if (linkedGiftsRaw.isNotEmpty) {
-          final updatedLinked = linkedGiftsRaw.where((lg) {
-            if (lg is! Map<String, dynamic>) return true;
-            final lgGiftId = (lg['giftId'] ?? '').toString().trim();
-            final lgGiftName = (lg['giftName'] ?? '').toString().trim();
-            final cleanLgGiftName = _normalizePrizeText(lgGiftName);
-            if (lgGiftId == giftId || (cleanTarget.isNotEmpty && (cleanLgGiftName == cleanTarget || cleanLgGiftName.contains(cleanTarget)))) {
-              eventChanged = true;
-              return false;
-            }
-            return true;
-          }).toList();
-          r['linkedGifts'] = updatedLinked;
-        }
-
-        return true;
-      }).toList();
-
-      if (eventChanged) {
-        await _firestore.collection('events').doc(eventDoc.id).update({
-          'allocatedPrizes': updatedPrizes,
-          'promotionalRules': updatedRules,
-        });
-      }
+      final result = LinkedGiftCleanup.removeGiftFromEvent(
+        eventDoc.data(),
+        giftId: giftId,
+        giftName: targetName,
+        allowName: byNameAllowed,
+      );
+      if (!result.changed) continue;
+      updates[eventDoc.reference] = {
+        'allocatedPrizes': result.allocatedPrizes,
+        'promotionalRules': result.promotionalRules,
+        'stockRev': FieldValue.increment(1), // TAG-38
+        // TAG-100: the last rule is gone; a campaign with zero rules gives a
+        // prize without any condition, so it is switched off and marked
+        // paused so the daily auto-activate does not turn it back on.
+        if (result.lostAllRules)
+          ...CampaignStatusToggle.patch(
+            active: false,
+            uid: actor,
+            reason: CampaignStatusToggle.reasonGiftDeleted,
+          ),
+      };
+    }
+    if (updates.length + 1 > _maxBatchWrites) {
+      throw const GiftDeleteException(deleteTooManyText);
     }
 
-    // 4. Log deletion in movements audit ledger
-    final movementRef = _firestore.collection('gift_stock_movements').doc();
-    final movement = GiftStockMovement(
-      id: movementRef.id,
-      companySlug: slug,
-      giftId: giftId,
-      giftName: targetName.isNotEmpty ? targetName : 'هدية محذوفة',
-      movementType: 'gift_deleted',
-      quantityChange: 0,
-      previousTotal: 0,
-      newTotal: 0,
-      previousAvailable: 0,
-      newAvailable: 0,
-      reference: 'حذف صنف نهائياً',
-      notes: 'تم حذف الصنف ومسح كافة مخصصاته وتبعياته من كافة الفعاليات والحملات',
-      performedBy: performedBy,
-      timestamp: DateTime.now(),
-    );
-    await movementRef.set(movement.toFirestore());
+    // 3. One atomic write: campaign updates and the gift delete together.
+    final batch = _firestore.batch();
+    updates.forEach((ref, data) => batch.update(ref, data));
+    batch.delete(giftDocRef);
+    try {
+      await batch.commit();
+    } catch (e) {
+      debugPrint('deleteGiftCascade($giftId): batch failed, nothing written: $e');
+      throw const GiftDeleteException(deleteFailedText);
+    }
 
-    // 5. Re-synchronize remaining active company gifts
-    if (slug.isNotEmpty) {
-      await syncCompanyGiftsAvailableQuantities(slug);
+    // 4-5. After the delete landed: audit log and stock re-sync are
+    // best-effort, so the admin is never told a finished delete failed.
+    try {
+      // 4. Log deletion in movements audit ledger
+      final movementRef = _firestore.collection('gift_stock_movements').doc();
+      final movement = GiftStockMovement(
+        id: movementRef.id,
+        companySlug: slug,
+        giftId: giftId,
+        giftName: targetName.isNotEmpty ? targetName : 'هدية محذوفة',
+        movementType: 'gift_deleted',
+        quantityChange: 0,
+        previousTotal: 0,
+        newTotal: 0,
+        previousAvailable: 0,
+        newAvailable: 0,
+        reference: 'حذف صنف نهائياً',
+        notes: 'تم حذف الصنف ومسح كافة مخصصاته وتبعياته من كافة الفعاليات والحملات',
+        performedBy: performedBy,
+        timestamp: DateTime.now(),
+      );
+      await movementRef.set(movement.toFirestore());
+
+      // 5. Re-synchronize remaining active company gifts
+      if (slug.isNotEmpty) {
+        await syncCompanyGiftsAvailableQuantities(slug);
+      }
+    } catch (e) {
+      debugPrint('deleteGiftCascade($giftId): gift deleted; audit/sync failed: $e');
     }
   }
 
@@ -1317,11 +1340,10 @@ class CompanyGiftsService {
           .where('companySlug', isEqualTo: slug)
           .get();
 
-      final validGiftIds = giftsSnap.docs.map((d) => d.id.trim()).toSet();
-      final validGiftNames = giftsSnap.docs
-          .map((d) => _normalizePrizeText((d.data()['giftName'] ?? d.data()['name'] ?? '').toString()))
-          .where((s) => s.isNotEmpty)
-          .toSet();
+      final liveGifts = [
+        for (final d in giftsSnap.docs)
+          (id: d.id, name: (d.data()['giftName'] ?? d.data()['name'] ?? '').toString()),
+      ];
 
       // 2. Query events for this company
       final eventsSnap = await _firestore
@@ -1336,13 +1358,20 @@ class CompanyGiftsService {
 
         final updatedPrizes = allocatedPrizesRaw.where((p) {
           if (p is! Map<String, dynamic>) return false;
-          final pGiftId = (p['giftId'] ?? '').toString().trim();
-          final pName = (p['name'] ?? '').toString().trim();
-          final cleanPName = _normalizePrizeText(pName);
+          final pGiftId = (p['giftId'] ?? '').toString();
+          final pName = (p['name'] ?? '').toString();
 
-          final isValid = validGiftIds.contains(pGiftId) ||
-              validGiftNames.contains(cleanPName) ||
-              validGiftNames.any((v) => cleanPName.isNotEmpty && (cleanPName.contains(v) || v.contains(cleanPName)));
+          // TAG-100: same matcher as the delete cascade. A row with an id is
+          // live only if that id is a live gift (a stale id is an orphan even
+          // when a live gift has the same name). A row without an id is live
+          // only by an exact, non-empty normalized name: «كارت» never keeps a
+          // row of «كارت مشتريات 100 جنيه» alive.
+          final isValid = liveGifts.any((g) => LinkedGiftCleanup.refersTo(
+                refId: pGiftId,
+                refName: pName,
+                giftId: g.id,
+                giftName: g.name,
+              ));
 
           if (!isValid) {
             eventChanged = true;
@@ -1354,6 +1383,7 @@ class CompanyGiftsService {
         if (eventChanged) {
           await _firestore.collection('events').doc(eventDoc.id).update({
             'allocatedPrizes': updatedPrizes,
+            'stockRev': FieldValue.increment(1), // TAG-38
           });
         }
       }
@@ -1363,33 +1393,21 @@ class CompanyGiftsService {
   }
 
   /// Deletes a gift from the master inventory.
-  Future<void> deleteGift(String giftId, {String? companySlug, String? giftName}) async {
-    await deleteGiftCascade(giftId: giftId, companySlug: companySlug, giftName: giftName);
+  Future<void> deleteGift(
+    String giftId, {
+    required String actorUid,
+    String? companySlug,
+    String? giftName,
+  }) async {
+    await deleteGiftCascade(
+      giftId: giftId,
+      actorUid: actorUid,
+      companySlug: companySlug,
+      giftName: giftName,
+    );
   }
 
-  static String _normalizePrizeText(String text) {
-    return text
-        .toLowerCase()
-        .replaceAll(RegExp(r'[\u064B-\u065F\u0670]'), '') // Remove Arabic tashkeel/diacritics
-        .replaceAll('أ', 'ا')
-        .replaceAll('إ', 'ا')
-        .replaceAll('آ', 'ا')
-        .replaceAll('ة', 'ه')
-        .replaceAll('ى', 'ي')
-        .replaceAll('٠', '0')
-        .replaceAll('١', '1')
-        .replaceAll('٢', '2')
-        .replaceAll('٣', '3')
-        .replaceAll('٤', '4')
-        .replaceAll('٥', '5')
-        .replaceAll('٦', '6')
-        .replaceAll('٧', '7')
-        .replaceAll('٨', '8')
-        .replaceAll('٩', '9')
-        .replaceAll(RegExp(r'[^\w\s\d\u0600-\u06FF]'), ' ')
-        .replaceAll(RegExp(r'\s+'), ' ')
-        .trim();
-  }
+  static String _normalizePrizeText(String text) => LinkedGiftCleanup.normalizeName(text);
 
   static List<int> _extractNumbers(String text) {
     final matches = RegExp(r'\d+').allMatches(text);
@@ -2051,11 +2069,20 @@ class CompanyGiftsService {
   }
 
   Future<Map<String, dynamic>> _callUpdateBranchAllocations(Map<String, dynamic> payload) async {
+    // TAG-91: the callable enforces App Check, and an emulator build has no
+    // App Check provider, so it goes through the loopback path with the
+    // local emulator header, like decrementCampaignPrize. Production and dev
+    // builds never take this path.
     try {
-      final res = await scopedFunctions()
-          .httpsCallable('updateBranchAllocations')
-          .call(payload);
-      final data = res.data;
+      final Object? data;
+      if (kFirebaseEmulator) {
+        data = await callEmulatorCallable('updateBranchAllocations', payload);
+      } else {
+        final res = await scopedFunctions()
+            .httpsCallable('updateBranchAllocations')
+            .call(payload);
+        data = res.data;
+      }
       return data is Map ? Map<String, dynamic>.from(data) : <String, dynamic>{};
     } on FirebaseFunctionsException catch (e) {
       final msg = (e.message ?? '').trim();
