@@ -6273,15 +6273,31 @@ class PromotionalRuleMatcher {
   /// TAG-137: the name a line keeps after catalog enrichment by barcode. The
   /// catalog name is appended so later name checks still see it, unless the
   /// line already says it (a receipt printed with the catalog name, e.g. a
-  /// synthetic one), which used to store the name twice.
+  /// synthetic one), which used to store the name twice. "Already says it" is
+  /// decided with the server's `norm` ([serverNorm]), never the wider client
+  /// normalizer (digits, brand transliteration, units), so the server always
+  /// sees the catalog words in the stored name.
   static String catalogEnrichedName(String lineName, String catalogName) {
     final catalog = catalogName.trim();
     if (catalog.isEmpty) return lineName;
-    final line = _normalize(lineName);
-    final cat = _normalize(catalog);
+    final line = serverNorm(lineName);
+    final cat = serverNorm(catalog);
     if (cat.isNotEmpty && ' $line '.contains(' $cat ')) return lineName;
     return '$lineName $catalog';
   }
+
+  /// Port of `norm` in functions/consuming_spend_ladder.js (the claim's
+  /// reference): أإآ→ا, ة→ه, ى→ي, anything but Arabic/Latin/digits → space,
+  /// lowercase. No digit conversion, brand or unit mapping.
+  @visibleForTesting
+  static String serverNorm(String value) => value
+      .replaceAll(RegExp('[أإآ]'), 'ا')
+      .replaceAll('ة', 'ه')
+      .replaceAll('ى', 'ي')
+      .replaceAll(RegExp(r'[^\u0600-\u06FFa-zA-Z0-9]+'), ' ')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim()
+      .toLowerCase();
 
   @visibleForTesting
   static bool matchesProduct(

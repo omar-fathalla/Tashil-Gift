@@ -11,10 +11,11 @@ void main() {
 
   test('a line printed with the catalog name keeps it once', () {
     expect(PromotionalRuleMatcher.catalogEnrichedName(catalog, catalog), catalog);
-    // Spacing, case and punctuation differences still count as the same name.
+    // Spacing, punctuation and أ/ة/ى differences still count as the same
+    // name (the server's norm treats them the same).
     expect(
-      PromotionalRuleMatcher.catalogEnrichedName('شوكولاتة  ديري-ميلك 100 جم', catalog),
-      'شوكولاتة  ديري-ميلك 100 جم',
+      PromotionalRuleMatcher.catalogEnrichedName('شوكولاته  ديري-ميلك 100 جم', catalog),
+      'شوكولاته  ديري-ميلك 100 جم',
     );
   });
 
@@ -23,6 +24,17 @@ void main() {
       PromotionalRuleMatcher.catalogEnrichedName('ديري ملك 100', catalog),
       'ديري ملك 100 $catalog',
     );
+  });
+
+  test('English, Arabic-digit or unit-joined names still get the Arabic catalog name', () {
+    const sunsilk = 'صنسيلك شامبو 400 مل';
+    for (final printed in ['SUNSILK SHAMPOO 400ML', 'شامبو صنسيلك ٤٠٠ مل', 'صنسيلك شامبو ٤٠٠ مل', 'صنسيلك شامبو 400مل']) {
+      expect(PromotionalRuleMatcher.catalogEnrichedName(printed, sunsilk), '$printed $sunsilk', reason: printed);
+    }
+  });
+
+  test('serverNorm matches the server norm', () {
+    expect(PromotionalRuleMatcher.serverNorm('  أإآ ة ى -- Dove_400ML ٤٠٠ '), 'ااا ه ي dove 400ml ٤٠٠');
   });
 
   test('a catalog name that is only part of a word is still appended', () {
