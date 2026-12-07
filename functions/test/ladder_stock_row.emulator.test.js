@@ -49,7 +49,7 @@ async function seed(id, optionGiftId) {
     timestamp: admin.firestore.Timestamp.now(), game_played: false,
     extracted_products: [{ name: "كادبري", price: 520, quantity: 1, barcode: BARCODE, isTargetCompany: true }],
   });
-  await settlePublicSlug(db, "cadbury-fixture");
+  await settlePublicSlug(db, "cadbury-fixture", { eventIds: [`E_${id}`] });
 }
 
 const stocks = async (id) => (await db.collection("events").doc(`E_${id}`).get()).data()

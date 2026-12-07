@@ -42,7 +42,7 @@ function campaign(extra = {}) {
 async function seed(eventId, event, receiptId, receipt) {
   await db.collection("events").doc(eventId).set(event);
   await db.collection("receipts_transactions").doc(receiptId).set(receipt);
-  if (event.isActive !== false) await settlePublicSlug(db, event.companySlug);
+  if (event.isActive !== false) await settlePublicSlug(db, event.companySlug, { eventIds: [eventId] });
 }
 
 async function snapshotOf(eventId, receiptId) {
