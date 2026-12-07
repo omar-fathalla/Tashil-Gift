@@ -441,6 +441,12 @@ Live: playground tab "التنبيهات".
   indicator and is disabled.
 - Progress indicators use the M3 2024 look (gap, stop dot, rounded ends):
   `ProgressIndicatorThemeData(year2023: false)` in the theme.
+- Boot splash (HTML before Flutter, TAG-129): the word "Tashil" and an
+  indeterminate 2024 linear bar (`primary` on `secondaryContainer`, 4dp,
+  4dp gap) in `web/index.html` and the `share_preview.js` fallback. Colours
+  are CSS variables equal to `ColorScheme.fromSeed(AppTheme.defaultSeedColor)`
+  (light), checked by `test/tag129_splash_colors_test.dart`. Reduced motion:
+  the bar stands still.
 - Not adopted: the optional Expressive *wavy* progress style. Flutter does
   not ship it; revisit when it does.
 
