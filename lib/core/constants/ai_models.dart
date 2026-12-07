@@ -36,7 +36,14 @@ class AiModels {
   static const String defaultPrimary = gemini37Flash;
   static const String defaultFallback = gemini36Flash;
   static const String defaultFastTier = gemini37Flash;
-  static const String defaultDeepAudit = gemini38Pro;
+  // TAG-116: gemini-3.8-pro is not served by the API (404); Mohamed chose
+  // gemini-3.8-flash (2026-12-07). gemini38Pro stays a known id (functions
+  // allowlist) so old builds keep the same 404 -> client fallback path.
+  static const String defaultDeepAudit = gemini38Flash;
+
+  /// Model ids the API does not serve. A stored `deep_audit_model` with one of
+  /// these falls back to [defaultDeepAudit] instead of wasting a call.
+  static const Set<String> unavailableDeepAuditModels = {gemini38Pro};
 
 
   /// Fixed model for the non-scan helper services (product catalog, product

@@ -26,7 +26,7 @@ Gemini API  (GEMINI_API_KEY في Secret Manager، مش في العميل)
 | Primary (قراية الفواتير) | `gemini-3.7-flash` |
 | Fallback | `gemini-3.6-flash` ثم `gemini-2.5-flash` |
 | Fast tier | `gemini-3.7-flash` |
-| Deep audit | `gemini-3.8-pro` |
+| Deep audit | `gemini-3.8-flash` (TAG-116: `gemini-3.8-pro` مش متاح في الـ API ورجّع 404؛ لو `system_settings/ai_engine.deep_audit_model` فيه 3.8-pro بيترجع للافتراضي، وفضل في allowlist الـ functions) |
 | الخدمات المساعدة | `gemini-3.7-flash` (fallback `gemini-3.6-flash`) |
 
 الأدمن يقدر يغيّر الموديل وقت التشغيل من `AiModelSwitcherDialog`؛ الإعداد بيتخزن في `system_settings` عن طريق `AiModelConfigService` و`AiConfig` بيحتفظ بيه في الذاكرة.
