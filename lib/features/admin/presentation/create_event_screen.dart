@@ -8348,21 +8348,20 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
       }
     }
 
-    final int linkedItemsCount = rule.selectedProductIds.isNotEmpty
-        ? rule.selectedProductIds.length
-        : (rule.selectedBarcodes.isNotEmpty ? rule.selectedBarcodes.length : rule.selectedProductNames.length);
+    // TAG-131: counts a product-set rule too (its lists are not loaded here).
+    final int linkedItemsCount = rule.listedItemCount;
 
     String triggerDisplay;
     if (rule.requiredBrands.isNotEmpty) {
       final brandsStr = 'منتجات ${rule.requiredBrands.join(rule.isCombo ? ' و ' : ' أو ')}';
       if (linkedItemsCount > 0) {
-        final barcodePart = rule.selectedBarcodes.isNotEmpty ? ' - ${rule.selectedBarcodes.length} باركود' : '';
+        final barcodePart = rule.listedBarcodeCount > 0 ? ' - ${rule.listedBarcodeCount} باركود' : '';
         triggerDisplay = '$brandsStr ($linkedItemsCount صنف$barcodePart)';
       } else {
         triggerDisplay = brandsStr;
       }
     } else if (linkedItemsCount > 0) {
-      final barcodePart = rule.selectedBarcodes.isNotEmpty ? ' و ${rule.selectedBarcodes.length} باركود' : '';
+      final barcodePart = rule.listedBarcodeCount > 0 ? ' و ${rule.listedBarcodeCount} باركود' : '';
       triggerDisplay = '$linkedItemsCount صنف$barcodePart محدد من الكتالوج';
     } else if (rule.triggerProduct.isNotEmpty && rule.triggerProduct.length <= 80 && !rule.triggerProduct.contains('،')) {
       triggerDisplay = rule.triggerProduct;
@@ -8372,13 +8371,16 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
           : rule.triggerProduct;
     }
 
+    if (triggerDisplay.trim().isEmpty) triggerDisplay = 'منتجات الحملة';
+    final rewardDisplay = rule.displayReward.isNotEmpty ? rule.displayReward : 'بدون مكافأة محددة';
+
     String conditionSummary;
     if (rule.isCombo) {
-      conditionSummary = '• الشرط: شراء بقيمة ${rule.minSpend.toInt()} ج.م من ($triggerDisplay) معاً ➔ المكافأة: [${rule.rewardValue}]';
+      conditionSummary = '• الشرط: شراء بقيمة ${rule.minSpend.toInt()} ج.م من ($triggerDisplay) معاً ➔ المكافأة: [$rewardDisplay]';
     } else if (rule.isSpendBased) {
-      conditionSummary = '• الشرط: شراء بقيمة ${rule.minSpend.toInt()} ج.م من ($triggerDisplay) ➔ المكافأة: [${rule.rewardValue}]';
+      conditionSummary = '• الشرط: شراء بقيمة ${rule.minSpend.toInt()} ج.م من ($triggerDisplay) ➔ المكافأة: [$rewardDisplay]';
     } else {
-      conditionSummary = '• الشرط: شراء كمية ${rule.minQuantity} قطعة من ($triggerDisplay) ➔ المكافأة: [${rule.rewardValue}]';
+      conditionSummary = '• الشرط: شراء كمية ${rule.minQuantity} قطعة من ($triggerDisplay) ➔ المكافأة: [$rewardDisplay]';
     }
 
     return Container(

@@ -244,6 +244,7 @@ class _CampaignBriefDialogState extends ConsumerState<CampaignBriefDialog> {
                 context: context,
                 strings: strings,
                 rule: rule,
+                currencySymbol: currencySymbol,
               ),
             ),
           const SizedBox(height: TashilSpacing.md),
@@ -512,6 +513,7 @@ class _CampaignBriefDialogState extends ConsumerState<CampaignBriefDialog> {
     required BuildContext context,
     required AppStrings strings,
     required PromotionalRuleItem rule,
+    required String currencySymbol,
   }) {
     final isExplicitVoucher = rule.rewardType == 'voucher' ||
         rule.rewardValue.contains('فواتشر') ||
@@ -556,15 +558,17 @@ class _CampaignBriefDialogState extends ConsumerState<CampaignBriefDialog> {
             context,
             leading: const Icon(Icons.shopping_cart_outlined),
             title: strings.ruleConditionBuy,
-            subtitle: strings.repGuideBuyQuantity(rule.minQuantity, rule.triggerProduct),
+            subtitle: ruleConditionText(strings, rule, currencySymbol),
           ),
           _row(
             context,
             leading: Icon(isVoucher ? Icons.payments_rounded : Icons.redeem_rounded),
             title: strings.ruleConditionGet,
-            subtitle: rule.rewardValue,
+            subtitle: rule.displayReward.isNotEmpty ? rule.displayReward : strings.repGuideNoReward,
           ),
-          if (rule.linkedGifts.isNotEmpty)
+          // TAG-131: without a reward text the line above already lists the
+          // linked gifts; the chips would repeat them.
+          if (rule.linkedGifts.isNotEmpty && rule.rewardValue.trim().isNotEmpty)
             Padding(
               padding: const EdgeInsetsDirectional.fromSTEB(
                 TashilSpacing.lg,
@@ -658,3 +662,30 @@ class _CampaignBriefDialogState extends ConsumerState<CampaignBriefDialog> {
     );
   }
 }
+
+/// TAG-131: the rep guide's condition line. A spend rule shows its amount, and
+/// a rule with no trigger text shows how many catalog items it lists, never «[]».
+@visibleForTesting
+String ruleConditionText(AppStrings strings, PromotionalRuleItem rule, String currencySymbol) {
+  String money(double v) => v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(2);
+  final trigger = rule.triggerProduct.trim();
+  final count = rule.listedItemCount;
+  var products = trigger.isNotEmpty
+      ? trigger
+      : (count > 0 ? strings.repGuideListedItems(count) : strings.repGuideCampaignProducts);
+  if (rule.isCombo) {
+    final brands = rule.requiredBrands.where((b) => b.trim().isNotEmpty).toList();
+    products = strings.repGuideTogether(brands.isNotEmpty ? brands.join(strings.repGuideAnd) : products);
+  }
+  if (rule.isSpendBased) {
+    if (rule.hasSpendRange) {
+      return strings.repGuideSpendRange(money(rule.minSpend), money(rule.maxSpend!), currencySymbol, products);
+    }
+    return strings.repGuideSpendFrom(money(rule.minSpend), currencySymbol, products);
+  }
+  if (rule.isCombo) return strings.repGuideBuyQuantityOf(rule.minQuantity, products);
+  // No trigger and no list: the TAG-134 text («N قطعة من منتجات العرض»).
+  if (trigger.isNotEmpty || count == 0) return strings.repGuideBuyQuantity(rule.minQuantity, trigger);
+  return strings.repGuideBuyQuantityOf(rule.minQuantity, products);
+}
+
