@@ -5,6 +5,8 @@
 // goes through: create the receipt once, without any claim field, then ask the
 // server to claim it. A retry repeats only the step that did not finish.
 
+import 'package:firebase_core/firebase_core.dart';
+
 import '../../../core/utils/error_handler.dart';
 
 enum MultiCampaignClaimStage {
@@ -40,6 +42,10 @@ class MultiCampaignClaimEntry {
   final String prizeSummary;
 
   MultiCampaignClaimStage stage = MultiCampaignClaimStage.pending;
+
+  /// TAG-136: a create was sent at least once. Its answer may have been lost,
+  /// so the document may exist even while [stage] is still `pending`.
+  bool createAttempted = false;
 
   /// The last error of this campaign, cleared when a step succeeds.
   Object? error;
@@ -98,11 +104,14 @@ class MultiCampaignClaimRunner {
     required this.createReceipt,
     required this.claim,
     bool Function(Object error)? isAlreadyClaimed,
-  }) : isAlreadyClaimed = isAlreadyClaimed ?? AppErrorHandler.isAlreadyClaimedError;
+    String? Function(Object error)? errorCode,
+  })  : isAlreadyClaimed = isAlreadyClaimed ?? AppErrorHandler.isAlreadyClaimedError,
+        errorCode = errorCode ?? multiCampaignErrorCode;
 
   final CreateClaimReceipt createReceipt;
   final ClaimCampaignReceipt claim;
   final bool Function(Object error) isAlreadyClaimed;
+  final String? Function(Object error) errorCode;
 
   /// Runs every unfinished campaign. A failure in one campaign does not stop
   /// the others. Returns true when every campaign is done.
@@ -111,12 +120,19 @@ class MultiCampaignClaimRunner {
       if (entry.done) continue;
 
       if (entry.stage == MultiCampaignClaimStage.pending) {
+        entry.createAttempted = true;
         try {
           await createReceipt(entry);
           entry.stage = MultiCampaignClaimStage.receiptSaved;
           entry.error = null;
         } catch (e) {
           entry.error = e;
+          // TAG-136: the rep cannot update a receipt, so permission-denied on
+          // a create usually means an earlier create reached the server and
+          // its answer was lost. Go straight to the claim: the server checks
+          // that the receipt is this rep's and this campaign's.
+          if (entry.consuming || errorCode(e) != 'permission-denied') continue;
+          await _claim(entry, createError: e);
           continue;
         }
       }
@@ -126,24 +142,40 @@ class MultiCampaignClaimRunner {
         continue;
       }
 
-      try {
-        await claim(entry);
-        entry.stage = MultiCampaignClaimStage.claimed;
-        entry.error = null;
-      } catch (e) {
-        if (isAlreadyClaimed(e)) {
-          entry.stage = MultiCampaignClaimStage.claimed;
-          entry.error = null;
-        } else {
-          entry.error = e;
-        }
-      }
+      await _claim(entry);
     }
     return entries.every((e) => e.done);
   }
 
-  /// True once any campaign wrote its receipt; the duplicate check must not
-  /// run again then, because it would find this bundle's own receipts.
+  Future<void> _claim(MultiCampaignClaimEntry entry, {Object? createError}) async {
+    try {
+      await claim(entry);
+      entry.stage = MultiCampaignClaimStage.claimed;
+      entry.error = null;
+    } catch (e) {
+      if (isAlreadyClaimed(e)) {
+        entry.stage = MultiCampaignClaimStage.claimed;
+        entry.error = null;
+      } else if (createError != null && errorCode(e) == 'not-found') {
+        // The receipt really is not there: the create was refused for its
+        // data, so the create error is the real reason to show.
+        entry.error = createError;
+      } else {
+        entry.error = e;
+      }
+    }
+  }
+
+  /// True once any campaign sent its create, even if the answer was lost; the
+  /// duplicate check must not run again then, because it would find this
+  /// bundle's own receipts. It already ran before the first create.
   static bool started(List<MultiCampaignClaimEntry> entries) =>
-      entries.any((e) => e.stage != MultiCampaignClaimStage.pending);
+      entries.any((e) => e.createAttempted || e.stage != MultiCampaignClaimStage.pending);
+
+  /// TAG-136: leaving now would leave a campaign unclaimed for this receipt.
+  static bool leaveNeedsConfirm(List<MultiCampaignClaimEntry>? entries) =>
+      entries != null && started(entries) && entries.any((e) => !e.done);
 }
+
+/// The Firebase error code (`permission-denied`, `not-found`...), or null.
+String? multiCampaignErrorCode(Object error) => error is FirebaseException ? error.code : null;
