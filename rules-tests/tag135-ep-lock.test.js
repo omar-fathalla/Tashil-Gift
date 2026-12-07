@@ -175,6 +175,24 @@ describe("switch ON: the campaign user sees only campaign A", () => {
   });
 });
 
+describe("review 57063359 #2: an old receipt without campaignId", () => {
+  test("company ops and brand still get and list it with the switch on; the campaign user does not", async () => {
+    await testEnv.withSecurityRulesDisabled((ctx) =>
+      setDoc(doc(ctx.firestore(), "receipts_transactions/rOld"), { companySlug: "acme", submittedByUid: "rep-x", status: "accepted" }));
+    for (const db of [companyOps(), brand()]) {
+      await assertSucceeds(getDoc(doc(db, "receipts_transactions/rOld")));
+      const all = await assertSucceeds(getDocs(query(collection(db, "receipts_transactions"), where("companySlug", "==", "acme"))));
+      expect(all.docs.map((d) => d.id)).toContain("rOld");
+    }
+    // (Updating such a receipt was already refused before TAG-135: partnerReceiptUpdate compares campaignId.)
+    await assertFails(getDoc(doc(campUser(), "receipts_transactions/rOld")));
+    await assertFails(updateDoc(doc(campUser(), "receipts_transactions/rOld"), { status: "accepted" }));
+    // A partner create without campaignId: fine for the company ops user, refused for the campaign user.
+    await assertSucceeds(setDoc(doc(companyOps(), "receipts_transactions/n0"), { companySlug: "acme", submittedByUid: "portal_ops" }));
+    await assertFails(setDoc(doc(campUser(), "receipts_transactions/n1"), { companySlug: "acme", submittedByUid: "portal_camp" }));
+  });
+});
+
 describe("switch OFF: the campaign user is as before TAG-135", () => {
   test("reads the whole company again", async () => {
     await lock(false);

@@ -140,7 +140,7 @@ service cloud.firestore {
     function partnerReceiptUpdate() {
       return isPartnerOps()
         && sameCompany(resource.data.companySlug)
-        && eventAllowed(resource.data.campaignId)
+        && eventAllowed(resource.data.get('campaignId', ''))
         && request.resource.data.companySlug == resource.data.companySlug
         && request.resource.data.submittedByUid == resource.data.submittedByUid
         && request.resource.data.campaignId == resource.data.campaignId;
@@ -197,15 +197,15 @@ service cloud.firestore {
     match /receipts_transactions/{txId} {
       allow get: if isAdmin()
         || (isAnonymous() && resource.data.submittedByUid == request.auth.uid)
-        || (sameCompany(resource.data.companySlug) && eventAllowed(resource.data.campaignId));
+        || (sameCompany(resource.data.companySlug) && eventAllowed(resource.data.get('campaignId', '')));
       allow list: if isAdmin()
         || (isAnonymous() && resource.data.submittedByUid == request.auth.uid)
-        || (sameCompany(resource.data.companySlug) && eventAllowed(resource.data.campaignId));
+        || (sameCompany(resource.data.companySlug) && eventAllowed(resource.data.get('campaignId', '')));
       allow create: if isAdmin()
         || (isAnonymous() && validAnonymousReceipt(request.resource.data))
         || (isPartnerOps()
             && sameCompany(request.resource.data.companySlug)
-            && eventAllowed(request.resource.data.campaignId)
+            && eventAllowed(request.resource.data.get('campaignId', ''))
             && request.resource.data.submittedByUid == request.auth.uid
             && request.resource.data.keys().size() <= 80);
       allow update: if isAdmin() || partnerReceiptUpdate();
