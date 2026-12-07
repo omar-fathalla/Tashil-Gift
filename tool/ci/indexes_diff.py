@@ -2,7 +2,8 @@
 """TAG-76: compare live Firestore indexes with firestore.indexes.json.
 
 usage: indexes_diff.py LIVE_JSON FILE_JSON
-LIVE_JSON is the output of `firebase firestore:indexes --project <id>`.
+LIVE_JSON is the JSON printed by the firebase-tools `firestore:indexes`
+command for the live project.
 Prints Markdown; exit code is always 0 (information only).
 """
 import json
@@ -35,7 +36,7 @@ def main(live_path, file_path):
     want = {key(i) for i in load(file_path)}
     missing = sorted(want - live, key=str)
     extra = sorted(live - want, key=str)
-    print("### Firestore indexes: tashil-gift vs firestore.indexes.json")
+    print("### Firestore indexes: live project vs firestore.indexes.json")
     print(f"- In the file: {len(want)}; live: {len(live)}")
     print(f"- In the file but NOT live (a deploy adds them): {len(missing)}")
     for k in missing:
