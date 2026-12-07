@@ -424,6 +424,7 @@ feature branch ──PR──► dev ──(version PR)──► release PR ─�
 |---|---|---|
 | `checks.yml` | بيتنادى من الباقي | فحص الإصدار، analyze، اختبارات Flutter وfunctions، build web |
 | `dev-preview.yml` | PR أو push على `dev` | معاينة Hosting (`pr-N`، أو الموقع على `tashil-gift-dev`) |
+| `dev-preview-cleanup.yml` | قفل أو دمج PR على `dev` | يمسح channel الـ `pr-N` من `tashil-gift-dev` بس (حد الـ site 50 preview channel، TAG-142) |
 | `dev-deploy.yml` | يدوي | نشر ref معيّن على `tashil-gift-dev` |
 | `deploy-dev-backend.yml` | يدوي | functions وrules وindexes على dev |
 | `deploy-production.yml` | push على `main` أو يدوي (rollback بـ `ref` و`allow_older_version`) | hosting + functions + firestore:rules على `tashil-gift` |

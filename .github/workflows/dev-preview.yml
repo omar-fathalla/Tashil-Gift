@@ -15,6 +15,8 @@
 #          PRODUCTION Firestore, Auth, Storage and Functions. Set the
 #          repository variable DISABLE_PROD_PREVIEW_FALLBACK=true to turn it
 #          off (TAG-27). It never deploys functions, rules or the live site.
+# Closing or merging a PR deletes its "pr-<N>" channel on tashil-gift-dev
+# (dev-preview-cleanup.yml, TAG-142): a site holds at most 50 channels.
 # Missing dev secret/config never fails CI: the dev path is skipped.
 name: dev-preview
 
@@ -298,7 +300,8 @@ jobs:
         id: deploy
         run: |
           npx -y "firebase-tools@${FIREBASE_TOOLS_VERSION}" hosting:channel:deploy "$CHANNEL" \
-            --project tashil-gift --expires 7d --non-interactive --json > "$RUNNER_TEMP/channel.json"
+            --project tashil-gift --expires 7d --non-interactive --json > "$RUNNER_TEMP/channel.json" \
+            || { echo "::error::hosting:channel:deploy failed:"; cat "$RUNNER_TEMP/channel.json"; exit 1; }
           cat "$RUNNER_TEMP/channel.json"
           url=$(python3 -c "import json,sys; d=json.load(open(sys.argv[1])); r=d['result']; print(next(iter(r.values()))['url'])" "$RUNNER_TEMP/channel.json")
           echo "url=$url" >> "$GITHUB_OUTPUT"
