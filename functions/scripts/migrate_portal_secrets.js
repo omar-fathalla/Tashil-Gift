@@ -12,8 +12,8 @@
  *   # step 8, report / delete the plaintext fields
  *   node scripts/migrate_portal_secrets.js --project <id> --purge [--apply ...]
  *
- * Only tashil-gift-dev, tashil-gift and demo-* projects are accepted. A write
- * to tashil-gift needs --approved-by and Mohamed's own approval for that step.
+ * Only the dev, production and demo-* projects are accepted. A production
+ * write needs --approved-by and Mohamed's own approval for that step.
  *
  * Hash mode: for every company role (brand, agency) and every campaign with
  * hasCustomAgencyCredentials == true that has no portal_secrets doc yet, the
@@ -32,19 +32,14 @@
 const ps = require("../portal_secrets");
 const { legacyCompany, legacyCampaign, defaults } = require("../partner_portal");
 
-const ALLOWED_PROJECTS = ["tashil-gift-dev", "tashil-gift"];
+// Same project allowlist as the TAG-63 content migration (dev, prod, demo-*).
+const { checkProject } = require("./migrate_campaign_content");
+const DEV_PROJECT = "tashil-gift-dev";
 const str = (v) => (v == null ? "" : String(v).trim());
 const ver = (v) => {
   const n = Number(v);
   return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
 };
-
-function checkProject(project) {
-  const p = str(project);
-  if (!p) throw new Error("--project is required");
-  if (p.startsWith("demo-") || ALLOWED_PROJECTS.includes(p)) return p;
-  throw new Error(`project "${p}" is not allowed (only ${ALLOWED_PROJECTS.join(", ")} or demo-*)`);
-}
 
 const COMPANY_ROLES = [
   { role: ps.ROLE_BRAND, user: "brandManagerUsername", pass: "brandManagerPassword", version: "brandCredentialVersion", defUser: defaults.brandUser },
@@ -227,8 +222,8 @@ async function main() {
   const project = checkProject(arg("project"));
   const apply = argv.includes("--apply");
   const purge = argv.includes("--purge");
-  if (apply && project === "tashil-gift" && !arg("approved-by")) {
-    throw new Error("writing to tashil-gift needs --approved-by \"<name>\" (Mohamed's own approval for this step)");
+  if (apply && project !== DEV_PROJECT && !project.startsWith("demo-") && !arg("approved-by")) {
+    throw new Error("writing to production needs --approved-by \"<name>\" (Mohamed's own approval for this step)");
   }
   const admin = require("../admin_sdk");
   admin.initializeApp({ projectId: project });
