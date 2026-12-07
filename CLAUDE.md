@@ -221,7 +221,7 @@ Hosting rewrites (`firebase.json`): `/waha/**` ← `wahaProxy`، روابط ال
 ### 7.2 بوابة المندوب (عامة، Anonymous)
 
 * **`ClientReceiptUploadScreen`** (`client_portal/presentation/client_receipt_upload_screen.dart`) — `/c/<slug>` أو `/e/<eventId>`.
-  * بتجيب حملات الشركة اللي `isActive && isPromoterActive` (stream حي على `events`). لو أكتر من حملة فيه اختيار «كل الحملات» (`__AUTO_ALL__`) والفاتورة تتقيّم على الكل (`MultiCampaignReceiptEvaluator`).
+  * بتجيب حملات الشركة اللي `isActive && isPromoterActive` (stream حي على `events`). لو أكتر من حملة فيه اختيار «كل الحملات» (`__AUTO_ALL__`) والفاتورة تتقيّم على الكل (`MultiCampaignReceiptEvaluator`). اختيار المندوب لحملة معيّنة بيفضل مع تحديثات الـ stream (أي صرف بيكتب `allocatedPrizes`)، والتلقائي بيرجع بس لو الحملة المختارة اتشالت (`autoModeAfterSnapshot`، TAG-140).
   * المندوب يصوّر (كاميرا/معرض، أكتر من جزء)، يدخل اسم ورقم العميل، ويبعت. الـ flow في 6.2.
   * لو الحملة موقوفة بتعرض شاشة الإيقاف. **تنبيه:** أي خطأ في تحميل الحملة (مثلًا Anonymous auth مقفول) بيظهر برضه «الحملة موقوفة»، وده مضلل وقت التشخيص.
   * بتسجّل الفواتير المرفوضة للمراجعة (`_recordRejectedReceipt`)، وفشل الحفظ (`logReceiptSaveFailure`).
