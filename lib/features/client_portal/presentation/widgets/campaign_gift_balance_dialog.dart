@@ -741,6 +741,9 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
     // TAG-134: isolate each name so a Latin company name inside Arabic text
     // keeps its brackets in the right place.
     final subtitle = '\u2068${event.eventName}\u2069 (\u2068${event.targetCompany}\u2069)';
+    // The line follows the campaign name's own direction: an Arabic name on an
+    // English/Hindi page was reordered by the LTR paragraph (dev test, TAG-134).
+    final subtitleDirection = _firstStrongIsRtl(event.eventName) ? TextDirection.rtl : TextDirection.ltr;
 
     final mode = Padding(
       padding: const EdgeInsets.fromLTRB(
@@ -788,6 +791,8 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
         Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
         Text(
           subtitle,
+          key: const ValueKey('rep-balance-subtitle'),
+          textDirection: subtitleDirection,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
@@ -1230,4 +1235,17 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
       ),
     );
   }
+}
+
+/// TAG-134: true when the first letter with a strong direction is Arabic/Hebrew.
+bool _firstStrongIsRtl(String text) {
+  for (final r in text.runes) {
+    if ((r >= 0x0590 && r <= 0x08FF) || (r >= 0xFB1D && r <= 0xFDFF) || (r >= 0xFE70 && r <= 0xFEFF)) {
+      return true;
+    }
+    if ((r >= 0x41 && r <= 0x5A) || (r >= 0x61 && r <= 0x7A) || (r >= 0x00C0 && r <= 0x024F) || (r >= 0x0900 && r <= 0x097F)) {
+      return false;
+    }
+  }
+  return false;
 }

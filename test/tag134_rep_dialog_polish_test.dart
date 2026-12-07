@@ -180,6 +180,16 @@ void main() {
       expect(find.text('\u2068حملة الشتاء\u2069 (\u2068Unilever\u2069)'), findsOneWidget);
     });
 
+    for (final lang in ['en', 'hi']) {
+      testWidgets('$lang: an Arabic campaign name keeps an RTL subtitle line', (tester) async {
+        await _size(tester);
+        await tester.pumpWidget(_balanceHost(await _db(), lang));
+        await tester.pumpAndSettle();
+        final t = tester.widget<Text>(find.byKey(const ValueKey('rep-balance-subtitle')));
+        expect(t.textDirection, TextDirection.rtl);
+      });
+    }
+
     testWidgets('en: currency code, not the Arabic symbol', (tester) async {
       await _size(tester);
       await tester.pumpWidget(_balanceHost(await _db(), 'en'));
