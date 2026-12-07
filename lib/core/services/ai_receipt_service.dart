@@ -2580,7 +2580,7 @@ isValid (boolean), receiptNumber (string), targetCompanyTotal (number), receiptD
                         itemBarcode.contains(catBarcode))) {
                   final canonicalName = entry.key.trim();
                   return item.copyWith(
-                    name: '${item.name} $canonicalName',
+                    name: PromotionalRuleMatcher.catalogEnrichedName(item.name, canonicalName),
                     isTargetCompany: true,
                   );
                 }
@@ -6269,6 +6269,19 @@ class PromotionalRuleMatcher {
 
   @visibleForTesting
   static String normalize(String s) => _normalize(s);
+
+  /// TAG-137: the name a line keeps after catalog enrichment by barcode. The
+  /// catalog name is appended so later name checks still see it, unless the
+  /// line already says it (a receipt printed with the catalog name, e.g. a
+  /// synthetic one), which used to store the name twice.
+  static String catalogEnrichedName(String lineName, String catalogName) {
+    final catalog = catalogName.trim();
+    if (catalog.isEmpty) return lineName;
+    final line = _normalize(lineName);
+    final cat = _normalize(catalog);
+    if (cat.isNotEmpty && ' $line '.contains(' $cat ')) return lineName;
+    return '$lineName $catalog';
+  }
 
   @visibleForTesting
   static bool matchesProduct(
