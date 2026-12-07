@@ -68,6 +68,7 @@ class CompanyCatalogCache {
     required CatalogFetcher fetch,
     this.timeout = const Duration(seconds: 8),
     this.maxAge = const Duration(minutes: 30),
+    this.permissionRetryDelay = const Duration(seconds: 3),
     DateTime Function()? now,
   })  : _readVersion = readVersion,
         _fetch = fetch,
@@ -94,7 +95,18 @@ class CompanyCatalogCache {
   final CatalogFetcher _fetch;
   final Duration timeout;
   final Duration maxAge;
+
+  /// TAG-71: anonymous sessions read a company's catalog only once the
+  /// server marked it public (public_company_slugs, written by a trigger right
+  /// after a campaign is activated). A permission-denied read is retried once
+  /// after this delay, like a slow read, before it is reported as `error`.
+  final Duration permissionRetryDelay;
   final DateTime Function() _now;
+
+  static bool _isPermissionDenied(Object e) {
+    if (e is FirebaseException) return e.code == 'permission-denied';
+    return e.toString().contains('permission-denied');
+  }
 
   static final Map<String, _Entry> _shared = {};
 
@@ -144,7 +156,14 @@ class CompanyCatalogCache {
     }
 
     try {
-      final items = await _fetch(companySlug).timeout(timeout);
+      List<CompanyProductItem> items;
+      try {
+        items = await _fetch(companySlug).timeout(timeout);
+      } catch (e) {
+        if (!_isPermissionDenied(e)) rethrow;
+        await Future<void>.delayed(permissionRetryDelay);
+        items = await _fetch(companySlug).timeout(timeout);
+      }
       watch.stop();
       if (key != null && items.isNotEmpty) {
         _shared.removeWhere((k, _) => _sameSlugs(k, key!));

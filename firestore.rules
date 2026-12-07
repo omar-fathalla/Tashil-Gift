@@ -178,9 +178,23 @@ service cloud.firestore {
       allow read, write: if isAdmin();
     }
 
+    // TAG-71: a company is "public" to rep-link (anonymous) sessions only
+    // while it has a running campaign. Only the server writes this
+    // (functions/public_company_slugs.js trigger on events/{id}).
+    function isPublicCompany(slug) {
+      return exists(/databases/$(database)/documents/public_company_slugs/$(slug));
+    }
+
+    match /public_company_slugs/{slug} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
     match /company_products/{prodId} {
+      // TAG-71: anonymous only for a company with a running campaign; a list
+      // query must filter companySlug (== or in) so the rule can check it.
       allow read: if isAdmin()
-        || isAnonymous()
+        || (isAnonymous() && isPublicCompany(resource.data.companySlug))
         || sameCompany(resource.data.companySlug);
       allow write: if isAdmin();
     }
@@ -189,7 +203,9 @@ service cloud.firestore {
     // Same readers as company_products; only the server writes it
     // (functions/catalog_meta.js trigger).
     match /company_products_meta/{slug} {
-      allow read: if isAdmin() || isAnonymous() || sameCompany(slug);
+      allow read: if isAdmin()
+        || (isAnonymous() && isPublicCompany(slug))
+        || sameCompany(slug);
       allow write: if false;
     }
 
@@ -198,12 +214,20 @@ service cloud.firestore {
     }
 
     match /branches/{branchId} {
-      allow read: if isAdmin() || isPartner() || isAnonymous();
+      // TAG-71: anonymous gets one branch by id, and lists only with a
+      // retailChainId filter (== or in). All-branches campaigns with no
+      // chain read through the listCampaignBranches callable.
+      allow get: if isAdmin() || isPartner() || isAnonymous();
+      allow list: if isAdmin() || isPartner()
+        || (isAnonymous() && resource.data.retailChainId is string
+            && resource.data.retailChainId != '');
       allow write: if isAdmin();
     }
 
     match /retail_chains/{chainId} {
-      allow read: if isAdmin() || isPartner() || isAnonymous();
+      // TAG-71: anonymous by id only.
+      allow get: if isAdmin() || isPartner() || isAnonymous();
+      allow list: if isAdmin() || isPartner();
       allow write: if isAdmin();
     }
 

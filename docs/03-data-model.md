@@ -9,13 +9,14 @@
 | `events/{id}/sharded_counters/.../shards` | عدادات موزّعة للحملة | الأدمن والشريك | الأدمن |
 | `receipts_transactions/{txId}` | كل فاتورة اترفعت ونتيجة الـ AI والهدايا المصروفة | الأدمن، صاحب الرفع، الشريك لنفس الشركة | anonymous بشروط `validAnonymousReceipt`، الشريك ops، الأدمن. صرف الهدايا من السيرفر |
 | `companies/{id}` | الشركات (فيها بيانات دخول البوابات) | الأدمن | الأدمن |
-| `company_products_meta/{slug}` | `version` و`updatedAt` لكتالوج الشركة (TAG-99) | الأدمن والمجهول والشريك لشركته | السيرفر بس (trigger) |
+| `company_products_meta/{slug}` | `version` و`updatedAt` لكتالوج الشركة (TAG-99) | الأدمن، والشريك لشركته، والمجهول لو الشركة في `public_company_slugs` (TAG-71) | السيرفر بس (trigger) |
+| `public_company_slugs/{slug}` | الشركات اللي ليها حملة شغالة (`slug`, `eventIds`, `updatedAt`)، مستند لكل slug كتالوج (يونيليفر: `512` و`unilever`). الشرط: `(isActive ?? true) && (isPromoterActive ?? isActive ?? true)` (TAG-71) | الأدمن | السيرفر بس (trigger `onEventWrittenPublicSlugs` وسكربت `reconcile_public_company_slugs.js`) |
 | `events/{id}/products/{docId}` | مجموعة منتجات القاعدة (TAG-99 المرحلة 2): `kind: barcode` (`barcode`, `barcodeKeys`, `ruleIds`, `setVersion`) أو `kind: name` (`name`, `normName`, `ruleIds`, `setVersion`)، و`_meta_{version}` (`complete`, `summaries`) بيتكتب آخر حاجة. القاعدة بتشيل الملخص بس (`productSetVersion`, `productSetCount`, `productSetBarcodeCount`, `productSetNameCount`, `productSetHash`, `productSetCoveredBrandTokens`, `productSetBrandHints`...). متوصلة بالصرف والتجربة والمحرر وصفحة المندوب (TAG-101) | الأدمن | السيرفر بس |
-| `company_products/{id}` | كتالوج منتجات الشركة (باركود، اسم، براند) | الأدمن (وغيره حسب القاعدة) | الأدمن |
+| `company_products/{id}` | كتالوج منتجات الشركة (باركود، اسم، براند) | الأدمن، والشريك لشركته، والمجهول لشركة في `public_company_slugs` بس، والاستعلام لازم يحدد `companySlug` (TAG-71) | الأدمن |
 | `company_gifts/{giftId}` | مخزون الهدايا والفواتشر (`CompanyGiftModel`، دفعات توريد) | الأدمن والشريك | الأدمن |
 | `gift_stock_movements/{id}` | حركات المخزون | الأدمن والشريك | الأدمن |
-| `retail_chains/{id}` | السلاسل (`RetailChainModel`) | الكل المسجّل | الأدمن |
-| `branches/{id}` | الفروع (`BranchModel`، توقيع الفاتورة، كود الفرع) | الكل المسجّل | الأدمن |
+| `retail_chains/{id}` | السلاسل (`RetailChainModel`) | الأدمن والشريك؛ المجهول `get` بالـ id بس (TAG-71) | الأدمن |
+| `branches/{id}` | الفروع (`BranchModel`، توقيع الفاتورة، كود الفرع) | الأدمن والشريك؛ المجهول `get` بالـ id، و`list` بس بفلتر `retailChainId` (`==`/`in`). حملة «كل الفروع» من غير سلسلة: callable `listCampaignBranches` (TAG-71) | الأدمن |
 | `chain_products_catalog/{id}` | أسعار المنتجات في السلاسل | الأدمن | الأدمن |
 | `daily_campaign_branch_sales/{id}` | تجميعة مبيعات يومية لكل فرع | الأدمن والشريك | الأدمن |
 | `campaign_stock_settlements/{id}` | تسويات مخزون الحملة | الأدمن والشريك | الأدمن |

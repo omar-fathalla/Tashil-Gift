@@ -262,6 +262,32 @@ class RetailChainsService {
     return _deduplicateBranchList(out);
   }
 
+  /// TAG-71: anonymous (rep link) sessions can no longer list the whole
+  /// `branches` collection. For a campaign with no branchIds and no chain the
+  /// rep page calls the `listCampaignBranches` callable instead, which returns
+  /// the same branches as [getBranchesForEvent] with only the fields the scan
+  /// uses. This turns its response into models.
+  static List<BranchModel> parseCampaignBranches(dynamic data) {
+    if (data is! Map || data['branches'] is! List) return const [];
+    final out = <BranchModel>[];
+    for (final raw in data['branches'] as List) {
+      if (raw is! Map) continue;
+      final m = <String, dynamic>{
+        for (final e in raw.entries) e.key.toString(): e.value,
+      };
+      final sig = m['receiptSignature'];
+      if (sig is Map) {
+        m['receiptSignature'] = <String, dynamic>{
+          for (final e in sig.entries) e.key.toString(): e.value,
+        };
+      }
+      final id = (m.remove('id') ?? '').toString();
+      if (id.isEmpty) continue;
+      out.add(BranchModel.fromMap(m, id));
+    }
+    return out;
+  }
+
   Future<List<BranchModel>> getBranchesForEvent({
     String retailChainId = '',
     List<String> branchIds = const [],
