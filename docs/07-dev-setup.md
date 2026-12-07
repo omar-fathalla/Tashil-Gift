@@ -102,8 +102,8 @@ node -v             # v22.x
 | 2 flutter test | `bash tool/ci/run_gate.sh --only flutter_test` | Flutter 3.44.5 |
 | 3 static guards | `bash tool/ci/run_gate.sh --only guards` | Python 3.10+ باسم `python3` |
 | 4 rules + functions | `bash tool/ci/run_gate.sh --only rules,functions` | Node 22، Java 21، الـ Firestore emulator على port 8080. محليًا (من غير `--ci`) بيشغّل `npm test` بتاع الـ functions الأول وبعده الـ emulator |
-| 5 Maestro web | `bash tool/ci/run_gate.sh --only maestro` | Maestro 2.13.0 + ChromeDriver بنفس نسخة Chrome، port 7360، وبيعمل `flutter build web` في كل تشغيل (بياخد وقت) |
-| 6 Patrol web | `bash tool/ci/run_gate.sh --only patrol` | patrol_cli 4.10.0 + Chrome، port 7358، وبيعمل build في كل تشغيل |
+| 5 Maestro web | `bash tool/ci/run_gate.sh --only maestro` | Maestro 2.13.0 + ChromeDriver بنفس نسخة Chrome، Java 21 (الـ emulators)، port 7360، وبيعمل `flutter build web` في كل تشغيل (بياخد وقت) |
+| 6 Patrol web | `bash tool/ci/run_gate.sh --only patrol` | patrol_cli 4.10.0 + Chrome، Java 21 (الـ emulators)، port 7358، وبيعمل build في كل تشغيل |
 | الفول | `bash tool/ci/run_gate.sh --all` | كل اللي فوق |
 
 * الخطة من غير تشغيل: `bash tool/ci/run_gate.sh --all --dry-run`. النتيجة في `build/gate/SUMMARY.md`.
