@@ -145,25 +145,36 @@ function planChanges(plan) {
  *
  * Review 939789a0 note 2: no transaction on purpose (it would lock every
  * events doc that claims write to). Instead, after writing, read again and
- * re-apply until the plan is empty (max `verifyRounds`). Two triggers for
+ * re-apply until the plan is empty (at most `verifyRounds` writes, each one
+ * checked by a fresh read; a warning if it is still not settled). Two triggers for
  * the same company racing (one campaign closes, one opens): each re-reads
  * after its own write, and the one that writes last re-reads after both
  * event writes are committed, so the doc ends right.
  */
 async function recomputePublicSlugs(db, slugs, { verifyRounds = 3 } = {}) {
-  const empty = { set: [], delete: [], skip: [], rounds: 0 };
+  const empty = { set: [], delete: [], skip: [], rounds: 0, settled: true };
   if (!slugs.length) return empty;
+  // Up to `verifyRounds` writes; each write is followed by a fresh read, so
+  // the last write is always checked. Returns the first plan (what changed)
+  // plus rounds and whether the final read found nothing left to do.
   let first = null;
   let rounds = 0;
-  for (let i = 0; i <= verifyRounds; i += 1) {
+  let settled = false;
+  for (;;) {
     const [events, existing] = await Promise.all([readAllEvents(db), readExisting(db, slugs)]);
     const plan = planPublicSlugs(events, existing, slugs);
     if (!first) first = plan;
-    if (!planChanges(plan)) break;
+    if (!planChanges(plan)) { settled = true; break; }
+    if (rounds >= verifyRounds) {
+      console.warn("[publicSlugs] still changing after verify rounds", {
+        slugs, rounds, set: plan.set.map((r) => r.slug), delete: plan.delete.map((r) => r.slug),
+      });
+      break;
+    }
     await applyPlan(db, plan);
     rounds += 1;
   }
-  return { ...first, rounds };
+  return { ...first, rounds, settled };
 }
 
 /** Full reconcile (script). dryRun by default. */

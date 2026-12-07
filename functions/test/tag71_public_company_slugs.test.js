@@ -345,3 +345,27 @@ test("listCampaignBranches warns when the branches read hits the limit", async (
   assert.strictEqual(res.branches.length, 5000);
   assert.ok(warns.some((a) => String(a[0]).includes("hit the limit")));
 });
+
+test("recompute stops after verifyRounds writes, checks the last one, and warns if never settled", async () => {
+  const db = memDb({ events: { x: { companySlug: "acme", isActive: true } } });
+  // A slugs collection that silently drops writes: the plan never empties.
+  const sticky = {
+    ...db,
+    collection: (name) => {
+      const c = db.collection(name);
+      if (name !== "public_company_slugs") return c;
+      return { ...c, doc: (id) => ({ ...c.doc(id), set: async () => {}, delete: async () => {} }) };
+    },
+  };
+  const warns = [];
+  const orig = console.warn;
+  console.warn = (...a) => warns.push(a);
+  let res;
+  try { res = await recomputePublicSlugs(sticky, ["acme"], { verifyRounds: 2 }); } finally { console.warn = orig; }
+  assert.strictEqual(res.rounds, 2);
+  assert.strictEqual(res.settled, false);
+  assert.ok(warns.some((a) => String(a[0]).includes("still changing")));
+  const ok = await recomputePublicSlugs(db, ["acme"], { verifyRounds: 2 });
+  assert.strictEqual(ok.rounds, 1);
+  assert.strictEqual(ok.settled, true);
+});
