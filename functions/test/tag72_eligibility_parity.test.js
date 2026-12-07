@@ -19,5 +19,11 @@ for (const c of fixtures.cases) {
     if (r.ok && c.expected.units != null && r.serverUnits != null) {
       assert.equal(r.serverUnits, c.expected.units);
     }
+    // TAG-128: the server must recompute the units (not "no opinion") and
+    // never bound them below what the page hands over.
+    if (c.expected.serverUnitsAtLeast != null) {
+      assert.equal(typeof r.serverUnits, "number", "serverUnits is null");
+      assert.ok(r.serverUnits >= c.expected.serverUnitsAtLeast, `serverUnits ${r.serverUnits}`);
+    }
   });
 }

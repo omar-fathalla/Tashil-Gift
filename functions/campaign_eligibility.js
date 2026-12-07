@@ -28,6 +28,7 @@ const { explicitMember, listOnlyMatching, netLine, norm } = require("./consuming
 const { exclusiveLadderUnits, grossLine, reaches, withinMax } = require("./exclusive_spend_ladder");
 const { namesBrandOutsideCampaign } = require("./known_brands");
 const { isSetBacked } = require("./product_set");
+const { hasProductScope, productScopeOf, productScopeMember } = require("./product_scope");
 
 const CAIRO_TZ = "Africa/Cairo";
 const HOUR_MS = 3600 * 1000;
@@ -254,6 +255,8 @@ function setBarcodeCount(rule) {
 
 function ruleHasScope(rule) {
   if (!rule) return false;
+  // TAG-128: "every company product except rule X" is a scope of its own.
+  if (hasProductScope(rule)) return true;
   if (isSetBacked(rule) && Number(rule.productSetCount) > 0) return true;
   if (nonEmpty(rule.selectedBarcodes).length || nonEmpty(rule.selectedProductNames).length ||
       nonEmpty(rule.requiredBrands).length) return true;
@@ -302,15 +305,31 @@ function scopeOf(event) {
     else texts.push(...nonEmpty(rule.selectedProductNames));
     const trigger = String(rule.triggerProduct || "").trim();
     if (trigger) texts.push(trigger);
+    // TAG-128: the campaign's approved brand words keep the foreign-brand check.
+    const productScope = productScopeOf(rule);
+    if (productScope) texts.push(...productScope.brandWords);
   }
   // Products named only by barcode: a line with another barcode is another product.
-  const barcodeScoped = required.length === 0 && scopedRules.length > 0 && scopedRules.every((rule) =>
+  // TAG-128: a productScope rule names no products, so no campaign that has
+  // one is barcode-only (not just leaving it out of every(): rule_1 alone
+  // would still say true).
+  const barcodeScoped = !rules.some(hasProductScope) &&
+    required.length === 0 && scopedRules.length > 0 && scopedRules.every((rule) =>
     setBarcodeCount(rule) > 0 && nonEmpty(rule.requiredBrands).length === 0);
-  return { rules, required, scopedRules, texts, barcodeScoped, hasScope: scopedRules.length > 0 || required.length > 0 };
+  const outsideBrand = (name) => namesBrandOutsideCampaign(name, texts);
+  return { rules, required, scopedRules, texts, barcodeScoped, outsideBrand,
+    hasScope: scopedRules.length > 0 || required.length > 0 };
+}
+
+/** A line of [rule]'s own scope: productScope first (TAG-128), else the explicit match. */
+function ruleMember(line, rule, scope) {
+  return hasProductScope(rule)
+    ? productScopeMember(line, rule, scope.rules, scope.outsideBrand)
+    : explicitMember(line, rule);
 }
 
 function memberOfScope(line, scope) {
-  return scope.scopedRules.some((rule) => explicitMember(line, rule)) ||
+  return scope.scopedRules.some((rule) => ruleMember(line, rule, scope)) ||
     (scope.required.length > 0 && requiredProductMatches(line, scope.required));
 }
 
@@ -335,6 +354,8 @@ function pageCompanyLine(line, scope) {
  */
 function spendRuleMembers(lines, rule, scope) {
   return lines.filter((line) => {
+    // TAG-128: productScope decides membership before listOnlyMatching.
+    if (hasProductScope(rule)) return ruleMember(line, rule, scope);
     if (explicitMember(line, rule)) return true;
     if (listOnlyMatching(rule)) return false;
     if (line.isTargetCompany !== true || rule.conditionType !== "by_spend") return false;
@@ -363,7 +384,7 @@ function sum(lines, lineFn) {
  * null when the rules cannot be read (combo or unscoped rule): no opinion.
  */
 function exclusiveUnits(event, strictReceipt, scope) {
-  const ladder = exclusiveLadderUnits(event, strictReceipt);
+  const ladder = exclusiveLadderUnits(event, strictReceipt, scope.outsideBrand);
   if (ladder != null) return ladder;
   const lines = usableLines(strictReceipt);
   const allowMulti = event.allowMultipleChances === true;
@@ -512,6 +533,7 @@ function evaluateClaimEligibility({ event, receipt, nowMs, system }) {
 }
 
 module.exports = {
+  scopeOf,
   REASONS,
   ELIGIBILITY_REASONS,
   evaluateClaimEligibility,
