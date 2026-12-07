@@ -190,25 +190,29 @@ class SummaryCard extends StatelessWidget {
       ),
     );
 
+    final body = Padding(
+      padding: const EdgeInsets.all(TashilSpacing.lg),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          header,
+          if (facts.isNotEmpty) ...[
+            const Divider(height: TashilSpacing.xl),
+            Row(children: [for (final f in facts) fact(f)]),
+          ],
+        ],
+      ),
+    );
+
+    // TAG-113: a card that does nothing on tap keeps each label and value as
+    // its own semantics node (no merged container, no ink), so a screen
+    // reader reads the facts one by one.
+    final tap = onTap;
     return Card.filled(
       margin: margin,
       clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(TashilSpacing.lg),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              header,
-              if (facts.isNotEmpty) ...[
-                const Divider(height: TashilSpacing.xl),
-                Row(children: [for (final f in facts) fact(f)]),
-              ],
-            ],
-          ),
-        ),
-      ),
+      semanticContainer: tap != null,
+      child: tap == null ? body : InkWell(onTap: tap, child: body),
     );
   }
 }

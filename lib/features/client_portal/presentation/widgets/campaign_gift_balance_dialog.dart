@@ -11,6 +11,7 @@ import '../../../../core/design/widgets/pos_widgets.dart' show EmptyState;
 import '../../../../core/design/widgets/summary_card.dart';
 import '../../../../core/services/firebase_service.dart';
 import '../../../../core/localization/app_strings.dart';
+import '../../../../core/constants/country_currency_config.dart';
 import '../../../admin/domain/event_model.dart';
 
 /// Gift stock for the delegate: the daily disbursal log (date navigation)
@@ -410,40 +411,6 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
     return false;
   }
 
-  String _formatDateArabic(DateTime dt, bool isAr) {
-    if (!isAr) {
-      return '${dt.day}/${dt.month}/${dt.year}';
-    }
-
-    const weekdays = [
-      'الإثنين',
-      'الثلاثاء',
-      'الأربعاء',
-      'الخميس',
-      'الجمعة',
-      'السبت',
-      'الأحد',
-    ];
-    const months = [
-      'يناير',
-      'فبراير',
-      'مارس',
-      'أبريل',
-      'مايو',
-      'يونيو',
-      'يوليو',
-      'أغسطس',
-      'سبتمبر',
-      'أكتوبر',
-      'نوفمبر',
-      'ديسمبر',
-    ];
-
-    final weekdayName = weekdays[(dt.weekday - 1) % 7];
-    final monthName = months[(dt.month - 1) % 12];
-    return '$weekdayName، ${dt.day} $monthName ${dt.year}';
-  }
-
   bool _isToday(DateTime dt) {
     final now = DateTime.now();
     return dt.year == now.year && dt.month == now.month && dt.day == now.day;
@@ -479,6 +446,7 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
   Widget build(BuildContext context) {
     final strings = AppStrings.of(ref);
     final isAr = strings.isAr;
+    final currencySymbol = ref.watch(activeCountryProvider).currencySymbol;
 
     Stream<DocumentSnapshot<Map<String, dynamic>>>? eventDocStream;
     Stream<QuerySnapshot<Map<String, dynamic>>>? transactionsStream;
@@ -688,7 +656,7 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
                           const SizedBox(height: TashilSpacing.lg),
                         ],
                         if (_selectedTab == 0) ...[
-                          _buildDateFilterBar(context: context, strings: strings, isAr: isAr),
+                          _buildDateFilterBar(context: context, strings: strings),
                           const SizedBox(height: TashilSpacing.md),
                           _buildDailyKpis(
                             context: context,
@@ -696,6 +664,7 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
                             totalGifts: totalGiftsDisbursedOnDate,
                             totalVouchers: totalVouchersValueOnDate,
                             totalInvoices: totalInvoicesOnDate,
+                            currencySymbol: currencySymbol,
                           ),
                           const SizedBox(height: TashilSpacing.md),
                           if (activeBranchPrizes.isEmpty)
@@ -708,6 +677,7 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
                               _buildDailyDisbursedCard(
                                 context: context,
                                 strings: strings,
+                                currencySymbol: currencySymbol,
                                 prize: prize,
                                 disbursedCount: disbursedPerPrizeId[
                                         prize.giftId.isNotEmpty ? prize.giftId : prize.name] ??
@@ -886,7 +856,6 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
   Widget _buildDateFilterBar({
     required BuildContext context,
     required AppStrings strings,
-    required bool isAr,
   }) {
     final isCurrentDayToday = _isToday(_selectedDate) && !_isAllTime;
     final scheme = Theme.of(context).colorScheme;
@@ -919,7 +888,7 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
                           ? strings.allTimeShortcut
                           : isCurrentDayToday
                               ? '${strings.todayShortcut} (${_selectedDate.day}/${_selectedDate.month})'
-                              : _formatDateArabic(_selectedDate, isAr),
+                              : strings.repBalanceLongDate(_selectedDate),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -947,7 +916,7 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
                 children: [
                   ActionChip(
                     avatar: Icon(Icons.today_rounded, color: scheme.primary),
-                    label: const Text('الرجوع لليوم الحالي'),
+                    label: Text(strings.repBalanceBackToToday),
                     onPressed: () {
                       final now = DateTime.now();
                       setState(() {
@@ -971,83 +940,39 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
     );
   }
 
-  /// The day's numbers in the P-07 layout (icon, headline, label-over-value
-  /// facts across the card). Built from a filled card that keeps each text
-  /// its own semantics node: `SummaryCard` reads as one node, and Maestro
-  /// (web) matches «N فاتورة» on its own.
+  /// The day's numbers as a P-07 `SummaryCard`. With no `onTap` every label
+  /// and value is its own semantics node (TAG-113), so Maestro (web) still
+  /// matches «N فاتورة» on its own.
   Widget _buildDailyKpis({
     required BuildContext context,
     required AppStrings strings,
     required int totalGifts,
     required double totalVouchers,
     required int totalInvoices,
+    required String currencySymbol,
   }) {
-    final scheme = Theme.of(context).colorScheme;
-    final textTheme = Theme.of(context).textTheme;
-
-    Widget fact(IconData icon, String label, String value) => Expanded(
-          child: Row(
-            children: [
-              Icon(icon, size: 20, color: scheme.primary),
-              const SizedBox(width: TashilSpacing.sm),
-              Flexible(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      label,
-                      style: textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    Text(value, style: textTheme.titleSmall, maxLines: 1, overflow: TextOverflow.ellipsis),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        );
-
-    return Card.filled(
+    return SummaryCard(
+      icon: Icons.card_giftcard_rounded,
+      title: _isAllTime ? strings.allTimeShortcut : strings.disbursedOnDateLabel,
       margin: EdgeInsets.zero,
-      semanticContainer: false,
-      child: Padding(
-        padding: const EdgeInsets.all(TashilSpacing.lg),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                CircleAvatar(
-                  backgroundColor: scheme.primary,
-                  foregroundColor: scheme.onPrimary,
-                  child: const Icon(Icons.card_giftcard_rounded),
-                ),
-                const SizedBox(width: TashilSpacing.md),
-                Expanded(
-                  child: Text(
-                    _isAllTime ? strings.allTimeShortcut : strings.disbursedOnDateLabel,
-                    style: textTheme.titleMedium,
-                  ),
-                ),
-              ],
-            ),
-            const Divider(height: TashilSpacing.xl),
-            Row(
-              children: [
-                fact(Icons.redeem_rounded, strings.totalDisbursedCountLabel, '$totalGifts قطعة'),
-                if (totalVouchers > 0)
-                  fact(
-                    Icons.confirmation_number_rounded,
-                    strings.totalDisbursedVouchersLabel,
-                    '${totalVouchers.toInt()} ج.م',
-                  ),
-                fact(Icons.receipt_long_rounded, strings.disbursedInvoicesCountLabel, '$totalInvoices فاتورة'),
-              ],
-            ),
-          ],
+      facts: [
+        SummaryFact(
+          icon: Icons.redeem_rounded,
+          label: strings.totalDisbursedCountLabel,
+          value: strings.repBalancePieces(totalGifts),
         ),
-      ),
+        if (totalVouchers > 0)
+          SummaryFact(
+            icon: Icons.confirmation_number_rounded,
+            label: strings.totalDisbursedVouchersLabel,
+            value: '${totalVouchers.toInt()} $currencySymbol',
+          ),
+        SummaryFact(
+          icon: Icons.receipt_long_rounded,
+          label: strings.disbursedInvoicesCountLabel,
+          value: strings.repBalanceInvoices(totalInvoices),
+        ),
+      ],
     );
   }
 
@@ -1056,6 +981,7 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
   Widget _buildDailyDisbursedCard({
     required BuildContext context,
     required AppStrings strings,
+    required String currencySymbol,
     required AllocatedPrize prize,
     required int disbursedCount,
     required double disbursedValue,
@@ -1084,9 +1010,9 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                Text('منصرف اليوم', style: textTheme.labelSmall),
+                Text(strings.repBalanceDisbursedToday, style: textTheme.labelSmall),
                 Text(
-                  '$disbursedCount قطعة',
+                  strings.repBalancePieces(disbursedCount),
                   style: textTheme.titleMedium?.copyWith(
                     color: hasDisbursed ? scheme.primary : scheme.onSurfaceVariant,
                   ),
@@ -1108,7 +1034,7 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
                   const SizedBox(width: TashilSpacing.sm),
                   Expanded(
                     child: Text(
-                      '${strings.disbursedVoucherAmountLabel}: ${disbursedValue.toInt()} ج.م',
+                      '${strings.disbursedVoucherAmountLabel}: ${disbursedValue.toInt()} $currencySymbol',
                       style: textTheme.labelMedium,
                     ),
                   ),
@@ -1187,9 +1113,7 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
                 const SizedBox(width: TashilSpacing.sm),
                 Expanded(
                   child: Text(
-                    isPinned
-                        ? 'تم تثبيت هذا الفرع كافتراضي (يفتح تلقائياً عند فتح النافذة)'
-                        : 'انقر لتثبيت هذا الفرع كفرعك الافتراضي الدائم',
+                    isPinned ? strings.repBalancePinnedHint : strings.repBalancePinHint,
                     style: textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
                   ),
                 ),
@@ -1201,7 +1125,7 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
                       _savePinnedBranch(effectiveValue);
                     }
                   },
-                  child: Text(isPinned ? 'إلغاء التثبيت' : strings.pinBranchAction),
+                  child: Text(isPinned ? strings.repBalanceUnpin : strings.pinBranchAction),
                 ),
               ],
             ),

@@ -123,7 +123,6 @@ class _CampaignBriefDialogState extends ConsumerState<CampaignBriefDialog> {
               strings: strings,
               event: liveEvent,
               currencySymbol: currencySymbol,
-              isAr: isAr,
             );
             final footer = _buildFooter(context, strings);
             final title = Text(
@@ -197,7 +196,6 @@ class _CampaignBriefDialogState extends ConsumerState<CampaignBriefDialog> {
     required AppStrings strings,
     required EventModel event,
     required String currencySymbol,
-    required bool isAr,
   }) {
     final rules = event.promotionalRules;
     final textTheme = Theme.of(context).textTheme;
@@ -211,10 +209,10 @@ class _CampaignBriefDialogState extends ConsumerState<CampaignBriefDialog> {
             context: context,
             event: event,
             currencySymbol: currencySymbol,
-            isAr: isAr,
+            strings: strings,
           ),
           const SizedBox(height: TashilSpacing.md),
-          _buildCampaignGuideSection(context: context, event: event, isAr: isAr),
+          _buildCampaignGuideSection(context: context, event: event, strings: strings),
           const SizedBox(height: TashilSpacing.xl),
           Row(
             children: [
@@ -226,7 +224,7 @@ class _CampaignBriefDialogState extends ConsumerState<CampaignBriefDialog> {
               ),
               const SizedBox(width: TashilSpacing.sm),
               Text(
-                '${rules.length} ${isAr ? 'عروض' : 'offers'}',
+                strings.repGuideOffersCount(rules.length),
                 style: textTheme.labelLarge?.copyWith(color: scheme.primary),
               ),
             ],
@@ -284,7 +282,7 @@ class _CampaignBriefDialogState extends ConsumerState<CampaignBriefDialog> {
   Widget _buildCampaignGuideSection({
     required BuildContext context,
     required EventModel event,
-    required bool isAr,
+    required AppStrings strings,
   }) {
     final scheme = Theme.of(context).colorScheme;
     return Card.outlined(
@@ -302,8 +300,8 @@ class _CampaignBriefDialogState extends ConsumerState<CampaignBriefDialog> {
                 foregroundColor: scheme.onPrimary,
                 child: const Icon(Icons.menu_book_rounded),
               ),
-              title: isAr ? 'دليل وقواعد الحملة' : 'Campaign Guide',
-              subtitle: isAr ? 'مرجع سريع للبروموتر والمبيعات' : 'Promoter quick reference',
+              title: strings.repGuideTitle,
+              subtitle: strings.repGuideSubtitle,
             ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.lg),
@@ -313,7 +311,7 @@ class _CampaignBriefDialogState extends ConsumerState<CampaignBriefDialog> {
                     child: FilledButton.tonalIcon(
                       onPressed: () => CampaignGiftBalanceDialog.show(context, event),
                       icon: const Icon(Icons.card_giftcard_rounded),
-                      label: Text(isAr ? 'الهدايا' : 'Prizes'),
+                      label: Text(strings.repGuidePrizesBtn),
                     ),
                   ),
                   const SizedBox(width: TashilSpacing.sm),
@@ -321,7 +319,7 @@ class _CampaignBriefDialogState extends ConsumerState<CampaignBriefDialog> {
                     child: FilledButton.tonalIcon(
                       onPressed: () => PromoterInvoicesDialog.show(context, event),
                       icon: const Icon(Icons.receipt_long_rounded),
-                      label: Text(isAr ? 'الفواتير' : 'Invoices'),
+                      label: Text(strings.repGuideInvoicesBtn),
                     ),
                   ),
                 ],
@@ -337,13 +335,13 @@ class _CampaignBriefDialogState extends ConsumerState<CampaignBriefDialog> {
     required BuildContext context,
     required EventModel event,
     required String currencySymbol,
-    required bool isAr,
+    required AppStrings strings,
   }) {
     final scheme = Theme.of(context).colorScheme;
     final dateFormat = DateFormat('yyyy/MM/dd');
     final startDateStr = event.startDate != null ? dateFormat.format(campaignFirstDay(event.startDate)!) : '—';
     final endDateStr = event.endDate != null ? dateFormat.format(campaignLastDay(event.endDate)!) : '—';
-    final groups = _organizationGroups(event, isAr);
+    final groups = _organizationGroups(event, strings);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -355,12 +353,12 @@ class _CampaignBriefDialogState extends ConsumerState<CampaignBriefDialog> {
           labels: [
             event.isActive
                 ? SummaryLabel(
-                    isAr ? 'نشط ومعتمد' : 'Active',
+                    strings.repGuideActiveLabel,
                     container: scheme.tertiaryContainer,
                     onContainer: scheme.onTertiaryContainer,
                   )
                 : SummaryLabel(
-                    isAr ? 'غير نشط' : 'Inactive',
+                    strings.repGuideInactiveLabel,
                     container: scheme.surfaceContainerHighest,
                     onContainer: scheme.onSurfaceVariant,
                   ),
@@ -369,16 +367,16 @@ class _CampaignBriefDialogState extends ConsumerState<CampaignBriefDialog> {
               ? '${event.minimumSpend.toInt()} $currencySymbol'
               : null,
           trailingCaption: event.minimumSpend > 0
-              ? (isAr ? 'الحد الأدنى' : 'Minimum spend')
+              ? strings.repGuideMinimumSpend
               : null,
           facts: [
             SummaryFact(
-              label: isAr ? 'من' : 'From',
+              label: strings.repGuideFrom,
               value: startDateStr,
               icon: Icons.event_rounded,
             ),
             SummaryFact(
-              label: isAr ? 'إلى (آخر يوم شامل)' : 'To (inclusive)',
+              label: strings.repGuideToInclusive,
               value: endDateStr,
               icon: Icons.event_available_rounded,
             ),
@@ -388,7 +386,7 @@ class _CampaignBriefDialogState extends ConsumerState<CampaignBriefDialog> {
         if (groups.isNotEmpty) ...[
           const SizedBox(height: TashilSpacing.md),
           Text(
-            isAr ? 'الجهات والفروع المشاركة' : 'Participating organizations & branches',
+            strings.repGuideParticipatingOrgs,
             style: Theme.of(context).textTheme.titleSmall,
           ),
           const SizedBox(height: TashilSpacing.sm),
@@ -401,7 +399,7 @@ class _CampaignBriefDialogState extends ConsumerState<CampaignBriefDialog> {
                     context: context,
                     orgName: g.key,
                     branches: g.value,
-                    isAr: isAr,
+                    strings: strings,
                   ),
               ],
             ),
@@ -414,7 +412,7 @@ class _CampaignBriefDialogState extends ConsumerState<CampaignBriefDialog> {
   /// Groups the campaign's participating branches by organization (retail chain).
   /// Chain membership is resolved ID-first (branchIds[i] -> branch doc ->
   /// retailChainId); name matching is only a fallback for legacy events.
-  List<MapEntry<String, List<String>>> _organizationGroups(EventModel event, bool isAr) {
+  List<MapEntry<String, List<String>>> _organizationGroups(EventModel event, AppStrings strings) {
     _ensureDbBranches(event);
     final orgs = BranchChainResolver.splitChainNames(event.retailChainName);
     final branches = <String>[];
@@ -426,7 +424,7 @@ class _CampaignBriefDialogState extends ConsumerState<CampaignBriefDialog> {
     }
     if (orgs.isEmpty) {
       if (branches.isEmpty) return const [];
-      return [MapEntry(isAr ? 'الفروع المشاركة' : 'Participating branches', branches)];
+      return [MapEntry(strings.repGuideParticipatingBranches, branches)];
     }
     if (orgs.length == 1) return [MapEntry(orgs.first, branches)];
     return BranchChainResolver.groupBranchesByChain(
@@ -445,7 +443,7 @@ class _CampaignBriefDialogState extends ConsumerState<CampaignBriefDialog> {
     required BuildContext context,
     required String orgName,
     required List<String> branches,
-    required bool isAr,
+    required AppStrings strings,
   }) {
     final scheme = Theme.of(context).colorScheme;
     return ListTile(
@@ -458,8 +456,8 @@ class _CampaignBriefDialogState extends ConsumerState<CampaignBriefDialog> {
       subtitle: branches.isEmpty ? null : Text(branches.join(' • ')),
       trailing: Text(
         branches.isEmpty
-            ? (isAr ? 'كل الفروع' : 'All branches')
-            : (isAr ? '${branches.length} فرع' : '${branches.length} branches'),
+            ? strings.repGuideAllBranches
+            : strings.repGuideBranchCount(branches.length),
         style: Theme.of(context).textTheme.labelMedium,
       ),
     );
@@ -547,7 +545,7 @@ class _CampaignBriefDialogState extends ConsumerState<CampaignBriefDialog> {
             ),
             title: rule.ruleTitle,
             subtitleWidget: Text(
-              isVoucher ? 'قسيمة مشتريات' : 'هدية عينية مجانية',
+              isVoucher ? strings.voucherRewardLabel : strings.freeProductRewardLabel,
               style: textTheme.labelMedium?.copyWith(
                 color: isVoucher ? scheme.secondary : scheme.tertiary,
               ),
@@ -558,7 +556,7 @@ class _CampaignBriefDialogState extends ConsumerState<CampaignBriefDialog> {
             context,
             leading: const Icon(Icons.shopping_cart_outlined),
             title: strings.ruleConditionBuy,
-            subtitle: '${rule.minQuantity} من [${rule.triggerProduct}]',
+            subtitle: strings.repGuideBuyQuantity(rule.minQuantity, rule.triggerProduct),
           ),
           _row(
             context,
@@ -643,15 +641,15 @@ class _CampaignBriefDialogState extends ConsumerState<CampaignBriefDialog> {
                 strings.campaignGeneralConditions,
                 style: textTheme.titleSmall?.copyWith(color: scheme.primary),
               ),
-              bullet(Icons.store_rounded, 'الفروع والمنافذ: $branchesText'),
+              bullet(Icons.store_rounded, strings.repGuideBranchesCondition(branchesText)),
               bullet(
                 Icons.qr_code_scanner_rounded,
-                'فحص الفواتير: يتم التدقيق آلياً بواسطة الذكاء الاصطناعي مع منع التكرار.',
+                strings.repGuideReceiptAuditCondition,
               ),
               if (event.minimumSpend > 0)
                 bullet(
                   Icons.receipt_long_rounded,
-                  'الحد الأدنى لقيمة الفاتورة: ${event.minimumSpend.toInt()} $currencySymbol',
+                  strings.repGuideMinInvoiceCondition(event.minimumSpend.toInt(), currencySymbol),
                 ),
             ],
           ),

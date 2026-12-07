@@ -2,6 +2,7 @@
 // what the delegate journeys (Maestro, Patrol) read and that the numbers did
 // not change with the new layout.
 import 'package:al_mraay/core/design/m3_scope.dart';
+import 'package:al_mraay/core/localization/app_strings.dart';
 import 'package:al_mraay/core/localization/locale_provider.dart';
 import 'package:al_mraay/core/services/firebase_service.dart';
 import 'package:al_mraay/features/admin/domain/event_model.dart';
@@ -268,4 +269,41 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('رصيد ومخزون الهدايا'), findsNothing);
   });
+
+  // TAG-113: English and Hindi show no fixed Arabic text, and the numbers are
+  // the same in every language. Arabic left on screen is the campaign's data
+  // (branch and gift names) only.
+  for (final lang in ['en', 'hi']) {
+    testWidgets('$lang: same numbers, no fixed Arabic text', (tester) async {
+      await _size(tester, const Size(360, 1200));
+      final db = await _db();
+      await tester.pumpWidget(_host(CampaignGiftBalanceDialog(event: _event()), db, lang: lang));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      final s = AppStrings.fromLocale(lang);
+      expect(find.text(s.repBalancePieces(3)), findsOneWidget);
+      expect(find.text(s.repBalanceInvoices(2)), findsOneWidget);
+      expect(find.text('300 ج.م'), findsOneWidget); // currency comes from the active country
+      expect(find.text(s.repBalanceDisbursedToday), findsNWidgets(2));
+
+      const data = ['قسيمة شراء 150 جنيه', 'كلير 90 مل', _branch, 'حملة الشتاء', 'يونيليفر', 'ج.م'];
+      final arabic = RegExp(r'[؀-ۿ]');
+      final leftovers = <String>[];
+      for (final w in tester.widgetList<Text>(find.byType(Text))) {
+        var t = w.data ?? w.textSpan?.toPlainText() ?? '';
+        for (final d in data) {
+          t = t.replaceAll(d, '');
+        }
+        if (arabic.hasMatch(t)) leftovers.add(w.data ?? w.textSpan!.toPlainText());
+      }
+      expect(leftovers, isEmpty);
+
+      // The date line and the «back to today» chip on another day.
+      await tester.tap(find.byTooltip(s.previousDayTooltip));
+      await tester.pumpAndSettle();
+      expect(find.text(s.repBalanceBackToToday), findsOneWidget);
+      expect(find.text(s.repBalanceInvoices(0)), findsOneWidget);
+    });
+  }
 }
