@@ -18,11 +18,13 @@ function resolve(prev, value) {
 }
 
 function fakeDb(initial = {}) {
+  let autoId = 0;
   const store = new Map(Object.entries(initial).map(([k, v]) => [k, structuredClone(v)]));
   const snap = (path) => ({
     id: path.split("/").pop(),
     exists: store.has(path),
     data: () => (store.has(path) ? structuredClone(store.get(path)) : undefined),
+    get: (field) => (store.has(path) ? structuredClone(store.get(path)[field]) : undefined),
     ref: ref(path),
   });
   const apply = (path, data, merge) => {
@@ -50,7 +52,7 @@ function fakeDb(initial = {}) {
   }
   function collection(name) {
     return {
-      doc: (id) => ref(`${name}/${id}`),
+      doc: (id) => ref(`${name}/${id === undefined ? `auto${++autoId}` : id}`),
       where: (field, op, value) => ({
         get: async () => {
           const docs = [];

@@ -131,6 +131,10 @@ async function replaceReceiptHandler(db, request) {
   if (!isAnon && !(isPartnerOps && token.companySlug === ev.companySlug) && !isAdmin) {
     throw new HttpsError("permission-denied", "Not allowed.");
   }
+  // TAG-135: a campaign user (/ep/ custom login) replaces its own campaign's receipts only.
+  if (!isAnon && !isAdmin && role === "partner" && token.lockedEventId && token.lockedEventId !== campaignId) {
+    throw new HttpsError("permission-denied", "Not allowed.");
+  }
   const ref = db.collection("receipts_transactions").doc(deterministicDocId(campaignId, receiptNumber));
   const uid = request.auth.uid;
   return db.runTransaction(async (tx) => {

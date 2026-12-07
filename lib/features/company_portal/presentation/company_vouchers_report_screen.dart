@@ -16,6 +16,7 @@ import '../../admin/domain/company_gift_model.dart';
 import '../../admin/domain/event_model.dart';
 import '../../../core/widgets/m3_adaptive_scaffold.dart';
 import '../../../core/widgets/m3_button_groups.dart';
+import '../domain/portal_scope.dart';
 
 /// Data structure representing a single voucher denomination (e.g. 25 EGP, 50 EGP)
 class VoucherDenominationStats {
@@ -151,15 +152,18 @@ class _CompanyVouchersReportScreenState extends ConsumerState<CompanyVouchersRep
   Stream<QuerySnapshot>? _branchesStream;
 
   void _ensureStreams(FirebaseFirestore db, String effectiveSlug, {bool force = false}) {
-    final streamKey = effectiveSlug;
+    // TAG-135: in /ep/ every query is scoped to the locked campaign on the server.
+    final locked = effectiveSlug.isNotEmpty ? PortalScope.lockedId(widget.lockedEventId) : null;
+    final streamKey = '$effectiveSlug:${locked ?? ''}';
 
     if (_lastStreamsKey != streamKey || force || _txStream == null) {
+      if (_lastStreamsKey != null && _lastStreamsKey != streamKey) force = true;
       _lastStreamsKey = streamKey;
 
       if (_eventsStream == null || force) {
         Query eventsQuery = db.collection('events');
         if (effectiveSlug.isNotEmpty) {
-          eventsQuery = eventsQuery.where('companySlug', isEqualTo: effectiveSlug);
+          eventsQuery = PortalScope.events(db, effectiveSlug, lockedEventId: locked);
         }
         _eventsStream = eventsQuery.snapshots();
       }
@@ -175,7 +179,10 @@ class _CompanyVouchersReportScreenState extends ConsumerState<CompanyVouchersRep
       if (_txStream == null || force) {
         Query txQuery = db.collection('receipts_transactions');
         if (effectiveSlug.isNotEmpty) {
-          txQuery = txQuery.where('companySlug', isEqualTo: effectiveSlug);
+          txQuery = PortalScope.byCampaign(
+            db.collection('receipts_transactions').where('companySlug', isEqualTo: effectiveSlug),
+            lockedEventId: locked,
+          );
         }
         _txStream = txQuery.snapshots();
       }

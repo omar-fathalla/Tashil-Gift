@@ -21,6 +21,7 @@ import 'company_prizes_stock_report_screen.dart';
 import 'branch_stock_balances_screen.dart';
 import 'daily_branch_sales_screen.dart';
 import 'campaigns_comparison_analytics_screen.dart';
+import '../domain/portal_scope.dart';
 import '../../../core/utils/url_builder.dart';
 import '../../../core/utils/slug_utils.dart';
 import '../../../core/widgets/campaign_suspended_screen.dart';
@@ -106,15 +107,17 @@ class _CompanyManagerPortalScreenState extends ConsumerState<CompanyManagerPorta
     }();
   }
 
-  Stream<QuerySnapshot>? _ensureEventsStream(FirebaseFirestore? firestore) {
+  Stream<QuerySnapshot>? _ensureEventsStream(FirebaseFirestore? firestore, {String? lockedEventId}) {
     if (firestore == null) return null;
     final cleanSlug = widget.companySlug.trim().toLowerCase();
-    final key = '$cleanSlug:${widget.initialEventId ?? ''}';
+    // TAG-135: a session locked to one campaign queries that campaign only.
+    final locked = PortalScope.lockedId(lockedEventId);
+    final key = '$cleanSlug:${widget.initialEventId ?? ''}:${locked ?? ''}';
     if (_memoizedEventsStream == null || _lastEventsStreamKey != key) {
       _lastEventsStreamKey = key;
       try {
         _memoizedEventsStream = cleanSlug.isNotEmpty
-            ? firestore.collection('events').where('companySlug', isEqualTo: cleanSlug).snapshots()
+            ? PortalScope.events(firestore, cleanSlug, lockedEventId: locked).snapshots()
             : firestore.collection('events').snapshots();
       } catch (_) {
         _memoizedEventsStream = null;
@@ -2179,9 +2182,8 @@ class _CompanyManagerPortalScreenState extends ConsumerState<CompanyManagerPorta
       firestore = null;
     }
 
-    final eventsStream = _ensureEventsStream(firestore);
-
     Widget buildPortalBody(PartnerPortalSession? session) {
+      final eventsStream = _ensureEventsStream(firestore, lockedEventId: session?.lockedEventId);
       if (eventsStream != null) {
         return StreamBuilder<QuerySnapshot>(
           stream: eventsStream,

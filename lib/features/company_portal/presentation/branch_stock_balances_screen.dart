@@ -19,6 +19,7 @@ import '../../admin/domain/campaign_stock_integrity.dart';
 import '../../admin/domain/company_gift_model.dart';
 import '../domain/campaign_stock_settlement_model.dart';
 import '../domain/branch_claim_tally.dart';
+import '../domain/portal_scope.dart';
 
 /// Branch Stock Balances Screen (شاشة تغذية وإدارة أرصدة الفروع)
 /// Central hub where Company Manager sets, bulk distributes, increases, and syncs
@@ -81,14 +82,17 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
   Stream<QuerySnapshot>? _transactionsStream;
 
   void _ensureStreams(FirebaseFirestore db, String targetSlug, {bool force = false}) {
-    final streamKey = targetSlug;
+    // TAG-135: in /ep/ every query is scoped to the locked campaign on the server.
+    final locked = targetSlug.isNotEmpty ? PortalScope.lockedId(widget.lockedEventId) : null;
+    final streamKey = '$targetSlug:${locked ?? ''}';
 
     if (_lastStreamsKey != streamKey || force || _transactionsStream == null) {
+      if (_lastStreamsKey != null && _lastStreamsKey != streamKey) force = true;
       _lastStreamsKey = streamKey;
 
       if (_eventsStream == null || force) {
         _eventsStream = targetSlug.isNotEmpty
-            ? db.collection('events').where('companySlug', isEqualTo: targetSlug).snapshots()
+            ? PortalScope.events(db, targetSlug, lockedEventId: locked).snapshots()
             : db.collection('events').snapshots();
       }
 
@@ -101,14 +105,20 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
       if (_settlementsStream == null || force) {
         Query settlementsQuery = db.collection('campaign_stock_settlements');
         if (targetSlug.isNotEmpty) {
-          settlementsQuery = settlementsQuery.where('companySlug', isEqualTo: targetSlug);
+          settlementsQuery = PortalScope.byCampaign(
+            db.collection('campaign_stock_settlements').where('companySlug', isEqualTo: targetSlug),
+            lockedEventId: locked,
+          );
         }
         _settlementsStream = settlementsQuery.snapshots();
       }
 
       Query txQuery = db.collection('receipts_transactions');
       if (targetSlug.isNotEmpty) {
-        txQuery = txQuery.where('companySlug', isEqualTo: targetSlug);
+        txQuery = PortalScope.byCampaign(
+          db.collection('receipts_transactions').where('companySlug', isEqualTo: targetSlug),
+          lockedEventId: locked,
+        );
       }
       _transactionsStream = txQuery.snapshots();
     }
