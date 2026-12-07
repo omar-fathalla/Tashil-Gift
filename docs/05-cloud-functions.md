@@ -45,7 +45,7 @@
 
 ## سكربتات (`functions/scripts/`)
 
-* `migrate_campaign_content.js`: نقل المنتجات/البرومبت لـ `content/` (dry-run افتراضي؛ TAG-63).
+* `migrate_campaign_content.js`: نقل المنتجات/البرومبت لـ `content/` (dry-run افتراضي؛ TAG-63). بيقبل `tashil-gift-dev` و`tashil-gift` و`demo-*` بس. كل حملة بتتكتب بشرط `lastUpdateTime`، فلو اتعدّلت أو اتصرف منها بعد القراية بتطلع `error` ومفيش حاجة بتتكتب، وبنعيد التشغيل لحد ما كله يبقى `skip`. التقرير بيتطبع دايمًا ومعاه `summary`، والـ exit code بيبقى 1 لو فيه أي `error`.
 * `audit_claim_eligibility.js`: تقارير.
 * `bootstrap-super-admin.js` و `shared_pool_report.js` اتشالوا في TAG-83 لأنهم كانوا بيكلموا `tashil-gift` (الإنتاج) افتراضيًا. إزاي تدي super admin من غيرهم: الجزء اللي جاي.
 * `check_hosting_cache_emulator.js`, `run_hosting_cache_emulator.sh`: اختبار headers الـ cache.

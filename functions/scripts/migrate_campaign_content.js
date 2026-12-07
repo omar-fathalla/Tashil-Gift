@@ -12,6 +12,13 @@
  * Writing to a real (non demo-) project also needs --approved-by "<name>"
  * and must only be run after Mohamed approved phase 2.
  *
+ * TAG-63: only tashil-gift-dev, tashil-gift and demo-* projects are accepted.
+ * Each campaign is written with a lastUpdateTime precondition, so a campaign
+ * saved (or claimed from) after it was read fails as a whole and is reported
+ * as "error" (rerun until everything is "skip"). A failure on one campaign
+ * never stops the run: the report and its summary always print, and the exit
+ * code is 1 when any campaign errored.
+ *
  * Idempotent: a campaign whose content docs already match is skipped.
  * Small campaigns (products + prompt <= 256KB) keep their inline fields
  * (written in both places). Large ones get their inline fields copied to
@@ -26,6 +33,16 @@ function arg(name, fallback) {
   return i >= 0 && process.argv[i + 1] && !process.argv[i + 1].startsWith("--") ? process.argv[i + 1] : fallback;
 }
 const flag = (name) => process.argv.includes(`--${name}`);
+
+/** TAG-63: the only projects this script may touch. */
+const ALLOWED_PROJECTS = ["tashil-gift-dev", "tashil-gift"];
+
+function checkProject(project) {
+  const p = String(project || "").trim();
+  if (!p) throw new Error("--project is required");
+  if (p.startsWith("demo-") || ALLOWED_PROJECTS.includes(p)) return p;
+  throw new Error(`project "${p}" is not allowed (only ${ALLOWED_PROJECTS.join(", ")} or demo-*)`);
+}
 
 const sameList = (a, b) => Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((x, i) => x === b[i]);
 
@@ -67,7 +84,14 @@ async function contentMatches(db, eventId, products, prompt) {
   }
 }
 
-async function applyCampaign(db, eventId, data, plan) {
+/**
+ * Writes one campaign in one batch. `doc` is the snapshot the plan was made
+ * from: the campaign update carries lastUpdateTime = doc.updateTime, so the
+ * whole batch (content docs included) fails if the campaign changed since.
+ */
+async function applyCampaign(db, doc, plan) {
+  const eventId = doc.id;
+  const data = doc.data() || {};
   const ref = db.collection("events").doc(eventId);
   const content = ref.collection("content");
   const ts = admin.firestore.FieldValue.serverTimestamp();
@@ -83,13 +107,53 @@ async function applyCampaign(db, eventId, data, plan) {
     });
   }
   for (const k of plan.write.deleteFields) patch[k] = admin.firestore.FieldValue.delete();
-  batch.update(ref, patch);
+  batch.update(ref, patch, { lastUpdateTime: doc.updateTime });
   await batch.commit();
 }
 
+function summarize(report) {
+  const byAction = {};
+  for (const r of report) byAction[r.action] = (byAction[r.action] || 0) + 1;
+  const ext = report.filter((r) => r.action === "externalize");
+  return {
+    byAction,
+    externalize: ext.length,
+    externalizeActive: ext.filter((r) => r.isActive).length,
+    errors: report.filter((r) => r.action === "error").length,
+  };
+}
+
+/** Plans (and with apply, writes) one campaign; never throws. */
+async function migrateOne(db, doc, apply) {
+  let plan;
+  try {
+    const data = doc.data() || {};
+    const stored = await withCampaignContent(db, doc.id, data, { prompt: true });
+    plan = planCampaign(doc.id, data, stored);
+    if (plan.report.action === "skip" && !(await contentMatches(db, doc.id, plan.products, plan.prompt))) {
+      plan.report.action = plan.write.inline ? "dual-write" : "externalize";
+      plan.report.note = "content docs differ from the campaign; rewriting";
+    }
+    if (apply && plan.report.action !== "skip") {
+      await applyCampaign(db, doc, plan);
+      plan.report.applied = true;
+    }
+    return plan.report;
+  } catch (e) {
+    const failed = { eventId: doc.id, action: "error", error: e.message || String(e) };
+    if (plan) {
+      failed.planned = plan.report.action;
+      failed.isActive = plan.report.isActive;
+    }
+    if (e && e.code === 9 /* FAILED_PRECONDITION */) {
+      failed.note = "campaign changed after it was read; nothing written, rerun";
+    }
+    return failed;
+  }
+}
+
 async function main() {
-  const project = arg("project", "");
-  if (!project) throw new Error("--project is required");
+  const project = checkProject(arg("project", ""));
   const apply = flag("apply");
   const emulator = !!process.env.FIRESTORE_EMULATOR_HOST;
   if (apply && !project.startsWith("demo-")) {
@@ -104,26 +168,11 @@ async function main() {
   const report = [];
   for (const doc of docs) {
     if (!doc.exists) continue;
-    const data = doc.data() || {};
-    let stored;
-    try {
-      stored = await withCampaignContent(db, doc.id, data, { prompt: true });
-    } catch (e) {
-      report.push({ eventId: doc.id, action: "error", error: e.message });
-      continue;
-    }
-    const plan = planCampaign(doc.id, data, stored);
-    if (plan.report.action === "skip" && !(await contentMatches(db, doc.id, plan.products, plan.prompt))) {
-      plan.report.action = plan.write.inline ? "dual-write" : "externalize";
-      plan.report.note = "content docs differ from the campaign; rewriting";
-    }
-    if (apply && plan.report.action !== "skip") {
-      await applyCampaign(db, doc.id, data, plan);
-      plan.report.applied = true;
-    }
-    report.push(plan.report);
+    report.push(await migrateOne(db, doc, apply));
   }
-  console.log(JSON.stringify({ project, mode: apply ? "apply" : "dry-run", campaigns: report.length, report }, null, 2));
+  const summary = summarize(report);
+  console.log(JSON.stringify({ project, mode: apply ? "apply" : "dry-run", campaigns: report.length, summary, report }, null, 2));
+  if (summary.errors > 0) process.exitCode = 1;
 }
 
 if (require.main === module) {
@@ -133,4 +182,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { planCampaign };
+module.exports = { planCampaign, checkProject, summarize, applyCampaign, migrateOne };
