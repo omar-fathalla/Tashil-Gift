@@ -1,3 +1,4 @@
+const assert = require("node:assert");
 const fs = require("fs");
 const path = require("path");
 const {
@@ -380,6 +381,74 @@ describe("staff and partner claims", () => {
       await assertFails(setDoc(doc(db, "loginThrottle/abc"), { failures: 0 }));
       await assertFails(deleteDoc(doc(db, "loginThrottle/abc")));
     }
+  });
+});
+
+describe("TAG-70 portal passwords (hashes are server-only)", () => {
+  beforeEach(async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, "portal_secrets/company__acme__brand_manager"), { username: "boss", hash: "x" });
+      await setDoc(doc(db, "portal_secrets_by_user/k1"), { secretId: "company__acme__brand_manager" });
+      await setDoc(doc(db, "events/legacy"), {
+        companySlug: "acme", isActive: true, eventName: "Legacy",
+        hasCustomAgencyCredentials: true, customAgencyPassword: "old-plain",
+      });
+    });
+  });
+
+  test("portal_secrets and the username lookup are closed to every client, admins included", async () => {
+    for (const db of [superAdmin(), admin(), partner(), partnerOps(), anon()]) {
+      await assertFails(getDoc(doc(db, "portal_secrets/company__acme__brand_manager")));
+      await assertFails(getDoc(doc(db, "portal_secrets_by_user/k1")));
+      await assertFails(getDocs(collection(db, "portal_secrets")));
+      await assertFails(setDoc(doc(db, "portal_secrets/x"), { hash: "y" }));
+      await assertFails(setDoc(doc(db, "portal_secrets_by_user/x"), { secretId: "y" }));
+    }
+  });
+
+  test("admin edits a campaign/company that still has a plaintext password without touching it", async () => {
+    await assertSucceeds(updateDoc(doc(admin(), "events/legacy"), { eventName: "Renamed" }));
+    await assertSucceeds(updateDoc(doc(admin(), "companies/acme"), { name: "Acme Renamed" }));
+  });
+
+  test("admin cannot write a non-empty password; clearing it is allowed", async () => {
+    await assertFails(updateDoc(doc(admin(), "events/legacy"), { customAgencyPassword: "new-plain" }));
+    await assertFails(updateDoc(doc(admin(), "companies/acme"), { brandManagerPassword: "new-plain" }));
+    await assertFails(updateDoc(doc(admin(), "companies/acme"), { agencyOpsPassword: "new-plain" }));
+    await assertSucceeds(updateDoc(doc(admin(), "events/legacy"), { customAgencyPassword: "" }));
+    await assertSucceeds(updateDoc(doc(admin(), "events/legacy"), { customAgencyPassword: deleteField() }));
+    await assertSucceeds(updateDoc(doc(admin(), "companies/acme"), { brandManagerPassword: deleteField() }));
+  });
+
+  test("admin cannot flip the campaign agency-user switch (server only)", async () => {
+    await assertFails(updateDoc(doc(admin(), "events/legacy"), { hasCustomAgencyCredentials: false }));
+    await assertFails(updateDoc(doc(admin(), "events/camp-1"), { hasCustomAgencyCredentials: true }));
+  });
+
+  test("create: the old bundle's empty fields are allowed; a password or the switch on is refused", async () => {
+    const base = { companySlug: "acme", isActive: false, eventName: "New" };
+    await assertSucceeds(setDoc(doc(admin(), "events/new-1"), { ...base, hasCustomAgencyCredentials: false, customAgencyPassword: "" }));
+    await assertSucceeds(setDoc(doc(admin(), "events/new-2"), base));
+    await assertFails(setDoc(doc(admin(), "events/new-3"), { ...base, hasCustomAgencyCredentials: true }));
+    await assertFails(setDoc(doc(admin(), "events/new-4"), { ...base, customAgencyPassword: "plain" }));
+    await assertSucceeds(setDoc(doc(admin(), "companies/newco"), { name: "N", slug: "newco", brandManagerUsername: "brand_newco" }));
+    await assertSucceeds(setDoc(doc(admin(), "companies/newco2"), { name: "N", slug: "newco2", brandManagerPassword: "" }));
+    await assertFails(setDoc(doc(admin(), "companies/newco3"), { name: "N", slug: "newco3", agencyOpsPassword: "plain" }));
+  });
+
+  test("anonymous reps and brand managers never read a password from a campaign the server set up", async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), "events/hashed"), {
+        companySlug: "acme", isActive: true, eventName: "Hashed", hasCustomAgencyCredentials: true, customAgencyCredentialVersion: 2,
+      });
+    });
+    for (const db of [anon(), partner()]) {
+      const snap = await assertSucceeds(getDoc(doc(db, "events/hashed")));
+      const data = snap.data();
+      assert(!("customAgencyPassword" in data) && !("customAgencyUsername" in data));
+    }
+    await assertFails(getDoc(doc(partner(), "companies/acme")));
   });
 });
 

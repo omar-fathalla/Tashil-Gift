@@ -94,6 +94,29 @@ service cloud.firestore {
         && (!changed.hasAny(['statusUpdatedAt']) || data.statusUpdatedAt == request.time);
     }
 
+    // TAG-70: portal passwords are server-side hashes (portal_secrets). A
+    // client may only clear a legacy plaintext field, never write one; the
+    // campaign agency-user switch is the server's only. Checked on the keys
+    // a write changes, so old docs with plaintext still update normally.
+    function emptyOrAbsent(data, field) {
+      return !(field in data) || data[field] == '';
+    }
+
+    function eventCredsCreateOk(data) {
+      return (!('hasCustomAgencyCredentials' in data) || data.hasCustomAgencyCredentials == false)
+        && emptyOrAbsent(data, 'customAgencyPassword');
+    }
+
+    function eventCredsUpdateOk(data, changed) {
+      return !changed.hasAny(['hasCustomAgencyCredentials'])
+        && (!changed.hasAny(['customAgencyPassword']) || emptyOrAbsent(data, 'customAgencyPassword'));
+    }
+
+    function companyCredsOk(data, changed) {
+      return (!changed.hasAny(['brandManagerPassword']) || emptyOrAbsent(data, 'brandManagerPassword'))
+        && (!changed.hasAny(['agencyOpsPassword']) || emptyOrAbsent(data, 'agencyOpsPassword'));
+    }
+
     function partnerReceiptUpdate() {
       return isPartnerOps()
         && sameCompany(resource.data.companySlug)
@@ -112,9 +135,11 @@ service cloud.firestore {
         || (isAnonymous() && resource.data.isActive == true)
         || sameCompany(resource.data.companySlug);
       allow create: if isAdmin()
-        && validEventStatus(request.resource.data, request.resource.data.keys());
+        && validEventStatus(request.resource.data, request.resource.data.keys())
+        && eventCredsCreateOk(request.resource.data);
       allow update: if isAdmin()
-        && validEventStatus(request.resource.data, request.resource.data.diff(resource.data).affectedKeys());
+        && validEventStatus(request.resource.data, request.resource.data.diff(resource.data).affectedKeys())
+        && eventCredsUpdateOk(request.resource.data, request.resource.data.diff(resource.data).affectedKeys());
       allow delete: if isAdmin();
 
       match /sharded_counters/{counterId} {
@@ -174,8 +199,22 @@ service cloud.firestore {
     }
 
     match /companies/{companyId} {
-      // Portal passwords live on these documents. Partners must not read them.
-      allow read, write: if isAdmin();
+      // Legacy portal passwords may still be on these documents until the
+      // TAG-70 purge. Partners must not read them; admins can only clear them.
+      allow read, delete: if isAdmin();
+      allow create: if isAdmin()
+        && companyCredsOk(request.resource.data, request.resource.data.keys());
+      allow update: if isAdmin()
+        && companyCredsOk(request.resource.data, request.resource.data.diff(resource.data).affectedKeys());
+    }
+
+    // TAG-70: password hashes and their username lookup. Server only.
+    match /portal_secrets/{docId} {
+      allow read, write: if false;
+    }
+
+    match /portal_secrets_by_user/{docId} {
+      allow read, write: if false;
     }
 
     match /company_products/{prodId} {
