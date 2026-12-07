@@ -398,7 +398,8 @@ class _UnifiedMultiCampaignClaimScreenState
           if (pendingNote.isNotEmpty) pendingNote,
         ].join('\n'),
         isVoucher: widget.qualifiedCampaigns.any((q) => q.resolvedIsVoucher),
-        recipientPhone: isAnyCampaignWhatsAppEnabled ? widget.customerPhone : null,
+        recipientPhone: widget.customerPhone.trim().isNotEmpty ? widget.customerPhone : null,
+        whatsappEnabled: isAnyCampaignWhatsAppEnabled,
         whatsappDispatchFuture: whatsappFuture,
         onNextCustomer: () {},
       );
