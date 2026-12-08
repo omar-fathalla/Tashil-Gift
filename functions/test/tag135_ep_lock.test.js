@@ -142,3 +142,36 @@ test("ep_lock_switch: show/on/off, both refused, production needs --approved-by"
   assert.equal(await run(d, "off"), "OFF");
   assert.equal(d.store.has(SWITCH), false);
 });
+
+// TAG-144: main() must go through ../admin_sdk (firebase-admin@14 has no
+// admin.firestore()), and must not write without --on/--off.
+test("ep_lock_switch main: uses the sdk it is given; show writes nothing", async () => {
+  const { main, SWITCH } = require("../scripts/ep_lock_switch");
+  const d = fakeDb({});
+  const calls = { init: [], firestore: 0 };
+  const sdk = {
+    initializeApp: (o) => calls.init.push(o),
+    firestore: () => {
+      calls.firestore += 1;
+      return d;
+    },
+  };
+  const shown = await main(["node", "x", "--project", "demo-x"], sdk);
+  assert.deepEqual(shown, { project: "demo-x", mode: "show", state: "OFF" });
+  assert.equal(d.store.has(SWITCH), false);
+  const on = await main(["node", "x", "--project", "demo-x", "--on"], sdk);
+  assert.equal(on.state, "ON");
+  assert.equal(d.store.get(SWITCH).on, true);
+  assert.deepEqual(calls.init, [{ projectId: "demo-x" }, { projectId: "demo-x" }]);
+  assert.equal(calls.firestore, 2);
+  const off = await main(["node", "x", "--project", "demo-x", "--off"], sdk);
+  assert.equal(off.state, "OFF");
+  assert.equal(d.store.has(SWITCH), false);
+});
+
+test("ep_lock_switch main: default sdk is ../admin_sdk (no firebase-admin namespace)", () => {
+  const src = require("node:fs").readFileSync(require.resolve("../scripts/ep_lock_switch"), "utf8");
+  assert.match(src, /require\("\.\.\/admin_sdk"\)/);
+  assert.doesNotMatch(src, /require\("firebase-admin"\)/);
+  assert.equal(typeof require("../admin_sdk").firestore, "function");
+});

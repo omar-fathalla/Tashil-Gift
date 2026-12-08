@@ -17,9 +17,9 @@ const { checkProject } = require("./migrate_campaign_content");
 const DEV_PROJECT = "tashil-gift-dev";
 const SWITCH = "rules_switches/ep_lock";
 
-function arg(name) {
-  const i = process.argv.indexOf(`--${name}`);
-  return i >= 0 && process.argv[i + 1] ? process.argv[i + 1] : null;
+function arg(name, argv = process.argv) {
+  const i = argv.indexOf(`--${name}`);
+  return i >= 0 && argv[i + 1] ? argv[i + 1] : null;
 }
 
 /** Pure: what the command line asks for (exported for tests). */
@@ -45,13 +45,17 @@ async function run(db, mode, { by = "", now = new Date() } = {}) {
   return snap.exists ? "ON" : "OFF";
 }
 
-async function main() {
-  const project = checkProject(arg("project"));
-  const mode = plan(process.argv, project);
-  const admin = require("firebase-admin");
-  admin.initializeApp({ projectId: project });
-  const state = await run(admin.firestore(), mode, { by: arg("approved-by") || "" });
+/**
+ * TAG-144: uses the ../admin_sdk wrapper (firebase-admin@14 has no
+ * admin.firestore()). argv and sdk are parameters so tests can run main.
+ */
+async function main(argv = process.argv, sdk = require("../admin_sdk")) {
+  const project = checkProject(arg("project", argv));
+  const mode = plan(argv, project);
+  sdk.initializeApp({ projectId: project });
+  const state = await run(sdk.firestore(), mode, { by: arg("approved-by", argv) || "" });
   console.log(`[ep_lock] project=${project} action=${mode} switch=${state}`);
+  return { project, mode, state };
 }
 
 if (require.main === module) {
@@ -61,4 +65,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { plan, run, SWITCH };
+module.exports = { plan, run, main, SWITCH };
