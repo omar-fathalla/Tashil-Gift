@@ -579,6 +579,7 @@ class _ChooseGiftScreenState extends ConsumerState<ChooseGiftScreen>
             : 'Choose Next Gift ($_remainingChances left) 🎁',
         imageUrl: imgUrl,
         recipientPhone: effectivePhone.isNotEmpty ? effectivePhone : null,
+        whatsappEnabled: _isWhatsAppEnabled,
         whatsappDispatchFuture: (_remainingChances == 0 && _isWhatsAppEnabled)
             ? whatsappFuture
             : null,

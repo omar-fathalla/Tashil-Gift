@@ -13,6 +13,8 @@ import '../../../../core/services/ai_receipt_service.dart';
 import '../../../../core/services/multi_campaign_receipt_evaluator.dart';
 import '../../../../core/services/receipt_deduplication_helper.dart';
 import '../../../../core/utils/error_handler.dart';
+import '../../../../core/utils/claim_retry.dart';
+import '../../domain/multi_campaign_claim_runner.dart';
 import '../../../../core/utils/arabic_numbers_utils.dart';
 import '../../../../core/animations/m3_motion.dart';
 import '../../../../core/constants/country_currency_config.dart';
@@ -41,6 +43,20 @@ class MultiCampaignVoucherSlot {
   });
 }
 
+/// The three steps of a multi-campaign claim that talk to the backend.
+/// [duplicateMessage] returns the rejection text, or null when not a duplicate.
+class MultiCampaignClaimOps {
+  const MultiCampaignClaimOps({
+    required this.duplicateMessage,
+    required this.createReceipt,
+    required this.claim,
+  });
+
+  final Future<String?> Function() duplicateMessage;
+  final CreateClaimReceipt createReceipt;
+  final ClaimCampaignReceipt claim;
+}
+
 /// Unified screen to disburse rewards when a single receipt qualifies for
 /// multiple concurrent company campaigns (e.g. Hair Care + Oral Care + Deos).
 class UnifiedMultiCampaignClaimScreen extends ConsumerStatefulWidget {
@@ -53,6 +69,10 @@ class UnifiedMultiCampaignClaimScreen extends ConsumerStatefulWidget {
   final Map<String, dynamic>? initialAiMetadata;
   final VoidCallback? onDisbursalCompleted;
 
+  /// Tests only: replaces the duplicate check, the receipt create and the
+  /// server claim.
+  final MultiCampaignClaimOps? debugClaimOps;
+
   const UnifiedMultiCampaignClaimScreen({
     super.key,
     required this.bundleGroupId,
@@ -63,6 +83,7 @@ class UnifiedMultiCampaignClaimScreen extends ConsumerStatefulWidget {
     this.imageUrls = const [],
     this.initialAiMetadata,
     this.onDisbursalCompleted,
+    @visibleForTesting this.debugClaimOps,
   });
 
   @override
@@ -186,28 +207,264 @@ class _UnifiedMultiCampaignClaimScreenState
     return _executeDisbursal();
   }
 
+  /// TAG-130: one entry per qualified campaign, kept across retries so a
+  /// retry only repeats the step that did not finish.
+  List<MultiCampaignClaimEntry>? _claimEntries;
+
+  bool get _claimRetryPending => MultiCampaignClaimRunner.leaveNeedsConfirm(_claimEntries);
+
+  /// TAG-136: every exit goes through here. After a partial failure the rep
+  /// must confirm, because the receipt cannot be claimed again for the
+  /// campaigns left. «ارجع وأعد المحاولة» is the default.
+  Future<void> _requestLeave() async {
+    if (_isClaiming || _isClaimed) return;
+    if (_claimRetryPending) {
+      final leave = await _confirmLeave();
+      if (!leave || !mounted) return;
+    }
+    if (!mounted) return;
+    // canPop is false while a retry is pending, so pop past the guard.
+    Navigator.of(context).pop();
+  }
+
+  Future<bool> _confirmLeave() async {
+    final isAr = Localizations.localeOf(context).languageCode == 'ar';
+    final left = (_claimEntries ?? const <MultiCampaignClaimEntry>[])
+        .where((e) => !e.done)
+        .map((e) => '«${e.campaignName}»')
+        .join(isAr ? '، ' : ', ');
+    final leave = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        key: const Key('multi-claim-leave-confirm'),
+        icon: const Icon(Icons.warning_amber_rounded),
+        title: Text(isAr ? 'فيه عروض ما اتصرفتش' : 'Some offers were not claimed'),
+        content: Text(
+          isAr
+              ? 'العروض دي ما اتصرفتش: $left. لو خرجت مش هتقدر تصرفها من الفاتورة دي.'
+              : 'Not claimed yet: $left. If you leave, you cannot claim them from this receipt.',
+        ),
+        actions: [
+          TextButton(
+            key: const Key('multi-claim-leave-anyway'),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(isAr ? 'اخرج' : 'Leave'),
+          ),
+          FilledButton(
+            key: const Key('multi-claim-leave-stay'),
+            autofocus: true,
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: Text(isAr ? 'ارجع وأعد المحاولة' : 'Go back and retry'),
+          ),
+        ],
+      ),
+    );
+    return leave ?? false;
+  }
+
+  List<MultiCampaignClaimEntry> _entriesForClaim() {
+    return _claimEntries ??= [
+      for (final q in widget.qualifiedCampaigns)
+        MultiCampaignClaimEntry(
+          campaignId: q.campaign.id,
+          campaignName: q.campaign.eventName,
+          receiptId: ReceiptDeduplicationHelper.getDeterministicDocId(
+            campaignId: q.campaign.id,
+            receiptNumber: widget.receiptNumber,
+          ),
+          consuming: q.campaign.spendLadderMode == 'consuming',
+          prizeSummary: '${q.campaign.eventName}: ${q.designatedPrize}',
+        ),
+    ];
+  }
+
+  CampaignQualificationResult _qualificationFor(MultiCampaignClaimEntry entry) =>
+      widget.qualifiedCampaigns.firstWhere((q) => q.campaign.id == entry.campaignId);
+
+  List<MultiCampaignVoucherSlot> _slotsFor(String campaignId) =>
+      _voucherSlots.where((s) => s.campaignId == campaignId).toList();
+
+  static List<String> _serialsOf(Iterable<MultiCampaignVoucherSlot> slots) => slots
+      .map((s) => s.controller.text.toEnglishDigits(convertDecimal: false).trim())
+      .where((t) => t.isNotEmpty)
+      .toList();
+
+  /// Gifts in the shape the server matches (`giftId`/`giftName`), with the
+  /// serials of each gift so the server keeps them in `claimed_gifts`.
+  List<Map<String, dynamic>> _claimedGiftsFor(CampaignQualificationResult q) {
+    final slots = _slotsFor(q.campaign.id);
+    if (q.resolvedLinkedGifts.isNotEmpty) {
+      return [
+        for (final g in q.resolvedLinkedGifts)
+          multiCampaignClaimedGift(
+            giftId: g.giftId,
+            giftName: g.giftName,
+            quantity: g.quantity,
+            unitValue: g.unitValue,
+            isVoucher: g.isVoucher,
+            voucherSerials: _serialsOf(slots.where((s) => s.giftId == g.giftId)),
+          ),
+      ];
+    }
+    return [
+      multiCampaignClaimedGift(
+        giftId: '',
+        giftName: q.designatedPrize,
+        quantity: q.promoQuantity,
+        unitValue: q.resolvedUnitValue,
+        isVoucher: q.resolvedIsVoucher,
+        voucherSerials: _serialsOf(slots),
+      ),
+    ];
+  }
+
+  List<Map<String, dynamic>> _decrementsFor(CampaignQualificationResult q) {
+    if (q.resolvedLinkedGifts.isNotEmpty) {
+      return [
+        for (final g in q.resolvedLinkedGifts)
+          {
+            'prizeIdentifier': g.giftId.isNotEmpty ? g.giftId : g.giftName,
+            'branchId': q.resolvedBranchId,
+            'count': g.quantity,
+            'unitValue': g.unitValue,
+            'isVoucher': g.isVoucher,
+            'gameType': 'directGift',
+          },
+      ];
+    }
+    return [
+      {
+        'prizeIdentifier': q.designatedPrize,
+        'branchId': q.resolvedBranchId,
+        'count': q.promoQuantity,
+        'unitValue': q.resolvedUnitValue,
+        'isVoucher': q.resolvedIsVoucher,
+        'gameType': 'directGift',
+      },
+    ];
+  }
+
+  /// The receipt document the rep creates. A non-consuming campaign carries
+  /// no claim field: the server writes those when it claims.
+  Map<String, dynamic> _receiptDataFor(CampaignQualificationResult q) {
+    final campaign = q.campaign;
+    final consuming = campaign.spendLadderMode == 'consuming';
+    final campaignSerials = _serialsOf(_slotsFor(campaign.id));
+    final extractedRaw = widget.initialAiMetadata?['extracted_products'];
+    final extractedProducts = <ExtractedProductItem>[
+      if (extractedRaw is List)
+        for (final item in extractedRaw)
+          if (item is Map) ExtractedProductItem.fromJson(Map<String, dynamic>.from(item)),
+    ];
+    final spend = PromotionalRuleMatcher.spendTotals(
+      products: extractedProducts,
+      rules: campaign.promotionalRules,
+      spendLadderMode: campaign.spendLadderMode,
+    );
+    final data = <String, dynamic>{
+      'bundle_group_id': widget.bundleGroupId,
+      'app_version': AppVersionConfig.appVersion,
+      if (RepDeviceId.value.isNotEmpty) 'rep_device_id': RepDeviceId.value,
+      'receipt_number': widget.receiptNumber,
+      ...ReceiptDeduplicationHelper.componentFields(widget.receiptNumber),
+      'campaignId': campaign.id,
+      'submittedByUid': ref.read(firebaseAuthProvider).currentUser?.uid ?? '',
+      'companySlug': campaign.companySlug,
+      'targetCompany': campaign.targetCompany,
+      'retail_chain_name': campaign.retailChainName,
+      'customerPhone': widget.customerPhone,
+      'customerName': widget.customerName,
+      'unit_value': q.resolvedUnitValue,
+      'is_voucher': q.resolvedIsVoucher,
+      'linked_gifts': q.resolvedLinkedGifts.map((g) => g.toMap()).toList(),
+      if (campaignSerials.isNotEmpty) 'voucher_serials': campaignSerials,
+      if (campaignSerials.isNotEmpty) 'voucher_serial': campaignSerials.first,
+      'is_valid': true,
+      'status': 'accepted',
+      'is_multi_campaign_bundle': true,
+      'bundle_campaign_count': widget.qualifiedCampaigns.length,
+      'timestamp': FieldValue.serverTimestamp(),
+      'extracted_products': extractedRaw ?? const [],
+      if (widget.imageUrls.isNotEmpty) 'image_url': widget.imageUrls.first,
+      if (widget.imageUrls.length > 1) 'image_urls': widget.imageUrls,
+      if (widget.initialAiMetadata != null) ...widget.initialAiMetadata!,
+      // After AI metadata so a short sibling name cannot overwrite the id
+      // or replace the consuming totals with the analysis gross.
+      'branch_detected': q.resolvedBranchName ?? '',
+      'canonical_branch': q.resolvedBranchName ?? '',
+      'branch_id': q.resolvedBranchId ?? '',
+      'game_type': consuming ? 'chooseGift' : 'directGift',
+      'total_value': consuming ? spend.invoiceNet : q.qualifyingSpend,
+      if (consuming) 'prize_won': '',
+      if (consuming) 'game_played': false,
+      if (consuming) 'target_company_total': spend.eligibleNet,
+      if (consuming) 'remaining_chances': q.totalChances > 0 ? q.totalChances : 1,
+    };
+    return multiCampaignReceiptCreateData(data, consuming: consuming);
+  }
+
+  Map<String, dynamic> _claimPatchFor(CampaignQualificationResult q) {
+    final serials = _serialsOf(_slotsFor(q.campaign.id));
+    return {
+      'game_played': true,
+      'game_type': 'directGift',
+      'prize_won': q.designatedPrize,
+      'claimed_gifts': _claimedGiftsFor(q),
+      if (serials.isNotEmpty) 'voucher_serials': serials,
+      if (serials.isNotEmpty) 'voucher_serial': serials.first,
+      'event_id': q.campaign.id,
+      'branch_id': q.resolvedBranchId ?? '',
+      'remaining_chances': 0,
+      'claim_status': 'handed_over',
+      'claimed_at': DateTime.now().toIso8601String(),
+    };
+  }
+
   Future<void> _executeDisbursal() async {
     setState(() => _isClaiming = true);
-    final firestore = ref.read(firestoreProvider);
-    final giftsService = ref.read(companyGiftsServiceProvider);
+    final entries = _entriesForClaim();
+    final isAr = Localizations.localeOf(context).languageCode == 'ar';
 
     try {
+      // The duplicate check runs before the first write only: on a retry it
+      // would find this bundle's own receipts.
       final primaryCompanySlug = widget.qualifiedCampaigns.isNotEmpty
           ? widget.qualifiedCampaigns.first.campaign.companySlug
           : '';
-      if (primaryCompanySlug.isNotEmpty) {
-        final dupCheck = await ReceiptDeduplicationHelper.checkReceiptDuplicate(
-          firestore: firestore,
-          receiptNumber: widget.receiptNumber,
-          companySlug: primaryCompanySlug,
-          isMultiScan: true,
-        );
-        if (dupCheck.isDuplicate) {
+      final ops = widget.debugClaimOps ??
+          MultiCampaignClaimOps(
+            duplicateMessage: () async {
+              final dupCheck = await ReceiptDeduplicationHelper.checkReceiptDuplicate(
+                firestore: ref.read(firestoreProvider),
+                receiptNumber: widget.receiptNumber,
+                companySlug: primaryCompanySlug,
+                isMultiScan: true,
+              );
+              return dupCheck.isDuplicate ? dupCheck.rejectionMessage : null;
+            },
+            createReceipt: (entry) => ref
+                .read(firestoreProvider)
+                .collection('receipts_transactions')
+                .doc(entry.receiptId)
+                .set(_receiptDataFor(_qualificationFor(entry))),
+            claim: (entry) {
+              final q = _qualificationFor(entry);
+              return runClaimWithSingleRetry(() => ref.read(companyGiftsServiceProvider).claimCampaignPrizes(
+                    eventId: entry.campaignId,
+                    receiptId: entry.receiptId,
+                    receiptPatch: _claimPatchFor(q),
+                    decrements: _decrementsFor(q),
+                  ));
+            },
+          );
+      if (primaryCompanySlug.isNotEmpty && !MultiCampaignClaimRunner.started(entries)) {
+        final dupMessage = await ops.duplicateMessage();
+        if (dupMessage != null) {
           if (!mounted) return;
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(
-                dupCheck.rejectionMessage,
+                dupMessage,
                 style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
               ),
               backgroundColor: colorScheme.onSecondaryContainer,
@@ -220,142 +477,45 @@ class _UnifiedMultiCampaignClaimScreenState
         }
       }
 
-      final List<String> allAwardedPrizeSummaries = [];
-      final List<String> pendingConsumingCampaigns = [];
+      final runner = MultiCampaignClaimRunner(
+        createReceipt: ops.createReceipt,
+        claim: ops.claim,
+      );
+      final allDone = await runner.run(entries);
+      if (!mounted) return;
 
-      // Save a linked transaction for EACH qualified campaign
-      for (final q in widget.qualifiedCampaigns) {
-        final campaign = q.campaign;
-        final campaignVoucherSlots = _voucherSlots
-            .where((s) => s.campaignId == campaign.id)
+      if (!allDone) {
+        setState(() => _isClaiming = false);
+        final claimed = entries
+            .where((e) => e.stage == MultiCampaignClaimStage.claimed)
+            .map((e) => e.campaignName)
             .toList();
-
-        final campaignSerials = campaignVoucherSlots
-            .map((s) => s.controller.text.toEnglishDigits(convertDecimal: false).trim())
-            .where((t) => t.isNotEmpty)
-            .toList();
-
-        final claimedGiftsList = q.resolvedLinkedGifts.isNotEmpty
-            ? q.resolvedLinkedGifts.map((g) {
-                final relevantSerials = campaignVoucherSlots
-                    .where((s) => s.giftId == g.giftId)
-                    .map((s) => s.controller.text.toEnglishDigits(convertDecimal: false).trim())
-                    .where((t) => t.isNotEmpty)
-                    .toList();
-                return {
-                  'gift_id': g.giftId,
-                  'gift_name': g.giftName,
-                  'quantity': g.quantity,
-                  'unit_value': g.unitValue,
-                  'is_voucher': g.isVoucher,
-                  'voucher_serials': relevantSerials,
-                };
-              }).toList()
-            : [
-                {
-                  'gift_id': campaign.id,
-                  'gift_name': q.designatedPrize,
-                  'quantity': q.promoQuantity,
-                  'unit_value': q.resolvedUnitValue,
-                  'is_voucher': q.resolvedIsVoucher,
-                  'voucher_serials': campaignSerials,
-                }
-              ];
-
-        final consuming = campaign.spendLadderMode == 'consuming';
-        final extractedRaw = widget.initialAiMetadata?['extracted_products'];
-        final extractedProducts = <ExtractedProductItem>[
-          if (extractedRaw is List)
-            for (final item in extractedRaw)
-              if (item is Map)
-                ExtractedProductItem.fromJson(Map<String, dynamic>.from(item)),
+        final failed = entries.where((e) => !e.done).toList();
+        final lines = <String>[
+          if (claimed.isNotEmpty) (isAr ? 'اتصرف: ' : 'Claimed: ') + claimed.join(isAr ? '، ' : ', '),
+          for (final e in failed)
+            '${isAr ? 'لم يُصرف' : 'Not claimed'} «${e.campaignName}»: '
+                '${AppErrorHandler.claimFailureMessage(e.error)}',
         ];
-        final spend = PromotionalRuleMatcher.spendTotals(
-          products: extractedProducts,
-          rules: campaign.promotionalRules,
-          spendLadderMode: campaign.spendLadderMode,
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(lines.join('\n'), style: GoogleFonts.cairo()),
+            backgroundColor: Theme.of(context).colorScheme.error,
+            duration: const Duration(seconds: 8),
+          ),
         );
-
-        final deterministicDocId = ReceiptDeduplicationHelper.getDeterministicDocId(
-          campaignId: campaign.id,
-          receiptNumber: widget.receiptNumber,
-        );
-        final txRef = firestore.collection('receipts_transactions').doc(deterministicDocId);
-        final extractedProds = widget.initialAiMetadata?['extracted_products'];
-
-        await txRef.set({
-          'bundle_group_id': widget.bundleGroupId,
-          'app_version': AppVersionConfig.appVersion,
-          if (RepDeviceId.value.isNotEmpty) 'rep_device_id': RepDeviceId.value,
-          'receipt_number': widget.receiptNumber,
-          ...ReceiptDeduplicationHelper.componentFields(widget.receiptNumber),
-          'campaignId': campaign.id,
-          'submittedByUid': ref.read(firebaseAuthProvider).currentUser?.uid ?? '',
-          'companySlug': campaign.companySlug,
-          'targetCompany': campaign.targetCompany,
-          'retail_chain_name': campaign.retailChainName,
-          'customerPhone': widget.customerPhone,
-          'customerName': widget.customerName,
-          'unit_value': q.resolvedUnitValue,
-          'is_voucher': q.resolvedIsVoucher,
-          if (!consuming) 'claimed_gifts': claimedGiftsList,
-          'linked_gifts': q.resolvedLinkedGifts.map((g) => g.toMap()).toList(),
-          if (campaignSerials.isNotEmpty) 'voucher_serials': campaignSerials,
-          if (campaignSerials.isNotEmpty) 'voucher_serial': campaignSerials.first,
-          'is_valid': true,
-          'status': 'accepted',
-          if (!consuming) 'claim_status': 'handed_over',
-          if (!consuming) 'claimed_at': DateTime.now().toIso8601String(),
-          'is_multi_campaign_bundle': true,
-          'bundle_campaign_count': widget.qualifiedCampaigns.length,
-          'timestamp': FieldValue.serverTimestamp(),
-          'extracted_products': extractedProds ?? const [],
-          if (widget.imageUrls.isNotEmpty) 'image_url': widget.imageUrls.first,
-          if (widget.imageUrls.length > 1) 'image_urls': widget.imageUrls,
-          if (widget.initialAiMetadata != null) ...widget.initialAiMetadata!,
-          // After AI metadata so a short sibling name cannot overwrite the id
-          // or replace the consuming totals with the analysis gross.
-          'branch_detected': q.resolvedBranchName ?? '',
-          'canonical_branch': q.resolvedBranchName ?? '',
-          'branch_id': q.resolvedBranchId ?? '',
-          'prize_won': consuming ? '' : q.designatedPrize,
-          'game_played': !consuming,
-          'game_type': consuming ? 'chooseGift' : 'directGift',
-          'total_value': consuming ? spend.invoiceNet : q.qualifyingSpend,
-          if (consuming) 'target_company_total': spend.eligibleNet,
-          if (consuming) 'remaining_chances': q.totalChances > 0 ? q.totalChances : 1,
-        });
-
-        if (consuming) {
-          pendingConsumingCampaigns.add(campaign.eventName);
-          continue;
-        }
-        allAwardedPrizeSummaries.add('${campaign.eventName}: ${q.designatedPrize}');
-
-        // Decrement branch inventory. A consuming campaign is claimed later
-        // from its receipt, one server round at a time.
-        if (q.resolvedLinkedGifts.isNotEmpty) {
-          for (final giftAlloc in q.resolvedLinkedGifts) {
-            await giftsService.decrementCampaignPrize(
-              campaign.id,
-              giftAlloc.giftId.isNotEmpty ? giftAlloc.giftId : giftAlloc.giftName,
-              branchId: q.resolvedBranchId,
-              count: giftAlloc.quantity,
-              unitValue: giftAlloc.unitValue,
-              isVoucher: giftAlloc.isVoucher,
-            );
-          }
-        } else {
-          await giftsService.decrementCampaignPrize(
-            campaign.id,
-            q.designatedPrize,
-            branchId: q.resolvedBranchId,
-            count: q.promoQuantity,
-            unitValue: q.resolvedUnitValue,
-            isVoucher: q.resolvedIsVoucher,
-          );
-        }
+        return;
       }
+
+      // Only campaigns the server claimed go into the winner message.
+      final allAwardedPrizeSummaries = entries
+          .where((e) => e.stage == MultiCampaignClaimStage.claimed)
+          .map((e) => e.prizeSummary)
+          .toList();
+      final pendingConsumingCampaigns = entries
+          .where((e) => e.stage == MultiCampaignClaimStage.deferred)
+          .map((e) => e.campaignName)
+          .toList();
 
       // Dispatch automated celebratory WhatsApp winner message
       final isAnyCampaignWhatsAppEnabled = widget.qualifiedCampaigns.any((q) => q.campaign.enableWhatsAppWinnerNotification);
@@ -398,7 +558,8 @@ class _UnifiedMultiCampaignClaimScreenState
           if (pendingNote.isNotEmpty) pendingNote,
         ].join('\n'),
         isVoucher: widget.qualifiedCampaigns.any((q) => q.resolvedIsVoucher),
-        recipientPhone: isAnyCampaignWhatsAppEnabled ? widget.customerPhone : null,
+        recipientPhone: widget.customerPhone.trim().isNotEmpty ? widget.customerPhone : null,
+        whatsappEnabled: isAnyCampaignWhatsAppEnabled,
         whatsappDispatchFuture: whatsappFuture,
         onNextCustomer: () {},
       );
@@ -435,7 +596,10 @@ class _UnifiedMultiCampaignClaimScreenState
     );
 
     return PopScope(
-      canPop: !_isClaiming,
+      canPop: !_isClaiming && !_claimRetryPending,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _requestLeave();
+      },
       child: Scaffold(
         backgroundColor: colorScheme.surface,
         appBar: AppBar(
@@ -451,13 +615,13 @@ class _UnifiedMultiCampaignClaimScreenState
               isAr ? Icons.arrow_forward_rounded : Icons.arrow_back_rounded,
             ),
             tooltip: isAr ? 'الرجوع لرفع الفاتورة' : 'Back to Upload',
-            onPressed: (_isClaiming || _isClaimed) ? null : () => Navigator.of(context).pop(),
+            onPressed: (_isClaiming || _isClaimed) ? null : _requestLeave,
           ),
           actions: [
             Padding(
               padding: const EdgeInsetsDirectional.only(end: 8),
               child: TextButton.icon(
-                onPressed: (_isClaiming || _isClaimed) ? null : () => Navigator.of(context).pop(),
+                onPressed: (_isClaiming || _isClaimed) ? null : _requestLeave,
                 icon: const Icon(Icons.close_rounded, size: 20),
                 label: Text(
                   isAr ? 'إلغاء' : 'Cancel',
@@ -590,9 +754,13 @@ class _UnifiedMultiCampaignClaimScreenState
                         label: Text(
                           _isClaiming
                               ? (isAr ? 'جاري تسليم الجوائز وخصم المخزون...' : 'Disbursing prizes...')
-                              : (isAr
-                                  ? 'تأكيد وتسليم كافة الجوائز ($totalGiftsCount جوائز)'
-                                  : 'Confirm & Disburse All ($totalGiftsCount Prizes)'),
+                              : _claimRetryPending
+                                  ? (isAr
+                                      ? 'إعادة المحاولة للعروض اللي ماتصرفتش'
+                                      : 'Retry the offers not claimed')
+                                  : (isAr
+                                      ? 'تأكيد وتسليم كافة الجوائز ($totalGiftsCount جوائز)'
+                                      : 'Confirm & Disburse All ($totalGiftsCount Prizes)'),
                           style: GoogleFonts.cairo(
                             fontSize: 16,
                             fontWeight: FontWeight.bold,
@@ -603,7 +771,7 @@ class _UnifiedMultiCampaignClaimScreenState
 
                       // Secondary Return / Retake Receipt Button
                       OutlinedButton.icon(
-                        onPressed: (_isClaiming || _isClaimed) ? null : () => Navigator.of(context).pop(),
+                        onPressed: (_isClaiming || _isClaimed) ? null : _requestLeave,
                         style: OutlinedButton.styleFrom(
                           padding: const EdgeInsets.symmetric(vertical: 14),
                           foregroundColor: colorScheme.onSurfaceVariant,

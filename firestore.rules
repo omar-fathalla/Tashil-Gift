@@ -42,6 +42,26 @@ service cloud.firestore {
       return isPartner() && partnerSlug().size() > 0 && slug == partnerSlug();
     }
 
+    // TAG-135: a campaign user (/ep/ custom login) carries lockedEventId in
+    // its token. Once rules_switches/ep_lock exists (ep_lock_switch.js --on)
+    // that session only reaches its own campaign. The exists() runs only for
+    // tokens that carry the claim. Without the switch nothing changes.
+    function lockedEvent() {
+      return isPartner() ? request.auth.token.get('lockedEventId', '') : '';
+    }
+
+    function epLockOn() {
+      return exists(/databases/$(database)/documents/rules_switches/ep_lock);
+    }
+
+    function eventAllowed(id) {
+      return lockedEvent() == '' || !epLockOn() || id == lockedEvent();
+    }
+
+    function notCampaignUser() {
+      return lockedEvent() == '' || !epLockOn();
+    }
+
     function eventPath(eventId) {
       return /databases/$(database)/documents/events/$(eventId);
     }
@@ -94,9 +114,33 @@ service cloud.firestore {
         && (!changed.hasAny(['statusUpdatedAt']) || data.statusUpdatedAt == request.time);
     }
 
+    // TAG-70: portal passwords are server-side hashes (portal_secrets). A
+    // client may only clear a legacy plaintext field, never write one; the
+    // campaign agency-user switch is the server's only. Checked on the keys
+    // a write changes, so old docs with plaintext still update normally.
+    function emptyOrAbsent(data, field) {
+      return !(field in data) || data[field] == '';
+    }
+
+    function eventCredsCreateOk(data) {
+      return (!('hasCustomAgencyCredentials' in data) || data.hasCustomAgencyCredentials == false)
+        && emptyOrAbsent(data, 'customAgencyPassword');
+    }
+
+    function eventCredsUpdateOk(data, changed) {
+      return !changed.hasAny(['hasCustomAgencyCredentials'])
+        && (!changed.hasAny(['customAgencyPassword']) || emptyOrAbsent(data, 'customAgencyPassword'));
+    }
+
+    function companyCredsOk(data, changed) {
+      return (!changed.hasAny(['brandManagerPassword']) || emptyOrAbsent(data, 'brandManagerPassword'))
+        && (!changed.hasAny(['agencyOpsPassword']) || emptyOrAbsent(data, 'agencyOpsPassword'));
+    }
+
     function partnerReceiptUpdate() {
       return isPartnerOps()
         && sameCompany(resource.data.companySlug)
+        && eventAllowed(resource.data.get('campaignId', ''))
         && request.resource.data.companySlug == resource.data.companySlug
         && request.resource.data.submittedByUid == resource.data.submittedByUid
         && request.resource.data.campaignId == resource.data.campaignId;
@@ -105,24 +149,28 @@ service cloud.firestore {
     match /events/{eventId} {
       allow get: if isAdmin()
         || (isAnonymous() && resource.data.isActive == true)
-        || sameCompany(resource.data.companySlug);
+        || (sameCompany(resource.data.companySlug) && eventAllowed(eventId));
       // List is allowed only when every candidate document is an active campaign.
       // Clients must query isActive == true (and companySlug for a company link).
       allow list: if isAdmin()
         || (isAnonymous() && resource.data.isActive == true)
-        || sameCompany(resource.data.companySlug);
+        || (sameCompany(resource.data.companySlug) && eventAllowed(eventId));
       allow create: if isAdmin()
-        && validEventStatus(request.resource.data, request.resource.data.keys());
+        && validEventStatus(request.resource.data, request.resource.data.keys())
+        && eventCredsCreateOk(request.resource.data);
       allow update: if isAdmin()
-        && validEventStatus(request.resource.data, request.resource.data.diff(resource.data).affectedKeys());
+        && validEventStatus(request.resource.data, request.resource.data.diff(resource.data).affectedKeys())
+        && eventCredsUpdateOk(request.resource.data, request.resource.data.diff(resource.data).affectedKeys());
       allow delete: if isAdmin();
 
       match /sharded_counters/{counterId} {
-        allow read: if isAdmin() || sameCompany(eventData(eventId).companySlug);
+        allow read: if isAdmin()
+          || (sameCompany(eventData(eventId).companySlug) && eventAllowed(eventId));
         allow write: if isAdmin();
 
         match /shards/{shardId} {
-          allow read: if isAdmin() || sameCompany(eventData(eventId).companySlug);
+          allow read: if isAdmin()
+          || (sameCompany(eventData(eventId).companySlug) && eventAllowed(eventId));
           allow write: if isAdmin();
         }
       }
@@ -133,7 +181,7 @@ service cloud.firestore {
       match /content/{docId} {
         allow read: if isAdmin()
           || (isAnonymous() && eventData(eventId).isActive == true)
-          || sameCompany(eventData(eventId).companySlug);
+          || (sameCompany(eventData(eventId).companySlug) && eventAllowed(eventId));
         allow write: if isAdmin();
       }
 
@@ -149,14 +197,15 @@ service cloud.firestore {
     match /receipts_transactions/{txId} {
       allow get: if isAdmin()
         || (isAnonymous() && resource.data.submittedByUid == request.auth.uid)
-        || sameCompany(resource.data.companySlug);
+        || (sameCompany(resource.data.companySlug) && eventAllowed(resource.data.get('campaignId', '')));
       allow list: if isAdmin()
         || (isAnonymous() && resource.data.submittedByUid == request.auth.uid)
-        || sameCompany(resource.data.companySlug);
+        || (sameCompany(resource.data.companySlug) && eventAllowed(resource.data.get('campaignId', '')));
       allow create: if isAdmin()
         || (isAnonymous() && validAnonymousReceipt(request.resource.data))
         || (isPartnerOps()
             && sameCompany(request.resource.data.companySlug)
+            && eventAllowed(request.resource.data.get('campaignId', ''))
             && request.resource.data.submittedByUid == request.auth.uid
             && request.resource.data.keys().size() <= 80);
       allow update: if isAdmin() || partnerReceiptUpdate();
@@ -169,18 +218,61 @@ service cloud.firestore {
     }
 
     match /gift_stock_movements/{movementId} {
-      allow read: if isAdmin() || sameCompany(resource.data.companySlug);
+      allow read: if isAdmin() || (sameCompany(resource.data.companySlug) && notCampaignUser());
       allow create, update, delete: if isAdmin();
     }
 
     match /companies/{companyId} {
-      // Portal passwords live on these documents. Partners must not read them.
-      allow read, write: if isAdmin();
+      // Legacy portal passwords may still be on these documents until the
+      // TAG-70 purge. Partners must not read them; admins can only clear them.
+      allow read, delete: if isAdmin();
+      allow create: if isAdmin()
+        && companyCredsOk(request.resource.data, request.resource.data.keys());
+      allow update: if isAdmin()
+        && companyCredsOk(request.resource.data, request.resource.data.diff(resource.data).affectedKeys());
+    }
+
+    // TAG-70: password hashes and their username lookup. Server only.
+    match /portal_secrets/{docId} {
+      allow read, write: if false;
+    }
+
+    match /portal_secrets_by_user/{docId} {
+      allow read, write: if false;
+    }
+
+    // TAG-71: a company is "public" to rep-link (anonymous) sessions only
+    // while it has a running campaign. Only the server writes this
+    // (functions/public_company_slugs.js trigger on events/{id}).
+    function isPublicCompany(slug) {
+      return exists(/databases/$(database)/documents/public_company_slugs/$(slug));
+    }
+
+    // TAG-71 switch (review 939789a0 note 1): the narrowed anonymous reads
+    // below apply only once public_company_slugs/_ready exists. Without it
+    // anonymous reads are as before TAG-71, so rules, trigger and Hosting can
+    // go live in any order. The reconcile script writes it after the backfill
+    // (--enable-rules) and deletes it for rollback (--disable-rules).
+    function anonScopeOn() {
+      return exists(/databases/$(database)/documents/public_company_slugs/_ready);
+    }
+
+    // TAG-135 switch: server only (functions/scripts/ep_lock_switch.js).
+    match /rules_switches/{docId} {
+      allow read, write: if false;
+    }
+
+    match /public_company_slugs/{slug} {
+      allow read: if isAdmin();
+      allow write: if false;
     }
 
     match /company_products/{prodId} {
+      // TAG-71: anonymous only for a company with a running campaign; a list
+      // query must filter companySlug (== or in) so the rule can check it.
       allow read: if isAdmin()
-        || isAnonymous()
+        || (isAnonymous()
+            && (!anonScopeOn() || isPublicCompany(resource.data.companySlug)))
         || sameCompany(resource.data.companySlug);
       allow write: if isAdmin();
     }
@@ -189,7 +281,9 @@ service cloud.firestore {
     // Same readers as company_products; only the server writes it
     // (functions/catalog_meta.js trigger).
     match /company_products_meta/{slug} {
-      allow read: if isAdmin() || isAnonymous() || sameCompany(slug);
+      allow read: if isAdmin()
+        || (isAnonymous() && (!anonScopeOn() || isPublicCompany(slug)))
+        || sameCompany(slug);
       allow write: if false;
     }
 
@@ -198,12 +292,21 @@ service cloud.firestore {
     }
 
     match /branches/{branchId} {
-      allow read: if isAdmin() || isPartner() || isAnonymous();
+      // TAG-71: anonymous gets one branch by id, and lists only with a
+      // retailChainId filter (== or in). All-branches campaigns with no
+      // chain read through the listCampaignBranches callable.
+      allow get: if isAdmin() || isPartner() || isAnonymous();
+      allow list: if isAdmin() || isPartner()
+        || (isAnonymous() && (!anonScopeOn()
+            || (resource.data.retailChainId is string
+                && resource.data.retailChainId != '')));
       allow write: if isAdmin();
     }
 
     match /retail_chains/{chainId} {
-      allow read: if isAdmin() || isPartner() || isAnonymous();
+      // TAG-71: anonymous by id only (once the switch is on).
+      allow get: if isAdmin() || isPartner() || isAnonymous();
+      allow list: if isAdmin() || isPartner() || (isAnonymous() && !anonScopeOn());
       allow write: if isAdmin();
     }
 
@@ -225,12 +328,14 @@ service cloud.firestore {
     }
 
     match /daily_campaign_branch_sales/{docId} {
-      allow read: if isAdmin() || sameCompany(resource.data.companySlug);
+      allow read: if isAdmin()
+        || (sameCompany(resource.data.companySlug) && eventAllowed(resource.data.get('campaignId', '')));
       allow write: if isAdmin();
     }
 
     match /campaign_stock_settlements/{docId} {
-      allow read: if isAdmin() || sameCompany(resource.data.companySlug);
+      allow read: if isAdmin()
+        || (sameCompany(resource.data.companySlug) && eventAllowed(resource.data.get('campaignId', '')));
       allow write: if isAdmin();
     }
 
@@ -264,16 +369,21 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // TAG-135: no field ties a contact to a campaign, so a campaign user
+    // (lockedEventId, switch on) gets none of it.
     match /marketing_contacts/{contactId} {
-      allow read: if isAdmin() || sameCompany(resource.data.companySlug);
+      allow read: if isAdmin() || (sameCompany(resource.data.companySlug) && notCampaignUser());
       allow create: if isAdmin()
         || (sameCompany(request.resource.data.companySlug)
+            && notCampaignUser()
             && request.resource.data.keys().size() <= 40);
       allow update: if isAdmin()
         || (request.resource.data.keys().size() <= 40
             && sameCompany(resource.data.companySlug)
-            && sameCompany(request.resource.data.companySlug));
-      allow delete: if isAdmin() || (isPartner() && sameCompany(resource.data.companySlug));
+            && sameCompany(request.resource.data.companySlug)
+            && notCampaignUser());
+      allow delete: if isAdmin()
+        || (isPartner() && sameCompany(resource.data.companySlug) && notCampaignUser());
     }
 
     match /discovered_products_inbox/{inboxId} {
@@ -284,6 +394,7 @@ service cloud.firestore {
       allow read: if isAdmin();
       allow create: if isAdmin()
         || (sameCompany(request.resource.data.companySlug)
+            && notCampaignUser()
             && request.resource.data.keys().size() <= 30);
       allow update, delete: if isAdmin();
     }

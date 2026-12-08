@@ -69,7 +69,7 @@
         ]
       },
       {
-        "source": "@(index.html|flutter.js|flutter_bootstrap.js|flutter_service_worker.js|version.json|manifest.json)",
+        "source": "@(index.html|flutter.js|flutter_bootstrap.js|flutter_service_worker.js|version.json|manifest.json|receipt_resizer.js)",
         "headers": [
           {
             "key": "Cache-Control",

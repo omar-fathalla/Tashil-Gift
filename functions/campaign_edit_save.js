@@ -26,6 +26,7 @@ const {
 } = require("./campaign_content");
 const { BLOCK_BYTES, documentBytes } = require("./firestore_doc_size");
 const { isSetBacked, hasInlineLists, setVersionOf, metaDocId, SUBCOLLECTION } = require("./product_set");
+const { ALL_COMPANY_EXCEPT, hasProductScope } = require("./product_scope");
 
 const STAFF_ROLES = new Set(["super_admin", "admin"]);
 const MAX_PAYLOAD_CHARS = 9000000;
@@ -39,9 +40,19 @@ const EDITOR_FIELDS = new Set([
   "branchNames", "isAllBranches", "allowMultipleChances", "multiplierBasis",
   "maxChancesPerReceipt", "promotionalIdea", "aiValidationSummary", "promotionalRules",
   "requireVoucherSerials", "voucherSerialMode", "allowComplementaryReceipts",
-  "enableWhatsAppWinnerNotification", "hasCustomAgencyCredentials", "customAgencyUsername",
-  "customAgencyPassword", "customAgencyCredentialVersion",
+  "enableWhatsAppWinnerNotification",
 ]);
+/**
+ * TAG-70: the campaign's own agency user is written by setPortalCredentials
+ * only. An old admin bundle still sends these on every save: refuse with a
+ * reload hint instead of ignoring them (or writing a plaintext password).
+ */
+const PORTAL_CREDENTIAL_FIELDS = new Set([
+  "hasCustomAgencyCredentials", "customAgencyUsername", "customAgencyPassword", "customAgencyCredentialVersion",
+]);
+const PORTAL_FIELDS_MOVED =
+  "بيانات دخول بوابة العمليات الخاصة بالحملة بقت بتتحفظ من «بيانات الدخول» بس، والنسخة اللي فاتحها قديمة. " +
+  "حدّث الصفحة (Reload) واحفظ تاني. لم يتغير أي شيء في الحملة.";
 const DATE_FIELDS = new Set(["startDate", "endDate"]);
 
 const STOCK_MOVED =
@@ -246,6 +257,7 @@ function cleanFields(fields) {
   if (!plainObject(fields)) throw bad("بيانات التعديل غير صالحة.");
   const out = {};
   for (const [key, value] of Object.entries(fields)) {
+    if (PORTAL_CREDENTIAL_FIELDS.has(key)) throw new HttpsError("failed-precondition", PORTAL_FIELDS_MOVED);
     if (!EDITOR_FIELDS.has(key)) throw bad(`الحقل ${key} لا يتعدل من صفحة الحملة.`);
     if (DATE_FIELDS.has(key)) {
       if (value == null) out[key] = null;
@@ -316,6 +328,58 @@ function productSetVersionsOf(rules) {
   return [...new Set(backed.map(setVersionOf))];
 }
 
+const SCOPE_UNCHANGED = "لم يتغير أي شيء في الحملة.";
+
+/**
+ * TAG-128: checks the rules' productScope ("every company product except
+ * rule X") before the write. [cleared] lists the rule ids whose scope the
+ * admin removed on purpose (only the new editor sends it): an old editor that
+ * does not know the field would drop it silently, so that edit is refused.
+ * Mirrors CampaignEditSave.productScopeProblem in the app.
+ */
+function assertProductScopes({ rules, currentRules, spendLadderMode, cleared }) {
+  if (!Array.isArray(rules)) return;
+  const list = rules.filter(plainObject);
+  const byId = new Map(list.map((r) => [s(r.id).trim(), r]));
+  const scoped = list.filter(hasProductScope);
+  if (scoped.length && spendLadderMode === "consuming") {
+    throw new EditRejected(`قاعدة «كل منتجات الشركة ما عدا» مش متاحة في حملة الشرائح المتتالية لسه. ${SCOPE_UNCHANGED}`);
+  }
+  for (const rule of scoped) {
+    const scope = rule.productScope;
+    const title = s(rule.ruleTitle).trim() || s(rule.id);
+    if (scope.type !== ALL_COMPANY_EXCEPT) {
+      throw new EditRejected(`نوع نطاق المنتجات في القاعدة «${title}» غير معروف. ${SCOPE_UNCHANGED}`);
+    }
+    const ids = (Array.isArray(scope.excludeRuleIds) ? scope.excludeRuleIds : []).map((v) => s(v).trim()).filter(Boolean);
+    const words = (Array.isArray(scope.brandWords) ? scope.brandWords : []).map((v) => s(v).trim()).filter(Boolean);
+    if (!ids.length) throw new EditRejected(`القاعدة «${title}» لازم تحدد العرض اللي أصنافه مستثناة. ${SCOPE_UNCHANGED}`);
+    if (!words.length) throw new EditRejected(`القاعدة «${title}» لازم يبقى فيها كلمات ماركات الشركة. ${SCOPE_UNCHANGED}`);
+    for (const id of ids) {
+      const other = byId.get(id);
+      if (!other) throw new EditRejected(`القاعدة «${title}» بتستثني قاعدة مش موجودة (${id}). ${SCOPE_UNCHANGED}`);
+      if (other === rule || id === s(rule.id).trim()) {
+        throw new EditRejected(`القاعدة «${title}» مينفعش تستثني نفسها. ${SCOPE_UNCHANGED}`);
+      }
+      if (hasProductScope(other)) {
+        throw new EditRejected(`القاعدة «${title}» بتستثني قاعدة هي كمان «كل منتجات الشركة ما عدا». ${SCOPE_UNCHANGED}`);
+      }
+    }
+  }
+  const clearedIds = new Set((Array.isArray(cleared) ? cleared : []).map((v) => s(v).trim()));
+  for (const old of (Array.isArray(currentRules) ? currentRules : []).filter(plainObject)) {
+    if (!hasProductScope(old)) continue;
+    const id = s(old.id).trim();
+    const next = byId.get(id);
+    if (next && !hasProductScope(next) && !clearedIds.has(id)) {
+      throw new EditRejected(
+        "الصفحة دي نسخة قديمة ومش بتعرف نطاق «كل منتجات الشركة ما عدا» في القواعد. " +
+        `حدّث الصفحة (Reload) وعدّل تاني. ${SCOPE_UNCHANGED}`,
+      );
+    }
+  }
+}
+
 /**
  * TAG-99 (1A): refuse an edit that makes the campaign doc bigger once it is
  * above BLOCK_BYTES (1,000 KiB, Firestore's limit is 1 MiB), with a clear
@@ -376,6 +440,15 @@ async function saveCampaignEditHandler(db, request) {
       const full = changedContent && !both ? await withCampaignContent(db, eventId, current, { tx }) : current;
       const content = planContentForEdit(fields, current, full);
 
+      if ("promotionalRules" in fields) {
+        assertProductScopes({
+          rules: fields.promotionalRules,
+          currentRules: current.promotionalRules,
+          spendLadderMode: current.spendLadderMode,
+          cleared: data.productScopeCleared,
+        });
+      }
+
       for (const version of productSetVersionsOf(fields.promotionalRules)) {
         const meta = await tx.get(ref.collection(SUBCOLLECTION).doc(metaDocId(version)));
         if (!meta.exists || !(meta.data() || {}).complete) {
@@ -416,6 +489,7 @@ async function saveCampaignEditHandler(db, request) {
 
 module.exports = {
   saveCampaignEditHandler,
+  assertProductScopes,
   mergeAllocationsForEdit,
   matchRows,
   cleanFields,
@@ -424,5 +498,7 @@ module.exports = {
   productSetVersionsOf,
   EditRejected,
   EDITOR_FIELDS,
+  PORTAL_CREDENTIAL_FIELDS,
+  PORTAL_FIELDS_MOVED,
   STOCK_MOVED,
 };

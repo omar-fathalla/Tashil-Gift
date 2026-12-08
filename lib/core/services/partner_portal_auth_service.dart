@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:math';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -66,15 +65,17 @@ class PartnerPortalSession {
   }
 }
 
-/// Resolved credential configuration for a company or campaign.
+
+/// Usernames and credential versions for a company (and optionally one
+/// campaign). TAG-70: passwords are never readable from the app; they exist
+/// only as server-side hashes (`portal_secrets`), and a new one is shown once
+/// by [PartnerPortalAuthService.setPortalPassword].
 class ResolvedPortalCredentials {
   final String companySlug;
   final String companyName;
   final String brandManagerUsername;
-  final String brandManagerPassword;
   final int brandCredentialVersion;
   final String agencyOpsUsername;
-  final String agencyOpsPassword;
   final int agencyCredentialVersion;
 
   // Tier 2 Campaign Override (Optional)
@@ -82,31 +83,26 @@ class ResolvedPortalCredentials {
   final String? eventName;
   final bool hasCustomAgencyCredentials;
   final String customAgencyUsername;
-  final String customAgencyPassword;
   final int customAgencyCredentialVersion;
 
   /// Public company logo (https) for portal branding; may be empty.
   final String companyLogoUrl;
 
   /// True when resolved through the partnerPortalInfo callable (non-admin
-  /// visitor). Usernames/passwords are then empty and login must go through
-  /// partnerPortalLogin.
+  /// visitor). Usernames are then empty.
   final bool serverResolved;
 
   const ResolvedPortalCredentials({
     required this.companySlug,
     required this.companyName,
     required this.brandManagerUsername,
-    required this.brandManagerPassword,
     required this.brandCredentialVersion,
     required this.agencyOpsUsername,
-    required this.agencyOpsPassword,
     required this.agencyCredentialVersion,
     this.eventId,
     this.eventName,
     this.hasCustomAgencyCredentials = false,
     this.customAgencyUsername = '',
-    this.customAgencyPassword = '',
     this.customAgencyCredentialVersion = 1,
     this.companyLogoUrl = '',
     this.serverResolved = false,
@@ -117,14 +113,81 @@ class ResolvedPortalCredentials {
           ? customAgencyUsername.trim()
           : agencyOpsUsername.trim();
 
-  String get effectiveAgencyPassword =>
-      (hasCustomAgencyCredentials && customAgencyPassword.trim().isNotEmpty)
-          ? customAgencyPassword.trim()
-          : agencyOpsPassword.trim();
-
   int get effectiveAgencyVersion =>
       hasCustomAgencyCredentials ? customAgencyCredentialVersion : agencyCredentialVersion;
 }
+
+/// Which portal login `setPortalCredentials` changes.
+enum PortalCredentialTarget {
+  brand('brand'),
+  agency('agency'),
+  campaign('campaign');
+
+  final String value;
+  const PortalCredentialTarget(this.value);
+}
+
+/// One login's state as the server reports it (no secrets).
+class PortalLoginStatus {
+  final String username;
+  final int credentialVersion;
+
+  /// A hash exists in `portal_secrets` (set from «باسورد جديد» or migrated).
+  final bool hasHash;
+
+  /// No hash and no stored password: the login still takes the computable
+  /// default password. The admin should press «باسورد جديد».
+  final bool onDefault;
+
+  /// Campaign tier only: the campaign's own agency user is on.
+  final bool enabled;
+
+  const PortalLoginStatus({
+    required this.username,
+    required this.credentialVersion,
+    required this.hasHash,
+    this.onDefault = false,
+    this.enabled = true,
+  });
+
+  factory PortalLoginStatus.fromMap(Map<String, dynamic> m) => PortalLoginStatus(
+        username: (m['username'] ?? '').toString(),
+        credentialVersion: (m['credentialVersion'] as num?)?.toInt() ?? 1,
+        hasHash: m['hasHash'] == true,
+        onDefault: m['onDefault'] == true,
+        enabled: m['enabled'] != false,
+      );
+}
+
+class PortalCredentialStatus {
+  final PortalLoginStatus brand;
+  final PortalLoginStatus agency;
+  final PortalLoginStatus? campaign;
+
+  const PortalCredentialStatus({required this.brand, required this.agency, this.campaign});
+}
+
+/// Result of «باسورد جديد»: the password is returned this one time only.
+class PortalPasswordResult {
+  final String username;
+  final String password;
+  final int credentialVersion;
+
+  /// False when the server could not cut the old sessions' refresh tokens.
+  final bool revoked;
+
+  const PortalPasswordResult({
+    required this.username,
+    required this.password,
+    required this.credentialVersion,
+    required this.revoked,
+  });
+}
+
+/// Calls a portal callable by name. Production uses Cloud Functions; tests
+/// pass a fake server.
+typedef PortalCallable = Future<Map<String, dynamic>> Function(String name, Map<String, dynamic> data);
+
 
 /// Result of a login attempt.
 class PortalAuthResult {
@@ -174,29 +237,47 @@ final partnerPortalSessionEpochProvider = StateProvider<int>((ref) => 0);
 /// When true, the portal login guard strictly enforces authentication even for logged-in Firebase admins.
 final partnerPortalAdminBypassRevokedProvider = StateProvider<bool>((ref) => false);
 
+
 class PartnerPortalAuthService {
   final FirebaseFirestore? _firestore;
 
   /// In-memory session cache for the active browser tab / app lifecycle.
   static final Map<String, PartnerPortalSession> _memorySessions = {};
-  static final Map<String, Map<String, dynamic>> _memoryCompanyCredentials = {};
-  static final Map<String, Map<String, dynamic>> _memoryEventOverrides = {};
+
+  /// eventId -> companySlug learned from the server (for /ep/ links that
+  /// carry no slug).
+  static final Map<String, String> _eventSlugs = {};
 
   static void clearMemorySessions() {
     _memorySessions.clear();
-    _memoryCompanyCredentials.clear();
-    _memoryEventOverrides.clear();
+    _eventSlugs.clear();
   }
 
-  PartnerPortalAuthService({FirebaseFirestore? firestore, FirebaseFunctions? functions, FirebaseAuth? auth})
-      : _firestore = firestore,
+  PartnerPortalAuthService({
+    FirebaseFirestore? firestore,
+    FirebaseFunctions? functions,
+    FirebaseAuth? auth,
+    PortalCallable? callable,
+  })  : _firestore = firestore,
         _functions = functions,
-        _auth = auth;
+        _auth = auth,
+        _callableOverride = callable;
 
   final FirebaseFunctions? _functions;
   final FirebaseAuth? _auth;
+  final PortalCallable? _callableOverride;
 
   static const Set<String> _staffRoles = {'admin', 'super_admin'};
+
+  bool get _hasServer => _callableOverride != null || _functions != null;
+
+  Future<Map<String, dynamic>> _call(String name, Map<String, dynamic> data) async {
+    final override = _callableOverride;
+    if (override != null) return override(name, data);
+    final res = await _functions!.httpsCallable(name).call<dynamic>(data).timeout(const Duration(seconds: 25));
+    return Map<String, dynamic>.from(res.data as Map);
+  }
+
 
   /// Signs this browser into Firebase as the portal partner (custom token with
   /// role/companySlug claims) so Firestore rules grant company-scoped reads.
@@ -255,6 +336,7 @@ class PartnerPortalAuthService {
     } catch (_) {}
   }
 
+
   static int _asInt(dynamic v, [int fallback = 1]) => v is num ? v.toInt() : (int.tryParse('${v ?? ''}') ?? fallback);
 
   /// Branding + credential versions from the server (no secrets). Used when the
@@ -264,12 +346,14 @@ class PartnerPortalAuthService {
     String? eventId,
     String companyNameHint = '',
   }) async {
-    final res = await _functions!.httpsCallable('partnerPortalInfo').call<dynamic>({
+    final m = await _call('partnerPortalInfo', {
       'companySlug': companySlug,
       if (eventId != null && eventId.trim().isNotEmpty) 'eventId': eventId.trim(),
-    }).timeout(const Duration(seconds: 20));
-    final m = Map<String, dynamic>.from(res.data as Map);
-    return _fromServerInfo(m, companySlug: companySlug, companyNameHint: companyNameHint);
+    });
+    final resolved = _fromServerInfo(m, companySlug: companySlug, companyNameHint: companyNameHint);
+    final ev = resolved.eventId;
+    if (ev != null && ev.isNotEmpty && resolved.companySlug.isNotEmpty) _eventSlugs[ev] = resolved.companySlug;
+    return resolved;
   }
 
   static ResolvedPortalCredentials _fromServerInfo(
@@ -285,10 +369,8 @@ class PartnerPortalAuthService {
       companyName: name.isNotEmpty ? name : (hint.isNotEmpty ? hint : slug.toUpperCase()),
       companyLogoUrl: (m['logoUrl'] ?? '').toString().trim(),
       brandManagerUsername: '',
-      brandManagerPassword: '',
       brandCredentialVersion: _asInt(m['brandCredentialVersion']),
       agencyOpsUsername: '',
-      agencyOpsPassword: '',
       agencyCredentialVersion: _asInt(m['agencyCredentialVersion']),
       eventId: m['eventId']?.toString(),
       eventName: m['eventName']?.toString(),
@@ -321,6 +403,15 @@ class PartnerPortalAuthService {
     ],
   };
 
+
+  /// Server answers (`partnerPortalLogin.reason`) shown to the partner.
+  static const Map<String, List<String>> _extraReasonMessages = {
+    'campaign_credentials_missing': [
+      'يوزر الحملة لسه ما اتعملّوش باسورد. كلّم الأدمن يعمل «باسورد جديد» للحملة.',
+      'This campaign\'s login has no password yet. Ask the admin to set a new password for it.',
+    ],
+  };
+
   Future<PortalAuthResult> _authenticateViaServer({
     required String companySlug,
     required PartnerPortalRole requiredRole,
@@ -330,14 +421,13 @@ class PartnerPortalAuthService {
     String? eventId,
   }) async {
     try {
-      final res = await _functions!.httpsCallable('partnerPortalLogin').call<dynamic>({
+      final m = await _call('partnerPortalLogin', {
         'companySlug': companySlug,
         if (eventId != null && eventId.trim().isNotEmpty) 'eventId': eventId.trim(),
         'role': requiredRole.value,
         'username': username,
         'password': password,
-      }).timeout(const Duration(seconds: 20));
-      final m = Map<String, dynamic>.from(res.data as Map);
+      });
       if (m['ok'] == true && m['session'] is Map) {
         final sm = Map<String, dynamic>.from(m['session'] as Map);
         final locked = sm['lockedEventId']?.toString();
@@ -350,6 +440,9 @@ class PartnerPortalAuthService {
           isCampaignTier: sm['isCampaignTier'] == true,
           authenticatedAt: DateTime.now(),
         );
+        if (eventId != null && eventId.trim().isNotEmpty && session.companySlug.isNotEmpty) {
+          _eventSlugs[eventId.trim()] = session.companySlug;
+        }
         final adopted = await _adoptPortalIdentity(m['customToken']?.toString());
         if (!adopted) {
           return PortalAuthResult.failure(
@@ -360,7 +453,9 @@ class PartnerPortalAuthService {
         await _persistSession(session, rememberMe: rememberMe, eventId: eventId);
         return PortalAuthResult.success(session);
       }
-      final msg = _serverReasonMessages[m['reason']?.toString()] ??
+      final reason = m['reason']?.toString();
+      final msg = _serverReasonMessages[reason] ??
+          _extraReasonMessages[reason] ??
           (requiredRole == PartnerPortalRole.brandManager
               ? _serverReasonMessages['invalid_brand']!
               : _serverReasonMessages['invalid_agency']!);
@@ -386,33 +481,13 @@ class PartnerPortalAuthService {
 
   static const String _prefsKeyPrefix = 'tashil_portal_auth_v2_';
 
-  /// Deterministic default Tier-1 Brand Manager username for a company code/slug.
-  static String defaultBrandUsername(String slug) {
-    final clean = _sanitizeSlug(slug);
-    return 'brand_$clean';
-  }
+  /// Default Tier-1 Brand Manager username for a company code/slug (not a secret).
+  static String defaultBrandUsername(String slug) => 'brand_${_sanitizeSlug(slug)}';
 
-  /// Deterministic default Tier-1 Brand Manager password for a company code/slug.
-  static String defaultBrandPassword(String slug) {
-    final clean = _sanitizeSlug(slug);
-    final hash = _deterministicPin(clean, salt: 'BM2026');
-    return 'Bm#$clean$hash';
-  }
+  /// Default Tier-1 Agency Operations username for a company code/slug.
+  static String defaultAgencyUsername(String slug) => 'ops_${_sanitizeSlug(slug)}';
 
-  /// Deterministic default Tier-1 Agency Operations username for a company code/slug.
-  static String defaultAgencyUsername(String slug) {
-    final clean = _sanitizeSlug(slug);
-    return 'ops_$clean';
-  }
-
-  /// Deterministic default Tier-1 Agency Operations password for a company code/slug.
-  static String defaultAgencyPassword(String slug) {
-    final clean = _sanitizeSlug(slug);
-    final hash = _deterministicPin(clean, salt: 'OPS2026');
-    return 'Op#$clean$hash';
-  }
-
-  /// Deterministic default Tier-2 Campaign Custom Agency username.
+  /// Default Tier-2 campaign agency username (same as the server's).
   static String defaultCampaignAgencyUsername(String slug, String eventId) {
     final cleanSlug = _sanitizeSlug(slug);
     final shortEvent = eventId.replaceAll(RegExp(r'[^a-zA-Z0-9]'), '').toLowerCase();
@@ -420,35 +495,9 @@ class PartnerPortalAuthService {
     return 'ops_${cleanSlug}_$suffix';
   }
 
-  /// Deterministic default Tier-2 Campaign Custom Agency password.
-  static String defaultCampaignAgencyPassword(String slug, String eventId) {
-    final cleanSlug = _sanitizeSlug(slug);
-    final hash = _deterministicPin('$cleanSlug:$eventId', salt: 'CAMP2026');
-    return 'Cp#$cleanSlug$hash';
-  }
-
-  /// Generates a fresh random strong password (used when Admin clicks "Regenerate Password").
-  static String generateRandomPassword({String prefix = 'Tg'}) {
-    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
-    final rnd = Random.secure();
-    final part = List.generate(6, (_) => chars[rnd.nextInt(chars.length)]).join();
-    return '$prefix#$part';
-  }
-
   static String _sanitizeSlug(String raw) {
     final cleaned = raw.trim().toLowerCase().replaceAll(RegExp(r'[^a-z0-9_-]'), '');
     return cleaned.isEmpty ? 'partner' : cleaned;
-  }
-
-  static String _deterministicPin(String input, {required String salt}) {
-    int h = 2166136261;
-    final combined = '$salt:$input';
-    for (int i = 0; i < combined.length; i++) {
-      h ^= combined.codeUnitAt(i);
-      h = (h * 16777619) & 0x7FFFFFFF;
-    }
-    final pin = (h % 9000) + 1000;
-    return pin.toString();
   }
 
   static String _sessionStorageKey({
@@ -463,8 +512,8 @@ class PartnerPortalAuthService {
     return '$_prefsKeyPrefix${role.value}_$cleanSlug';
   }
 
-  /// Resolves Tier 1 (Company) and Tier 2 (Optional Campaign Override) credentials from Firestore,
-  /// seamlessly falling back to deterministic company defaults if not yet customized.
+  /// Usernames and credential versions. Admins read `companies/*` and the
+  /// campaign directly; everyone else asks `partnerPortalInfo`. Never a password.
   Future<ResolvedPortalCredentials> resolveCredentials({
     required String companySlug,
     String? companyNameHint,
@@ -472,174 +521,110 @@ class PartnerPortalAuthService {
   }) async {
     String resolvedSlug = companySlug.trim().toLowerCase();
     String resolvedCompanyName = companyNameHint?.trim() ?? '';
-
-    Map<String, dynamic>? eventData;
-    String? resolvedEventId = (eventId != null && eventId.trim().isNotEmpty) ? eventId.trim() : null;
-    String? resolvedEventName;
+    final String? resolvedEventId = (eventId != null && eventId.trim().isNotEmpty) ? eventId.trim() : null;
 
     final firestore = _firestore;
-    if (firestore != null) {
-      if (resolvedEventId != null) {
-        try {
-          final eventDoc = await firestore.collection('events').doc(resolvedEventId).get();
-          if (eventDoc.exists) {
-            eventData = eventDoc.data();
-            resolvedEventName = eventData?['eventName']?.toString();
-            if (resolvedSlug.isEmpty) {
-              resolvedSlug = (eventData?['companySlug'] ?? '').toString().trim().toLowerCase();
-            }
-            if (resolvedCompanyName.isEmpty) {
-              resolvedCompanyName = (eventData?['targetCompany'] ?? '').toString().trim();
-            }
-          }
-        } catch (_) {}
-      }
-
-      Map<String, dynamic>? companyData;
-      bool companyReadFailed = false;
-      if (resolvedSlug.isNotEmpty) {
-        try {
-          final companyDoc = await firestore.collection('companies').doc(resolvedSlug).get();
-          if (companyDoc.exists) {
-            companyData = companyDoc.data();
-            if (resolvedCompanyName.isEmpty) {
-              resolvedCompanyName = (companyData?['name'] ?? '').toString().trim();
-            }
-          }
-        } catch (_) {
-          companyReadFailed = true;
-        }
-      }
-
-      // Non-admin visitors cannot read companies/* (credentials live there).
-      // Never fall back to default credentials in that case: ask the server
-      // for branding + versions instead. Errors propagate to the caller.
-      if (_functions != null && (companyReadFailed || (resolvedSlug.isEmpty && resolvedEventId != null))) {
+    if (firestore == null) {
+      if (_hasServer) {
         return _resolveViaServer(
-          companySlug: resolvedSlug,
+          companySlug: resolvedSlug.isEmpty ? (_eventSlugs[resolvedEventId] ?? '') : resolvedSlug,
           eventId: resolvedEventId,
           companyNameHint: companyNameHint ?? '',
         );
       }
-
-      // If company name is still empty, check any event with this companySlug
-      if (resolvedCompanyName.isEmpty && resolvedSlug.isNotEmpty) {
-        try {
-          final q = await firestore
-              .collection('events')
-              .where('companySlug', isEqualTo: resolvedSlug)
-              .limit(1)
-              .get();
-          if (q.docs.isNotEmpty) {
-            final d = q.docs.first.data();
-            resolvedCompanyName = (d['targetCompany'] ?? '').toString().trim();
-          }
-        } catch (_) {}
-      }
-
-      final brandUser = (companyData?['brandManagerUsername'] ?? '').toString().trim();
-      final brandPass = (companyData?['brandManagerPassword'] ?? '').toString().trim();
-      final brandVer = (companyData?['brandCredentialVersion'] as num?)?.toInt() ?? 1;
-
-      final agencyUser = (companyData?['agencyOpsUsername'] ?? '').toString().trim();
-      final agencyPass = (companyData?['agencyOpsPassword'] ?? '').toString().trim();
-      final agencyVer = (companyData?['agencyCredentialVersion'] as num?)?.toInt() ?? 1;
-
-      final hasCustomAgency = eventData?['hasCustomAgencyCredentials'] == true;
-      final customAgencyUser = (eventData?['customAgencyUsername'] ?? '').toString().trim();
-      final customAgencyPass = (eventData?['customAgencyPassword'] ?? '').toString().trim();
-      final customAgencyVer = (eventData?['customAgencyCredentialVersion'] as num?)?.toInt() ?? 1;
-
       return ResolvedPortalCredentials(
         companySlug: resolvedSlug,
         companyName: resolvedCompanyName.isNotEmpty ? resolvedCompanyName : resolvedSlug.toUpperCase(),
-        brandManagerUsername: brandUser.isNotEmpty ? brandUser : defaultBrandUsername(resolvedSlug),
-        brandManagerPassword: brandPass.isNotEmpty ? brandPass : defaultBrandPassword(resolvedSlug),
-        brandCredentialVersion: brandVer,
-        agencyOpsUsername: agencyUser.isNotEmpty ? agencyUser : defaultAgencyUsername(resolvedSlug),
-        agencyOpsPassword: agencyPass.isNotEmpty ? agencyPass : defaultAgencyPassword(resolvedSlug),
-        agencyCredentialVersion: agencyVer,
+        brandManagerUsername: defaultBrandUsername(resolvedSlug),
+        brandCredentialVersion: 1,
+        agencyOpsUsername: defaultAgencyUsername(resolvedSlug),
+        agencyCredentialVersion: 1,
         eventId: resolvedEventId,
-        eventName: resolvedEventName,
-        hasCustomAgencyCredentials: hasCustomAgency,
-        customAgencyUsername: customAgencyUser.isNotEmpty
-            ? customAgencyUser
-            : (resolvedEventId != null ? defaultCampaignAgencyUsername(resolvedSlug, resolvedEventId) : ''),
-        customAgencyPassword: customAgencyPass.isNotEmpty
-            ? customAgencyPass
-            : (resolvedEventId != null ? defaultCampaignAgencyPassword(resolvedSlug, resolvedEventId) : ''),
-        customAgencyCredentialVersion: customAgencyVer,
-        companyLogoUrl: () {
-          final l = (companyData?['logoUrl'] ?? '').toString().trim();
-          return l.startsWith('https://') ? l : '';
-        }(),
       );
     }
 
-    final memEvent = resolvedEventId != null ? _memoryEventOverrides[resolvedEventId] : null;
-    if (resolvedSlug.isEmpty && memEvent != null) {
-      resolvedSlug = (memEvent['companySlug'] ?? '').toString().trim().toLowerCase();
+    Map<String, dynamic>? eventData;
+    String? resolvedEventName;
+    if (resolvedEventId != null) {
+      try {
+        final eventDoc = await firestore.collection('events').doc(resolvedEventId).get();
+        if (eventDoc.exists) {
+          eventData = eventDoc.data();
+          resolvedEventName = eventData?['eventName']?.toString();
+          if (resolvedSlug.isEmpty) {
+            resolvedSlug = (eventData?['companySlug'] ?? '').toString().trim().toLowerCase();
+          }
+          if (resolvedCompanyName.isEmpty) {
+            resolvedCompanyName = (eventData?['targetCompany'] ?? '').toString().trim();
+          }
+        }
+      } catch (_) {}
     }
-    final memCompany = _memoryCompanyCredentials[resolvedSlug];
-    if (memCompany != null || memEvent != null) {
-      final brandUser = (memCompany?['brandManagerUsername'] ?? '').toString().trim();
-      final brandPass = (memCompany?['brandManagerPassword'] ?? '').toString().trim();
-      final brandVer = (memCompany?['brandCredentialVersion'] as num?)?.toInt() ?? 1;
-      final agencyUser = (memCompany?['agencyOpsUsername'] ?? '').toString().trim();
-      final agencyPass = (memCompany?['agencyOpsPassword'] ?? '').toString().trim();
-      final agencyVer = (memCompany?['agencyCredentialVersion'] as num?)?.toInt() ?? 1;
-      final hasCustomAgency = memEvent?['hasCustomAgencyCredentials'] == true;
-      final customAgencyUser = (memEvent?['customAgencyUsername'] ?? '').toString().trim();
-      final customAgencyPass = (memEvent?['customAgencyPassword'] ?? '').toString().trim();
-      final customAgencyVer = (memEvent?['customAgencyCredentialVersion'] as num?)?.toInt() ?? 1;
-      final memCompanyName = (memCompany?['name'] ?? '').toString().trim();
 
-      return ResolvedPortalCredentials(
+    Map<String, dynamic>? companyData;
+    bool companyReadFailed = false;
+    if (resolvedSlug.isNotEmpty) {
+      try {
+        final companyDoc = await firestore.collection('companies').doc(resolvedSlug).get();
+        if (companyDoc.exists) {
+          companyData = companyDoc.data();
+          if (resolvedCompanyName.isEmpty) {
+            resolvedCompanyName = (companyData?['name'] ?? '').toString().trim();
+          }
+        }
+      } catch (_) {
+        companyReadFailed = true;
+      }
+    }
+
+    // Non-admin visitors cannot read companies/*: ask the server for
+    // branding + versions instead. Errors propagate to the caller.
+    if (_hasServer && (companyReadFailed || (resolvedSlug.isEmpty && resolvedEventId != null))) {
+      return _resolveViaServer(
         companySlug: resolvedSlug,
-        companyName: resolvedCompanyName.isNotEmpty
-            ? resolvedCompanyName
-            : (memCompanyName.isNotEmpty ? memCompanyName : resolvedSlug.toUpperCase()),
-        brandManagerUsername: brandUser.isNotEmpty ? brandUser : defaultBrandUsername(resolvedSlug),
-        brandManagerPassword: brandPass.isNotEmpty ? brandPass : defaultBrandPassword(resolvedSlug),
-        brandCredentialVersion: brandVer,
-        agencyOpsUsername: agencyUser.isNotEmpty ? agencyUser : defaultAgencyUsername(resolvedSlug),
-        agencyOpsPassword: agencyPass.isNotEmpty ? agencyPass : defaultAgencyPassword(resolvedSlug),
-        agencyCredentialVersion: agencyVer,
         eventId: resolvedEventId,
-        eventName: resolvedEventName,
-        hasCustomAgencyCredentials: hasCustomAgency,
-        customAgencyUsername: customAgencyUser.isNotEmpty
-            ? customAgencyUser
-            : (resolvedEventId != null ? defaultCampaignAgencyUsername(resolvedSlug, resolvedEventId) : ''),
-        customAgencyPassword: customAgencyPass.isNotEmpty
-            ? customAgencyPass
-            : (resolvedEventId != null ? defaultCampaignAgencyPassword(resolvedSlug, resolvedEventId) : ''),
-        customAgencyCredentialVersion: customAgencyVer,
+        companyNameHint: companyNameHint ?? '',
       );
     }
+
+    if (resolvedCompanyName.isEmpty && resolvedSlug.isNotEmpty) {
+      try {
+        final q = await firestore.collection('events').where('companySlug', isEqualTo: resolvedSlug).limit(1).get();
+        if (q.docs.isNotEmpty) {
+          resolvedCompanyName = (q.docs.first.data()['targetCompany'] ?? '').toString().trim();
+        }
+      } catch (_) {}
+    }
+
+    final brandUser = (companyData?['brandManagerUsername'] ?? '').toString().trim();
+    final agencyUser = (companyData?['agencyOpsUsername'] ?? '').toString().trim();
+    final customAgencyUser = (eventData?['customAgencyUsername'] ?? '').toString().trim();
+    if (resolvedEventId != null && resolvedSlug.isNotEmpty) _eventSlugs[resolvedEventId] = resolvedSlug;
 
     return ResolvedPortalCredentials(
       companySlug: resolvedSlug,
       companyName: resolvedCompanyName.isNotEmpty ? resolvedCompanyName : resolvedSlug.toUpperCase(),
-      brandManagerUsername: defaultBrandUsername(resolvedSlug),
-      brandManagerPassword: defaultBrandPassword(resolvedSlug),
-      brandCredentialVersion: 1,
-      agencyOpsUsername: defaultAgencyUsername(resolvedSlug),
-      agencyOpsPassword: defaultAgencyPassword(resolvedSlug),
-      agencyCredentialVersion: 1,
+      brandManagerUsername: brandUser.isNotEmpty ? brandUser : defaultBrandUsername(resolvedSlug),
+      brandCredentialVersion: (companyData?['brandCredentialVersion'] as num?)?.toInt() ?? 1,
+      agencyOpsUsername: agencyUser.isNotEmpty ? agencyUser : defaultAgencyUsername(resolvedSlug),
+      agencyCredentialVersion: (companyData?['agencyCredentialVersion'] as num?)?.toInt() ?? 1,
       eventId: resolvedEventId,
       eventName: resolvedEventName,
-      hasCustomAgencyCredentials: false,
-      customAgencyUsername:
-          resolvedEventId != null ? defaultCampaignAgencyUsername(resolvedSlug, resolvedEventId) : '',
-      customAgencyPassword:
-          resolvedEventId != null ? defaultCampaignAgencyPassword(resolvedSlug, resolvedEventId) : '',
-      customAgencyCredentialVersion: 1,
+      hasCustomAgencyCredentials: eventData?['hasCustomAgencyCredentials'] == true,
+      // TAG-70: the server keeps this username in portal_secrets; the
+      // campaign doc may not have it. [fetchCredentialStatus] is the source.
+      customAgencyUsername: customAgencyUser.isNotEmpty
+          ? customAgencyUser
+          : (resolvedEventId != null ? defaultCampaignAgencyUsername(resolvedSlug, resolvedEventId) : ''),
+      customAgencyCredentialVersion: (eventData?['customAgencyCredentialVersion'] as num?)?.toInt() ?? 1,
+      companyLogoUrl: () {
+        final l = (companyData?['logoUrl'] ?? '').toString().trim();
+        return l.startsWith('https://') ? l : '';
+      }(),
     );
   }
 
-  /// Authenticates a partner login attempt with strict role isolation (`brandManager` vs `agencyOps`)
-  /// and Two-Tier inheritance/override support.
+  /// Logs a partner in. The check runs on the server only (`partnerPortalLogin`).
   Future<PortalAuthResult> authenticate({
     required String companySlug,
     required PartnerPortalRole requiredRole,
@@ -650,189 +635,28 @@ class PartnerPortalAuthService {
   }) async {
     final cleanUser = username.trim();
     final cleanPass = password.trim();
-
     if (cleanUser.isEmpty || cleanPass.isEmpty) {
       return PortalAuthResult.failure(
         errorMessageAr: 'يرجى إدخال اسم المستخدم وكلمة المرور',
         errorMessageEn: 'Please enter both username and password',
       );
     }
-
-    if (_functions != null) {
-      return _authenticateViaServer(
-        companySlug: companySlug,
-        requiredRole: requiredRole,
-        username: cleanUser,
-        password: cleanPass,
-        rememberMe: rememberMe,
-        eventId: eventId,
+    if (!_hasServer) {
+      return PortalAuthResult.failure(
+        errorMessageAr: 'تعذر الاتصال بخادم التحقق. حاول مرة أخرى.',
+        errorMessageEn: 'Could not reach the verification server. Please try again.',
       );
     }
-
-    final resolved = await resolveCredentials(
+    return _authenticateViaServer(
       companySlug: companySlug,
+      requiredRole: requiredRole,
+      username: cleanUser,
+      password: cleanPass,
+      rememberMe: rememberMe,
       eventId: eventId,
     );
-
-    if (requiredRole == PartnerPortalRole.brandManager) {
-      // Strict Role Isolation: Check if user tried entering Agency Ops credentials on Brand Manager portal
-      final isAgencyCreds = (cleanUser.toLowerCase() == resolved.agencyOpsUsername.toLowerCase() &&
-              cleanPass == resolved.agencyOpsPassword) ||
-          (resolved.hasCustomAgencyCredentials &&
-              cleanUser.toLowerCase() == resolved.customAgencyUsername.toLowerCase() &&
-              cleanPass == resolved.customAgencyPassword);
-
-      if (isAgencyCreds) {
-        return PortalAuthResult.failure(
-          errorMessageAr:
-              'بيانات الدخول هذه مخصصة لبوابة شركة الدعاية والعمليات (/ops) ولا تملك صلاحية فتح البوابة التنفيذية للمدير العام.',
-          errorMessageEn:
-              'These credentials belong to Agency Operations (/ops) and cannot access the Brand Executive Portal.',
-        );
-      }
-
-      if (cleanUser.toLowerCase() == resolved.brandManagerUsername.toLowerCase() &&
-          cleanPass == resolved.brandManagerPassword) {
-        final session = PartnerPortalSession(
-          companySlug: resolved.companySlug,
-          role: PartnerPortalRole.brandManager,
-          username: resolved.brandManagerUsername,
-          credentialVersion: resolved.brandCredentialVersion,
-          authenticatedAt: DateTime.now(),
-        );
-        await _persistSession(session, rememberMe: rememberMe, eventId: eventId);
-        return PortalAuthResult.success(session);
-      }
-
-      return PortalAuthResult.failure(
-        errorMessageAr: 'اسم المستخدم أو كلمة المرور غير صحيحة للبوابة التنفيذية',
-        errorMessageEn: 'Invalid username or password for Brand Executive Portal',
-      );
-    }
-
-    // requiredRole == PartnerPortalRole.agencyOps
-    // Strict Role Isolation: Reject Brand Manager credentials on Agency Ops portal to enforce role separation
-    if (cleanUser.toLowerCase() == resolved.brandManagerUsername.toLowerCase() &&
-        cleanPass == resolved.brandManagerPassword) {
-      return PortalAuthResult.failure(
-        errorMessageAr:
-            'بيانات الدخول هذه خاصة بالبوابة التنفيذية (/portal). يرجى استخدام بيانات دخول بوابة العمليات (/ops).',
-        errorMessageEn:
-            'These are Brand Executive credentials (/portal). Please use Agency Operations (/ops) credentials.',
-      );
-    }
-
-    // Case 1: Specific campaign requested (`eventId != null`) with custom Tier-2 credentials enabled
-    if (eventId != null && eventId.trim().isNotEmpty && resolved.hasCustomAgencyCredentials) {
-      if (cleanUser.toLowerCase() == resolved.customAgencyUsername.toLowerCase() &&
-          cleanPass == resolved.customAgencyPassword) {
-        final session = PartnerPortalSession(
-          companySlug: resolved.companySlug,
-          role: PartnerPortalRole.agencyOps,
-          username: resolved.customAgencyUsername,
-          credentialVersion: resolved.customAgencyCredentialVersion,
-          lockedEventId: eventId.trim(),
-          isCampaignTier: true,
-          authenticatedAt: DateTime.now(),
-        );
-        await _persistSession(session, rememberMe: rememberMe, eventId: eventId);
-        return PortalAuthResult.success(session);
-      }
-      return PortalAuthResult.failure(
-        errorMessageAr: 'هذه الحملة محمية ببيانات دخول مخصصة لشركة الدعاية المسؤولة عنها.',
-        errorMessageEn: 'This campaign requires its dedicated campaign agency credentials.',
-      );
-    }
-
-    // Case 2: Check if user entered Tier-2 campaign-specific credentials on the company-level `/ops/:slug` route
-    if (resolved.companySlug.isNotEmpty) {
-      if (_firestore != null) {
-        try {
-          final eventsSnap = await _firestore
-              .collection('events')
-              .where('companySlug', isEqualTo: resolved.companySlug)
-              .get();
-          for (final doc in eventsSnap.docs) {
-            final data = doc.data();
-            if (data['hasCustomAgencyCredentials'] == true) {
-              final cUser = (data['customAgencyUsername'] ?? '').toString().trim();
-              final cPass = (data['customAgencyPassword'] ?? '').toString().trim();
-              final cVer = (data['customAgencyCredentialVersion'] as num?)?.toInt() ?? 1;
-              final effectiveUser =
-                  cUser.isNotEmpty ? cUser : defaultCampaignAgencyUsername(resolved.companySlug, doc.id);
-              final effectivePass =
-                  cPass.isNotEmpty ? cPass : defaultCampaignAgencyPassword(resolved.companySlug, doc.id);
-
-              if (cleanUser.toLowerCase() == effectiveUser.toLowerCase() && cleanPass == effectivePass) {
-                final session = PartnerPortalSession(
-                  companySlug: resolved.companySlug,
-                  role: PartnerPortalRole.agencyOps,
-                  username: effectiveUser,
-                  credentialVersion: cVer,
-                  lockedEventId: doc.id,
-                  isCampaignTier: true,
-                  authenticatedAt: DateTime.now(),
-                );
-                await _persistSession(session, rememberMe: rememberMe, eventId: eventId);
-                return PortalAuthResult.success(session);
-              }
-            }
-          }
-        } catch (_) {}
-      }
-
-      // Also check in-memory campaign overrides (for instant local updates and offline/unit tests)
-      for (final entry in _memoryEventOverrides.entries) {
-        final data = entry.value;
-        final overrideSlug = (data['companySlug'] ?? '').toString().trim().toLowerCase();
-        if ((overrideSlug.isEmpty || overrideSlug == resolved.companySlug.toLowerCase()) &&
-            data['hasCustomAgencyCredentials'] == true) {
-          final cUser = (data['customAgencyUsername'] ?? '').toString().trim();
-          final cPass = (data['customAgencyPassword'] ?? '').toString().trim();
-          final cVer = (data['customAgencyCredentialVersion'] as num?)?.toInt() ?? 1;
-          final effectiveUser =
-              cUser.isNotEmpty ? cUser : defaultCampaignAgencyUsername(resolved.companySlug, entry.key);
-          final effectivePass =
-              cPass.isNotEmpty ? cPass : defaultCampaignAgencyPassword(resolved.companySlug, entry.key);
-
-          if (cleanUser.toLowerCase() == effectiveUser.toLowerCase() && cleanPass == effectivePass) {
-            final session = PartnerPortalSession(
-              companySlug: resolved.companySlug,
-              role: PartnerPortalRole.agencyOps,
-              username: effectiveUser,
-              credentialVersion: cVer,
-              lockedEventId: entry.key,
-              isCampaignTier: true,
-              authenticatedAt: DateTime.now(),
-            );
-            await _persistSession(session, rememberMe: rememberMe, eventId: eventId);
-            return PortalAuthResult.success(session);
-          }
-        }
-      }
-    }
-
-    // Case 3: Tier-1 Company-Level Agency Operations credentials
-    if (cleanUser.toLowerCase() == resolved.agencyOpsUsername.toLowerCase() &&
-        cleanPass == resolved.agencyOpsPassword) {
-      final session = PartnerPortalSession(
-        companySlug: resolved.companySlug,
-        role: PartnerPortalRole.agencyOps,
-        username: resolved.agencyOpsUsername,
-        credentialVersion: resolved.agencyCredentialVersion,
-        lockedEventId: eventId?.trim(),
-        isCampaignTier: false,
-        authenticatedAt: DateTime.now(),
-      );
-      await _persistSession(session, rememberMe: rememberMe, eventId: eventId);
-      return PortalAuthResult.success(session);
-    }
-
-    return PortalAuthResult.failure(
-      errorMessageAr: 'اسم المستخدم أو كلمة المرور غير صحيحة لبوابة العمليات',
-      errorMessageEn: 'Invalid username or password for Agency Operations Portal',
-    );
   }
+
 
   Future<void> _persistSession(
     PartnerPortalSession session, {
@@ -998,10 +822,8 @@ class PartnerPortalAuthService {
     String effectiveSlug = _sanitizeSlug(companySlug);
     final cleanEvent = (eventId ?? '').trim().toLowerCase();
     if (effectiveSlug.isEmpty && cleanEvent.isNotEmpty) {
-      final memEvent = _memoryEventOverrides[eventId!.trim()];
-      if (memEvent != null) {
-        effectiveSlug = _sanitizeSlug((memEvent['companySlug'] ?? '').toString());
-      }
+      final known = _eventSlugs[eventId!.trim()];
+      if (known != null && known.isNotEmpty) effectiveSlug = _sanitizeSlug(known);
     }
 
     final key = _sessionStorageKey(
@@ -1062,113 +884,64 @@ class PartnerPortalAuthService {
     }
   }
 
-  /// Saves updated Tier-1 Company Credentials to Firestore and increments `credentialVersion` when password changes.
-  Future<ResolvedPortalCredentials> saveCompanyCredentials({
+
+  // ---------------------------------------------------------------- admin
+
+  /// Usernames, versions and whether each login has a hash (admins only).
+  Future<PortalCredentialStatus> fetchCredentialStatus({
     required String companySlug,
-    required String companyName,
-    required String brandManagerUsername,
-    required String brandManagerPassword,
-    required String agencyOpsUsername,
-    required String agencyOpsPassword,
-    bool incrementBrandVersion = false,
-    bool incrementAgencyVersion = false,
+    String? eventId,
   }) async {
-    final current = await resolveCredentials(
-      companySlug: companySlug,
-      companyNameHint: companyName,
-    );
-
-    final brandPassChanged =
-        incrementBrandVersion || brandManagerPassword.trim() != current.brandManagerPassword;
-    final agencyPassChanged =
-        incrementAgencyVersion || agencyOpsPassword.trim() != current.agencyOpsPassword;
-
-    final newBrandVersion =
-        brandPassChanged ? current.brandCredentialVersion + 1 : current.brandCredentialVersion;
-    final newAgencyVersion =
-        agencyPassChanged ? current.agencyCredentialVersion + 1 : current.agencyCredentialVersion;
-
-    final cleanSlug = _sanitizeSlug(companySlug);
-    if (cleanSlug.isNotEmpty) {
-      _memoryCompanyCredentials[cleanSlug] = {
-        'slug': cleanSlug,
-        if (companyName.trim().isNotEmpty) 'name': companyName.trim(),
-        'brandManagerUsername': brandManagerUsername.trim(),
-        'brandManagerPassword': brandManagerPassword.trim(),
-        'brandCredentialVersion': newBrandVersion,
-        'agencyOpsUsername': agencyOpsUsername.trim(),
-        'agencyOpsPassword': agencyOpsPassword.trim(),
-        'agencyCredentialVersion': newAgencyVersion,
-      };
-    }
-    if (_firestore != null && cleanSlug.isNotEmpty) {
-      await _firestore.collection('companies').doc(cleanSlug).set({
-        'slug': cleanSlug,
-        if (companyName.trim().isNotEmpty) 'name': companyName.trim(),
-        'brandManagerUsername': brandManagerUsername.trim(),
-        'brandManagerPassword': brandManagerPassword.trim(),
-        'brandCredentialVersion': newBrandVersion,
-        'agencyOpsUsername': agencyOpsUsername.trim(),
-        'agencyOpsPassword': agencyOpsPassword.trim(),
-        'agencyCredentialVersion': newAgencyVersion,
-        'credentialsUpdatedAt': FieldValue.serverTimestamp(),
-      }, SetOptions(merge: true));
-    }
-
-    return ResolvedPortalCredentials(
-      companySlug: cleanSlug,
-      companyName: companyName.trim().isNotEmpty ? companyName.trim() : current.companyName,
-      brandManagerUsername: brandManagerUsername.trim(),
-      brandManagerPassword: brandManagerPassword.trim(),
-      brandCredentialVersion: newBrandVersion,
-      agencyOpsUsername: agencyOpsUsername.trim(),
-      agencyOpsPassword: agencyOpsPassword.trim(),
-      agencyCredentialVersion: newAgencyVersion,
-      eventId: current.eventId,
-      eventName: current.eventName,
-      hasCustomAgencyCredentials: current.hasCustomAgencyCredentials,
-      customAgencyUsername: current.customAgencyUsername,
-      customAgencyPassword: current.customAgencyPassword,
-      customAgencyCredentialVersion: current.customAgencyCredentialVersion,
+    final m = await _call('setPortalCredentials', {
+      'action': 'status',
+      'companySlug': companySlug.trim().toLowerCase(),
+      if (eventId != null && eventId.trim().isNotEmpty) 'eventId': eventId.trim(),
+    });
+    Map<String, dynamic> part(dynamic v) => v is Map ? Map<String, dynamic>.from(v) : <String, dynamic>{};
+    return PortalCredentialStatus(
+      brand: PortalLoginStatus.fromMap(part(m['brand'])),
+      agency: PortalLoginStatus.fromMap(part(m['agency'])),
+      campaign: m['campaign'] is Map ? PortalLoginStatus.fromMap(part(m['campaign'])) : null,
     );
   }
 
-  /// Saves updated Tier-2 Campaign Custom Agency Override to Firestore and increments version when password changes.
-  Future<int> saveCampaignAgencyOverride({
-    required String eventId,
-    required String companySlug,
-    required bool hasCustomAgencyCredentials,
-    required String customAgencyUsername,
-    required String customAgencyPassword,
-    bool forceIncrementVersion = false,
+  /// «باسورد جديد»: the server makes a random password (or takes the one the
+  /// admin typed, 12+ characters), stores only its hash, bumps the version
+  /// and cuts the old sessions. For [PortalCredentialTarget.campaign] this
+  /// also turns the campaign's own agency user on. The password in the
+  /// result is never available again.
+  Future<PortalPasswordResult> setPortalPassword({
+    required PortalCredentialTarget target,
+    String? companySlug,
+    String? eventId,
+    String? username,
+    String? password,
   }) async {
-    if (eventId.trim().isEmpty) return 1;
+    final m = await _call('setPortalCredentials', {
+      'action': 'set',
+      'target': target.value,
+      if (companySlug != null) 'companySlug': companySlug.trim().toLowerCase(),
+      if (eventId != null && eventId.trim().isNotEmpty) 'eventId': eventId.trim(),
+      if (username != null && username.trim().isNotEmpty) 'username': username.trim(),
+      if (password != null && password.isNotEmpty) 'password': password,
+    });
+    return PortalPasswordResult(
+      username: (m['username'] ?? '').toString(),
+      password: (m['password'] ?? '').toString(),
+      credentialVersion: _asInt(m['credentialVersion']),
+      revoked: m['revoked'] != false,
+    );
+  }
 
-    final current = await resolveCredentials(companySlug: companySlug, eventId: eventId);
-    final passChanged = forceIncrementVersion ||
-        customAgencyPassword.trim() != current.customAgencyPassword ||
-        hasCustomAgencyCredentials != current.hasCustomAgencyCredentials;
-    final nextVersion = passChanged
-        ? current.customAgencyCredentialVersion + 1
-        : current.customAgencyCredentialVersion;
-
-    _memoryEventOverrides[eventId.trim()] = {
-      'companySlug': _sanitizeSlug(companySlug),
-      'hasCustomAgencyCredentials': hasCustomAgencyCredentials,
-      'customAgencyUsername': customAgencyUsername.trim(),
-      'customAgencyPassword': customAgencyPassword.trim(),
-      'customAgencyCredentialVersion': nextVersion,
-    };
-
-    if (_firestore != null) {
-      await _firestore.collection('events').doc(eventId.trim()).update({
-        'hasCustomAgencyCredentials': hasCustomAgencyCredentials,
-        'customAgencyUsername': customAgencyUsername.trim(),
-        'customAgencyPassword': customAgencyPassword.trim(),
-        'customAgencyCredentialVersion': nextVersion,
-      });
-    }
-    return nextVersion;
+  /// Turns a campaign's own agency user off (its hash is deleted, its
+  /// sessions are cut). The campaign falls back to the company agency user.
+  Future<int> disableCampaignAgencyLogin({required String eventId}) async {
+    final m = await _call('setPortalCredentials', {
+      'action': 'disable',
+      'target': PortalCredentialTarget.campaign.value,
+      'eventId': eventId.trim(),
+    });
+    return _asInt(m['credentialVersion']);
   }
 
   /// Formats a ready-to-share 1-Click WhatsApp Login Card.
@@ -1177,11 +950,13 @@ class PartnerPortalAuthService {
     required String companyName,
     required String portalUrl,
     required String username,
-    required String password,
+    String? password,
     String? campaignName,
     bool isCustomCampaignTier = false,
     bool isAr = true,
   }) {
+    // TAG-70: the password exists only right after «باسورد جديد» (shown once).
+    final pass = (password ?? '').trim();
     if (isAr) {
       final roleTitle = role == PartnerPortalRole.brandManager
           ? '📊 البوابة التنفيذية لمدير العلامة التجارية (Brand Executive Portal)'
@@ -1199,7 +974,7 @@ $roleTitle
 $portalUrl
 
 👤 *اسم المستخدم:* `$username`
-🔑 *كلمة المرور:* `$password`
+${pass.isEmpty ? '🔑 *كلمة المرور:* هتوصلك في رسالة لوحدها من الإدارة' : '🔑 *كلمة المرور:* `$pass`'}
 
 ✨ *الصلاحيات المتاحة:*
 $permissionsNote
@@ -1221,7 +996,7 @@ $roleTitle
 $portalUrl
 
 👤 *Username:* `$username`
-🔑 *Password:* `$password`
+${pass.isEmpty ? '🔑 *Password:* sent to you separately by the admin' : '🔑 *Password:* `$pass`'}
 
 ✨ *Access Scope:*
 $permissionsNote

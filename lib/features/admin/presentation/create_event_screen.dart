@@ -125,8 +125,9 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
   bool _enableWhatsAppWinnerNotification = true;
   bool _hasCustomAgencyCredentials = false;
   late final TextEditingController _customAgencyUsernameController;
-  late final TextEditingController _customAgencyPasswordController;
-  int _customAgencyCredentialVersion = 1;
+  /// TAG-70: a new campaign agency password, shown once in the links dialog.
+  String? _freshAgencyPassword;
+  String? _freshAgencyUsername;
   
   DateTime? _startDate;
   DateTime? _endDate;
@@ -272,8 +273,6 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
     _enableWhatsAppWinnerNotification = e?.enableWhatsAppWinnerNotification ?? true;
     _hasCustomAgencyCredentials = e?.hasCustomAgencyCredentials ?? false;
     _customAgencyUsernameController = TextEditingController(text: e?.customAgencyUsername ?? '');
-    _customAgencyPasswordController = TextEditingController(text: e?.customAgencyPassword ?? '');
-    _customAgencyCredentialVersion = e?.customAgencyCredentialVersion ?? 1;
     _maxChancesController = TextEditingController(
       text: (e?.maxChancesPerReceipt != null && e!.maxChancesPerReceipt > 0)
           ? e.maxChancesPerReceipt.toString()
@@ -1911,7 +1910,6 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
     _termsController.dispose();
     _maxChancesController.dispose();
     _customAgencyUsernameController.dispose();
-    _customAgencyPasswordController.dispose();
     super.dispose();
   }
 
@@ -3036,6 +3034,12 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
     List<String> selectedProductNames = List<String>.from(existingRule?.selectedProductNames ?? []);
     List<String> requiredBrands = List<String>.from(existingRule?.requiredBrands ?? []);
     String matchMode = existingRule?.matchMode ?? 'OR';
+    // TAG-128: «every company product except the items of rule X».
+    bool useProductScope = existingRule?.productScope != null;
+    final Set<String> scopeExcludeIds = {...?existingRule?.productScope?.excludeRuleIds};
+    final scopeBrandWordsController = TextEditingController(
+      text: existingRule?.productScope?.brandWords.join('، ') ?? '',
+    );
     // TAG-102: a new rule matches only the products picked for it (barcode,
     // then the exact name). A rule saved before TAG-102 keeps brand words on
     // until the admin turns them off.
@@ -3273,6 +3277,72 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                         ),
                       ),
                       const SizedBox(height: 12),
+
+                      // TAG-128: the ladder covers every company product
+                      // except another offer's items (and their cartons).
+                      if (conditionType == 'by_spend') ...[
+                        Builder(builder: (context) {
+                          final textTheme = Theme.of(context).textTheme;
+                          final others = _promotionalRules
+                              .where((r) => r.id.isNotEmpty && r.id != existingRule?.id && !r.hasProductScope)
+                              .toList();
+                          return Container(
+                            padding: const EdgeInsets.all(8),
+                            decoration: BoxDecoration(
+                              color: colorScheme.surfaceContainerHigh,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                SwitchListTile(
+                                  contentPadding: EdgeInsets.zero,
+                                  value: useProductScope,
+                                  title: Text(strings.productScopeToggle, style: textTheme.titleSmall),
+                                  subtitle: Text(strings.productScopeHelp, style: textTheme.bodySmall),
+                                  onChanged: (v) => setDialogState(() => useProductScope = v),
+                                ),
+                                if (useProductScope) ...[
+                                  Text(strings.productScopeExcludeLabel, style: textTheme.labelLarge),
+                                  const SizedBox(height: 8),
+                                  if (others.isEmpty)
+                                    Text(strings.productScopeNoOtherRules, style: textTheme.bodySmall)
+                                  else
+                                    Wrap(
+                                      spacing: 8,
+                                      runSpacing: 8,
+                                      children: [
+                                        for (final r in others)
+                                          FilterChip(
+                                            label: Text(r.ruleTitle.isNotEmpty ? r.ruleTitle : r.id,
+                                                overflow: TextOverflow.ellipsis),
+                                            selected: scopeExcludeIds.contains(r.id),
+                                            onSelected: (v) => setDialogState(() {
+                                              if (v) {
+                                                scopeExcludeIds.add(r.id);
+                                              } else {
+                                                scopeExcludeIds.remove(r.id);
+                                              }
+                                            }),
+                                          ),
+                                      ],
+                                    ),
+                                  const SizedBox(height: 8),
+                                  TextField(
+                                    controller: scopeBrandWordsController,
+                                    decoration: InputDecoration(
+                                      labelText: strings.productScopeBrandWordsLabel,
+                                      border: const OutlineInputBorder(),
+                                      isDense: true,
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          );
+                        }),
+                        const SizedBox(height: 16),
+                      ],
 
                       if (conditionType == 'combo_spend') ...[
                         Container(
@@ -4073,6 +4143,35 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                         ? existingRule!.id
                         : 'rule_${isEditing ? ruleIndex + 1 : _promotionalRules.length + 1}';
 
+                    // TAG-128: the scope needs the excluded offer and the
+                    // company's brand words. The rule's other fields stay as
+                    // they were (older app versions still read them).
+                    final scoped = useProductScope && conditionType == 'by_spend';
+                    final scopeWords = scopeBrandWordsController.text
+                        .split(RegExp(r'[,،\n]'))
+                        .map((w) => w.trim())
+                        .where((w) => w.isNotEmpty)
+                        .toList();
+                    final scopeIds = scopeExcludeIds.where((id) => id != ruleId).toList()..sort();
+                    if (scoped && (scopeIds.isEmpty || scopeWords.isEmpty)) {
+                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                        content: Text(scopeIds.isEmpty
+                            ? strings.productScopeMissingExclude
+                            : strings.productScopeMissingBrands),
+                        backgroundColor: colorScheme.error,
+                      ));
+                      return;
+                    }
+                    // TAG-128 review: converting an existing rule keeps its
+                    // fields exactly as stored (older app versions read them).
+                    final matchFields = CampaignEditSave.ruleMatchFields(
+                      existing: existingRule,
+                      scoped: scoped,
+                      conditionType: conditionType,
+                      hasPickedProducts: selectedProductNames.isNotEmpty || selectedBarcodes.isNotEmpty,
+                      requiredBrands: requiredBrands,
+                    );
+
                     final updatedRule = PromotionalRuleItem(
                       id: ruleId,
                       ruleTitle: title,
@@ -4083,10 +4182,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                       maxSpend: maxSpend != null && maxSpend > 0 ? maxSpend : null,
                       discountTolerance: discountTolerance,
                       matchMode: matchMode,
-                      requiredBrands: conditionType == 'combo_spend' ||
-                              (selectedProductNames.isEmpty && selectedBarcodes.isEmpty)
-                          ? requiredBrands
-                          : const <String>[],
+                      requiredBrands: matchFields.requiredBrands,
                       selectedProductIds: selectedProductIds,
                       selectedBarcodes: selectedBarcodes,
                       selectedProductNames: selectedProductNames,
@@ -4100,12 +4196,10 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                       linkedGifts: finalLinkedGifts,
                       gameType: selectedRuleGameType,
                       rewardOptions: List<RewardOption>.from(dialogRewardOptions),
-                      // TAG-102: combo bundles need their brand words.
-                      // TAG-102: a rule with picked products counts them only.
-                      matchBrandWords: conditionType == 'combo_spend' ||
-                              (selectedProductNames.isEmpty && selectedBarcodes.isEmpty)
-                          ? null
-                          : false,
+                      matchBrandWords: matchFields.matchBrandWords,
+                      productScope: scoped
+                          ? ProductScope(excludeRuleIds: scopeIds, brandWords: scopeWords)
+                          : null,
                     );
 
                     setState(() {
@@ -4192,21 +4286,8 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
         isManagerActive: widget.eventToEdit?.isManagerActive ?? true,
         hasCustomAgencyCredentials: _hasCustomAgencyCredentials,
         customAgencyUsername: _hasCustomAgencyCredentials
-            ? (_customAgencyUsernameController.text.trim().isNotEmpty
-                ? _customAgencyUsernameController.text.trim()
-                : 'ops_${rawSlug}_custom')
+            ? _customAgencyUsernameController.text.trim()
             : '',
-        customAgencyPassword: _hasCustomAgencyCredentials
-            ? (_customAgencyPasswordController.text.trim().isNotEmpty
-                ? _customAgencyPasswordController.text.trim()
-                : PartnerPortalAuthService.defaultAgencyPassword(rawSlug))
-            : '',
-        customAgencyCredentialVersion: (widget.eventToEdit != null &&
-                (widget.eventToEdit!.hasCustomAgencyCredentials != _hasCustomAgencyCredentials ||
-                    widget.eventToEdit!.customAgencyUsername != _customAgencyUsernameController.text.trim() ||
-                    widget.eventToEdit!.customAgencyPassword != _customAgencyPasswordController.text.trim()))
-            ? _customAgencyCredentialVersion + 1
-            : _customAgencyCredentialVersion,
         gameType: _selectedGameType,
         allocatedPrizes: () {
           final List<AllocatedPrize> prizes = [];
@@ -4469,6 +4550,22 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
       return;
     }
 
+    // TAG-128: «every company product except rule X» must point at a rule
+    // that exists (a new campaign is written without the server check).
+    final scopeProblem = CampaignEditSave.productScopeProblem(
+      _promotionalRules,
+      spendLadderMode: (_openedEvent ?? widget.eventToEdit)?.spendLadderMode,
+    );
+    if (scopeProblem != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(scopeProblem),
+          backgroundColor: Theme.of(context).colorScheme.error,
+        ),
+      );
+      return;
+    }
+
     // Never persist an auto-generated prompt that names another company.
     if (_promptNeedsCompanyRefresh()) {
       _syncPromptFromRules(showSnackbar: false);
@@ -4699,13 +4796,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
       });
     }
 
-    await ref.read(partnerPortalAuthServiceProvider).saveCampaignAgencyOverride(
-          eventId: eventId,
-          companySlug: event.companySlug,
-          hasCustomAgencyCredentials: event.hasCustomAgencyCredentials,
-          customAgencyUsername: event.customAgencyUsername,
-          customAgencyPassword: event.customAgencyPassword,
-        );
+    await _applyCampaignAgencyLogin(event, eventId);
 
     // TAG-101: drop product-set versions the campaign no longer reads
     // (best effort; the server keeps every version a rule references).
@@ -5049,6 +5140,48 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
     }
   }
 
+  /// TAG-70: the campaign's own agency user is turned on/off by the server
+  /// (`setPortalCredentials`) after the campaign is confirmed; the page never
+  /// writes it. Turning it on makes a random password, shown once in the links
+  /// dialog. A changed username or a new password for a campaign that already
+  /// has one goes through «بيانات الدخول».
+  Future<void> _applyCampaignAgencyLogin(EventModel event, String eventId) async {
+    _freshAgencyPassword = null;
+    _freshAgencyUsername = null;
+    final wasOn = (_openedEvent ?? widget.eventToEdit)?.hasCustomAgencyCredentials ?? false;
+    final nowOn = _hasCustomAgencyCredentials;
+    if (wasOn == nowOn) return;
+    final service = ref.read(partnerPortalAuthServiceProvider);
+    try {
+      if (nowOn) {
+        final typed = _customAgencyUsernameController.text.trim();
+        final r = await service.setPortalPassword(
+          target: PortalCredentialTarget.campaign,
+          eventId: eventId,
+          username: typed.isNotEmpty ? typed : null,
+        );
+        _freshAgencyPassword = r.password;
+        _freshAgencyUsername = r.username;
+      } else {
+        await service.disableCampaignAgencyLogin(eventId: eventId);
+      }
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            ref.isArabic
+                ? 'الحملة اتحفظت، بس يوزر شركة الدعاية الخاص بالحملة ما اتغيّرش: ${AppErrorHandler.getFriendlyMessage(e)}. افتح «بيانات الدخول» وجرّب تاني.'
+                : 'Campaign saved, but its own agency login was not changed: ${AppErrorHandler.getFriendlyMessage(e)}. Open «Login cards» and try again.',
+            style: GoogleFonts.cairo(),
+          ),
+          backgroundColor: Theme.of(context).colorScheme.error,
+          duration: const Duration(seconds: 12),
+        ),
+      );
+    }
+  }
+
   Future<void> _showCampaignSuccessLinksDialog(
     BuildContext context,
     EventModel event,
@@ -5073,8 +5206,9 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
       companyName: event.targetCompany,
       campaignName: event.eventName,
       portalUrl: agencyOpsUrl,
-      username: resolvedCreds.effectiveAgencyUsername,
-      password: resolvedCreds.effectiveAgencyPassword,
+      username: (resolvedCreds.hasCustomAgencyCredentials ? _freshAgencyUsername : null) ??
+          resolvedCreds.effectiveAgencyUsername,
+      password: resolvedCreds.hasCustomAgencyCredentials ? _freshAgencyPassword : null,
       isCustomCampaignTier: resolvedCreds.hasCustomAgencyCredentials,
       isAr: isAr,
     );
@@ -5084,7 +5218,6 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
       campaignName: event.eventName,
       portalUrl: managerUrl,
       username: resolvedCreds.brandManagerUsername,
-      password: resolvedCreds.brandManagerPassword,
       isCustomCampaignTier: false,
       isAr: isAr,
     );
@@ -7335,7 +7468,9 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
         ? _companySlugController.text.trim().toLowerCase().replaceAll(RegExp(r'\s+'), '-')
         : _targetCompanyController.text.trim().toLowerCase().replaceAll(RegExp(r'\s+'), '-');
     final defaultOpsUser = PartnerPortalAuthService.defaultAgencyUsername(slugPreview);
-    final defaultOpsPass = PartnerPortalAuthService.defaultAgencyPassword(slugPreview);
+    // TAG-70: an existing campaign user is managed from «بيانات الدخول»; this
+    // page only turns it on (with an optional username) or off.
+    final alreadyOn = (_openedEvent ?? widget.eventToEdit)?.hasCustomAgencyCredentials ?? false;
 
     return Container(
       margin: const EdgeInsets.only(top: 16),
@@ -7420,11 +7555,15 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                     Text(
                       _hasCustomAgencyCredentials
                           ? (isAr
-                              ? 'تعمل هذه الحملة باسم مستخدم وكلمة مرور مستقلين لشركة الدعاية والعمليات (لتعديل المخزون والهدايا في هذه الحملة فقط).'
-                              : 'This campaign uses isolated Agency Operations credentials for stock & gifts management.')
+                              ? (alreadyOn
+                                  ? 'الحملة ليها يوزر شركة دعاية خاص. اليوزر وكلمة المرور الجديدة من «بطاقات الدخول».'
+                                  : 'بعد الحفظ هتتعمل كلمة مرور عشوائية للحملة، وهتظهر مرة واحدة بس في كارت WhatsApp.')
+                              : (alreadyOn
+                                  ? 'This campaign has its own agency login. Username and new password: «Login Cards».'
+                                  : 'After saving, a random password is made and shown once on the WhatsApp card.'))
                           : (isAr
-                              ? 'الوضع الافتراضي: ترث الحملة تلقائياً بيانات دخول شركة الدعاية الموحدة للشركة ($defaultOpsUser / $defaultOpsPass) دون الحاجة لإعداد يدوي.'
-                              : 'Default (Tier 1): Automatically inherits the company-wide Agency Operations credentials ($defaultOpsUser / $defaultOpsPass).'),
+                              ? 'الوضع الافتراضي: الحملة بتستعمل يوزر شركة الدعاية بتاع الشركة ($defaultOpsUser).'
+                              : 'Default (Tier 1): uses the company-wide Agency Operations login ($defaultOpsUser).'),
                       style: GoogleFonts.cairo(
                         fontSize: 12,
                         color: colorScheme.onSurfaceVariant,
@@ -7459,53 +7598,25 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                 activeTrackColor: colorScheme.secondary,
                 onChanged: (val) {
                   setState(() {
+                    // TAG-70 review f8fb4771 note 2: no shared prefill. Empty
+                    // means the server picks a per-campaign default.
                     _hasCustomAgencyCredentials = val;
-                    if (val) {
-                      if (_customAgencyUsernameController.text.trim().isEmpty) {
-                        _customAgencyUsernameController.text = 'ops_${slugPreview}_custom';
-                      }
-                      if (_customAgencyPasswordController.text.trim().isEmpty) {
-                        _customAgencyPasswordController.text = defaultOpsPass;
-                      }
-                    }
                   });
                 },
               ),
             ],
           ),
-          if (_hasCustomAgencyCredentials) ...[
-            const SizedBox(height: 14),
-            Flex(
-              direction: isMobile ? Axis.vertical : Axis.horizontal,
-              children: [
-                Expanded(
-                  flex: isMobile ? 0 : 1,
-                  child: TextFormField(
-                    controller: _customAgencyUsernameController,
-                    style: GoogleFonts.sourceCodePro(fontSize: 13, fontWeight: FontWeight.w600),
-                    decoration: _m3InputDecoration(
-                      context: context,
-                      labelText: isAr ? 'اسم مستخدم شركة الدعاية المخصص للحملة' : 'Custom Campaign Agency Username',
-                      hintText: 'ops_${slugPreview}_custom',
-                      prefixIcon: Icons.person_outline_rounded,
-                    ),
-                  ),
-                ),
-                if (isMobile) const SizedBox(height: 12) else const SizedBox(width: 14),
-                Expanded(
-                  flex: isMobile ? 0 : 1,
-                  child: TextFormField(
-                    controller: _customAgencyPasswordController,
-                    style: GoogleFonts.sourceCodePro(fontSize: 13, fontWeight: FontWeight.w600),
-                    decoration: _m3InputDecoration(
-                      context: context,
-                      labelText: isAr ? 'كلمة المرور المخصصة للحملة' : 'Custom Campaign Agency Password',
-                      hintText: defaultOpsPass,
-                      prefixIcon: Icons.lock_outline_rounded,
-                    ),
-                  ),
-                ),
-              ],
+          if (_hasCustomAgencyCredentials && !alreadyOn) ...[
+            const SizedBox(height: 16),
+            TextFormField(
+              controller: _customAgencyUsernameController,
+              style: GoogleFonts.sourceCodePro(fontSize: 13, fontWeight: FontWeight.w600),
+              decoration: _m3InputDecoration(
+                context: context,
+                labelText: isAr ? 'اسم مستخدم شركة الدعاية المخصص للحملة' : 'Custom Campaign Agency Username',
+                hintText: isAr ? 'سيبها فاضية لاسم تلقائي خاص بالحملة دي' : 'Leave empty for an automatic per-campaign name',
+                prefixIcon: Icons.person_outline_rounded,
+              ),
             ),
           ],
         ],

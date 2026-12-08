@@ -7,6 +7,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:al_mraay/core/design/m3_scope.dart';
 import 'package:al_mraay/core/services/firebase_service.dart';
 import 'package:al_mraay/core/localization/app_strings.dart';
+import 'package:al_mraay/core/localization/locale_provider.dart';
+import 'package:al_mraay/core/constants/country_currency_config.dart';
 import 'package:al_mraay/features/admin/domain/event_model.dart';
 import 'package:al_mraay/features/client_portal/presentation/widgets/campaign_brief_dialog.dart';
 
@@ -192,12 +194,71 @@ void main() {
       expect(find.text('دليل وقواعد الحملة'), findsNothing);
     });
   });
+
+  // TAG-113: in English and Hindi the guide shows no fixed Arabic UI text.
+  // Arabic left on screen may only come from the campaign's own data.
+  group('TAG-113 guide language', () {
+    for (final lang in ['en', 'hi']) {
+      testWidgets('$lang: no fixed Arabic text', (tester) async {
+        await _setSize(tester, const Size(360, 1600));
+        final event = _event();
+        await tester.pumpWidget(_host(CampaignBriefDialog(event: event), lang: lang));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+
+        final strings = AppStrings.fromLocale(lang);
+        expect(find.text(strings.repGuideTitle), findsOneWidget);
+        expect(find.text(strings.repGuideOffersCount(2)), findsOneWidget);
+        expect(find.text(strings.repGuidePrizesBtn), findsOneWidget);
+        expect(find.text(strings.repGuideInvoicesBtn), findsOneWidget);
+
+        final data = <String>[
+          // The currency symbol comes from the active country (data).
+          CountryCurrencyConfig.defaultCountry.currencySymbol,
+          event.eventName,
+          event.targetCompany,
+          event.retailChainName,
+          ...event.branchNames,
+          for (final r in event.promotionalRules) ...[
+            r.ruleTitle,
+            r.triggerProduct,
+            r.rewardValue,
+            for (final g in r.linkedGifts) g.giftName,
+          ],
+        ]..sort((a, b) => b.length.compareTo(a.length));
+        final arabic = RegExp(r'[؀-ۿ]');
+        final leftovers = <String>[];
+        for (final w in tester.widgetList<Text>(find.byType(Text))) {
+          var t = w.data ?? w.textSpan?.toPlainText() ?? '';
+          for (final d in data) {
+            t = t.replaceAll(d, '');
+          }
+          if (arabic.hasMatch(t)) leftovers.add(w.data ?? w.textSpan!.toPlainText());
+        }
+        expect(leftovers, isEmpty);
+      });
+    }
+
+    test('Arabic keeps the exact texts the journeys look for', () {
+      final ar = AppStrings.fromLocale('ar');
+      expect(ar.repGuideOffersCount(3), '3 عروض');
+      expect(ar.repGuideTitle, 'دليل وقواعد الحملة');
+      expect(ar.repGuideBuyQuantity(2, 'x'), '2 من [x]');
+      expect(ar.repBalanceInvoices(0), '0 فاتورة');
+      expect(ar.repBalancePieces(3), '3 قطعة');
+      expect(ar.repBalanceBackToToday, 'الرجوع لليوم الحالي');
+      expect(ar.repBalanceUnpin, 'إلغاء التثبيت');
+      expect(ar.repBalanceLongDate(DateTime(2026, 12, 7)), 'الإثنين، 7 ديسمبر 2026');
+      expect(AppStrings.fromLocale('en').repBalanceLongDate(DateTime(2026, 12, 7)), 'Monday, 7 December 2026');
+    });
+  });
 }
 
-Widget _host(Widget child, {bool dark = false}) => ProviderScope(
+Widget _host(Widget child, {bool dark = false, String lang = 'ar'}) => ProviderScope(
       overrides: [
         firestoreProvider.overrideWithValue(FakeFirebaseFirestore()),
         firebaseAuthProvider.overrideWithValue(MockFirebaseAuth()),
+        localeProvider.overrideWith((ref) => Locale(lang)),
       ],
       child: legacy.MaterialApp(
         theme: legacy.ThemeData(brightness: dark ? Brightness.dark : Brightness.light),

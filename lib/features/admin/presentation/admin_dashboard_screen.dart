@@ -235,7 +235,6 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
       companyName: event != null && event.targetCompany.isNotEmpty ? event.targetCompany : creds.companyName,
       portalUrl: url,
       username: creds.effectiveAgencyUsername,
-      password: creds.effectiveAgencyPassword,
       isAr: isAr,
       campaignName: event?.hasCustomAgencyCredentials == true ? event?.eventName : null,
       isCustomCampaignTier: creds.hasCustomAgencyCredentials,
@@ -246,8 +245,8 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
       SnackBar(
         content: Text(
           isAr
-              ? 'تم نسخ كارت دخول بوابة العمليات للواتساب (الرابط + اسم المستخدم + كلمة المرور)'
-              : 'Copied Agency Operations WhatsApp Login Card (URL + Username + Password)',
+              ? 'تم نسخ كارت دخول بوابة العمليات للواتساب (الرابط + اسم المستخدم)'
+              : 'Copied Agency Operations WhatsApp Login Card (URL + Username)',
         ),
         backgroundColor: colorScheme.primary,
         behavior: SnackBarBehavior.floating,
@@ -274,7 +273,6 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
       companyName: event != null && event.targetCompany.isNotEmpty ? event.targetCompany : creds.companyName,
       portalUrl: url,
       username: creds.brandManagerUsername,
-      password: creds.brandManagerPassword,
       isAr: isAr,
     );
     await Clipboard.setData(ClipboardData(text: card));
@@ -283,8 +281,8 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
       SnackBar(
         content: Text(
           isAr
-              ? 'تم نسخ كارت دخول البوابة التنفيذية للشركة للواتساب (الرابط + اسم المستخدم + كلمة المرور)'
-              : 'Copied Brand Executive WhatsApp Login Card (URL + Username + Password)',
+              ? 'تم نسخ كارت دخول البوابة التنفيذية للشركة للواتساب (الرابط + اسم المستخدم)'
+              : 'Copied Brand Executive WhatsApp Login Card (URL + Username)',
         ),
         backgroundColor: colorScheme.primary,
         behavior: SnackBarBehavior.floating,
@@ -1763,7 +1761,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                 // 2. Copy Agency Operations Link (Unified Company Master Link)
                 Tooltip(
                   message: isAr
-                      ? 'نسخ كارت واتساب بوابة شركة الدعاية والعمليات (الرابط + اسم المستخدم + كلمة المرور)'
+                      ? 'نسخ كارت واتساب بوابة شركة الدعاية والعمليات (الرابط + اسم المستخدم)'
                       : strings.agencyOpsPortalTooltip,
                   waitDuration: const Duration(milliseconds: 400),
                   child: FilledButton.tonalIcon(
@@ -1782,7 +1780,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                 // 3. Copy Brand Executive Master Link (Unified Company Master Link)
                 Tooltip(
                   message: isAr
-                      ? 'نسخ كارت واتساب البوابة التنفيذية لمدير عام الشركة (الرابط + اسم المستخدم + كلمة المرور)'
+                      ? 'نسخ كارت واتساب البوابة التنفيذية لمدير عام الشركة (الرابط + اسم المستخدم)'
                       : strings.brandExecutivePortalTooltip,
                   waitDuration: const Duration(milliseconds: 400),
                   child: FilledButton.tonalIcon(

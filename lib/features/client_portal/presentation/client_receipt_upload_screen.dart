@@ -39,6 +39,8 @@ import '../../../core/services/chain_products_intelligence_service.dart';
 import '../../../core/services/company_products_service.dart';
 import '../../../core/services/company_catalog_cache.dart';
 import '../../../core/services/retail_chains_service.dart';
+import 'package:cloud_functions/cloud_functions.dart';
+import '../../../core/services/firebase_scope.dart';
 import '../../../core/utils/web_image_resizer.dart';
 import '../../../core/utils/arabic_numbers_utils.dart';
 import '../../../core/utils/slug_utils.dart';
@@ -67,6 +69,7 @@ import '../../../core/services/receipt_deduplication_helper.dart';
 import '../../../core/widgets/campaign_suspended_screen.dart';
 import '../../../core/widgets/portal_data_error_view.dart';
 import '../domain/campaign_load_state.dart';
+import '../domain/campaign_picker_mode.dart';
 import '../domain/campaign_min_spend.dart';
 import '../../../core/utils/receipt_image_calibrator.dart';
 import '../../../core/utils/rep_customer_draft.dart';
@@ -215,18 +218,27 @@ class _ClientReceiptUploadScreenState
   // createImageBitmap/canvas path and limits as the scan), so HEIC / motion
   // photos / huge camera files still preview. Raw bytes stay the fallback.
   final Map<String, Uint8List> _receiptPreviewBytes = {};
+  // TAG-124: the browser resize started at pick time, keyed by XFile.path.
+  // Same limits and quality as the scan (ReceiptImageCalibrator defaults), so
+  // the scan sends these exact bytes instead of preparing the image again.
+  final Map<String, Future<WebResizedImage?>> _receiptPrepFutures = {};
+
+  void _clearReceiptPrep() {
+    _receiptPreviewBytes.clear();
+    _receiptPrepFutures.clear();
+  }
 
   Future<void> _preparePreviewBytes(String path, Uint8List raw) async {
     if (!kIsWeb) return;
     try {
-      final web = await resizeReceiptInBrowser(
+      final web = await (_receiptPrepFutures[path] ??= resizeReceiptInBrowser(
         raw,
         maxWidth: 1400,
         maxHeight: 1600,
         quality: 78,
         contrast: 1.25,
         brightness: 1.05,
-      );
+      ));
       if (web == null || !mounted) return;
       if (!_receiptImageBytes.containsKey(path)) return;
       setState(() => _receiptPreviewBytes[path] = web.bytes);
@@ -339,6 +351,21 @@ class _ClientReceiptUploadScreenState
     return u != null && !u.isAnonymous;
   }
 
+  bool get _isAnonymousRepSession {
+    final u = ref.read(firebaseAuthProvider).currentUser;
+    return u != null && u.isAnonymous;
+  }
+
+  /// TAG-71: branches of an all-branches campaign with no chain, from the
+  /// server (same list as RetailChainsService.getBranchesForEvent).
+  Future<List<BranchModel>> _listCampaignBranchesViaServer(String eventId) async {
+    final res = await scopedFunctions()
+        .httpsCallable('listCampaignBranches',
+            options: HttpsCallableOptions(timeout: AiReceiptService.preScanLookupTimeout))
+        .call<dynamic>({'eventId': eventId});
+    return RetailChainsService.parseCampaignBranches(res.data);
+  }
+
   void _watchRepSession() {
     // TAG-92: the brand portal session belongs to the portal, not to the rep.
     if (widget.isPortalPreview) return;
@@ -392,7 +419,7 @@ class _ClientReceiptUploadScreenState
     _clearCustomerDraft();
     _receiptImages.clear();
     _receiptImageBytes.clear();
-    _receiptPreviewBytes.clear();
+    _clearReceiptPrep();
     _selectedPreviewIndex = 0;
     _aiPhaseText = '';
     if (mounted) {
@@ -675,12 +702,17 @@ class _ClientReceiptUploadScreenState
           selected = companyEvents.first;
         }
 
+        // TAG-140: keep the rep's own choice across live updates (every
+        // claim rewrites allocatedPrizes on a campaign document).
+        final autoMode = autoModeAfterSnapshot(
+          currentAuto: _isAutoMultiCampaignMode,
+          previousActiveId: _activeEvent?.id,
+          campaignIds: [for (final e in companyEvents) e.id],
+        );
         setState(() {
           _availableCompanyEvents = companyEvents;
           _activeEvent = selected;
-          if (companyEvents.length > 1) {
-            _isAutoMultiCampaignMode = true;
-          }
+          _isAutoMultiCampaignMode = autoMode;
           _isLoadingEvent = false;
           _loadState = CampaignLoadState.ok;
           _loadError = null;
@@ -784,7 +816,8 @@ class _ClientReceiptUploadScreenState
       builder: (context, snap) {
         if (snap.hasData) {
           _receiptImageBytes[file.path] = snap.data!;
-          if (!_receiptPreviewBytes.containsKey(file.path)) {
+          if (!_receiptPreviewBytes.containsKey(file.path) &&
+              !_receiptPrepFutures.containsKey(file.path)) {
             unawaited(_preparePreviewBytes(file.path, snap.data!));
           }
           return Image.memory(
@@ -837,7 +870,7 @@ class _ClientReceiptUploadScreenState
           if (pickedBytes != null) {
             if (!append) {
               _receiptImageBytes.clear();
-              _receiptPreviewBytes.clear();
+              _clearReceiptPrep();
             }
             _receiptImageBytes[pickedFile.path] = pickedBytes;
           }
@@ -887,7 +920,7 @@ class _ClientReceiptUploadScreenState
       _receiptImageBytes
         ..clear()
         ..[file.path] = bytes;
-      _receiptPreviewBytes.clear();
+      _clearReceiptPrep();
       _receiptImages
         ..clear()
         ..add(file);
@@ -916,6 +949,7 @@ class _ClientReceiptUploadScreenState
         if (!_receiptImages.any((f) => f.path == removed.path)) {
           _receiptImageBytes.remove(removed.path);
           _receiptPreviewBytes.remove(removed.path);
+          _receiptPrepFutures.remove(removed.path);
         }
         if (_selectedPreviewIndex >= _receiptImages.length) {
           _selectedPreviewIndex = math.max(0, _receiptImages.length - 1);
@@ -928,7 +962,7 @@ class _ClientReceiptUploadScreenState
     setState(() {
       _receiptImages.clear();
       _receiptImageBytes.clear();
-      _receiptPreviewBytes.clear();
+      _clearReceiptPrep();
       _selectedPreviewIndex = 0;
     });
   }
@@ -983,6 +1017,27 @@ class _ClientReceiptUploadScreenState
     });
   }
 
+  /// TAG-124: wait (briefly) for the frame that shows the loader.
+  Future<void> _waitForLoaderFrame() async {
+    try {
+      await WidgetsBinding.instance.endOfFrame.timeout(
+        const Duration(milliseconds: 250),
+      );
+    } catch (_) {}
+  }
+
+  /// TAG-124: the scan image for [path]. On web, the browser resize started
+  /// at pick time (same limits, quality, contrast and brightness as
+  /// [ReceiptImageCalibrator.calibrateReceiptBytes]) is awaited and reused;
+  /// otherwise, or if it failed, the calibrator runs as before.
+  Future<CalibratedImageResult> _calibrateForScan(
+    String path,
+    Uint8List raw,
+  ) => ReceiptImageCalibrator.reusePreparedOrCalibrate(
+    raw,
+    prepared: kIsWeb ? _receiptPrepFutures[path] : null,
+  );
+
   Future<void> _submitAndValidateReceiptImpl({
     bool isSessionRetry = false,
   }) async {
@@ -994,8 +1049,11 @@ class _ClientReceiptUploadScreenState
       return;
     }
 
-    final bool isMultiScan =
-        _isAutoMultiCampaignMode && _availableCompanyEvents.length > 1;
+    // TAG-143: same check as the card and picker, so they never disagree.
+    final bool isMultiScan = isAutoAllSelected(
+      autoMode: _isAutoMultiCampaignMode,
+      campaignCount: _availableCompanyEvents.length,
+    );
     final EventModel? primaryTargetEvent =
         _activeEvent ??
         (isMultiScan && _availableCompanyEvents.isNotEmpty
@@ -1014,6 +1072,9 @@ class _ClientReceiptUploadScreenState
     });
 
     try {
+      // TAG-124: let the loader paint before any heavy work, so the rep sees
+      // the tap was taken.
+      await _waitForLoaderFrame();
       // 2.0.148: make sure this tab still holds an anonymous rep session.
       await _restoreRepSession();
       // 1. Check event active dates if single focused campaign mode
@@ -1053,47 +1114,33 @@ class _ClientReceiptUploadScreenState
 
       if (mounted) {
         setState(() {
-          _previewImageBytes = rawPrimaryBytes;
+          _previewImageBytes =
+              _receiptPreviewBytes[primaryImage.path] ?? rawPrimaryBytes;
         });
       }
 
-      // Step 1: Calibrate primary image & thermal contrast
-      final primaryCalib = await ReceiptImageCalibrator.calibrateReceiptBytes(
+      // TAG-124: image prep starts now and runs while the catalog, branches
+      // and campaign content load (all after the session restore and the
+      // date checks above). On web it reuses the browser resize started at
+      // pick time, so the bytes sent are the same 1400x1600 / q78 JPEG.
+      final allImagesList = List<XFile>.from(_receiptImages);
+      final primaryCalibFuture = _calibrateForScan(
+        primaryImage.path,
         rawPrimaryBytes,
       );
-      final bytes = primaryCalib.bytes;
-      final mimeType = primaryCalib.mimeType;
-
-      // Step 2: Calibrate additional parts if present
       // 2.0.148+208: calibrate extra parts in parallel (order preserved).
-      final addCalibs = await Future.wait([
-        for (int i = 1; i < _receiptImages.length; i++)
-          (_receiptImageBytes[_receiptImages[i].path] != null
-                  ? Future.value(_receiptImageBytes[_receiptImages[i].path]!)
-                  : _receiptImages[i].readAsBytes())
+      final addCalibsFuture = Future.wait([
+        for (int i = 1; i < allImagesList.length; i++)
+          (_receiptImageBytes[allImagesList[i].path] != null
+                  ? Future.value(_receiptImageBytes[allImagesList[i].path]!)
+                  : allImagesList[i].readAsBytes())
               .then(
-                (addRaw) =>
-                    ReceiptImageCalibrator.calibrateReceiptBytes(addRaw),
+                (addRaw) => _calibrateForScan(allImagesList[i].path, addRaw),
               ),
       ]);
-      final List<Uint8List> additionalBytesList = [
-        for (final c in addCalibs) c.bytes,
-      ];
-      final List<String> additionalMimesList = [
-        for (final c in addCalibs) c.mimeType,
-      ];
-
-      final allBytesList = [bytes, ...additionalBytesList];
-      final allImagesList = List<XFile>.from(_receiptImages);
-
-      if (mounted) {
-        setState(() {
-          _latestCalibration = primaryCalib;
-          _previewImageBytes = primaryCalib.bytes;
-          _aiPhase = 1;
-          _aiPhaseText = '2/3 جاري قراءة وتدقيق الفاتورة بالذكاء الاصطناعي...';
-        });
-      }
+      // An early return below must not leave an unhandled error behind.
+      primaryCalibFuture.ignore();
+      addCalibsFuture.ignore();
 
       // Fetch company product barcodes catalog and branch signatures concurrently in parallel
       List<String> registeredBarcodes = [];
@@ -1135,12 +1182,14 @@ class _ClientReceiptUploadScreenState
           branchLoadAttempts = attempt;
           try {
             final list = (campaignBranchIds.isEmpty && chainIdsJoined.isEmpty)
-                ? await branchesSvc
-                      .getBranchesForEvent(
-                        retailChainId: primaryTargetEvent.retailChainId,
-                        branchIds: primaryTargetEvent.branchIds,
-                        branchNames: primaryTargetEvent.branchNames,
-                      )
+                ? await (_isAnonymousRepSession && primaryTargetEvent.id.isNotEmpty
+                          // TAG-71: anonymous sessions can't list all branches.
+                          ? _listCampaignBranchesViaServer(primaryTargetEvent.id)
+                          : branchesSvc.getBranchesForEvent(
+                              retailChainId: primaryTargetEvent.retailChainId,
+                              branchIds: primaryTargetEvent.branchIds,
+                              branchNames: primaryTargetEvent.branchNames,
+                            ))
                       .timeout(AiReceiptService.preScanLookupTimeout)
                 : await branchesSvc
                       .getCampaignBranches(
@@ -1284,6 +1333,31 @@ class _ClientReceiptUploadScreenState
                   _activeEvent!.minimumSpend,
                   (min, s) => s > 0 && (min <= 0 || s < min) ? s : min,
                 ));
+
+      // Step 1: Calibrate primary image & thermal contrast
+      final primaryCalib = await primaryCalibFuture;
+      final bytes = primaryCalib.bytes;
+      final mimeType = primaryCalib.mimeType;
+
+      // Step 2: Calibrate additional parts if present
+      final addCalibs = await addCalibsFuture;
+      final List<Uint8List> additionalBytesList = [
+        for (final c in addCalibs) c.bytes,
+      ];
+      final List<String> additionalMimesList = [
+        for (final c in addCalibs) c.mimeType,
+      ];
+
+      final allBytesList = [bytes, ...additionalBytesList];
+
+      if (mounted) {
+        setState(() {
+          _latestCalibration = primaryCalib;
+          _previewImageBytes = primaryCalib.bytes;
+          _aiPhase = 1;
+          _aiPhaseText = '2/3 جاري قراءة وتدقيق الفاتورة بالذكاء الاصطناعي...';
+        });
+      }
 
       // Run Gemini AI analysis
       run.step = ReceiptSaveStep.ai;
@@ -1687,7 +1761,7 @@ class _ClientReceiptUploadScreenState
           setState(() {
             _receiptImages.clear();
             _receiptImageBytes.clear();
-            _receiptPreviewBytes.clear();
+            _clearReceiptPrep();
             _selectedPreviewIndex = 0;
             _isAiLoading = false;
             _aiPhaseText = '';
@@ -2207,7 +2281,7 @@ class _ClientReceiptUploadScreenState
       setState(() {
         _receiptImages.clear();
         _receiptImageBytes.clear();
-        _receiptPreviewBytes.clear();
+        _clearReceiptPrep();
         _selectedPreviewIndex = 0;
       });
 
@@ -2655,7 +2729,7 @@ class _ClientReceiptUploadScreenState
     setState(() {
       _receiptImages.clear();
       _receiptImageBytes.clear();
-      _receiptPreviewBytes.clear();
+      _clearReceiptPrep();
       _selectedPreviewIndex = 0;
     });
   }
@@ -2968,30 +3042,22 @@ class _ClientReceiptUploadScreenState
     AiReceiptAnalysisResult r,
     List<String> reasons,
     double minimumSpend,
-  ) {
-    final msg = '${r.message} ${reasons.join(' ')}';
-    if (r.isHandwritten) return ReceiptIssueKind.handwritten;
-    if (r.isTampered) return ReceiptIssueKind.tampered;
-    if (r.isScreenCapture) return ReceiptIssueKind.screenCapture;
-    if (!r.isThermalPosReceipt) return ReceiptIssueKind.notReceipt;
-    final fromText = classifyConditionText(msg);
-    if (fromText == ReceiptIssueKind.unreadable ||
-        fromText == ReceiptIssueKind.incomplete ||
-        fromText == ReceiptIssueKind.notReceipt) {
-      return fromText;
-    }
-    final hasProducts =
+  ) => kindForInvalidReceipt(
+    isHandwritten: r.isHandwritten,
+    isTampered: r.isTampered,
+    isScreenCapture: r.isScreenCapture,
+    isThermalPosReceipt: r.isThermalPosReceipt,
+    message: r.message,
+    reasons: reasons,
+    hasProducts:
         r.extractedProducts.any((p) => p.isTargetCompany) ||
-        r.targetCompanyTotal > 0;
-    if (!hasProducts) return ReceiptIssueKind.noProducts;
-    if (_chainMet(r) == false) return ReceiptIssueKind.wrongChain;
-    if (!r.isBranchMatched) return ReceiptIssueKind.wrongBranch;
-    if (_dateMet(r) == false) return ReceiptIssueKind.outOfDate;
-    if (minimumSpend > 0 && r.targetCompanyTotal < minimumSpend) {
-      return ReceiptIssueKind.belowMinimum;
-    }
-    return reasons.isNotEmpty ? classifyConditionText(reasons.first) : fromText;
-  }
+        r.targetCompanyTotal > 0,
+    chainMet: _chainMet(r),
+    isBranchMatched: r.isBranchMatched,
+    dateMet: _dateMet(r),
+    minimumSpend: minimumSpend,
+    targetCompanyTotal: r.targetCompanyTotal,
+  );
 
   bool? _chainMet(AiReceiptAnalysisResult r) {
     final allowed = (_activeEvent?.retailChainName ?? '').trim();
@@ -3101,6 +3167,17 @@ class _ClientReceiptUploadScreenState
     String amount(double v) =>
         v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(2);
     final isAr = strings.isAr;
+    // TAG-143: in auto mode the card names all offers, not the last pick.
+    final autoAll = isAutoAllSelected(
+      autoMode: _isAutoMultiCampaignMode,
+      campaignCount: _availableCompanyEvents.length,
+    );
+    final welcomeLine = repWelcomeCampaignLine(
+      autoAll: autoAll,
+      campaignName: event.eventName,
+      minimumSpend: event.minimumSpend,
+      autoAllLabel: strings.repAutoAllCampaigns,
+    );
 
     // TAG-105: the page body is built only from the M3 kit; see
     // RepReceiptCaptureView for the component-by-component mapping.
@@ -3142,20 +3219,18 @@ class _ClientReceiptUploadScreenState
           // Mohamed (1 Dec): a short fixed card so the page fits one phone
           // screen; the campaign's own welcome texts are not shown here.
           title: strings.repWelcomeTitle,
-          campaignName: event.eventName,
+          campaignName: welcomeLine.name,
           message: strings.repUploadPrompt,
           logoUrl: event.companyLogoUrl,
-          minSpendText: event.minimumSpend > 0
-              ? '${amount(event.minimumSpend)} $currency'
-              : null,
+          minSpendText: welcomeLine.minSpend == null
+              ? null
+              : '${amount(welcomeLine.minSpend!)} $currency',
           campaigns: [
             if (_availableCompanyEvents.length > 1)
               RepCampaignOption(
                 id: kAutoAllCampaignsId,
                 isAuto: true,
-                label: isAr
-                    ? 'كل عروض الشركة (تلقائي)'
-                    : 'Smart auto-match (all company offers)',
+                label: strings.repAutoAllCampaignsOption,
               ),
             for (final ev in _availableCompanyEvents)
               RepCampaignOption(
@@ -3166,10 +3241,7 @@ class _ClientReceiptUploadScreenState
                     : ev.eventName,
               ),
           ],
-          selectedCampaignId:
-              (_isAutoMultiCampaignMode && _availableCompanyEvents.length > 1)
-              ? kAutoAllCampaignsId
-              : _activeEvent?.id,
+          selectedCampaignId: autoAll ? kAutoAllCampaignsId : _activeEvent?.id,
           onCampaignSelected: _onCampaignSelected,
           nameController: _customerNameController,
           phoneController: _customerPhoneController,

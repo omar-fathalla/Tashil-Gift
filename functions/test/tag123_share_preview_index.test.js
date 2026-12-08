@@ -104,6 +104,23 @@ function count(haystack, needle) {
   return haystack.split(needle).length - 1;
 }
 
+// TAG-129: the boot splash is the word "Tashil" and an M3 progress bar only.
+function assertTashilSplash(body) {
+  const loader = body.match(/<div id="app-splash-loader">[\s\S]*?\n  <\/div>\n/);
+  assert.ok(loader, "splash markup");
+  const splash = loader[0];
+  assert.match(splash, /<div id="splash-wordmark" lang="en" dir="ltr">Tashil<\/div>/);
+  assert.match(splash, /class="splash-card"/);
+  assert.match(splash, /role="progressbar" aria-label="جاري التحميل"/);
+  const visibleText = splash.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+  assert.equal(visibleText, "Tashil");
+  for (const gone of ["splash-logo-badge", "جاري تهيئة", "تسهيل جيفت", "splash-subtitle"]) {
+    assert.equal(splash.includes(gone), false, gone);
+  }
+  assert.equal(body.includes("جاري تهيئة"), false);
+  assert.equal(body.includes('class="splash-logo-badge"'), false);
+}
+
 test.after(() => setIndexHtmlFetcherForTest(null));
 
 for (const reqPath of ["/c/almarai", "/portal/almarai", "/ops/almarai"]) {
@@ -114,7 +131,7 @@ for (const reqPath of ["/c/almarai", "/portal/almarai", "/ops/almarai"]) {
     for (const marker of [
       "__tashilUnsupported",
       "window.tashilHardReload",
-      "window.tashilResizeReceiptImage",
+      "/receipt_resizer.js",
       "flutter_bootstrap.js",
     ]) {
       assert.ok(res.body.includes(marker), marker);
@@ -132,6 +149,7 @@ for (const reqPath of ["/c/almarai", "/portal/almarai", "/ops/almarai"]) {
       assert.match(res.body, /Almarai • بوابة الشريك/);
     }
     assert.equal(res.body.includes("Tashil Gift - تسهيل جيفت"), false);
+    assertTashilSplash(res.body);
   });
 }
 
@@ -164,9 +182,19 @@ for (const [name, fetcher] of [
     assert.equal(res.statusCode, 200);
     assert.equal(res.headers["x-share-preview-shell"], "fallback");
     assert.match(res.body, /flutter_bootstrap\.js/);
+    // TAG-124: the receipt resizer is on the fallback page too.
+    assert.match(res.body, /<script src="\/receipt_resizer\.js" defer><\/script>/);
     assert.match(res.body, /<title>حملة الشتاء \(Almarai\) \| Tashil Gift<\/title>/);
+    assert.match(res.body, /property="og:title" content="حملة الشتاء \(Almarai\) \| Tashil Gift"/);
+    assertTashilSplash(res.body);
   });
 }
+
+test("fallback splash CSS matches web/index.html", async () => {
+  const res = await invoke({ fetcher: async () => "" });
+  const css = (html) => html.match(/<style>[\s\S]*?<\/style>/)[0];
+  assert.equal(css(res.body), css(repoIndexHtml));
+});
 
 test("index is fetched once and reused from memory", async () => {
   let calls = 0;
@@ -193,4 +221,29 @@ test("$ patterns and markup in query values stay literal and escaped", async () 
   assert.ok(res.body.includes('content="https://x.test/$&amp;.png"'));
   assert.equal(res.body.includes("<script>alert(1)"), false);
   assert.equal(count(res.body, "window.tashilHardReload ="), 1);
+});
+
+// TAG-132: the splash is dismissed only by flutter-first-frame (no observer
+// on <flutter-view>), and both pages carry the 20s/40s watchdog.
+function assertSplashDismissAndWatchdog(body) {
+  assert.equal(body.includes("MutationObserver"), false, "no dismiss MutationObserver");
+  assert.equal(count(body, "addEventListener('flutter-first-frame', dismissSplashLoader)"), 1);
+  for (const marker of ["splash-retry", "}, 20000);", "}, 40000);", "tashil_splash_autoreload", "tashilHardReload"]) {
+    assert.ok(body.includes(marker), marker);
+  }
+}
+
+test("web/index.html: splash waits for flutter-first-frame, watchdog present", () => {
+  assertSplashDismissAndWatchdog(repoIndexHtml);
+});
+
+test("fallback page: splash waits for flutter-first-frame, watchdog present", async () => {
+  const res = await invoke({ fetcher: async () => "" });
+  assert.equal(res.headers["x-share-preview-shell"], "fallback");
+  assertSplashDismissAndWatchdog(res.body);
+  // The listener is registered before Flutter's bootstrap script is loaded.
+  assert.ok(
+    res.body.indexOf("flutter-first-frame") < res.body.indexOf('src="/flutter_bootstrap.js"'),
+    "listener before bootstrap",
+  );
 });

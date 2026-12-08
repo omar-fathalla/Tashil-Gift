@@ -130,15 +130,54 @@ ReceiptIssueKind classifyConditionText(String text) {
   if (has(['خط اليد', 'يدوي', 'handwritten'])) return ReceiptIssueKind.handwritten;
   if (has(['شطب', 'تلاعب', 'tamper'])) return ReceiptIssueKind.tampered;
   if (has(['شاشة', 'screen'])) return ReceiptIssueKind.screenCapture;
-  if (has(['ليس بون', 'ليست فاتورة', 'غير معتمد', 'not a receipt'])) return ReceiptIssueKind.notReceipt;
-  if (has(['غير واضح', 'مطموس', 'مقروء', 'باهت', 'blurry', 'unreadable'])) return ReceiptIssueKind.unreadable;
+  // TAG-125: «غير معتمد» alone is not a receipt-type word: the branch/chain
+  // reason «السلسلة/الفرع غير معتمد في الحملة» must reach wrongBranch/Chain.
+  if (has(['ليس بون', 'ليست فاتورة', 'نوع الإيصال غير معتمد', 'not a receipt'])) return ReceiptIssueKind.notReceipt;
+  if (has(['غير واضح', 'مطموس', 'غير مقروء', 'باهت', 'blurry', 'unreadable'])) return ReceiptIssueKind.unreadable;
   if (has(['غير كامل', 'مقطوع', 'ناقص', 'كعب', 'incomplete'])) return ReceiptIssueKind.incomplete;
   if (has(['تاريخ', 'فترة', 'date'])) return ReceiptIssueKind.outOfDate;
   if (has(['فرع', 'branch'])) return ReceiptIssueKind.wrongBranch;
   if (has(['سلسلة', 'متجر', 'chain', 'store'])) return ReceiptIssueKind.wrongChain;
   if (has(['الحد الأدنى', 'حد أدنى', 'أقل من', 'minimum', 'إنفاق'])) return ReceiptIssueKind.belowMinimum;
-  if (has(['منتجات', 'أصناف', 'products'])) return ReceiptIssueKind.noProducts;
+  if (has(['منتجات', 'منتج', 'أصناف', 'products'])) return ReceiptIssueKind.noProducts;
   return ReceiptIssueKind.promoNotMet;
+}
+
+/// TAG-125: the rep-facing reason for an invalid receipt, in a fixed order.
+/// Pure (no widget state): the screen passes the chain/date checks it
+/// computed against the active campaign.
+ReceiptIssueKind kindForInvalidReceipt({
+  required bool isHandwritten,
+  required bool isTampered,
+  required bool isScreenCapture,
+  required bool isThermalPosReceipt,
+  required String message,
+  required List<String> reasons,
+  required bool hasProducts,
+  required bool? chainMet,
+  required bool isBranchMatched,
+  required bool? dateMet,
+  required double minimumSpend,
+  required double targetCompanyTotal,
+}) {
+  if (isHandwritten) return ReceiptIssueKind.handwritten;
+  if (isTampered) return ReceiptIssueKind.tampered;
+  if (isScreenCapture) return ReceiptIssueKind.screenCapture;
+  if (!isThermalPosReceipt) return ReceiptIssueKind.notReceipt;
+  final fromText = classifyConditionText('$message ${reasons.join(' ')}');
+  if (fromText == ReceiptIssueKind.unreadable ||
+      fromText == ReceiptIssueKind.incomplete ||
+      fromText == ReceiptIssueKind.notReceipt) {
+    return fromText;
+  }
+  if (!hasProducts) return ReceiptIssueKind.noProducts;
+  if (chainMet == false) return ReceiptIssueKind.wrongChain;
+  if (!isBranchMatched) return ReceiptIssueKind.wrongBranch;
+  if (dateMet == false) return ReceiptIssueKind.outOfDate;
+  if (minimumSpend > 0 && targetCompanyTotal < minimumSpend) {
+    return ReceiptIssueKind.belowMinimum;
+  }
+  return reasons.isNotEmpty ? classifyConditionText(reasons.first) : fromText;
 }
 
 class ReceiptCheckChip {

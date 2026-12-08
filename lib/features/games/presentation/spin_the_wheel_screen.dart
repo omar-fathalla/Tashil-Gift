@@ -246,6 +246,7 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
         remainingChances: _remainingChances,
         imageUrl: imgUrl,
         recipientPhone: effectivePhone.isNotEmpty ? effectivePhone : null,
+        whatsappEnabled: _isWhatsAppEnabled,
         whatsappDispatchFuture: (_remainingChances == 0 && _isWhatsAppEnabled)
             ? whatsappFuture
             : null,

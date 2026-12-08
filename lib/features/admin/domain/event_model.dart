@@ -263,6 +263,46 @@ class ProductSetSummary {
       };
 }
 
+/// TAG-128: a spend rule that covers every product of the company except
+/// the items of other rules ("any Unilever product except the special offer's
+/// items"). Mirrors functions/product_scope.js. When set it decides the rule's
+/// membership everywhere; the rule's lists stay only for older app versions.
+class ProductScope {
+  static const String allCompanyExcept = 'all_company_except';
+
+  final String type;
+  final List<String> excludeRuleIds;
+  final List<String> brandWords;
+
+  const ProductScope({
+    this.type = allCompanyExcept,
+    this.excludeRuleIds = const [],
+    this.brandWords = const [],
+  });
+
+  bool get isAllCompanyExcept => type == allCompanyExcept;
+
+  static List<String> _clean(dynamic raw) => raw is List
+      ? raw.map((v) => v?.toString().trim() ?? '').where((v) => v.isNotEmpty).toList()
+      : const [];
+
+  /// Null when [raw] is not a map (no scope on the rule).
+  static ProductScope? fromRaw(dynamic raw) {
+    if (raw is! Map) return null;
+    return ProductScope(
+      type: raw['type']?.toString() ?? '',
+      excludeRuleIds: _clean(raw['excludeRuleIds']),
+      brandWords: _clean(raw['brandWords']),
+    );
+  }
+
+  Map<String, dynamic> toMap() => {
+        'type': type,
+        'excludeRuleIds': excludeRuleIds,
+        'brandWords': brandWords,
+      };
+}
+
 class PromotionalRuleItem {
   final String id;
   final String ruleTitle;
@@ -296,6 +336,9 @@ class PromotionalRuleItem {
   /// products matches by barcode, then the exact catalog name, only. null
   /// (rules saved before TAG-102): today's behaviour, brand words count.
   final bool? matchBrandWords;
+  /// TAG-128: «every company product except rule X». Null on every rule saved
+  /// before TAG-128, which then runs exactly as before.
+  final ProductScope? productScope;
 
   PromotionalRuleItem({
     required this.id,
@@ -322,11 +365,17 @@ class PromotionalRuleItem {
     this.rewardOptions = const [],
     this.productSet,
     this.matchBrandWords,
+    this.productScope,
   });
 
   /// TAG-102: the rule names products and must match only those products
   /// (barcode, then exact catalog name): no brand word, no company flag.
-  bool get listOnlyMatching => matchBrandWords == false && hasListedItems;
+  /// TAG-128: a rule with a [productScope] is never list-only (the scope
+  /// decides first; the lists are the fallback for older app versions).
+  bool get listOnlyMatching => productScope == null && matchBrandWords == false && hasListedItems;
+
+  /// TAG-128: membership comes from [productScope].
+  bool get hasProductScope => productScope != null;
 
   bool get isSetBacked => productSet != null;
 
@@ -489,6 +538,7 @@ class PromotionalRuleItem {
       rewardOptions: parsedRewardOptions,
       productSet: ProductSetSummary.fromRuleMap(data, eventId: eventId),
       matchBrandWords: data['matchBrandWords'] is bool ? data['matchBrandWords'] as bool : null,
+      productScope: ProductScope.fromRaw(data['productScope']),
     );
   }
 
@@ -522,6 +572,7 @@ class PromotionalRuleItem {
       if (gameType != null && gameType!.isNotEmpty) 'gameType': gameType,
       if (rewardOptions.isNotEmpty) 'rewardOptions': rewardOptions.map((o) => o.toMap()).toList(),
       if (matchBrandWords != null) 'matchBrandWords': matchBrandWords,
+      if (productScope != null) 'productScope': productScope!.toMap(),
     };
   }
 
@@ -551,6 +602,8 @@ class PromotionalRuleItem {
     ProductSetSummary? productSet,
     bool clearProductSet = false,
     bool? matchBrandWords,
+    ProductScope? productScope,
+    bool clearProductScope = false,
   }) {
     return PromotionalRuleItem(
       id: id ?? this.id,
@@ -577,6 +630,7 @@ class PromotionalRuleItem {
       rewardOptions: rewardOptions ?? this.rewardOptions,
       productSet: clearProductSet ? null : (productSet ?? this.productSet),
       matchBrandWords: matchBrandWords ?? this.matchBrandWords,
+      productScope: clearProductScope ? null : (productScope ?? this.productScope),
     );
   }
 }
@@ -1284,6 +1338,12 @@ class EventModel {
     'voucherSerialMode',
     'allowComplementaryReceipts',
     'enableWhatsAppWinnerNotification',
+  };
+
+  /// TAG-70: written by the `setPortalCredentials` callable only. Read for
+  /// display ([fromFirestore]); never in [toFirestore] / [toEditFirestore],
+  /// and the server refuses an edit that sends any of them.
+  static const Set<String> portalCredentialFields = {
     'hasCustomAgencyCredentials',
     'customAgencyUsername',
     'customAgencyPassword',
@@ -1328,10 +1388,6 @@ class EventModel {
       'voucherSerialMode': voucherSerialMode,
       'allowComplementaryReceipts': allowComplementaryReceipts,
       'enableWhatsAppWinnerNotification': enableWhatsAppWinnerNotification,
-      'hasCustomAgencyCredentials': hasCustomAgencyCredentials,
-      'customAgencyUsername': customAgencyUsername,
-      'customAgencyPassword': customAgencyPassword,
-      'customAgencyCredentialVersion': customAgencyCredentialVersion,
     };
   }
 

@@ -200,6 +200,12 @@ function lineLookupKeys(lines) {
   for (const line of lines || []) {
     if (!line || typeof line !== "object") continue;
     for (const key of barcodeKeys(line.barcode)) codes.add(key);
+    // TAG-128: a 14-digit carton carries its item's EAN-13 (no check digit)
+    // in digits 2-13, which is the 12-digit key barcodeKeys stores for that
+    // EAN-13, so the carton finds its item with the same query. Only the
+    // all_company_except exclusion compares cartons; other rules stay exact.
+    const code = String(line.barcode || "").trim();
+    if (/^\d{14}$/.test(code)) codes.add(code.slice(1, 13));
     const n = norm(line.name);
     if (n) names.add(n);
   }

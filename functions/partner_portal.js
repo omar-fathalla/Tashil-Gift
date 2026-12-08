@@ -1,9 +1,10 @@
 /**
  * Partner portal (Brand Executive /portal and Agency Ops /ops) server-side auth.
  *
- * companies/* and events/* hold plaintext portal credentials and are readable
- * by admins only. These callables do the credential check with the Admin SDK
- * and never return a password.
+ * TAG-70: passwords are scrypt hashes in portal_secrets (server only, see
+ * portal_secrets.js). The legacy plaintext fields/defaults are read only for
+ * an entity with no hash yet, while env_config.portalPasswordFallback() is on.
+ * These callables never return a password.
  *
  * partnerPortalInfo:  public branding (name + logo) and credential versions,
  *                     used for the login screen and session revalidation.
@@ -13,6 +14,11 @@ const { onCall, HttpsError } = require("firebase-functions/v2/https");
 const admin = require("./admin_sdk");
 const { RateLimitError, clientKey, consumeRateLimit, hash } = require("./rate_limit");
 const { LoginThrottledError, beginLoginAttempt, loginClientIp, recordLoginSuccess } = require("./login_throttle");
+const { portalPasswordFallback } = require("./env_config");
+const {
+  SECRETS, LOOKUP, companySecretId, campaignSecretId, lookupKey,
+  verifyPassword, dummyVerify, safeEqual,
+} = require("./portal_secrets");
 
 const MINUTE = 60 * 1000;
 const DAY = 24 * 60 * MINUTE;
@@ -30,8 +36,7 @@ const callableOptions = {
   enforceAppCheck: false,
 };
 
-const ROLE_BRAND = "brand_manager";
-const ROLE_AGENCY = "agency_ops";
+const { ROLE_BRAND, ROLE_AGENCY } = require("./portal_secrets");
 
 function str(v) {
   return v === undefined || v === null ? "" : String(v).trim();
@@ -79,60 +84,177 @@ function sameUser(a, b) {
   return str(a).toLowerCase() === str(b).toLowerCase();
 }
 
-/** Pure credential check. Returns a session object or {error}. */
-function verifyCredentials({ slug, role, eventId, username, password, company, event, companyEvents }) {
+/**
+ * Legacy plaintext check (field, else the computable default). Used only for
+ * an entity that has no portal_secrets doc yet, and only while
+ * env_config.portalPasswordFallback() is on (until the production migration).
+ */
+function legacyCompany(company, slug, role) {
   const c = company || {};
-  const brandUser = str(c.brandManagerUsername) || defaults.brandUser(slug);
-  const brandPass = str(c.brandManagerPassword) || defaults.brandPass(slug);
-  const agencyUser = str(c.agencyOpsUsername) || defaults.agencyUser(slug);
-  const agencyPass = str(c.agencyOpsPassword) || defaults.agencyPass(slug);
+  return role === ROLE_BRAND
+    ? { user: str(c.brandManagerUsername) || defaults.brandUser(slug), pass: str(c.brandManagerPassword) || defaults.brandPass(slug) }
+    : { user: str(c.agencyOpsUsername) || defaults.agencyUser(slug), pass: str(c.agencyOpsPassword) || defaults.agencyPass(slug) };
+}
+function legacyCampaign(slug, eventId, data) {
+  return {
+    user: str(data.customAgencyUsername) || defaults.campUser(slug, eventId),
+    pass: str(data.customAgencyPassword) || defaults.campPass(slug, eventId),
+  };
+}
+function legacyMatch(cred, user, pass) {
+  const u = sameUser(user, cred.user);
+  const p = safeEqual(pass, cred.pass); // always runs (no early exit on the username)
+  return u && p;
+}
+
+/** Firestore-backed store for verifyLogin (unit tests pass a fake). */
+function firestoreStore(db) {
+  const get = async (col, id) => {
+    const s = await db.collection(col).doc(id).get();
+    return s.exists ? s.data() || {} : null;
+  };
+  return {
+    secret: (id) => get(SECRETS, id),
+    lookup: (key) => get(LOOKUP, key),
+    event: (id) => get("events", id),
+    companyEvents: async (slug) => {
+      const q = await db.collection("events").where("companySlug", "==", slug).get();
+      return q.docs.map((d) => ({ id: d.id, data: d.data() || {} }));
+    },
+  };
+}
+
+/** A campaign agency user is live only while its campaign says so (review 5). */
+function campaignLive(event, slug) {
+  return !!event && str(event.companySlug).toLowerCase() === slug && event.hasCustomAgencyCredentials === true;
+}
+
+/**
+ * TAG-70 credential check. Hash first; the legacy plaintext/default check runs
+ * only for an entity (company role, or campaign) that has no portal_secrets
+ * doc at all, and only while `fallback` is true. Returns a session or {error}.
+ */
+async function verifyLogin({ store, slug, role, eventId, event, company, username, password, fallback }) {
+  const c = company || {};
   const user = str(username);
   const pass = str(password);
+  let hashed = false; // at least one scrypt ran (timing)
 
-  const campaignCreds = (id, data) => ({
-    id,
-    user: str(data.customAgencyUsername) || defaults.campUser(slug, id),
-    pass: str(data.customAgencyPassword) || defaults.campPass(slug, id),
-    version: ver(data.customAgencyCredentialVersion),
-  });
-  const evHasCustom = !!(event && event.hasCustomAgencyCredentials === true);
+  const companyCheck = async (r) => {
+    const secretId = companySecretId(slug, r);
+    const secret = await store.secret(secretId);
+    if (secret) {
+      const look = await store.lookup(lookupKey(slug, r, user));
+      hashed = true;
+      if (!look || look.secretId !== secretId) {
+        await dummyVerify(pass);
+        return null;
+      }
+      return (await verifyPassword(secret, pass)) ? { username: str(secret.username) || user } : null;
+    }
+    if (!fallback) return null;
+    const legacy = legacyCompany(c, slug, r);
+    return legacyMatch(legacy, user, pass) ? { username: legacy.user } : null;
+  };
+
+  /** "ok" | "bad" | "missing" for one campaign's own agency user. */
+  const campaignCheck = async (id, data) => {
+    if (!campaignLive(data, slug)) return { state: "bad" };
+    const secret = await store.secret(campaignSecretId(id));
+    if (secret) {
+      hashed = true;
+      const look = await store.lookup(lookupKey(slug, ROLE_AGENCY, user));
+      if (!look || look.secretId !== campaignSecretId(id) || str(secret.slug).toLowerCase() !== slug) {
+        await dummyVerify(pass);
+        return { state: "bad" };
+      }
+      return (await verifyPassword(secret, pass)) ? { state: "ok", username: str(secret.username) || user } : { state: "bad" };
+    }
+    if (!fallback) return { state: "missing" };
+    const legacy = legacyCampaign(slug, id, data);
+    return legacyMatch(legacy, user, pass) ? { state: "ok", username: legacy.user } : { state: "bad" };
+  };
+
+  /** Agency user through the lookup (company tier or any live campaign). */
+  const agencyByLookup = async () => {
+    const look = await store.lookup(lookupKey(slug, ROLE_AGENCY, user));
+    if (!look || typeof look.secretId !== "string") return null;
+    if (look.secretId === companySecretId(slug, ROLE_AGENCY)) {
+      const secret = await store.secret(look.secretId);
+      if (!secret) return null;
+      hashed = true;
+      return (await verifyPassword(secret, pass)) ? { tier: "company", username: str(secret.username) || user } : null;
+    }
+    if (!look.secretId.startsWith("event__")) return null;
+    const id = look.secretId.slice("event__".length);
+    const [secret, data] = await Promise.all([store.secret(look.secretId), store.event(id)]);
+    if (!secret || str(secret.slug).toLowerCase() !== slug || !campaignLive(data, slug)) return null;
+    hashed = true;
+    return (await verifyPassword(secret, pass)) ? { tier: "campaign", id, data, username: str(secret.username) || user } : null;
+  };
+
+  const companySession = (r, username, version, lockedEventId) =>
+    ({ role: r, username, credentialVersion: ver(version), isCampaignTier: false, lockedEventId });
+  const campaignSession = (id, data, username) =>
+    ({ role: ROLE_AGENCY, username, credentialVersion: ver(data.customAgencyCredentialVersion), isCampaignTier: true, lockedEventId: id });
+
+  const finish = async (result) => {
+    if (!hashed) await dummyVerify(pass);
+    return result;
+  };
 
   if (role === ROLE_BRAND) {
-    const isAgency = (sameUser(user, agencyUser) && pass === agencyPass) ||
-      (evHasCustom && (() => {
-        const cc = campaignCreds(eventId, event);
-        return sameUser(user, cc.user) && pass === cc.pass;
-      })());
-    if (isAgency) return { error: "agency_creds_on_brand" };
-    if (sameUser(user, brandUser) && pass === brandPass) {
-      return { role, username: brandUser, credentialVersion: ver(c.brandCredentialVersion), isCampaignTier: false, lockedEventId: null };
+    const brand = await companyCheck(ROLE_BRAND);
+    if (brand) return finish(companySession(ROLE_BRAND, brand.username, c.brandCredentialVersion, null));
+    // Wrong portal: same answer as before (agency_creds_on_brand).
+    if (await agencyByLookup()) return finish({ error: "agency_creds_on_brand" });
+    if (!(await store.secret(companySecretId(slug, ROLE_AGENCY))) && (await companyCheck(ROLE_AGENCY))) {
+      return finish({ error: "agency_creds_on_brand" });
     }
-    return { error: "invalid_brand" };
-  }
-
-  // agency_ops
-  if (sameUser(user, brandUser) && pass === brandPass) return { error: "brand_creds_on_agency" };
-
-  if (eventId && evHasCustom) {
-    const cc = campaignCreds(eventId, event);
-    if (sameUser(user, cc.user) && pass === cc.pass) {
-      return { role, username: cc.user, credentialVersion: cc.version, isCampaignTier: true, lockedEventId: eventId };
+    if (fallback && eventId && event && campaignLive(event, slug) && !(await store.secret(campaignSecretId(eventId)))) {
+      if (legacyMatch(legacyCampaign(slug, eventId, event), user, pass)) return finish({ error: "agency_creds_on_brand" });
     }
-    return { error: "campaign_requires_custom" };
+    return finish({ error: "invalid_brand" });
   }
 
-  for (const ev of companyEvents || []) {
-    if (!ev.data || ev.data.hasCustomAgencyCredentials !== true) continue;
-    const cc = campaignCreds(ev.id, ev.data);
-    if (sameUser(user, cc.user) && pass === cc.pass) {
-      return { role, username: cc.user, credentialVersion: cc.version, isCampaignTier: true, lockedEventId: ev.id };
+  // agency_ops on a campaign with its own agency user (/ep/): that user only.
+  if (eventId && event && campaignLive(event, slug)) {
+    const r = await campaignCheck(eventId, event);
+    if (r.state === "ok") return finish(campaignSession(eventId, event, r.username));
+    if (await companyCheck(ROLE_BRAND)) return finish({ error: "brand_creds_on_agency" });
+    return finish({ error: r.state === "missing" ? "campaign_credentials_missing" : "campaign_requires_custom" });
+  }
+
+  const hit = await agencyByLookup();
+  if (hit && hit.tier === "campaign") {
+    // A campaign user opened another campaign's link: refuse, like before.
+    if (eventId && eventId !== hit.id) return finish({ error: "invalid_agency" });
+    return finish(campaignSession(hit.id, hit.data, hit.username));
+  }
+  if (hit && hit.tier === "company") {
+    return finish(companySession(ROLE_AGENCY, hit.username, c.agencyCredentialVersion, eventId || null));
+  }
+
+  if (fallback) {
+    // Campaign users not migrated yet (no portal_secrets doc): plaintext/default.
+    for (const ev of await store.companyEvents(slug)) {
+      if (!campaignLive(ev.data, slug)) continue;
+      if (eventId && ev.id !== eventId) continue;
+      if (await store.secret(campaignSecretId(ev.id))) continue;
+      if (legacyMatch(legacyCampaign(slug, ev.id, ev.data), user, pass)) {
+        return finish(campaignSession(ev.id, ev.data, legacyCampaign(slug, ev.id, ev.data).user));
+      }
+    }
+    if (!(await store.secret(companySecretId(slug, ROLE_AGENCY)))) {
+      const legacy = legacyCompany(c, slug, ROLE_AGENCY);
+      if (legacyMatch(legacy, user, pass)) {
+        return finish(companySession(ROLE_AGENCY, legacy.user, c.agencyCredentialVersion, eventId || null));
+      }
     }
   }
 
-  if (sameUser(user, agencyUser) && pass === agencyPass) {
-    return { role, username: agencyUser, credentialVersion: ver(c.agencyCredentialVersion), isCampaignTier: false, lockedEventId: eventId || null };
-  }
-  return { error: "invalid_agency" };
+  if (await companyCheck(ROLE_BRAND)) return finish({ error: "brand_creds_on_agency" });
+  return finish({ error: "invalid_agency" });
 }
 
 async function loadContext(db, rawSlug, rawEventId) {
@@ -232,13 +354,9 @@ const partnerPortalLogin = onCall(callableOptions, async (request) => {
   const ctx = await loadContext(db, data.companySlug, data.eventId);
   if (!ctx.slug) throw new HttpsError("invalid-argument", "companySlug or eventId is required.");
 
-  let companyEvents = [];
-  if (role === ROLE_AGENCY && !(ctx.eventId && ctx.event && ctx.event.hasCustomAgencyCredentials === true)) {
-    const q = await db.collection("events").where("companySlug", "==", ctx.slug).get();
-    companyEvents = q.docs.map((d) => ({ id: d.id, data: d.data() }));
-  }
-
-  const result = verifyCredentials({ ...ctx, role, username, password, companyEvents });
+  const result = await verifyLogin({
+    ...ctx, store: firestoreStore(db), role, username, password, fallback: portalPasswordFallback(),
+  });
   const info = publicInfo(ctx);
   if (result.error) {
     console.warn("partnerPortalLogin rejected", { slug: ctx.slug, role, reason: result.error });
@@ -265,5 +383,9 @@ const partnerPortalLogin = onCall(callableOptions, async (request) => {
 module.exports = {
   partnerPortalInfo,
   partnerPortalLogin,
-  _test: { portalTokenSpec, verifyCredentials, publicInfo, defaults, deterministicPin },
+  portalTokenSpec,
+  defaults,
+  legacyCompany,
+  legacyCampaign,
+  _test: { portalTokenSpec, verifyLogin, publicInfo, defaults, deterministicPin, firestoreStore },
 };

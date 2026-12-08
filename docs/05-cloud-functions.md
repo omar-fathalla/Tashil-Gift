@@ -21,7 +21,8 @@
 | `updateBranchAllocations` | callable | `branch_allocations.js` | حفظ أرصدة الفروع وتسوية نهاية الأسبوع |
 | `sendWinnerWhatsApp` | callable | `winner_whatsapp.js` | رسالة WhatsApp للفائز |
 | `partnerPortalInfo` | callable | `partner_portal.js` | اسم ولوجو الشركة وإصدارات بيانات الدخول |
-| `partnerPortalLogin` | callable | `partner_portal.js` | التحقق من يوزر/باسورد البوابة وإصدار custom token (مع `login_throttle.js`) |
+| `partnerPortalLogin` | callable | `partner_portal.js` | التحقق من يوزر/باسورد البوابة (hash من `portal_secrets`، والرجوع للحقل/الافتراضي بس للـ entity اللي مالهاش hash وطول ما `PORTAL_PASSWORD_FALLBACK` مش `off`) وإصدار custom token (مع `login_throttle.js`) |
+| `setPortalCredentials` | callable | `portal_credentials_admin.js` | TAG-70، أدمن بس: `status`، `set` (brand/agency/campaign: باسورد جديد بيرجع مرة واحدة، اليوزر، تفعيل يوزر الحملة)، `disable`. بيزوّد الـ version وبيعمل `revokeRefreshTokens` للـ uid القديم |
 | `updateWhatsappWebhookConfig` | callable | `whatsapp_webhook_admin.js` | إعدادات webhook الـ WhatsApp |
 | `manageWhatsappSenderLink` | callable | `whatsapp_webhook_admin.js` | ربط رقم مرسل بحملة |
 | `sharePreview` | HTTP | `share_preview.js` | صفحات OpenGraph لروابط المشاركة (بتيجي من rewrites الـ hosting). من TAG-123 بيرجّع `index.html` المنشور وبيبدّل بلوك `share-meta` بس، ولو ماقدرش يقراه بيرجع للـ template القديم |
@@ -29,6 +30,8 @@
 | `wahaWebhook` | HTTP (public) | `waha_webhook.js` | استقبال رسائل WhatsApp (HMAC)، تحليل الفاتورة والصرف |
 | `autoCloseExpiredCampaigns` | schedule `10 0 * * *` Africa/Cairo | `auto_close_campaigns.js` | قفل الحملات اللي عدّى يوم نهايتها |
 | `onCompanyProductWritten` | Firestore `onDocumentWritten` على `company_products/{id}` (إعادة محاولة جوه الدالة، من غير retry policy عشان النشر ما يحتاجش `--force`) | `catalog_meta.js` | TAG-99: بيزوّد `company_products_meta/{slug}.version` للـ slug القديم والجديد. العميل بيقارن الـ version بالمساواة بس، فزيادة مكررة من retry بتكلف قراية كتالوج زيادة بس |
+| `onEventWrittenPublicSlugs` | Firestore `onDocumentWritten` على `events/{id}` (إعادة محاولة جوه الدالة) | `public_company_slugs.js` | TAG-71: بيعيد حساب `public_company_slugs` للشركة القديمة والجديدة من كل الحملات (من غير query بالـ slug). بيخرج بدري لو `isActive` و`isPromoterActive` و`companySlug` ما اتغيروش (الصرف بيكتب `allocatedPrizes` مع كل فاتورة). backfill/reconcile: `functions/scripts/reconcile_public_company_slugs.js` (dry-run افتراضي، `--apply`، و`--enable-rules`/`--disable-rules` لمفتاح `_ready`). بعد الكتابة بيقرا تاني ويصحّح لو trigger تاني سبقه (من غير transaction علشان ما يقفلش مستندات الحملات) |
+| `listCampaignBranches` | callable (rate limit `campaignBranches`) | `public_company_slugs.js` | TAG-71: فروع حملة شغالة مالهاش `branchIds` ولا سلسلة (نفس نتيجة `getBranchesForEvent`) بالحقول اللي الفحص بيستعملها بس (من غير السجل التجاري)، للمندوب الـ anonymous |
 | `saveCampaignProductSet` | callable (staff، 1GiB، 540s) | `campaign_product_set.js`, `product_set.js` | TAG-101: `write` يكتب version جديد لمنتجات القواعد (BulkWriter، مستند `_meta_` آخر حاجة، ويرفض لو التساويين ما اتحققوش) ويرجّع الملخصات. `prune` يمسح الـ versions اللي الحملة مش بتقراها |
 | `resolveReceiptProductSets` | callable | `campaign_product_set.js` | TAG-101: صفحة المندوب تبعت سطور الفاتورة (≤80) وترجع أعضاء كل قاعدة set-backed اللي السطور دي لمستهم بس (2 إلى 6 استعلامات). الحملة لازم تكون نشطة لغير الـ staff |
 
@@ -45,7 +48,7 @@
 
 ## سكربتات (`functions/scripts/`)
 
-* `migrate_campaign_content.js`: نقل المنتجات/البرومبت لـ `content/` (dry-run افتراضي؛ TAG-63).
+* `migrate_campaign_content.js`: نقل المنتجات/البرومبت لـ `content/` (dry-run افتراضي؛ TAG-63). بيقبل `tashil-gift-dev` و`tashil-gift` و`demo-*` بس. كل حملة بتتكتب بشرط `lastUpdateTime`، فلو اتعدّلت أو اتصرف منها بعد القراية بتطلع `error` ومفيش حاجة بتتكتب، وبنعيد التشغيل لحد ما كله يبقى `skip`. التقرير بيتطبع دايمًا ومعاه `summary`، والـ exit code بيبقى 1 لو فيه أي `error`.
 * `audit_claim_eligibility.js`: تقارير.
 * `bootstrap-super-admin.js` و `shared_pool_report.js` اتشالوا في TAG-83 لأنهم كانوا بيكلموا `tashil-gift` (الإنتاج) افتراضيًا. إزاي تدي super admin من غيرهم: الجزء اللي جاي.
 * `check_hosting_cache_emulator.js`, `run_hosting_cache_emulator.sh`: اختبار headers الـ cache.

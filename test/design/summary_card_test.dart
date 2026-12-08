@@ -61,4 +61,36 @@ void main() {
     final value = t.widget<Text>(find.byKey(const Key('summary_card_trailing_value')));
     expect(value.style?.color, cs.onSurfaceVariant);
   });
+
+  // TAG-113: a card with no onTap must not merge its facts into one
+  // semantics node, so a screen reader (and find.bySemanticsLabel) reads each
+  // value on its own.
+  testWidgets('no onTap: each fact value is its own semantics node', (t) async {
+    final handle = t.ensureSemantics();
+    await pump(t);
+    expect(find.bySemanticsLabel('09:02'), findsOneWidget);
+    expect(find.bySemanticsLabel('الخروج'), findsOneWidget);
+    expect(find.byType(InkWell), findsNothing);
+    handle.dispose();
+  });
+
+  testWidgets('with onTap: the card stays one tappable node', (t) async {
+    var taps = 0;
+    await t.pumpWidget(
+      MaterialApp(
+        theme: TashilTheme.light(),
+        home: Scaffold(
+          body: SummaryCard(
+            icon: Icons.storefront_rounded,
+            title: 'فرع المعادي',
+            onTap: () => taps++,
+            facts: const [SummaryFact(label: 'الدخول', value: '09:02')],
+          ),
+        ),
+      ),
+    );
+    expect(find.byType(InkWell), findsOneWidget);
+    await t.tap(find.byType(SummaryCard));
+    expect(taps, 1);
+  });
 }
