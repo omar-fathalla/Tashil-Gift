@@ -1049,8 +1049,11 @@ class _ClientReceiptUploadScreenState
       return;
     }
 
-    final bool isMultiScan =
-        _isAutoMultiCampaignMode && _availableCompanyEvents.length > 1;
+    // TAG-143: same check as the card and picker, so they never disagree.
+    final bool isMultiScan = isAutoAllSelected(
+      autoMode: _isAutoMultiCampaignMode,
+      campaignCount: _availableCompanyEvents.length,
+    );
     final EventModel? primaryTargetEvent =
         _activeEvent ??
         (isMultiScan && _availableCompanyEvents.isNotEmpty
