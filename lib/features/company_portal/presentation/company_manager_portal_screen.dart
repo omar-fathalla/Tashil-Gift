@@ -107,18 +107,30 @@ class _CompanyManagerPortalScreenState extends ConsumerState<CompanyManagerPorta
     }();
   }
 
-  Stream<QuerySnapshot>? _ensureEventsStream(FirebaseFirestore? firestore, {String? lockedEventId}) {
+  Stream<QuerySnapshot>? _ensureEventsStream(FirebaseFirestore? firestore, {PartnerPortalSession? session}) {
     if (firestore == null) return null;
-    final cleanSlug = widget.companySlug.trim().toLowerCase();
     // TAG-135: a session locked to one campaign queries that campaign only.
-    final locked = PortalScope.lockedId(lockedEventId);
-    final key = '$cleanSlug:${widget.initialEventId ?? ''}:${locked ?? ''}';
+    final locked = PortalScope.lockedId(session?.lockedEventId);
+    // TAG-146: /ep/<id> has no slug in the route; use the session's company.
+    final slug = PortalScope.effectiveSlug(widget.companySlug, session?.companySlug);
+    // An admin (preview bypass) may still read every campaign unfiltered.
+    final partnerSession = session != null && !ref.read(isAdminProvider);
+    final key = '$slug:${widget.initialEventId ?? ''}:${locked ?? ''}:$partnerSession';
     if (_memoizedEventsStream == null || _lastEventsStreamKey != key) {
       _lastEventsStreamKey = key;
       try {
-        _memoizedEventsStream = cleanSlug.isNotEmpty
-            ? PortalScope.events(firestore, cleanSlug, lockedEventId: locked).snapshots()
-            : firestore.collection('events').snapshots();
+        final query = PortalScope.portalEvents(
+          firestore,
+          routeSlug: widget.companySlug,
+          hasPortalSession: partnerSession,
+          sessionSlug: session?.companySlug,
+          lockedEventId: locked,
+        );
+        _memoizedEventsStream = query != null
+            ? query.snapshots()
+            : Stream<QuerySnapshot>.error(
+                FirebaseException(plugin: 'cloud_firestore', code: 'permission-denied'),
+              );
       } catch (_) {
         _memoizedEventsStream = null;
       }
@@ -2183,7 +2195,7 @@ class _CompanyManagerPortalScreenState extends ConsumerState<CompanyManagerPorta
     }
 
     Widget buildPortalBody(PartnerPortalSession? session) {
-      final eventsStream = _ensureEventsStream(firestore, lockedEventId: session?.lockedEventId);
+      final eventsStream = _ensureEventsStream(firestore, session: session);
       if (eventsStream != null) {
         return StreamBuilder<QuerySnapshot>(
           stream: eventsStream,
