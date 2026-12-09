@@ -43,6 +43,20 @@ class MultiCampaignVoucherSlot {
   });
 }
 
+/// The three steps of a multi-campaign claim that talk to the backend.
+/// [duplicateMessage] returns the rejection text, or null when not a duplicate.
+class MultiCampaignClaimOps {
+  const MultiCampaignClaimOps({
+    required this.duplicateMessage,
+    required this.createReceipt,
+    required this.claim,
+  });
+
+  final Future<String?> Function() duplicateMessage;
+  final CreateClaimReceipt createReceipt;
+  final ClaimCampaignReceipt claim;
+}
+
 /// Unified screen to disburse rewards when a single receipt qualifies for
 /// multiple concurrent company campaigns (e.g. Hair Care + Oral Care + Deos).
 class UnifiedMultiCampaignClaimScreen extends ConsumerStatefulWidget {
@@ -55,6 +69,10 @@ class UnifiedMultiCampaignClaimScreen extends ConsumerStatefulWidget {
   final Map<String, dynamic>? initialAiMetadata;
   final VoidCallback? onDisbursalCompleted;
 
+  /// Tests only: replaces the duplicate check, the receipt create and the
+  /// server claim.
+  final MultiCampaignClaimOps? debugClaimOps;
+
   const UnifiedMultiCampaignClaimScreen({
     super.key,
     required this.bundleGroupId,
@@ -65,6 +83,7 @@ class UnifiedMultiCampaignClaimScreen extends ConsumerStatefulWidget {
     this.imageUrls = const [],
     this.initialAiMetadata,
     this.onDisbursalCompleted,
+    @visibleForTesting this.debugClaimOps,
   });
 
   @override
@@ -192,11 +211,55 @@ class _UnifiedMultiCampaignClaimScreenState
   /// retry only repeats the step that did not finish.
   List<MultiCampaignClaimEntry>? _claimEntries;
 
-  bool get _claimRetryPending {
-    final entries = _claimEntries;
-    return entries != null &&
-        MultiCampaignClaimRunner.started(entries) &&
-        entries.any((e) => !e.done);
+  bool get _claimRetryPending => MultiCampaignClaimRunner.leaveNeedsConfirm(_claimEntries);
+
+  /// TAG-136: every exit goes through here. After a partial failure the rep
+  /// must confirm, because the receipt cannot be claimed again for the
+  /// campaigns left. «ارجع وأعد المحاولة» is the default.
+  Future<void> _requestLeave() async {
+    if (_isClaiming || _isClaimed) return;
+    if (_claimRetryPending) {
+      final leave = await _confirmLeave();
+      if (!leave || !mounted) return;
+    }
+    if (!mounted) return;
+    // canPop is false while a retry is pending, so pop past the guard.
+    Navigator.of(context).pop();
+  }
+
+  Future<bool> _confirmLeave() async {
+    final isAr = Localizations.localeOf(context).languageCode == 'ar';
+    final left = (_claimEntries ?? const <MultiCampaignClaimEntry>[])
+        .where((e) => !e.done)
+        .map((e) => '«${e.campaignName}»')
+        .join(isAr ? '، ' : ', ');
+    final leave = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        key: const Key('multi-claim-leave-confirm'),
+        icon: const Icon(Icons.warning_amber_rounded),
+        title: Text(isAr ? 'فيه عروض ما اتصرفتش' : 'Some offers were not claimed'),
+        content: Text(
+          isAr
+              ? 'العروض دي ما اتصرفتش: $left. لو خرجت مش هتقدر تصرفها من الفاتورة دي.'
+              : 'Not claimed yet: $left. If you leave, you cannot claim them from this receipt.',
+        ),
+        actions: [
+          TextButton(
+            key: const Key('multi-claim-leave-anyway'),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(isAr ? 'اخرج' : 'Leave'),
+          ),
+          FilledButton(
+            key: const Key('multi-claim-leave-stay'),
+            autofocus: true,
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: Text(isAr ? 'ارجع وأعد المحاولة' : 'Go back and retry'),
+          ),
+        ],
+      ),
+    );
+    return leave ?? false;
   }
 
   List<MultiCampaignClaimEntry> _entriesForClaim() {
@@ -359,8 +422,6 @@ class _UnifiedMultiCampaignClaimScreenState
 
   Future<void> _executeDisbursal() async {
     setState(() => _isClaiming = true);
-    final firestore = ref.read(firestoreProvider);
-    final giftsService = ref.read(companyGiftsServiceProvider);
     final entries = _entriesForClaim();
     final isAr = Localizations.localeOf(context).languageCode == 'ar';
 
@@ -370,19 +431,40 @@ class _UnifiedMultiCampaignClaimScreenState
       final primaryCompanySlug = widget.qualifiedCampaigns.isNotEmpty
           ? widget.qualifiedCampaigns.first.campaign.companySlug
           : '';
+      final ops = widget.debugClaimOps ??
+          MultiCampaignClaimOps(
+            duplicateMessage: () async {
+              final dupCheck = await ReceiptDeduplicationHelper.checkReceiptDuplicate(
+                firestore: ref.read(firestoreProvider),
+                receiptNumber: widget.receiptNumber,
+                companySlug: primaryCompanySlug,
+                isMultiScan: true,
+              );
+              return dupCheck.isDuplicate ? dupCheck.rejectionMessage : null;
+            },
+            createReceipt: (entry) => ref
+                .read(firestoreProvider)
+                .collection('receipts_transactions')
+                .doc(entry.receiptId)
+                .set(_receiptDataFor(_qualificationFor(entry))),
+            claim: (entry) {
+              final q = _qualificationFor(entry);
+              return runClaimWithSingleRetry(() => ref.read(companyGiftsServiceProvider).claimCampaignPrizes(
+                    eventId: entry.campaignId,
+                    receiptId: entry.receiptId,
+                    receiptPatch: _claimPatchFor(q),
+                    decrements: _decrementsFor(q),
+                  ));
+            },
+          );
       if (primaryCompanySlug.isNotEmpty && !MultiCampaignClaimRunner.started(entries)) {
-        final dupCheck = await ReceiptDeduplicationHelper.checkReceiptDuplicate(
-          firestore: firestore,
-          receiptNumber: widget.receiptNumber,
-          companySlug: primaryCompanySlug,
-          isMultiScan: true,
-        );
-        if (dupCheck.isDuplicate) {
+        final dupMessage = await ops.duplicateMessage();
+        if (dupMessage != null) {
           if (!mounted) return;
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(
-                dupCheck.rejectionMessage,
+                dupMessage,
                 style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
               ),
               backgroundColor: colorScheme.onSecondaryContainer,
@@ -396,19 +478,8 @@ class _UnifiedMultiCampaignClaimScreenState
       }
 
       final runner = MultiCampaignClaimRunner(
-        createReceipt: (entry) => firestore
-            .collection('receipts_transactions')
-            .doc(entry.receiptId)
-            .set(_receiptDataFor(_qualificationFor(entry))),
-        claim: (entry) {
-          final q = _qualificationFor(entry);
-          return runClaimWithSingleRetry(() => giftsService.claimCampaignPrizes(
-                eventId: entry.campaignId,
-                receiptId: entry.receiptId,
-                receiptPatch: _claimPatchFor(q),
-                decrements: _decrementsFor(q),
-              ));
-        },
+        createReceipt: ops.createReceipt,
+        claim: ops.claim,
       );
       final allDone = await runner.run(entries);
       if (!mounted) return;
@@ -525,7 +596,10 @@ class _UnifiedMultiCampaignClaimScreenState
     );
 
     return PopScope(
-      canPop: !_isClaiming,
+      canPop: !_isClaiming && !_claimRetryPending,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _requestLeave();
+      },
       child: Scaffold(
         backgroundColor: colorScheme.surface,
         appBar: AppBar(
@@ -541,13 +615,13 @@ class _UnifiedMultiCampaignClaimScreenState
               isAr ? Icons.arrow_forward_rounded : Icons.arrow_back_rounded,
             ),
             tooltip: isAr ? 'الرجوع لرفع الفاتورة' : 'Back to Upload',
-            onPressed: (_isClaiming || _isClaimed) ? null : () => Navigator.of(context).pop(),
+            onPressed: (_isClaiming || _isClaimed) ? null : _requestLeave,
           ),
           actions: [
             Padding(
               padding: const EdgeInsetsDirectional.only(end: 8),
               child: TextButton.icon(
-                onPressed: (_isClaiming || _isClaimed) ? null : () => Navigator.of(context).pop(),
+                onPressed: (_isClaiming || _isClaimed) ? null : _requestLeave,
                 icon: const Icon(Icons.close_rounded, size: 20),
                 label: Text(
                   isAr ? 'إلغاء' : 'Cancel',
@@ -697,7 +771,7 @@ class _UnifiedMultiCampaignClaimScreenState
 
                       // Secondary Return / Retake Receipt Button
                       OutlinedButton.icon(
-                        onPressed: (_isClaiming || _isClaimed) ? null : () => Navigator.of(context).pop(),
+                        onPressed: (_isClaiming || _isClaimed) ? null : _requestLeave,
                         style: OutlinedButton.styleFrom(
                           padding: const EdgeInsets.symmetric(vertical: 14),
                           foregroundColor: colorScheme.onSurfaceVariant,

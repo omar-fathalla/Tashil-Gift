@@ -29,6 +29,34 @@ class PortalScope {
     return q;
   }
 
+  /// TAG-146: the company the portal reads. The route slug first; `/ep/<id>`
+  /// has none, so the signed-in portal session's slug (lowercase from the
+  /// server token) is used.
+  static String effectiveSlug(String routeSlug, String? sessionSlug) {
+    final route = routeSlug.trim().toLowerCase();
+    if (route.isNotEmpty) return route;
+    return (sessionSlug ?? '').trim().toLowerCase();
+  }
+
+  /// TAG-146: the portal shell's `events` query.
+  ///
+  /// With a company slug (route or session) it is [events]. Without one, only
+  /// an admin (no portal session) reads `events` unfiltered; a portal session
+  /// with no slug gets null, because the rules refuse an unfiltered list for
+  /// partners and that must not be retried as one.
+  static Query<Map<String, dynamic>>? portalEvents(
+    FirebaseFirestore db, {
+    required String routeSlug,
+    required bool hasPortalSession,
+    String? sessionSlug,
+    String? lockedEventId,
+  }) {
+    final slug = effectiveSlug(routeSlug, hasPortalSession ? sessionSlug : null);
+    if (slug.isNotEmpty) return events(db, slug, lockedEventId: lockedEventId);
+    if (hasPortalSession) return null;
+    return db.collection('events');
+  }
+
   /// Adds `campaignId == lockedEventId` when the session is locked.
   static Query<Map<String, dynamic>> byCampaign(
     Query<Map<String, dynamic>> query, {

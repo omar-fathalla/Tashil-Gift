@@ -21,7 +21,29 @@ bool autoModeAfterSnapshot({
   required List<String> campaignIds,
 }) {
   if (currentAuto) return true;
-  final stillThere = previousActiveId != null && campaignIds.contains(previousActiveId);
+  final stillThere =
+      previousActiveId != null && campaignIds.contains(previousActiveId);
   if (stillThere) return false;
   return campaignIds.length > 1;
+}
+
+/// TAG-143: the picker shows «كل عروض الشركة (تلقائي)» only when auto mode is
+/// on and the company has more than one campaign for reps.
+bool isAutoAllSelected({required bool autoMode, required int campaignCount}) =>
+    autoMode && campaignCount > 1;
+
+/// TAG-143: the campaign line and minimum spend on the rep page's welcome card.
+///
+/// In auto mode every campaign is checked with its own minimum (the scan uses
+/// 0 for the combined pass), so the card names all the company's offers and
+/// shows no single minimum; each campaign's minimum is next to its name in
+/// the picker. On one campaign the card keeps its name and minimum.
+({String name, double? minSpend}) repWelcomeCampaignLine({
+  required bool autoAll,
+  required String campaignName,
+  required double minimumSpend,
+  required String autoAllLabel,
+}) {
+  if (autoAll) return (name: autoAllLabel, minSpend: null);
+  return (name: campaignName, minSpend: minimumSpend > 0 ? minimumSpend : null);
 }

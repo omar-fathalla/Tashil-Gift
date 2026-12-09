@@ -5728,6 +5728,78 @@
     "pageValue": 100,
     "serverUnitsAtLeast": 1
    }
+  },
+  {
+   "name": "TAG-137: English printed name + appended catalog name -> trigger in the name on both sides",
+   "event": {
+    "minimumSpend": 100,
+    "promotionalRules": [
+     {
+      "id": "rule_sunsilk",
+      "ruleTitle": "rule_sunsilk",
+      "triggerProduct": "صنسيلك",
+      "conditionType": "by_spend",
+      "minSpend": 100,
+      "minQuantity": 1,
+      "discountTolerance": 0,
+      "selectedBarcodes": [
+       "6221155999999"
+      ],
+      "rewardType": "voucher",
+      "rewardValue": "25",
+      "allowMultipliers": true
+     }
+    ]
+   },
+   "receipt": [
+    {
+     "name": "SUNSILK SHAMPOO 400ML صنسيلك شامبو 400 مل",
+     "price": 120,
+     "quantity": 1,
+     "barcode": "6221155123456",
+     "isTargetCompany": true
+    }
+   ],
+   "expected": {
+    "eligible": true,
+    "units": 1
+   }
+  },
+  {
+   "name": "TAG-137: catalog-printed name kept once -> trigger in the name on both sides",
+   "event": {
+    "minimumSpend": 100,
+    "promotionalRules": [
+     {
+      "id": "rule_sunsilk",
+      "ruleTitle": "rule_sunsilk",
+      "triggerProduct": "صنسيلك",
+      "conditionType": "by_spend",
+      "minSpend": 100,
+      "minQuantity": 1,
+      "discountTolerance": 0,
+      "selectedBarcodes": [
+       "6221155999999"
+      ],
+      "rewardType": "voucher",
+      "rewardValue": "25",
+      "allowMultipliers": true
+     }
+    ]
+   },
+   "receipt": [
+    {
+     "name": "صنسيلك شامبو 400 مل",
+     "price": 120,
+     "quantity": 1,
+     "barcode": "6221155123456",
+     "isTargetCompany": true
+    }
+   ],
+   "expected": {
+    "eligible": true,
+    "units": 1
+   }
   }
  ]
 }
