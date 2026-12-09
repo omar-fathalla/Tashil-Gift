@@ -118,6 +118,10 @@ class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> {
         Query eventsQuery = firestore.collection('events');
         if (isLocked) {
           eventsQuery = eventsQuery.where('companySlug', isEqualTo: lockedSlug);
+          // TAG-135: a session locked to one campaign may only read that campaign.
+          if (isCampaignLocked) {
+            eventsQuery = eventsQuery.where(FieldPath.documentId, isEqualTo: widget.lockedEventId!.trim());
+          }
         }
         _eventsStream = eventsQuery.snapshots();
       }

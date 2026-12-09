@@ -1517,6 +1517,17 @@ class AppStrings {
     en: 'Upload your purchase receipts and enter the draw',
     hi: 'अपनी खरीद की रसीदें अपलोड करें और ड्रॉ में शामिल हों',
   );
+  // TAG-143: the rep page's auto mode (every company offer is checked).
+  String get repAutoAllCampaigns => _t(
+    ar: 'كل عروض الشركة',
+    en: 'All company offers',
+    hi: 'कंपनी के सभी ऑफ़र',
+  );
+  String get repAutoAllCampaignsOption => _t(
+    ar: 'كل عروض الشركة (تلقائي)',
+    en: 'Smart auto-match (all company offers)',
+    hi: 'कंपनी के सभी ऑफ़र (स्वचालित)',
+  );
   String get minSpendPrefix => _t(
     ar: 'الحد الأدنى للمشاركة:',
     en: 'Minimum spend:',
@@ -4124,11 +4135,6 @@ class AppStrings {
     ar: 'الحملة أو العرض للفاتورة',
     en: 'Offer / campaign for the receipt',
     hi: 'बिल के लिए ऑफ़र / अभियान',
-  );
-  String get repAutoAllCampaigns => _t(
-    ar: 'كل عروض الشركة (تلقائي)',
-    en: 'Smart auto-match (all company offers)',
-    hi: 'कंपनी के सभी ऑफ़र (स्वचालित)',
   );
   String get repMinShort => _t(ar: 'حد أدنى', en: 'Min', hi: 'न्यूनतम');
   String get repPhoneWhatsappHelper => _t(

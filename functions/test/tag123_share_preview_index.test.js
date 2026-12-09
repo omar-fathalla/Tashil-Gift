@@ -222,3 +222,28 @@ test("$ patterns and markup in query values stay literal and escaped", async () 
   assert.equal(res.body.includes("<script>alert(1)"), false);
   assert.equal(count(res.body, "window.tashilHardReload ="), 1);
 });
+
+// TAG-132: the splash is dismissed only by flutter-first-frame (no observer
+// on <flutter-view>), and both pages carry the 20s/40s watchdog.
+function assertSplashDismissAndWatchdog(body) {
+  assert.equal(body.includes("MutationObserver"), false, "no dismiss MutationObserver");
+  assert.equal(count(body, "addEventListener('flutter-first-frame', dismissSplashLoader)"), 1);
+  for (const marker of ["splash-retry", "}, 20000);", "}, 40000);", "tashil_splash_autoreload", "tashilHardReload"]) {
+    assert.ok(body.includes(marker), marker);
+  }
+}
+
+test("web/index.html: splash waits for flutter-first-frame, watchdog present", () => {
+  assertSplashDismissAndWatchdog(repoIndexHtml);
+});
+
+test("fallback page: splash waits for flutter-first-frame, watchdog present", async () => {
+  const res = await invoke({ fetcher: async () => "" });
+  assert.equal(res.headers["x-share-preview-shell"], "fallback");
+  assertSplashDismissAndWatchdog(res.body);
+  // The listener is registered before Flutter's bootstrap script is loaded.
+  assert.ok(
+    res.body.indexOf("flutter-first-frame") < res.body.indexOf('src="/flutter_bootstrap.js"'),
+    "listener before bootstrap",
+  );
+});

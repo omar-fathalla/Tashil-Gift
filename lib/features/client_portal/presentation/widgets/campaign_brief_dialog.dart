@@ -76,7 +76,11 @@ class _CampaignBriefDialogState extends ConsumerState<CampaignBriefDialog> {
     _branchesRequested = true;
     Future(() async {
       try {
-        final list = await ref.read(retailChainsServiceProvider).getAllBranches();
+        // TAG-71: campaign branches only (anonymous reps can't list all).
+        final list = await ref.read(retailChainsServiceProvider).getCampaignBranches(
+              branchIds: event.branchIds,
+              retailChainId: event.retailChainId,
+            );
         if (mounted) setState(() => _dbBranches = list);
       } catch (_) {}
     });

@@ -7,6 +7,7 @@
  * Run from functions/: npm run test:emulator (demo-* project only).
  */
 const test = require("node:test");
+const { settlePublicSlug } = require("./settle_public_slug");
 const assert = require("node:assert");
 const admin = require("../admin_sdk");
 const { applyCampaignPrizeClaim } = require("../security_functions")._testing;
@@ -77,6 +78,7 @@ test.before(async () => {
     await db.collection("events").doc(`E130_${id}`).set(campaign(id));
     await db.collection("receipts_transactions").doc(receiptId(`E130_${id}`)).set(createdReceipt(`E130_${id}`));
   }
+  await settlePublicSlug(db, "bundle130", { eventIds: ["E130_a", "E130_b"] });
 });
 
 test("anonymous rep claims both campaigns of one receipt, each with its own receipt id", { skip: !RUN }, async () => {
@@ -119,6 +121,7 @@ test("a consuming campaign in the same bundle stays open while the normal one is
     game_type: "chooseGift", game_played: false, prize_won: "", remaining_chances: 1, target_company_total: 200,
   }));
   await db.collection("receipts_transactions").doc(receiptId("E130_n")).set(createdReceipt("E130_n"));
+  await settlePublicSlug(db, "bundle130", { eventIds: ["E130_c", "E130_n"] });
   await claim("n", "S-N1");
   assert.strictEqual(await stock("n"), 4);
   const c = (await db.collection("receipts_transactions").doc(receiptId("E130_c")).get()).data();

@@ -212,6 +212,33 @@ function cleanMovement(m, slug, types, performedBy) {
   };
 }
 
+/** TAG-135: a campaign user's token carries lockedEventId; "" for everyone else. */
+function lockedEventOf(request) {
+  const t = (request.auth && request.auth.token) || {};
+  return s(t.role) === "partner" ? s(t.lockedEventId) : "";
+}
+
+function assertLockedEvent(locked, eventId) {
+  if (locked && eventId !== locked) {
+    throw new HttpsError("permission-denied", "الجلسة دي مقفولة على حملة واحدة.");
+  }
+}
+
+/** Gift keys (giftId and name, lower case) of the given allocatedPrizes lists. */
+function giftKeysOf(...lists) {
+  const keys = new Set();
+  for (const list of lists) {
+    for (const p of Array.isArray(list) ? list : []) {
+      if (!p || typeof p !== "object") continue;
+      const id = s(p.giftId).toLowerCase();
+      const name = s(p.name).toLowerCase();
+      if (id) keys.add(id);
+      if (name) keys.add(name);
+    }
+  }
+  return keys;
+}
+
 /** Caller must be staff, or a partner with ops access to this company. */
 function authorize(request, slug) {
   if (!request.auth) throw new HttpsError("unauthenticated", "Sign-in required.");
@@ -251,7 +278,7 @@ async function syncAvailable(db, slug) {
   await batch.commit();
 }
 
-async function bulk(db, data, slug, performedBy) {
+async function bulk(db, data, slug, performedBy, locked = "") {
   const events = data.events;
   if (!Array.isArray(events) || events.length === 0 || events.length > MAX_EVENTS) throw bad("events is invalid.");
   const movements = Array.isArray(data.movements) ? data.movements : [];
@@ -266,6 +293,7 @@ async function bulk(db, data, slug, performedBy) {
       if (!Array.isArray(e.branchNames) || e.branchNames.length > 1000) throw bad("branchNames is invalid.");
       branchNames = e.branchNames.map((b) => str(b, 300, "branchNames"));
     }
+    assertLockedEvent(locked, eventId);
     return { eventId, prizes, branchNames };
   });
 
@@ -281,6 +309,17 @@ async function bulk(db, data, slug, performedBy) {
       }
       warnings.push(...assertConsumedKept(snap.get("allocatedPrizes"), items[i].prizes, handedList[i]));
     });
+    if (locked) {
+      // TAG-135 review a3f11a77 note 1: a campaign user logs stock movements
+      // only for gifts of its own campaign, tagged with that campaign.
+      const keys = giftKeysOf(snaps[0].get("allocatedPrizes"), items[0].prizes);
+      for (const m of cleanMoves) {
+        if (!keys.has(m.giftId.toLowerCase())) {
+          throw new HttpsError("permission-denied", "الحركة لهدية مش في الحملة دي.");
+        }
+        m.eventId = locked;
+      }
+    }
     items.forEach((it, i) => {
       // TAG-38: a stock re-allocation; an open campaign edit must not overwrite it.
       const patch = { allocatedPrizes: it.prizes, stockRev: FieldValue.increment(1) };
@@ -293,9 +332,10 @@ async function bulk(db, data, slug, performedBy) {
   return { ok: true, updatedEvents: items.length, movements: cleanMoves.length, warnings: warnings.slice(0, 100) };
 }
 
-async function settlement(db, data, slug, performedBy) {
+async function settlement(db, data, slug, performedBy, locked = "") {
   const eventId = str(data.eventId, 128, "eventId");
   if (!eventId || eventId.includes("/")) throw bad("eventId is invalid.");
+  assertLockedEvent(locked, eventId);
   const prizes = cleanPrizes(data.allocatedPrizes);
   const st = data.settlement || {};
   const snapshots = st.branchSnapshots;
@@ -305,6 +345,12 @@ async function settlement(db, data, slug, performedBy) {
   const settlementRef = db.collection("campaign_stock_settlements").doc();
   const movement = cleanMovement({ ...(data.movement || {}), reference: settlementRef.id },
     slug, new Set(["settlement_cycle"]), performedBy);
+  if (locked) {
+    // The client logs the settlement under the campaign id; a campaign user
+    // may not log it under anything else.
+    movement.giftId = eventId;
+    movement.eventId = eventId;
+  }
 
   await db.runTransaction(async (tx) => {
     const snap = await tx.get(eventRef);
@@ -349,9 +395,10 @@ async function updateBranchAllocationsHandler(db, request) {
   }
   const performedBy = s(request.auth.token.email) || "مشرف شركة الدعاية / العمليات";
   const action = s(data.action);
-  if (action === "bulk") return bulk(db, data, slug, performedBy);
-  if (action === "settlement") return settlement(db, data, slug, performedBy);
+  const locked = lockedEventOf(request);
+  if (action === "bulk") return bulk(db, data, slug, performedBy, locked);
+  if (action === "settlement") return settlement(db, data, slug, performedBy, locked);
   throw bad("action is invalid.");
 }
 
-module.exports = { updateBranchAllocationsHandler, _test: { cleanPrize, assertConsumedKept, authorize, buildHandedOut } };
+module.exports = { updateBranchAllocationsHandler, _test: { cleanPrize, assertConsumedKept, authorize, buildHandedOut, lockedEventOf, giftKeysOf } };

@@ -446,7 +446,8 @@ Live: playground tab "التنبيهات".
   4dp gap) in `web/index.html` and the `share_preview.js` fallback. Colours
   are CSS variables equal to `ColorScheme.fromSeed(AppTheme.defaultSeedColor)`
   (light), checked by `test/tag129_splash_colors_test.dart`. Reduced motion:
-  the bar stands still.
+  the bar stands still. It hides only on `flutter-first-frame` (TAG-132),
+  so there is no blank gap between the splash and Flutter's first frame.
 - Not adopted: the optional Expressive *wavy* progress style. Flutter does
   not ship it; revisit when it does.
 
