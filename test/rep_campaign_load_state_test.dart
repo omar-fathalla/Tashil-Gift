@@ -448,7 +448,7 @@ void main() {
       );
       await _settle(tester);
 
-      expect(find.textContaining('2 عروض متاحة'), findsOneWidget);
+      expect(find.textContaining('عرضين متاحين'), findsOneWidget);
     });
 
     testWidgets('?event= link to a campaign starting tomorrow -> noCampaign', (

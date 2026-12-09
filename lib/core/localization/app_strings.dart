@@ -1526,7 +1526,7 @@ class AppStrings {
   String get repAutoAllCampaignsOption => _t(
     ar: 'كل عروض الشركة (تلقائي)',
     en: 'Smart auto-match (all company offers)',
-    hi: 'स्मार्ट ऑटो-मैच (कंपनी के सभी ऑफ़र)',
+    hi: 'कंपनी के सभी ऑफ़र (स्वचालित)',
   );
   String get minSpendPrefix => _t(
     ar: 'الحد الأدنى للمشاركة:',
@@ -4105,7 +4105,51 @@ class AppStrings {
   // TAG-113: rep campaign guide and gift balance dialogs. The Arabic text is
   // exactly the text the dialogs showed before (Maestro and Patrol look for it).
   // ---------------------------------------------------------------------------
-  String repGuideOffersCount(int n) => _t(ar: '$n عروض', en: '$n offers', hi: '$n ऑफ़र');
+  /// TAG-134: Arabic count forms. 1 and 2 have their own words; 3-10 take
+  /// the plural; 0 and 11+ take the singular noun after the number.
+  /// [one]/[two] are full phrases, [few]/[many] are nouns after the number.
+  static String arabicCount(
+    int n, {
+    required String one,
+    required String two,
+    required String few,
+    required String many,
+  }) {
+    if (n == 1) return one;
+    if (n == 2) return two;
+    if (n == 0 || (n >= 3 && n <= 10)) return '$n $few';
+    return '$n $many';
+  }
+
+  String repGuideOffersCount(int n) => _t(
+    ar: arabicCount(n, one: 'عرض واحد', two: 'عرضين', few: 'عروض', many: 'عرض'),
+    en: n == 1 ? '1 offer' : '$n offers',
+    hi: '$n ऑफ़र',
+  );
+  String repOffersAvailable(int n) => _t(
+    ar: arabicCount(n, one: 'عرض واحد متاح', two: 'عرضين متاحين', few: 'عروض متاحة', many: 'عرض متاح'),
+    en: n == 1 ? '1 offer available' : '$n offers available',
+    hi: '$n ऑफ़र उपलब्ध',
+  );
+  String get repCampaignPickerLabel => _t(
+    ar: 'الحملة أو العرض للفاتورة',
+    en: 'Offer / campaign for the receipt',
+    hi: 'बिल के लिए ऑफ़र / अभियान',
+  );
+  String get repMinShort => _t(ar: 'حد أدنى', en: 'Min', hi: 'न्यूनतम');
+  String get repPhoneWhatsappHelper => _t(
+    ar: 'اكتب الرقم علشان العميل يوصله تهنئة الهدية على الواتساب',
+    en: 'Add the number to send the gift message on WhatsApp',
+    hi: 'ग्राहक को WhatsApp पर उपहार संदेश भेजने के लिए नंबर लिखें',
+  );
+  String get repBriefAction => _t(ar: 'الدليل', en: 'Brief', hi: 'गाइड');
+  String get repBriefTooltip => _t(
+    ar: 'فكرة وشروط العرض + دليل وقواعد الحملة',
+    en: 'Offer brief, terms & campaign guide',
+    hi: 'ऑफ़र का सार, शर्तें और अभियान गाइड',
+  );
+  String get repStockAction => _t(ar: 'الرصيد', en: 'Stock', hi: 'स्टॉक');
+  String get repInvoicesAction => _t(ar: 'الفواتير', en: 'Invoices', hi: 'बिल');
   String get repGuideTitle => _t(ar: 'دليل وقواعد الحملة', en: 'Campaign Guide', hi: 'अभियान गाइड');
   String get repGuideSubtitle => _t(
     ar: 'مرجع سريع للمندوب والمبيعات',
@@ -4134,12 +4178,25 @@ class AppStrings {
     hi: 'भाग लेने वाली शाखाएँ',
   );
   String get repGuideAllBranches => _t(ar: 'كل الفروع', en: 'All branches', hi: 'सभी शाखाएँ');
-  String repGuideBranchCount(int n) => _t(ar: '$n فرع', en: '$n branches', hi: '$n शाखाएँ');
-  String repGuideBuyQuantity(int n, String product) => _t(
-    ar: '$n من [$product]',
-    en: '$n of [$product]',
-    hi: '[$product] में से $n',
+  String repGuideBranchCount(int n) => _t(
+    ar: arabicCount(n, one: 'فرع واحد', two: 'فرعين', few: 'فروع', many: 'فرع'),
+    en: n == 1 ? '1 branch' : '$n branches',
+    hi: n == 1 ? '1 शाखा' : '$n शाखाएँ',
   );
+  /// TAG-134: no brackets around an empty product (quantity rules since
+  /// TAG-102 list their items in selectedBarcodes/selectedProductNames and
+  /// leave triggerProduct empty).
+  String repGuideBuyQuantity(int n, String product) {
+    final p = product.trim();
+    if (p.isEmpty) {
+      return _t(
+        ar: '$n قطعة من منتجات العرض',
+        en: '$n pcs of the offer products',
+        hi: 'ऑफ़र उत्पादों में से $n',
+      );
+    }
+    return _t(ar: '$n من [$p]', en: '$n of [$p]', hi: '[$p] में से $n');
+  }
   String repGuideBranchesCondition(String branches) => _t(
     ar: 'الفروع والمنافذ: $branches',
     en: 'Branches & outlets: $branches',
@@ -4164,6 +4221,11 @@ class AppStrings {
   String repBalancePieces(int n) => _t(ar: '$n قطعة', en: '$n pcs', hi: '$n पीस');
   String repBalanceInvoices(int n) => _t(ar: '$n فاتورة', en: '$n invoices', hi: '$n बिल');
   String get repBalanceDisbursedToday => _t(ar: 'منصرف اليوم', en: 'Given out today', hi: 'आज वितरित');
+  String get repBalanceDisbursedOnDay => _t(ar: 'منصرف في اليوم ده', en: 'Given out that day', hi: 'उस दिन वितरित');
+  String get repBalanceDisbursedAllTime => _t(ar: 'المنصرف كله', en: 'Given out (all time)', hi: 'कुल वितरित');
+  /// TAG-134: label above the per-gift disbursed count, matching the period shown.
+  String repBalanceDisbursedLabel({required bool isToday, required bool isAllTime}) =>
+      isAllTime ? repBalanceDisbursedAllTime : (isToday ? repBalanceDisbursedToday : repBalanceDisbursedOnDay);
   String get repBalancePinnedHint => _t(
     ar: 'تم تثبيت هذا الفرع كافتراضي (يفتح تلقائياً عند فتح النافذة)',
     en: 'This branch is pinned as your default (it opens automatically with this window)',
