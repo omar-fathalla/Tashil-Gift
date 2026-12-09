@@ -2,7 +2,7 @@
     "version": "0.2.0",
     "configurations": [
         {
-            "name": "Tashil Gift (Chrome)",
+            "name": "Tashil Gift DEV (Chrome)",
             "request": "launch",
             "type": "dart",
             "program": "lib/main.dart",
@@ -10,11 +10,12 @@
                 "-d",
                 "chrome",
                 "--web-port",
-                "8080"
+                "7357",
+                "--dart-define=APP_ENV=dev"
             ]
         },
         {
-            "name": "Tashil Gift (Web Server - Port 8080)",
+            "name": "Tashil Gift DEV (Web Server - Port 7357)",
             "request": "launch",
             "type": "dart",
             "program": "lib/main.dart",
@@ -22,14 +23,44 @@
                 "-d",
                 "web-server",
                 "--web-port",
-                "8080"
+                "7357",
+                "--dart-define=APP_ENV=dev"
             ]
         },
         {
-            "name": "Tashil Gift (Auto Device)",
+            "name": "Tashil Gift DEV (Auto Device)",
             "request": "launch",
             "type": "dart",
-            "program": "lib/main.dart"
+            "program": "lib/main.dart",
+            "args": [
+                "--dart-define=APP_ENV=dev"
+            ]
+        },
+        {
+            "name": "Tashil Gift EMULATORS (Web Server - Port 7357)",
+            "request": "launch",
+            "type": "dart",
+            "program": "lib/main.dart",
+            "args": [
+                "-d",
+                "web-server",
+                "--web-port",
+                "7357",
+                "--dart-define=FIREBASE_EMULATOR=true"
+            ]
+        },
+        {
+            "name": "⚠️ Tashil Gift PRODUCTION (Chrome) - real data",
+            "request": "launch",
+            "type": "dart",
+            "program": "lib/main.dart",
+            "args": [
+                "-d",
+                "chrome",
+                "--web-port",
+                "7360",
+                "--dart-define=APP_ENV=prod"
+            ]
         }
     ]
 }
