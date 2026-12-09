@@ -54,6 +54,33 @@ class LinkedGiftAllocation {
     );
   }
 
+  /// TAG-139: a rule's linked gift saved without its type or value (older
+  /// editors, the dev seed) reads back as a 0-value 'product', so a voucher
+  /// card was claimed with isVoucher false, unitValue 0 and no serial field.
+  /// The campaign's own stock row with the same giftId is the truth: when the
+  /// linked gift has no value, take the type and value from it. A gift with a
+  /// value, or with no stock row, is kept as is.
+  static List<LinkedGiftAllocation> fillFromAllocatedPrizes(
+    List<LinkedGiftAllocation> gifts,
+    List<AllocatedPrize> prizes,
+  ) {
+    if (gifts.isEmpty || prizes.isEmpty) return gifts;
+    return gifts.map((g) {
+      if (g.unitValue > 0 || g.giftId.isEmpty) return g;
+      AllocatedPrize? row;
+      for (final p in prizes) {
+        if (p.giftId == g.giftId) {
+          row = p;
+          break;
+        }
+      }
+      if (row == null) return g;
+      final type = row.isVoucher ? 'voucher' : row.giftType;
+      if (type == g.giftType && row.unitValue <= 0) return g;
+      return g.copyWith(giftType: type, unitValue: row.unitValue > 0 ? row.unitValue : g.unitValue);
+    }).toList();
+  }
+
   factory LinkedGiftAllocation.fromMap(Map<String, dynamic> data) {
     return LinkedGiftAllocation(
       giftId: data['giftId']?.toString() ?? '',
@@ -427,26 +454,72 @@ class PromotionalRuleItem {
     return linkedGifts.map((g) => g.quantity > 1 ? '${g.quantity} × ${g.giftName}' : g.giftName).join(' + ');
   }
 
+  /// TAG-131: listed items wherever they are stored (ids, barcodes, names or
+  /// the product set), for display only.
+  int get listedItemCount {
+    final ids = selectedProductIds.where((id) => id.trim().isNotEmpty).length;
+    final b = listedBarcodeCount;
+    final n = listedNameCount;
+    return [ids, b, n].reduce((a, c) => a > c ? a : c);
+  }
+
+  /// TAG-131: the reward to show. A rule written outside the editor (the dev
+  /// seed, a script, an older campaign) may have no [rewardValue]; its linked
+  /// gifts are the reward then. Empty only when the rule names no reward.
+  String get displayReward {
+    if (rewardValue.trim().isNotEmpty) return rewardValue;
+    final gifts = linkedGiftsSummary.trim();
+    if (gifts.isNotEmpty) return gifts;
+    return rewardOptions.map((o) => o.label).where((l) => l.trim().isNotEmpty).join(' / ');
+  }
+
+  /// TAG-131: the products a condition names when there is no trigger text:
+  /// the listed count, else the TAG-134 fallback «منتجات العرض».
+  String get _listedProductsPlain {
+    final count = listedItemCount;
+    if (count > 0) {
+      final items = count == 1
+          ? 'صنف واحد'
+          : count == 2
+              ? 'صنفين'
+              : (count <= 10 ? '$count أصناف' : '$count صنف');
+      return '$items من الكتالوج';
+    }
+    return 'منتجات العرض';
+  }
+
+  /// The products a condition names, never «[]».
+  String get _conditionProductsText =>
+      triggerProduct.trim().isNotEmpty ? '[$triggerProduct]' : _listedProductsPlain;
+
+  /// Combo brands, else the trigger text, else the listed products.
+  String get _comboProductsText => requiredBrands.isNotEmpty
+      ? requiredBrands.join(' و ')
+      : (triggerProduct.trim().isNotEmpty ? triggerProduct : _listedProductsPlain);
+
   /// Human-readable summary of the condition
   String get conditionSummaryText {
+    // TAG-134 / TAG-131: a rule saved with only listed barcodes/names (no
+    // free-text product) used to show «[]».
+    final productText = _conditionProductsText;
     final spendInt = minSpend == minSpend.roundToDouble() ? minSpend.toInt() : minSpend;
     final toleranceText = discountTolerance > 0 ? ' (سماحية خصومات ${discountTolerance.toInt()} ج.م)' : '';
     if (hasSpendRange) {
       final maxSpendInt = maxSpend == maxSpend!.roundToDouble() ? maxSpend!.toInt() : maxSpend;
       if (isCombo) {
-        final brandsList = requiredBrands.isNotEmpty ? requiredBrands.join(' و ') : triggerProduct;
+        final brandsList = _comboProductsText;
         return 'شراء بقيمة من $spendInt إلى $maxSpendInt ج.م من ($brandsList معاً)$toleranceText';
       } else {
-        return 'شراء بقيمة من $spendInt إلى $maxSpendInt ج.م من [$triggerProduct]$toleranceText';
+        return 'شراء بقيمة من $spendInt إلى $maxSpendInt ج.م من $productText$toleranceText';
       }
     }
     if (isCombo) {
-      final brandsList = requiredBrands.isNotEmpty ? requiredBrands.join(' و ') : triggerProduct;
+      final brandsList = _comboProductsText;
       return 'شراء بقيمة $spendInt ج.م أو أكثر من ($brandsList معاً)$toleranceText';
     } else if (isSpendBased) {
-      return 'شراء بقيمة $spendInt ج.م أو أكثر من [$triggerProduct]$toleranceText';
+      return 'شراء بقيمة $spendInt ج.م أو أكثر من $productText$toleranceText';
     } else {
-      return 'شراء كمية ($minQuantity) قطعة أو أكثر من [$triggerProduct]';
+      return 'شراء كمية ($minQuantity) قطعة أو أكثر من $productText';
     }
   }
 

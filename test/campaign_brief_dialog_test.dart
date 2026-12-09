@@ -88,7 +88,7 @@ void main() {
         expect(find.byType(AppBar), findsOneWidget);
         expect(find.byType(CloseButton), findsOneWidget);
         expect(find.text('دليل وقواعد الحملة'), findsOneWidget);
-        expect(find.text('2 عروض'), findsOneWidget);
+        expect(find.text('عرضين'), findsOneWidget); // TAG-134 dual
         expect(find.text('الهدايا'), findsOneWidget);
         expect(find.text('الفواتير'), findsOneWidget);
         expect(find.text('إغلاق الدليل'), findsOneWidget);
@@ -139,7 +139,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.bySemanticsLabel('دليل وقواعد الحملة'), findsOneWidget);
-      expect(find.bySemanticsLabel('2 عروض'), findsOneWidget);
+      expect(find.bySemanticsLabel('عرضين'), findsOneWidget);
       expect(find.bySemanticsLabel('كلير 90 مل هدية'), findsOneWidget);
       expect(find.bySemanticsLabel('2 × فواتشر 50 جنيه'), findsOneWidget);
       handle.dispose();

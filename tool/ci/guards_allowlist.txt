@@ -16,10 +16,6 @@ prod-project | .github/workflows/checks.yml | description: "prod (default, tashi
 prod-project | firebase.json | "bucket": "tashil-gift.firebasestorage.app" | prod Storage rules target; tool/dev/render_firebase_dev_json.py swaps it for dev
 prod-project | firebase.json | us-central1-tashil-gift.cloudfunctions.net | prod CSP connect-src; dev adds its own host at render time
 
-# --- Legacy preview channel on tashil-gift (Hosting files only), off with DISABLE_PROD_PREVIEW_FALLBACK. ---
-prod-project     | .github/workflows/dev-preview.yml | --project tashil-gift --expires 7d | legacy pr-N channel on prod Hosting
-firebase-project | .github/workflows/dev-preview.yml | --project tashil-gift --expires 7d | legacy pr-N channel on prod Hosting
-
 # --- Guards that name prod in order to refuse it. ---
 prod-project | tool/seed_dev_lib.js | const PROD_PROJECT_ID = "tashil-gift"; | seed refuses prod
 prod-project | tool/seed_dev_lib.js | REFUSED: tashil-gift is PRODUCTION | seed refusal message

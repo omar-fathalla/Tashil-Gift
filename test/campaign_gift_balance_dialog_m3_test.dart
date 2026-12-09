@@ -284,7 +284,8 @@ void main() {
       final s = AppStrings.fromLocale(lang);
       expect(find.text(s.repBalancePieces(3)), findsOneWidget);
       expect(find.text(s.repBalanceInvoices(2)), findsOneWidget);
-      expect(find.text('300 ج.م'), findsOneWidget); // currency comes from the active country
+      // TAG-134: the currency follows the language (EGP in en/hi).
+      expect(find.text('300 EGP'), findsOneWidget);
       expect(find.text(s.repBalanceDisbursedToday), findsNWidgets(2));
 
       const data = ['قسيمة شراء 150 جنيه', 'كلير 90 مل', _branch, 'حملة الشتاء', 'يونيليفر', 'ج.م'];

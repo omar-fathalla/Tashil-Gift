@@ -17,6 +17,7 @@ feature / fix branch  ──PR──►  dev  ──release PR──►  main  �
 | الحدث | الـ workflow | بيعمل إيه | بينشر |
 |---|---|---|---|
 | PR على `dev` | `dev-preview.yml` | `checks.yml` | Hosting preview `pr-<N>` (7 أيام) |
+| قفل/دمج PR على `dev` | `dev-preview-cleanup.yml` | — | يمسح `pr-<N>` من `tashil-gift-dev` (الحد 50 channel، TAG-142) |
 | push على `dev` | `dev-preview.yml` | `checks.yml` | Hosting preview قناة `dev` |
 | PR أو push على `dev` | `gate.yml` (TAG-82) | `tool/ci/run_gate.sh --ci`: الـ static guards و rules/functions على الـ emulator، و Patrol web (job `patrol`) لو الـ UI أو الـ rules أو `patrol_test/` اتغيروا، حسب الملفات اللي اتغيرت. عشان يوقف الدمج، `gate` و `patrol` الاتنين يتعملوا required checks على `dev` (`patrol` بيعدّي لوحده لما التغيير مش محتاجه) | ولا حاجة |
 | push على `main` | `deploy-production.yml` | `checks.yml` ثم موافقة environment `production` | `hosting,functions,firestore:rules` على `tashil-gift` |
@@ -106,5 +107,5 @@ gcloud projects add-iam-policy-binding "$P" --member="serviceAccount:$N-compute@
 
 ## الخطة الجاية (مشروع Dev Environment `P-TAG-16`)
 
-* المعاينات وقناة `dev` تتحوّل لمشروع `tashil-gift-dev` (TAG-23، TAG-27).
+* ~~المعاينات وقناة `dev` تتحوّل لمشروع `tashil-gift-dev`~~: اتعملت (TAG-23)، والمعاينة القديمة على `tashil-gift` اتشالت (TAG-27).
 * required reviewer على environment `production` (TAG-20) و branch protection على `main` (TAG-21).

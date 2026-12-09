@@ -446,7 +446,7 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
   Widget build(BuildContext context) {
     final strings = AppStrings.of(ref);
     final isAr = strings.isAr;
-    final currencySymbol = ref.watch(activeCountryProvider).currencySymbol;
+    final currencySymbol = ref.watch(activeCountryProvider).currencySymbolFor(strings.languageCode);
 
     Stream<DocumentSnapshot<Map<String, dynamic>>>? eventDocStream;
     Stream<QuerySnapshot<Map<String, dynamic>>>? transactionsStream;
@@ -738,7 +738,12 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
     final title = _selectedTab == 0
         ? strings.promoterDailyDisbursalTitle
         : strings.promoterGiftsBalanceTitle;
-    final subtitle = '${event.eventName} (${event.targetCompany})';
+    // TAG-134: isolate each name so a Latin company name inside Arabic text
+    // keeps its brackets in the right place.
+    final subtitle = '\u2068${event.eventName}\u2069 (\u2068${event.targetCompany}\u2069)';
+    // The line follows the campaign name's own direction: an Arabic name on an
+    // English/Hindi page was reordered by the LTR paragraph (dev test, TAG-134).
+    final subtitleDirection = _firstStrongIsRtl(event.eventName) ? TextDirection.rtl : TextDirection.ltr;
 
     final mode = Padding(
       padding: const EdgeInsets.fromLTRB(
@@ -786,6 +791,8 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
         Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
         Text(
           subtitle,
+          key: const ValueKey('rep-balance-subtitle'),
+          textDirection: subtitleDirection,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
@@ -870,7 +877,10 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
             Row(
               children: [
                 IconButton(
-                  icon: const Icon(Icons.chevron_right_rounded),
+                  // TAG-134: chevron_left/right mirror in RTL (matchTextDirection),
+                  // so «previous» uses chevron_left to point to the line start.
+                  key: const ValueKey('rep-balance-prev-day'),
+                  icon: const Icon(Icons.chevron_left_rounded),
                   tooltip: strings.previousDayTooltip,
                   onPressed: () {
                     setState(() {
@@ -895,7 +905,8 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
                   ),
                 ),
                 IconButton(
-                  icon: const Icon(Icons.chevron_left_rounded),
+                  key: const ValueKey('rep-balance-next-day'),
+                  icon: const Icon(Icons.chevron_right_rounded),
                   tooltip: strings.nextDayTooltip,
                   onPressed: _isToday(_selectedDate)
                       ? null
@@ -1010,7 +1021,13 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                Text(strings.repBalanceDisbursedToday, style: textTheme.labelSmall),
+                Text(
+                  strings.repBalanceDisbursedLabel(
+                    isToday: _isToday(_selectedDate),
+                    isAllTime: _isAllTime,
+                  ),
+                  style: textTheme.labelSmall,
+                ),
                 Text(
                   strings.repBalancePieces(disbursedCount),
                   style: textTheme.titleMedium?.copyWith(
@@ -1218,4 +1235,17 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
       ),
     );
   }
+}
+
+/// TAG-134: true when the first letter with a strong direction is Arabic/Hebrew.
+bool _firstStrongIsRtl(String text) {
+  for (final r in text.runes) {
+    if ((r >= 0x0590 && r <= 0x08FF) || (r >= 0xFB1D && r <= 0xFDFF) || (r >= 0xFE70 && r <= 0xFEFF)) {
+      return true;
+    }
+    if ((r >= 0x41 && r <= 0x5A) || (r >= 0x61 && r <= 0x7A) || (r >= 0x00C0 && r <= 0x024F) || (r >= 0x0900 && r <= 0x097F)) {
+      return false;
+    }
+  }
+  return false;
 }

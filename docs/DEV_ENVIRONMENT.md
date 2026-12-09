@@ -121,7 +121,18 @@ https://github.com/omar-fathalla/Tashil-Gift/settings/secrets/actions ← **New 
 ### خطوة 9 (اختياري) — متغيرات GitHub
 https://github.com/omar-fathalla/Tashil-Gift/settings/variables/actions
 * `DEV_AUTO_DEPLOY_BACKEND=true`: كل push على `dev` ينشر functions و rules و indexes على dev كمان، مش Hosting بس.
-* `DISABLE_PROD_PREVIEW_FALLBACK=true`: يقفل المعاينات القديمة اللي على الإنتاج (قرار TAG-27).
+
+### خطوة 9b — CORS على bucket الـ Storage (TAG-147)
+على الويب صورة الفاتورة بتتحمّل كـ bytes (`Image.network` على CanvasKit في `invoices_log_screen.dart`، والتحميل وإعادة الفحص بـ `getData`/`http.get`)، فالـ bucket لازم يسمح بالـ origin بتاع الموقع، وإلا الصورة ما بتظهرش وفيه CORS error في الـ console. `firebase deploy` **مابيطبّقش CORS**، فالأمر ده بيتشغّل يدوي مرة واحدة (وتاني لو الـ bucket اتعمل من جديد):
+
+```bash
+gcloud config get-value account   # لازم حسابك، والمشروع tashil-gift-dev مش أي مشروع تاني
+gcloud storage buckets describe gs://tashil-gift-dev.firebasestorage.app --format="json(cors_config)"   # قبل
+gcloud storage buckets update gs://tashil-gift-dev.firebasestorage.app --cors-file=tool/dev/storage_cors_dev.json
+gcloud storage buckets describe gs://tashil-gift-dev.firebasestorage.app --format="json(cors_config)"   # بعد
+```
+
+`tool/dev/storage_cors_dev.json`: origins الـ dev بالاسم بس (`tashil-gift-dev.web.app`، `tashil-gift-dev.firebaseapp.com`، والتشغيل المحلي على `7357`) و`GET`/`HEAD` بس، من غير `*`. ملحوظة: قنوات المعاينة `pr-<N>` ليها origin مختلف، فالصور مش هتظهر فيها لحد ما نضيفها. الـ bucket بتاع الإنتاج (`gs://tashil-gift.firebasestorage.app`) **ما يتلمسش** ولا يتقري من غير موافقة محمد.
 
 ### خطوة 10 — المفتاح القديم (TAG-10)
 المفتاح اللي كان مكتوب في ملفات الـ AI لسه في تاريخ الريبو، وهو Browser key بتاع الإنتاج:
@@ -141,7 +152,7 @@ https://github.com/omar-fathalla/Tashil-Gift/settings/variables/actions
    * كل PR على `dev` بياخد معاينة `pr-<N>` على `tashil-gift-dev`، وتعليق فيه الرابط في الـ PR.
    * كل push على `dev` بيحدّث https://tashil-gift-dev.web.app.
 
-**لحد ما الـ secret والـ config يبقوا جاهزين**، `dev-preview.yml` بيتخطى نشر dev (ملاحظة في الـ summary، من غير ما يفشل)، والمعاينات بتفضل زي النهارده على مشروع الإنتاج، Hosting بس.
+**لو الـ secret أو الـ config ناقص**، `dev-preview.yml` بيتخطى نشر dev (ملاحظة في الـ summary، من غير ما يفشل) ومفيش معاينة خالص. المعاينة القديمة على مشروع الإنتاج اتشالت (TAG-27)، فعمر PR ما بينشر على `tashil-gift`.
 
 ---
 

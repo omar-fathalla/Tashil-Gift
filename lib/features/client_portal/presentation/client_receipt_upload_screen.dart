@@ -3195,23 +3195,21 @@ class _ClientReceiptUploadScreenState
             RepPageAction(
               identifier: E2eIds.promoterBrief,
               icon: Icons.campaign_rounded,
-              label: isAr ? 'الدليل' : 'Brief',
-              tooltip: isAr
-                  ? 'فكرة وشروط العرض + دليل وقواعد الحملة'
-                  : 'Offer brief, terms & campaign guide',
+              label: strings.repBriefAction,
+              tooltip: strings.repBriefTooltip,
               onPressed: () => CampaignBriefDialog.show(context, event),
             ),
             RepPageAction(
               identifier: E2eIds.promoterGiftBalance,
               icon: Icons.card_giftcard_rounded,
-              label: isAr ? 'الرصيد' : 'Stock',
+              label: strings.repStockAction,
               tooltip: strings.promoterGiftsBalanceTooltip,
               onPressed: () => CampaignGiftBalanceDialog.show(context, event),
             ),
             RepPageAction(
               identifier: E2eIds.promoterInvoices,
               icon: Icons.receipt_long_rounded,
-              label: isAr ? 'الفواتير' : 'Invoices',
+              label: strings.repInvoicesAction,
               tooltip: strings.promoterInvoicesLogTooltip,
               onPressed: () => PromoterInvoicesDialog.show(context, event),
             ),
@@ -3237,7 +3235,7 @@ class _ClientReceiptUploadScreenState
                 id: ev.id,
                 isWheel: ev.gameType == 'wheel',
                 label: ev.minimumSpend > 0
-                    ? '${ev.eventName} (${isAr ? 'حد أدنى' : 'Min'}: ${amount(ev.minimumSpend)} $currency)'
+                    ? '${ev.eventName} (${strings.repMinShort}: ${amount(ev.minimumSpend)} $currency)'
                     : ev.eventName,
               ),
           ],

@@ -416,7 +416,7 @@ class _UnifiedMultiCampaignClaimScreenState
       'branch_id': q.resolvedBranchId ?? '',
       'remaining_chances': 0,
       'claim_status': 'handed_over',
-      'claimed_at': DateTime.now().toIso8601String(),
+      'claimed_at': claimTimestampUtc(),
     };
   }
 
@@ -981,37 +981,39 @@ class _UnifiedMultiCampaignClaimScreenState
                                     ),
                                   ],
                                 ),
+                                // TAG-139: the gift chips sit under the title and the
+                                // reason at the card's full width; beside them they
+                                // squeezed the reason to a word per line at 375dp.
+                                if (r.multipliedLinkedGifts.isNotEmpty) ...[
+                                  const SizedBox(height: 8),
+                                  Wrap(
+                                    spacing: 4,
+                                    runSpacing: 4,
+                                    children: r.multipliedLinkedGifts.map((g) {
+                                      return Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                        decoration: BoxDecoration(
+                                          color: g.isVoucher ? colorScheme.secondaryContainer : colorScheme.surfaceContainerHighest,
+                                          borderRadius: BorderRadius.circular(6),
+                                          border: Border.all(
+                                            color: g.isVoucher ? colorScheme.secondaryFixedDim : colorScheme.outlineVariant,
+                                          ),
+                                        ),
+                                        child: Text(
+                                          '${g.quantity} × ${g.giftName}',
+                                          style: GoogleFonts.cairo(
+                                            fontSize: 10.5,
+                                            fontWeight: FontWeight.bold,
+                                            color: g.isVoucher ? colorScheme.onSecondaryContainer : colorScheme.onSurface,
+                                          ),
+                                        ),
+                                      );
+                                    }).toList(),
+                                  ),
+                                ],
                               ],
                             ),
                           ),
-                          if (r.multipliedLinkedGifts.isNotEmpty)
-                            Padding(
-                              padding: const EdgeInsetsDirectional.only(start: 8),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.end,
-                                children: r.multipliedLinkedGifts.map((g) {
-                                  return Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                                    margin: const EdgeInsets.only(bottom: 2),
-                                    decoration: BoxDecoration(
-                                      color: g.isVoucher ? colorScheme.secondaryContainer : colorScheme.surfaceContainerHighest,
-                                      borderRadius: BorderRadius.circular(6),
-                                      border: Border.all(
-                                        color: g.isVoucher ? colorScheme.secondaryFixedDim : colorScheme.outlineVariant,
-                                      ),
-                                    ),
-                                    child: Text(
-                                      '${g.quantity} × ${g.giftName}',
-                                      style: GoogleFonts.cairo(
-                                        fontSize: 10.5,
-                                        fontWeight: FontWeight.bold,
-                                        color: g.isVoucher ? colorScheme.onSecondaryContainer : colorScheme.onSurface,
-                                      ),
-                                    ),
-                                  );
-                                }).toList(),
-                              ),
-                            ),
                         ],
                       ),
                     );
