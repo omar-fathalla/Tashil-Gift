@@ -123,6 +123,18 @@ https://github.com/omar-fathalla/Tashil-Gift/settings/variables/actions
 * `DEV_AUTO_DEPLOY_BACKEND=true`: كل push على `dev` ينشر functions و rules و indexes على dev كمان، مش Hosting بس.
 * `DISABLE_PROD_PREVIEW_FALLBACK=true`: يقفل المعاينات القديمة اللي على الإنتاج (قرار TAG-27).
 
+### خطوة 9b — CORS على bucket الـ Storage (TAG-147)
+على الويب صورة الفاتورة بتتحمّل كـ bytes (`Image.network` على CanvasKit في `invoices_log_screen.dart`، والتحميل وإعادة الفحص بـ `getData`/`http.get`)، فالـ bucket لازم يسمح بالـ origin بتاع الموقع، وإلا الصورة ما بتظهرش وفيه CORS error في الـ console. `firebase deploy` **مابيطبّقش CORS**، فالأمر ده بيتشغّل يدوي مرة واحدة (وتاني لو الـ bucket اتعمل من جديد):
+
+```bash
+gcloud config get-value account   # لازم حسابك، والمشروع tashil-gift-dev مش أي مشروع تاني
+gcloud storage buckets describe gs://tashil-gift-dev.firebasestorage.app --format="json(cors_config)"   # قبل
+gcloud storage buckets update gs://tashil-gift-dev.firebasestorage.app --cors-file=tool/dev/storage_cors_dev.json
+gcloud storage buckets describe gs://tashil-gift-dev.firebasestorage.app --format="json(cors_config)"   # بعد
+```
+
+`tool/dev/storage_cors_dev.json`: origins الـ dev بالاسم بس (`tashil-gift-dev.web.app`، `tashil-gift-dev.firebaseapp.com`، والتشغيل المحلي على `7357`) و`GET`/`HEAD` بس، من غير `*`. ملحوظة: قنوات المعاينة `pr-<N>` ليها origin مختلف، فالصور مش هتظهر فيها لحد ما نضيفها. الـ bucket بتاع الإنتاج (`gs://tashil-gift.firebasestorage.app`) **ما يتلمسش** ولا يتقري من غير موافقة محمد.
+
 ### خطوة 10 — المفتاح القديم (TAG-10)
 المفتاح اللي كان مكتوب في ملفات الـ AI لسه في تاريخ الريبو، وهو Browser key بتاع الإنتاج:
 1. افتح https://console.cloud.google.com/apis/credentials?project=tashil-gift ← Browser key.
