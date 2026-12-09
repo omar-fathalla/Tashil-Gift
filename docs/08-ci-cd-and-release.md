@@ -107,5 +107,5 @@ gcloud projects add-iam-policy-binding "$P" --member="serviceAccount:$N-compute@
 
 ## الخطة الجاية (مشروع Dev Environment `P-TAG-16`)
 
-* المعاينات وقناة `dev` تتحوّل لمشروع `tashil-gift-dev` (TAG-23، TAG-27).
+* ~~المعاينات وقناة `dev` تتحوّل لمشروع `tashil-gift-dev`~~: اتعملت (TAG-23)، والمعاينة القديمة على `tashil-gift` اتشالت (TAG-27).
 * required reviewer على environment `production` (TAG-20) و branch protection على `main` (TAG-21).

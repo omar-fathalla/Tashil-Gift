@@ -448,7 +448,7 @@ feature branch ──PR──► dev ──(version PR)──► release PR ─�
 | `TASHIL_ENV`, `PUBLIC_SITE_ORIGIN` | `functions/.env.tashil-gift-dev` | قيم dev غير سرية |
 | `FIREBASE_SERVICE_ACCOUNT_TASHIL_GIFT` | GitHub secret | نشر الإنتاج |
 | `FIREBASE_SERVICE_ACCOUNT_TASHIL_GIFT_DEV` | GitHub secret | نشر dev |
-| `DEV_AUTO_DEPLOY_BACKEND`, `DISABLE_PROD_PREVIEW_FALLBACK` | GitHub variables | سلوك dev |
+| `DEV_AUTO_DEPLOY_BACKEND` | GitHub variable | سلوك dev (`DISABLE_PROD_PREVIEW_FALLBACK` مابقاش مستخدم من TAG-27 وينفع يتمسح) |
 | `--dart-define=APP_ENV=dev` | build flag | يبني على `tashil-gift-dev` (أي قيمة غلط بترمي error) |
 | `--dart-define=FIREBASE_EMULATOR=true` (+ `FIREBASE_EMULATOR_HOST`) | build flag | الـ emulators |
 
