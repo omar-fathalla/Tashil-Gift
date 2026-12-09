@@ -1064,7 +1064,8 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
     final textTheme = theme.textTheme;
     final isFabLayout = M3Layout.of(context).isCompact; // FAB only where the bottom bar is shown
     final pagePad = isCompactPage ? M3Spacing.sm : M3Spacing.md;
-    final metricNumber = NumberFormat.decimalPattern(isAr ? 'ar_EG' : 'en');
+    // TAG-131: English digits in every language (project rule).
+    final metricNumber = NumberFormat.decimalPattern('en');
     String n(int v) => metricNumber.format(v);
 
     return Align(
@@ -1440,7 +1441,8 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
     }
     final textTheme = Theme.of(context).textTheme;
     final compact = MediaQuery.sizeOf(context).width < 600;
-    final amountFmt = NumberFormat.decimalPattern(isAr ? 'ar_EG' : 'en');
+    // TAG-131: English digits in every language (project rule).
+    final amountFmt = NumberFormat.decimalPattern('en');
     const lri = '\u2066', pdi = '\u2069'; // isolate Latin runs inside RTL text
 
     Future<void> toggleActive(bool value) async {

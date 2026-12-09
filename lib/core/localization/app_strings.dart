@@ -4197,6 +4197,46 @@ class AppStrings {
     }
     return _t(ar: '$n من [$p]', en: '$n of [$p]', hi: '[$p] में से $n');
   }
+  /// TAG-131: listed products when the rule has no trigger text.
+  String repGuideListedItems(int n) => _t(
+    ar: '${arabicCount(n, one: 'صنف واحد', two: 'صنفين', few: 'أصناف', many: 'صنف')} من الكتالوج',
+    en: n == 1 ? '1 catalog item' : '$n catalog items',
+    hi: 'कैटलॉग के $n आइटम',
+  );
+  /// Same fallback text as [repGuideBuyQuantity] (TAG-134).
+  String get repGuideCampaignProducts => _t(
+    ar: 'منتجات العرض',
+    en: 'the offer products',
+    hi: 'ऑफ़र उत्पाद',
+  );
+  String repGuideBuyQuantityOf(int n, String products) => _t(
+    ar: '$n من ($products)',
+    en: '$n of ($products)',
+    hi: '($products) में से $n',
+  );
+  String repGuideSpendFrom(String amount, String currency, String products) => _t(
+    ar: 'بقيمة $amount $currency أو أكثر من ($products)',
+    en: '$amount $currency or more of ($products)',
+    hi: '($products) में से $amount $currency या अधिक',
+  );
+  /// TAG-131: a spend rule with a ceiling (e.g. 95 to 139) — never «or more».
+  String repGuideSpendRange(String min, String max, String currency, String products) => _t(
+    ar: 'بقيمة من $min إلى $max $currency من ($products)',
+    en: '$min to $max $currency of ($products)',
+    hi: '($products) में से $min से $max $currency तक',
+  );
+  /// TAG-131: combo products bought together.
+  String repGuideTogether(String products) => _t(
+    ar: '$products معاً',
+    en: '$products together',
+    hi: '$products एक साथ',
+  );
+  String get repGuideAnd => _t(ar: ' و ', en: ' and ', hi: ' और ');
+  String get repGuideNoReward => _t(
+    ar: 'بدون مكافأة محددة',
+    en: 'No reward set',
+    hi: 'कोई इनाम तय नहीं',
+  );
   String repGuideBranchesCondition(String branches) => _t(
     ar: 'الفروع والمنافذ: $branches',
     en: 'Branches & outlets: $branches',

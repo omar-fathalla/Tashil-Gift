@@ -113,14 +113,16 @@ void main() {
       expect(AppStrings.fromLocale('ar').repGuideBuyQuantity(2, 'x'), '2 من [x]');
     });
 
-    test('conditionSummaryText says «منتجات العرض» instead of []', () {
+    // TAG-131: a listed rule shows its item count; «منتجات العرض» only when
+    // nothing is listed (one fallback for both tickets).
+    test('conditionSummaryText says the listed count or «منتجات العرض» instead of []', () {
       final qty = PromotionalRuleItem.fromMap({
         'conditionType': 'by_quantity',
         'minQuantity': 3,
         'triggerProduct': '',
         'selectedBarcodes': ['6221155611154'],
       });
-      expect(qty.conditionSummaryText, 'شراء كمية (3) قطعة أو أكثر من منتجات العرض');
+      expect(qty.conditionSummaryText, 'شراء كمية (3) قطعة أو أكثر من صنف واحد من الكتالوج');
       final spend = PromotionalRuleItem.fromMap({
         'conditionType': 'by_spend',
         'minSpend': 100,
