@@ -16,6 +16,7 @@ import 'core/services/emulator_auth_persistence.dart'
 import 'core/services/firebase_emulator_config.dart';
 import 'core/services/firebase_scope.dart';
 import 'core/theme/app_theme.dart';
+import 'core/theme/cairo_font_preload.dart';
 import 'core/update/app_update_checker.dart';
 import 'core/localization/locale_provider.dart';
 import 'core/services/firebase_service.dart';
@@ -31,6 +32,8 @@ import 'features/company_portal/presentation/company_manager_portal_screen.dart'
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // TAG-133: fetch Cairo while Firebase starts; awaited before runApp.
+  startCairoPreload();
   // Only with --dart-define=E2E_SEMANTICS=true (Maestro web, TAG-82 PR 3).
   enableE2eSemanticsIfRequested();
   configureAppPathUrlStrategy();
@@ -139,6 +142,8 @@ void main() async {
   try {
     await RepDeviceId.init().timeout(const Duration(seconds: 4));
   } catch (_) {}
+  // TAG-133: no tofu on the first frame; at most 3s, then start anyway.
+  await awaitCairoFonts();
   runApp(
     const ProviderScope(
       child: MyApp(),

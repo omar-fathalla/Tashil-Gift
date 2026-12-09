@@ -9,12 +9,11 @@ class CompanyModel {
   final DateTime? createdAt;
   final int productsCount;
 
-  // Tier 1: Company-Level Partner Portal Credentials
+  // Tier 1: Company-Level Partner Portal usernames. TAG-70: passwords are
+  // server-side hashes only (portal_secrets); the app never reads or writes them.
   final String brandManagerUsername;
-  final String brandManagerPassword;
   final int brandCredentialVersion;
   final String agencyOpsUsername;
-  final String agencyOpsPassword;
   final int agencyCredentialVersion;
 
   CompanyModel({
@@ -25,10 +24,8 @@ class CompanyModel {
     this.createdAt,
     this.productsCount = 0,
     this.brandManagerUsername = '',
-    this.brandManagerPassword = '',
     this.brandCredentialVersion = 1,
     this.agencyOpsUsername = '',
-    this.agencyOpsPassword = '',
     this.agencyCredentialVersion = 1,
   });
 
@@ -36,17 +33,9 @@ class CompanyModel {
       ? brandManagerUsername.trim()
       : PartnerPortalAuthService.defaultBrandUsername(slug);
 
-  String get effectiveBrandPassword => brandManagerPassword.trim().isNotEmpty
-      ? brandManagerPassword.trim()
-      : PartnerPortalAuthService.defaultBrandPassword(slug);
-
   String get effectiveAgencyUsername => agencyOpsUsername.trim().isNotEmpty
       ? agencyOpsUsername.trim()
       : PartnerPortalAuthService.defaultAgencyUsername(slug);
-
-  String get effectiveAgencyPassword => agencyOpsPassword.trim().isNotEmpty
-      ? agencyOpsPassword.trim()
-      : PartnerPortalAuthService.defaultAgencyPassword(slug);
 
   factory CompanyModel.fromFirestore(DocumentSnapshot doc) {
     final data = doc.data() as Map<String, dynamic>? ?? {};
@@ -65,10 +54,8 @@ class CompanyModel {
           : (rawCreated is DateTime ? rawCreated : null),
       productsCount: (data['productsCount'] as num?)?.toInt() ?? 0,
       brandManagerUsername: (data['brandManagerUsername'] ?? '').toString(),
-      brandManagerPassword: (data['brandManagerPassword'] ?? '').toString(),
       brandCredentialVersion: (data['brandCredentialVersion'] as num?)?.toInt() ?? 1,
       agencyOpsUsername: (data['agencyOpsUsername'] ?? '').toString(),
-      agencyOpsPassword: (data['agencyOpsPassword'] ?? '').toString(),
       agencyCredentialVersion: (data['agencyCredentialVersion'] as num?)?.toInt() ?? 1,
     );
   }
@@ -81,10 +68,8 @@ class CompanyModel {
       'createdAt': createdAt != null ? Timestamp.fromDate(createdAt!) : FieldValue.serverTimestamp(),
       'productsCount': productsCount,
       if (brandManagerUsername.isNotEmpty) 'brandManagerUsername': brandManagerUsername,
-      if (brandManagerPassword.isNotEmpty) 'brandManagerPassword': brandManagerPassword,
       'brandCredentialVersion': brandCredentialVersion,
       if (agencyOpsUsername.isNotEmpty) 'agencyOpsUsername': agencyOpsUsername,
-      if (agencyOpsPassword.isNotEmpty) 'agencyOpsPassword': agencyOpsPassword,
       'agencyCredentialVersion': agencyCredentialVersion,
     };
   }

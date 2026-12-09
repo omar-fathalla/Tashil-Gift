@@ -86,7 +86,19 @@ function warmMinInstances(env = process.env) {
   return isDev(env) ? 0 : 1;
 }
 
+/**
+ * TAG-70: while true, a company role or campaign with no portal_secrets hash
+ * yet still logs in with its old plaintext field or the computable default
+ * password. Turned off (PORTAL_PASSWORD_FALLBACK=off in the project's env
+ * file) only after the migration ran on that project (Mohamed's decision).
+ */
+function portalPasswordFallback(env = process.env) {
+  const v = String(env.PORTAL_PASSWORD_FALLBACK || "").trim().toLowerCase();
+  return !(v === "off" || v === "false" || v === "0");
+}
+
 module.exports = {
+  portalPasswordFallback,
   PROD_PROJECT_ID,
   DEV_PROJECT_ID,
   projectId,

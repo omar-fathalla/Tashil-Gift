@@ -18,6 +18,7 @@ import '../../../core/localization/app_strings.dart';
 import '../../admin/domain/event_model.dart';
 import '../../admin/domain/company_gift_model.dart';
 import '../domain/daily_branch_sales_model.dart';
+import '../domain/portal_scope.dart';
 import '../../../core/utils/responsive.dart';
 import '../../../core/widgets/m3_adaptive_scaffold.dart';
 
@@ -84,14 +85,17 @@ class _DailyBranchSalesScreenState extends ConsumerState<DailyBranchSalesScreen>
 
   void _ensureStreams(FirebaseFirestore activeDb, String effectiveSlug, {bool force = false}) {
     _ensureBranchChains();
-    final streamKey = effectiveSlug;
+    // TAG-135: in /ep/ every query is scoped to the locked campaign on the server.
+    final locked = effectiveSlug.isNotEmpty ? PortalScope.lockedId(widget.lockedEventId) : null;
+    final streamKey = '$effectiveSlug:${locked ?? ''}';
 
     if (_lastStreamsKey != streamKey || force || _transactionsStream == null) {
+      if (_lastStreamsKey != null && _lastStreamsKey != streamKey) force = true;
       _lastStreamsKey = streamKey;
 
       if (_eventsStream == null || force) {
         _eventsStream = effectiveSlug.isNotEmpty
-            ? activeDb.collection('events').where('companySlug', isEqualTo: effectiveSlug).snapshots()
+            ? PortalScope.events(activeDb, effectiveSlug, lockedEventId: locked).snapshots()
             : activeDb.collection('events').snapshots();
       }
 
@@ -101,7 +105,10 @@ class _DailyBranchSalesScreenState extends ConsumerState<DailyBranchSalesScreen>
 
       Query transactionsQuery = activeDb.collection('receipts_transactions');
       if (effectiveSlug.isNotEmpty) {
-        transactionsQuery = transactionsQuery.where('companySlug', isEqualTo: effectiveSlug);
+        transactionsQuery = PortalScope.byCampaign(
+          activeDb.collection('receipts_transactions').where('companySlug', isEqualTo: effectiveSlug),
+          lockedEventId: locked,
+        );
       }
       _transactionsStream = transactionsQuery.snapshots();
     }

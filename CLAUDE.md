@@ -59,6 +59,7 @@
 | شركة الدعاية (`agency_ops`) | `/ops/<slug>` (`/agency`, `/operations`) أو `/ep/<eventId>` (`/event-portal`) | نفس الفكرة بـ `partnerAccess=ops`. `/ep/` ممكن يبقى ليه يوزر خاص بالحملة (`lockedEventId` في الـ claims) | الفواتير والأرصدة والفواتشر والمبيعات لشركته، وتعديل الأرصدة والفواتير |
 | المندوب / العميل | `/c/<slug>` (`/client`, `/promoter`, `/submit`) أو `/e/<eventId>` (`/event`) | جلسة Anonymous تلقائية | رفع فواتير لحملات نشطة للشركة دي، ورؤية فواتيره هو |
 
+* **يوزر الحملة الخاص (TAG-135):** شاشات `/ep/` بتعمل كل الـ queries بفلتر الحملة على السيرفر (`PortalScope` في `features/company_portal/domain/portal_scope.dart`: `events` بالـ `documentId` والباقي بـ `campaignId`)، لأن الـ rules بترفض أي query ممكن يرجّع حملة تانية لما المفتاح `rules_switches/ep_lock` يكون شغال. أي query جديد في البوابة لازم يعدّي من `PortalScope`. ولأن `/ep/<eventId>` مفيهوش slug في الرابط، الشاشة بتاخد الشركة من جلسة البوابة (`PortalScope.portalEvents`)، وجلسة بوابة من غير slug بتاخد خطأ بدل query من غير فلتر؛ الأدمن بس بيقرا `events` من غير فلتر (TAG-146).
 * الـ claims بتتحط بـ `setUserRole` (super_admin بس) لحسابات الإيميل، وبـ `partnerPortalLogin` لحسابات البوابة (uid شكله `portal_<hash>`، وفيه `credVersion`؛ تغيير الباسورد بيزوّد الـ version فيطرد الجلسات القديمة).
 * البوابات بتشتغل على Firebase app منفصل اسمه `partner-portal` (`lib/core/services/firebase_scope.dart`)، عشان دخول البوابة في تاب ما يمسحش جلسة المندوب الـ anonymous في تاب تاني. في أي كود بيتنادى من البوابة استخدم `scopedFirestore()` / `scopedFunctions()` / الـ providers، مش `FirebaseFirestore.instance`.
 * الجلسة الـ anonymous بتتعمل بس على الروابط العامة (`routeNeedsAnonymousSession`)، مش في زيارات الأدمن.
@@ -127,8 +128,9 @@ Hosting rewrites (`firebase.json`): `/waha/**` ← `wahaProxy`، روابط ال
 
 | المجموعة | المحتوى | ملاحظات |
 |---|---|---|
-| `companies/{slug}` | الشركة: الاسم، اللوجو، يوزرات البوابات (`brandManagerUsername/Password`, `agencyOpsUsername/Password`, `brand/agencyCredentialVersion`)، `whatsappGatewayConfig` | الباسوردات نص صريح (TAG-70). أدمن بس |
+| `companies/{slug}` | الشركة: الاسم، اللوجو، يوزرات البوابات (`brandManagerUsername`, `agencyOpsUsername`, `brand/agencyCredentialVersion`)، `whatsappGatewayConfig` | الباسوردات في `portal_secrets` (TAG-70)، والـ rules بترفض كتابة باسورد هنا. أدمن بس |
 | `company_products_meta/{slug}` | `version` للكتالوج (TAG-99)، السيرفر بس بيكتبه | قراية زي `company_products`، مفيش كتابة من العميل |
+| `public_company_slugs/{slug}` | الشركات اللي ليها حملة شغالة (TAG-71)، السيرفر بس بيكتبه | المندوب الـ anonymous بيقرا كتالوج الشركة دي بس. بعد تفعيل حملة لشركة جديدة الـ trigger بيكتبه في ثواني، والكتالوج بيعيد القراية مرة لو اترفض. **مفتاح التشغيل:** القيود دي بتشتغل بس لما مستند `public_company_slugs/_ready` يكون موجود (`reconcile_public_company_slugs.js --enable-rules` بعد الـ `--apply` وبعد ما الـ Hosting الجديد ينزل)؛ من غيره المندوب بيقرا زي قبل TAG-71، و`--disable-rules` هو الرجوع |
 | `events/{id}/products/{docId}` | مجموعة منتجات القاعدة (TAG-99 المرحلة 2: مستند `barcode` ومستند `name`) | السيرفر بس، والأدمن يقرا. متوصلة بالصرف والتجربة وحفظ التعديل وصفحة المندوب والمحرر (TAG-101). القاعدة بتشيل ملخص (`productSetVersion`, `productSetCount`, `productSetHash`...) مش القوايم. مستند `_meta_{version}` بيتكتب آخر حاجة، ولو مش موجود الصرف بيترفض (`campaign_product_set_unavailable`) |
 | `company_products` | كتالوج الشركة: اسم، باركود، براند، مجموعة، حجم، `chainAliases` (اسم الصنف في كاشير كل سلسلة) | منع تكرار الاسم/الباركود للشركة |
 | `company_gifts/{giftId}` | مخزون الهدايا والفواتشر (`CompanyGiftModel`): منتج مادي أو فاوتشر بقيمة فئة، دفعات توريد | `syncCompanyGiftsAvailableQuantities` بعد حفظ الحملة |
@@ -147,6 +149,8 @@ Hosting rewrites (`firebase.json`): `/waha/**` ← `wahaProxy`، روابط ال
 | `marketing_contacts`, `company_supervisors` | جمهور WhatsApp التسويقي ومشرفين الشركة | |
 | `whatsapp_*` | inbound، status، outbox، sender_links، webhook_config، webhook_campaigns | السيرفر بيكتب |
 | `admins`, `portal_credentials`, `portal_access_logs` | إدارة الدخول | super_admin |
+| `portal_secrets`, `portal_secrets_by_user` | hash باسوردات البوابات (TAG-70) | السيرفر بس، ولا حتى الأدمن |
+| `rules_switches/ep_lock` | مفتاح قفل يوزر الحملة الخاص على حملته (TAG-135) | السيرفر بس. لما يكون موجود، الجلسة اللي فيها `lockedEventId` بتوصل لحملتها بس (الحملة ومحتواها، الفواتير، التسويات، المبيعات اليومية بـ `campaignId`)، ومرفوض عليها `marketing_contacts` و`gift_stock_movements` و`portal_access_logs`. بيتعمل بـ `functions/scripts/ep_lock_switch.js --on` بعد ما الـ Hosting الجديد ينزل، و`--off` هو الرجوع. الـ callables التلاتة (`decrementCampaignPrize`، `replaceReceipt`، `updateBranchAllocations`) مقفولة على الحملة من غير المفتاح |
 | `rateLimits`, `loginThrottle` | حماية | السيرفر بس |
 | `receipt_scan_results` | نتيجة فحص فاتورة المندوب لمدة 15 دقيقة، مفتاحها sha256(uid + `scanId` + الطلب) (TAG-118) | السيرفر بس، والوصول من خلال `geminiGenerate`. TTL على `expiresAt` |
 
@@ -160,7 +164,7 @@ Hosting rewrites (`firebase.json`): `/waha/**` ← `wahaProxy`، روابط ال
 * هدايا: `allocatedPrizes` (لكل فرع×هدية: `allocatedQuantity`, `remainingQuantity`, `branchId`, `giftType`, `unitValue`).
 * فروع: `retailChainId`, `branchIds`, `branchNames`, `isAllBranches`.
 * فرص: `allowMultipleChances`, `multiplierBasis`, `maxChancesPerReceipt`, `spendLadderMode` (`exclusive` افتراضي | `consuming`).
-* إعدادات: `voucherSerialMode` (`required`|`optional`|`hidden`)، `allowComplementaryReceipts`، `enableWhatsAppWinnerNotification`، `customAgencyUsername/Password/CredentialVersion`، `contentInfo` (المنتجات/البرومبت جوه المستند ولا في `content/`).
+* إعدادات: `voucherSerialMode` (`required`|`optional`|`hidden`)، `allowComplementaryReceipts`، `enableWhatsAppWinnerNotification`، `hasCustomAgencyCredentials` و`customAgencyCredentialVersion` (اليوزر والباسورد في `portal_secrets`، ومحرر الحملة و`saveCampaignEdit` بيرفضوا الحقول دي، TAG-70)، `contentInfo` (المنتجات/البرومبت جوه المستند ولا في `content/`).
 
 ### مستند الفاتورة (`receipts_transactions`)
 
@@ -187,7 +191,7 @@ Hosting rewrites (`firebase.json`): `/waha/**` ← `wahaProxy`، روابط ال
 **أسباب الرفض** (بتظهر للمندوب في `ReceiptIssueDialog` بصياغة مفهومة مش نص تقني): صورة مش واضحة، خط يد، تلاعب، سكرين شوت، مش فاتورة POS حرارية، فرع أو سلسلة مش في الحملة، تاريخ برّه الفترة، قواعد العرض ما اتحققتش، مكررة، أو مصروفة قبل كده.
 **الشاشة متقفلش والفحص يستكمل (TAG-118):** طول ما الفحص والحفظ شغالين الصفحة بتطلب Screen Wake Lock (`ScreenWakeLock.hold`، `core/utils/screen_wake_lock.dart`)، ويتفك في الآخر، ومن غير أي رسالة لو المتصفح مش بيدعمه. وكل run لـ `_submitAndValidateReceiptImpl` جوه `ReceiptScanScope` بـ `scanId` جديد بيتبعت مع `receipt_fast`/`receipt_deep` بس. لو الصفحة اتخبّت (الشاشة قفلت) والطلب فشل بخطأ شبكة، `CloudGenerativeModel` بيستنى الصفحة ترجع ويعيد نفس الطلب بنفس الـ `scanId` مرة واحدة، والسيرفر (`receipt_scan_resume.js`) بيرجّع النتيجة اللي خلصت أو يستنى الطلب الأول من غير ما يكلّم الموديل تاني. مهلات الفحص على العميل (40s للطلب، 60s للفحص الأول، 75s للمرحلة) بتتحسب على الوقت اللي الصفحة كانت ظاهرة فيه بس (`PageVisibility.visibleTimeout`)، فقفل الشاشة مش بيقطع الاستكمال لما المندوب يفتحها. لو الصفحة ما اتخبّتش، المهلات زي الأول بالظبط. كل ده fail-open. رفع جديد أو إعادة تصوير = `scanId` جديد، فالنتيجة القديمة ما بتتستخدمش.
 
-**تكميل الباركود الناقص (TAG-126، AIR-91):** قبل مطابقة القواعد، السطر اللي اتقرا من غير باركود بياخد باركود منتجه من كتالوج شركة الحملة (`CatalogBarcodeFill` في `core/services/catalog_barcode_fill.dart`، و`PromotionalRuleMatcher.fillMissingBarcodes`): توحيد حروف بس، وكل كلمة تطابق بالظبط أو بداية كلمة مقطوعة أو بفرق حرف في كلمة واحدة، ومرشح واحد أو مرشحين كلهم في نفس القواعد (وكل واحد متليست في قاعدة). الاسم ما بيتغيرش، والسطر بيتعلّم `barcodeSource: catalog_fill`، والسيرفر بيشوف الباركود المكمّل. البرومبت بيقول للموديل ينسخ الباركود المطبوع وما يخترعش.
+**تكميل الباركود الناقص (TAG-126، AIR-91):** قبل مطابقة القواعد، السطر اللي اتقرا من غير باركود بياخد باركود منتجه من كتالوج شركة الحملة (`CatalogBarcodeFill` في `core/services/catalog_barcode_fill.dart`، و`PromotionalRuleMatcher.fillMissingBarcodes`): توحيد حروف بس، وكل كلمة تطابق بالظبط أو بداية كلمة مقطوعة أو بفرق حرف في كلمة واحدة، ومرشح واحد أو مرشحين كلهم في نفس القواعد (وكل واحد متليست في قاعدة). الاسم ما بيتغيرش، والسطر بيتعلّم `barcodeSource: catalog_fill`، والسيرفر بيشوف الباركود المكمّل. البرومبت بيقول للموديل ينسخ الباركود المطبوع وما يخترعش. وبعد مطابقة القواعد، السطر اللي باركوده في الكتالوج بيتلزق في آخر اسمه اسم الكتالوج، إلا لو الاسم فيه اسم الكتالوج بالفعل بتوحيد `norm` بتاع السيرفر بس (TAG-137، `PromotionalRuleMatcher.catalogEnrichedName`؛ قبلها الفاتورة المطبوعة باسم الكتالوج كان اسمها بيتخزن مرتين).
 
 **Near miss (2.0.171):** لو السبب الوحيد هو الإنفاق والفرق أقل من 10% من أقرب حد، بيطلب إعادة تصوير بدل الرفض النهائي (ولسه بيتسجّل rejected مع `near_miss`).
 
@@ -214,27 +218,28 @@ Hosting rewrites (`firebase.json`): `/waha/**` ← `wahaProxy`، روابط ال
 
 * **`AuthScreen`** (`features/auth/presentation/auth_screen.dart`) — `/login` أو `/` لغير الأدمن. دخول الأدمن بإيميل وباسورد، مع «تذكرني». الصلاحية من الـ claim `role`؛ لو مسجّل ومفيش claim أدمن بيفضل على الشاشة دي.
 * **`PortalAuthGuard` + `PartnerPortalLoginScreen`** (`partner_portal_login_screen.dart`) — بيلف بوابات البراند والعمليات. بيعدّي الأدمن مباشرة. بيتحقق من الجلسة المحفوظة مقابل `credentialVersion` الحالي (`partnerPortalInfo`)، ويفصل الأدوار (`brand_manager` ≠ `agency_ops`)، ويعدّي `lockedEventId` لبوابة الحملة الواحدة. الدخول عن طريق `partnerPortalLogin` (فيه throttle بعد محاولات كتير: HTTP 429 و`Retry-After`). المنطق في `core/services/partner_portal_auth_service.dart`.
+* **الباسوردات hash على السيرفر بس (TAG-70):** الباسورد متخزن scrypt في `portal_secrets` (ومستند `portal_secrets_by_user/{sha256(slug|role|user)}` بيشاور عليه)، والمجموعتين مقفولين على أي عميل حتى الأدمن. التطبيق مابيعرفش الباسورد خالص: `PortalCredentialsDialog` وشاشة إنشاء الحملة بيعرضوا اليوزر وحالته بس، و«باسورد جديد» بينادي `setPortalCredentials` اللي بيرجّع الباسورد الجديد **مرة واحدة** وبيزوّد الـ version وبيعمل `revokeRefreshTokens` للجلسة القديمة. يوزر العمليات الخاص بالحملة (تفعيل وإلغاء) من الـ callable ده بس، ومستند الحملة مابقاش فيه اليوزر ولا الباسورد. الـ entity اللي مالهاش hash لسه بتدخل بالحقل القديم أو الافتراضي طول ما `PORTAL_PASSWORD_FALLBACK` مش `off` (لحد ما النقل يخلص على الإنتاج، `functions/scripts/migrate_portal_secrets.js`).
 
 ### 7.2 بوابة المندوب (عامة، Anonymous)
 
 * **`ClientReceiptUploadScreen`** (`client_portal/presentation/client_receipt_upload_screen.dart`) — `/c/<slug>` أو `/e/<eventId>`.
-  * بتجيب حملات الشركة اللي `isActive && isPromoterActive` (stream حي على `events`). لو أكتر من حملة فيه اختيار «كل الحملات» (`__AUTO_ALL__`) والفاتورة تتقيّم على الكل (`MultiCampaignReceiptEvaluator`).
+  * بتجيب حملات الشركة اللي `isActive && isPromoterActive` (stream حي على `events`). لو أكتر من حملة فيه اختيار «كل الحملات» (`__AUTO_ALL__`) والفاتورة تتقيّم على الكل (`MultiCampaignReceiptEvaluator`). اختيار المندوب لحملة معيّنة بيفضل مع تحديثات الـ stream (أي صرف بيكتب `allocatedPrizes`)، والتلقائي بيرجع بس لو الحملة المختارة اتشالت (`autoModeAfterSnapshot`، TAG-140).
   * المندوب يصوّر (كاميرا/معرض، أكتر من جزء)، يدخل اسم ورقم العميل، ويبعت. الـ flow في 6.2.
   * لو الحملة موقوفة بتعرض شاشة الإيقاف. **تنبيه:** أي خطأ في تحميل الحملة (مثلًا Anonymous auth مقفول) بيظهر برضه «الحملة موقوفة»، وده مضلل وقت التشخيص.
   * بتسجّل الفواتير المرفوضة للمراجعة (`_recordRejectedReceipt`)، وفشل الحفظ (`logReceiptSaveFailure`).
   * حصاد المنتجات/الأسعار/الفروع الجديدة في الخلفية بيشتغل **للـ staff بس** (المندوب الـ anonymous ممنوع يكتب في المجموعات دي، 2.0.155).
   * **اسم ورقم العميل بيفضلوا بعد reload (TAG-120):** بيتحفظوا على الموبايل (`RepCustomerDraftStore`، `core/utils/rep_customer_draft.dart`، localStorage) بمفتاح الـ slug أو الـ eventId لمدة 15 دقيقة، وبيتمسحوا مع تجهيز العميل اللي بعده (`_resetFormForNextCustomer`). مش بيتحفظوا في محاكاة المندوب في بوابة البراند. ولو فتح الكاميرا أو الصورة فشل، المندوب بيشوف رسالة مترجمة (`pickImageFailedAlert`) والتفاصيل في اللوج بس.
   * أزرار «الدليل» و«الرصيد» و«الفواتير» (تحت كارت الحملة، كانت أيقونات في الهيدر قبل TAG-105) بتفتح الدايالوجات اللي تحت.
-  * **التصميم (TAG-105):** جسم الصفحة كله من الـ M3 kit (`lib/core/design/`) في `widgets/rep_receipt_capture_view.dart`، والشاشة نفسها فيها المنطق بس. الـ kit مبني على `package:material_ui` (أنواع `Theme` و`TextField`... مختلفة عن `flutter/material`)، فالجسم ملفوف في `M3Scope` (`lib/core/design/m3_scope.dart`) اللي بيدّي الـ theme من نفس لون التطبيق وخط Cairo بتاع التطبيق (`GoogleFonts.cairo`، مش ملف الـ playground)، و`main.dart` فيه `WesternDigitsMaterialLocalizations.delegate` علشان الـ sheets. كارت الحملة قصير بطلب محمد (1 ديسمبر): «أهلاً بك» + اسم الحملة + «ارفع فواتير مشترياتك وادخل السحب» + الحد الأدنى، ونصوص الترحيب بتاعة الحملة (`welcomeTitle`/`welcomeMessage`) مابتظهرش في الصفحة دي. في التست دوّر على `kit.TextField` (import `material_ui` as kit) أو بالـ keys `E2eIds.promoterCustomerName`/`promoterCustomerPhone`.
+  * **التصميم (TAG-105):** جسم الصفحة كله من الـ M3 kit (`lib/core/design/`) في `widgets/rep_receipt_capture_view.dart`، والشاشة نفسها فيها المنطق بس. الـ kit مبني على `package:material_ui` (أنواع `Theme` و`TextField`... مختلفة عن `flutter/material`)، فالجسم ملفوف في `M3Scope` (`lib/core/design/m3_scope.dart`) اللي بيدّي الـ theme من نفس لون التطبيق وخط Cairo بتاع التطبيق (`GoogleFonts.cairo`، مش ملف الـ playground)، و`main.dart` فيه `WesternDigitsMaterialLocalizations.delegate` علشان الـ sheets. كارت الحملة قصير بطلب محمد (1 ديسمبر): «أهلاً بك» + اسم الحملة + «ارفع فواتير مشترياتك وادخل السحب» + الحد الأدنى، ونصوص الترحيب بتاعة الحملة (`welcomeTitle`/`welcomeMessage`) مابتظهرش في الصفحة دي. في وضع «كل عروض الشركة (تلقائي)» (أكتر من حملة) الكارت بيكتب «كل عروض الشركة» بدل اسم حملة ومن غير سطر الحد الأدنى، لأن كل حملة بتتقيّم بحدها وحدها ظاهر جنب اسمها في الاختيار (TAG-143، `repWelcomeCampaignLine`). الدليل والرصيد والفواتير لسه بيفتحوا على آخر حملة كانت مختارة. في التست دوّر على `kit.TextField` (import `material_ui` as kit) أو بالـ keys `E2eIds.promoterCustomerName`/`promoterCustomerPhone`.
   * **متصفح جوه أبلكيشن (TAG-119):** لو الرابط مفتوح جوه Facebook/Messenger/Instagram/TikTok/Snapchat/LINE (`detectInAppBrowser`، `core/utils/in_app_browser_detect.dart`)، بيظهر كارت فوق كارت الحملة: على Android زرار «افتح في Chrome» (`intent://` مع fallback للصفحة نفسها)، وعلى iPhone نص «فتح في Safari»، و«نسخ الرابط» في الحالتين (ولو الـ clipboard ممنوع بيظهر الرابط نفسه للنسخ). الصفحة بتفضل شغالة عادي، وWhatsApp مش منهم. مش بيظهر في محاكاة المندوب. في التست: `ClientReceiptUploadScreen.debugUserAgent`.
   * **متصفح قديم (TAG-122):** `web/index.html` بيفحص قبل تحميل `flutter_bootstrap.js` (WebAssembly، Promise، fetch، `?.`/`??`). لو ناقص حاجة بيعرض رسالة «حدّث المتصفح» (عربي وإنجليزي، وعلى Android زرار «تحديث Chrome») ومش بيحمّل Flutter خالص، والـ watchdog (إعادة المحاولة بعد 20s والـ reload بعد 40s) مش بيشتغل. على لينكات `/c/` بيشتغل من TAG-123 (قبلها كان على `/` بس).
-  * **شاشة التحميل الأولانية (TAG-129):** HTML قبل Flutter في `web/index.html` (ونفس الـ CSS والـ markup في الـ fallback بتاع `share_preview.js`): كلمة **Tashil** بس (`#splash-wordmark`) وشريط تحميل M3 2024 (`primary` على `secondaryContainer`)، من غير لوجو ولا نص تاني بطلب محمد. الألوان CSS variables في `:root` من `ColorScheme.fromSeed(AppTheme.defaultSeedColor)` فاتح بس (التطبيق بيفتح فاتح دايمًا)، و`test/tag129_splash_colors_test.dart` بيتأكد إنها نفس الـ scheme، فلو غيّرت الـ seed حدّث الـ hex. `.splash-card` لازم يفضل في الـ markup لأن رسالة «حدّث المتصفح» والـ watchdog بيكتبوا فيه (وبيدّوه `has-notice`).
+  * **شاشة التحميل الأولانية (TAG-129):** HTML قبل Flutter في `web/index.html` (ونفس الـ CSS والـ markup في الـ fallback بتاع `share_preview.js`): كلمة **Tashil** بس (`#splash-wordmark`) وشريط تحميل M3 2024 (`primary` على `secondaryContainer`)، من غير لوجو ولا نص تاني بطلب محمد. الألوان CSS variables في `:root` من `ColorScheme.fromSeed(AppTheme.defaultSeedColor)` فاتح بس (التطبيق بيفتح فاتح دايمًا)، و`test/tag129_splash_colors_test.dart` بيتأكد إنها نفس الـ scheme، فلو غيّرت الـ seed حدّث الـ hex. `.splash-card` لازم يفضل في الـ markup لأن رسالة «حدّث المتصفح» والـ watchdog بيكتبوا فيه (وبيدّوه `has-notice`). **بتختفي على `flutter-first-frame` بس (TAG-132):** مفيش MutationObserver على `flutter-view` (كان بيقفلها قبل أول رسمة بـ 1.5-2 ثانية فتبان صفحة فاضية)، والـ listener بيتسجّل قبل تحميل `flutter_bootstrap.js`. الـ fallback بتاع `share_preview.js` فيه نفس الـ dismiss ونفس الـ watchdog (20s زرار إعادة المحاولة، 40s reload مرة واحدة). **خط Cairo قبل أول frame (TAG-133):** `main()` بيبدأ تحميل أوزان Cairo (400/500/600/700) أول حاجة (`startCairoPreload`، `core/theme/cairo_font_preload.dart`) بالتوازي مع Firebase، وقبل `runApp` بيستنى `GoogleFonts.pendingFonts()` لحد 3 ثواني (fail-open)، فأول frame ما بيبقاش فيه مربعات بدل العربي في أي شاشة.
   * **سرعة الفحص (TAG-124):** تجهيز الصورة (1400×1600، JPEG 78، تباين 1.25، إضاءة 1.05) بيبدأ بالمتصفح وقت اختيار الصورة (`_receiptPrepFutures`)، والفحص بيستعمل نفس النتيجة (`ReceiptImageCalibrator.reusePreparedOrCalibrate`) بدل ما يجهّز تاني، ولو مش موجودة يرجع للـ calibrator زي الأول. الدالة `tashilResizeReceiptImage` بقت في `web/receipt_resizer.js` (من غير كاش)، و`index.html` وصفحة الـ fallback بتاع `sharePreview` بيحمّلوه، والـ Dart بيحمّله بنفسه لو مش موجود. التحميل بيظهر قبل أي شغل تقيل (`_waitForLoaderFrame`)، والتجهيز بيمشي بالتوازي مع الكتالوج والفروع ومحتوى الحملة بعد استعادة الـ session وفحص تواريخ الحملة. ترتيب dupCheck ← الرفع ← الحفظ ← العرض ما اتغيرش. **ممنوع تقلل المقاس أو الجودة** (شرط محمد).
 * **`CampaignBriefDialog`** — فكرة الحملة وقواعد العرض بصياغة مفهومة والفروع المشاركة متجمعة حسب السلسلة (بالـ ID أولًا، والاسم fallback للحملات القديمة).
 * **`CampaignGiftBalanceDialog`** — هدايا الحملة، سجل الصرف اليومي بتنقّل بالتاريخ، ورصيد الفرع. المندوب يقدر «يثبّت» فرعه (محفوظ محليًا).
 * **`PromoterInvoicesDialog`** — سجل فواتير المندوب: فواتيره هو (`submittedByUid`)، وتاريخ الفرع كله عن طريق `listBranchReceipts` (المندوب الـ anonymous مش بيقدر يقرا فواتير غيره مباشرة). بحث وفلترة بالفرع والتاريخ. إعادة الفحص (قواعد سريعة أو AI كامل) **للأدمن بس**.
 * **`ReceiptIssueDialog`** — مكان واحد لكل أسباب الرفض والأخطاء التقنية، بعنوان وتلميح «تعمل إيه» بالعربي والإنجليزي، وكود الخطأ صغير للدعم. اختيار السبب في `kindForInvalidReceipt` (دالة pure، ترتيب ثابت)، والنص الحر بيتصنّف بـ `classifyConditionText`: «غير معتمد» لوحدها مش «مش بون كاشير» (TAG-125: رفض الفرع/السلسلة كان بيظهر «الصورة ليست بون كاشير»).
-* **`UnifiedMultiCampaignClaimScreen`** — لما فاتورة واحدة تستحق من أكتر من حملة لنفس الشركة: خانات أرقام الفواتشر لكل حملة وصرف الكل. **TAG-130:** لكل حملة المندوب بيعمل مستند الفاتورة مرة واحدة (`create` بس) من غير حقول الصرف، وبعدين نداء صرف واحد بـ `receiptId` (`MultiCampaignClaimRunner` في `client_portal/domain/multi_campaign_claim_runner.dart`)، والسيرفر هو اللي بيكتب `game_played`/`claimed_gifts`/`claim_status`. فشل حملة ما بيوقفش الباقي، وزرار إعادة المحاولة بيعيد الخطوة اللي ما خلصتش بس (من غير `set` تاني)، و`already_claimed` بيتحسب اتصرفت، والواتساب للي اتصرف بس.
+* **`UnifiedMultiCampaignClaimScreen`** — لما فاتورة واحدة تستحق من أكتر من حملة لنفس الشركة: خانات أرقام الفواتشر لكل حملة وصرف الكل. **TAG-130:** لكل حملة المندوب بيعمل مستند الفاتورة مرة واحدة (`create` بس) من غير حقول الصرف، وبعدين نداء صرف واحد بـ `receiptId` (`MultiCampaignClaimRunner` في `client_portal/domain/multi_campaign_claim_runner.dart`)، والسيرفر هو اللي بيكتب `game_played`/`claimed_gifts`/`claim_status`. فشل حملة ما بيوقفش الباقي، وزرار إعادة المحاولة بيعيد الخطوة اللي ما خلصتش بس (من غير `set` تاني)، و`already_claimed` بيتحسب اتصرفت، والواتساب للي اتصرف بس. **TAG-136:** لو الـ create رجع `permission-denied` (يعني غالبًا وصل قبل كده والرد ضاع) بيكمّل على الصرف على طول، ولو الصرف قال `not-found` بيعرض خطأ الـ create. أي create اتبعت (حتى لو فشل) بيمنع فحص التكرار في إعادة المحاولة. وبعد فشل جزئي أي خروج (الرجوع، «إلغاء»، «الرجوع وتصوير»، ورجوع النظام) بيطلب تأكيد و«ارجع وأعد المحاولة» هو الافتراضي.
 
 ### 7.3 الألعاب وصرف الهدايا (`features/games/presentation/`)
 
@@ -332,7 +337,7 @@ Hosting rewrites (`firebase.json`): `/waha/**` ← `wahaProxy`، روابط ال
 
 ## 8. Cloud Functions (`functions/`)
 
-21 دالة منشورة. التفاصيل في `docs/05-cloud-functions.md`. كل الـ callables عليها `enforceAppCheck: true`، `us-central1`، 256MiB.
+24 دالة منشورة. التفاصيل في `docs/05-cloud-functions.md`. كل الـ callables عليها `enforceAppCheck: true`، `us-central1`، 256MiB.
 
 | الدالة | النوع | الدور |
 |---|---|---|
@@ -346,7 +351,8 @@ Hosting rewrites (`firebase.json`): `/waha/**` ← `wahaProxy`، روابط ال
 | `dryRunCampaignEligibility` | callable | «جرّب على فاتورة» من غير كتابة |
 | `updateBranchAllocations` | callable | حفظ أرصدة الفروع والتسوية |
 | `setUserRole` | callable | claims الأدوار (super_admin بس) |
-| `partnerPortalInfo` / `partnerPortalLogin` | callable | بيانات البوابة العامة / الدخول وإصدار custom token |
+| `partnerPortalInfo` / `partnerPortalLogin` | callable | بيانات البوابة العامة / الدخول (hash من `portal_secrets`) وإصدار custom token |
+| `setPortalCredentials` | callable (أدمن بس، App Check monitored) | TAG-70: `status` / `set` (باسورد جديد يرجع مرة واحدة، تغيير اليوزر، تفعيل يوزر الحملة) / `disable`، مع `revokeRefreshTokens` |
 | `sendWinnerWhatsApp` | callable | رسالة الفائز |
 | `updateWhatsappWebhookConfig` / `manageWhatsappSenderLink` | callable | إعدادات الـ webhook وربط الأرقام |
 | `sharePreview` | HTTP | صفحات OpenGraph |
@@ -354,6 +360,8 @@ Hosting rewrites (`firebase.json`): `/waha/**` ← `wahaProxy`، روابط ال
 | `wahaWebhook` | HTTP عام (HMAC) | رسائل WhatsApp الواردة |
 | `autoCloseExpiredCampaigns` | schedule `10 0 * * *` Africa/Cairo | قفل الحملات المنتهية |
 | `onCompanyProductWritten` | Firestore trigger على `company_products/{id}` | بيزوّد `company_products_meta/{slug}.version` (مفتاح كاش الكتالوج في صفحة الرفع، TAG-99) |
+| `onEventWrittenPublicSlugs` | Firestore trigger على `events/{id}` | TAG-71: بيكتب `public_company_slugs/{slug}` للشركات اللي ليها حملة شغالة (الـ rules بتفتح كتالوجها للمندوب الـ anonymous بس). بيخرج بدري لو الحالة والـ slug ما اتغيروش |
+| `listCampaignBranches` | callable | TAG-71: فروع حملة «كل الفروع» من غير سلسلة للمندوب الـ anonymous (بحقول الفحص بس) |
 | `saveCampaignProductSet` | callable (staff، 1GiB، 540s) | TAG-101: يكتب منتجات القواعد الكبيرة في `events/{id}/products` كـ version جديد (`write`)، أو يمسح الـ versions اللي الحملة مش بتقراها (`prune`) |
 | `resolveReceiptProductSets` | callable | TAG-101: لصفحة المندوب: أعضاء كل قاعدة من سطور الفاتورة دي بس (نفس استعلامات الصرف، ≤80 سطر) |
 
@@ -416,6 +424,7 @@ feature branch ──PR──► dev ──(version PR)──► release PR ─�
 |---|---|---|
 | `checks.yml` | بيتنادى من الباقي | فحص الإصدار، analyze، اختبارات Flutter وfunctions، build web |
 | `dev-preview.yml` | PR أو push على `dev` | معاينة Hosting (`pr-N`، أو الموقع على `tashil-gift-dev`) |
+| `dev-preview-cleanup.yml` | قفل أو دمج PR على `dev` | يمسح channel الـ `pr-N` من `tashil-gift-dev` بس (حد الـ site 50 preview channel، TAG-142) |
 | `dev-deploy.yml` | يدوي | نشر ref معيّن على `tashil-gift-dev` |
 | `deploy-dev-backend.yml` | يدوي | functions وrules وindexes على dev |
 | `deploy-production.yml` | push على `main` أو يدوي (rollback بـ `ref` و`allow_older_version`) | hosting + functions + firestore:rules على `tashil-gift` |
@@ -454,8 +463,8 @@ feature branch ──PR──► dev ──(version PR)──► release PR ─�
 * **شاشات يتيمة:** `MysteryBoxScreen` ديمو بس (7.6). محتاج قرار: نوصّل ولا نشيل. (`ValidationScreen` اتشالت في TAG-80، و`CompanyPrizesStockReportScreen` اتوصلت في TAG-79.)
 * ~~**رسالة «الحملة موقوفة» مضللة**~~: اتصلحت في TAG-81 (`CampaignLoadState`)؛ شاشة الإيقاف بتظهر بس للحملة الموقوفة فعلًا.
 * **منطق الأهلية متكرر** في Dart وNode؛ عليه اختبار تطابق مشترك (TAG-72).
-* **باسوردات البوابات نص صريح** في `companies` و`events` (TAG-70).
-* **قراية anonymous واسعة** لـ `company_products` و`branches` و`retail_chains` (TAG-71).
+* ~~**باسوردات البوابات نص صريح**~~: TAG-70 نقلها لـ `portal_secrets` (hash). لسه على الإنتاج: النقل، مسح النص الصريح، وتغيير الباسوردات الافتراضية والمكشوفة (كل خطوة بموافقة محمد).
+* ~~**قراية anonymous واسعة**~~: اتقفلت في TAG-71 (الكتالوج لشركة ليها حملة شغالة بس، والفروع بالـ id أو بالسلسلة، والسلاسل بالـ id).
 * **ملفات ضخمة** صعب تتراجع (TAG-36 لصفحة الحملة).
 * **`docs/07` و`docs/08`** لسه بيقولوا إن بيئة dev «لسه ما اتدمجتش»؛ هي اتدمجت وشغالة (Hosting + 19 function + rules + seed). الأوامر في القسم 10 هنا هي الحالية.
 * فيه index لمجموعة `validation_transactions` مش مستخدمة في الكود (يتشال بعد التأكد إن المجموعة فاضية على الإنتاج). `get_it` اتشال (TAG-75).

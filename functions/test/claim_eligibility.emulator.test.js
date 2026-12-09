@@ -7,6 +7,7 @@
  * The App Check skip below is for the emulator only; never set it on a deployed function.
  */
 const test = require("node:test");
+const { settlePublicSlug } = require("./settle_public_slug");
 const assert = require("node:assert");
 const admin = require("../admin_sdk");
 const { applyCampaignPrizeClaim } = require("../security_functions")._testing;
@@ -41,6 +42,7 @@ function campaign(extra = {}) {
 async function seed(eventId, event, receiptId, receipt) {
   await db.collection("events").doc(eventId).set(event);
   await db.collection("receipts_transactions").doc(receiptId).set(receipt);
+  if (event.isActive !== false) await settlePublicSlug(db, event.companySlug, { eventIds: [eventId] });
 }
 
 async function snapshotOf(eventId, receiptId) {

@@ -82,6 +82,14 @@ test.before(async () => {
     campaignId: "E_dry", submittedByUid: "rep1", receipt_date: "", chances_earned: 1, game_played: false,
     timestamp: admin.firestore.Timestamp.now(), extracted_products: lines(200),
   });
+  // TAG-71: creating E_dry fires onEventWrittenPublicSlugs, which writes
+  // public_company_slugs/dry. Let it settle so the before/after dump compares
+  // only what the dry run itself could write.
+  const pub = db.collection("public_company_slugs").doc("dry");
+  for (let i = 0; i < 60 && !(await pub.get()).exists; i += 1) {
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  await new Promise((r) => setTimeout(r, 1000));
 });
 
 test("admin dry run returns the verdict and writes nothing", { skip: !RUN }, async () => {

@@ -1,18 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import '../../../../core/config/app_env.dart';
 import '../../../../core/localization/locale_provider.dart';
 import '../../../../core/services/partner_portal_auth_service.dart';
+import '../../../../core/utils/error_handler.dart';
 import '../../domain/event_model.dart';
 
-/// Material Design 3 Dialog for managing Two-Tier Partner Portal Credentials:
-/// - Tier 1 (Company Level): Brand Executive (`/portal/:slug`) & Agency Operations (`/ops/:slug`)
-///   inherited by all campaigns under the company.
-/// - Tier 2 (Optional Campaign Override): Dedicated Agency Operations credentials for a specific campaign (`event`).
-/// - Includes 1-Click "Copy WhatsApp Login Card", password regeneration, and automatic `credentialVersion` increment.
+/// Partner portal logins for a company (brand + agency) and, when opened from
+/// a campaign, the campaign's own agency login.
+///
+/// TAG-70: passwords are never shown again after they are made. The dialog
+/// shows usernames and whether each login is protected; «باسورد جديد» asks the
+/// server for a new random password (stored as a hash only), shows it once
+/// with a ready WhatsApp card, and cuts the old sessions.
 class PortalCredentialsDialog extends ConsumerStatefulWidget {
   final String companySlug;
   final String companyName;
@@ -47,670 +49,490 @@ class PortalCredentialsDialog extends ConsumerStatefulWidget {
 
 class _PortalCredentialsDialogState extends ConsumerState<PortalCredentialsDialog> {
   final _brandUserCtrl = TextEditingController();
-  final _brandPassCtrl = TextEditingController();
   final _agencyUserCtrl = TextEditingController();
-  final _agencyPassCtrl = TextEditingController();
-  final _customAgencyUserCtrl = TextEditingController();
-  final _customAgencyPassCtrl = TextEditingController();
+  final _campaignUserCtrl = TextEditingController();
 
-  bool _hasCustomCampaignAgency = false;
-  bool _isLoading = true;
-  bool _isSaving = false;
-  int _brandVersion = 1;
-  int _agencyVersion = 1;
-  int _customAgencyVersion = 1;
+  PortalCredentialStatus? _status;
+  String? _loadError;
+  PortalCredentialTarget? _busy;
+
+  bool get _isAr => ref.read(localeProvider).languageCode == 'ar';
+  String get _slug => widget.companySlug.trim().toLowerCase();
 
   @override
   void initState() {
     super.initState();
-    _loadCredentials();
+    _load();
   }
 
   @override
   void dispose() {
     _brandUserCtrl.dispose();
-    _brandPassCtrl.dispose();
     _agencyUserCtrl.dispose();
-    _agencyPassCtrl.dispose();
-    _customAgencyUserCtrl.dispose();
-    _customAgencyPassCtrl.dispose();
+    _campaignUserCtrl.dispose();
     super.dispose();
   }
 
-  Future<void> _loadCredentials() async {
-    setState(() => _isLoading = true);
-    final service = ref.read(partnerPortalAuthServiceProvider);
-    final resolved = await service.resolveCredentials(
-      companySlug: widget.companySlug,
-      companyNameHint: widget.companyName,
-      eventId: widget.event?.id,
-    );
-
-    if (!mounted) return;
-    setState(() {
-      _brandUserCtrl.text = resolved.brandManagerUsername;
-      _brandPassCtrl.text = resolved.brandManagerPassword;
-      _brandVersion = resolved.brandCredentialVersion;
-
-      _agencyUserCtrl.text = resolved.agencyOpsUsername;
-      _agencyPassCtrl.text = resolved.agencyOpsPassword;
-      _agencyVersion = resolved.agencyCredentialVersion;
-
-      _hasCustomCampaignAgency = resolved.hasCustomAgencyCredentials;
-      _customAgencyUserCtrl.text = resolved.customAgencyUsername.isNotEmpty
-          ? resolved.customAgencyUsername
-          : PartnerPortalAuthService.defaultCampaignAgencyUsername(
-              widget.companySlug,
-              widget.event?.id ?? 'camp',
-            );
-      _customAgencyPassCtrl.text = resolved.customAgencyPassword.isNotEmpty
-          ? resolved.customAgencyPassword
-          : PartnerPortalAuthService.defaultCampaignAgencyPassword(
-              widget.companySlug,
-              widget.event?.id ?? 'camp',
-            );
-      _customAgencyVersion = resolved.customAgencyCredentialVersion;
-      _isLoading = false;
-    });
+  Future<void> _load() async {
+    setState(() => _loadError = null);
+    try {
+      final status = await ref.read(partnerPortalAuthServiceProvider).fetchCredentialStatus(
+            companySlug: _slug,
+            eventId: widget.event?.id,
+          );
+      if (!mounted) return;
+      setState(() {
+        _status = status;
+        _brandUserCtrl.text = status.brand.username;
+        _agencyUserCtrl.text = status.agency.username;
+        _campaignUserCtrl.text = status.campaign?.username ?? '';
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _loadError = AppErrorHandler.getFriendlyMessage(e));
+    }
   }
 
-  String _baseOrigin() {
+  String _origin() {
     final base = Uri.base.origin;
-    if (base.isEmpty || base == 'null' || base.startsWith('file:')) {
-      return kDefaultHostingOrigin;
-    }
+    if (base.isEmpty || base == 'null' || base.startsWith('file:')) return kDefaultHostingOrigin;
     return base;
   }
 
-  Future<void> _saveChanges({bool showSuccessSnack = true}) async {
-    if (_isSaving) return;
-    setState(() => _isSaving = true);
-
-    try {
-      final service = ref.read(partnerPortalAuthServiceProvider);
-      final updated = await service.saveCompanyCredentials(
-        companySlug: widget.companySlug,
-        companyName: widget.companyName,
-        brandManagerUsername: _brandUserCtrl.text.trim(),
-        brandManagerPassword: _brandPassCtrl.text.trim(),
-        agencyOpsUsername: _agencyUserCtrl.text.trim(),
-        agencyOpsPassword: _agencyPassCtrl.text.trim(),
-      );
-
-      int nextCustomAgencyVer = _customAgencyVersion;
-      if (widget.event != null && widget.event!.id.isNotEmpty) {
-        nextCustomAgencyVer = await service.saveCampaignAgencyOverride(
-          eventId: widget.event!.id,
-          companySlug: widget.companySlug,
-          hasCustomAgencyCredentials: _hasCustomCampaignAgency,
-          customAgencyUsername: _customAgencyUserCtrl.text.trim(),
-          customAgencyPassword: _customAgencyPassCtrl.text.trim(),
-        );
-      }
-
-      if (!mounted) return;
-      setState(() {
-        _brandVersion = updated.brandCredentialVersion;
-        _agencyVersion = updated.agencyCredentialVersion;
-        _customAgencyVersion = nextCustomAgencyVer;
-        _isSaving = false;
-      });
-
-      if (showSuccessSnack) {
-        final isAr = ref.read(localeProvider).languageCode == 'ar';
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              isAr
-                  ? '✅ تم حفظ بيانات الدخول وتحديث جلسات الأمان بنجاح'
-                  : '✅ Portal credentials saved & security sessions updated',
-              style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
-            ),
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
-      }
-    } catch (_) {
-      if (!mounted) return;
-      setState(() => _isSaving = false);
+  String _portalUrl(PortalCredentialTarget target) {
+    final origin = _origin();
+    switch (target) {
+      case PortalCredentialTarget.brand:
+        return '$origin/portal/$_slug';
+      case PortalCredentialTarget.agency:
+        return '$origin/ops/$_slug';
+      case PortalCredentialTarget.campaign:
+        return '$origin/ep/${widget.event!.id}';
     }
   }
 
-  Future<void> _copyWhatsAppCard({
-    required PartnerPortalRole role,
-    bool useCustomCampaignTier = false,
-  }) async {
-    await _saveChanges(showSuccessSnack: false);
-    if (!mounted) return;
-
-    final isAr = ref.read(localeProvider).languageCode == 'ar';
-    final cleanSlug = widget.companySlug.trim().toLowerCase();
-    final origin = _baseOrigin();
-
-    final String portalUrl;
-    final String username;
-    final String password;
-
-    if (role == PartnerPortalRole.brandManager) {
-      portalUrl = '$origin/#/portal/$cleanSlug';
-      username = _brandUserCtrl.text.trim();
-      password = _brandPassCtrl.text.trim();
-    } else if (useCustomCampaignTier && widget.event != null) {
-      portalUrl = '$origin/#/ep/${widget.event!.id}';
-      username = _customAgencyUserCtrl.text.trim();
-      password = _customAgencyPassCtrl.text.trim();
-    } else {
-      portalUrl = '$origin/#/ops/$cleanSlug';
-      username = _agencyUserCtrl.text.trim();
-      password = _agencyPassCtrl.text.trim();
-    }
-
-    final cardText = PartnerPortalAuthService.buildWhatsAppLoginCard(
-      role: role,
-      companyName: widget.companyName.isNotEmpty ? widget.companyName : cleanSlug.toUpperCase(),
-      portalUrl: portalUrl,
+  String _card(PortalCredentialTarget target, String username, String? password) {
+    return PartnerPortalAuthService.buildWhatsAppLoginCard(
+      role: target == PortalCredentialTarget.brand ? PartnerPortalRole.brandManager : PartnerPortalRole.agencyOps,
+      companyName: widget.companyName.isNotEmpty ? widget.companyName : _slug.toUpperCase(),
+      portalUrl: _portalUrl(target),
       username: username,
       password: password,
       campaignName: widget.event?.eventName,
-      isCustomCampaignTier: useCustomCampaignTier,
-      isAr: isAr,
+      isCustomCampaignTier: target == PortalCredentialTarget.campaign,
+      isAr: _isAr,
     );
+  }
 
-    await Clipboard.setData(ClipboardData(text: cardText));
+  TextEditingController _userCtrl(PortalCredentialTarget target) {
+    switch (target) {
+      case PortalCredentialTarget.brand:
+        return _brandUserCtrl;
+      case PortalCredentialTarget.agency:
+        return _agencyUserCtrl;
+      case PortalCredentialTarget.campaign:
+        return _campaignUserCtrl;
+    }
+  }
+
+  void _snack(String text, {bool error = false}) {
     if (!mounted) return;
-
+    final scheme = Theme.of(context).colorScheme;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(
-          isAr
-              ? '📋 تم نسخ بطاقة الدخول الذكية للواتساب (الرابط + اسم المستخدم + كلمة المرور)'
-              : '📋 WhatsApp Login Card copied to clipboard (URL + Username + Password)',
-          style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
-        ),
+        content: Text(text),
+        backgroundColor: error ? scheme.error : null,
         behavior: SnackBarBehavior.floating,
       ),
     );
   }
 
+  Future<bool> _confirm(String title, String body, String action) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: Text(body),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: Text(_isAr ? 'إلغاء' : 'Cancel')),
+          FilledButton(onPressed: () => Navigator.of(ctx).pop(true), child: Text(action)),
+        ],
+      ),
+    );
+    return ok == true;
+  }
+
+  /// «باسورد جديد» (also turns the campaign login on).
+  Future<void> _newPassword(PortalCredentialTarget target) async {
+    final isAr = _isAr;
+    final ok = await _confirm(
+      isAr ? 'باسورد جديد؟' : 'New password?',
+      isAr
+          ? 'هتتعمل كلمة مرور جديدة، والقديمة هتبطل فورًا، وأي حد داخل بيها هيخرج (خلال ساعة بالكتير). الكلمة الجديدة هتظهر مرة واحدة بس.'
+          : 'A new password is made, the old one stops working now, and anyone signed in with it is signed out (within an hour at most). The new password is shown once.',
+      isAr ? 'اعمل باسورد جديد' : 'Make new password',
+    );
+    if (!ok || !mounted) return;
+    setState(() => _busy = target);
+    try {
+      final r = await ref.read(partnerPortalAuthServiceProvider).setPortalPassword(
+            target: target,
+            companySlug: _slug,
+            eventId: target == PortalCredentialTarget.campaign ? widget.event?.id : null,
+            username: _userCtrl(target).text.trim(),
+          );
+      if (!mounted) return;
+      setState(() => _busy = null);
+      await _showPasswordOnce(target, r);
+      await _load();
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _busy = null);
+      _snack(AppErrorHandler.getFriendlyMessage(e), error: true);
+    }
+  }
+
+  Future<void> _disableCampaign() async {
+    final isAr = _isAr;
+    final ok = await _confirm(
+      isAr ? 'إلغاء يوزر الحملة؟' : 'Turn off the campaign login?',
+      isAr
+          ? 'يوزر الحملة هيتمسح وأي حد داخل بيه هيخرج، والحملة هترجع ليوزر العمليات بتاع الشركة.'
+          : 'The campaign login is deleted and its sessions are signed out. The campaign goes back to the company agency login.',
+      isAr ? 'إلغاء اليوزر' : 'Turn off',
+    );
+    if (!ok || !mounted) return;
+    setState(() => _busy = PortalCredentialTarget.campaign);
+    try {
+      await ref.read(partnerPortalAuthServiceProvider).disableCampaignAgencyLogin(eventId: widget.event!.id);
+      if (!mounted) return;
+      setState(() => _busy = null);
+      await _load();
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _busy = null);
+      _snack(AppErrorHandler.getFriendlyMessage(e), error: true);
+    }
+  }
+
+  Future<void> _showPasswordOnce(PortalCredentialTarget target, PortalPasswordResult r) async {
+    final isAr = _isAr;
+    final card = _card(target, r.username, r.password);
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) {
+        final text = Theme.of(ctx).textTheme;
+        final scheme = Theme.of(ctx).colorScheme;
+        return AlertDialog(
+          icon: const Icon(Icons.key_rounded),
+          title: Text(isAr ? 'كلمة المرور الجديدة' : 'New password'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(isAr ? 'اسم المستخدم' : 'Username', style: text.labelMedium),
+              SelectableText(r.username, style: text.titleMedium),
+              const SizedBox(height: 16),
+              Text(isAr ? 'كلمة المرور' : 'Password', style: text.labelMedium),
+              SelectableText(r.password, style: text.titleLarge),
+              const SizedBox(height: 16),
+              Text(
+                isAr
+                    ? 'انسخها دلوقتي: مش هتظهر تاني. لو ضاعت اعمل باسورد جديد.'
+                    : 'Copy it now: it will not be shown again. If it is lost, make a new one.',
+                style: text.bodyMedium?.copyWith(color: scheme.error),
+              ),
+              if (!r.revoked) ...[
+                const SizedBox(height: 8),
+                Text(
+                  isAr
+                      ? 'الجلسات القديمة ما اتقفلتش على السيرفر. هتقفل لوحدها من التطبيق، ولو مستعجل جرّب «باسورد جديد» تاني.'
+                      : 'Old sessions were not cut on the server. The app still signs them out; to be sure, make a new password again.',
+                  style: text.bodySmall,
+                ),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton.icon(
+              onPressed: () async {
+                await Clipboard.setData(ClipboardData(text: card));
+                if (ctx.mounted) {
+                  ScaffoldMessenger.of(ctx).showSnackBar(
+                    SnackBar(content: Text(isAr ? 'اتنسخ كارت WhatsApp' : 'WhatsApp card copied')),
+                  );
+                }
+              },
+              icon: const Icon(Icons.share_rounded),
+              label: Text(isAr ? 'نسخ كارت WhatsApp' : 'Copy WhatsApp card'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: Text(isAr ? 'نسخته، اقفل' : 'Copied, close'),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Future<void> _copyCardWithoutPassword(PortalCredentialTarget target) async {
+    await Clipboard.setData(ClipboardData(text: _card(target, _userCtrl(target).text.trim(), null)));
+    _snack(_isAr
+        ? 'اتنسخ الكارت (الرابط + اسم المستخدم). كلمة المرور مش متخزنة: ابعتها لوحدها أو اعمل باسورد جديد.'
+        : 'Card copied (URL + username). The password is not stored: send it separately or make a new one.');
+  }
+
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
     final isAr = ref.watch(localeProvider).languageCode == 'ar';
-    final cleanSlug = widget.companySlug.trim().toLowerCase();
+    final text = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    final status = _status;
+
+    Widget body;
+    if (_loadError != null) {
+      body = Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(_loadError!, style: text.bodyMedium?.copyWith(color: scheme.error)),
+            const SizedBox(height: 16),
+            FilledButton.tonal(onPressed: _load, child: Text(isAr ? 'حاول تاني' : 'Retry')),
+          ],
+        ),
+      );
+    } else if (status == null) {
+      body = const Padding(padding: EdgeInsets.all(48), child: Center(child: CircularProgressIndicator()));
+    } else {
+      body = SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _section(
+              target: PortalCredentialTarget.brand,
+              title: isAr ? 'مدير البراند (/portal/$_slug)' : 'Brand manager (/portal/$_slug)',
+              subtitle: isAr ? 'قراية التقارير والأرصدة بس.' : 'Reports and read-only stock.',
+              login: status.brand,
+            ),
+            const SizedBox(height: 16),
+            _section(
+              target: PortalCredentialTarget.agency,
+              title: isAr ? 'شركة الدعاية (/ops/$_slug)' : 'Agency operations (/ops/$_slug)',
+              subtitle: isAr
+                  ? 'تعديل الأرصدة والفواتير لكل حملات الشركة.'
+                  : 'Edits stock and receipts for every company campaign.',
+              login: status.agency,
+            ),
+            if (widget.event != null) ...[
+              const SizedBox(height: 16),
+              _campaignSection(status.campaign),
+            ],
+          ],
+        ),
+      );
+    }
 
     return Dialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-      backgroundColor: colorScheme.surface,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 680, maxHeight: 760),
-        child: _isLoading
-            ? Padding(
-                padding: const EdgeInsets.all(48),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    CircularProgressIndicator(color: colorScheme.primary),
-                    const SizedBox(height: 16),
-                    Text(
-                      isAr ? 'جاري تحميل بيانات الدخول...' : 'Loading portal credentials...',
-                      style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
-                    ),
-                  ],
-                ),
-              )
-            : Column(
-                mainAxisSize: MainAxisSize.min,
+        constraints: const BoxConstraints(maxWidth: 640, maxHeight: 760),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(24, 16, 8, 8),
+              child: Row(
                 children: [
-                  // Header
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 18),
-                    decoration: BoxDecoration(
-                      color: colorScheme.surfaceContainerHigh,
-                      borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-                    ),
-                    child: Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            color: colorScheme.primaryContainer,
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Icon(
-                            Icons.vpn_key_rounded,
-                            color: colorScheme.onPrimaryContainer,
-                            size: 22,
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                isAr
-                                    ? 'إدارة بيانات الدخول وبطاقات الواتساب (${widget.companyName})'
-                                    : 'Partner Portal Credentials & WhatsApp Cards (${widget.companyName})',
-                                style: GoogleFonts.cairo(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w800,
-                                  color: colorScheme.onSurface,
-                                ),
-                              ),
-                              Text(
-                                isAr
-                                    ? 'المستوى الأول (للشركة بالكامل) + المستوى الثاني (تخصيص اختياري للحملة) مع إلغاء فوري للجلسات عند تغيير كلمة المرور'
-                                    : 'Tier 1 (Company-wide inheritance) + Tier 2 (Optional campaign override) with instant session revocation',
-                                style: GoogleFonts.cairo(
-                                  fontSize: 11.5,
-                                  color: colorScheme.onSurfaceVariant,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        IconButton(
-                          onPressed: () => Navigator.of(context).pop(),
-                          icon: const Icon(Icons.close_rounded),
-                        ),
-                      ],
+                  Icon(Icons.vpn_key_rounded, color: scheme.primary),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Text(
+                      isAr ? 'بيانات دخول البوابات (${widget.companyName})' : 'Portal logins (${widget.companyName})',
+                      style: text.titleLarge,
                     ),
                   ),
-
-                  // Body
-                  Flexible(
-                    child: SingleChildScrollView(
-                      padding: const EdgeInsets.all(24),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          // 1. Brand Executive Card (Tier 1)
-                          _buildCredentialSectionCard(
-                            colorScheme: colorScheme,
-                            isAr: isAr,
-                            icon: Icons.business_center_rounded,
-                            badgeText: isAr
-                                ? 'المستوى 1 — البوابة التنفيذية للشركة (قراءة فقط للأرصدة)'
-                                : 'Tier 1 — Brand Executive Portal (Read-Only Stock)',
-                            title: isAr
-                                ? 'بيانات دخول مدير العلامة التجارية (/portal/$cleanSlug)'
-                                : 'Brand Manager Credentials (/portal/$cleanSlug)',
-                            subtitle: isAr
-                                ? 'تفتح جميع حملات الشركة، مؤشرات الـ ROI، وسجل الفواتير، مع عرض أرصدة الهدايا بالفروع للعرض والتصدير فقط دون تعديل.'
-                                : 'Unlocks company campaigns, ROI analytics, and read-only branch stock balances.',
-                            version: _brandVersion,
-                            userController: _brandUserCtrl,
-                            passController: _brandPassCtrl,
-                            isSecondaryContainer: true,
-                            onRegeneratePassword: () {
-                              setState(() {
-                                _brandPassCtrl.text =
-                                    PartnerPortalAuthService.generateRandomPassword(prefix: 'Bm');
-                              });
-                            },
-                            onCopyWhatsAppCard: () => _copyWhatsAppCard(
-                              role: PartnerPortalRole.brandManager,
-                            ),
-                          ),
-                          const SizedBox(height: 16),
-
-                          // 2. Agency Operations Card (Tier 1 Company Default)
-                          _buildCredentialSectionCard(
-                            colorScheme: colorScheme,
-                            isAr: isAr,
-                            icon: Icons.store_mall_directory_rounded,
-                            badgeText: isAr
-                                ? 'المستوى 1 — بوابة شركة الدعاية والعمليات الموحدة للشركة'
-                                : 'Tier 1 — Default Company Agency Operations Portal',
-                            title: isAr
-                                ? 'بيانات دخول العمليات والأرصدة (/ops/$cleanSlug)'
-                                : 'Agency Operations Credentials (/ops/$cleanSlug)',
-                            subtitle: isAr
-                                ? 'تورث تلقائياً لجميع حملات الشركة وتسمح بإدارة وتعديل أرصدة الهدايا والتسويات الميدانية (دون إظهار رابط المدير العام).'
-                                : 'Inherited automatically by all company campaigns with full branch stock read/write access.',
-                            version: _agencyVersion,
-                            userController: _agencyUserCtrl,
-                            passController: _agencyPassCtrl,
-                            isSecondaryContainer: false,
-                            onRegeneratePassword: () {
-                              setState(() {
-                                _agencyPassCtrl.text =
-                                    PartnerPortalAuthService.generateRandomPassword(prefix: 'Op');
-                              });
-                            },
-                            onCopyWhatsAppCard: () => _copyWhatsAppCard(
-                              role: PartnerPortalRole.agencyOps,
-                              useCustomCampaignTier: false,
-                            ),
-                          ),
-
-                          // 3. Optional Tier 2 Campaign-Specific Agency Override (if opened from a campaign)
-                          if (widget.event != null) ...[
-                            const SizedBox(height: 16),
-                            Container(
-                              padding: const EdgeInsets.all(16),
-                              decoration: BoxDecoration(
-                                color: colorScheme.surfaceContainerLow,
-                                borderRadius: BorderRadius.circular(16),
-                                border: Border.all(
-                                  color: _hasCustomCampaignAgency
-                                      ? colorScheme.primary
-                                      : colorScheme.outlineVariant.withValues(alpha: 0.6),
-                                  width: _hasCustomCampaignAgency ? 1.5 : 1.0,
-                                ),
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    children: [
-                                      Icon(
-                                        Icons.campaign_rounded,
-                                        color: colorScheme.primary,
-                                        size: 22,
-                                      ),
-                                      const SizedBox(width: 10),
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment: CrossAxisAlignment.start,
-                                          children: [
-                                            Text(
-                                              isAr
-                                                  ? 'المستوى 2 (اختياري): تخصيص بيانات دخول مستقلة لهذه الحملة فقط'
-                                                  : 'Tier 2 (Optional): Custom Agency Credentials for this Campaign Only',
-                                              style: GoogleFonts.cairo(
-                                                fontSize: 13.5,
-                                                fontWeight: FontWeight.bold,
-                                                color: colorScheme.onSurface,
-                                              ),
-                                            ),
-                                            Text(
-                                              isAr
-                                                  ? 'فعّل هذا الخيار إذا كانت هذه الحملة (${widget.event!.eventName}) تُدار بواسطة وكالة دعاية مختلفة عن باقي حملات الشركة.'
-                                                  : 'Enable if "${widget.event!.eventName}" is managed by a separate agency.',
-                                              style: GoogleFonts.cairo(
-                                                fontSize: 11.5,
-                                                color: colorScheme.onSurfaceVariant,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                      Switch(
-                                        value: _hasCustomCampaignAgency,
-                                        onChanged: (val) => setState(() => _hasCustomCampaignAgency = val),
-                                      ),
-                                    ],
-                                  ),
-                                  if (_hasCustomCampaignAgency) ...[
-                                    const SizedBox(height: 16),
-                                    Row(
-                                      children: [
-                                        Expanded(
-                                          child: TextField(
-                                            controller: _customAgencyUserCtrl,
-                                            decoration: InputDecoration(
-                                              labelText: isAr
-                                                  ? 'اسم مستخدم وكالة الحملة'
-                                                  : 'Campaign Agency Username',
-                                              prefixIcon: const Icon(Icons.person_outline_rounded, size: 18),
-                                              isDense: true,
-                                              border: OutlineInputBorder(
-                                                borderRadius: BorderRadius.circular(12),
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                        const SizedBox(width: 12),
-                                        Expanded(
-                                          child: TextField(
-                                            controller: _customAgencyPassCtrl,
-                                            decoration: InputDecoration(
-                                              labelText: isAr
-                                                  ? 'كلمة مرور وكالة الحملة'
-                                                  : 'Campaign Agency Password',
-                                              prefixIcon: const Icon(Icons.key_rounded, size: 18),
-                                              suffixIcon: IconButton(
-                                                tooltip: isAr ? 'توليد كلمة مرور جديدة' : 'Generate new password',
-                                                icon: const Icon(Icons.autorenew_rounded, size: 18),
-                                                onPressed: () {
-                                                  setState(() {
-                                                    _customAgencyPassCtrl.text =
-                                                        PartnerPortalAuthService.generateRandomPassword(
-                                                            prefix: 'Cp');
-                                                  });
-                                                },
-                                              ),
-                                              isDense: true,
-                                              border: OutlineInputBorder(
-                                                borderRadius: BorderRadius.circular(12),
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                    const SizedBox(height: 12),
-                                    Align(
-                                      alignment: AlignmentDirectional.centerEnd,
-                                      child: FilledButton.tonalIcon(
-                                        onPressed: () => _copyWhatsAppCard(
-                                          role: PartnerPortalRole.agencyOps,
-                                          useCustomCampaignTier: true,
-                                        ),
-                                        icon: const Icon(Icons.share_rounded, size: 18),
-                                        label: Text(
-                                          isAr
-                                              ? 'نسخ بطاقة واتساب المخصصة لهذه الحملة (v$_customAgencyVersion)'
-                                              : 'Copy Campaign WhatsApp Login Card (v$_customAgencyVersion)',
-                                          style: GoogleFonts.cairo(
-                                            fontSize: 12.5,
-                                            fontWeight: FontWeight.bold,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ],
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ),
-
-                  // Footer Actions
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-                    decoration: BoxDecoration(
-                      color: colorScheme.surfaceContainerLow,
-                      borderRadius: const BorderRadius.vertical(bottom: Radius.circular(24)),
-                      border: Border(
-                        top: BorderSide(color: colorScheme.outlineVariant.withValues(alpha: 0.5)),
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        TextButton(
-                          onPressed: () => Navigator.of(context).pop(),
-                          child: Text(
-                            isAr ? 'إغلاق' : 'Close',
-                            style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        FilledButton.icon(
-                          onPressed: _isSaving ? null : () => _saveChanges(showSuccessSnack: true),
-                          icon: _isSaving
-                              ? SizedBox(
-                                  width: 16,
-                                  height: 16,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: colorScheme.onPrimary,
-                                  ),
-                                )
-                              : const Icon(Icons.save_rounded, size: 18),
-                          label: Text(
-                            isAr ? 'حفظ وتحديث الصلاحيات' : 'Save & Update Credentials',
-                            style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
-                          ),
-                        ),
-                      ],
-                    ),
+                  IconButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: const Icon(Icons.close_rounded),
                   ),
                 ],
               ),
+            ),
+            const Divider(height: 1),
+            Flexible(child: body),
+          ],
+        ),
       ),
     );
   }
 
-  Widget _buildCredentialSectionCard({
-    required ColorScheme colorScheme,
-    required bool isAr,
-    required IconData icon,
-    required String badgeText,
+  Widget _stateChip(PortalLoginStatus login) {
+    final isAr = _isAr;
+    final scheme = Theme.of(context).colorScheme;
+    final String label;
+    final Color bg;
+    final Color fg;
+    final IconData icon;
+    if (login.hasHash) {
+      label = isAr ? 'محمية' : 'Protected';
+      bg = scheme.secondaryContainer;
+      fg = scheme.onSecondaryContainer;
+      icon = Icons.verified_user_rounded;
+    } else if (login.onDefault) {
+      label = isAr ? 'على الباسورد الافتراضي: اعمل باسورد جديد' : 'Default password: make a new one';
+      bg = scheme.errorContainer;
+      fg = scheme.onErrorContainer;
+      icon = Icons.warning_amber_rounded;
+    } else {
+      label = isAr ? 'باسورد قديم: اعمل باسورد جديد' : 'Old stored password: make a new one';
+      bg = scheme.tertiaryContainer;
+      fg = scheme.onTertiaryContainer;
+      icon = Icons.info_outline_rounded;
+    }
+    return Chip(
+      avatar: Icon(icon, color: fg),
+      label: Text(label),
+      backgroundColor: bg,
+      labelStyle: Theme.of(context).textTheme.labelMedium?.copyWith(color: fg),
+      side: BorderSide.none,
+    );
+  }
+
+  Widget _section({
+    required PortalCredentialTarget target,
     required String title,
     required String subtitle,
-    required int version,
-    required TextEditingController userController,
-    required TextEditingController passController,
-    required bool isSecondaryContainer,
-    required VoidCallback onRegeneratePassword,
-    required VoidCallback onCopyWhatsAppCard,
+    required PortalLoginStatus login,
   }) {
-    final badgeBg = isSecondaryContainer ? colorScheme.secondaryContainer : colorScheme.primaryContainer;
-    final badgeFg =
-        isSecondaryContainer ? colorScheme.onSecondaryContainer : colorScheme.onPrimaryContainer;
+    final isAr = _isAr;
+    final text = Theme.of(context).textTheme;
+    final busy = _busy == target;
+    return Card.outlined(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(title, style: text.titleMedium),
+            Text(subtitle, style: text.bodySmall),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                _stateChip(login),
+                Text(isAr ? 'إصدار ${login.credentialVersion}' : 'Version ${login.credentialVersion}', style: text.labelSmall),
+              ],
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              controller: _userCtrl(target),
+              decoration: InputDecoration(
+                labelText: isAr ? 'اسم المستخدم' : 'Username',
+                helperText: isAr
+                    ? 'لو غيّرته، اضغط «باسورد جديد» عشان يتحفظ.'
+                    : 'To change it, press «New password» to save it.',
+                prefixIcon: const Icon(Icons.person_outline_rounded),
+                border: const OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                FilledButton.tonalIcon(
+                  onPressed: _busy != null ? null : () => _newPassword(target),
+                  icon: busy
+                      ? const SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Icon(Icons.autorenew_rounded),
+                  label: Text(isAr ? 'باسورد جديد' : 'New password'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: () => _copyCardWithoutPassword(target),
+                  icon: const Icon(Icons.share_rounded),
+                  label: Text(isAr ? 'نسخ كارت WhatsApp (من غير باسورد)' : 'Copy WhatsApp card (no password)'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: colorScheme.surfaceContainerLowest,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: colorScheme.outlineVariant.withValues(alpha: 0.7)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+  Widget _campaignSection(PortalLoginStatus? campaign) {
+    final isAr = _isAr;
+    final text = Theme.of(context).textTheme;
+    final enabled = campaign?.enabled == true;
+    final busy = _busy == PortalCredentialTarget.campaign;
+    final title = isAr
+        ? 'يوزر شركة دعاية خاص بالحملة دي (/ep/${widget.event!.id})'
+        : 'Own agency login for this campaign (/ep/${widget.event!.id})';
+    if (!enabled || campaign == null) {
+      return Card.outlined(
+        margin: EdgeInsets.zero,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: badgeBg,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(icon, size: 14, color: badgeFg),
-                    const SizedBox(width: 6),
-                    Text(
-                      badgeText,
-                      style: GoogleFonts.cairo(
-                        fontSize: 11,
-                        fontWeight: FontWeight.bold,
-                        color: badgeFg,
-                      ),
-                    ),
-                  ],
+              Text(title, style: text.titleMedium),
+              Text(
+                isAr
+                    ? 'لو الحملة دي بتديرها شركة دعاية غير باقي حملات الشركة. التفعيل بيعمل كلمة مرور عشوائية وتظهر مرة واحدة.'
+                    : 'Use when another agency runs this campaign. Turning it on makes a random password, shown once.',
+                style: text.bodySmall,
+              ),
+              const SizedBox(height: 16),
+              TextField(
+                controller: _campaignUserCtrl,
+                decoration: InputDecoration(
+                  labelText: isAr ? 'اسم مستخدم الحملة' : 'Campaign username',
+                  prefixIcon: const Icon(Icons.person_outline_rounded),
+                  border: const OutlineInputBorder(),
                 ),
               ),
-              const Spacer(),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                decoration: BoxDecoration(
-                  color: colorScheme.surfaceContainerHighest,
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Text(
-                  isAr ? 'إصدار الأمان v$version' : 'Security v$version',
-                  style: GoogleFonts.cairo(
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.bold,
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                ),
+              const SizedBox(height: 16),
+              FilledButton.icon(
+                onPressed: _busy != null ? null : () => _newPassword(PortalCredentialTarget.campaign),
+                icon: busy
+                    ? const SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.lock_person_rounded),
+                label: Text(isAr ? 'فعّل يوزر الحملة' : 'Turn on campaign login'),
               ),
             ],
           ),
-          const SizedBox(height: 10),
-          Text(
-            title,
-            style: GoogleFonts.cairo(
-              fontSize: 14.5,
-              fontWeight: FontWeight.bold,
-              color: colorScheme.onSurface,
-            ),
+        ),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _section(
+          target: PortalCredentialTarget.campaign,
+          title: title,
+          subtitle: isAr
+              ? 'بيدخل على الحملة دي بس، ويوزر العمليات بتاع الشركة مش بيفتحها.'
+              : 'Opens this campaign only; the company agency login cannot open it.',
+          login: campaign,
+        ),
+        const SizedBox(height: 8),
+        Align(
+          alignment: AlignmentDirectional.centerEnd,
+          child: TextButton.icon(
+            onPressed: _busy != null ? null : _disableCampaign,
+            icon: const Icon(Icons.person_off_rounded),
+            label: Text(isAr ? 'إلغاء يوزر الحملة' : 'Turn off campaign login'),
           ),
-          const SizedBox(height: 2),
-          Text(
-            subtitle,
-            style: GoogleFonts.cairo(
-              fontSize: 11.5,
-              color: colorScheme.onSurfaceVariant,
-            ),
-          ),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: userController,
-                  decoration: InputDecoration(
-                    labelText: isAr ? 'اسم المستخدم' : 'Username',
-                    prefixIcon: const Icon(Icons.person_outline_rounded, size: 18),
-                    isDense: true,
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: TextField(
-                  controller: passController,
-                  obscureText: true,
-                  decoration: InputDecoration(
-                    labelText: isAr ? 'كلمة المرور' : 'Password',
-                    prefixIcon: const Icon(Icons.key_rounded, size: 18),
-                    suffixIcon: IconButton(
-                      tooltip: isAr
-                          ? 'توليد كلمة مرور جديدة (يلغي الجلسات السابقة فوراً)'
-                          : 'Regenerate password (revokes old sessions)',
-                      icon: const Icon(Icons.autorenew_rounded, size: 18),
-                      onPressed: onRegeneratePassword,
-                    ),
-                    isDense: true,
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              FilledButton.tonalIcon(
-                onPressed: onCopyWhatsAppCard,
-                icon: const Icon(Icons.chat_outlined, size: 18),
-                label: Text(
-                  isAr ? 'نسخ بطاقة الدخول للواتساب (1-Click)' : 'Copy WhatsApp Login Card (1-Click)',
-                  style: GoogleFonts.cairo(fontSize: 12.5, fontWeight: FontWeight.bold),
-                ),
-                style: FilledButton.styleFrom(
-                  backgroundColor: badgeBg,
-                  foregroundColor: badgeFg,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }

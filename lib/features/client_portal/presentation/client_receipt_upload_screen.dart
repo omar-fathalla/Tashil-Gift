@@ -39,6 +39,8 @@ import '../../../core/services/chain_products_intelligence_service.dart';
 import '../../../core/services/company_products_service.dart';
 import '../../../core/services/company_catalog_cache.dart';
 import '../../../core/services/retail_chains_service.dart';
+import 'package:cloud_functions/cloud_functions.dart';
+import '../../../core/services/firebase_scope.dart';
 import '../../../core/utils/web_image_resizer.dart';
 import '../../../core/utils/arabic_numbers_utils.dart';
 import '../../../core/utils/slug_utils.dart';
@@ -67,6 +69,7 @@ import '../../../core/services/receipt_deduplication_helper.dart';
 import '../../../core/widgets/campaign_suspended_screen.dart';
 import '../../../core/widgets/portal_data_error_view.dart';
 import '../domain/campaign_load_state.dart';
+import '../domain/campaign_picker_mode.dart';
 import '../domain/campaign_min_spend.dart';
 import '../../../core/utils/receipt_image_calibrator.dart';
 import '../../../core/utils/rep_customer_draft.dart';
@@ -346,6 +349,21 @@ class _ClientReceiptUploadScreenState
     if (widget.isPortalPreview) return false;
     final u = ref.read(firebaseAuthProvider).currentUser;
     return u != null && !u.isAnonymous;
+  }
+
+  bool get _isAnonymousRepSession {
+    final u = ref.read(firebaseAuthProvider).currentUser;
+    return u != null && u.isAnonymous;
+  }
+
+  /// TAG-71: branches of an all-branches campaign with no chain, from the
+  /// server (same list as RetailChainsService.getBranchesForEvent).
+  Future<List<BranchModel>> _listCampaignBranchesViaServer(String eventId) async {
+    final res = await scopedFunctions()
+        .httpsCallable('listCampaignBranches',
+            options: HttpsCallableOptions(timeout: AiReceiptService.preScanLookupTimeout))
+        .call<dynamic>({'eventId': eventId});
+    return RetailChainsService.parseCampaignBranches(res.data);
   }
 
   void _watchRepSession() {
@@ -684,12 +702,17 @@ class _ClientReceiptUploadScreenState
           selected = companyEvents.first;
         }
 
+        // TAG-140: keep the rep's own choice across live updates (every
+        // claim rewrites allocatedPrizes on a campaign document).
+        final autoMode = autoModeAfterSnapshot(
+          currentAuto: _isAutoMultiCampaignMode,
+          previousActiveId: _activeEvent?.id,
+          campaignIds: [for (final e in companyEvents) e.id],
+        );
         setState(() {
           _availableCompanyEvents = companyEvents;
           _activeEvent = selected;
-          if (companyEvents.length > 1) {
-            _isAutoMultiCampaignMode = true;
-          }
+          _isAutoMultiCampaignMode = autoMode;
           _isLoadingEvent = false;
           _loadState = CampaignLoadState.ok;
           _loadError = null;
@@ -1026,8 +1049,11 @@ class _ClientReceiptUploadScreenState
       return;
     }
 
-    final bool isMultiScan =
-        _isAutoMultiCampaignMode && _availableCompanyEvents.length > 1;
+    // TAG-143: same check as the card and picker, so they never disagree.
+    final bool isMultiScan = isAutoAllSelected(
+      autoMode: _isAutoMultiCampaignMode,
+      campaignCount: _availableCompanyEvents.length,
+    );
     final EventModel? primaryTargetEvent =
         _activeEvent ??
         (isMultiScan && _availableCompanyEvents.isNotEmpty
@@ -1156,12 +1182,14 @@ class _ClientReceiptUploadScreenState
           branchLoadAttempts = attempt;
           try {
             final list = (campaignBranchIds.isEmpty && chainIdsJoined.isEmpty)
-                ? await branchesSvc
-                      .getBranchesForEvent(
-                        retailChainId: primaryTargetEvent.retailChainId,
-                        branchIds: primaryTargetEvent.branchIds,
-                        branchNames: primaryTargetEvent.branchNames,
-                      )
+                ? await (_isAnonymousRepSession && primaryTargetEvent.id.isNotEmpty
+                          // TAG-71: anonymous sessions can't list all branches.
+                          ? _listCampaignBranchesViaServer(primaryTargetEvent.id)
+                          : branchesSvc.getBranchesForEvent(
+                              retailChainId: primaryTargetEvent.retailChainId,
+                              branchIds: primaryTargetEvent.branchIds,
+                              branchNames: primaryTargetEvent.branchNames,
+                            ))
                       .timeout(AiReceiptService.preScanLookupTimeout)
                 : await branchesSvc
                       .getCampaignBranches(
@@ -3139,6 +3167,17 @@ class _ClientReceiptUploadScreenState
     String amount(double v) =>
         v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(2);
     final isAr = strings.isAr;
+    // TAG-143: in auto mode the card names all offers, not the last pick.
+    final autoAll = isAutoAllSelected(
+      autoMode: _isAutoMultiCampaignMode,
+      campaignCount: _availableCompanyEvents.length,
+    );
+    final welcomeLine = repWelcomeCampaignLine(
+      autoAll: autoAll,
+      campaignName: event.eventName,
+      minimumSpend: event.minimumSpend,
+      autoAllLabel: strings.repAutoAllCampaigns,
+    );
 
     // TAG-105: the page body is built only from the M3 kit; see
     // RepReceiptCaptureView for the component-by-component mapping.
@@ -3178,18 +3217,18 @@ class _ClientReceiptUploadScreenState
           // Mohamed (1 Dec): a short fixed card so the page fits one phone
           // screen; the campaign's own welcome texts are not shown here.
           title: strings.repWelcomeTitle,
-          campaignName: event.eventName,
+          campaignName: welcomeLine.name,
           message: strings.repUploadPrompt,
           logoUrl: event.companyLogoUrl,
-          minSpendText: event.minimumSpend > 0
-              ? '${amount(event.minimumSpend)} $currency'
-              : null,
+          minSpendText: welcomeLine.minSpend == null
+              ? null
+              : '${amount(welcomeLine.minSpend!)} $currency',
           campaigns: [
             if (_availableCompanyEvents.length > 1)
               RepCampaignOption(
                 id: kAutoAllCampaignsId,
                 isAuto: true,
-                label: strings.repAutoAllCampaigns,
+                label: strings.repAutoAllCampaignsOption,
               ),
             for (final ev in _availableCompanyEvents)
               RepCampaignOption(
@@ -3200,10 +3239,7 @@ class _ClientReceiptUploadScreenState
                     : ev.eventName,
               ),
           ],
-          selectedCampaignId:
-              (_isAutoMultiCampaignMode && _availableCompanyEvents.length > 1)
-              ? kAutoAllCampaignsId
-              : _activeEvent?.id,
+          selectedCampaignId: autoAll ? kAutoAllCampaignsId : _activeEvent?.id,
           onCampaignSelected: _onCampaignSelected,
           nameController: _customerNameController,
           phoneController: _customerPhoneController,

@@ -866,6 +866,11 @@ async function applyCampaignPrizeClaim(db, input) {
       if (!slug || event.companySlug !== slug || access !== "ops") {
         throw new HttpsError("permission-denied", "Partner cannot dispense this campaign.");
       }
+      // TAG-135: a campaign user (/ep/ custom login) dispenses its own campaign only.
+      const locked = String((actor.token && actor.token.lockedEventId) || "");
+      if (locked && locked !== eventId) {
+        throw new HttpsError("permission-denied", "Partner session is locked to another campaign.");
+      }
     }
 
     let receipt = null;

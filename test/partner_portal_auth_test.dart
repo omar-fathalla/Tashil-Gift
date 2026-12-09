@@ -15,6 +15,8 @@ import 'package:al_mraay/features/company_portal/presentation/company_vouchers_r
 import 'package:al_mraay/features/company_portal/presentation/daily_branch_sales_screen.dart';
 import 'package:al_mraay/features/validation/presentation/invoices_log_screen.dart';
 
+import 'support/fake_portal_server.dart';
+
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
@@ -22,195 +24,152 @@ void main() {
   });
 
   group('Two-Tier Partner Portal Authentication & Role Isolation Tests', () {
-    test('Tier 1: Company-level default credentials resolve deterministically and authenticate', () async {
-      final service = PartnerPortalAuthService();
+    test('TAG-70: login goes to the server; usernames resolve without any password', () async {
+      final server = FakePortalServer()..addCompany('512');
+      final service = PartnerPortalAuthService(callable: server.callable);
 
-      final creds = await service.resolveCredentials(
-        companySlug: '512',
-        companyNameHint: 'يونيليفر المشرق',
-      );
-      expect(creds.brandManagerUsername, 'brand_512');
-      expect(creds.brandManagerPassword, PartnerPortalAuthService.defaultBrandPassword('512'));
+      final creds = await service.resolveCredentials(companySlug: '512', companyNameHint: 'يونيليفر المشرق');
       expect(creds.brandCredentialVersion, 1);
-      expect(creds.agencyOpsUsername, 'ops_512');
-      expect(creds.agencyOpsPassword, PartnerPortalAuthService.defaultAgencyPassword('512'));
-      expect(creds.agencyCredentialVersion, 1);
-      expect(creds.hasCustomAgencyCredentials, isFalse);
+      expect(creds.serverResolved, isTrue);
 
-      // Authenticate Brand Manager on Brand Portal
       final brandLogin = await service.authenticate(
         companySlug: '512',
         requiredRole: PartnerPortalRole.brandManager,
-        username: creds.brandManagerUsername,
-        password: creds.brandManagerPassword,
+        username: 'brand_512',
+        password: server.brandPassword('512'),
         rememberMe: true,
       );
       expect(brandLogin.isSuccess, isTrue);
       expect(brandLogin.session?.role, PartnerPortalRole.brandManager);
+
+      final wrong = await service.authenticate(
+        companySlug: '512',
+        requiredRole: PartnerPortalRole.brandManager,
+        username: 'brand_512',
+        password: 'nope-nope-nope',
+        rememberMe: false,
+      );
+      expect(wrong.isSuccess, isFalse);
+    });
+
+    test('TAG-70: with no server the app never checks a password itself', () async {
+      final service = PartnerPortalAuthService();
+      final r = await service.authenticate(
+        companySlug: '512',
+        requiredRole: PartnerPortalRole.brandManager,
+        username: 'brand_512',
+        password: 'anything-at-all',
+        rememberMe: false,
+      );
+      expect(r.isSuccess, isFalse);
+      expect(r.errorMessageEn, contains('verification server'));
     });
 
     test('Strict Role Isolation prevents Brand credentials on Ops portal and Ops credentials on Brand portal', () async {
-      final service = PartnerPortalAuthService();
-      final creds = await service.resolveCredentials(companySlug: '512');
+      final server = FakePortalServer()..addCompany('512');
+      final service = PartnerPortalAuthService(callable: server.callable);
 
-      // Try Brand Manager credentials on Agency Ops portal
       final brandOnOps = await service.authenticate(
         companySlug: '512',
         requiredRole: PartnerPortalRole.agencyOps,
-        username: creds.brandManagerUsername,
-        password: creds.brandManagerPassword,
+        username: 'brand_512',
+        password: server.brandPassword('512'),
         rememberMe: false,
       );
       expect(brandOnOps.isSuccess, isFalse);
       expect(brandOnOps.errorMessageEn, contains('Brand Executive credentials'));
 
-      // Try Agency Ops credentials on Brand Manager portal
       final opsOnBrand = await service.authenticate(
         companySlug: '512',
         requiredRole: PartnerPortalRole.brandManager,
-        username: creds.agencyOpsUsername,
-        password: creds.agencyOpsPassword,
+        username: 'ops_512',
+        password: server.agencyPassword('512'),
         rememberMe: false,
       );
       expect(opsOnBrand.isSuccess, isFalse);
       expect(opsOnBrand.errorMessageEn, contains('Agency Operations'));
     });
 
-    test('Tier 2: Campaign-level custom agency credentials override Tier 1 when enabled', () async {
-      final service = PartnerPortalAuthService();
-      await service.saveCampaignAgencyOverride(
-        eventId: 'ev_ramadan',
-        companySlug: '512',
-        hasCustomAgencyCredentials: true,
-        customAgencyUsername: 'agency_ramadan',
-        customAgencyPassword: 'Ramadan#2026',
-      );
+    test('Tier 2: campaign agency login (turned on by the server) locks to its campaign', () async {
+      final server = FakePortalServer()..addCompany('512');
+      server.addCampaign('ev_ramadan', '512');
+      final service = PartnerPortalAuthService(callable: server.callable);
 
-      // Resolve for campaign ev_ramadan -> uses Tier 2 override
-      final overrideCreds = await service.resolveCredentials(
+      final made = await service.setPortalPassword(
+        target: PortalCredentialTarget.campaign,
         companySlug: '512',
         eventId: 'ev_ramadan',
+        username: 'agency_ramadan',
       );
+      expect(made.password.length, greaterThanOrEqualTo(12));
+      expect(made.credentialVersion, 2);
+
+      final overrideCreds = await service.resolveCredentials(companySlug: '512', eventId: 'ev_ramadan');
       expect(overrideCreds.hasCustomAgencyCredentials, isTrue);
-      expect(overrideCreds.effectiveAgencyUsername, 'agency_ramadan');
-      expect(overrideCreds.effectiveAgencyPassword, 'Ramadan#2026');
       expect(overrideCreds.effectiveAgencyVersion, 2);
 
-      // Tier 1 default password should fail on overridden campaign
       final tier1Attempt = await service.authenticate(
         companySlug: '512',
         eventId: 'ev_ramadan',
         requiredRole: PartnerPortalRole.agencyOps,
-        username: overrideCreds.agencyOpsUsername,
-        password: overrideCreds.agencyOpsPassword,
+        username: 'ops_512',
+        password: server.agencyPassword('512'),
         rememberMe: false,
       );
       expect(tier1Attempt.isSuccess, isFalse);
 
-      // Tier 2 custom password succeeds on campaign link (/ep/ev_ramadan)
       final tier2Attempt = await service.authenticate(
         companySlug: '512',
         eventId: 'ev_ramadan',
         requiredRole: PartnerPortalRole.agencyOps,
         username: 'agency_ramadan',
-        password: 'Ramadan#2026',
+        password: made.password,
         rememberMe: true,
       );
       expect(tier2Attempt.isSuccess, isTrue);
       expect(tier2Attempt.session?.credentialVersion, 2);
-      expect(tier2Attempt.session?.isCampaignTier, isTrue);
       expect(tier2Attempt.session?.lockedEventId, 'ev_ramadan');
 
-      // Cross-Campaign Isolation: Tier-2 session for ev_ramadan MUST NOT unlock another campaign ev_summer
-      final otherCampaignSession = await service.getValidSession(
-        companySlug: '512',
-        eventId: 'ev_summer',
-        requiredRole: PartnerPortalRole.agencyOps,
+      // Cross-campaign isolation.
+      expect(
+        await service.getValidSession(companySlug: '512', eventId: 'ev_summer', requiredRole: PartnerPortalRole.agencyOps),
+        isNull,
       );
-      expect(otherCampaignSession, isNull);
+      expect(
+        (await service.getValidSession(companySlug: '512', eventId: 'ev_ramadan', requiredRole: PartnerPortalRole.agencyOps))
+            ?.lockedEventId,
+        'ev_ramadan',
+      );
 
-      // Same campaign ev_ramadan remains unlocked
-      final sameCampaignSession = await service.getValidSession(
+      // «باسورد جديد» bumps the version: the old session is dropped.
+      final again = await service.setPortalPassword(
+        target: PortalCredentialTarget.campaign,
         companySlug: '512',
         eventId: 'ev_ramadan',
-        requiredRole: PartnerPortalRole.agencyOps,
       );
-      expect(sameCampaignSession, isNotNull);
-      expect(sameCampaignSession?.lockedEventId, 'ev_ramadan');
-
-      // Tier 2 custom credentials also work when logging in from /ops/512 (eventId == null)
-      await service.signOut(
-        companySlug: '512',
-        eventId: 'ev_ramadan',
-        role: PartnerPortalRole.agencyOps,
+      expect(again.credentialVersion, 3);
+      expect(
+        await service.getValidSession(companySlug: '512', eventId: 'ev_ramadan', requiredRole: PartnerPortalRole.agencyOps),
+        isNull,
       );
-      final opsSlugTier2Login = await service.authenticate(
-        companySlug: '512',
-        requiredRole: PartnerPortalRole.agencyOps,
-        username: 'agency_ramadan',
-        password: 'Ramadan#2026',
-        rememberMe: true,
-      );
-      expect(opsSlugTier2Login.isSuccess, isTrue);
-      expect(opsSlugTier2Login.session?.isCampaignTier, isTrue);
-      expect(opsSlugTier2Login.session?.lockedEventId, 'ev_ramadan');
-
-      // Updating campaign override password increments version and revokes the Tier-2 session
-      final newVer = await service.saveCampaignAgencyOverride(
-        eventId: 'ev_ramadan',
-        companySlug: '512',
-        hasCustomAgencyCredentials: true,
-        customAgencyUsername: 'agency_ramadan',
-        customAgencyPassword: 'Ramadan#NewPassword99',
-      );
-      expect(newVer, 3);
-
-      final revokedCampaignSession = await service.getValidSession(
-        companySlug: '512',
-        eventId: 'ev_ramadan',
-        requiredRole: PartnerPortalRole.agencyOps,
-      );
-      expect(revokedCampaignSession, isNull);
     });
 
-    test('Password update increments credentialVersion and revokes existing remembered sessions', () async {
-      final service = PartnerPortalAuthService();
-      final initialCreds = await service.resolveCredentials(companySlug: '512');
-
+    test('New password increments credentialVersion and revokes existing remembered sessions', () async {
+      final server = FakePortalServer()..addCompany('512');
+      final service = PartnerPortalAuthService(callable: server.callable);
       final loginRes = await service.authenticate(
         companySlug: '512',
         requiredRole: PartnerPortalRole.brandManager,
-        username: initialCreds.brandManagerUsername,
-        password: initialCreds.brandManagerPassword,
+        username: 'brand_512',
+        password: server.brandPassword('512'),
         rememberMe: true,
       );
       expect(loginRes.isSuccess, isTrue);
+      expect(await service.getValidSession(companySlug: '512', requiredRole: PartnerPortalRole.brandManager), isNotNull);
 
-      // Verify session is active before password change
-      final validSession = await service.getValidSession(
-        companySlug: '512',
-        requiredRole: PartnerPortalRole.brandManager,
-      );
-      expect(validSession, isNotNull);
-
-      // Admin changes password -> increments credentialVersion to 2
-      final updated = await service.saveCompanyCredentials(
-        companySlug: '512',
-        companyName: 'يونيليفر المشرق',
-        brandManagerUsername: 'brand_512',
-        brandManagerPassword: 'NewSecret@999',
-        agencyOpsUsername: initialCreds.agencyOpsUsername,
-        agencyOpsPassword: initialCreds.agencyOpsPassword,
-        incrementBrandVersion: true,
-      );
-      expect(updated.brandCredentialVersion, 2);
-
-      // Old session is immediately revoked on next verification
-      final revokedSession = await service.getValidSession(
-        companySlug: '512',
-        requiredRole: PartnerPortalRole.brandManager,
-      );
-      expect(revokedSession, isNull);
+      final updated = await service.setPortalPassword(target: PortalCredentialTarget.brand, companySlug: '512');
+      expect(updated.credentialVersion, 2);
+      expect(await service.getValidSession(companySlug: '512', requiredRole: PartnerPortalRole.brandManager), isNull);
     });
 
     test('1-Click WhatsApp Login Card contains URL, Username, Password, and Remember Me tip', () {
@@ -240,18 +199,30 @@ void main() {
       expect(cardEn, contains('/ops/512'));
       expect(cardEn, contains('ops_512'));
       expect(cardEn, contains('Ops@512'));
-      expect(cardEn, contains('Remember me on this device'));
+    });
+
+    test('TAG-70: a card without a password says it comes separately', () {
+      final card = PartnerPortalAuthService.buildWhatsAppLoginCard(
+        role: PartnerPortalRole.agencyOps,
+        companyName: 'Unilever',
+        portalUrl: 'https://tashil-gift.web.app/ops/512',
+        username: 'ops_512',
+        isAr: true,
+      );
+      expect(card, contains('ops_512'));
+      expect(card, contains('هتوصلك في رسالة لوحدها'));
     });
 
     testWidgets('PortalAuthGuard blocks unauthenticated users and unlocks protected child after valid login', (tester) async {
+      final server = FakePortalServer()..addCompany('512');
       final defaultBrandUser = PartnerPortalAuthService.defaultBrandUsername('512');
-      final defaultBrandPass = PartnerPortalAuthService.defaultBrandPassword('512');
+      final defaultBrandPass = server.brandPassword('512');
 
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
             isAdminProvider.overrideWithValue(false),
-            partnerPortalAuthServiceProvider.overrideWithValue(PartnerPortalAuthService()),
+            partnerPortalAuthServiceProvider.overrideWithValue(PartnerPortalAuthService(callable: server.callable)),
           ],
           child: MaterialApp(
             theme: AppTheme.lightTheme,
@@ -470,31 +441,27 @@ void main() {
   });
 
   group('CompanyModel & EventModel Credential Serialization Tests', () {
-    test('CompanyModel serializes and deserializes Tier-1 credentials and versions', () {
-      final company = CompanyModel(
-        id: '512',
-        name: 'يونيليفر',
-        slug: '512',
-        productsCount: 10,
-        brandManagerUsername: 'brand_512',
-        brandManagerPassword: 'Tashil@512',
-        brandCredentialVersion: 3,
-        agencyOpsUsername: 'ops_512',
-        agencyOpsPassword: 'Ops@512',
-        agencyCredentialVersion: 4,
-      );
-
-      final map = company.toFirestore();
-      final restored = CompanyModel.fromFirestoreMap('512', map);
+    test('TAG-70: CompanyModel keeps usernames and versions, never a password', () {
+      final restored = CompanyModel.fromFirestoreMap('512', {
+        'name': 'يونيليفر',
+        'slug': '512',
+        'brandManagerUsername': 'brand_512',
+        'brandManagerPassword': 'Tashil@512',
+        'brandCredentialVersion': 3,
+        'agencyOpsUsername': 'ops_512',
+        'agencyOpsPassword': 'Ops@512',
+        'agencyCredentialVersion': 4,
+      });
       expect(restored.effectiveBrandUsername, 'brand_512');
-      expect(restored.effectiveBrandPassword, 'Tashil@512');
       expect(restored.brandCredentialVersion, 3);
       expect(restored.effectiveAgencyUsername, 'ops_512');
-      expect(restored.effectiveAgencyPassword, 'Ops@512');
       expect(restored.agencyCredentialVersion, 4);
+      final map = restored.toFirestore();
+      expect(map.containsKey('brandManagerPassword'), isFalse);
+      expect(map.containsKey('agencyOpsPassword'), isFalse);
     });
 
-    test('EventModel serializes and deserializes Tier-2 custom agency credentials', () {
+    test('TAG-70: EventModel create and edit payloads carry no campaign agency login fields', () {
       final event = EventModel(
         id: 'ev_1',
         eventName: 'حملة العيد',
@@ -508,25 +475,36 @@ void main() {
         customAgencyPassword: 'Eid@2026',
         customAgencyCredentialVersion: 5,
       );
-
-      final map = event.toFirestore();
-      final restored = EventModel.fromFirestoreMap('ev_1', map);
+      final create = event.toFirestore();
+      final edit = event.toEditFirestore(existing: event, updatedBy: 'admin-1');
+      for (final key in EventModel.portalCredentialFields) {
+        expect(create.containsKey(key), isFalse, reason: 'create $key');
+        expect(edit.containsKey(key), isFalse, reason: 'edit $key');
+        expect(EventModel.campaignEditorOwnedFields.contains(key), isFalse, reason: 'editor $key');
+      }
+      // Still read for display.
+      final restored = EventModel.fromFirestoreMap('ev_1', {
+        ...create,
+        'hasCustomAgencyCredentials': true,
+        'customAgencyUsername': 'eid_ops',
+        'customAgencyCredentialVersion': 5,
+      });
       expect(restored.hasCustomAgencyCredentials, isTrue);
       expect(restored.customAgencyUsername, 'eid_ops');
-      expect(restored.customAgencyPassword, 'Eid@2026');
       expect(restored.customAgencyCredentialVersion, 5);
     });
 
     test(
       'Tier-2 /ep/:id route with empty companySlug resolves companySlug and signs out cleanly',
       () async {
-        final service = PartnerPortalAuthService();
-        await service.saveCampaignAgencyOverride(
-          eventId: 'ev_1',
+        final server = FakePortalServer()..addCompany('512');
+        server.addCampaign('ev_1', '512');
+        final service = PartnerPortalAuthService(callable: server.callable);
+        final made = await service.setPortalPassword(
+          target: PortalCredentialTarget.campaign,
           companySlug: '512',
-          hasCustomAgencyCredentials: true,
-          customAgencyUsername: 'ramadan_ops',
-          customAgencyPassword: 'Ramadan#2026',
+          eventId: 'ev_1',
+          username: 'ramadan_ops',
         );
 
         // Visiting /ep/ev_1 passes companySlug: '' and eventId: 'ev_1'
@@ -536,14 +514,13 @@ void main() {
         );
         expect(creds.companySlug, '512');
         expect(creds.hasCustomAgencyCredentials, isTrue);
-        expect(creds.effectiveAgencyUsername, 'ramadan_ops');
 
         final loginRes = await service.authenticate(
           companySlug: '',
           eventId: 'ev_1',
           requiredRole: PartnerPortalRole.agencyOps,
           username: 'ramadan_ops',
-          password: 'Ramadan#2026',
+          password: made.password,
           rememberMe: true,
         );
         expect(loginRes.isSuccess, isTrue);
@@ -576,13 +553,14 @@ void main() {
     test(
       'Tier-2 login on /ops/:slug clears campaign-locked session upon signOut even without explicit eventId',
       () async {
-        final service = PartnerPortalAuthService();
-        await service.saveCampaignAgencyOverride(
-          eventId: 'ev_1',
+        final server = FakePortalServer()..addCompany('512');
+        server.addCampaign('ev_1', '512');
+        final service = PartnerPortalAuthService(callable: server.callable);
+        final made = await service.setPortalPassword(
+          target: PortalCredentialTarget.campaign,
           companySlug: '512',
-          hasCustomAgencyCredentials: true,
-          customAgencyUsername: 'ramadan_ops',
-          customAgencyPassword: 'Ramadan#2026',
+          eventId: 'ev_1',
+          username: 'ramadan_ops',
         );
 
         // User logs in at /ops/512 (eventId is null on route) using Tier-2 credentials
@@ -590,7 +568,7 @@ void main() {
           companySlug: '512',
           requiredRole: PartnerPortalRole.agencyOps,
           username: 'ramadan_ops',
-          password: 'Ramadan#2026',
+          password: made.password,
           rememberMe: true,
         );
         expect(loginRes.isSuccess, isTrue);
@@ -627,14 +605,16 @@ void main() {
     );
 
     test('signOutAllRoles exhaustively clears both Brand and Ops sessions across event and company scopes', () async {
-      final service = PartnerPortalAuthService();
+      final server = FakePortalServer()..addCompany('1440');
+      server.addCampaign('FCpIla3IiddvKrGZvLKD', '1440');
+      final service = PartnerPortalAuthService(callable: server.callable);
 
       // Authenticate Brand Manager
       final brandLogin = await service.authenticate(
         companySlug: '1440',
         requiredRole: PartnerPortalRole.brandManager,
         username: 'brand_1440',
-        password: PartnerPortalAuthService.defaultBrandPassword('1440'),
+        password: server.brandPassword('1440'),
         rememberMe: true,
       );
       expect(brandLogin.isSuccess, isTrue);
@@ -645,7 +625,7 @@ void main() {
         eventId: 'FCpIla3IiddvKrGZvLKD',
         requiredRole: PartnerPortalRole.agencyOps,
         username: 'ops_1440',
-        password: PartnerPortalAuthService.defaultAgencyPassword('1440'),
+        password: server.agencyPassword('1440'),
         rememberMe: true,
       );
       expect(opsLogin.isSuccess, isTrue);
