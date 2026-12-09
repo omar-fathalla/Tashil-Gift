@@ -4286,9 +4286,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
         isManagerActive: widget.eventToEdit?.isManagerActive ?? true,
         hasCustomAgencyCredentials: _hasCustomAgencyCredentials,
         customAgencyUsername: _hasCustomAgencyCredentials
-            ? (_customAgencyUsernameController.text.trim().isNotEmpty
-                ? _customAgencyUsernameController.text.trim()
-                : 'ops_${rawSlug}_custom')
+            ? _customAgencyUsernameController.text.trim()
             : '',
         gameType: _selectedGameType,
         allocatedPrizes: () {
@@ -7600,12 +7598,9 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                 activeTrackColor: colorScheme.secondary,
                 onChanged: (val) {
                   setState(() {
+                    // TAG-70 review f8fb4771 note 2: no shared prefill. Empty
+                    // means the server picks a per-campaign default.
                     _hasCustomAgencyCredentials = val;
-                    if (val) {
-                      if (_customAgencyUsernameController.text.trim().isEmpty) {
-                        _customAgencyUsernameController.text = 'ops_${slugPreview}_custom';
-                      }
-                    }
                   });
                 },
               ),
@@ -7619,7 +7614,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
               decoration: _m3InputDecoration(
                 context: context,
                 labelText: isAr ? 'اسم مستخدم شركة الدعاية المخصص للحملة' : 'Custom Campaign Agency Username',
-                hintText: 'ops_${slugPreview}_custom',
+                hintText: isAr ? 'سيبها فاضية لاسم تلقائي خاص بالحملة دي' : 'Leave empty for an automatic per-campaign name',
                 prefixIcon: Icons.person_outline_rounded,
               ),
             ),

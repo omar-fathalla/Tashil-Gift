@@ -105,15 +105,13 @@ void main() {
     expect(entries[0].stage, MultiCampaignClaimStage.deferred);
   });
 
-  test('started is false until a receipt is written', () async {
+  test('started is false until a create is sent (TAG-136: even if it failed)', () async {
     final f = _Fake()..failCreate.add('a');
     final entries = [_entry('a')];
     expect(MultiCampaignClaimRunner.started(entries), isFalse);
     await f.runner().run(entries);
-    expect(MultiCampaignClaimRunner.started(entries), isFalse);
-    f.failCreate.clear();
-    await f.runner().run(entries);
     expect(MultiCampaignClaimRunner.started(entries), isTrue);
+    expect(entries[0].stage, MultiCampaignClaimStage.pending);
   });
 
   test('server claim fields list covers what the old screen wrote itself', () {

@@ -69,6 +69,7 @@ import '../../../core/services/receipt_deduplication_helper.dart';
 import '../../../core/widgets/campaign_suspended_screen.dart';
 import '../../../core/widgets/portal_data_error_view.dart';
 import '../domain/campaign_load_state.dart';
+import '../domain/campaign_picker_mode.dart';
 import '../domain/campaign_min_spend.dart';
 import '../../../core/utils/receipt_image_calibrator.dart';
 import '../../../core/utils/rep_customer_draft.dart';
@@ -701,12 +702,17 @@ class _ClientReceiptUploadScreenState
           selected = companyEvents.first;
         }
 
+        // TAG-140: keep the rep's own choice across live updates (every
+        // claim rewrites allocatedPrizes on a campaign document).
+        final autoMode = autoModeAfterSnapshot(
+          currentAuto: _isAutoMultiCampaignMode,
+          previousActiveId: _activeEvent?.id,
+          campaignIds: [for (final e in companyEvents) e.id],
+        );
         setState(() {
           _availableCompanyEvents = companyEvents;
           _activeEvent = selected;
-          if (companyEvents.length > 1) {
-            _isAutoMultiCampaignMode = true;
-          }
+          _isAutoMultiCampaignMode = autoMode;
           _isLoadingEvent = false;
           _loadState = CampaignLoadState.ok;
           _loadError = null;
@@ -1043,8 +1049,11 @@ class _ClientReceiptUploadScreenState
       return;
     }
 
-    final bool isMultiScan =
-        _isAutoMultiCampaignMode && _availableCompanyEvents.length > 1;
+    // TAG-143: same check as the card and picker, so they never disagree.
+    final bool isMultiScan = isAutoAllSelected(
+      autoMode: _isAutoMultiCampaignMode,
+      campaignCount: _availableCompanyEvents.length,
+    );
     final EventModel? primaryTargetEvent =
         _activeEvent ??
         (isMultiScan && _availableCompanyEvents.isNotEmpty
@@ -3158,6 +3167,17 @@ class _ClientReceiptUploadScreenState
     String amount(double v) =>
         v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(2);
     final isAr = strings.isAr;
+    // TAG-143: in auto mode the card names all offers, not the last pick.
+    final autoAll = isAutoAllSelected(
+      autoMode: _isAutoMultiCampaignMode,
+      campaignCount: _availableCompanyEvents.length,
+    );
+    final welcomeLine = repWelcomeCampaignLine(
+      autoAll: autoAll,
+      campaignName: event.eventName,
+      minimumSpend: event.minimumSpend,
+      autoAllLabel: strings.repAutoAllCampaigns,
+    );
 
     // TAG-105: the page body is built only from the M3 kit; see
     // RepReceiptCaptureView for the component-by-component mapping.
@@ -3199,20 +3219,18 @@ class _ClientReceiptUploadScreenState
           // Mohamed (1 Dec): a short fixed card so the page fits one phone
           // screen; the campaign's own welcome texts are not shown here.
           title: strings.repWelcomeTitle,
-          campaignName: event.eventName,
+          campaignName: welcomeLine.name,
           message: strings.repUploadPrompt,
           logoUrl: event.companyLogoUrl,
-          minSpendText: event.minimumSpend > 0
-              ? '${amount(event.minimumSpend)} $currency'
-              : null,
+          minSpendText: welcomeLine.minSpend == null
+              ? null
+              : '${amount(welcomeLine.minSpend!)} $currency',
           campaigns: [
             if (_availableCompanyEvents.length > 1)
               RepCampaignOption(
                 id: kAutoAllCampaignsId,
                 isAuto: true,
-                label: isAr
-                    ? 'كل عروض الشركة (تلقائي)'
-                    : 'Smart auto-match (all company offers)',
+                label: strings.repAutoAllCampaignsOption,
               ),
             for (final ev in _availableCompanyEvents)
               RepCampaignOption(
@@ -3223,10 +3241,7 @@ class _ClientReceiptUploadScreenState
                     : ev.eventName,
               ),
           ],
-          selectedCampaignId:
-              (_isAutoMultiCampaignMode && _availableCompanyEvents.length > 1)
-              ? kAutoAllCampaignsId
-              : _activeEvent?.id,
+          selectedCampaignId: autoAll ? kAutoAllCampaignsId : _activeEvent?.id,
           onCampaignSelected: _onCampaignSelected,
           nameController: _customerNameController,
           phoneController: _customerPhoneController,

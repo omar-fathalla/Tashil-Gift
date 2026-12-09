@@ -46,6 +46,8 @@ RepReceiptCaptureView _view(
   String terms = 'تطبق الشروط والأحكام.',
   TextEditingController? name,
   TextEditingController? phone,
+  String campaignName = 'عرض مهرجان الصيف',
+  String? minSpendText = '150 ج.م',
 }) => RepReceiptCaptureView(
   strings: AppStrings('ar'),
   actions: [
@@ -63,10 +65,10 @@ RepReceiptCaptureView _view(
       ),
   ],
   title: 'أهلاً بك',
-  campaignName: 'عرض مهرجان الصيف',
+  campaignName: campaignName,
   message: 'ارفع فواتير مشترياتك وادخل السحب',
   logoUrl: '',
-  minSpendText: '150 ج.م',
+  minSpendText: minSpendText,
   campaigns: campaigns,
   selectedCampaignId: campaigns.isEmpty ? null : campaigns.first.id,
   onCampaignSelected: (id) => calls.log.add('campaign:$id'),
@@ -239,6 +241,43 @@ void main() {
     await tester.pumpAndSettle();
     expect(calls.log, contains('campaign:b'));
   });
+
+  // TAG-143: auto mode names all offers and shows no single minimum.
+  for (final lang in ['ar', 'en']) {
+    testWidgets('auto mode card: all offers, no minimum, fits 375dp ($lang)', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(375, 812);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final label = AppStrings(lang).repAutoAllCampaigns;
+      await tester.pumpWidget(
+        _host(
+          child: _view(
+            _Calls(),
+            campaignName: label,
+            minSpendText: null,
+            campaigns: [
+              RepCampaignOption(
+                id: 'auto',
+                label: AppStrings(lang).repAutoAllCampaignsOption,
+                isAuto: true,
+              ),
+              const RepCampaignOption(id: 'a', label: 'عرض أ'),
+              const RepCampaignOption(id: 'b', label: 'عرض ب'),
+            ],
+          ),
+          size: const Size(375, 812),
+        ),
+      );
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      expect(find.text(label), findsOneWidget);
+      expect(find.text('عرض مهرجان الصيف'), findsNothing);
+      expect(find.text(AppStrings('ar').minSpendPrefix), findsNothing);
+      expect(find.byIcon(Icons.local_offer_rounded), findsNothing);
+    });
+  }
 
   testWidgets('photos: part label, remove, retake, strip, add, clear, scan', (
     tester,

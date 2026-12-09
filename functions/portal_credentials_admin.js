@@ -19,7 +19,7 @@ const { HttpsError } = require("firebase-functions/v2/https");
 const { FieldValue } = require("firebase-admin/firestore");
 const { consumeRateLimit, RateLimitError } = require("./rate_limit");
 const ps = require("./portal_secrets");
-const { portalTokenSpec, defaults } = require("./partner_portal");
+const { portalTokenSpec, defaults, legacyCompany, legacyCampaign } = require("./partner_portal");
 
 const STAFF_ROLES = new Set(["super_admin", "admin"]);
 const MINUTE = 60 * 1000;
@@ -50,6 +50,7 @@ const RELOAD = "حدّث الصفحة (Reload) وجرّب تاني.";
 class Refused extends Error {}
 
 const str = (v) => (v == null ? "" : String(v).trim());
+const sameUser = (a, b) => str(a).toLowerCase() === str(b).toLowerCase();
 const ver = (v) => {
   const n = Number(v);
   return Number.isFinite(n) && n >= 1 ? Math.trunc(n) : 1;
@@ -164,6 +165,9 @@ async function setCompany(db, { slug, target, username, password, by }) {
   const secretRef = db.collection(ps.SECRETS).doc(secretId);
   const plain = pickPassword(password);
   const hashed = await ps.hashPassword(plain);
+  // Review f8fb4771 note 1: campaign users not hashed yet have no lookup doc,
+  // so their legacy username is checked here (agency role only).
+  const unhashedCampaignUsers = f.role === ps.ROLE_AGENCY ? await legacyCampaignUsers(db, slug) : [];
 
   return db.runTransaction(async (tx) => {
     const [companySnap, secretSnap] = await Promise.all([tx.get(companyRef), tx.get(secretRef)]);
@@ -172,6 +176,9 @@ async function setCompany(db, { slug, target, username, password, by }) {
     const old = secretSnap.exists ? secretSnap.data() || {} : null;
     const oldUser = str(old && old.username) || str(company[f.user]) || f.defaultUser(slug);
     const newUser = pickUsername(username, oldUser);
+    if (unhashedCampaignUsers.some((u) => sameUser(u, newUser))) {
+      throw new Refused("اسم المستخدم ده مستخدم ليوزر حملة في الشركة دي. اختار اسم تاني.");
+    }
     const key = ps.lookupKey(slug, f.role, newUser);
     const lookupRef = db.collection(ps.LOOKUP).doc(key);
     const lookupSnap = await tx.get(lookupRef);
@@ -206,6 +213,21 @@ async function setCompany(db, { slug, target, username, password, by }) {
   });
 }
 
+/** Legacy usernames of flagged campaigns of this company that have no hash yet. */
+async function legacyCampaignUsers(db, slug, exceptEventId) {
+  const q = await db.collection("events").where("companySlug", "==", slug).get();
+  const out = [];
+  for (const d of q.docs) {
+    if (exceptEventId && d.id === exceptEventId) continue;
+    const ev = d.data() || {};
+    if (ev.hasCustomAgencyCredentials !== true) continue;
+    const sec = await db.collection(ps.SECRETS).doc(ps.campaignSecretId(d.id)).get();
+    if (sec.exists) continue;
+    out.push(legacyCampaign(slug, d.id, ev).user);
+  }
+  return out;
+}
+
 async function setCampaign(db, { eventId, username, password, by }) {
   const secretId = ps.campaignSecretId(eventId);
   const eventRef = db.collection("events").doc(eventId);
@@ -225,6 +247,22 @@ async function setCampaign(db, { eventId, username, password, by }) {
     const oldSlug = str(old && old.slug).toLowerCase() || slug;
     const oldUser = str(old && old.username) || str(ev.customAgencyUsername) || defaults.campUser(slug, eventId);
     const newUser = pickUsername(username, oldUser);
+    // Review f8fb4771 note 1: the company agency user may not be hashed yet.
+    const agencySecretRef = db.collection(ps.SECRETS).doc(ps.companySecretId(slug, ps.ROLE_AGENCY));
+    const [agencySecretSnap, companySnap] = await Promise.all([
+      tx.get(agencySecretRef),
+      tx.get(db.collection("companies").doc(slug)),
+    ]);
+    const otherCampaigns = await legacyCampaignUsers(db, slug, eventId);
+    if (otherCampaigns.some((u) => sameUser(u, newUser))) {
+      throw new Refused("اسم المستخدم ده مستخدم ليوزر حملة تانية في الشركة دي. اختار اسم تاني.");
+    }
+    if (!agencySecretSnap.exists) {
+      const legacy = legacyCompany(companySnap.exists ? companySnap.data() || {} : {}, slug, ps.ROLE_AGENCY);
+      if (sameUser(legacy.user, newUser)) {
+        throw new Refused("اسم المستخدم ده هو يوزر العمليات بتاع الشركة. اختار اسم تاني للحملة.");
+      }
+    }
     const key = ps.lookupKey(slug, ps.ROLE_AGENCY, newUser);
     const lookupRef = db.collection(ps.LOOKUP).doc(key);
     const lookupSnap = await tx.get(lookupRef);

@@ -154,6 +154,9 @@ class _CompanyPrizesStockReportScreenState
   final Map<String, Stream<List<GiftStockMovement>>> _stockMovementsStreams = {};
 
   Stream<List<GiftStockMovement>> _ensureStockMovementsStream(String companySlug, {String? giftId}) {
+    // TAG-135: the company stock ledger isn't open to a session locked to one
+    // campaign (the rules refuse it once the switch is on), so /ep/ shows none.
+    if (_isEventLocked) return Stream.value(const <GiftStockMovement>[]);
     final key = '${companySlug}_${giftId ?? 'all'}';
     return _stockMovementsStreams.putIfAbsent(
       key,

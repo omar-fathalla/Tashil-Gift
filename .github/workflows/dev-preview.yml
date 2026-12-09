@@ -147,7 +147,8 @@ jobs:
             echo "url=https://$PROJECT.web.app" >> "$GITHUB_OUTPUT"
           else
             npx -y "firebase-tools@${FIREBASE_TOOLS_VERSION}" hosting:channel:deploy "$CHANNEL" --project "$PROJECT" \
-              --config firebase.dev.json --expires 7d --non-interactive --json > "$RUNNER_TEMP/channel.json"
+              --config firebase.dev.json --expires 7d --non-interactive --json > "$RUNNER_TEMP/channel.json" \
+              || { echo "::error::hosting:channel:deploy failed:"; cat "$RUNNER_TEMP/channel.json"; exit 1; }
             url=$(python3 -c "import json,sys; d=json.load(open(sys.argv[1])); r=d['result']; print(next(iter(r.values()))['url'])" "$RUNNER_TEMP/channel.json")
             echo "url=$url" >> "$GITHUB_OUTPUT"
           fi
