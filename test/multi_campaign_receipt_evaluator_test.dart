@@ -349,4 +349,78 @@ void main() {
       expect(summary.unfulfilledCampaigns.first.rejectionReason, contains('ليس ضمن الفروع المعتمدة'));
     });
   });
+
+  group('TAG-138: no gift for the branch', () {
+    EventModel campaign({List<AllocatedPrize> prizes = const [], List<LinkedGiftAllocation> linked = const []}) => EventModel(
+          id: 'c1',
+          eventName: '1',
+          targetCompany: 'DevCo',
+          companySlug: 'devco',
+          minimumSpend: 0,
+          startDate: DateTime.now().subtract(const Duration(days: 1)),
+          endDate: DateTime.now().add(const Duration(days: 5)),
+          isAllBranches: true,
+          allocatedPrizes: prizes,
+          promotionalRules: [
+            PromotionalRuleItem(
+              id: 'r1',
+              ruleTitle: 'سيجنال',
+              triggerProduct: 'سيجنال',
+              conditionType: 'by_quantity',
+              minQuantity: 1,
+              rewardType: 'free_product',
+              rewardValue: '',
+              linkedGifts: linked,
+            ),
+          ],
+        );
+    final receipt = AiReceiptAnalysisResult(
+      isValid: true,
+      receiptNumber: 'R-1',
+      targetCompanyTotal: 90.0,
+      message: 'ok',
+      storeChainDetected: 'فتح الله',
+      branchDetected: 'فتح الله - لوران',
+      extractedProducts: [
+        ExtractedProductItem(name: 'معجون سيجنال 100 مل', quantity: 2, price: 45.0, isTargetCompany: true),
+      ],
+    );
+
+    test('no allocatedPrizes and no linkedGifts: not qualified, clear reason', () {
+      final r = MultiCampaignReceiptEvaluator.evaluateCampaign(result: receipt, campaign: campaign());
+      expect(r.isQualified, isFalse);
+      expect(r.rejectionReason, contains('مفيهاش هدايا متوزعة'));
+      expect(r.designatedPrize, isNot('هدية معتمدة'));
+    });
+
+    test('a prize allocated to the receipt branch: still qualified', () {
+      final r = MultiCampaignReceiptEvaluator.evaluateCampaign(
+        result: receipt,
+        campaign: campaign(prizes: [
+          AllocatedPrize(giftId: 'g1', name: 'كوباية', allocatedQuantity: 5, remainingQuantity: 5, branchName: 'فتح الله - لوران'),
+        ]),
+      );
+      expect(r.isQualified, isTrue);
+    });
+
+    test('prizes only on another branch: not qualified', () {
+      final r = MultiCampaignReceiptEvaluator.evaluateCampaign(
+        result: receipt,
+        campaign: campaign(prizes: [
+          AllocatedPrize(giftId: 'g1', name: 'كوباية', allocatedQuantity: 5, remainingQuantity: 5, branchId: 'b_smouha', branchName: 'كارفور - سيتي ستارز'),
+        ]),
+      );
+      expect(r.isQualified, isFalse);
+    });
+
+    test('rule linkedGifts without allocatedPrizes keeps the old path', () {
+      final r = MultiCampaignReceiptEvaluator.evaluateCampaign(
+        result: receipt,
+        campaign: campaign(linked: [
+          LinkedGiftAllocation(giftId: 'g1', giftName: 'كوباية', quantity: 1, giftType: 'product', unitValue: 0),
+        ]),
+      );
+      expect(r.isQualified, isTrue);
+    });
+  });
 }
