@@ -302,7 +302,10 @@ class MultiCampaignReceiptEvaluator {
     bool resolvedIsVoucher = false;
 
     if (compositeBundle != null && matchedRulesList.isNotEmpty) {
-      resolvedLinkedGifts = compositeBundle.combinedLinkedGifts;
+      resolvedLinkedGifts = LinkedGiftAllocation.fillFromAllocatedPrizes(
+        compositeBundle.combinedLinkedGifts,
+        campaign.allocatedPrizes,
+      );
       designatedPrize = compositeBundle.compositePrizeTitle;
 
       resolvedIsVoucher = compositeBundle.totalVoucherValue > 0 ||

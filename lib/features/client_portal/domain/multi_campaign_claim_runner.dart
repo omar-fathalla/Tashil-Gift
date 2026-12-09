@@ -96,6 +96,10 @@ Map<String, dynamic> multiCampaignClaimedGift({
       'voucher_serials': voucherSerials,
     };
 
+/// TAG-139: `claimed_at` the client writes, in UTC with a `Z` like the
+/// server's `claimedAt` (it was the device's local time without a zone).
+String claimTimestampUtc([DateTime? now]) => (now ?? DateTime.now()).toUtc().toIso8601String();
+
 typedef CreateClaimReceipt = Future<void> Function(MultiCampaignClaimEntry entry);
 typedef ClaimCampaignReceipt = Future<void> Function(MultiCampaignClaimEntry entry);
 

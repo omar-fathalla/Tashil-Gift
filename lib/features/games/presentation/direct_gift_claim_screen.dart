@@ -24,6 +24,7 @@ import 'winner_celebration_dialog.dart';
 import 'game_demo_banner.dart';
 import '../../company_portal/domain/whatsapp_gateway_service.dart';
 import '../../company_portal/domain/whatsapp_winner_notification_service.dart';
+import '../../client_portal/domain/multi_campaign_claim_runner.dart' show claimTimestampUtc;
 
 /// Helper model for individual physical voucher card serial slot
 class VoucherSerialSlot {
@@ -802,7 +803,7 @@ class _DirectGiftClaimScreenState extends ConsumerState<DirectGiftClaimScreen>
                 'branch_id': widget.branchId ?? '',
                 'remaining_chances': 0,
                 'claim_status': 'handed_over',
-                'claimed_at': DateTime.now().toIso8601String(),
+                'claimed_at': claimTimestampUtc(),
               },
               decrements: decrements,
             );

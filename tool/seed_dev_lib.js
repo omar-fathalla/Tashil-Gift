@@ -130,7 +130,7 @@ function buildSeedData(now = Date.now()) {
     promotionalRules: [{
       id: "dev-rule-150", ruleTitle: "اشتري بـ 150 جنيه", conditionType: "by_spend", minSpend: 150,
       selectedBarcodes: chocoBarcodes,
-      linkedGifts: [{ giftId: "dev-gift-card-100", giftName: "كارت مشتريات 100 جنيه (تجربة)", quantity: 1 }],
+      linkedGifts: [{ giftId: "dev-gift-card-100", giftName: "كارت مشتريات 100 جنيه (تجربة)", quantity: 1, giftType: "voucher", unitValue: 100 }],
     }],
     allocatedPrizes: [
       { giftId: "dev-gift-card-100", name: "كارت مشتريات 100 جنيه (تجربة)", giftType: "voucher", unitValue: 100, branchId: "dev-chain-a_101", branchName: "فرع الاختبار الأول", allocatedQuantity: 10, remainingQuantity: 10 },

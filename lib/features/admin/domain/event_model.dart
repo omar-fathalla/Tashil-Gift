@@ -54,6 +54,33 @@ class LinkedGiftAllocation {
     );
   }
 
+  /// TAG-139: a rule's linked gift saved without its type or value (older
+  /// editors, the dev seed) reads back as a 0-value 'product', so a voucher
+  /// card was claimed with isVoucher false, unitValue 0 and no serial field.
+  /// The campaign's own stock row with the same giftId is the truth: when the
+  /// linked gift has no value, take the type and value from it. A gift with a
+  /// value, or with no stock row, is kept as is.
+  static List<LinkedGiftAllocation> fillFromAllocatedPrizes(
+    List<LinkedGiftAllocation> gifts,
+    List<AllocatedPrize> prizes,
+  ) {
+    if (gifts.isEmpty || prizes.isEmpty) return gifts;
+    return gifts.map((g) {
+      if (g.unitValue > 0 || g.giftId.isEmpty) return g;
+      AllocatedPrize? row;
+      for (final p in prizes) {
+        if (p.giftId == g.giftId) {
+          row = p;
+          break;
+        }
+      }
+      if (row == null) return g;
+      final type = row.isVoucher ? 'voucher' : row.giftType;
+      if (type == g.giftType && row.unitValue <= 0) return g;
+      return g.copyWith(giftType: type, unitValue: row.unitValue > 0 ? row.unitValue : g.unitValue);
+    }).toList();
+  }
+
   factory LinkedGiftAllocation.fromMap(Map<String, dynamic> data) {
     return LinkedGiftAllocation(
       giftId: data['giftId']?.toString() ?? '',
