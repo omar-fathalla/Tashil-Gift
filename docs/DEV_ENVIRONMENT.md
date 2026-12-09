@@ -121,7 +121,6 @@ https://github.com/omar-fathalla/Tashil-Gift/settings/secrets/actions ← **New 
 ### خطوة 9 (اختياري) — متغيرات GitHub
 https://github.com/omar-fathalla/Tashil-Gift/settings/variables/actions
 * `DEV_AUTO_DEPLOY_BACKEND=true`: كل push على `dev` ينشر functions و rules و indexes على dev كمان، مش Hosting بس.
-* `DISABLE_PROD_PREVIEW_FALLBACK=true`: يقفل المعاينات القديمة اللي على الإنتاج (قرار TAG-27).
 
 ### خطوة 10 — المفتاح القديم (TAG-10)
 المفتاح اللي كان مكتوب في ملفات الـ AI لسه في تاريخ الريبو، وهو Browser key بتاع الإنتاج:
@@ -141,7 +140,7 @@ https://github.com/omar-fathalla/Tashil-Gift/settings/variables/actions
    * كل PR على `dev` بياخد معاينة `pr-<N>` على `tashil-gift-dev`، وتعليق فيه الرابط في الـ PR.
    * كل push على `dev` بيحدّث https://tashil-gift-dev.web.app.
 
-**لحد ما الـ secret والـ config يبقوا جاهزين**، `dev-preview.yml` بيتخطى نشر dev (ملاحظة في الـ summary، من غير ما يفشل)، والمعاينات بتفضل زي النهارده على مشروع الإنتاج، Hosting بس.
+**لو الـ secret أو الـ config ناقص**، `dev-preview.yml` بيتخطى نشر dev (ملاحظة في الـ summary، من غير ما يفشل) ومفيش معاينة خالص. المعاينة القديمة على مشروع الإنتاج اتشالت (TAG-27)، فعمر PR ما بينشر على `tashil-gift`.
 
 ---
 

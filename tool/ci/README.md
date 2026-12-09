@@ -12,10 +12,8 @@
 Dev environment: see `docs/DEV_ENVIRONMENT.md`. The dev path runs only when
 the `FIREBASE_SERVICE_ACCOUNT_TASHIL_GIFT_DEV` secret exists and
 `lib/firebase_options_dev.dart` is filled in (`tool/ci/dev_config_status.py`);
-otherwise it is skipped (CI stays green). Legacy preview channels on
-`tashil-gift` carry Hosting files only and use the **production** Firestore,
-Auth, Storage and Cloud Functions; `DISABLE_PROD_PREVIEW_FALLBACK=true` turns
-them off. `version.json` carries `env` (`prod`/`dev`); production refuses a
+otherwise it is skipped (CI stays green). There is no preview on
+`tashil-gift` any more (TAG-27). `version.json` carries `env` (`prod`/`dev`); production refuses a
 non-prod build (`check_version.py --env prod`).
 
 `checks.yml`: version check, `flutter analyze` (infos never fail; errors and
