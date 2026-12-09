@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import '../../features/admin/domain/event_model.dart';
 import 'ai_receipt_service.dart';
@@ -257,6 +258,25 @@ class MultiCampaignReceiptEvaluator {
       );
     }
 
+    // 5b. TAG-138: no gift to give. When no matched rule links a gift and the
+    // campaign has no prize allocated to the receipt's branch, the server
+    // refuses the claim (no stock), so the campaign must not enter the
+    // «all offers» basket under a made-up name («هدية معتمدة»). No fallback
+    // gift (AGENTS.md #10).
+    final rulesLinkGifts = matchedRulesList.any((m) => m.rule.linkedGifts.isNotEmpty);
+    if (!rulesLinkGifts &&
+        !hasPrizeForBranch(campaign, branchResolution.branchId ?? branchResolution.branchName ?? '')) {
+      const msg = 'الحملة مفيهاش هدايا متوزعة على الفرع ده.';
+      return CampaignQualificationResult(
+        campaign: campaign,
+        isQualified: false,
+        rejectionReason: msg,
+        unfulfilledConditions: const [msg],
+        resolvedBranchId: branchResolution.branchId,
+        resolvedBranchName: branchResolution.branchName,
+      );
+    }
+
     // 6. Campaign is QUALIFIED! Resolve prizes and bundles
     final prizeNames = campaign.allocatedPrizes
         .where((p) => p.remainingQuantity > 0)
@@ -400,6 +420,12 @@ class MultiCampaignReceiptEvaluator {
   }
 
   /// Helper to resolve canonical branch and check eligibility
+  /// TAG-138: whether [campaign] has any prize allocated to [branch] (an id
+  /// or a name). An empty [branch] counts any allocation.
+  @visibleForTesting
+  static bool hasPrizeForBranch(EventModel campaign, String branch) =>
+      campaign.allocatedPrizes.any((p) => p.matchesBranch(branch));
+
   static _BranchResolution _resolveBranch({
     required String detectedBranch,
     required EventModel campaign,
