@@ -299,4 +299,92 @@ void main() {
       expect(r.items.single.barcode, _p(1).barcode);
     });
   });
+
+  group('AIR-92 name rules (أ/ب/ج)', () {
+    test('(أ) one long vowel more or less, also in 3-letter words', () {
+      expect(CatalogBarcodeFill.vowelApart('فيرو', 'فرو'), isTrue);
+      expect(CatalogBarcodeFill.vowelApart('فرو', 'فيرو'), isTrue);
+      expect(CatalogBarcodeFill.nameMatches('سويس فيرو بار شيكو', _barName), isTrue);
+    });
+
+    test('(ب) و for ي or back, also before a cut', () {
+      expect(CatalogBarcodeFill.vowelApart('شوكو', 'شيكو'), isTrue);
+      // Receipt 41 line.
+      expect(CatalogBarcodeFill.nameMatches('سويس فرو بار شوكو', _barName), isTrue);
+    });
+
+    test('negative: any other letter never changes', () {
+      for (final pair in [
+        ['بار', 'نار'],
+        ['فرو', 'فول'],
+        ['فرو', 'فو'],
+        ['بون', 'بان'],
+        ['كرز', 'كريز1'],
+      ]) {
+        expect(CatalogBarcodeFill.vowelApart(pair[0], pair[1]), isFalse, reason: pair.join('/'));
+      }
+      expect(CatalogBarcodeFill.nameMatches('سويس نار شيكو', 'سويس بار شيكولاته'), isFalse);
+      expect(CatalogBarcodeFill.nameMatches('سويس فول بار', _barName), isFalse);
+      // Still one differing word per line: فيرو and شوكو together is two.
+      expect(CatalogBarcodeFill.nameMatches('سويس فيرو بار شوكو', _barName), isFalse);
+      // One word only.
+      expect(CatalogBarcodeFill.nameMatches('فيرو', 'فرو'), isFalse);
+    });
+
+    test('(ج) one digit apart only, same length', () {
+      expect(CatalogBarcodeFill.oneDigitApart('6224010203659', _premium), isTrue);
+      expect(CatalogBarcodeFill.oneDigitApart('6224010203658', _premium), isFalse);
+      expect(CatalogBarcodeFill.oneDigitApart('622401020565', _premium), isFalse);
+      expect(CatalogBarcodeFill.oneDigitApart(_premium, _premium), isFalse);
+    });
+
+    final rule = _rule('r1', names: [_barName, _premiumName], barcodes: [_bar, _premium]);
+    final catalog = CampaignRuleCatalog.fromRules([rule]).items!;
+
+    test('receipt 42 (720) is accepted with the rule list as catalog', () async {
+      final lines = [
+        _line(_premiumName, 160, 2),
+        _line('سويس فيرو بار شيكو', 100, 4),
+      ];
+      final out = await PromotionalRuleMatcher.fillMissingBarcodes(
+        products: lines, catalog: catalog, rules: [rule]);
+      expect(out[1].barcode, _bar);
+      expect(eligibleSpendAmount(products: out, rules: [rule]), 720);
+    });
+
+    test('receipt 41 (600) and receipt 39 with a one-digit misread (580)', () async {
+      final r41 = await PromotionalRuleMatcher.fillMissingBarcodes(
+        products: [_line('سويس فرو بار شوكو', 100, 6)], catalog: catalog, rules: [rule]);
+      expect(r41.single.barcode, _bar);
+      expect(eligibleSpendAmount(products: r41, rules: [rule]), 600);
+
+      final r39 = await PromotionalRuleMatcher.fillMissingBarcodes(
+        products: [
+          _line('سويس فيرو بريميوم', 160, 3, barcode: '6224010203659'),
+          _line('سويس فرو بار شيكو', 100, 1, barcode: _bar),
+        ],
+        catalog: catalog,
+        rules: [rule],
+      );
+      expect(r39[0].barcode, _premium);
+      expect(r39[0].barcodeSource, kBarcodeSourceCatalogDigitFix);
+      expect(r39[0].name, 'سويس فيرو بريميوم', reason: 'the name is never changed');
+      expect(eligibleSpendAmount(products: r39, rules: [rule]), 580);
+    });
+
+    test('(ج) negative: a short name or two digits off is never corrected', () async {
+      final short = await PromotionalRuleMatcher.fillMissingBarcodes(
+        products: [_line('سويس فرو بار', 100, 1, barcode: '6224010205902')],
+        catalog: catalog,
+        rules: [rule],
+      );
+      expect(short.single.barcode, '6224010205902');
+      final twoOff = await PromotionalRuleMatcher.fillMissingBarcodes(
+        products: [_line(_premiumName, 160, 1, barcode: '6224010203658')],
+        catalog: catalog,
+        rules: [rule],
+      );
+      expect(twoOff.single.barcode, '6224010203658');
+    });
+  });
 }

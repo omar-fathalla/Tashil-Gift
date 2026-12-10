@@ -5236,9 +5236,31 @@ class PromotionalRuleMatcher {
     if (catalog.isEmpty || products.isEmpty) return products;
     if (!rules.any((r) => r.hasListedItems)) return products;
     final perLine = <int, List<String>>{};
+    // TAG-149 (AIR-92, rule ج): lines whose printed barcode is in no catalog
+    // product and whose name names exactly one product whose barcode is one
+    // digit away from the printed one.
+    final digitFix = <int>{};
+    final catalogBarcodes = {for (final c in catalog) c.barcode.trim()};
     for (int i = 0; i < products.length; i++) {
       final p = products[i];
-      if (p.barcode.trim().isNotEmpty || p.name.trim().isEmpty) continue;
+      if (p.name.trim().isEmpty) continue;
+      final printed = p.barcode.trim();
+      if (printed.isNotEmpty) {
+        if (catalogBarcodes.contains(printed)) continue;
+        final found = CatalogBarcodeFill.candidates(p.name, catalog);
+        // Both ways: the line names the product AND the product's name names
+        // the line, so a short line («سويس فرو بار») with the real barcode
+        // of a sibling product is never «corrected».
+        if (found.length == 1 &&
+            CatalogBarcodeFill.oneDigitApart(printed, found.single) &&
+            catalog.any((c) =>
+                c.barcode.trim() == found.single &&
+                CatalogBarcodeFill.nameMatches(c.name, p.name))) {
+          perLine[i] = found;
+          digitFix.add(i);
+        }
+        continue;
+      }
       final found = CatalogBarcodeFill.candidates(p.name, catalog);
       if (found.isNotEmpty && found.length <= kCatalogFillMaxCandidates) perLine[i] = found;
     }
@@ -5309,10 +5331,16 @@ class PromotionalRuleMatcher {
     perLine.forEach((i, found) {
       final barcode = CatalogBarcodeFill.choose(found, rulesListing);
       if (barcode == null) return;
+      final isDigitFix = digitFix.contains(i);
+      // The printed barcode must count in no rule as it is.
+      if (isDigitFix) {
+        final asPrinted = out[i].copyWith(name: '');
+        if (judged.any((r) => listedItemMatch(asPrinted, r))) return;
+      }
       final filled = out[i].copyWith(
         barcode: barcode,
         isTargetCompany: true,
-        barcodeSource: kBarcodeSourceCatalogFill,
+        barcodeSource: isDigitFix ? kBarcodeSourceCatalogDigitFix : kBarcodeSourceCatalogFill,
       );
       if (losesARule(out[i], filled)) return;
       out[i] = filled;
