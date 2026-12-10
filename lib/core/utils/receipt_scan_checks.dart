@@ -165,6 +165,26 @@ class SpendNearMiss {
 class ReceiptNearMiss {
   static const double window = 0.10;
 
+  /// TAG-149: [total] reaches at least one spend threshold of [campaigns]
+  /// (so the company total was enough and only the eligible amount fell
+  /// short).
+  static bool meetsAnyThreshold({
+    required double total,
+    required List<EventModel> campaigns,
+  }) {
+    if (total <= 0) return false;
+    for (final ev in campaigns) {
+      if (ev.minimumSpend > 0 && total >= ev.minimumSpend) return true;
+      for (final r in ev.promotionalRules) {
+        if (r.isSpendBased && !r.isCombo && r.effectiveMinSpend > 0 &&
+            total >= r.effectiveMinSpend) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
   /// Closest spend threshold (after tolerance) the [total] misses by at most
   /// 10%, across [campaigns]. Null when any spend threshold is already met
   /// (then spend is not what failed), when nothing is within 10%, or when the
@@ -192,4 +212,27 @@ class ReceiptNearMiss {
     }
     return best;
   }
+}
+
+/// TAG-149: the amount the offer actually counts: for each spend rule (not a
+/// combo) the lines that are members of that rule (barcode, catalog name, or
+/// an allowed brand word), the best rule wins. Null when there is no such
+/// rule. Same membership the rejection message «إجمالي قيمة المشتريات
+/// المؤهلة» is built from, so the «المبلغ المؤهل» row agrees with it.
+double? eligibleSpendAmount({
+  required List<ExtractedProductItem> products,
+  required List<PromotionalRuleItem> rules,
+}) {
+  double? best;
+  for (final rule in rules) {
+    if (!rule.isSpendBased || rule.isCombo) continue;
+    var sum = 0.0;
+    for (final p in products) {
+      if (PromotionalRuleMatcher.hasExplicitSpendMembership(p, rule)) {
+        sum += p.actualLineSpend;
+      }
+    }
+    if (best == null || sum > best) best = sum;
+  }
+  return best;
 }

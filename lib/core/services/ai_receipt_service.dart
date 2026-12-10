@@ -1284,6 +1284,11 @@ class AiReceiptService {
   /// Catalog/branch lookups before the AI call (were unbounded).
   static const Duration preScanLookupTimeout = Duration(seconds: 8);
 
+  /// TAG-149: one budget for the whole company-catalog load (meta + catalog +
+  /// permission retry), used only when the offer rules can't give the scan
+  /// its products (CampaignRuleCatalog).
+  static const Duration catalogLoadBudget = Duration(seconds: 5);
+
   /// Per-attempt wait given a deadline: min(perCall, remaining). Throws
   /// [TimeoutException] when under 3s remain so timeouts never stack.
   @visibleForTesting

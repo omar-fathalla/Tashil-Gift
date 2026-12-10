@@ -37,6 +37,7 @@ import 'package:firebase_auth/firebase_auth.dart' show User;
 import '../../../core/services/ai_product_discovery_service.dart';
 import '../../../core/services/chain_products_intelligence_service.dart';
 import '../../../core/services/company_products_service.dart';
+import '../../../core/services/campaign_rule_catalog.dart';
 import '../../../core/services/company_catalog_cache.dart';
 import '../../../core/services/retail_chains_service.dart';
 import 'package:cloud_functions/cloud_functions.dart';
@@ -200,6 +201,12 @@ class _ClientReceiptUploadScreenState
   // TAG-99 (1A): outcome of the last catalog load, logged on receipts as
   // `catalog_load` (used to be swallowed silently).
   Map<String, dynamic> _lastCatalogLoad = const {};
+  // TAG-149: the company catalog was needed for this scan and gave nothing
+  // (timeout/error/empty, no older copy): a short eligible amount then offers
+  // a retry instead of a final rejection.
+  bool _lastCatalogFailed = false;
+  // TAG-149: the offer rules of the last scan (for the «المبلغ المؤهل» row).
+  List<PromotionalRuleItem> _lastScanRules = const [];
   // 2.0.171: price sanity check (A) and spend near-miss (B), logged on receipts.
   Map<String, dynamic> _lastPriceCheck = const {};
   Map<String, dynamic> _lastNearMiss = const {};
@@ -1213,36 +1220,76 @@ class _ClientReceiptUploadScreenState
         return <BranchModel>[];
       }
 
+      // TAG-149: when every offer rule is a plain list rule, the scan matches
+      // against the products picked in the rules (names + barcodes on the
+      // campaign doc) and the company catalog is not read at all. Otherwise
+      // (set-backed, «all company except», brand words, lists that don't line
+      // up) the company catalog is loaded as before, within one time budget.
+      final List<PromotionalRuleItem> scanRules = isMultiScan
+          ? [for (final ev in scanEvents) ...ev.promotionalRules]
+          : _activeEvent!.promotionalRules;
+      final ruleCatalog = CampaignRuleCatalog.fromRules(scanRules);
+      _lastScanRules = scanRules;
+      _lastCatalogFailed = false;
       // TAG-99 (1A): cached per catalog version; the load outcome is kept
       // (catalog_load) and shown instead of a silent empty list.
-      final productsFuture = CompanyCatalogCache.firestore(
-        firestore,
-        productsService,
-        timeout: AiReceiptService.preScanLookupTimeout,
-      ).load(primaryTargetEvent.companySlug);
+      final Future<CatalogLoadResult>? productsFuture = ruleCatalog.usesRules
+          ? null
+          : CompanyCatalogCache.firestore(
+              firestore,
+              productsService,
+              timeout: AiReceiptService.catalogLoadBudget,
+            ).load(primaryTargetEvent.companySlug);
       final branchesFuture = loadBranches();
       List<CompanyProductItem> catalogForPriceCheck = const [];
-      try {
-        final catalogLoad = await productsFuture;
-        _lastCatalogLoad = catalogLoad.toDiagnostics();
-        if (!catalogLoad.isOk) _showCatalogLoadWarning(catalogLoad.status);
-        final catalogItems = catalogLoad.items;
-        catalogForPriceCheck = catalogItems;
-        registeredBarcodes = catalogItems
-            .map((e) => "${e.productName} (${e.barcode})")
-            .toList();
-        catalogBarcodeMap = {
-          for (final item in catalogItems)
-            if (item.productName.isNotEmpty && item.barcode.isNotEmpty)
-              item.productName: item.barcode,
-        };
-        // TAG-126: every product (two may share a name).
-        catalogProducts = [
-          for (final item in catalogItems)
-            if (item.productName.isNotEmpty && item.barcode.isNotEmpty)
-              CatalogProductRef(name: item.productName, barcode: item.barcode),
+      if (productsFuture == null) {
+        final items = ruleCatalog.items!;
+        catalogProducts = items;
+        catalogBarcodeMap = {for (final item in items) item.name: item.barcode};
+        registeredBarcodes = [
+          for (final item in items) '${item.name} (${item.barcode})',
         ];
-      } catch (_) {}
+        // Price check: only a copy already in memory, never a read.
+        catalogForPriceCheck = CompanyCatalogCache.peek(
+          primaryTargetEvent.companySlug,
+        );
+        _lastCatalogLoad = {
+          ...ruleCatalog.toDiagnostics(),
+          'price_ref_count': catalogForPriceCheck.length,
+        };
+      } else {
+        try {
+          final catalogLoad = await productsFuture;
+          _lastCatalogLoad = {
+            ...catalogLoad.toDiagnostics(),
+            'source': kCatalogSourceCompanyCatalog,
+            'rules_reason': ruleCatalog.reason,
+            if (ruleCatalog.ruleId.isNotEmpty) 'rules_rule': ruleCatalog.ruleId,
+          };
+          if (!catalogLoad.hasItems) {
+            _lastCatalogFailed = true;
+            _showCatalogLoadWarning(catalogLoad.status);
+          }
+          final catalogItems = catalogLoad.items;
+          catalogForPriceCheck = catalogItems;
+          registeredBarcodes = catalogItems
+              .map((e) => "${e.productName} (${e.barcode})")
+              .toList();
+          catalogBarcodeMap = {
+            for (final item in catalogItems)
+              if (item.productName.isNotEmpty && item.barcode.isNotEmpty)
+                item.productName: item.barcode,
+          };
+          // TAG-126: every product (two may share a name).
+          catalogProducts = [
+            for (final item in catalogItems)
+              if (item.productName.isNotEmpty && item.barcode.isNotEmpty)
+                CatalogProductRef(name: item.productName, barcode: item.barcode),
+          ];
+        } catch (_) {
+          _lastCatalogFailed = true;
+        }
+      }
       chainBranches = await branchesFuture;
       branchLoadWatch.stop();
       _lastBranchLoad = {
@@ -2820,16 +2867,17 @@ class _ClientReceiptUploadScreenState
     );
   }
 
-  /// TAG-99 (1A): the catalog did not load; the receipt still goes on and
-  /// the server re-checks it, but this must not pass unseen.
+  /// TAG-99 (1A): the catalog did not load; the scan still goes on, but this
+  /// must not pass unseen. TAG-149: no promise of a server review (a rejected
+  /// receipt is decided here); a short eligible amount offers a retry instead.
   void _showCatalogLoadWarning(String status) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
           _isAr
-              ? 'تعذر تحميل كتالوج منتجات الشركة ($status)، والفاتورة هتتراجع على السيرفر.'
-              : 'The company product catalog could not be loaded ($status); the receipt will be checked on the server.',
+              ? 'تعذر تحميل كتالوج منتجات الشركة ($status). لو الفاتورة ما اتقبلتش، دوس «حاول مرة أخرى».'
+              : 'The company product catalog could not be loaded ($status). If the receipt is not accepted, tap «Try again».',
         ),
         duration: const Duration(seconds: 6),
       ),
@@ -3008,6 +3056,37 @@ class _ClientReceiptUploadScreenState
         result.targetCompanyTotal > 0;
     if (!hasProducts) return false;
     if (!onlySpendReasons(reasons)) return false;
+    // TAG-149: the company catalog failed and the company total is enough:
+    // the eligible amount is short only because products were not matched.
+    // No final rejection and no acceptance here: retry the same photo.
+    if (_lastCatalogFailed &&
+        ReceiptNearMiss.meetsAnyThreshold(
+          total: result.targetCompanyTotal,
+          campaigns: campaigns,
+        )) {
+      final cur = ref.read(activeCountryProvider).currencySymbol;
+      _recordRejectedReceipt(
+        result: result,
+        allBytesList: allBytesList,
+        allImagesList: allImagesList,
+        activeEvent: recordEvent,
+        rejectionReason:
+            'تعذر تحميل كتالوج الشركة والمبلغ المؤهل أقل من الحد - طُلب إعادة المحاولة',
+        unfulfilledConditions: reasons,
+        totalValue: result.targetCompanyTotal,
+      );
+      _showIssue(
+        ReceiptIssueKind.catalogRetry,
+        chips: _receiptChips(
+          result,
+          minimumSpend: _closestSpendThreshold(campaigns),
+          currency: cur,
+        ),
+        extraReasons: reasons,
+        onPrimary: _receiptImages.isNotEmpty ? _submitAndValidateReceipt : null,
+      );
+      return true;
+    }
     final miss = ReceiptNearMiss.find(
       total: result.targetCompanyTotal,
       campaigns: campaigns,
@@ -3083,6 +3162,21 @@ class _ClientReceiptUploadScreenState
     _activeEvent?.endDate,
   );
 
+  /// Lowest spend threshold (after tolerance) of [campaigns], 0 when none.
+  double _closestSpendThreshold(List<EventModel> campaigns) {
+    double best = 0;
+    for (final ev in campaigns) {
+      for (final t in [
+        ev.minimumSpend,
+        for (final r in ev.promotionalRules)
+          if (r.isSpendBased && !r.isCombo) r.effectiveMinSpend,
+      ]) {
+        if (t > 0 && (best <= 0 || t < best)) best = t;
+      }
+    }
+    return best;
+  }
+
   List<ReceiptCheckChip> _receiptChips(
     AiReceiptAnalysisResult r, {
     required double minimumSpend,
@@ -3095,6 +3189,10 @@ class _ClientReceiptUploadScreenState
     final hasProducts =
         r.extractedProducts.any((p) => p.isTargetCompany) ||
         r.targetCompanyTotal > 0;
+    final eligible = eligibleSpendAmount(
+      products: r.extractedProducts,
+      rules: _lastScanRules,
+    );
     return [
       if (chain != null) ReceiptCheckChip('السلسلة', 'Chain', chain),
       ReceiptCheckChip('الفرع', 'Branch', r.isBranchMatched),
@@ -3112,6 +3210,15 @@ class _ClientReceiptUploadScreenState
           'Min. spend',
           r.targetCompanyTotal >= minimumSpend,
           value: '${num(r.targetCompanyTotal)}/${num(minimumSpend)} $currency',
+        ),
+      // TAG-149: what the offer actually counts. «الحد الأدنى» compares the
+      // whole company total and can be green while the offer is short.
+      if (minimumSpend > 0 && eligible != null)
+        ReceiptCheckChip(
+          'المبلغ المؤهل',
+          'Eligible amount',
+          eligible >= minimumSpend,
+          value: '${num(eligible)}/${num(minimumSpend)} $currency',
         ),
     ];
   }
