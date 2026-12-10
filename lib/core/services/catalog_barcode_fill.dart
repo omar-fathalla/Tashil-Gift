@@ -143,6 +143,20 @@ class CatalogBarcodeFill {
     }
   }
 
+  /// GS1 check digit (EAN-8, UPC-A, EAN-13, GTIN-14) is right. A misread of
+  /// one digit always breaks it, so a valid code is never «corrected».
+  static bool hasValidCheckDigit(String code) {
+    if (!const {8, 12, 13, 14}.contains(code.length)) return false;
+    if (!RegExp(r'^\d+$').hasMatch(code)) return false;
+    var sum = 0;
+    // From the right, skipping the check digit: weights 3, 1, 3, 1...
+    for (int i = code.length - 2, w = 3; i >= 0; i--, w = 4 - w) {
+      sum += (code.codeUnitAt(i) - 0x30) * w;
+    }
+    final check = (10 - sum % 10) % 10;
+    return check == code.codeUnitAt(code.length - 1) - 0x30;
+  }
+
   /// True when the printed barcodes [a] and [b] have the same length and
   /// differ in exactly one digit.
   static bool oneDigitApart(String a, String b) {
@@ -179,7 +193,8 @@ class CatalogBarcodeFill {
       }
       if (found < 0 && !isNumber) {
         for (int c = 0; c < cat.length && found < 0; c++) {
-          if (!used[c] && (oneLetterApart(w, cat[c]) || vowelApart(w, cat[c]))) {
+          // TAG-149: the vowel rules never touch the first word (the brand).
+          if (!used[c] && (oneLetterApart(w, cat[c]) || (k > 0 && vowelApart(w, cat[c])))) {
             found = c;
             foundFuzzy = true;
           }

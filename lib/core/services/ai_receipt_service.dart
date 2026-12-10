@@ -45,6 +45,10 @@ class ExtractedProductItem {
   /// (`catalog_fill`, TAG-126). Empty for a barcode read from the line.
   final String barcodeSource;
 
+  /// TAG-149 (AIR-92 ج): the barcode as printed/read, kept when [barcode] was
+  /// corrected (`catalog_digit_fix`) so the receipt can be reviewed.
+  final String barcodeRead;
+
   ExtractedProductItem({
     required this.name,
     required this.price,
@@ -55,6 +59,7 @@ class ExtractedProductItem {
     this.discountAmount = 0.0,
     this.discountPercent = 0.0,
     this.barcodeSource = '',
+    this.barcodeRead = '',
   });
 
   double get totalPrice => price * quantity;
@@ -357,6 +362,7 @@ class ExtractedProductItem {
       discountAmount: rawDiscount,
       discountPercent: rawDiscountPercent,
       barcodeSource: json['barcodeSource']?.toString().trim() ?? '',
+      barcodeRead: json['barcodeRead']?.toString().trim() ?? '',
     );
   }
 
@@ -373,6 +379,7 @@ class ExtractedProductItem {
       'totalPrice': totalPrice,
       'isUnitNormalized': true,
       if (barcodeSource.isNotEmpty) 'barcodeSource': barcodeSource,
+      if (barcodeRead.isNotEmpty) 'barcodeRead': barcodeRead,
     };
   }
 
@@ -386,6 +393,7 @@ class ExtractedProductItem {
     double? discountAmount,
     double? discountPercent,
     String? barcodeSource,
+    String? barcodeRead,
   }) {
     return ExtractedProductItem(
       name: name ?? this.name,
@@ -397,6 +405,7 @@ class ExtractedProductItem {
       discountAmount: discountAmount ?? this.discountAmount,
       discountPercent: discountPercent ?? this.discountPercent,
       barcodeSource: barcodeSource ?? this.barcodeSource,
+      barcodeRead: barcodeRead ?? this.barcodeRead,
     );
   }
 }
@@ -5251,7 +5260,11 @@ class PromotionalRuleMatcher {
         // Both ways: the line names the product AND the product's name names
         // the line, so a short line («سويس فرو بار») with the real barcode
         // of a sibling product is never «corrected».
+        // Only a printed code whose check digit is wrong (a misread): a valid
+        // code is a real product and is never changed.
         if (found.length == 1 &&
+            !CatalogBarcodeFill.hasValidCheckDigit(printed) &&
+            CatalogBarcodeFill.hasValidCheckDigit(found.single) &&
             CatalogBarcodeFill.oneDigitApart(printed, found.single) &&
             catalog.any((c) =>
                 c.barcode.trim() == found.single &&
@@ -5341,6 +5354,7 @@ class PromotionalRuleMatcher {
         barcode: barcode,
         isTargetCompany: true,
         barcodeSource: isDigitFix ? kBarcodeSourceCatalogDigitFix : kBarcodeSourceCatalogFill,
+        barcodeRead: isDigitFix ? out[i].barcode.trim() : null,
       );
       if (losesARule(out[i], filled)) return;
       out[i] = filled;

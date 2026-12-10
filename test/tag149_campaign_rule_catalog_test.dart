@@ -331,6 +331,21 @@ void main() {
       expect(CatalogBarcodeFill.nameMatches('فيرو', 'فرو'), isFalse);
     });
 
+    test('(ج) check digit: the misread is invalid, the real code valid', () {
+      expect(CatalogBarcodeFill.hasValidCheckDigit('6224010203659'), isFalse);
+      expect(CatalogBarcodeFill.hasValidCheckDigit(_premium), isTrue);
+      expect(CatalogBarcodeFill.hasValidCheckDigit(_bar), isTrue);
+      expect(CatalogBarcodeFill.hasValidCheckDigit('96385074'), isTrue); // EAN-8
+      expect(CatalogBarcodeFill.hasValidCheckDigit('036000291452'), isTrue); // UPC-A
+      expect(CatalogBarcodeFill.hasValidCheckDigit('12345'), isFalse);
+    });
+
+    test('vowel rules never touch the first word', () {
+      // فول/فيل as first word (vowel insertion) must not match.
+      expect(CatalogBarcodeFill.nameMatches('فيل سوداني', 'فول سوداني 250جم'), isFalse);
+      expect(CatalogBarcodeFill.nameMatches('فرو بار', 'فيرو بار شيكولاته'), isFalse);
+    });
+
     test('(ج) one digit apart only, same length', () {
       expect(CatalogBarcodeFill.oneDigitApart('6224010203659', _premium), isTrue);
       expect(CatalogBarcodeFill.oneDigitApart('6224010203658', _premium), isFalse);
@@ -369,7 +384,22 @@ void main() {
       expect(r39[0].barcode, _premium);
       expect(r39[0].barcodeSource, kBarcodeSourceCatalogDigitFix);
       expect(r39[0].name, 'سويس فيرو بريميوم', reason: 'the name is never changed');
+      expect(r39[0].barcodeRead, '6224010203659', reason: 'the printed code is kept');
+      expect(r39[0].toJson()['barcodeRead'], '6224010203659');
       expect(eligibleSpendAmount(products: r39, rules: [rule]), 580);
+    });
+
+    test('(ج) negative: a VALID code one digit off a listed product is never changed', () async {
+      // 6224010205666 is a valid EAN-13 one digit from... build one: change
+      // the last data digit of _premium and fix its check digit.
+      const sibling = '6224010205642';
+      expect(CatalogBarcodeFill.hasValidCheckDigit(sibling), isTrue);
+      final out = await PromotionalRuleMatcher.fillMissingBarcodes(
+        products: [_line('سويس فيرو بريميوم', 160, 1, barcode: sibling)],
+        catalog: catalog,
+        rules: [rule],
+      );
+      expect(out.single.barcode, sibling);
     });
 
     test('(ج) negative: a short name or two digits off is never corrected', () async {
