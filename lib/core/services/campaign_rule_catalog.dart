@@ -34,8 +34,9 @@ class CampaignRuleCatalog {
   final List<CatalogProductRef>? items;
 
   /// `campaign_rules` when [items] is set, otherwise why not: `no_rules`,
-  /// `set_backed`, `product_scope`, `brand_words`, `no_listed_items` or
-  /// `misaligned`.
+  /// `set_backed`, `product_scope`, `brand_words`, `no_listed_items`,
+  /// `misaligned`, or `campaign_without_rules` («كل عروض الشركة» with a
+  /// campaign that has no rules).
   final String reason;
 
   /// Id (or title) of the first rule that needs the company catalog.

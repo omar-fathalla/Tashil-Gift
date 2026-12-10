@@ -989,14 +989,16 @@ class _ClientReceiptUploadScreenState
     if (source != null && mounted) await _pickImage(source);
   }
 
-  /// 2.0.150+211: holds back the update banner / reload while scanning+saving.
-  /// 2.0.156: single entry for taps, dialog retry and the silent session
-  /// retry. A call while a run is in progress is ignored; the silent retry is
-  /// awaited inside the same guarded run.
+  /// TAG-149: true (and counted) while these photos may still get
+  /// «حاول مرة أخرى» after a catalog failure.
   bool _takeCatalogRetry() => _catalogRetry.take(
         _receiptImages.map((f) => f.path).join('|'),
       );
 
+  /// 2.0.150+211: holds back the update banner / reload while scanning+saving.
+  /// 2.0.156: single entry for taps, dialog retry and the silent session
+  /// retry. A call while a run is in progress is ignored; the silent retry is
+  /// awaited inside the same guarded run.
   Future<void> _submitAndValidateReceipt() async {
     // TAG-92: the portal preview never scans or saves receipts.
     if (widget.isPortalPreview) return;
