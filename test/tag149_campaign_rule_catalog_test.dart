@@ -182,6 +182,49 @@ void main() {
     });
   });
 
+  group('CampaignRuleCatalog.fromCampaigns («كل عروض الشركة»)', () {
+    test('a campaign with no rules (minimum spend only) loads the company catalog', () {
+      final rc = CampaignRuleCatalog.fromCampaigns([
+        [_rule('r1', names: [_barName], barcodes: [_bar])],
+        const <PromotionalRuleItem>[],
+      ]);
+      expect(rc.usesRules, isFalse);
+      expect(rc.reason, 'campaign_without_rules');
+    });
+
+    test('two list-only campaigns: the scan uses their lists, no catalog read', () {
+      final rc = CampaignRuleCatalog.fromCampaigns([
+        [_rule('r1', names: [_barName], barcodes: [_bar])],
+        [_rule('r2', names: [_premiumName], barcodes: [_premium])],
+      ]);
+      expect(rc.usesRules, isTrue);
+      expect(rc.items!.map((e) => e.barcode), [_bar, _premium]);
+      expect(rc.toDiagnostics()['source'], 'campaign_rules');
+    });
+
+    test('one campaign with an «all company except» rule loads the catalog', () {
+      final rc = CampaignRuleCatalog.fromCampaigns([
+        [_rule('r1', names: [_barName], barcodes: [_bar])],
+        [
+          _rule('r2', names: const [], barcodes: const [], extra: {
+            'productScope': {'type': 'all_company_except', 'excludeRuleIds': ['r1']},
+          }),
+        ],
+      ]);
+      expect(rc.usesRules, isFalse);
+    });
+  });
+
+  group('CatalogRetryBudget («حاول مرة أخرى»)', () {
+    test('stops after 2 tries for the same photos, new photos start again', () {
+      final b = CatalogRetryBudget();
+      expect(b.take('a|b'), isTrue);
+      expect(b.take('a|b'), isTrue);
+      expect(b.take('a|b'), isFalse, reason: 'then the normal rejection');
+      expect(b.take('c'), isTrue);
+    });
+  });
+
   group('eligibleSpendAmount («المبلغ المؤهل»)', () {
     test('receipt 42: company total 720 but only 320 counts', () {
       final rule = _rule('r1', names: [_barName, _premiumName], barcodes: [_bar, _premium]);
@@ -389,9 +432,9 @@ void main() {
       expect(eligibleSpendAmount(products: r39, rules: [rule]), 580);
     });
 
-    test('(ج) negative: a VALID code one digit off a listed product is never changed', () async {
-      // 6224010205666 is a valid EAN-13 one digit from... build one: change
-      // the last data digit of _premium and fix its check digit.
+    test('(ج) negative: a valid printed code (two digits off) is never changed', () async {
+      // In GS1 two valid codes always differ in two digits or more, so a
+      // valid printed barcode can never be "one digit off" a valid one.
       const sibling = '6224010205642';
       expect(CatalogBarcodeFill.hasValidCheckDigit(sibling), isTrue);
       final out = await PromotionalRuleMatcher.fillMissingBarcodes(
@@ -400,6 +443,22 @@ void main() {
         rules: [rule],
       );
       expect(out.single.barcode, sibling);
+      expect(out.single.barcodeSource, isEmpty);
+    });
+
+    test('(ج) negative: a list barcode with an invalid check digit (internal code) is never used', () async {
+      const internal = '6224010205650'; // invalid check digit
+      const printed = '6224010205651'; // invalid too, one digit off
+      expect(CatalogBarcodeFill.hasValidCheckDigit(internal), isFalse);
+      expect(CatalogBarcodeFill.hasValidCheckDigit(printed), isFalse);
+      final internalRule = _rule('r9', names: [_premiumName], barcodes: [internal]);
+      final out = await PromotionalRuleMatcher.fillMissingBarcodes(
+        products: [_line('سويس فيرو بريميوم', 160, 1, barcode: printed)],
+        catalog: const [CatalogProductRef(name: _premiumName, barcode: internal)],
+        rules: [internalRule],
+      );
+      expect(out.single.barcode, printed);
+      expect(out.single.barcodeSource, isEmpty);
     });
 
     test('(ج) negative: a short name or two digits off is never corrected', () async {

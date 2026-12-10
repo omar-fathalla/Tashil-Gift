@@ -74,6 +74,23 @@ class CampaignRuleCatalog {
     return null;
   }
 
+  /// Same as [fromRules] for a scan over several campaigns of one company
+  /// («كل عروض الشركة»): every campaign must have at least one rule. A
+  /// campaign with no rules is judged on the company total with its minimum
+  /// spend, which needs the whole company catalog, so the scan loads it.
+  static CampaignRuleCatalog fromCampaigns(
+    Iterable<List<PromotionalRuleItem>> campaignRules,
+  ) {
+    final perCampaign = campaignRules.toList();
+    if (perCampaign.isEmpty) {
+      return const CampaignRuleCatalog._(null, 'no_rules');
+    }
+    if (perCampaign.any((rules) => rules.isEmpty)) {
+      return const CampaignRuleCatalog._(null, 'campaign_without_rules');
+    }
+    return fromRules([for (final rules in perCampaign) ...rules]);
+  }
+
   static CampaignRuleCatalog fromRules(Iterable<PromotionalRuleItem> rules) {
     final list = rules.toList();
     if (list.isEmpty) return const CampaignRuleCatalog._(null, 'no_rules');
@@ -102,5 +119,30 @@ class CampaignRuleCatalog {
       List.unmodifiable(byBarcode.values),
       kCatalogSourceCampaignRules,
     );
+  }
+}
+
+/// TAG-149: how many times «حاول مرة أخرى» (catalog failure) is offered
+/// for the same photos before the rep gets the normal rejection.
+const int kMaxCatalogRetries = 2;
+
+/// Counts catalog retries per set of photos ([key] = the photos' paths).
+class CatalogRetryBudget {
+  CatalogRetryBudget({this.max = kMaxCatalogRetries});
+
+  final int max;
+  String? _key;
+  int _used = 0;
+
+  /// True (and counts it) while the same photos have retries left. New photos
+  /// start a fresh count.
+  bool take(String key) {
+    if (key != _key) {
+      _key = key;
+      _used = 0;
+    }
+    if (_used >= max) return false;
+    _used++;
+    return true;
   }
 }

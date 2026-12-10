@@ -9,7 +9,14 @@
 /// rejected. This step gives such a line the barcode of its catalog product
 /// when the match is safe:
 ///
-/// * only lines with no barcode; the name is never changed;
+/// * lines with no barcode; the name is never changed. TAG-149 (AIR-92 ج):
+///   also a line whose printed barcode has an INVALID check digit, is in no
+///   rule, and is one digit off the valid barcode of the single product its
+///   name matches; the printed code is kept in `barcodeRead`. A valid printed
+///   barcode is never changed;
+/// * TAG-149 (AIR-92 أ/ب): after the first word, a word of 3 letters or more
+///   may differ by one ا/و/ي added or dropped, or one و↔ي swap (also before a
+///   cut); still one fuzzy word per line;
 /// * letters are unified only (أ/إ/آ، ة/ه، ى/ي), as `norm` on the server;
 /// * every word of the line must match a word of the catalog name: exactly,
 ///   as the start of a cut word (3 letters or more), or with one letter

@@ -207,6 +207,9 @@ class _ClientReceiptUploadScreenState
   bool _lastCatalogFailed = false;
   // TAG-149: the offer rules of the last scan (for the «المبلغ المؤهل» row).
   List<PromotionalRuleItem> _lastScanRules = const [];
+  // TAG-149: «حاول مرة أخرى» after a catalog failure is offered at most
+  // [kMaxCatalogRetries] times for the same photos; then the normal rejection.
+  final CatalogRetryBudget _catalogRetry = CatalogRetryBudget();
   // 2.0.171: price sanity check (A) and spend near-miss (B), logged on receipts.
   Map<String, dynamic> _lastPriceCheck = const {};
   Map<String, dynamic> _lastNearMiss = const {};
@@ -990,6 +993,10 @@ class _ClientReceiptUploadScreenState
   /// 2.0.156: single entry for taps, dialog retry and the silent session
   /// retry. A call while a run is in progress is ignored; the silent retry is
   /// awaited inside the same guarded run.
+  bool _takeCatalogRetry() => _catalogRetry.take(
+        _receiptImages.map((f) => f.path).join('|'),
+      );
+
   Future<void> _submitAndValidateReceipt() async {
     // TAG-92: the portal preview never scans or saves receipts.
     if (widget.isPortalPreview) return;
@@ -1225,11 +1232,19 @@ class _ClientReceiptUploadScreenState
       // campaign doc) and the company catalog is not read at all. Otherwise
       // (set-backed, «all company except», brand words, lists that don't line
       // up) the company catalog is loaded as before, within one time budget.
+      // In «all offers» mode every campaign needs its own rules: a campaign
+      // with none is judged on the company total, so the catalog is loaded.
       final List<PromotionalRuleItem> scanRules = isMultiScan
           ? [for (final ev in scanEvents) ...ev.promotionalRules]
           : _activeEvent!.promotionalRules;
-      final ruleCatalog = CampaignRuleCatalog.fromRules(scanRules);
-      _lastScanRules = scanRules;
+      final ruleCatalog = isMultiScan
+          ? CampaignRuleCatalog.fromCampaigns([
+              for (final ev in scanEvents) ev.promotionalRules,
+            ])
+          : CampaignRuleCatalog.fromRules(scanRules);
+      // «المبلغ المؤهل» only when the rules carry their own lists (not
+      // set-backed or «all company except», where the doc has no list).
+      _lastScanRules = ruleCatalog.usesRules ? scanRules : const [];
       _lastCatalogFailed = false;
       // TAG-99 (1A): cached per catalog version; the load outcome is kept
       // (catalog_load) and shown instead of a silent empty list.
@@ -1266,7 +1281,8 @@ class _ClientReceiptUploadScreenState
             'rules_reason': ruleCatalog.reason,
             if (ruleCatalog.ruleId.isNotEmpty) 'rules_rule': ruleCatalog.ruleId,
           };
-          if (!catalogLoad.hasItems) {
+          // `empty` = the company has no products: a retry changes nothing.
+          if (!catalogLoad.hasItems && catalogLoad.status != 'empty') {
             _lastCatalogFailed = true;
             _showCatalogLoadWarning(catalogLoad.status);
           }
@@ -3063,7 +3079,8 @@ class _ClientReceiptUploadScreenState
         ReceiptNearMiss.meetsAnyThreshold(
           total: result.targetCompanyTotal,
           campaigns: campaigns,
-        )) {
+        ) &&
+        _takeCatalogRetry()) {
       final cur = ref.read(activeCountryProvider).currencySymbol;
       _recordRejectedReceipt(
         result: result,
