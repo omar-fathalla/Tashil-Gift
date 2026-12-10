@@ -1855,6 +1855,28 @@ class AiDirectivesSeedData {
           tags: ['catalog', 'barcode-fill', 'strict-matching', 'tag-126', 'air-91'],
           lastUpdated: '2026-12-02',
         ),
+        const AiDirectiveModel(
+          id: 'AIR-92',
+          code: 'CATALOG_FILL_VOWEL_SPELLING_AND_ONE_DIGIT_BARCODE',
+          orderIndex: 92,
+          category: AiDirectiveCategory.promotionalRules,
+          titleAr: 'كتابة حروف العلة المختلفة وباركود غلط في رقم واحد في تكميل الباركود',
+          titleEn: 'Vowel Spelling Variants and One-Digit Barcode Misreads in the Catalog Fill',
+          descriptionAr:
+              'قواعد عامة لكل الحملات (TAG-149، بموافقة محمد 10/12): كلمة في اسم السطر ممكن تختلف عن كلمة الكتالوج بحرف علة زيادة أو ناقص (ا/و/ي)، أو و مكان ي أو العكس، في كلمة 3 حروف أو أكتر ومش أول كلمة في السطر. والباركود المطبوع اللي رقم التحقق (check digit) بتاعه غلط ومش في أي قاعدة، ومختلف في رقم واحد عن الباركود السليم للصنف الوحيد اللي اسمه بيطابق، بياخد باركود الكتالوج، والأصلي بيتحفظ في barcodeRead. الباركود السليم عمره ما يتغيّر.',
+          descriptionEn:
+              'General rules for every campaign (TAG-149, approved by Mohamed 10/12): a line word may differ from the catalog word by one long vowel more or less (ا/و/ي), or و for ي and back, in a word of 3 letters or more that is not the first word of the line. A printed barcode with an INVALID check digit, in no rule, one digit away from the valid barcode of the only product the name matches takes the catalog barcode; the printed one is kept in barcodeRead. A valid barcode is never changed.',
+          logicAr:
+              '1. (أ) حرف علة واحد زيادة أو ناقص: «فيرو» = «فرو». (أ) و(ب) مش على أول كلمة، والكلمة 3 حروف أو أكتر («فيل سوداني» ≠ «فول سوداني»).\n2. (ب) و مكان ي أو العكس: «شوكو» = «شيكو»، وده بيشتغل كمان على الكلمة المقطوعة («شوكو» بداية «شيكولاته» بعد التبديل).\n3. أي حرف تاني غير حرف علة مش بيتغير: «بار» ≠ «نار»، «فرو» ≠ «فول».\n4. الحدود القديمة زي ما هي: كلمتين على الأقل، كلمة واحدة بس فيها فرق، الأرقام بالظبط، والمرشحين في نفس القواعد.\n5. (ج) باركود مطبوع رقم التحقق بتاعه غلط (EAN-8/12/13/14)، مش في أي قاعدة، والاسم بيطابق صنف واحد بس باركوده سليم، والفرق رقم واحد بنفس الطول: الباركود بيتصلّح، والأصلي بيتحفظ في barcodeRead، والسطر بيتعلّم barcodeSource = catalog_digit_fix. الباركود السليم ما بيتغيّرش.',
+          logicEn:
+              '1. (a) One long vowel more or less: فيرو = فرو. (a) and (b) never on the first word, and only on words of 3 letters or more (فيل سوداني ≠ فول سوداني).\n2. (b) و for ي or back: شوكو = شيكو, also on a cut word (شوكو starts شيكولاته after the swap).\n3. No other letter may differ: بار ≠ نار, فرو ≠ فول.\n4. Old limits kept: two words or more, one differing word only, numbers exact, candidates in the same rules.\n5. (c) A printed barcode with an invalid check digit (EAN-8/12/13/14), in no rule, the name matching one product only whose barcode is valid, one digit apart at the same length: the barcode is corrected, the printed one kept in barcodeRead, and the line marked barcodeSource = catalog_digit_fix. A valid barcode is never changed.',
+          exampleInput:
+              'سطر «سويس فيرو بار شيكو» من غير باركود، وسطر «سويس فيرو بريميوم» بباركود 6224010203659، والقاعدة فيها «سويس فرو بار شيكولاته» (6224010205901) و«سويس فيرو بريميم» (6224010205659).',
+          exampleOutput:
+              'السطر الأول ياخد 6224010205901 (catalog_fill)، والتاني يتصلّح لـ 6224010205659 (catalog_digit_fix)، والاتنين يتحسبوا في القاعدة.',
+          tags: ['catalog', 'barcode-fill', 'vowel-spelling', 'barcode-digit', 'tag-149', 'air-92'],
+          lastUpdated: '2026-12-10',
+        ),
       ];
 }
 

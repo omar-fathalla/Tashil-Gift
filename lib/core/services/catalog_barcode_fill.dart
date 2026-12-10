@@ -9,7 +9,14 @@
 /// rejected. This step gives such a line the barcode of its catalog product
 /// when the match is safe:
 ///
-/// * only lines with no barcode; the name is never changed;
+/// * lines with no barcode; the name is never changed. TAG-149 (AIR-92 ج):
+///   also a line whose printed barcode has an INVALID check digit, is in no
+///   rule, and is one digit off the valid barcode of the single product its
+///   name matches; the printed code is kept in `barcodeRead`. A valid printed
+///   barcode is never changed;
+/// * TAG-149 (AIR-92 أ/ب): after the first word, a word of 3 letters or more
+///   may differ by one ا/و/ي added or dropped, or one و↔ي swap (also before a
+///   cut); still one fuzzy word per line;
 /// * letters are unified only (أ/إ/آ، ة/ه، ى/ي), as `norm` on the server;
 /// * every word of the line must match a word of the catalog name: exactly,
 ///   as the start of a cut word (3 letters or more), or with one letter
@@ -27,6 +34,10 @@ const int kCatalogFillMaxCandidates = 30;
 
 /// Marks a line whose barcode came from the catalog (audit on the receipt).
 const String kBarcodeSourceCatalogFill = 'catalog_fill';
+
+/// TAG-149 (AIR-92, rule ج): a line whose printed barcode was read one digit
+/// off, corrected to its catalog barcode (audit on the receipt).
+const String kBarcodeSourceCatalogDigitFix = 'catalog_digit_fix';
 
 /// One catalog product (name + barcode). Two products may share a name.
 class CatalogProductRef {
@@ -97,6 +108,74 @@ class CatalogBarcodeFill {
     return edits == 1;
   }
 
+  /// TAG-149 (AIR-92): the long-vowel letters. ا covers أ/إ/آ and ي covers ى
+  /// after [normalize].
+  static const Set<String> _vowels = {'ا', 'و', 'ي'};
+
+  /// TAG-149 (AIR-92, rules أ and ب): [a] and [b] are the same word written
+  /// with one long vowel more or less (فيرو / فرو), or with و in place of ي
+  /// or the other way round (شوكو / شيكو). No other letter may differ. Both
+  /// words need 3 letters or more and no digit.
+  static bool vowelApart(String a, String b) {
+    if (a == b) return false;
+    if (a.length < 3 || b.length < 3) return false;
+    if (_digits.hasMatch(a) || _digits.hasMatch(b)) return false;
+    if (a.length == b.length) {
+      int diff = -1;
+      for (int i = 0; i < a.length; i++) {
+        if (a[i] == b[i]) continue;
+        if (diff >= 0) return false;
+        diff = i;
+      }
+      if (diff < 0) return false;
+      final pair = {a[diff], b[diff]};
+      return pair.length == 2 && pair.contains('و') && pair.contains('ي');
+    }
+    if ((a.length - b.length).abs() != 1) return false;
+    final long = a.length > b.length ? a : b;
+    final short = a.length > b.length ? b : a;
+    for (int i = 0; i < long.length; i++) {
+      if (!_vowels.contains(long[i])) continue;
+      if (long.substring(0, i) + long.substring(i + 1) == short) return true;
+    }
+    return false;
+  }
+
+  /// [w] with one و turned into ي or one ي into و (every way), for a cut word
+  /// whose spelling differs before the cut (شوكو for شيكولاته).
+  static Iterable<String> _swapOneVowel(String w) sync* {
+    for (int i = 0; i < w.length; i++) {
+      if (w[i] == 'و') yield '${w.substring(0, i)}ي${w.substring(i + 1)}';
+      if (w[i] == 'ي') yield '${w.substring(0, i)}و${w.substring(i + 1)}';
+    }
+  }
+
+  /// GS1 check digit (EAN-8, UPC-A, EAN-13, GTIN-14) is right. A misread of
+  /// one digit always breaks it, so a valid code is never «corrected».
+  static bool hasValidCheckDigit(String code) {
+    if (!const {8, 12, 13, 14}.contains(code.length)) return false;
+    if (!RegExp(r'^\d+$').hasMatch(code)) return false;
+    var sum = 0;
+    // From the right, skipping the check digit: weights 3, 1, 3, 1...
+    for (int i = code.length - 2, w = 3; i >= 0; i--, w = 4 - w) {
+      sum += (code.codeUnitAt(i) - 0x30) * w;
+    }
+    final check = (10 - sum % 10) % 10;
+    return check == code.codeUnitAt(code.length - 1) - 0x30;
+  }
+
+  /// True when the printed barcodes [a] and [b] have the same length and
+  /// differ in exactly one digit.
+  static bool oneDigitApart(String a, String b) {
+    if (a.length != b.length || a.length < 8) return false;
+    if (!RegExp(r'^\d+$').hasMatch(a) || !RegExp(r'^\d+$').hasMatch(b)) return false;
+    int diff = 0;
+    for (int i = 0; i < a.length; i++) {
+      if (a[i] != b[i] && ++diff > 1) return false;
+    }
+    return diff == 1;
+  }
+
   /// Whether the receipt line [lineName] names the catalog product
   /// [catalogName] (rules in the library doc).
   static bool nameMatches(String lineName, String catalogName) {
@@ -121,10 +200,24 @@ class CatalogBarcodeFill {
       }
       if (found < 0 && !isNumber) {
         for (int c = 0; c < cat.length && found < 0; c++) {
-          if (!used[c] && oneLetterApart(w, cat[c])) {
+          // TAG-149: the vowel rules never touch the first word (the brand).
+          if (!used[c] && (oneLetterApart(w, cat[c]) || (k > 0 && vowelApart(w, cat[c])))) {
             found = c;
             foundFuzzy = true;
           }
+        }
+      }
+      // TAG-149 (AIR-92, rule ب): a cut word spelled with و for ي (or the
+      // other way round) before the cut: «شوكو» for «شيكولاته».
+      if (found < 0 && !isNumber && k > 0 && w.length >= 3) {
+        for (final v in _swapOneVowel(w)) {
+          for (int c = 0; c < cat.length && found < 0; c++) {
+            if (!used[c] && !_digits.hasMatch(cat[c]) && cat[c].startsWith(v)) {
+              found = c;
+              foundFuzzy = true;
+            }
+          }
+          if (found >= 0) break;
         }
       }
       if (found < 0) return false;
