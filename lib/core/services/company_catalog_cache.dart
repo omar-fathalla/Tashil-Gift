@@ -11,7 +11,8 @@ import 'company_products_service.dart';
 /// status is now kept, saved on the receipt as `catalog_load` and shown on
 /// screen when it is not `ok`.
 class CatalogLoadResult {
-  /// ok | empty | timeout | error
+  /// ok | empty | timeout | error | stale (TAG-149: an older in-memory copy
+  /// after a timeout or error; [error] then holds `timeout` or `error`).
   final String status;
   final List<CompanyProductItem> items;
   final int ms;
@@ -33,6 +34,9 @@ class CatalogLoadResult {
   });
 
   bool get isOk => status == 'ok';
+
+  /// TAG-149: the result has products to work with (ok or stale).
+  bool get hasItems => items.isNotEmpty;
 
   /// What is saved on the receipt (`receipts_transactions.catalog_load`).
   Map<String, dynamic> toDiagnostics() => {
@@ -113,6 +117,15 @@ class CompanyCatalogCache {
   /// Tests only.
   static void clearForTest() => _shared.clear();
 
+  /// TAG-149: the newest copy of [companySlug]'s catalog already in memory,
+  /// or empty. Never reads Firestore (used for the price check when the scan
+  /// matches against the offer rule lists).
+  static List<CompanyProductItem> peek(String companySlug) {
+    final slugs = catalogSlugs(companySlug);
+    if (slugs.isEmpty) return const [];
+    return _latestFor(slugs)?.value.items ?? const [];
+  }
+
   /// Slugs whose `company_products` docs make up the catalog of [companySlug].
   /// Same as [CompanyProductsService.getProductsForCompany] (Unilever is on 2).
   static List<String> catalogSlugs(String companySlug) {
@@ -123,6 +136,13 @@ class CompanyCatalogCache {
     return clean.isEmpty ? const [] : [clean];
   }
 
+  /// Loads the catalog of [companySlug].
+  ///
+  /// TAG-149: [timeout] is ONE budget for the whole load (meta read, catalog
+  /// read and the permission retry together), not a timeout per step (that
+  /// used to add up to 27 s). When the meta or catalog read fails or runs out
+  /// of time and an earlier copy of the same slugs is in memory, that copy is
+  /// returned as `stale` instead of nothing.
   Future<CatalogLoadResult> load(String companySlug) async {
     final watch = Stopwatch()..start();
     final slugs = catalogSlugs(companySlug);
@@ -130,10 +150,14 @@ class CompanyCatalogCache {
       return CatalogLoadResult(
         status: 'empty', items: const [], ms: 0, version: '', slugs: slugs, fromCache: false);
     }
+    Duration left() {
+      final rest = timeout - watch.elapsed;
+      return rest.isNegative ? Duration.zero : rest;
+    }
 
     String? key;
     try {
-      final versions = await Future.wait(slugs.map(_readVersion)).timeout(timeout);
+      final versions = await Future.wait(slugs.map(_readVersion)).timeout(left());
       key = [for (var i = 0; i < slugs.length; i++) '${slugs[i]}@${versions[i] ?? 0}'].join(',');
     } catch (_) {
       // Meta unreadable: no cache decision is possible, read the catalog.
@@ -155,14 +179,41 @@ class CompanyCatalogCache {
       }
     }
 
+    CatalogLoadResult failed(String status, String error) {
+      watch.stop();
+      final stale = _latestFor(slugs);
+      if (stale != null) {
+        return CatalogLoadResult(
+          status: 'stale',
+          items: stale.value.items,
+          ms: watch.elapsedMilliseconds,
+          version: stale.key,
+          slugs: slugs,
+          fromCache: true,
+          error: status,
+        );
+      }
+      return CatalogLoadResult(
+        status: status,
+        items: const [],
+        ms: watch.elapsedMilliseconds,
+        version: key ?? '',
+        slugs: slugs,
+        fromCache: false,
+        error: error,
+      );
+    }
+
     try {
+      if (left() == Duration.zero) throw TimeoutException('catalog budget used');
       List<CompanyProductItem> items;
       try {
-        items = await _fetch(companySlug).timeout(timeout);
+        items = await _fetch(companySlug).timeout(left());
       } catch (e) {
         if (!_isPermissionDenied(e)) rethrow;
+        if (left() <= permissionRetryDelay) rethrow;
         await Future<void>.delayed(permissionRetryDelay);
-        items = await _fetch(companySlug).timeout(timeout);
+        items = await _fetch(companySlug).timeout(left());
       }
       watch.stop();
       if (key != null && items.isNotEmpty) {
@@ -178,23 +229,22 @@ class CompanyCatalogCache {
         fromCache: false,
       );
     } on TimeoutException {
-      watch.stop();
-      return CatalogLoadResult(
-        status: 'timeout', items: const [], ms: watch.elapsedMilliseconds,
-        version: key ?? '', slugs: slugs, fromCache: false);
+      return failed('timeout', '');
     } catch (e) {
-      watch.stop();
       final msg = e.toString();
-      return CatalogLoadResult(
-        status: 'error',
-        items: const [],
-        ms: watch.elapsedMilliseconds,
-        version: key ?? '',
-        slugs: slugs,
-        fromCache: false,
-        error: msg.length > 200 ? msg.substring(0, 200) : msg,
-      );
+      return failed('error', msg.length > 200 ? msg.substring(0, 200) : msg);
     }
+  }
+
+  /// The newest in-memory copy of [slugs], whatever its version or age.
+  static MapEntry<String, _Entry>? _latestFor(List<String> slugs) {
+    final probe = [for (final s in slugs) '$s@0'].join(',');
+    MapEntry<String, _Entry>? best;
+    for (final e in _shared.entries) {
+      if (!_sameSlugs(e.key, probe) || e.value.items.isEmpty) continue;
+      if (best == null || e.value.at.isAfter(best.value.at)) best = e;
+    }
+    return best;
   }
 
   static bool _sameSlugs(String a, String b) {

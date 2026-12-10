@@ -45,6 +45,10 @@ class ExtractedProductItem {
   /// (`catalog_fill`, TAG-126). Empty for a barcode read from the line.
   final String barcodeSource;
 
+  /// TAG-149 (AIR-92 ج): the barcode as printed/read, kept when [barcode] was
+  /// corrected (`catalog_digit_fix`) so the receipt can be reviewed.
+  final String barcodeRead;
+
   ExtractedProductItem({
     required this.name,
     required this.price,
@@ -55,6 +59,7 @@ class ExtractedProductItem {
     this.discountAmount = 0.0,
     this.discountPercent = 0.0,
     this.barcodeSource = '',
+    this.barcodeRead = '',
   });
 
   double get totalPrice => price * quantity;
@@ -357,6 +362,7 @@ class ExtractedProductItem {
       discountAmount: rawDiscount,
       discountPercent: rawDiscountPercent,
       barcodeSource: json['barcodeSource']?.toString().trim() ?? '',
+      barcodeRead: json['barcodeRead']?.toString().trim() ?? '',
     );
   }
 
@@ -373,6 +379,7 @@ class ExtractedProductItem {
       'totalPrice': totalPrice,
       'isUnitNormalized': true,
       if (barcodeSource.isNotEmpty) 'barcodeSource': barcodeSource,
+      if (barcodeRead.isNotEmpty) 'barcodeRead': barcodeRead,
     };
   }
 
@@ -386,6 +393,7 @@ class ExtractedProductItem {
     double? discountAmount,
     double? discountPercent,
     String? barcodeSource,
+    String? barcodeRead,
   }) {
     return ExtractedProductItem(
       name: name ?? this.name,
@@ -397,6 +405,7 @@ class ExtractedProductItem {
       discountAmount: discountAmount ?? this.discountAmount,
       discountPercent: discountPercent ?? this.discountPercent,
       barcodeSource: barcodeSource ?? this.barcodeSource,
+      barcodeRead: barcodeRead ?? this.barcodeRead,
     );
   }
 }
@@ -1283,6 +1292,11 @@ class AiReceiptService {
 
   /// Catalog/branch lookups before the AI call (were unbounded).
   static const Duration preScanLookupTimeout = Duration(seconds: 8);
+
+  /// TAG-149: one budget for the whole company-catalog load (meta + catalog +
+  /// permission retry), used only when the offer rules can't give the scan
+  /// its products (CampaignRuleCatalog).
+  static const Duration catalogLoadBudget = Duration(seconds: 5);
 
   /// Per-attempt wait given a deadline: min(perCall, remaining). Throws
   /// [TimeoutException] when under 3s remain so timeouts never stack.
@@ -5231,9 +5245,35 @@ class PromotionalRuleMatcher {
     if (catalog.isEmpty || products.isEmpty) return products;
     if (!rules.any((r) => r.hasListedItems)) return products;
     final perLine = <int, List<String>>{};
+    // TAG-149 (AIR-92, rule ج): lines whose printed barcode is in no catalog
+    // product and whose name names exactly one product whose barcode is one
+    // digit away from the printed one.
+    final digitFix = <int>{};
+    final catalogBarcodes = {for (final c in catalog) c.barcode.trim()};
     for (int i = 0; i < products.length; i++) {
       final p = products[i];
-      if (p.barcode.trim().isNotEmpty || p.name.trim().isEmpty) continue;
+      if (p.name.trim().isEmpty) continue;
+      final printed = p.barcode.trim();
+      if (printed.isNotEmpty) {
+        if (catalogBarcodes.contains(printed)) continue;
+        final found = CatalogBarcodeFill.candidates(p.name, catalog);
+        // Both ways: the line names the product AND the product's name names
+        // the line, so a short line («سويس فرو بار») with the real barcode
+        // of a sibling product is never «corrected».
+        // Only a printed code whose check digit is wrong (a misread): a valid
+        // code is a real product and is never changed.
+        if (found.length == 1 &&
+            !CatalogBarcodeFill.hasValidCheckDigit(printed) &&
+            CatalogBarcodeFill.hasValidCheckDigit(found.single) &&
+            CatalogBarcodeFill.oneDigitApart(printed, found.single) &&
+            catalog.any((c) =>
+                c.barcode.trim() == found.single &&
+                CatalogBarcodeFill.nameMatches(c.name, p.name))) {
+          perLine[i] = found;
+          digitFix.add(i);
+        }
+        continue;
+      }
       final found = CatalogBarcodeFill.candidates(p.name, catalog);
       if (found.isNotEmpty && found.length <= kCatalogFillMaxCandidates) perLine[i] = found;
     }
@@ -5304,10 +5344,17 @@ class PromotionalRuleMatcher {
     perLine.forEach((i, found) {
       final barcode = CatalogBarcodeFill.choose(found, rulesListing);
       if (barcode == null) return;
+      final isDigitFix = digitFix.contains(i);
+      // The printed barcode must count in no rule as it is.
+      if (isDigitFix) {
+        final asPrinted = out[i].copyWith(name: '');
+        if (judged.any((r) => listedItemMatch(asPrinted, r))) return;
+      }
       final filled = out[i].copyWith(
         barcode: barcode,
         isTargetCompany: true,
-        barcodeSource: kBarcodeSourceCatalogFill,
+        barcodeSource: isDigitFix ? kBarcodeSourceCatalogDigitFix : kBarcodeSourceCatalogFill,
+        barcodeRead: isDigitFix ? out[i].barcode.trim() : null,
       );
       if (losesARule(out[i], filled)) return;
       out[i] = filled;
