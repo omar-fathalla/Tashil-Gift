@@ -1899,6 +1899,28 @@ class AiDirectivesSeedData {
           tags: ['catalog', 'barcode-fill', 'till-cut', 'split-word', 'tag-151', 'air-93'],
           lastUpdated: '2026-12-17',
         ),
+        const AiDirectiveModel(
+          id: 'AIR-94',
+          code: 'CATALOG_FILL_TYPO_BARE_NUMBER_AND_BRAND_PREFIX',
+          orderIndex: 94,
+          category: AiDirectiveCategory.promotionalRules,
+          titleAr: 'حروف متبدّلة ورقم من غير وحدة واسم البراند قبل اسم المنتج في تكميل الباركود',
+          titleEn: 'Swapped Letters, Numbers Without a Unit and the Brand Before the Product Name in the Catalog Fill',
+          descriptionAr:
+              'الكاشير بيكتب الاسم بحرفين متبدّلين («توفكيس» بدل «توفيكس»)، أو بيكتب الرقم من غير وحدة («ساور 200» والكتالوج «200جم»)، أو بيحط اسم البراند وكلمة عامة قبل اسم المنتج («مكفتيز بسكويت جوي» والكتالوج «جوي فادج البندق 6ق») (TAG-153). القواعد دي بتشتغل بس لو قواعد AIR-91/AIR-92/AIR-93 رفضت السطر، يعني أي سطر كان بيطابق قبل كده بيفضل يطابق، والسطر بياخد باركود بس لو طابق منتج واحد أو منتجات كلها في نفس القواعد.',
+          descriptionEn:
+              'The till writes a name with two letters swapped (توفكيس for توفيكس), drops the unit after a number (ساور 200 for 200جم), or puts the brand and a common word before the product name (مكفتيز بسكويت جوي for جوي فادج البندق 6ق) (TAG-153). These rules run only when the AIR-91/AIR-92/AIR-93 rules say no, so a line that matched before still matches, and a line takes a barcode only when it matches one product or products all in the same rules.',
+          logicAr:
+              '1. (ج) حرفين جنب بعض متبدّلين أو فرق حرف في كلمة 5 حروف أو أكتر (kTypoMinLength)، وفرق حرفين في كلمة 8 حروف أو أكتر (kTwoTyposMinLength)، من غير «ال» في العدّ («المحلة» و«الحملة» ما بيطابقوش). كلمة واحدة بس في السطر فيها فرق، ومن غير أرقام. فالكلمات القصيرة زي «جوي»/«جوز»/«جيو» عمرها ما بتتلخبط.\n2. الرقم من غير وحدة = نفس الرقم بوحدة (200 = 200جم = «200 جم»)، والرقم نفسه بالظبط (28 مش 280). «ج» لوحدها بعد رقم مش وحدة (170 ج.م)، و«6ق» زي ما هي.\n3. (د) لحد كلمتين في أول السطر بيتشالوا لو كل واحدة كلمة عامة في الكتالوج (بتيجي بعد أكتر من براند، زي «بسكويت»/«شوكولاتة») أو أول كلمة براند (أول كلمة في اسم منتج في الكتالوج، بالظبط أو بفرق حرف). الباقي لازم يبدأ بأول كلمة في اسم المنتج بالظبط (3 حروف+، من غير أرقام، ومش كلمة عامة)، وكلمة واحدة باقية تكفي بس لو السطر مقصوص (17 حرف+).\n4. لو أكتر من منتج طابق وهم في قواعد مختلفة، السطر ما بياخدش باركود (مفيش تخمين)، زي AIR-91. وتصحيح رقم الباركود (AIR-92) ما بيستخدمش قاعدة البراند.',
+          logicEn:
+              '1. (c) Two neighbouring letters swapped or one letter off in a word of 5 letters or more (kTypoMinLength), two letters off in a word of 8 or more (kTwoTyposMinLength), not counting a leading «ال» (المحلة and الحملة never match). Only one word in the line may slip, and never one with digits, so short words like جوي/جوز/جيو never mix.\n2. A number without a unit equals the same number with a unit (200 = 200جم = 200 جم); the number itself stays exact (28 is not 280). A lone ج after a number is not a unit (170 ج.م), and 6ق stays as it is.\n3. (d) Up to two words at the start of the line are dropped when each is a common catalog word (one that follows more than one brand, like بسكويت/شوكولاتة) or the first is a brand (the first word of a catalog product name, exactly or one letter off). The rest must start with the first word of the product name exactly (3 letters or more, no digit, not a common word); a one-word rest counts only on a cut line (17 characters or more).\n4. Several products in different rules: no barcode (no guessing), as in AIR-91. The barcode digit fix (AIR-92) never uses the brand rule.',
+          exampleInput:
+              'سطر «مكفتيز بسكويت جوي» بـ 47.5 و«توفكيس ساور 200» بـ 45 من غير باركود، والقاعدة فيها «جوي فادج البندق 6ق» و«توفيكس ساور 200جم».',
+          exampleOutput:
+              'السطرين ياخدوا باركود منتجاتهم (catalog_fill) ويتحسبوا في القاعدة، والفاتورة اللي كانت 285.5 من 345 بتبقى 378.',
+          tags: ['catalog', 'barcode-fill', 'typo', 'bare-number', 'brand-prefix', 'tag-153', 'air-94'],
+          lastUpdated: '2026-12-17',
+        ),
       ];
 }
 
