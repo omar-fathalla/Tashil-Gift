@@ -36,10 +36,23 @@ test("store-coded receipt for a branch with no row -> noBranchStock", () => {
 test("no-branch-stock message text", () => {
   assert.strictEqual(require("../security_functions")._testing.NO_BRANCH_STOCK_MESSAGE, "مفيش رصيد للهدية دي في فرع الفاتورة، كلّم المشرف");
 });
-test("single branch row or general row stays allowed", () => {
+test("single branch row stays allowed; an all-general campaign keeps its pool", () => {
   assert.strictEqual(resolvePrizeIndexForDecrement([rows[0]], dec(), {}).index, 0);
+  const generalOnly = [{ giftId: "g50", name: "فواتشر 50 جنيه", unitValue: 50, giftType: "voucher", remainingQuantity: 9 }];
+  assert.strictEqual(resolvePrizeIndexForDecrement(generalOnly, dec("fathalla_224"), {}).index, 0);
+});
+test("TAG-152: a general row never backs a branch once the campaign has branch rows", () => {
   const general = [...rows, { giftId: "g50", name: "فواتشر 50 جنيه", unitValue: 50, giftType: "voucher", remainingQuantity: 9 }];
-  assert.strictEqual(resolvePrizeIndexForDecrement(general, dec(), {}).index, 2);
+  assert.throws(() => resolvePrizeIndexForDecrement(general, dec(), {}), /تعذر تحديد فرع/);
+  const r = resolvePrizeIndexForDecrement(general, dec("other_1"), {});
+  assert.strictEqual(r.index, -1);
+  assert.strictEqual(r.noBranchStock, true);
+  assert.strictEqual(resolvePrizeIndexForDecrement(general, dec("fathalla_224"), {}).index, 0);
+});
+test("TAG-152: the only row belongs to another branch -> noBranchStock, never taken", () => {
+  const r = resolvePrizeIndexForDecrement([rows[0]], dec("fathalla_250"), {});
+  assert.strictEqual(r.index, -1);
+  assert.strictEqual(r.noBranchStock, true);
 });
 
 const { storeCodeFromReceiptNumber, branchIdFromStoreCode } = require("../security_functions")._testing;

@@ -1,0 +1,64 @@
+import '../../features/admin/domain/event_model.dart';
+
+/// TAG-152: gift-stock gate for the rep's "فحص" (scan) button.
+///
+/// * Before the AI reading: block the scan when the campaign has no gift
+///   stock left at all (no AI call, no wheel). The receipt's branch is only
+///   known after the AI reads it, so the per-branch block runs then.
+/// * After the AI reading, before anything is saved or played: block when
+///   the receipt's branch has no stock, and cap the chances to the units the
+///   branch still holds.
+///
+/// Every check reads the live campaign document already in memory, so it adds
+/// no network read and no delay to the scan.
+class BranchStockGate {
+  BranchStockGate._();
+
+  static const String noStockMessage =
+      'الفرع مفيهوش رصيد هدايا وبرجاء إدخال رصيد';
+
+  /// Units the receipt branch may still draw from, or null when the campaign
+  /// tracks no stock (legacy campaign without allocated prizes).
+  static int? remainingFor(EventModel? event, [String? branch]) =>
+      event?.remainingUnitsForBranch(branch);
+
+  /// True when the scan must stop before the AI reading: every campaign that
+  /// could take the receipt tracks stock and has none left. A legacy
+  /// campaign (no stock rows) never blocks.
+  static bool blocksBeforeScan(Iterable<EventModel> events) {
+    final list = events.toList();
+    if (list.isEmpty) return false;
+    for (final e in list) {
+      final units = e.remainingUnitsForBranch();
+      if (units == null || units > 0) return false;
+    }
+    return true;
+  }
+
+  /// True when the receipt branch has no stock left (after the AI reading).
+  static bool blocksBranch(EventModel? event, String? branch) {
+    final units = remainingFor(event, branch);
+    return units != null && units <= 0;
+  }
+
+  /// Chances the customer gets once stock is counted, and how many were
+  /// cancelled because the branch holds fewer units than the receipt earned.
+  static ChanceCap capChances(int earned, int? remainingUnits) {
+    if (remainingUnits == null || earned <= remainingUnits) {
+      return ChanceCap(granted: earned, cancelled: 0);
+    }
+    final granted = remainingUnits < 0 ? 0 : remainingUnits;
+    return ChanceCap(granted: granted, cancelled: earned - granted);
+  }
+
+  /// Rep notice when some chances were cancelled.
+  static String cancelledNotice(ChanceCap cap) =>
+      'الفاتورة تستحق ${cap.granted + cap.cancelled} فرص، والرصيد في الفرع يكفي '
+      '${cap.granted} بس. اتلغت ${cap.cancelled} لعدم وجود رصيد هدايا.';
+}
+
+class ChanceCap {
+  final int granted;
+  final int cancelled;
+  const ChanceCap({required this.granted, required this.cancelled});
+}

@@ -12,6 +12,7 @@ import '../domain/campaign_status_toggle.dart';
 import 'create_event_screen.dart';
 import 'widgets/campaign_content_builder.dart';
 import 'widgets/campaign_drafts_sheet.dart';
+import 'widgets/branch_stock_alerts_banner.dart';
 import 'campaign_reports_screen.dart';
 import '../../validation/presentation/invoices_log_screen.dart';
 import '../../client_portal/presentation/client_receipt_upload_screen.dart';
@@ -1089,6 +1090,9 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                 style: textTheme.bodyMedium?.copyWith(color: colorScheme.onSurfaceVariant),
               ),
               const SizedBox(height: M3Spacing.md),
+
+              // TAG-152: branches whose gift stock fell under the limit.
+              const BranchStockAlertsBanner(),
 
               // 1. Summary metrics (non-interactive; the chips/segments below are the single filter control)
               LayoutBuilder(
