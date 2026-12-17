@@ -1877,6 +1877,28 @@ class AiDirectivesSeedData {
           tags: ['catalog', 'barcode-fill', 'vowel-spelling', 'barcode-digit', 'tag-149', 'air-92'],
           lastUpdated: '2026-12-10',
         ),
+        const AiDirectiveModel(
+          id: 'AIR-93',
+          code: 'CATALOG_FILL_TILL_CUT_AND_SPLIT_WORD',
+          orderIndex: 93,
+          category: AiDirectiveCategory.promotionalRules,
+          titleAr: 'آخر كلمة مقصوصة لحرف أو حرفين وكلمة متقسمة في تكميل الباركود',
+          titleEn: 'Last Word Cut to One or Two Letters and Split Words in the Catalog Fill',
+          descriptionAr:
+              'ماكينة الكاشير (فتح الله) بتقص اسم الصنف عند حوالي 17-18 حرف، فآخر كلمة بتطلع حرف أو حرفين («شوكو تر» بدل «شوكو تريت»)، وأحيانًا بتقسم كلمة نصين («تود اى» بدل «توداى») (TAG-151). القاعدتين دول بيشتغلوا بس لو قواعد AIR-91/AIR-92 رفضت السطر، يعني أي سطر كان بيطابق قبل كده بيفضل يطابق.',
+          descriptionEn:
+              'The Fathalla till cuts an item name at about 17-18 characters, so the last word comes out as one or two letters (شوكو تر for شوكو تريت), and sometimes splits one word in two (تود اى for توداى) (TAG-151). Both rules run only when the AIR-91/AIR-92 rules say no, so a line that matched before still matches.',
+          logicAr:
+              '1. (أ) آخر كلمة بس ممكن تكون حرف أو حرفين، بشرط: السطر بعد التوحيد 17 حرف أو أكتر (kTruncatedLineMinLength)، و3 كلمات أو أكتر منهم كلمتين كاملين فيهم حروف، وكل الكلمات التانية بتطابق بالظبط (من غير قطع ولا فرق حرف)، والكلمة المقصوصة من غير أرقام وبداية كلمة أطول في الكتالوج مش متاخدة.\n2. (ب) كلمتين جنب بعض، واحدة منهم حرفين أو أقل ومن غير أرقام، لما يتلزقوا يطلعوا كلمة كتالوج 4 حروف أو أكتر بالظبط («تود اى» = «توداى»). السطر بعد اللزق لازم يفضل فيه كلمتين بحروف («170 ج.م» عمرها ما تبقى «170 جم»)، ومفيش أي فرق حرف تاني في نفس السطر، ومفيش قطع (أ) مع اللزق.\n3. كلمة ناقصة في النص (مش آخر كلمة) لأقل من 3 حروف ما بتطابقش، والأرقام بالظبط زي ما هي.\n4. لو أكتر من منتج طابق وهم في قواعد مختلفة، السطر ما بياخدش باركود (مفيش تخمين)، زي AIR-91.',
+          logicEn:
+              '1. (a) Only the LAST word may be one or two letters, when: the normalized line is 17 characters or more (kTruncatedLineMinLength), it has 3 words or more with two whole words with letters, every other word matches exactly (no cut, no letter slip), and the cut word has no digit and starts a longer catalog word not taken.\n2. (b) Two neighbouring words, one of two letters or fewer and no digit, joined equal a catalog word of 4 letters or more exactly (تود اى = توداى). The joined line keeps two words with letters (170 ج.م never becomes 170 جم), allows no other letter slip, and never uses (a).\n3. A word cut short in the middle of the line (under 3 letters) never matches; numbers stay exact.\n4. Several products in different rules: no barcode (no guessing), as in AIR-91.',
+          exampleInput:
+              'سطر «ام اند ام شوكو تر» بـ 97 جنيه من غير باركود، والقاعدة فيها «ام اند ام شوكو تريت باج 82جم» و«ام اند امز شيكولاتة 150جم».',
+          exampleOutput:
+              'السطر ياخد باركود «ام اند ام شوكو تريت باج 82جم» (catalog_fill) ويتحسب في القاعدة، ومش بيطابق «ام اند امز شيكولاتة 150جم».',
+          tags: ['catalog', 'barcode-fill', 'till-cut', 'split-word', 'tag-151', 'air-93'],
+          lastUpdated: '2026-12-17',
+        ),
       ];
 }
 
