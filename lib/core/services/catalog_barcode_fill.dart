@@ -22,6 +22,13 @@
 ///   as the start of a cut word (3 letters or more), or with one letter
 ///   different in one word only; the first word exactly or with one letter;
 ///   numbers exactly; the line needs at least two words;
+/// * TAG-151 (AIR-93), only when the rules above say no: (أ) the LAST word
+///   may be cut to one or two letters when the line is at least
+///   [kTruncatedLineMinLength] long, has 3 words or more and every other
+///   word matches exactly («ام اند ام شوكو تر» for «... شوكو تريت»);
+///   (ب) two neighbouring words, one of two letters or fewer, may be joined
+///   when the joined word equals a catalog word exactly («تود اى» for
+///   «توداى»); a joined line allows no other letter slip and no (أ) cut;
 /// * one candidate, or up to [kCatalogFillMaxCandidates] candidates that sit
 ///   in exactly the same offer rules; in both cases a candidate must be
 ///   listed in at least one rule. With several candidates the smallest
@@ -31,6 +38,11 @@ library;
 /// Most candidates one line may have and still be filled (all in the same
 /// rules).
 const int kCatalogFillMaxCandidates = 30;
+
+/// TAG-151 (AIR-93): the shortest line (normalized, spaces included) whose
+/// last word may be a one- or two-letter cut. The Fathalla tills cut item
+/// names at about 17-18 characters; the cut lines seen were 17 to 19 long.
+const int kTruncatedLineMinLength = 17;
 
 /// Marks a line whose barcode came from the catalog (audit on the receipt).
 const String kBarcodeSourceCatalogFill = 'catalog_fill';
@@ -178,9 +190,22 @@ class CatalogBarcodeFill {
 
   /// Whether the receipt line [lineName] names the catalog product
   /// [catalogName] (rules in the library doc).
+  ///
+  /// The TAG-126/TAG-149 rules run first, unchanged, so a line they accept is
+  /// always accepted. Only when they say no, the two TAG-151 (AIR-93) rules for
+  /// a name the cashier cut or split are tried: [_shortCutLastWord] and
+  /// [_mergedSplitWord].
   static bool nameMatches(String lineName, String catalogName) {
     final line = _words(lineName);
     final cat = _words(catalogName);
+    if (cat.isEmpty) return false;
+    if (_wordsMatch(line, cat)) return true;
+    return _shortCutLastWord(line, cat) || _mergedSplitWord(line, cat);
+  }
+
+  /// The TAG-126/TAG-149 word rules. [fuzzyBudget] is how many words may be
+  /// one letter or one vowel apart (one by default).
+  static bool _wordsMatch(List<String> line, List<String> cat, {int fuzzyBudget = 1}) {
     if (line.length < 2 || cat.isEmpty) return false;
     final used = List<bool>.filled(cat.length, false);
     int fuzzy = 0;
@@ -221,10 +246,70 @@ class CatalogBarcodeFill {
         }
       }
       if (found < 0) return false;
-      if (foundFuzzy && ++fuzzy > 1) return false;
+      if (foundFuzzy && ++fuzzy > fuzzyBudget) return false;
       used[found] = true;
     }
     return true;
+  }
+
+  /// TAG-151 (AIR-93, rule أ): the cashier cut the LAST word to one or two
+  /// letters («ام اند ام شوكو تر» for «... شوكو تريت»). Allowed only when:
+  /// * the line is at least [kTruncatedLineMinLength] characters long, the
+  ///   width at which the till cuts, so the cut is real;
+  /// * it has 3 words or more (counting the cut one), two of them whole words
+  ///   with letters, and every other word matches a catalog word exactly (no
+  ///   cut, no letter or vowel apart);
+  /// * the cut word has no digit and starts a longer catalog word with no
+  ///   digit that no other line word took.
+  static bool _shortCutLastWord(List<String> line, List<String> cat) {
+    if (line.length < 3) return false;
+    if (line.join(' ').length < kTruncatedLineMinLength) return false;
+    final last = line.last;
+    if (last.isEmpty || last.length > 2 || _digits.hasMatch(last)) return false;
+    // Two whole words with letters, not only a number and a unit.
+    if (line.take(line.length - 1).where((w) => !_digits.hasMatch(w)).length < 2) return false;
+    final used = List<bool>.filled(cat.length, false);
+    for (int k = 0; k < line.length - 1; k++) {
+      final c = _firstUnused(cat, used, (x) => x == line[k]);
+      if (c < 0) return false;
+      used[c] = true;
+    }
+    return _firstUnused(
+          cat,
+          used,
+          (x) => x.length > last.length && !_digits.hasMatch(x) && x.startsWith(last),
+        ) >=
+        0;
+  }
+
+  /// TAG-151 (AIR-93, rule ب): the till split one word in two («تود اى» for
+  /// «توداى»). Two neighbouring words, one of them two letters or fewer and
+  /// neither with a digit, joined without the space equal a catalog word of 4
+  /// letters or more exactly, and the joined line keeps two words with
+  /// letters (so «170 ج.م» never becomes «170 جم»). The joined line is then judged by the usual rules with no
+  /// letter or vowel slip left (the join is the line's one allowance), and
+  /// with no one/two-letter cut (rule أ is never used with a join).
+  static bool _mergedSplitWord(List<String> line, List<String> cat) {
+    for (int i = 0; i + 1 < line.length; i++) {
+      final a = line[i];
+      final b = line[i + 1];
+      if (a.length > 2 && b.length > 2) continue;
+      if (_digits.hasMatch(a) || _digits.hasMatch(b)) continue;
+      final joined = '$a$b';
+      // A real word (4 letters or more), not a unit like «ج م» → «جم».
+      if (joined.length < 4 || !cat.contains(joined)) continue;
+      final merged = [...line.sublist(0, i), joined, ...line.sublist(i + 2)];
+      if (merged.where((w) => !_digits.hasMatch(w)).length < 2) continue;
+      if (_wordsMatch(merged, cat, fuzzyBudget: 0)) return true;
+    }
+    return false;
+  }
+
+  static int _firstUnused(List<String> cat, List<bool> used, bool Function(String) test) {
+    for (int c = 0; c < cat.length; c++) {
+      if (!used[c] && test(cat[c])) return c;
+    }
+    return -1;
   }
 
   /// Distinct barcodes of the catalog products that [lineName] names.
