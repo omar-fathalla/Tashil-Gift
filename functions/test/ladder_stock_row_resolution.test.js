@@ -48,9 +48,16 @@ test("same giftId but a different branch only -> noBranchStock", () => {
   assert.equal(r.noBranchStock, true);
 });
 
-test("general (branchless) row of the same gift stays allowed", () => {
+test("TAG-152: a general row never backs a branch once the campaign has branch rows", () => {
   const general = Object.assign(row(V150, 150, "", 9), { branchId: "", branchName: "" });
-  assert.equal(resolveLadderStockRow([row(V150, 150, "b2", 7), general], dec(V150), {}).index, 1);
+  const r = resolveLadderStockRow([row(V150, 150, "b2", 7), general], dec(V150), {});
+  assert.equal(r.index, -1);
+  assert.equal(r.noBranchStock, true);
+});
+
+test("all-general campaign keeps its general row", () => {
+  const general = Object.assign(row(V150, 150, "", 9), { branchId: "", branchName: "" });
+  assert.equal(resolveLadderStockRow([general], dec(V150), {}).index, 0);
 });
 
 test("no branch hint with several branch rows is refused", () => {

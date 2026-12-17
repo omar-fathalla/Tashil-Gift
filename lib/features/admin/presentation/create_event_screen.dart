@@ -4584,6 +4584,22 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
       return;
     }
 
+    // TAG-152: a campaign with chosen branches never saves a gift without a
+    // branch (that gift would never be given out).
+    final generalProblem = CampaignEditSave.generalGiftProblem(
+      preview.allocatedPrizes,
+      allBranches: _isAllBranches || _selectedBranchIds.isEmpty,
+    );
+    if (generalProblem != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(generalProblem, style: GoogleFonts.cairo()),
+          backgroundColor: Theme.of(context).colorScheme.error,
+        ),
+      );
+      return;
+    }
+
     // TAG-99 (1A): warn near Firestore's 1 MiB doc limit, refuse above the
     // safe limit when the save makes the doc bigger (was a generic error).
     // TAG-101: large rules are stored as a summary, so measure them that way.

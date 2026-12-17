@@ -1425,12 +1425,14 @@ class CompanyGiftsService {
   static bool _prizeBranchAccepted(
     Map<String, dynamic> prize,
     String branchId,
-    String? pickedBranchName,
-  ) {
-    if (branchId.isEmpty) return true;
+    String? pickedBranchName, {
+    bool strict = false,
+  }) {
     final id = (prize['branchId'] ?? '').toString().trim();
     final name = (prize['branchName'] ?? '').toString().trim();
-    if (id.isEmpty && name.isEmpty) return true;
+    // TAG-152: in a campaign with branch rows a general row backs no branch.
+    if (id.isEmpty && name.isEmpty) return !strict;
+    if (branchId.isEmpty) return true;
     if (id == branchId || name == branchId) return true;
     if (pickedBranchName != null && name == pickedBranchName) return true;
     if (name.isNotEmpty &&
@@ -1499,6 +1501,10 @@ class CompanyGiftsService {
     if (prizes.isEmpty || prizeIdentifier.trim().isEmpty) return -1;
     final queriedBranch = (branchId ?? '').trim();
     final pickedBranchName = _pickedPrizeBranchName(prizes, queriedBranch);
+    // TAG-152: same strict branch-stock rule as the server.
+    final strict = prizes.any((p) =>
+        (p['branchId'] ?? '').toString().trim().isNotEmpty ||
+        (p['branchName'] ?? '').toString().trim().isNotEmpty);
 
     final cleanTarget = _normalizePrizeText(prizeIdentifier);
     final targetVal = unitValue ?? _extractNumericValue(prizeIdentifier);
@@ -1527,6 +1533,9 @@ class CompanyGiftsService {
                   cleanPNameForCheck.contains('voucher') ||
                   cleanPNameForCheck.contains('coupon')));
       final pRemaining = (p['remainingQuantity'] as num?)?.toInt() ?? 0;
+      final pIsGeneralRow = (p['branchId'] ?? '').toString().trim().isEmpty &&
+          (p['branchName'] ?? '').toString().trim().isEmpty;
+      if (strict && pIsGeneralRow) continue;
 
       int score = 0;
 
@@ -1587,7 +1596,7 @@ class CompanyGiftsService {
 
     if (bestIndex == -1) return -1;
     final winner = prizes[bestIndex];
-    if (!_prizeBranchAccepted(winner, queriedBranch, pickedBranchName)) {
+    if (!_prizeBranchAccepted(winner, queriedBranch, pickedBranchName, strict: strict)) {
       return -1;
     }
     if (!_prizeIdentityMatches(winner, prizeIdentifier)) return -1;

@@ -52,6 +52,24 @@ class CampaignEditSave {
 
   static bool _isGeneral(AllocatedPrize p) => p.branchId.isEmpty && p.branchName.trim().isEmpty;
 
+  /// TAG-152: a campaign that names its branches may not save a gift row
+  /// without a branch. Such a row would never be given out (each branch
+  /// draws only from its own rows), so the save is refused with the gift
+  /// names. [allBranches] campaigns keep their shared "all branches" pool.
+  static String? generalGiftProblem(
+    List<AllocatedPrize> draft, {
+    required bool allBranches,
+  }) {
+    if (allBranches) return null;
+    final names = <String>[
+      for (final p in draft)
+        if (_isGeneral(p) && p.allocatedQuantity > 0) '"${p.name.trim()}"',
+    ];
+    if (names.isEmpty) return null;
+    return 'كل هدية في الحملة لازم تكون مربوطة بفرع. الهدايا دي من غير فرع: '
+        '${names.toSet().join('، ')}. اختار الفرع لكل هدية، وبعدها احفظ.';
+  }
+
   static bool _sameBranch(AllocatedPrize stored, AllocatedPrize draft) =>
       stored.branchId == draft.branchId ||
       (draft.branchName.trim().isNotEmpty && stored.branchName.trim() == draft.branchName.trim());

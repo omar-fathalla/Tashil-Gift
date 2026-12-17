@@ -75,6 +75,7 @@ import '../domain/campaign_min_spend.dart';
 import '../../../core/utils/receipt_image_calibrator.dart';
 import '../../../core/utils/rep_customer_draft.dart';
 import '../../../core/widgets/optimistic_receipt_scanner_card.dart';
+import '../../../core/services/branch_stock_gate.dart';
 
 /// TAG-92: Arabic texts of the brand portal preview notice.
 const String kPortalPreviewTitleAr = 'معاينة فقط';
@@ -1117,6 +1118,19 @@ class _ClientReceiptUploadScreenState
         }
       }
 
+      // TAG-152: no gift stock left in the campaign -> stop before the AI
+      // reading (no AI call, no wheel). Reads the live campaign in memory.
+      final stockEvents = isMultiScan && _availableCompanyEvents.isNotEmpty
+          ? _availableCompanyEvents
+          : <EventModel>[_activeEvent ?? primaryTargetEvent];
+      if (BranchStockGate.blocksBeforeScan(stockEvents)) {
+        _showIssue(
+          ReceiptIssueKind.branchNoStock,
+          subtitle: _isAr ? BranchStockGate.noStockMessage : null,
+        );
+        return;
+      }
+
       final firestore = ref.read(firestoreProvider);
       final aiService = ref.read(aiReceiptServiceProvider);
       final productsService = ref.read(companyProductsServiceProvider);
@@ -1742,6 +1756,26 @@ class _ClientReceiptUploadScreenState
         );
 
         if (summary.isMultiMatch) {
+          // TAG-152: every qualified campaign is out of gifts at the
+          // receipt's branch -> stop before saving or playing.
+          final allOutOfStock = summary.qualifiedCampaigns.every((q) {
+            final b = ReceiptBranchResolver.resolve(
+              q.campaign,
+              result.branchDetected,
+              receiptNumber: result.receiptNumber,
+            );
+            final key = b.name.isNotEmpty
+                ? b.name
+                : (b.id ?? result.branchDetected.trim());
+            return BranchStockGate.blocksBranch(q.campaign, key);
+          });
+          if (allOutOfStock) {
+            _showIssue(
+              ReceiptIssueKind.branchNoStock,
+              subtitle: _isAr ? BranchStockGate.noStockMessage : null,
+            );
+            return;
+          }
           // Upload to Firebase Storage
           setState(() {
             _aiPhaseText = '2/3 جاري حفظ صورة الفاتورة في التخزين السحابي...';
@@ -2126,6 +2160,33 @@ class _ClientReceiptUploadScreenState
         }
       }
 
+      // TAG-152: the receipt's branch is known now. Check its gift stock
+      // before anything is saved or played, so the customer never wins a
+      // gift the branch does not hold.
+      final stockBranch = ReceiptBranchResolver.resolve(
+        _activeEvent,
+        result.branchDetected,
+        receiptNumber: result.receiptNumber,
+      );
+      final String stockBranchKey = stockBranch.name.isNotEmpty
+          ? stockBranch.name
+          : (stockBranch.id ?? result.branchDetected.trim());
+      final int? branchUnitsLeft = BranchStockGate.remainingFor(
+        _activeEvent,
+        stockBranchKey,
+      );
+      if (BranchStockGate.blocksBranch(_activeEvent, stockBranchKey)) {
+        _showIssue(
+          ReceiptIssueKind.branchNoStock,
+          subtitle: _isAr
+              ? (stockBranchKey.isNotEmpty
+                    ? 'فرع $stockBranchKey مفيهوش رصيد هدايا وبرجاء إدخال رصيد.'
+                    : BranchStockGate.noStockMessage)
+              : null,
+        );
+        return;
+      }
+
       // 2. Upload image to Firebase Storage named by Receipt Number and Campaign ID
       setState(() {
         _aiPhaseText = '2/3 جاري حفظ صورة الفاتورة في التخزين السحابي...';
@@ -2210,7 +2271,7 @@ class _ClientReceiptUploadScreenState
         0,
         (acc, r) => acc + PromotionalRuleMatcher.matchedRuleUnits(r),
       );
-      final int calculatedChances = settleCampaignChances(
+      final int earnedChances = settleCampaignChances(
         ruleUnits > 0
             ? ruleUnits
             : (result.chancesEarned > 0 ? result.chancesEarned : 1),
@@ -2222,6 +2283,12 @@ class _ClientReceiptUploadScreenState
             ) &&
             _activeEvent!.spendLadderMode != 'consuming',
       );
+      // TAG-152: chances never exceed the gift units the branch still holds.
+      final ChanceCap stockCap = BranchStockGate.capChances(
+        earnedChances,
+        branchUnitsLeft,
+      );
+      final int calculatedChances = stockCap.granted;
       final DocumentReference<Map<String, dynamic>> transactionRef = firestore
           .collection('receipts_transactions')
           .doc(deterministicDocId);
@@ -2256,6 +2323,8 @@ class _ClientReceiptUploadScreenState
         if (uploadedStoragePaths.length > 1)
           'storage_paths': uploadedStoragePaths,
         'parts_count': allBytesList.length,
+        if (stockCap.cancelled > 0)
+          'chances_cancelled_no_stock': stockCap.cancelled,
         'customerPhone': _customerPhoneController.text.toEnglishDigits().trim(),
         'customerName': _customerNameController.text.trim(),
       };
@@ -2379,7 +2448,7 @@ class _ClientReceiptUploadScreenState
             : (prizeNames.isNotEmpty ? prizeNames.first : 'هدية ترويجية مميزة'),
       );
       // Composite bundle chances govern (AIR-83)
-      final totalChances = settleCampaignChances(
+      final int bundleChances = settleCampaignChances(
         compositeBundle.matchedRules.isNotEmpty
             ? compositeBundle.totalChances
             : (result.chancesEarned > 0 ? result.chancesEarned : 1),
@@ -2391,6 +2460,21 @@ class _ClientReceiptUploadScreenState
             ) &&
             _activeEvent!.spendLadderMode != 'consuming',
       );
+      // TAG-152: same stock cap as the saved chances; tell the rep what was
+      // cancelled because the branch has no more gifts.
+      final ChanceCap playCap = BranchStockGate.capChances(
+        bundleChances,
+        branchUnitsLeft,
+      );
+      final totalChances = playCap.granted;
+      if (playCap.cancelled > 0 && _isAr) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(BranchStockGate.cancelledNotice(playCap)),
+            duration: const Duration(seconds: 8),
+          ),
+        );
+      }
 
       final ruleLevelGame =
           (compositeBundle.resolvedGameType != null &&

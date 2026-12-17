@@ -10,6 +10,7 @@ enum ReceiptIssueKind {
   campaignUnavailable,
   campaignEnded,
   campaignNotStarted,
+  branchNoStock,
   notReceipt,
   unreadable,
   incomplete,
@@ -57,6 +58,9 @@ const Map<ReceiptIssueKind, ReceiptIssueSpec> receiptIssueSpecs = {
       'لا يمكن قبول فواتير جديدة لهذه الحملة.', 'New receipts can no longer be accepted.', ReceiptIssueAction.close),
   ReceiptIssueKind.campaignNotStarted: ReceiptIssueSpec(Icons.schedule_rounded, 'الحملة لم تبدأ بعد', 'Campaign not started yet',
       'أعد المحاولة عند بدء الحملة.', 'Try again once the campaign starts.', ReceiptIssueAction.close),
+  // TAG-152: the branch (or the whole campaign) has no gift stock left.
+  ReceiptIssueKind.branchNoStock: ReceiptIssueSpec(Icons.inventory_2_rounded, 'الفرع مفيهوش رصيد هدايا', 'This branch has no gift stock',
+      'برجاء إدخال رصيد هدايا للفرع، وبعدها افحص الفاتورة تاني.', 'Please add gift stock for this branch, then scan the receipt again.', ReceiptIssueAction.close),
   ReceiptIssueKind.notReceipt: ReceiptIssueSpec(Icons.receipt_long_rounded, 'الصورة ليست بون كاشير', 'Not a cashier receipt',
       'صوّر بون الكاشير المطبوع من الماكينة.', 'Photograph the printed cashier (POS) receipt.', ReceiptIssueAction.retake),
   ReceiptIssueKind.unreadable: ReceiptIssueSpec(Icons.blur_on_rounded, 'الصورة غير واضحة', 'Photo is not clear',

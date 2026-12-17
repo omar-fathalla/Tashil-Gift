@@ -732,6 +732,9 @@ class AllocatedPrize {
     this.imageUrl,
   });
 
+  /// A row with no branch id and no branch name ("all branches").
+  bool get isGeneral => branchId.trim().isEmpty && branchName.trim().isEmpty;
+
   bool get isVoucher {
     if (giftType == 'voucher') return true;
     if (giftType == 'product') return false;
@@ -1111,12 +1114,21 @@ class EventModel {
   ///   it strictly returns those branch allocations where remainingQuantity > 0.
   /// - If no branch allocations match [branch], it checks general allocations (unassigned to any specific branch).
   /// - If [branch] is null or empty, it returns all allocated prizes with remainingQuantity > 0.
+  /// TAG-152: as soon as ANY stock row belongs to a branch, every branch
+  /// draws only from its own rows. General (branchless) rows never back a
+  /// branch, and a branch without rows has no stock. Campaigns whose rows are
+  /// all general (the "all branches" pool) keep that pool.
+  bool get strictBranchStock => allocatedPrizes.any((p) => !p.isGeneral);
+
   List<AllocatedPrize> availablePrizesForBranch([String? branch]) {
     if (allocatedPrizes.isEmpty) return const [];
 
+    final strict = strictBranchStock;
     final targetBranch = (branch ?? '').trim();
     if (targetBranch.isEmpty) {
-      return allocatedPrizes.where((p) => p.remainingQuantity > 0).toList();
+      return allocatedPrizes
+          .where((p) => p.remainingQuantity > 0 && !(strict && p.isGeneral))
+          .toList();
     }
 
     final aliases = resolveBranchAliases(targetBranch);
@@ -1130,8 +1142,9 @@ class EventModel {
       return false;
     }).toList();
 
-    if (branchSpecific.isNotEmpty) {
-      // Strictly enforce remainingQuantity > 0 for this specific branch
+    if (branchSpecific.isNotEmpty || strict) {
+      // Strictly enforce remainingQuantity > 0 for this specific branch.
+      // TAG-152: in strict mode a branch without rows gets nothing.
       return branchSpecific.where((p) => p.remainingQuantity > 0).toList();
     }
 
@@ -1144,6 +1157,15 @@ class EventModel {
     }
 
     return const [];
+  }
+
+  /// TAG-152: gift units left for [branch] (sum of remainingQuantity of the
+  /// rows that branch may draw from), or null when the campaign tracks no
+  /// stock (legacy campaign without allocatedPrizes).
+  int? remainingUnitsForBranch([String? branch]) {
+    if (allocatedPrizes.isEmpty) return null;
+    return availablePrizesForBranch(branch)
+        .fold<int>(0, (total, p) => total + (p.remainingQuantity > 0 ? p.remainingQuantity : 0));
   }
 
   /// Returns clean prize names for display in games (strictly available ones with remainingQuantity > 0 for [branch]).
@@ -1196,11 +1218,13 @@ class EventModel {
     final targetBranch = (branch ?? '').trim();
     final aliases = resolveBranchAliases(targetBranch);
 
-    // Find all allocations relevant to this branch (including general ones)
+    // Find all allocations relevant to this branch (general ones only when
+    // the campaign is not strict, TAG-152).
+    final strict = strictBranchStock;
     final relevantAllocations = allocatedPrizes.where((p) {
+      if (strict && p.isGeneral) return false;
       if (targetBranch.isEmpty) return true;
-      final isGeneral = p.branchId.trim().isEmpty && p.branchName.trim().isEmpty;
-      if (isGeneral) return true;
+      if (p.isGeneral) return true;
       for (final alias in aliases) {
         if (p.matchesBranch(alias)) return true;
       }
