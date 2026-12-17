@@ -108,7 +108,25 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
     );
   }
 
-  Future<void> _loadLiveBranchStockPrizes() async {
+  /// The campaign tracks stock (allocatedPrizes). Then the server picks the
+  /// gift for every spin (TAG-154). Legacy campaigns keep the device pick.
+  bool _hasAllocation = false;
+  Future<void>? _liveLoad;
+
+  /// The gift the server picked for the spin in progress.
+  String? _serverPrize;
+
+  bool get _serverPicks =>
+      !widget.isDemo &&
+      widget.transactionId.isNotEmpty &&
+      widget.eventId.isNotEmpty &&
+      _hasAllocation;
+
+  Future<void> _loadLiveBranchStockPrizes() {
+    return _liveLoad = _doLoadLiveBranchStockPrizes();
+  }
+
+  Future<void> _doLoadLiveBranchStockPrizes() async {
     if (widget.isDemo || widget.eventId.isEmpty) return;
     try {
       final doc = await ref.read(firestoreProvider).collection('events').doc(widget.eventId).get();
@@ -118,26 +136,32 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
           ? widget.branchName!.trim()
           : (widget.branchId ?? '');
 
-      // Only re-filter if the event strictly manages branch stock
-      if (event.allocatedPrizes.isNotEmpty && mounted) {
-        final liveInStock = event.availablePrizeNamesForBranch(branchIdentifier);
+      if (event.allocatedPrizes.isEmpty) return;
+      _hasAllocation = true;
+
+      final base = _items.isNotEmpty ? _items : widget.prizes;
+      final List<String> updatedList;
+      if (event.strictBranchStock) {
+        // TAG-154: every gift of this branch stays on the wheel, stock or
+        // not. The server never lands on one without stock.
+        updatedList = event.wheelGiftNamesForBranch(shownGifts: base, branch: branchIdentifier);
+      } else {
         final filteredCandidates = event.filterGiftsByBranchStock(
-          candidateGifts: _items.isNotEmpty ? _items : widget.prizes,
+          candidateGifts: base,
           branch: branchIdentifier,
         );
-
-        final updatedList = filteredCandidates.isNotEmpty
+        updatedList = filteredCandidates.isNotEmpty
             ? filteredCandidates
-            : liveInStock;
+            : event.availablePrizeNamesForBranch(branchIdentifier);
+      }
 
-        final seen = <String>{};
-        final cleaned = updatedList.where((p) => p.trim().isNotEmpty && seen.add(p.trim())).toList();
+      final seen = <String>{};
+      final cleaned = updatedList.where((p) => p.trim().isNotEmpty && seen.add(p.trim())).toList();
 
-        if (mounted) {
-          setState(() {
-            _items = cleaned;
-          });
-        }
+      if (mounted && cleaned.isNotEmpty && !_isSpinning) {
+        setState(() {
+          _items = cleaned;
+        });
       }
     } catch (e) {
       debugPrint('⚠️ SpinTheWheelScreen._loadLiveBranchStockPrizes error: $e');
@@ -152,15 +176,44 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
     super.dispose();
   }
 
-  void _spin() {
+  Future<void> _spin() async {
     if (_isSpinning || _gamePlayed) return;
     if (_remainingChances <= 0 || _wonPrizes.length >= widget.totalChances) return;
-    final displayList = _displayItems;
-    if (displayList.isEmpty) return;
+    if (_displayItems.isEmpty) return;
 
     setState(() {
       _isSpinning = true;
     });
+
+    _serverPrize = null;
+    try {
+      await _liveLoad;
+    } catch (_) {}
+    if (!mounted) return;
+
+    if (_serverPicks) {
+      try {
+        final label = await _claimServerSpin();
+        if (!mounted) return;
+        _serverPrize = label;
+        _prizeIndex = _sliceIndexFor(label);
+      } catch (e) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(AppErrorHandler.claimFailureMessage(e)),
+            backgroundColor: Theme.of(context).colorScheme.error,
+          ),
+        );
+        setState(() {
+          _isSpinning = false;
+        });
+        return;
+      }
+    } else {
+      // Demo and legacy campaigns without tracked stock.
+      _prizeIndex = Random().nextInt(_displayItems.length);
+    }
 
     // Start periodic wheel tick audio effects
     _tickTimer?.cancel();
@@ -174,22 +227,123 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
       }
     });
 
-    // Randomly select a prize from display items
-    _prizeIndex = Random().nextInt(displayList.length);
     selected.add(_prizeIndex);
+  }
+
+  /// TAG-154: the server picks the gift among the ones with stock in the
+  /// receipt branch, deducts it and records it on the receipt, all in one
+  /// transaction. Only the last chance is retried; a lost response is
+  /// recovered from the receipt so a gift is never deducted twice.
+  Future<String> _claimServerSpin() async {
+    final giftsService = ref.read(companyGiftsServiceProvider);
+    final remainingAfter = (_remainingChances - 1).clamp(0, 999);
+    final wonBefore = _wonPrizes.length;
+    Future<String> call() async {
+      final result = await giftsService.claimWheelSpin(
+        eventId: widget.eventId,
+        receiptId: widget.transactionId,
+        candidates: List<String>.from(_items),
+        branchId: widget.branchId ?? widget.branchName,
+        receiptPatch: {
+          'game_played': true,
+          'game_type': 'wheel',
+          'remaining_chances': remainingAfter,
+          'event_id': widget.eventId,
+        },
+      );
+      return result.label;
+    }
+
+    try {
+      return await call();
+    } catch (e) {
+      final recovered = await _prizeRecordedAfter(wonBefore);
+      if (recovered != null) return recovered;
+      if (remainingAfter > 0 || AppErrorHandler.isAlreadyClaimedError(e)) rethrow;
+      await Future<void>.delayed(const Duration(milliseconds: 1200));
+      try {
+        return await call();
+      } catch (e2) {
+        final again = await _prizeRecordedAfter(wonBefore);
+        if (again != null) return again;
+        rethrow;
+      }
+    }
+  }
+
+  /// Reads the receipt: when the server already recorded more gifts than this
+  /// screen knows about, the claim went through and its answer was lost.
+  Future<String?> _prizeRecordedAfter(int wonBefore) async {
+    try {
+      final doc = await ref
+          .read(firestoreProvider)
+          .collection('receipts_transactions')
+          .doc(widget.transactionId)
+          .get();
+      final won = doc.data()?['prizes_won'];
+      if (won is List && won.length > wonBefore) {
+        final last = won.last.toString().trim();
+        if (last.isNotEmpty) return last;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  /// The slice the wheel stops on for the gift the server picked.
+  int _sliceIndexFor(String label) {
+    int find() {
+      final list = _displayItems;
+      for (int i = 0; i < list.length; i++) {
+        if (list[i].trim() == label) return i;
+      }
+      final target = _normalizeGiftName(label);
+      for (int i = 0; i < list.length; i++) {
+        if (_normalizeGiftName(list[i]) == target) return i;
+      }
+      return -1;
+    }
+
+    var index = find();
+    if (index < 0) {
+      // The picked gift isn't on the wheel yet: add its slice so the pointer
+      // lands on what the customer actually wins.
+      setState(() {
+        _items = [..._items, label];
+      });
+      index = find();
+    }
+    if (index < 0) return 0;
+    final count = _displayItems.length;
+    if (count > 1 && _displayItems.where((p) => p == _displayItems[index]).length > 1) {
+      // A single gift is drawn as two equal slices; pick either at random.
+      final same = [for (int i = 0; i < count; i++) if (_displayItems[i] == _displayItems[index]) i];
+      return same[Random().nextInt(same.length)];
+    }
+    return index;
   }
 
   Future<void> _onSpinEnd(int index) async {
     final displayList = _displayItems;
     if (displayList.isEmpty) return;
-    final prize = displayList[index % displayList.length];
+    final serverPrize = _serverPrize;
+    _serverPrize = null;
+    final prize = serverPrize ?? displayList[index % displayList.length];
 
     try {
       _remainingChances = (_remainingChances - 1).clamp(0, 999);
       _wonPrizes.add(prize);
       Future<WhatsAppGatewayResult?>? whatsappFuture;
 
-      if (!widget.isDemo && widget.transactionId.isNotEmpty) {
+      if (serverPrize != null) {
+        // TAG-154: the server already deducted and recorded this gift.
+        if (_remainingChances > 0) {
+          unawaited(_loadLiveBranchStockPrizes());
+        }
+        if (_remainingChances == 0 && !_whatsappSent) {
+          _whatsappSent = true;
+          whatsappFuture = _dispatchWhatsAppWinnerNotification();
+        }
+      } else if (!widget.isDemo && widget.transactionId.isNotEmpty) {
         final giftsService = ref.read(companyGiftsServiceProvider);
         await runGameClaim(
           () => giftsService.decrementCampaignPrize(
@@ -682,7 +836,7 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
                                     icon: _isSpinning ? Icons.refresh_rounded : Icons.play_arrow_rounded,
                                     isLoading: _isSpinning,
                                     variant: M3ButtonVariant.filled,
-                                    onPressed: _isSpinning ? null : () async => _spin(),
+                                    onPressed: _isSpinning ? null : () => _spin(),
                                   ),
                                 ),
                               ),
