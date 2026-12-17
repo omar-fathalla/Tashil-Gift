@@ -251,7 +251,7 @@ Hosting rewrites (`firebase.json`): `/waha/**` ← `wahaProxy`، روابط ال
 * **`DirectGiftClaimScreen`** — هدية فورية من غير لعب. الصرف **تلقائي** أول ما الفوز يظهر (2.0.163)، وزرار المندوب بس بيأكد التسليم الفعلي (أو يعيد محاولة صرف فشلت). بيحترم سقف القطع للفاتورة (2.0.164، الأعلى قيمة أولًا). بيدعم `rewardOptions` (العميل يختار) وأرقام كروت الفواتشر حسب `voucherSerialMode`، وتنبيه رصيد قليل للمندوب.
 * **`ChooseGiftScreen`** — شبكة هدايا يختار منها العميل (ومع `consuming` جولة لكل شريحة). بيقرا الـ ledger من السيرفر بس (مش الكاش) عشان الاستكمال بعد انقطاع (`claim_ledger_resume`).
 * **`ScratchCardScreen`** — كارت كشط، والخصم بعد الكشف.
-* **`SpinTheWheelScreen`** — عجلة. بيجيب رصيد الفرع الحي قبل كل لفة عشان صنف خلص ما يظهرش، وبيقفل اللعب لما الفرص تخلص.
+* **`SpinTheWheelScreen`** — عجلة. في حملة رصيدها بالفرع بتعرض كل هدايا الفرع حتى اللي رصيدها صفر (`EventModel.wheelGiftNamesForBranch`)، شكلها عادي. السيرفر هو اللي بيختار الهدية مع كل لفة (`CompanyGiftsService.claimWheelSpin` ← `decrementCampaignPrize` بـ `wheelPick`): اختيار عشوائي متساوي بين الأصناف اللي ليها رصيد في فرع الفاتورة بس، وخصم وتسجيل `prizes_won` في نفس الـ transaction، والعجلة بتقف على الخانة اللي رجعت. الجهاز ما بيحددش الهدية (TAG-154). حملة "كل الفروع" بتعرض الأصناف اللي ليها رصيد بس والاختيار برضه من السيرفر. الديمو والحملات القديمة من غير `allocatedPrizes` لسه بتختار على الجهاز. بيقفل اللعب لما الفرص تخلص.
 * **`MysteryBoxScreen`** — صناديق مفاجآت. **بيتفتح من الديمو بس**؛ مش من ضمن قيم `gameType` ومش بيتوصل من مسار الفاتورة.
 * **`WinnerCelebrationDialog`** — احتفال الفوز (confetti) ومتابعة إرسال WhatsApp.
 * **`GameTypesScreen`** — تبويب في لوحة الأدمن: شرح كل لعبة وديمو حي وسيناريوهات (عرض مفرد، مضاعفة 2×، سلة مجمعة) وتجربة الأصوات.
@@ -350,7 +350,7 @@ Hosting rewrites (`firebase.json`): `/waha/**` ← `wahaProxy`، روابط ال
 | `replaceReceipt` | callable | إعادة رفع فاتورة موجودة (المعتمدة مقفولة لغير الـ staff) |
 | `logReceiptSaveFailure` | callable | تسجيل فشل الحفظ |
 | `listBranchReceipts` | callable | فواتير الفرع للمندوب الـ anonymous |
-| `decrementCampaignPrize` | callable | الصرف: أهلية (`campaign_eligibility.js`) + شرائح (`exclusive_/consuming_spend_ladder.js`) + خصم في transaction + ledger |
+| `decrementCampaignPrize` | callable | الصرف: أهلية (`campaign_eligibility.js`) + شرائح (`exclusive_/consuming_spend_ladder.js`) + خصم في transaction + ledger. بند `wheelPick: true` (لفة عجلة واحدة) بيخلّي السيرفر يختار الهدية من اللي ليها رصيد في الفرع ويرجّعها في `wheelPick` (TAG-154) |
 | `dryRunCampaignEligibility` | callable | «جرّب على فاتورة» من غير كتابة |
 | `updateBranchAllocations` | callable | حفظ أرصدة الفروع والتسوية |
 | `setUserRole` | callable | claims الأدوار (super_admin بس) |

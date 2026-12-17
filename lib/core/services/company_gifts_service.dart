@@ -1629,12 +1629,7 @@ class CompanyGiftsService {
       'decrements': decrements,
     };
     try {
-      if (kFirebaseEmulator) {
-        await _callDecrementOnLoopback(body);
-      } else {
-        final callable = scopedFunctions().httpsCallable('decrementCampaignPrize');
-        await callable.call(body);
-      }
+      await _invokeDecrementCallable(body);
       return true;
     } on FirebaseFunctionsException catch (e) {
       if (!_isAnonymousCaller() &&
@@ -1660,10 +1655,66 @@ class CompanyGiftsService {
     }
   }
 
+  /// Calls `decrementCampaignPrize` and returns its result map.
+  Future<Map<String, dynamic>> _invokeDecrementCallable(Map<String, dynamic> body) async {
+    if (kFirebaseEmulator) {
+      return await _callDecrementOnLoopback(body);
+    }
+    final callable = scopedFunctions().httpsCallable('decrementCampaignPrize');
+    final result = await callable.call(body);
+    final data = result.data;
+    return data is Map ? Map<String, dynamic>.from(data) : <String, dynamic>{};
+  }
+
+  /// TAG-154: asks the server to pick the wheel gift for one spin, deduct it
+  /// from the receipt branch and record it on the receipt in one transaction.
+  /// The device only sends the slice names it shows; the server picks among
+  /// the gifts that still have stock in that branch. No local fallback: a
+  /// device must never decide or deduct a wheel gift by itself.
+  Future<WheelSpinResult> claimWheelSpin({
+    required String eventId,
+    required String receiptId,
+    required List<String> candidates,
+    String? branchId,
+    Map<String, dynamic>? receiptPatch,
+  }) async {
+    final body = <String, dynamic>{
+      'eventId': eventId,
+      'receiptId': receiptId,
+      if (receiptPatch != null && receiptPatch.isNotEmpty) 'receiptPatch': receiptPatch,
+      'decrements': [
+        {
+          'prizeIdentifier': wheelPickSentinel,
+          'wheelPick': true,
+          'candidates': candidates,
+          'branchId': branchId,
+          'count': 1,
+          'gameType': 'wheel',
+        },
+      ],
+    };
+    final data = await _invokeDecrementCallable(body);
+    final pick = data['wheelPick'];
+    if (pick is! Map || (pick['label'] ?? '').toString().trim().isEmpty) {
+      throw ClaimCallableException(
+        code: 'unimplemented',
+        message: 'السيرفر ما رجّعش الهدية. حدّث الصفحة وجرّب تاني.',
+      );
+    }
+    return WheelSpinResult(
+      label: pick['label'].toString().trim(),
+      giftName: (pick['giftName'] ?? '').toString().trim(),
+      giftId: (pick['giftId'] ?? '').toString().trim(),
+    );
+  }
+
+  /// Marker the server reads as "pick the wheel gift for me" (TAG-154).
+  static const String wheelPickSentinel = '__wheel_pick__';
+
   /// Calls the functions emulator on the loopback host with a local App Check
   /// header. Production builds never take this path. The deployed function
   /// still requires a real App Check token.
-  Future<void> _callDecrementOnLoopback(Map<String, dynamic> body) async {
+  Future<Map<String, dynamic>> _callDecrementOnLoopback(Map<String, dynamic> body) async {
     final host = kFirebaseEmulatorHost;
     if (host != '127.0.0.1' && host != 'localhost' && host != '::1') {
       throw ClaimCallableException(
@@ -1696,7 +1747,14 @@ class CompanyGiftsService {
     } catch (e) {
       throw ClaimCallableException(code: 'unavailable', message: e.toString());
     }
-    if (response.statusCode >= 200 && response.statusCode < 300) return;
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      try {
+        final ok = jsonDecode(response.body);
+        final result = ok is Map ? ok['result'] : null;
+        if (result is Map) return Map<String, dynamic>.from(result);
+      } catch (_) {}
+      return <String, dynamic>{};
+    }
     Object? decoded;
     try {
       decoded = jsonDecode(response.body);
@@ -2098,4 +2156,14 @@ class CompanyGiftsService {
       throw Exception(msg.isNotEmpty ? msg : e.code);
     }
   }
+}
+
+/// The gift the server picked for one wheel spin (TAG-154).
+class WheelSpinResult {
+  const WheelSpinResult({required this.label, required this.giftName, required this.giftId});
+
+  /// Slice text to land on, with the voucher value suffix when relevant.
+  final String label;
+  final String giftName;
+  final String giftId;
 }

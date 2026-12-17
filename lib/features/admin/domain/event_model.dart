@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../../../core/services/company_gifts_service.dart';
 import '../../../../core/utils/receipt_date_window.dart';
+import 'linked_gift_cleanup.dart';
 
 /// Represents a specific quantity of an inventory gift allocated to a promotional rule
 class LinkedGiftAllocation {
@@ -1175,13 +1176,7 @@ class EventModel {
       final seen = <String>{};
       final List<String> distinct = [];
       for (final p in available) {
-        String name = p.name.trim();
-        if (p.isVoucher && p.unitValue > 0) {
-          final val = p.unitValue == p.unitValue.roundToDouble() ? p.unitValue.toInt() : p.unitValue;
-          if (!name.contains('$val')) {
-            name = '$name ($val ج.م)';
-          }
-        }
+        final name = wheelLabelOf(p);
         if (name.isNotEmpty && seen.add(name)) {
           distinct.add(name);
         }
@@ -1271,6 +1266,88 @@ class EventModel {
     // Fallback: If candidate gifts were all out of stock in this branch,
     // return whatever in-stock prizes are available in this branch.
     return inStockPrizeNames;
+  }
+
+  /// TAG-154: the slices the wheel shows for [branch].
+  ///
+  /// In a strict campaign (stock per branch) the wheel shows every gift
+  /// allocated to the branch, even one whose stock ran out, so the wheel looks
+  /// the same to every customer. The server only lands on gifts that still
+  /// have stock. When the campaign's rules link gifts, only those gifts show.
+  /// Other campaigns keep [shownGifts] as they are.
+  List<String> wheelGiftNamesForBranch({
+    required List<String> shownGifts,
+    String? branch,
+  }) {
+    final shown = <String>[];
+    final seen = <String>{};
+    for (final g in shownGifts) {
+      final t = g.trim();
+      if (t.isNotEmpty && seen.add(t)) shown.add(t);
+    }
+    if (allocatedPrizes.isEmpty || !strictBranchStock) return shown;
+
+    final aliases = resolveBranchAliases((branch ?? '').trim());
+    final branchRows = allocatedPrizes.where((p) {
+      if (p.isGeneral) return false;
+      for (final alias in aliases) {
+        if (p.matchesBranch(alias)) return true;
+      }
+      return false;
+    }).toList();
+    if (branchRows.isEmpty) return shown;
+
+    final linkedIds = <String>{};
+    final linkedNames = <String>{};
+    for (final rule in promotionalRules) {
+      for (final g in rule.linkedGifts) {
+        if (g.giftId.trim().isNotEmpty) linkedIds.add(g.giftId.trim());
+        final n = LinkedGiftCleanup.normalizeName(g.giftName);
+        if (n.isNotEmpty) linkedNames.add(n);
+      }
+      for (final o in rule.rewardOptions) {
+        if (o.giftId.trim().isNotEmpty) linkedIds.add(o.giftId.trim());
+        final n = LinkedGiftCleanup.normalizeName(o.giftName.isNotEmpty ? o.giftName : o.label);
+        if (n.isNotEmpty) linkedNames.add(n);
+      }
+    }
+    bool linked(AllocatedPrize p) {
+      if (linkedIds.isEmpty && linkedNames.isEmpty) return true;
+      if (p.giftId.trim().isNotEmpty && linkedIds.contains(p.giftId.trim())) return true;
+      final name = LinkedGiftCleanup.normalizeName(p.name);
+      if (name.isEmpty) return false;
+      return linkedNames.any((n) => n == name || n.contains(name) || name.contains(n));
+    }
+
+    final result = <String>[...shown];
+    final resultNorm = shown.map(LinkedGiftCleanup.normalizeName).toSet();
+    for (final p in branchRows) {
+      if (!linked(p)) continue;
+      final label = wheelLabelOf(p);
+      final norm = LinkedGiftCleanup.normalizeName(label);
+      final rowNorm = LinkedGiftCleanup.normalizeName(p.name);
+      final alreadyShown = resultNorm.any((s) =>
+          s == norm ||
+          (!p.isVoucher && rowNorm.isNotEmpty && (s == rowNorm || s.contains(rowNorm) || rowNorm.contains(s))));
+      if (alreadyShown || label.isEmpty) continue;
+      result.add(label);
+      resultNorm.add(norm);
+    }
+    return result;
+  }
+
+  /// Slice text for an allocation row: the gift name, plus the value for a
+  /// voucher whose name doesn't already carry it. The server builds the same
+  /// text when it reports the picked gift (TAG-154).
+  static String wheelLabelOf(AllocatedPrize p) {
+    String name = p.name.trim();
+    if (p.isVoucher && p.unitValue > 0) {
+      final val = p.unitValue == p.unitValue.roundToDouble() ? p.unitValue.toInt() : p.unitValue;
+      if (!name.contains('$val')) {
+        name = '$name ($val ج.م)';
+      }
+    }
+    return name;
   }
 
   /// Returns only prizes that still have remaining stock.
