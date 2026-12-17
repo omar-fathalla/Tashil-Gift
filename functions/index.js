@@ -198,6 +198,22 @@ exports.onEventWrittenPublicSlugs = onDocumentWritten(
     }
   },
 );
+// TAG-152: low branch gift-stock alerts (branch_stock_alerts) for the admin.
+// Early exit when allocatedPrizes / isActive / threshold did not change.
+const { applyBranchStockAlerts } = require("./branch_stock_alerts");
+exports.onEventWrittenBranchStockAlerts = onDocumentWritten(
+  { document: "events/{eventId}", region: "us-central1", memory: "256MiB" },
+  async (event) => {
+    const before = event.data && event.data.before && event.data.before.exists ? event.data.before.data() : null;
+    const after = event.data && event.data.after && event.data.after.exists ? event.data.after.data() : null;
+    try {
+      await applyBranchStockAlerts(db, admin, event.params.eventId, before, after);
+    } catch (e) {
+      // An alert must never fail or retry the campaign write itself.
+      console.error("branch stock alert failed", e);
+    }
+  },
+);
 /** TAG-71: branches of a running campaign with no branchIds/chain (anonymous reps). */
 exports.listCampaignBranches = onCall(callableOptions, (request) =>
   listCampaignBranchesHandler(db, request));

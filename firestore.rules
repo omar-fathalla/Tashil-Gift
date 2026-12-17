@@ -319,6 +319,13 @@ service cloud.firestore {
       allow read, write: if isAdmin();
     }
 
+    // TAG-152: low branch-stock alerts. Written only by the
+    // onEventWrittenBranchStockAlerts trigger (Admin SDK); admins read them.
+    match /branch_stock_alerts/{alertId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
     match /admins/{adminEmail} {
       allow read, write: if isSuperAdmin();
     }

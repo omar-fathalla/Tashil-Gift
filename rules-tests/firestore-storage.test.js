@@ -203,6 +203,22 @@ describe("anonymous field reps", () => {
   });
 });
 
+describe("TAG-152 branch stock alerts", () => {
+  test("admins read alerts; nobody writes them from a client; admins set the threshold", async () => {
+    await testEnv.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), "branch_stock_alerts/camp-1__b1"), {
+      eventId: "camp-1", branchKey: "b1", remaining: 3, threshold: 10, status: "open",
+    }));
+    await assertSucceeds(getDoc(doc(admin(), "branch_stock_alerts/camp-1__b1")));
+    await assertSucceeds(getDoc(doc(superAdmin(), "branch_stock_alerts/camp-1__b1")));
+    await assertFails(getDoc(doc(anon(), "branch_stock_alerts/camp-1__b1")));
+    await assertFails(getDoc(doc(partner(), "branch_stock_alerts/camp-1__b1")));
+    await assertFails(setDoc(doc(admin(), "branch_stock_alerts/camp-1__b1"), { status: "resolved" }));
+    await assertFails(setDoc(doc(anon(), "branch_stock_alerts/x"), { status: "open" }));
+    await assertSucceeds(setDoc(doc(admin(), "system_settings/stock_alerts"), { lowBranchStockThreshold: 5 }));
+    await assertFails(setDoc(doc(anon(), "system_settings/stock_alerts"), { lowBranchStockThreshold: 0 }));
+  });
+});
+
 describe("staff and partner claims", () => {
   test("admin can operate campaigns and receipts but not credential collections", async () => {
     await assertSucceeds(getDoc(doc(admin(), "events/camp-1")));

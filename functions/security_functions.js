@@ -206,7 +206,42 @@ function branchIdFromStoreCode(prizes, receipt, extraIds) {
 
 const NO_BRANCH_STOCK_MESSAGE = "مفيش رصيد للهدية دي في فرع الفاتورة، كلّم المشرف";
 
-function resolvePrizeIndexForDecrement(prizes, decrement, receipt) {
+/** A stock row with no branch id and no branch name ("all branches"). */
+function isGeneralPrizeRow(p) {
+  return !String((p && p.branchId) || "").trim() && !String((p && p.branchName) || "").trim();
+}
+
+/**
+ * TAG-152: a campaign is in strict branch-stock mode as soon as ANY of its
+ * stock rows belongs to a branch. Then every branch draws only from its own
+ * rows: general (branchless) rows never back a claim, and a row of another
+ * branch is never taken. Campaigns whose rows are all general (the
+ * "all branches" pool) and legacy campaigns with no rows keep working.
+ */
+function strictBranchStock(prizes) {
+  return Array.isArray(prizes) && prizes.some((p) => p && !isGeneralPrizeRow(p));
+}
+
+/** True when [row] is the stock row of the receipt branch [branchId]. */
+function rowIsReceiptBranch(row, branchId, giftRows) {
+  const b = String(branchId || "").trim();
+  if (!b || !row) return false;
+  const bNorm = normalizePrizeText(b);
+  const exact = (p) => String(p.branchId || "").trim() === b ||
+    String(p.branchName || "").trim() === b ||
+    (!!bNorm && normalizePrizeText(p.branchName) === bNorm);
+  if (exact(row)) return true;
+  // Same tolerance the scorer gives "فرع X (القاهرة)": only when that row is
+  // the one row of this gift whose name contains the receipt branch.
+  const loose = (p) => {
+    const n = normalizePrizeText(p.branchName);
+    return !!bNorm && !!n && n.includes(bNorm);
+  };
+  if (!loose(row)) return false;
+  return (giftRows || [row]).filter(loose).length === 1;
+}
+
+function resolvePrizeIndexForDecrement(prizes, decrement, receipt, strictOverride) {
   const rec = receipt || {};
   // Store code in the receipt number wins over client / AI branch hints.
   const codeBranch = branchIdFromStoreCode(prizes, rec);
@@ -214,6 +249,8 @@ function resolvePrizeIndexForDecrement(prizes, decrement, receipt) {
   if (!branchId) branchId = String(decrement.branchId || "").trim();
   if (!branchId) branchId = String(rec.branch_id || "").trim();
   if (!branchId) branchId = String(rec.branch_detected || rec.branch || "").trim();
+  const strict = typeof strictOverride === "boolean" ? strictOverride : strictBranchStock(prizes);
+  if (strict) return resolveStrictPrizeIndex(prizes, decrement, branchId, !!codeBranch);
   const options = Object.assign({}, decrement, { branchId });
   const index = findBestPrizeMatchIndex(prizes, decrement.prizeIdentifier, options);
   if (index === -1) return { index, branchId, fromStoreCode: !!codeBranch };
@@ -249,6 +286,49 @@ function resolvePrizeIndexForDecrement(prizes, decrement, receipt) {
     }
   }
   return { index, branchId, fromStoreCode: !!codeBranch };
+}
+
+/**
+ * TAG-152 strict mode: only rows of the receipt branch are candidates. With
+ * the branch known and no row of this gift there, the result is
+ * noBranchStock (the caller may still try the same branch in the company
+ * pool). With no branch known, only a gift held by exactly one branch passes.
+ */
+function resolveStrictPrizeIndex(prizes, decrement, branchId, fromStoreCode) {
+  const idx = [];
+  prizes.forEach((p, i) => { if (p && !isGeneralPrizeRow(p)) idx.push(i); });
+  const sub = idx.map((i) => prizes[i]);
+  const options = Object.assign({}, decrement, { branchId });
+  const local = findBestPrizeMatchIndex(sub, decrement.prizeIdentifier, options);
+  if (local === -1) {
+    return { index: -1, branchId, fromStoreCode, noBranchStock: !!branchId };
+  }
+  const picked = sub[local];
+  const pickedGid = String(picked.giftId || "").trim();
+  const giftRows = sub.filter((p) => {
+    const gid = String(p.giftId || "").trim();
+    if (gid || pickedGid) return gid === pickedGid;
+    return normalizePrizeText(p.name) === normalizePrizeText(picked.name);
+  });
+  if (branchId) {
+    if (rowIsReceiptBranch(picked, branchId, giftRows)) {
+      return { index: idx[local], branchId, fromStoreCode };
+    }
+    // Another branch's row is never taken (even when it is the only row).
+    const own = giftRows.find((p) => rowIsReceiptBranch(p, branchId, giftRows));
+    if (own) return { index: prizes.indexOf(own), branchId, fromStoreCode };
+    return { index: -1, branchId, fromStoreCode, noBranchStock: true };
+  }
+  const branchKeys = new Set(giftRows
+    .map((p) => String(p.branchId || p.branchName || "").trim())
+    .filter(Boolean));
+  if (branchKeys.size > 1) {
+    throw new HttpsError(
+      "failed-precondition",
+      "تعذر تحديد فرع الفاتورة لخصم الهدية (أكثر من فرع يحمل نفس الهدية). يرجى اختيار الفرع ثم إعادة المحاولة.",
+    );
+  }
+  return { index: idx[local], branchId, fromStoreCode };
 }
 
 const VOUCHER_NAME_RE = /فواتشر|فوتشر|فاوتشر|قسيمة|قسائم|voucher|coupon/i;
@@ -347,7 +427,7 @@ function resolveLadderStockRow(prizes, decrement, receipt) {
     const legacyIdx = [];
     rows.forEach((p, i) => { if (p && !String(p.giftId || "").trim()) legacyIdx.push(i); });
     if (legacyIdx.length === 0) return { index: -1, branchId, fromStoreCode };
-    const res = resolvePrizeIndexForDecrement(legacyIdx.map((i) => rows[i]), decrement, rec);
+    const res = resolvePrizeIndexForDecrement(legacyIdx.map((i) => rows[i]), decrement, rec, strictBranchStock(rows));
     if (res.index === -1) return res;
     const index = legacyIdx[res.index];
     if (ladderRowConflicts(rows[index], decrement)) throw misconfiguredError(rows[index], decrement, res.branchId);
@@ -359,7 +439,9 @@ function resolveLadderStockRow(prizes, decrement, receipt) {
     String(p.branchId || "").trim() === branchId ||
     String(p.branchName || "").trim() === branchId ||
     (!!branchNorm && normalizePrizeText(p.branchName) === branchNorm));
-  const isGeneral = (p) => !String(p.branchId || "").trim() && !String(p.branchName || "").trim();
+  // TAG-152: in strict mode a general row never backs a branch.
+  const strict = strictBranchStock(rows);
+  const isGeneral = (p) => !strict && isGeneralPrizeRow(p);
   // A row whose value agrees with the option wins over a contradicting one,
   // then the row with more stock (duplicate rows of one gift + branch).
   const byStock = (a, b) => (ladderRowConflicts(rows[a], decrement) ? 1 : 0) - (ladderRowConflicts(rows[b], decrement) ? 1 : 0) ||
@@ -381,7 +463,7 @@ function resolveLadderStockRow(prizes, decrement, receipt) {
     const general = same.filter((i) => isGeneral(rows[i])).sort(byStock);
     const branchKeys = new Set(same.map((i) => String(rows[i].branchId || rows[i].branchName || "").trim()).filter(Boolean));
     if (general.length) index = general[0];
-    else if (branchKeys.size === 1) index = same.slice().sort(byStock)[0];
+    else if (branchKeys.size === 1) index = same.filter((i) => !isGeneralPrizeRow(rows[i])).sort(byStock)[0];
     else {
       throw new HttpsError(
         "failed-precondition",
@@ -419,7 +501,10 @@ function sharedPoolEnabled(event) {
   return String((event && event.balanceMode) || "").trim() !== "campaign_only";
 }
 
-function findSharedPoolRow(siblings, decrement, branchId) {
+function findSharedPoolRow(siblings, decrement, branchId, opts) {
+  // TAG-152: when the claiming campaign is strict, or the sibling campaign
+  // has branch rows, a general row of the pool never backs a branch.
+  const strict = !!(opts && opts.strict);
   const target = String(decrement.prizeIdentifier || "").trim();
   const targetNorm = normalizePrizeText(target);
   const branch = String(branchId || "").trim();
@@ -427,13 +512,14 @@ function findSharedPoolRow(siblings, decrement, branchId) {
   let best = null;
   for (const sib of siblings || []) {
     const prizes = Array.isArray(sib.prizes) ? sib.prizes : [];
+    const generalAllowed = !strict && !strictBranchStock(prizes);
     prizes.forEach((p, index) => {
       const gid = String(p.giftId || "").trim();
       const sameGift = gid ? gid === target : (targetNorm && normalizePrizeText(p.name) === targetNorm);
       if (!sameGift) return;
       const pBranchId = String(p.branchId || "").trim();
       const pBranchName = String(p.branchName || "").trim();
-      const general = !pBranchId && !pBranchName;
+      const general = generalAllowed && !pBranchId && !pBranchName;
       const exact = !!branch && (pBranchId === branch || pBranchName === branch ||
         (!!branchNorm && normalizePrizeText(pBranchName) === branchNorm));
       if (!exact && !general) return;
@@ -1060,7 +1146,7 @@ async function applyCampaignPrizeClaim(db, input) {
       if ((!decrement.branchId || resolved.fromStoreCode) && resolved.branchId) decrement.branchId = resolved.branchId;
       if (index === -1 && sharedPoolEnabled(event)) {
         const sibs = await loadSiblings();
-        const hit = findSharedPoolRow(sibs, decrement, resolved.branchId);
+        const hit = findSharedPoolRow(sibs, decrement, resolved.branchId, { strict: strictBranchStock(prizes) });
         if (hit) {
           const sib = sibs.find((x) => x.eventId === hit.eventId);
           if (decrement.ladder === true && ladderRowConflicts(sib.prizes[hit.index], decrement)) {
@@ -1224,7 +1310,7 @@ async function decrementCampaignPrizeImpl(request) {
 
 // Non-enumerable so index.js Object.assign does not expose it as a function group.
 Object.defineProperty(exports, "_testing", {
-  value: { NO_BRANCH_STOCK_MESSAGE, findBestPrizeMatchIndex, resolvePrizeIndexForDecrement, resolveLadderStockRow, ladderRowConflicts, storeCodeFromReceiptNumber, branchIdFromStoreCode, findSharedPoolRow, sharedPoolEnabled, applyCampaignPrizeClaim, receiptUnitLimit,
+  value: { NO_BRANCH_STOCK_MESSAGE, strictBranchStock, isGeneralPrizeRow, findBestPrizeMatchIndex, resolvePrizeIndexForDecrement, resolveLadderStockRow, ladderRowConflicts, storeCodeFromReceiptNumber, branchIdFromStoreCode, findSharedPoolRow, sharedPoolEnabled, applyCampaignPrizeClaim, receiptUnitLimit,
     piecesPerOffer, claimedUnits, recordClaimFailure, trimDecrementsToLimit, trimPatchToDecrements, planConsumingClaim },
   enumerable: false,
 });
