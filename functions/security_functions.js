@@ -13,6 +13,7 @@ const { evaluateClaimEligibility, ELIGIBILITY_REASONS, REASONS } = require("./ca
 const { withCampaignContent, CampaignContentUnavailable } = require("./campaign_content");
 const { hydrateEventProductSets, ProductSetUnavailable } = require("./product_set");
 const admin = require("./admin_sdk");
+const crypto = require("crypto");
 
 const callableOptions = {
   region: "us-central1",
@@ -533,6 +534,126 @@ function findSharedPoolRow(siblings, decrement, branchId, opts) {
   return best ? { eventId: best.eventId, index: best.index } : null;
 }
 
+/** Wheel label of a stock row, the same text the client shows (voucher value added). */
+function wheelLabelOfRow(row) {
+  const r = row || {};
+  let name = String(r.name || "").trim();
+  const value = Number(r.unitValue || 0);
+  // Same test as AllocatedPrize.isVoucher in event_model.dart.
+  const voucher = r.giftType === "voucher" ||
+    (r.giftType !== "product" && value > 0 && VOUCHER_NAME_RE.test(name.toLowerCase()));
+  if (name && voucher && value > 0 && !name.includes(String(value))) {
+    name = `${name} (${value} ج.م)`;
+  }
+  return name;
+}
+
+/** Gift ids and names the campaign rules hand out (linked gifts and reward options). */
+function ruleGiftKeys(event) {
+  const ids = new Set();
+  const names = new Set();
+  const rules = Array.isArray(event && event.promotionalRules) ? event.promotionalRules : [];
+  for (const rule of rules) {
+    const lists = [].concat(
+      Array.isArray(rule && rule.linkedGifts) ? rule.linkedGifts : [],
+      Array.isArray(rule && rule.rewardOptions) ? rule.rewardOptions : []);
+    for (const g of lists) {
+      if (!g || typeof g !== "object") continue;
+      const id = String(g.giftId || "").trim();
+      const name = normalizePrizeText(g.giftName || g.name || "");
+      if (id) ids.add(id);
+      if (name) names.add(name);
+    }
+  }
+  return { ids, names, empty: ids.size === 0 && names.size === 0 };
+}
+
+function rowInRuleGifts(row, keys) {
+  if (!row || !keys || keys.empty) return true;
+  const id = String(row.giftId || "").trim();
+  if (id && keys.ids.has(id)) return true;
+  const name = normalizePrizeText(row.name);
+  if (!name) return false;
+  for (const n of keys.names) {
+    if (n === name || n.includes(name) || name.includes(n)) return true;
+  }
+  return false;
+}
+
+/**
+ * TAG-154: the server picks the wheel gift. Every option is one stock row
+ * (one gift type) of the receipt branch that still has stock; the pick is
+ * uniform over those rows, whatever the remaining counts.
+ *
+ * Candidates: the wheel labels the client shows, limited to gifts the
+ * campaign rules hand out. In strict branch mode with rules that link no
+ * gifts, the wheel is "every gift of this branch", so every branch row joins
+ * and the device cannot narrow the pool. When no candidate has stock, every
+ * row the branch may draw from is used (the client did the same before).
+ */
+async function pickWheelPrize({ prizes, decrement, hint, event, loadSiblings, randomIndex }) {
+  const strict = strictBranchStock(prizes);
+  const keys = ruleGiftKeys(event);
+  const pool = sharedPoolEnabled(event);
+  const options = [];
+  const seen = new Set();
+  let noBranchStock = false;
+
+  const consider = async (identifier, label, ruleCheck) => {
+    const d = Object.assign({}, decrement, { prizeIdentifier: identifier, count: 1 });
+    delete d.wheelPick;
+    delete d.candidates;
+    let resolved;
+    try {
+      resolved = resolvePrizeIndexForDecrement(prizes, d, hint);
+    } catch (_) {
+      return;
+    }
+    if (resolved.noBranchStock) noBranchStock = true;
+    if ((!d.branchId || resolved.fromStoreCode) && resolved.branchId) d.branchId = resolved.branchId;
+    let key = null;
+    let row = null;
+    if (resolved.index !== -1) {
+      row = prizes[resolved.index];
+      key = `own:${resolved.index}`;
+    } else if (pool) {
+      const sibs = await loadSiblings();
+      const hit = findSharedPoolRow(sibs, d, resolved.branchId, { strict });
+      if (hit) {
+        const sib = sibs.find((x) => x.eventId === hit.eventId);
+        row = sib && sib.prizes[hit.index];
+        key = `pool:${hit.eventId}:${hit.index}`;
+      }
+    }
+    if (!key || !row || seen.has(key)) return;
+    if (ruleCheck && !rowInRuleGifts(row, keys)) return;
+    if (Number(row.remainingQuantity || 0) < 1) return;
+    seen.add(key);
+    options.push({ key, identifier, label: label || wheelLabelOfRow(row), row });
+  };
+
+  const rowIdentifiers = () => prizes
+    .filter((p) => p && !(strict && isGeneralPrizeRow(p)))
+    .map((p) => ({ identifier: String(p.giftId || "").trim() || String(p.name || "").trim(), label: wheelLabelOfRow(p) }))
+    .filter((x) => x.identifier);
+
+  for (const label of decrement.candidates || []) {
+    await consider(label, label, true);
+  }
+  if (strict && keys.empty) {
+    for (const r of rowIdentifiers()) await consider(r.identifier, r.label, false);
+  }
+  if (options.length === 0) {
+    for (const r of rowIdentifiers()) await consider(r.identifier, r.label, false);
+  }
+  if (options.length === 0) return { option: null, noBranchStock: noBranchStock || strict };
+  const pickAt = typeof randomIndex === "function"
+    ? randomIndex(options.length)
+    : crypto.randomInt(options.length);
+  const i = Math.min(options.length - 1, Math.max(0, Math.floor(Number(pickAt) || 0)));
+  return { option: options[i], noBranchStock: false, poolSize: options.length };
+}
+
 function sanitizePatch(patch) {
   if (!patch || typeof patch !== "object" || Array.isArray(patch)) return {};
   const out = {};
@@ -552,9 +673,40 @@ function sanitizeClaimSlot(item) {
   return slot;
 }
 
+// TAG-154: a wheel spin asks the server to pick the gift. The client sends
+// this sentinel as prizeIdentifier so an older server (that ignores
+// wheelPick) fails with "no stock row" instead of claiming nothing.
+const WHEEL_PICK_SENTINEL = "__wheel_pick__";
+
+function sanitizeWheelCandidates(raw) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  const seen = new Set();
+  for (const item of raw.slice(0, 40)) {
+    const label = String(item == null ? "" : item).trim().slice(0, 200);
+    if (!label || label === WHEEL_PICK_SENTINEL || seen.has(label)) continue;
+    seen.add(label);
+    out.push(label);
+  }
+  return out;
+}
+
 function sanitizeDecrements(raw) {
   if (!Array.isArray(raw)) return [];
   return raw.slice(0, 20).map((item) => {
+    if (item && item.wheelPick === true) {
+      return {
+        prizeIdentifier: WHEEL_PICK_SENTINEL,
+        branchId: String((item && item.branchId) || "").trim().slice(0, 160),
+        count: 1,
+        claimSlot: null,
+        unitValue: null,
+        isVoucher: false,
+        gameType: "wheel",
+        wheelPick: true,
+        candidates: sanitizeWheelCandidates(item.candidates),
+      };
+    }
     const count = Number(item && item.count);
     return {
       prizeIdentifier: String((item && item.prizeIdentifier) || "").trim().slice(0, 200),
@@ -934,6 +1086,11 @@ async function applyCampaignPrizeClaim(db, input) {
     if ("handed_over_confirmed" in patch) patch.handed_over_confirmed = true;
   }
 
+  const wheelPick = decrements.some((d) => d.wheelPick === true);
+  if (wheelPick && decrements.length !== 1) {
+    throw new HttpsError("invalid-argument", "A wheel spin claims one gift at a time.");
+  }
+
   const eventRef = db.collection("events").doc(eventId);
   const receiptRef = receiptId ? db.collection("receipts_transactions").doc(receiptId) : null;
 
@@ -1029,6 +1186,10 @@ async function applyCampaignPrizeClaim(db, input) {
         throw new HttpsError("failed-precondition", verdict.message, Object.assign({ reason: verdict.code }, verdict.details));
       }
       serverUnits = verdict.serverUnits;
+    }
+
+    if (wheelPick && event.spendLadderMode === "consuming") {
+      throw new HttpsError("failed-precondition", "العجلة مش متاحة لحملة شرائح الإنفاق.", { reason: "wheel_pick_unsupported" });
     }
 
     let consumingLedger = false;
@@ -1132,10 +1293,31 @@ async function applyCampaignPrizeClaim(db, input) {
     }
     const applied = [];
     const stockRows = [];
+    let wheelResult = null;
     for (const decrement of decrements) {
       const hint = Object.assign({}, receipt || {});
       for (const k of ["branch_id", "branch_detected"]) {
         if (typeof patch[k] === "string" && patch[k].trim()) hint[k] = patch[k];
+      }
+      if (decrement.wheelPick === true) {
+        const pick = await pickWheelPrize({
+          prizes, decrement, hint, event, loadSiblings,
+          randomIndex: input && typeof input.randomIndex === "function" ? input.randomIndex : null,
+        });
+        if (!pick.option) {
+          if (pick.noBranchStock) {
+            throw new HttpsError("failed-precondition", NO_BRANCH_STOCK_MESSAGE, { reason: "no_branch_stock" });
+          }
+          throw new HttpsError("failed-precondition", "مفيش هدايا ليها رصيد في الحملة دي حاليًا.", { reason: "no_wheel_stock" });
+        }
+        decrement.prizeIdentifier = pick.option.identifier;
+        decrement.wheelLabel = pick.option.label;
+        delete decrement.candidates;
+        wheelResult = {
+          label: pick.option.label,
+          giftName: String(pick.option.row.name || pick.option.label),
+          giftId: String(pick.option.row.giftId || ""),
+        };
       }
       const resolved = decrement.ladder === true
         ? resolveLadderStockRow(prizes, decrement, hint)
@@ -1202,6 +1384,14 @@ async function applyCampaignPrizeClaim(db, input) {
           clientRemaining: clientClaim.remaining_chances,
         });
       }
+      if (wheelResult) {
+        // TAG-154: the server picked the gift, so it writes the won list too.
+        const prior = !createdReceipt && claimStarted(receipt) && Array.isArray(receipt.prizes_won)
+          ? receipt.prizes_won.map((x) => String(x || "")).filter(Boolean)
+          : [];
+        patch.prizes_won = prior.concat([wheelResult.label]);
+        patch.prize_won = patch.prizes_won.join(" + ");
+      }
       patch.game_played = true;
       if (createdReceipt || receipt.claimedAt == null) {
         patch.claimedAt = admin.firestore.FieldValue.serverTimestamp();
@@ -1221,7 +1411,7 @@ async function applyCampaignPrizeClaim(db, input) {
       if (pooledSources.length > 0) payload.claim_stock_sources = pooledSources;
       tx.set(receiptRef, payload, { merge: true });
     }
-    return { applied, hadReceipt: !!receipt, trim };
+    return { applied, hadReceipt: !!receipt, trim, wheel: wheelResult };
   });
 
   await Promise.all(decrements.map((decrement) => recordShards(db, eventId, decrement).catch((err) => {
@@ -1234,6 +1424,7 @@ async function applyCampaignPrizeClaim(db, input) {
     grantedUnits: result.trim ? result.trim.granted : null,
     matchedRewardValue: result.trim ? patch.matched_reward_value : null,
     claimedGifts: result.trim ? (patch.claimed_gifts || null) : null,
+    wheelPick: result.wheel || null,
   };
 }
 
@@ -1310,7 +1501,7 @@ async function decrementCampaignPrizeImpl(request) {
 
 // Non-enumerable so index.js Object.assign does not expose it as a function group.
 Object.defineProperty(exports, "_testing", {
-  value: { NO_BRANCH_STOCK_MESSAGE, strictBranchStock, isGeneralPrizeRow, findBestPrizeMatchIndex, resolvePrizeIndexForDecrement, resolveLadderStockRow, ladderRowConflicts, storeCodeFromReceiptNumber, branchIdFromStoreCode, findSharedPoolRow, sharedPoolEnabled, applyCampaignPrizeClaim, receiptUnitLimit,
+  value: { NO_BRANCH_STOCK_MESSAGE, WHEEL_PICK_SENTINEL, pickWheelPrize, ruleGiftKeys, wheelLabelOfRow, strictBranchStock, isGeneralPrizeRow, findBestPrizeMatchIndex, resolvePrizeIndexForDecrement, resolveLadderStockRow, ladderRowConflicts, storeCodeFromReceiptNumber, branchIdFromStoreCode, findSharedPoolRow, sharedPoolEnabled, applyCampaignPrizeClaim, receiptUnitLimit,
     piecesPerOffer, claimedUnits, recordClaimFailure, trimDecrementsToLimit, trimPatchToDecrements, planConsumingClaim },
   enumerable: false,
 });
