@@ -104,7 +104,9 @@ void main() {
       expect(CatalogBarcodeFill.nameMatches('ام اند ام شوكو تريت 8', _mmTreat), isFalse);
       expect(CatalogBarcodeFill.nameMatches('ام اند ام شوكو تريت ٨٢جم', _mmTreat), isTrue);
       expect(CatalogBarcodeFill.nameMatches('ام اند ام شوكو تريت ٨٠جم', _mmTreat), isFalse);
-      expect(CatalogBarcodeFill.nameMatches('ام اند ام شوكو تريت 82 جم', 'ام اند ام شوكو تريت 82جم'), isFalse);
+      // TAG-153 (AIR-94): a unit written apart is the same number now.
+      expect(CatalogBarcodeFill.nameMatches('ام اند ام شوكو تريت 82 جم', 'ام اند ام شوكو تريت 82جم'), isTrue);
+      expect(CatalogBarcodeFill.nameMatches('ام اند ام شوكو تريت 80 جم', 'ام اند ام شوكو تريت 82جم'), isFalse);
     });
 
     test('a join leaves no room for another slip, and never with a short cut', () {

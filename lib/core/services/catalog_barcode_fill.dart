@@ -29,6 +29,19 @@
 ///   (ب) two neighbouring words, one of two letters or fewer, may be joined
 ///   when the joined word equals a catalog word exactly («تود اى» for
 ///   «توداى»); a joined line allows no other letter slip and no (أ) cut;
+/// * TAG-153 (AIR-94), only when all the rules above say no: (ج) a word of
+///   [kTypoMinLength] letters or more may have two neighbouring letters
+///   swapped («توفكيس» for «توفيكس»), and a word of [kTwoTyposMinLength]
+///   letters or more may be two letters off (still one such word per line);
+///   a number may come without its weight or volume unit («200» for «200جم»),
+///   never another number; (د) with the whole catalog known
+///   ([CatalogVocabulary], [candidates] only): up to two words at the START
+///   of the line may be extra when they are a brand of the catalog (first
+///   word only, one letter slip allowed) or a common word used by several
+///   brands (بسكويت، شوكولاته), and the rest of the line starts with the
+///   catalog name's own first word («مكفتيز بسكويت جوي» for «جوي فادج
+///   البندق 6ق»). A rest of one word only counts when the line is as long
+///   as the till cut ([kTruncatedLineMinLength]);
 /// * one candidate, or up to [kCatalogFillMaxCandidates] candidates that sit
 ///   in exactly the same offer rules; in both cases a candidate must be
 ///   listed in at least one rule. With several candidates the smallest
@@ -44,6 +57,19 @@ const int kCatalogFillMaxCandidates = 30;
 /// names at about 17-18 characters; the cut lines seen were 17 to 19 long.
 const int kTruncatedLineMinLength = 17;
 
+/// TAG-153 (AIR-94): the shortest word (both words) in which two
+/// neighbouring letters may be swapped («توفكيس» for «توفيكس»). Shorter words
+/// keep the TAG-126 one-letter rule only (4 letters), so «جوي» and «جوز» stay
+/// apart.
+const int kTypoMinLength = 5;
+
+/// TAG-153 (AIR-94): the shortest word (both words) that may be two letters
+/// off (insert, delete, change or a swap of neighbours count one each).
+const int kTwoTyposMinLength = 8;
+
+/// TAG-153 (AIR-94): how many extra brand / common words may lead the line.
+const int kMaxExtraLeadingWords = 2;
+
 /// Marks a line whose barcode came from the catalog (audit on the receipt).
 const String kBarcodeSourceCatalogFill = 'catalog_fill';
 
@@ -56,6 +82,40 @@ class CatalogProductRef {
   final String name;
   final String barcode;
   const CatalogProductRef({required this.name, required this.barcode});
+}
+
+/// TAG-153 (AIR-94, rule د): what the whole catalog says about its words.
+///
+/// * [brands]: the first word of every catalog name (the brand as the
+///   catalog writes it: «مكفيتيز», «جوي», «اوريو»).
+/// * [common]: a word with letters (3 or more, no digit) that is NOT the
+///   first word in at least two names whose first words differ: a word
+///   several brands share («بسكويت», «شوكولاته»), not a product's own word.
+class CatalogVocabulary {
+  final Set<String> brands;
+  final Set<String> common;
+  const CatalogVocabulary._(this.brands, this.common);
+
+  static const CatalogVocabulary empty = CatalogVocabulary._({}, {});
+
+  factory CatalogVocabulary.of(Iterable<String> names) {
+    final brands = <String>{};
+    final brandsUsing = <String, Set<String>>{};
+    for (final name in names) {
+      final words = CatalogBarcodeFill._words(name);
+      if (words.isEmpty) continue;
+      brands.add(words.first);
+      for (final w in words.skip(1)) {
+        if (w.length < 3 || CatalogBarcodeFill._digits.hasMatch(w)) continue;
+        (brandsUsing[w] ??= <String>{}).add(words.first);
+      }
+    }
+    final common = {
+      for (final e in brandsUsing.entries)
+        if (e.value.length >= 2) e.key,
+    };
+    return CatalogVocabulary._(brands, common);
+  }
 }
 
 class CatalogBarcodeFill {
@@ -194,18 +254,164 @@ class CatalogBarcodeFill {
   /// The TAG-126/TAG-149 rules run first, unchanged, so a line they accept is
   /// always accepted. Only when they say no, the two TAG-151 (AIR-93) rules for
   /// a name the cashier cut or split are tried: [_shortCutLastWord] and
-  /// [_mergedSplitWord].
-  static bool nameMatches(String lineName, String catalogName) {
+  /// [_mergedSplitWord]. Only when those say no too, the TAG-153 (AIR-94)
+  /// rules: a typo in a long word or a number without its unit
+  /// ([_typoOrBareNumber]), and, when [vocabulary] is given, extra brand /
+  /// common words leading the line ([_extraLeadingWords]).
+  static bool nameMatches(String lineName, String catalogName, {CatalogVocabulary? vocabulary}) {
     final line = _words(lineName);
     final cat = _words(catalogName);
     if (cat.isEmpty) return false;
     if (_wordsMatch(line, cat)) return true;
-    return _shortCutLastWord(line, cat) || _mergedSplitWord(line, cat);
+    if (_shortCutLastWord(line, cat) || _mergedSplitWord(line, cat)) return true;
+    final l = _bareNumbers(line);
+    final c = _bareNumbers(cat);
+    if (_typoOrBareNumber(l, c)) return true;
+    return vocabulary != null && _extraLeadingWords(lineName, l, c, vocabulary);
+  }
+
+  /// TAG-153 (AIR-94): the weight and volume units a number may come with.
+  static const Set<String> _units = {
+    'جم', 'جرام', 'جرامات', 'جر', 'ج', 'g', 'gm', 'gr', 'grm', //
+    'مل', 'ml', 'لتر', 'l',
+  };
+  static final RegExp _numberWithUnit = RegExp(r'^(\d+(?:\.\d+)?)([^\d.]*)$');
+
+  /// TAG-153 (AIR-94): numbers written without their unit, so «200»,
+  /// «200جم» and «200 جم» all read «200». A unit word after a bare number is
+  /// dropped (but a lone «ج» stays: «170 ج م» is a price, not a weight). A
+  /// number with any other suffix («6ق») is kept as it is. 28, 280 and 2800
+  /// stay different numbers.
+  static List<String> _bareNumbers(List<String> words) {
+    final out = <String>[];
+    for (int i = 0; i < words.length; i++) {
+      final w = words[i];
+      final m = _numberWithUnit.firstMatch(w);
+      if (m == null) {
+        out.add(w);
+        continue;
+      }
+      final unit = m.group(2)!;
+      if (unit.isNotEmpty && !_units.contains(unit)) {
+        out.add(w);
+        continue;
+      }
+      out.add(m.group(1)!);
+      if (unit.isEmpty && i + 1 < words.length && words[i + 1] != 'ج' && _units.contains(words[i + 1])) {
+        i++;
+      }
+    }
+    return out;
+  }
+
+  /// TAG-153 (AIR-94): [a] and [b] are at most [max] edits apart, where an
+  /// insert, a delete, a change or a swap of two neighbouring letters count
+  /// one each (optimal string alignment).
+  static int _editsUpTo(String a, String b, int max) {
+    if ((a.length - b.length).abs() > max) return max + 1;
+    final d = List.generate(a.length + 1, (_) => List<int>.filled(b.length + 1, 0));
+    for (int i = 0; i <= a.length; i++) {
+      d[i][0] = i;
+    }
+    for (int j = 0; j <= b.length; j++) {
+      d[0][j] = j;
+    }
+    for (int i = 1; i <= a.length; i++) {
+      for (int j = 1; j <= b.length; j++) {
+        final cost = a[i - 1] == b[j - 1] ? 0 : 1;
+        var v = d[i - 1][j] + 1;
+        if (d[i][j - 1] + 1 < v) v = d[i][j - 1] + 1;
+        if (d[i - 1][j - 1] + cost < v) v = d[i - 1][j - 1] + cost;
+        if (i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1] && d[i - 2][j - 2] + 1 < v) {
+          v = d[i - 2][j - 2] + 1;
+        }
+        d[i][j] = v;
+      }
+    }
+    return d[a.length][b.length];
+  }
+
+  /// TAG-153 (AIR-94, rule ج): a typo the TAG-126/TAG-149 rules do not take,
+  /// in a long word: two neighbouring letters swapped when both words are
+  /// [kTypoMinLength] letters or more («توفكيس» / «توفيكس»), or two letters
+  /// off when both are [kTwoTyposMinLength] or more. No digits. A leading
+  /// «ال» is not counted in the length and is not a letter off, so
+  /// «المحلة» / «الحملة» (4 letters each without it) never pass, and
+  /// «الشوكولاته» / «شوكولاته» do.
+  static bool typoApart(String a, String b) {
+    if (a == b) return false;
+    if (_digits.hasMatch(a) || _digits.hasMatch(b)) return false;
+    a = _withoutArticle(a);
+    b = _withoutArticle(b);
+    final shorter = a.length < b.length ? a.length : b.length;
+    if (a == b) return shorter >= kTypoMinLength;
+    if (shorter < kTypoMinLength) return false;
+    final max = shorter >= kTwoTyposMinLength ? 2 : 1;
+    return _editsUpTo(a, b, max) <= max;
+  }
+
+  static String _withoutArticle(String w) =>
+      w.length > 4 && w.startsWith('ال') ? w.substring(2) : w;
+
+  /// TAG-153 (AIR-94, rule ج): the usual word rules on lines whose numbers
+  /// lost their unit, with [typoApart] as one more kind of one-word slip.
+  static bool _typoOrBareNumber(List<String> line, List<String> cat) =>
+      _wordsMatch(line, cat, typos: true);
+
+  /// TAG-153 (AIR-94, rule د): the till wrote the brand and a common word
+  /// before the product's own name, and the catalog name has neither
+  /// («مكفتيز بسكويت جوي» for «جوي فادج البندق 6ق»).
+  ///
+  /// Up to [kMaxExtraLeadingWords] words at the START of the line are
+  /// dropped when each one is, in the whole catalog [v], a common word
+  /// ([CatalogVocabulary.common], exactly) or, for the line's first word
+  /// only, a brand ([CatalogVocabulary.brands], exactly or one letter /
+  /// [typoApart] off). The words left must:
+  /// * start with the catalog name's own first word, exactly, with letters,
+  ///   3 letters or more, and not a common word;
+  /// * match the catalog name by the usual rules ([_typoOrBareNumber]), with
+  ///   no slip left when the brand was already a slip;
+  /// * be two words or more, or one word when the line is as long as the till
+  ///   cut ([kTruncatedLineMinLength]): the product's own name was cut off.
+  /// Extra words in the middle or at the end (a flavour, a size) are never
+  /// dropped.
+  static bool _extraLeadingWords(String lineName, List<String> line, List<String> cat, CatalogVocabulary v) {
+    if (cat.isEmpty || line.length < 2) return false;
+    final head = cat.first;
+    if (head.length < 3 || _digits.hasMatch(head) || v.common.contains(head)) return false;
+    for (int drop = 1; drop <= kMaxExtraLeadingWords && drop < line.length; drop++) {
+      final rest = line.sublist(drop);
+      if (rest.first != head) continue;
+      bool slip = false;
+      bool ok = true;
+      for (int k = 0; k < drop && ok; k++) {
+        final w = line[k];
+        if (cat.contains(w)) {
+          ok = false;
+        } else if (v.common.contains(w)) {
+          continue;
+        } else if (k == 0 && v.brands.contains(w)) {
+          continue;
+        } else if (k == 0 &&
+            v.brands.any((b) => b != head && (oneLetterApart(w, b) || typoApart(w, b)))) {
+          slip = true;
+        } else {
+          ok = false;
+        }
+      }
+      if (!ok) continue;
+      if (rest.length == 1) {
+        if (normalize(lineName).length >= kTruncatedLineMinLength) return true;
+        continue;
+      }
+      if (_wordsMatch(rest, cat, fuzzyBudget: slip ? 0 : 1, typos: true)) return true;
+    }
+    return false;
   }
 
   /// The TAG-126/TAG-149 word rules. [fuzzyBudget] is how many words may be
   /// one letter or one vowel apart (one by default).
-  static bool _wordsMatch(List<String> line, List<String> cat, {int fuzzyBudget = 1}) {
+  static bool _wordsMatch(List<String> line, List<String> cat, {int fuzzyBudget = 1, bool typos = false}) {
     if (line.length < 2 || cat.isEmpty) return false;
     final used = List<bool>.filled(cat.length, false);
     int fuzzy = 0;
@@ -226,7 +432,11 @@ class CatalogBarcodeFill {
       if (found < 0 && !isNumber) {
         for (int c = 0; c < cat.length && found < 0; c++) {
           // TAG-149: the vowel rules never touch the first word (the brand).
-          if (!used[c] && (oneLetterApart(w, cat[c]) || (k > 0 && vowelApart(w, cat[c])))) {
+          if (!used[c] &&
+              (oneLetterApart(w, cat[c]) ||
+                  (k > 0 && vowelApart(w, cat[c])) ||
+                  // TAG-153 (AIR-94): only in the TAG-153 pass.
+                  (typos && typoApart(w, cat[c])))) {
             found = c;
             foundFuzzy = true;
           }
@@ -313,12 +523,22 @@ class CatalogBarcodeFill {
   }
 
   /// Distinct barcodes of the catalog products that [lineName] names.
-  static List<String> candidates(String lineName, Iterable<CatalogProductRef> catalog) {
+  ///
+  /// TAG-153 (AIR-94): the catalog's own words ([CatalogVocabulary]) let a
+  /// line lead with an extra brand or common word; pass [vocabulary] when
+  /// calling for many lines of the same catalog, so it is built once.
+  static List<String> candidates(
+    String lineName,
+    Iterable<CatalogProductRef> catalog, {
+    CatalogVocabulary? vocabulary,
+  }) {
+    final items = catalog is List<CatalogProductRef> ? catalog : catalog.toList();
+    final vocab = vocabulary ?? CatalogVocabulary.of(items.map((c) => c.name));
     final out = <String>{};
-    for (final item in catalog) {
+    for (final item in items) {
       final barcode = item.barcode.trim();
       if (barcode.isEmpty || item.name.trim().isEmpty) continue;
-      if (nameMatches(lineName, item.name)) out.add(barcode);
+      if (nameMatches(lineName, item.name, vocabulary: vocab)) out.add(barcode);
     }
     final list = out.toList()..sort();
     return list;

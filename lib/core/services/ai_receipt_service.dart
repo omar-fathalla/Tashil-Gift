@@ -2407,6 +2407,8 @@ isValid (boolean), receiptNumber (string), targetCompanyTotal (number), receiptD
                 for (final e in catalogBarcodeMap.entries)
                   CatalogProductRef(name: e.key, barcode: e.value),
               ];
+        // TAG-153 (AIR-94): the catalog's own words, built once for all lines.
+        late final fillVocabulary = CatalogVocabulary.of(fillCatalog.map((c) => c.name));
         if (promotionalRules.isNotEmpty && result.extractedProducts.isNotEmpty) {
           final catalog = fillCatalog;
           final filled = await PromotionalRuleMatcher.fillMissingBarcodes(
@@ -2608,7 +2610,7 @@ isValid (boolean), receiptNumber (string), targetCompanyTotal (number), receiptD
             // safely names a catalog product keeps the company flag it used
             // to get, without a barcode.
             if (!item.isTargetCompany &&
-                CatalogBarcodeFill.candidates(item.name, fillCatalog).isNotEmpty) {
+                CatalogBarcodeFill.candidates(item.name, fillCatalog, vocabulary: fillVocabulary).isNotEmpty) {
               return item.copyWith(isTargetCompany: true);
             }
             return item;
@@ -5245,6 +5247,8 @@ class PromotionalRuleMatcher {
     if (catalog.isEmpty || products.isEmpty) return products;
     if (!rules.any((r) => r.hasListedItems)) return products;
     final perLine = <int, List<String>>{};
+    // TAG-153 (AIR-94): the catalog's own words (brands, common words), once.
+    final vocabulary = CatalogVocabulary.of(catalog.map((c) => c.name));
     // TAG-149 (AIR-92, rule ج): lines whose printed barcode is in no catalog
     // product and whose name names exactly one product whose barcode is one
     // digit away from the printed one.
@@ -5256,7 +5260,8 @@ class PromotionalRuleMatcher {
       final printed = p.barcode.trim();
       if (printed.isNotEmpty) {
         if (catalogBarcodes.contains(printed)) continue;
-        final found = CatalogBarcodeFill.candidates(p.name, catalog);
+        // TAG-153: no extra leading brand words when correcting a printed code.
+        final found = CatalogBarcodeFill.candidates(p.name, catalog, vocabulary: CatalogVocabulary.empty);
         // Both ways: the line names the product AND the product's name names
         // the line, so a short line («سويس فرو بار») with the real barcode
         // of a sibling product is never «corrected».
@@ -5274,7 +5279,7 @@ class PromotionalRuleMatcher {
         }
         continue;
       }
-      final found = CatalogBarcodeFill.candidates(p.name, catalog);
+      final found = CatalogBarcodeFill.candidates(p.name, catalog, vocabulary: vocabulary);
       if (found.isNotEmpty && found.length <= kCatalogFillMaxCandidates) perLine[i] = found;
     }
     if (perLine.isEmpty) return products;
