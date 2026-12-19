@@ -73,6 +73,9 @@ test("thinking config follows the target model family", () => {
   const g2 = { thinkingConfig: { thinkingBudget: 1024 } };
   assert.deepStrictEqual(adaptGenerationConfig(g2, "gemini-3.6-flash").thinkingConfig, { thinkingLevel: "low" });
   assert.strictEqual(adaptGenerationConfig({ temperature: 0 }, "gemini-2.5-flash").thinkingConfig, undefined);
+  // gemini-helium rejects thinkingBudget (400), so it must get thinkingLevel.
+  assert.deepStrictEqual(adaptGenerationConfig(g2, "gemini-helium").thinkingConfig, { thinkingLevel: "low" });
+  assert.strictEqual(adaptGenerationConfig(g3, "gemini-helium"), g3);
 });
 
 test("fast primary answers alone, no hedge", async () => {

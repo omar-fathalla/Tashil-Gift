@@ -113,6 +113,13 @@ class GeminiModelPreset {
       isLatest: true,
     ),
     GeminiModelPreset(
+      id: AiModels.geminiHelium,
+      titleAr: 'جيميناي هيليوم (للتجربة)',
+      titleEn: 'Gemini Helium (Trial)',
+      descriptionAr: 'أحدث موديل من جوجل (ديسمبر 2026). للتجربة جنب 3.7 فلاش قبل أي تغيير للافتراضي، لأن سرعته ودقته على فواتيرنا لسه ما اتقاستش.',
+      badge: 'تجريبي 🧪',
+    ),
+    GeminiModelPreset(
       id: AiModels.gemini36Flash,
       titleAr: 'جيميناي 3.6 فلاش (الاحتياطي الأول)',
       titleEn: '${AiModels.gemini36FlashLabel} (Primary Fallback)',
