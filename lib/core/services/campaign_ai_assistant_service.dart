@@ -529,6 +529,36 @@ $rawIdeaText
   }
 
   /// Generates a bulletproof, formatted AI system prompt from existing promotional rules, spend, and conditions.
+  static const String branchLinePrefix = '- الفروع المعتمدة حصراً:';
+
+  /// TAG-156: keeps the prompt's branch line in step with the campaign's
+  /// branches. The line was written only when the rules were re-synced, so a
+  /// campaign switched to all branches kept its old list and the AI rejected
+  /// receipts of the new branches with «الفرع غير مشارك في العرض».
+  ///
+  /// With [branchNames] empty (all branches) the line is removed. Otherwise
+  /// it is replaced, or added after the chain line when the prompt has one.
+  /// Any other text of the prompt is left as it is.
+  static String syncBranchLine(String prompt, List<String> branchNames) {
+    final names = branchNames.map((b) => b.trim()).where((b) => b.isNotEmpty).toList();
+    final line = names.isEmpty ? null : '$branchLinePrefix [${names.join("، ")}].';
+    final lines = prompt.split('\n');
+    final at = lines.indexWhere((l) => l.trimLeft().startsWith(branchLinePrefix));
+    if (at >= 0) {
+      if (line == null) {
+        lines.removeAt(at);
+      } else {
+        lines[at] = line;
+      }
+      return lines.join('\n');
+    }
+    if (line == null) return prompt;
+    final chain = lines.indexWhere((l) => l.trimLeft().startsWith('- السلسلة/السلاسل المعتمدة:'));
+    if (chain < 0) return prompt;
+    lines.insert(chain + 1, line);
+    return lines.join('\n');
+  }
+
   static String generateFormattedSystemPrompt({
     required String targetCompany,
     required double minimumSpend,
@@ -579,7 +609,7 @@ $rawIdeaText
       buffer.writeln('🏢 شروط السلسلة والفروع:');
       buffer.writeln('- السلسلة/السلاسل المعتمدة: $chainClarification.');
       if (allowedBranches.isNotEmpty) {
-        buffer.writeln('- الفروع المعتمدة حصراً: [${allowedBranches.join("، ")}].');
+        buffer.writeln('$branchLinePrefix [${allowedBranches.join("، ")}].');
       }
       buffer.writeln('- الأولوية لكود المتجر ورقم الـ POS: يجب استخراج كود الفرع من حقل Store أو POS أو رقم المعاملة/الباركود ومطابقته أولاً، مع تجاهل أي إعلانات افتتاح فروع أخرى مطبوعة في تذييل الفاتورة.');
       buffer.writeln();

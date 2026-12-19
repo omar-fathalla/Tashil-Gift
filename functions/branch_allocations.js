@@ -69,16 +69,36 @@ function cleanPrizes(list) {
   return list.map(cleanPrize);
 }
 
-const prizeKey = (p) => `${s(p.branchName).toLowerCase()}|${s(p.giftId || p.name).toLowerCase()}`;
-
 const normBranch = (v) => s(v).toLowerCase()
   .replace(/[\u064B-\u065F\u0670\u0640]/g, "").replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي")
   .replace(/\s*\([^)]*\)|\s*\[[^\]]*\]/g, " ").replace(/^\s*فرع\s+/, "").replace(/\s+/g, " ").trim();
 
+/** TAG-156: a row's branch is its id; rows saved without one use the name. */
+const branchKeyOf = (p) => (s(p.branchId) ? `id:${s(p.branchId).toLowerCase()}` : `name:${normBranch(p.branchName)}`);
+const prizeKey = (p) => `${branchKeyOf(p)}|${s(p.giftId || p.name).toLowerCase()}`;
+
+/**
+ * TAG-156: same branch name. Equal after stripping the city in brackets and
+ * "فرع"; never a part of the name («سموحة» is not «سموحة ميني»).
+ */
 function branchMatches(a, b) {
   const x = normBranch(a), y = normBranch(b);
-  if (!x || !y) return false;
-  return x === y || (x.length >= 3 && y.includes(x)) || (y.length >= 3 && x.includes(y));
+  return !!x && x === y;
+}
+
+/** A receipt bucket ({branch, branchId}) is the branch of row [p]: ids when both have one, else names. */
+function bucketIsRow(bucket, p) {
+  const a = s(bucket.branchId), b = s(p.branchId);
+  if (a && b) return a.toLowerCase() === b.toLowerCase();
+  return branchMatches(bucket.branch, p.branchName);
+}
+
+/** Receipt bucket key: the receipt's branch id when it has one, else its branch name. */
+function receiptBucket(d) {
+  const id = s(d.branch_id || d.branchId);
+  const br = s(d.canonical_branch || d.branch_detected || d.branchName || d.branch);
+  if (!id && !br) return null;
+  return { key: id ? `id:${id.toLowerCase()}` : `name:${normBranch(br)}`, branch: br, branchId: id };
 }
 
 /**
@@ -94,11 +114,10 @@ function buildHandedOut(txDocs, cutoffMs) {
         : (typeof d.timestamp === "string" ? Date.parse(d.timestamp) : NaN);
       if (Number.isFinite(t) && t <= cutoffMs) continue;
     }
-    const br = s(d.canonical_branch || d.branch_detected || d.branchName || d.branch);
-    if (!br) continue;
-    const key = normBranch(br);
-    if (!byBranch.has(key)) byBranch.set(key, { branch: br, gifts: new Map() });
-    const m = byBranch.get(key).gifts;
+    const rb = receiptBucket(d);
+    if (!rb) continue;
+    if (!byBranch.has(rb.key)) byBranch.set(rb.key, { branch: rb.branch, branchId: rb.branchId, gifts: new Map() });
+    const m = byBranch.get(rb.key).gifts;
     const add = (k, q) => { k = s(k).toLowerCase(); if (k) m.set(k, (m.get(k) || 0) + q); };
     const cg = Array.isArray(d.claimed_gifts) ? d.claimed_gifts : [];
     if (cg.length) {
@@ -127,7 +146,7 @@ function handedOutFor(handed, p) {
   const id = s(p.giftId).toLowerCase(), name = s(p.name).toLowerCase();
   let total = 0;
   for (const b of handed) {
-    if (!branchMatches(b.branch, p.branchName)) continue;
+    if (!bucketIsRow(b, p)) continue;
     const g = b.gifts;
     if (id && g.has(id)) total += g.get(id);
     else if (name && g.has(name)) total += g.get(name);
@@ -192,11 +211,10 @@ function buildClaimed(txDocs, cutoffMs) {
     }
     const cg = Array.isArray(d.claimed_gifts) ? d.claimed_gifts : [];
     if (!cg.length) continue;
-    const br = s(d.canonical_branch || d.branch_detected || d.branchName || d.branch);
-    if (!br) continue;
-    const key = normBranch(br);
-    if (!byBranch.has(key)) byBranch.set(key, { branch: br, ids: new Map(), names: new Map() });
-    const b = byBranch.get(key);
+    const rb = receiptBucket(d);
+    if (!rb) continue;
+    if (!byBranch.has(rb.key)) byBranch.set(rb.key, { branch: rb.branch, branchId: rb.branchId, ids: new Map(), names: new Map() });
+    const b = byBranch.get(rb.key);
     for (const g of cg) {
       if (!g || typeof g !== "object") continue;
       const q = Math.trunc(Number(g.quantity ?? g.count ?? 1)) || 0;
@@ -217,7 +235,7 @@ function claimedFor(claimed, p) {
   const id = s(p.giftId).toLowerCase(), name = s(p.name).toLowerCase();
   let total = 0;
   for (const b of claimed) {
-    if (!s(p.branchName) || !branchMatches(b.branch, p.branchName)) continue;
+    if ((!s(p.branchName) && !s(p.branchId)) || !bucketIsRow(b, p)) continue;
     if (id) total += b.ids.get(id) || 0;
     if (name) total += b.names.get(name) || 0;
   }
@@ -253,6 +271,57 @@ function capRemainingToClaimed(oldPrizes, newPrizes, claimed) {
     }
   }
   return adjusted;
+}
+
+/**
+ * TAG-156: each branch stands alone. A new or changed row is refused when
+ *  - its branch name is another branch of the campaign (by the campaign's
+ *    branchNames / branchIds), which is how سموحة ميني's stock was written
+ *    on سموحة's row, or
+ *  - the list holds two rows of the same gift for the same branch.
+ * Untouched rows are not checked, so old data never blocks a save.
+ */
+function assertBranchRowsDistinct(oldPrizes, newPrizes, branchNames, branchIds) {
+  const names = Array.isArray(branchNames) ? branchNames : [];
+  const ids = Array.isArray(branchIds) ? branchIds : [];
+  const idOfName = new Map();
+  names.forEach((n, i) => {
+    const k = normBranch(n);
+    const id = s(ids[i]);
+    if (!k || !id) return;
+    // A name listed twice with two ids is not a reliable reference.
+    idOfName.set(k, idOfName.has(k) && idOfName.get(k) !== id ? null : id);
+  });
+  const old = new Map();
+  for (const p of oldPrizes || []) {
+    if (!p) continue;
+    if (!old.has(prizeKey(p))) old.set(prizeKey(p), []);
+    old.get(prizeKey(p)).push(p);
+  }
+  const isChanged = (p) => !(old.get(prizeKey(p)) || []).some((o) => s(o.branchName) === s(p.branchName) &&
+    (Number(o.allocatedQuantity) || 0) === p.allocatedQuantity &&
+    (Number(o.remainingQuantity) || 0) === p.remainingQuantity);
+  const byKey = new Map();
+  for (const p of newPrizes) {
+    if (!s(p.branchName) && !s(p.branchId)) continue;
+    const key = prizeKey(p);
+    if (!byKey.has(key)) byKey.set(key, []);
+    byKey.get(key).push(p);
+  }
+  for (const rows of byKey.values()) {
+    if (rows.length > 1 && rows.some(isChanged)) {
+      throw new HttpsError("failed-precondition",
+        `فيه صفين رصيد لنفس الهدية (${rows[0].name}) في نفس الفرع (${rows[0].branchName}). حدّث الصفحة واحفظ تاني.`);
+    }
+  }
+  for (const p of newPrizes) {
+    if (!s(p.branchId) || !s(p.branchName) || !isChanged(p)) continue;
+    const named = idOfName.get(normBranch(p.branchName));
+    if (named && named.toLowerCase() !== s(p.branchId).toLowerCase()) {
+      throw new HttpsError("failed-precondition",
+        `صف رصيد (${p.name}) مكتوب باسم فرع (${p.branchName}) وهو تبع فرع تاني. حدّث الصفحة واحفظ تاني.`);
+    }
+  }
 }
 
 async function loadReceiptsAndCutoff(db, eventId) {
@@ -406,6 +475,7 @@ async function bulk(db, data, slug, performedBy, locked = "") {
       if (s(snap.get("companySlug")).toLowerCase() !== slug) {
         throw new HttpsError("permission-denied", "الحملة لا تتبع هذه الشركة.");
       }
+      assertBranchRowsDistinct(snap.get("allocatedPrizes"), items[i].prizes, snap.get("branchNames"), snap.get("branchIds"));
       warnings.push(...assertConsumedKept(snap.get("allocatedPrizes"), items[i].prizes, loaded[i].handed));
       adjusted.push(...capRemainingToClaimed(snap.get("allocatedPrizes"), items[i].prizes, loaded[i].claimed));
     });
@@ -508,5 +578,5 @@ module.exports = {
   updateBranchAllocationsHandler,
   loadClaimed,
   claimedFor,
-  _test: { cleanPrize, assertConsumedKept, authorize, buildHandedOut, buildClaimed, claimedFor, capRemainingToClaimed, lockedEventOf, giftKeysOf },
+  _test: { cleanPrize, assertConsumedKept, authorize, buildHandedOut, buildClaimed, claimedFor, capRemainingToClaimed, assertBranchRowsDistinct, branchMatches, lockedEventOf, giftKeysOf },
 };

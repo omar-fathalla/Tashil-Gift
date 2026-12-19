@@ -127,6 +127,45 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
   // Controllers map: key = "${eventId}_${branchName}_${giftKey}"
   final Map<String, TextEditingController> _controllers = {};
   final Map<String, int> _claimedCache = {};
+
+  /// TAG-156: branch id of every branch shown on the screen, by its name.
+  /// Rows and receipts are matched to a branch by this id, never by a part
+  /// of the name.
+  Map<String, String> _branchIdByName = const {};
+
+  /// TAG-156: every branch of the chain(s) of an all-branches campaign,
+  /// keyed by the campaign's retailChainId. Loaded once per chain.
+  final Map<String, List<MapEntry<String, String>>> _chainBranches = {};
+  final Set<String> _chainBranchesLoading = {};
+
+  void _loadChainBranches(String retailChainId) {
+    final key = retailChainId.trim();
+    if (key.isEmpty || _chainBranches.containsKey(key) || !_chainBranchesLoading.add(key)) return;
+    FirebaseFirestore db;
+    try {
+      db = ref.read(firestoreProvider);
+    } catch (_) {
+      return;
+    }
+    final ids = key.split(RegExp(r'[,،]')).map((s) => s.trim()).where((s) => s.isNotEmpty).take(30).toList();
+    if (ids.isEmpty) return;
+    db.collection('branches').where('retailChainId', whereIn: ids).get().then((snap) {
+      final out = <MapEntry<String, String>>[];
+      for (final d in snap.docs) {
+        final m = d.data();
+        final name = (m['branchName'] ?? '').toString().trim();
+        final city = (m['city'] ?? '').toString().trim();
+        if (name.isEmpty) continue;
+        // Same display name the campaign editor saves in branchNames.
+        final display = city.isNotEmpty && !name.contains(city) && !name.contains('(') ? '$name ($city)' : name;
+        out.add(MapEntry(d.id, display));
+      }
+      out.sort((a, b) => a.value.compareTo(b.value));
+      if (mounted) setState(() => _chainBranches[key] = out);
+    }).catchError((Object _) {
+      _chainBranchesLoading.remove(key);
+    });
+  }
   /// Stored remainingQuantity per cell (what claims are checked against), null = no row.
   final Map<String, int?> _storedRemainingCache = {};
 
@@ -247,6 +286,7 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
         cellAllocations: cellAllocations,
         claimedCache: _claimedCache,
         branches: branches,
+        branchIdsByName: _branchIdByName,
         notes: isAr ? 'تغذية وتثبيت الرصيد من شاشة الأرصدة' : 'Stock quota sync from Branch Balances',
         performedBy: 'مشرف شركة الدعاية / العمليات',
       );
@@ -1040,8 +1080,16 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
     );
   }
 
-  static bool _matchesBranchName(String b1, String b2) {
-    return CompanyGiftsService.matchesBranchName(b1, b2);
+  /// TAG-156: stock row [p] belongs to the screen branch [branchName] /
+  /// [branchId]: same id when both have one, else the same name.
+  static bool _rowIsBranch(AllocatedPrize p, String branchName, String branchId) {
+    if (p.branchName.trim().isEmpty && p.branchId.trim().isEmpty) return false;
+    return CompanyGiftsService.isSameBranch(
+      rowBranchId: p.branchId,
+      rowBranchName: p.branchName,
+      branchId: branchId,
+      branchName: branchName,
+    );
   }
 
   static EventModel? _findEventForGift(CompanyGiftModel gift, List<EventModel> events) {
@@ -1076,24 +1124,45 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
     required List<DocumentSnapshot> txDocs,
     List<CampaignStockSettlementModel> settlements = const [],
   }) {
-    // 1. Gather all unique canonical branches
+    // 1. Gather all unique canonical branches, each with its branch id
+    // (TAG-156: rows and receipts are matched to a branch by id).
     final List<String> allBranches = [];
+    final Map<String, String> branchIdByName = {};
+    void addBranch(String name, String id) {
+      final n = name.trim();
+      if (n.isEmpty) return;
+      if (!allBranches.contains(n)) allBranches.add(n);
+      if (id.trim().isNotEmpty && !branchIdByName.containsKey(n)) branchIdByName[n] = id.trim();
+    }
+
     for (final event in events) {
-      if (event.branchNames.isNotEmpty) {
-        for (final b in event.branchNames) {
-          final trimmed = b.trim();
-          if (trimmed.isNotEmpty && !allBranches.contains(trimmed)) {
-            allBranches.add(trimmed);
-          }
-        }
+      for (var i = 0; i < event.branchNames.length; i++) {
+        addBranch(event.branchNames[i], i < event.branchIds.length ? event.branchIds[i] : '');
       }
-      for (final prize in event.allocatedPrizes) {
-        final bName = prize.branchName.trim();
-        if (bName.isNotEmpty && !allBranches.contains(bName)) {
-          allBranches.add(bName);
+      // All-branches campaigns list every branch of their chain, so a branch
+      // that has no row yet can still be given stock.
+      if (event.isAllBranches || event.branchNames.isEmpty) {
+        _loadChainBranches(event.retailChainId);
+        for (final b in _chainBranches[event.retailChainId.trim()] ?? const <MapEntry<String, String>>[]) {
+          addBranch(b.value, b.key);
         }
       }
     }
+    for (final event in events) {
+      for (final prize in event.allocatedPrizes) {
+        final bName = prize.branchName.trim();
+        if (bName.isEmpty) continue;
+        // A row whose id is already shown under another name stays under
+        // that branch; it does not add a second column for the same branch.
+        final idOwner = prize.branchId.trim().isEmpty
+            ? null
+            : branchIdByName.entries.where((e) => e.value == prize.branchId.trim()).map((e) => e.key).firstOrNull;
+        if (idOwner != null) continue;
+        addBranch(bName, prize.branchId);
+      }
+    }
+    _branchIdByName = branchIdByName;
+    final branchNameById = {for (final e in branchIdByName.entries) e.value: e.key};
 
     if (allBranches.isEmpty) {
       allBranches.add(isAr ? 'كافة الفروع / عام' : 'All Branches');
@@ -1185,16 +1254,13 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
       }
 
       final rawBranch = (data['canonical_branch'] ?? data['branch_detected'] ?? data['branchName'] ?? data['branch'] ?? '').toString().trim();
-      if (rawBranch.isEmpty) continue;
+      final rawBranchId = (data['branch_id'] ?? data['branchId'] ?? '').toString().trim();
+      if (rawBranch.isEmpty && rawBranchId.isEmpty) continue;
 
-      // Find canonical matching branch name from allBranches
-      String? matchedBranch;
-      for (final b in allBranches) {
-        if (_matchesBranchName(b, rawBranch)) {
-          matchedBranch = b;
-          break;
-        }
-      }
+      // TAG-156: the receipt's branch id first, then the one branch whose
+      // name the receipt names. No partial name match.
+      final String? matchedBranch = branchNameById[rawBranchId] ??
+          CompanyGiftsService.resolveBranchName(rawBranch, allBranches);
       if (matchedBranch == null) continue;
 
       final branchTally = txBranchDisbursedMap.putIfAbsent(matchedBranch, () => BranchClaimTally());
@@ -1274,8 +1340,7 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
             final pId = p.giftId.trim().toLowerCase();
             final pBranch = p.branchName.trim().toLowerCase();
             final isGiftMatch = pName == normGiftName || (normGiftId.isNotEmpty && pId == normGiftId);
-            final isBranchMatch = _matchesBranchName(p.branchName, branchName) ||
-                pBranch == branchName.toLowerCase() ||
+            final isBranchMatch = _rowIsBranch(p, branchName, branchIdByName[branchName] ?? '') ||
                 (branchName == (isAr ? 'كافة الفروع / عام' : 'All Branches') && pBranch.isEmpty);
             if (isGiftMatch && isBranchMatch) {
               matchedPrize = p;
@@ -1302,8 +1367,7 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
             giftName: gift.giftName,
             branchMatches: (p) {
               final pBranch = p.branchName.trim().toLowerCase();
-              return _matchesBranchName(p.branchName, branchName) ||
-                  pBranch == branchName.toLowerCase() ||
+              return _rowIsBranch(p, branchName, branchIdByName[branchName] ?? '') ||
                   (branchName == (isAr ? 'كافة الفروع / عام' : 'All Branches') && pBranch.isEmpty);
             },
           );

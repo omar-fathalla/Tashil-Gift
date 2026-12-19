@@ -4275,7 +4275,11 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
         companyLogoUrl: finalLogoUrl,
         minimumSpend: _minimumSpendController.text.trim().toDoubleOrNull() ?? 0,
         requiredProducts: productsList,
-        customPrompt: _customPromptController.text.trim(),
+        // TAG-156: the prompt's branch line follows the saved branches.
+        customPrompt: CampaignAiAssistantService.syncBranchLine(
+          _customPromptController.text.trim(),
+          _isAllBranches ? const [] : _selectedBranchNames,
+        ),
         welcomeTitle: _welcomeTitleController.text.trim(),
         welcomeMessage: _welcomeMessageController.text.trim(),
         termsAndConditions: _termsController.text.trim(),

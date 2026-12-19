@@ -427,7 +427,7 @@ class MultiCampaignReceiptEvaluator {
   /// or a name). An empty [branch] counts any allocation.
   @visibleForTesting
   static bool hasPrizeForBranch(EventModel campaign, String branch) =>
-      campaign.allocatedPrizes.any((p) => p.matchesBranch(branch));
+      campaign.allocatedPrizes.any((p) => campaign.rowIsBranch(p, branch));
 
   static _BranchResolution _resolveBranch({
     required String detectedBranch,

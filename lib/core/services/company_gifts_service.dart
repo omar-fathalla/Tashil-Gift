@@ -423,8 +423,11 @@ class CompanyGiftsService {
       final pGiftIdNorm = p.giftId.trim().toLowerCase();
       final pNameNorm = p.name.trim().toLowerCase();
 
-      final branchMatches = (targetBranchIdNorm.isNotEmpty && pBranchIdNorm == targetBranchIdNorm) ||
-          (pBranchNorm == targetBranchNorm);
+      // TAG-156: ids decide when both sides have one; else the exact name.
+      final branchMatches = (targetBranchIdNorm.isNotEmpty && pBranchIdNorm.isNotEmpty)
+          ? pBranchIdNorm == targetBranchIdNorm
+          : (pBranchNorm == targetBranchNorm ||
+              (pBranchNorm.isNotEmpty && matchesBranchName(p.branchName, branchName)));
       final giftMatches = pGiftIdNorm == targetGiftKeyNorm ||
           pNameNorm == targetGiftKeyNorm ||
           (masterGift != null && (pGiftIdNorm == masterGift.id.toLowerCase() || pNameNorm == masterGift.giftName.trim().toLowerCase()));
@@ -579,7 +582,21 @@ class CompanyGiftsService {
     return tokens.join(' ').trim();
   }
 
-  /// Helper to match branch names with fuzzy normalization (stripping city parentheticals and "فرع")
+  /// Branch id of the balances-screen branch [name] in [event]: the campaign's
+  /// own branch list first, then [extra] (all-branches campaigns).
+  static String _branchIdOf(String name, EventModel event, Map<String, String> extra) {
+    final fromEvent = branchIdForName(name, event.branchNames, event.branchIds);
+    if (fromEvent.isNotEmpty) return fromEvent;
+    final key = resolveBranchName(name, extra.keys);
+    return key == null ? '' : (extra[key] ?? '').trim();
+  }
+
+  /// True when [b1] and [b2] name the same branch: equal text, or equal
+  /// after stripping the city in brackets, the chain name and "فرع".
+  ///
+  /// TAG-156: no partial match. «سموحة» is not «سموحة ميني», «نيس» is not
+  /// «نيس2». A partial match let the balances screen write one branch's
+  /// stock on another branch's row.
   static bool matchesBranchName(String b1, String b2) {
     final t1 = b1.trim().toLowerCase();
     final t2 = b2.trim().toLowerCase();
@@ -588,7 +605,68 @@ class CompanyGiftsService {
     final c1 = normalizeBranchToken(b1);
     final c2 = normalizeBranchToken(b2);
     if (c1.isEmpty || c2.isEmpty) return false;
-    return c1 == c2 || (c1.length >= 3 && c2.contains(c1)) || (c2.length >= 3 && c1.contains(c2));
+    return c1 == c2;
+  }
+
+  /// The one name in [candidates] that [raw] names, or null.
+  ///
+  /// Equal name first (see [matchesBranchName]). When none is equal, a
+  /// candidate that holds [raw] as whole words is taken only if it is the
+  /// only one: «سيدي جابر» against «سيدي جابر المحطة» and «سيدي جابر ميني»
+  /// gives null, never a guess.
+  static String? resolveBranchName(String raw, Iterable<String> candidates) {
+    final list = candidates.where((c) => c.trim().isNotEmpty).toList();
+    if (raw.trim().isEmpty || list.isEmpty) return null;
+    final equal = list.where((c) => matchesBranchName(c, raw)).toSet().toList();
+    if (equal.length == 1) return equal.first;
+    if (equal.length > 1) return null;
+    final r = normalizeBranchToken(raw);
+    if (r.length < 3) return null;
+    final words = r.split(' ');
+    bool holds(String c) {
+      final cw = normalizeBranchToken(c).split(' ');
+      for (var i = 0; i + words.length <= cw.length; i++) {
+        var ok = true;
+        for (var j = 0; j < words.length; j++) {
+          if (cw[i + j] != words[j]) {
+            ok = false;
+            break;
+          }
+        }
+        if (ok) return true;
+      }
+      return false;
+    }
+
+    final holding = list.where(holds).toSet().toList();
+    return holding.length == 1 ? holding.first : null;
+  }
+
+  /// The id of the branch named [name] in the parallel lists [names] /
+  /// [ids], or '' when no single branch has that name.
+  static String branchIdForName(String name, List<String> names, List<String> ids) {
+    final hit = resolveBranchName(name, names);
+    if (hit == null) return '';
+    final i = names.indexOf(hit);
+    return i >= 0 && i < ids.length ? ids[i].trim() : '';
+  }
+
+  /// True when a stock row (`rowBranchId` / `rowBranchName`) belongs to the
+  /// branch `branchId` / `branchName`.
+  ///
+  /// TAG-156: each branch stands alone. When both sides carry a branch id the
+  /// ids decide, whatever the names say (a row named «سموحة ميني» with the
+  /// id of سموحة is سموحة's row). Names are compared only when one side has
+  /// no id, and then only by [matchesBranchName].
+  static bool isSameBranch({
+    required String rowBranchId,
+    required String rowBranchName,
+    required String branchId,
+    required String branchName,
+  }) {
+    final a = rowBranchId.trim(), b = branchId.trim();
+    if (a.isNotEmpty && b.isNotEmpty) return a.toLowerCase() == b.toLowerCase();
+    return matchesBranchName(rowBranchName, branchName);
   }
 
   /// High-performance bulk synchronization for multiple branch prize allocations across campaigns.
@@ -600,6 +678,9 @@ class CompanyGiftsService {
     required Map<String, int> cellAllocations,
     required Map<String, int> claimedCache,
     List<String> branches = const [],
+    // TAG-156: ids of branches that are not in the campaign's own branch list
+    // (all-branches campaigns list every chain branch on the screen).
+    Map<String, String> branchIdsByName = const {},
     String notes = '',
     String performedBy = 'مدير الشركة',
   }) async {
@@ -668,17 +749,27 @@ class CompanyGiftsService {
 
           final claimed = claimedCache[cellKey] ?? claimedCache['${event.id}_${branchName}_${gift.giftName}'] ?? 0;
 
-          final targetBranchNorm = branchName.trim().toLowerCase();
+          // TAG-156: the cell's branch is resolved to its branch id first, and
+          // only a row of that same id (or, for rows saved without an id, the
+          // same name) is updated. A partial name match wrote سموحة ميني's
+          // stock on سموحة's row.
+          final targetBranchId = _branchIdOf(branchName, event, branchIdsByName);
 
           // Find existing prize in event
           int matchedIndex = -1;
           for (int i = 0; i < prizes.length; i++) {
             final p = prizes[i];
-            final pBranchNorm = p.branchName.trim().toLowerCase();
             final pGiftIdNorm = p.giftId.trim().toLowerCase();
             final pNameNorm = p.name.trim().toLowerCase();
 
-            final branchMatches = pBranchNorm == targetBranchNorm || matchesBranchName(p.branchName, branchName);
+            final branchMatches = p.branchName.trim().isNotEmpty || p.branchId.trim().isNotEmpty
+                ? isSameBranch(
+                    rowBranchId: p.branchId,
+                    rowBranchName: p.branchName,
+                    branchId: targetBranchId,
+                    branchName: branchName,
+                  )
+                : false;
             final giftMatches = pGiftIdNorm == targetGiftKeyNorm ||
                 pNameNorm == targetGiftKeyNorm ||
                 pGiftIdNorm == gift.id.toLowerCase() ||
@@ -727,16 +818,7 @@ class CompanyGiftsService {
           final newRemaining = (oldRemaining + delta).clamp(0, newAllocatedQuantity);
 
           String resolvedBranchId = matchedIndex != -1 ? prizes[matchedIndex].branchId : '';
-          if (resolvedBranchId.isEmpty && event.branchNames.isNotEmpty) {
-            for (int i = 0; i < event.branchNames.length; i++) {
-              if (matchesBranchName(event.branchNames[i], branchName)) {
-                if (i < event.branchIds.length) {
-                  resolvedBranchId = event.branchIds[i];
-                  break;
-                }
-              }
-            }
-          }
+          if (resolvedBranchId.isEmpty) resolvedBranchId = targetBranchId;
 
           final updatedPrize = AllocatedPrize(
             giftId: finalGiftId,
