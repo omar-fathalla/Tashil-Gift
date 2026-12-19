@@ -175,20 +175,118 @@ function assertConsumedKept(oldPrizes, newPrizes, handed = null) {
   return warnings;
 }
 
-async function loadHandedOut(db, eventId) {
-  const [a, b, st] = await Promise.all([
+/**
+ * Units really handed out per receipt branch, from claimed_gifts only (a
+ * receipt that was scanned but never claimed does not count). Used to cap a
+ * new or changed row's remainingQuantity so a fresh stock row never starts
+ * full while earlier hand-outs of the same period are still on record.
+ * Returns [{branch, gifts: Map<lowerKey, qty>}] like buildHandedOut.
+ */
+function buildClaimed(txDocs, cutoffMs) {
+  const byBranch = new Map();
+  for (const d of txDocs) {
+    if (cutoffMs) {
+      const t = d.timestamp && typeof d.timestamp.toMillis === "function" ? d.timestamp.toMillis()
+        : (typeof d.timestamp === "string" ? Date.parse(d.timestamp) : NaN);
+      if (Number.isFinite(t) && t <= cutoffMs) continue;
+    }
+    const cg = Array.isArray(d.claimed_gifts) ? d.claimed_gifts : [];
+    if (!cg.length) continue;
+    const br = s(d.canonical_branch || d.branch_detected || d.branchName || d.branch);
+    if (!br) continue;
+    const key = normBranch(br);
+    if (!byBranch.has(key)) byBranch.set(key, { branch: br, ids: new Map(), names: new Map() });
+    const b = byBranch.get(key);
+    for (const g of cg) {
+      if (!g || typeof g !== "object") continue;
+      const q = Math.trunc(Number(g.quantity ?? g.count ?? 1)) || 0;
+      const id = s(g.giftId || g.gift_id).toLowerCase();
+      const name = s(g.giftName || g.name).toLowerCase();
+      // An entry with a giftId counts under that id only; legacy entries
+      // without one count under their exact name. Nothing is counted twice.
+      if (id) b.ids.set(id, (b.ids.get(id) || 0) + q);
+      else if (name) b.names.set(name, (b.names.get(name) || 0) + q);
+    }
+  }
+  return [...byBranch.values()];
+}
+
+/** Units of one stock row handed out (exact giftId, else exact name for legacy entries). */
+function claimedFor(claimed, p) {
+  if (!claimed) return 0;
+  const id = s(p.giftId).toLowerCase(), name = s(p.name).toLowerCase();
+  let total = 0;
+  for (const b of claimed) {
+    if (!s(p.branchName) || !branchMatches(b.branch, p.branchName)) continue;
+    if (id) total += b.ids.get(id) || 0;
+    if (name) total += b.names.get(name) || 0;
+  }
+  return total;
+}
+
+/**
+ * A new row, or a row whose allocation changed, may never keep more than
+ * allocated - handed out. Without this the balances screen created a fresh
+ * row with remaining = allocated even when that branch had already handed
+ * out gifts of the gift in the current period (Edku, Dec 2026: Smouha 403
+ * handed out, counter 998 of 1000). Untouched rows are left as they are.
+ * Mutates [newPrizes]; returns the adjusted rows.
+ */
+function capRemainingToClaimed(oldPrizes, newPrizes, claimed) {
+  if (!claimed) return [];
+  const old = new Map();
+  for (const p of oldPrizes || []) {
+    if (!p || !s(p.branchName)) continue;
+    if (!old.has(prizeKey(p))) old.set(prizeKey(p), p);
+  }
+  const adjusted = [];
+  for (const p of newPrizes) {
+    if (!s(p.branchName)) continue;
+    const o = old.get(prizeKey(p));
+    const unchanged = o && (Number(o.allocatedQuantity) || 0) === p.allocatedQuantity &&
+      (Number(o.remainingQuantity) || 0) === p.remainingQuantity;
+    if (unchanged) continue;
+    const cap = Math.max(p.allocatedQuantity - claimedFor(claimed, p), 0);
+    if (p.remainingQuantity > cap) {
+      adjusted.push({ branchName: p.branchName, name: p.name, from: p.remainingQuantity, to: cap });
+      p.remainingQuantity = cap;
+    }
+  }
+  return adjusted;
+}
+
+async function loadReceiptsAndCutoff(db, eventId) {
+  const [a, b, st, st2] = await Promise.all([
     db.collection("receipts_transactions").where("campaignId", "==", eventId).get(),
     db.collection("receipts_transactions").where("event_id", "==", eventId).get(),
     db.collection("campaign_stock_settlements").where("eventId", "==", eventId).get(),
+    db.collection("campaign_stock_settlements").where("campaignId", "==", eventId).get(),
   ]);
   const seen = new Set(); const docs = [];
   for (const d of [...a.docs, ...b.docs]) if (!seen.has(d.id)) { seen.add(d.id); docs.push(d.data()); }
   let cutoff = 0;
-  for (const d of st.docs) {
+  for (const d of [...st.docs, ...st2.docs]) {
     const t = d.get("settledAt"); const ms = t && typeof t.toMillis === "function" ? t.toMillis() : 0;
     if (ms > cutoff) cutoff = ms;
   }
+  return { docs, cutoff };
+}
+
+async function loadHandedOut(db, eventId) {
+  const { docs, cutoff } = await loadReceiptsAndCutoff(db, eventId);
   return buildHandedOut(docs, cutoff);
+}
+
+/** Claimed units since the last settlement (see buildClaimed). */
+async function loadClaimed(db, eventId) {
+  const { docs, cutoff } = await loadReceiptsAndCutoff(db, eventId);
+  return buildClaimed(docs, cutoff);
+}
+
+/** Both views from one read of the receipts. */
+async function loadHandedAndClaimed(db, eventId) {
+  const { docs, cutoff } = await loadReceiptsAndCutoff(db, eventId);
+  return { handed: buildHandedOut(docs, cutoff), claimed: buildClaimed(docs, cutoff) };
 }
 
 function cleanMovement(m, slug, types, performedBy) {
@@ -297,8 +395,9 @@ async function bulk(db, data, slug, performedBy, locked = "") {
     return { eventId, prizes, branchNames };
   });
 
-  const handedList = await Promise.all(items.map((it) => loadHandedOut(db, it.eventId)));
+  const loaded = await Promise.all(items.map((it) => loadHandedAndClaimed(db, it.eventId)));
   const warnings = [];
+  const adjusted = [];
   await db.runTransaction(async (tx) => {
     const refs = items.map((it) => db.collection("events").doc(it.eventId));
     const snaps = await Promise.all(refs.map((r) => tx.get(r)));
@@ -307,7 +406,8 @@ async function bulk(db, data, slug, performedBy, locked = "") {
       if (s(snap.get("companySlug")).toLowerCase() !== slug) {
         throw new HttpsError("permission-denied", "الحملة لا تتبع هذه الشركة.");
       }
-      warnings.push(...assertConsumedKept(snap.get("allocatedPrizes"), items[i].prizes, handedList[i]));
+      warnings.push(...assertConsumedKept(snap.get("allocatedPrizes"), items[i].prizes, loaded[i].handed));
+      adjusted.push(...capRemainingToClaimed(snap.get("allocatedPrizes"), items[i].prizes, loaded[i].claimed));
     });
     if (locked) {
       // TAG-135 review a3f11a77 note 1: a campaign user logs stock movements
@@ -329,7 +429,10 @@ async function bulk(db, data, slug, performedBy, locked = "") {
     for (const m of cleanMoves) tx.set(db.collection("gift_stock_movements").doc(), m);
   });
   await syncAvailable(db, slug).catch(() => {});
-  return { ok: true, updatedEvents: items.length, movements: cleanMoves.length, warnings: warnings.slice(0, 100) };
+  return {
+    ok: true, updatedEvents: items.length, movements: cleanMoves.length,
+    warnings: warnings.slice(0, 100), adjustedRemaining: adjusted.slice(0, 100),
+  };
 }
 
 async function settlement(db, data, slug, performedBy, locked = "") {
@@ -401,4 +504,9 @@ async function updateBranchAllocationsHandler(db, request) {
   throw bad("action is invalid.");
 }
 
-module.exports = { updateBranchAllocationsHandler, _test: { cleanPrize, assertConsumedKept, authorize, buildHandedOut, lockedEventOf, giftKeysOf } };
+module.exports = {
+  updateBranchAllocationsHandler,
+  loadClaimed,
+  claimedFor,
+  _test: { cleanPrize, assertConsumedKept, authorize, buildHandedOut, buildClaimed, claimedFor, capRemainingToClaimed, lockedEventOf, giftKeysOf },
+};

@@ -9,7 +9,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const admin = require("../admin_sdk");
 const { applyCampaignPrizeClaim } = require("../security_functions")._testing;
-const { saveCampaignEditHandler, STOCK_MOVED } = require("../campaign_edit_save");
+const { saveCampaignEditHandler } = require("../campaign_edit_save");
 
 const PROJECT = process.env.GCLOUD_PROJECT || "";
 const RUN = !!process.env.FIRESTORE_EMULATOR_HOST && PROJECT.startsWith("demo-");
@@ -54,7 +54,7 @@ test.before(() => {
   db = admin.firestore();
 });
 
-test("claims racing an edit that raises the total are all kept", { skip: !RUN }, async () => {
+test("TAG-155: claims racing an edit are all kept and the edit leaves stock alone", { skip: !RUN }, async () => {
   const id = "tag38_claims";
   await seed(id, { receipts: 3 });
   const edit = saveCampaignEditHandler(db, {
@@ -63,13 +63,13 @@ test("claims racing an edit that raises the total are all kept", { skip: !RUN },
   });
   await Promise.all([edit, claim(id, 0), claim(id, 1), claim(id, 2)]);
   const data = await stored(id);
-  assert.equal(data.allocatedPrizes[0].allocatedQuantity, 20);
-  assert.equal(data.allocatedPrizes[0].remainingQuantity, 17, "20 total - 3 handed out");
-  assert.equal(data.stockRev, 1);
+  assert.equal(data.allocatedPrizes[0].allocatedQuantity, 10, "an edit no longer changes stock");
+  assert.equal(data.allocatedPrizes[0].remainingQuantity, 7, "10 total - 3 handed out");
+  assert.equal(data.stockRev, 0);
   assert.equal(data.welcomeTitle, "x");
 });
 
-test("two admins changing stock from the same opened copy: one wins, the other is refused", { skip: !RUN }, async () => {
+test("TAG-155: two admins saving from the same opened copy both succeed without touching stock", { skip: !RUN }, async () => {
   const id = "tag38_two_admins";
   await seed(id, { stockRev: 2 });
   const save = (uid, total) => saveCampaignEditHandler(db, {
@@ -77,14 +77,9 @@ test("two admins changing stock from the same opened copy: one wins, the other i
     data: { eventId: id, openedPrizes: [row(10, 10)], draftPrizes: [row(total, 10)], openedStockRev: 2 },
   });
   const results = await Promise.allSettled([save("a1", 15), save("a2", 30)]);
-  const ok = results.filter((r) => r.status === "fulfilled");
-  const refused = results.filter((r) => r.status === "rejected");
-  assert.equal(ok.length, 1);
-  assert.equal(refused.length, 1);
-  assert.equal(refused[0].reason.code, "failed-precondition");
-  assert.equal(refused[0].reason.message, STOCK_MOVED);
+  assert.equal(results.filter((r) => r.status === "fulfilled").length, 2);
   const data = await stored(id);
-  assert.equal(data.stockRev, 3);
-  assert.ok([15, 30].includes(data.allocatedPrizes[0].allocatedQuantity));
-  assert.equal(data.allocatedPrizes[0].remainingQuantity, data.allocatedPrizes[0].allocatedQuantity);
+  assert.equal(data.stockRev, 2);
+  assert.equal(data.allocatedPrizes[0].allocatedQuantity, 10);
+  assert.equal(data.allocatedPrizes[0].remainingQuantity, 10);
 });
