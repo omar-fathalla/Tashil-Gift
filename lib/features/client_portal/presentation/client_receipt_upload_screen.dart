@@ -39,6 +39,7 @@ import '../../../core/services/chain_products_intelligence_service.dart';
 import '../../../core/services/company_products_service.dart';
 import '../../../core/services/campaign_rule_catalog.dart';
 import '../../../core/services/company_catalog_cache.dart';
+import '../../../core/services/server_receipt_catalog.dart';
 import '../../../core/services/retail_chains_service.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import '../../../core/services/firebase_scope.dart';
@@ -1133,7 +1134,6 @@ class _ClientReceiptUploadScreenState
 
       final firestore = ref.read(firestoreProvider);
       final aiService = ref.read(aiReceiptServiceProvider);
-      final productsService = ref.read(companyProductsServiceProvider);
 
       final primaryImage = _receiptImages.first;
       // 2.0.148+209: reuse the bytes already read at pick time instead of a
@@ -1176,6 +1176,9 @@ class _ClientReceiptUploadScreenState
       List<String> registeredBarcodes = [];
       Map<String, String> catalogBarcodeMap = {};
       List<CatalogProductRef> catalogProducts = [];
+      // TAG-157: server catalog (size before the read, products after).
+      int registeredProductCount = 0;
+      CatalogForLines? catalogForLines;
       List<BranchModel> chainBranches = [];
 
       run.step = ReceiptSaveStep.lookup;
@@ -1262,15 +1265,14 @@ class _ClientReceiptUploadScreenState
       // set-backed or «all company except», where the doc has no list).
       _lastScanRules = ruleCatalog.usesRules ? scanRules : const [];
       _lastCatalogFailed = false;
-      // TAG-99 (1A): cached per catalog version; the load outcome is kept
-      // (catalog_load) and shown instead of a silent empty list.
-      final Future<CatalogLoadResult>? productsFuture = ruleCatalog.usesRules
-          ? null
-          : CompanyCatalogCache.firestore(
-              firestore,
-              productsService,
-              timeout: AiReceiptService.catalogLoadBudget,
-            ).load(primaryTargetEvent.companySlug);
+      // The load outcome is kept (catalog_load) and shown instead of a
+      // silent empty list (TAG-99). TAG-157: the phone no longer reads the company catalog. The server
+      // sends its size now and, after the AI read, the products the lines can
+      // name (functions/receipt_catalog.js).
+      final ServerReceiptCatalog? serverCatalog =
+          ruleCatalog.usesRules ? null : ServerReceiptCatalog.firebase();
+      final Future<ServerCatalogResult>? productsFuture =
+          serverCatalog?.summary(primaryTargetEvent.id);
       final branchesFuture = loadBranches();
       List<CompanyProductItem> catalogForPriceCheck = const [];
       if (productsFuture == null) {
@@ -1289,38 +1291,42 @@ class _ClientReceiptUploadScreenState
           'price_ref_count': catalogForPriceCheck.length,
         };
       } else {
-        try {
-          final catalogLoad = await productsFuture;
-          _lastCatalogLoad = {
-            ...catalogLoad.toDiagnostics(),
-            'source': kCatalogSourceCompanyCatalog,
-            'rules_reason': ruleCatalog.reason,
-            if (ruleCatalog.ruleId.isNotEmpty) 'rules_rule': ruleCatalog.ruleId,
-          };
-          // `empty` = the company has no products: a retry changes nothing.
-          if (!catalogLoad.hasItems && catalogLoad.status != 'empty') {
-            _lastCatalogFailed = true;
-            _showCatalogLoadWarning(catalogLoad.status);
-          }
-          final catalogItems = catalogLoad.items;
-          catalogForPriceCheck = catalogItems;
-          registeredBarcodes = catalogItems
-              .map((e) => "${e.productName} (${e.barcode})")
-              .toList();
-          catalogBarcodeMap = {
-            for (final item in catalogItems)
-              if (item.productName.isNotEmpty && item.barcode.isNotEmpty)
-                item.productName: item.barcode,
-          };
-          // TAG-126: every product (two may share a name).
-          catalogProducts = [
-            for (final item in catalogItems)
-              if (item.productName.isNotEmpty && item.barcode.isNotEmpty)
-                CatalogProductRef(name: item.productName, barcode: item.barcode),
-          ];
-        } catch (_) {
+        final catalogEventId = primaryTargetEvent.id;
+        final rulesDiagnostics = <String, dynamic>{
+          'rules_reason': ruleCatalog.reason,
+          if (ruleCatalog.ruleId.isNotEmpty) 'rules_rule': ruleCatalog.ruleId,
+        };
+        final summary = await productsFuture;
+        registeredProductCount = summary.count;
+        registeredBarcodes = [
+          for (final item in summary.items) '${item.productName} (${item.barcode})',
+        ];
+        // Price check: only a copy already in memory, never a read (TAG-149).
+        catalogForPriceCheck = CompanyCatalogCache.peek(primaryTargetEvent.companySlug);
+        _lastCatalogLoad = {...summary.toDiagnostics(), 'phase': 'summary', ...rulesDiagnostics};
+        // `empty` = the company has no products: a retry changes nothing.
+        if (!summary.isOk) {
           _lastCatalogFailed = true;
+          _showCatalogLoadWarning(summary.status);
         }
+        catalogForLines = (lines) async {
+          final res = await serverCatalog!.forLines(
+            catalogEventId,
+            ServerReceiptCatalog.linesOf(lines),
+          );
+          _lastCatalogLoad = {...res.toDiagnostics(), 'phase': 'lines', ...rulesDiagnostics};
+          if (!res.isOk) {
+            _lastCatalogFailed = true;
+            _showCatalogLoadWarning(res.status);
+            return null;
+          }
+          _lastCatalogFailed = false;
+          return CatalogForLinesResult(
+            products: res.refs,
+            barcodeMap: res.barcodeMap,
+            vocabulary: res.vocabulary,
+          );
+        };
       }
       chainBranches = await branchesFuture;
       branchLoadWatch.stop();
@@ -1454,6 +1460,8 @@ class _ClientReceiptUploadScreenState
             registeredBarcodes: registeredBarcodes,
             catalogBarcodeMap: catalogBarcodeMap,
             catalogProducts: catalogProducts,
+            registeredProductCount: registeredProductCount,
+            catalogForLines: catalogForLines,
             retailChainName: primaryTargetEvent.retailChainName,
             allowedBranches: combinedAllowedBranches,
             isAllBranches: combinedIsAllBranches,
@@ -1504,10 +1512,23 @@ class _ClientReceiptUploadScreenState
 
       // 2.0.171 (A): target lines priced far from the catalog reference get
       // ONE focused fresh re-read; the re-read is used only if it fixed them.
-      final priceFlags = ReceiptPriceSanity.suspiciousLines(
-        result.extractedProducts,
-        catalogForPriceCheck,
-      );
+      // TAG-157: with no catalog on the phone, the server checks the prices
+      // against the whole catalog (same rules); a copy in memory still wins.
+      var priceServerFailed = false;
+      final priceEventId = primaryTargetEvent.id;
+      Future<List<PriceSanityFlag>> priceFlagsOf(List<ExtractedProductItem> products) async {
+        if (catalogForPriceCheck.isNotEmpty || serverCatalog == null) {
+          return ReceiptPriceSanity.suspiciousLines(products, catalogForPriceCheck);
+        }
+        final flags = await serverCatalog.priceFlags(priceEventId, products);
+        if (flags == null) priceServerFailed = true;
+        return flags ?? const [];
+      }
+
+      final priceFlags = await priceFlagsOf(result.extractedProducts);
+      if (priceFlags.isEmpty && priceServerFailed) {
+        _lastPriceCheck = const {'server_failed': true};
+      }
       // TAG-107: when the first read was already slow, a second full read
       // would double the rep's wait; keep the first result.
       if (priceFlags.isNotEmpty &&
@@ -1532,10 +1553,7 @@ class _ClientReceiptUploadScreenState
           final second = await analyze(
             extraPrompt: ReceiptPriceSanity.reReadPrompt(priceFlags),
           );
-          afterFlags = ReceiptPriceSanity.suspiciousLines(
-            second.extractedProducts,
-            catalogForPriceCheck,
-          );
+          afterFlags = await priceFlagsOf(second.extractedProducts);
           if (ReceiptPriceSanity.reReadIsBetter(
             before: priceFlags,
             after: afterFlags,

@@ -758,6 +758,18 @@ class AiReceiptAnalysisResult {
   }
 }
 
+/// TAG-157: catalog products a receipt's lines can name, from the server.
+class CatalogForLinesResult {
+  final List<CatalogProductRef> products;
+  final Map<String, String> barcodeMap;
+  final CatalogVocabulary vocabulary;
+  const CatalogForLinesResult({required this.products, required this.barcodeMap, required this.vocabulary});
+}
+
+/// TAG-157: asked once the AI read the lines; null when the server could not
+/// answer (the scan then goes on without catalog, as a failed catalog load).
+typedef CatalogForLines = Future<CatalogForLinesResult?> Function(List<ExtractedProductItem> lines);
+
 class AiReceiptService {
   /// 2.0.153+214: one-line branch source rule appended to every prompt.
   static const String branchSourceRule =
@@ -1569,6 +1581,8 @@ class AiReceiptService {
     List<String> registeredBarcodes = const [],
     Map<String, String> catalogBarcodeMap = const {},
     List<CatalogProductRef> catalogProducts = const [],
+    int registeredProductCount = 0,
+    CatalogForLines? catalogForLines,
     String retailChainName = '',
     List<String> allowedBranches = const [],
     bool isAllBranches = true,
@@ -1600,6 +1614,8 @@ class AiReceiptService {
           registeredBarcodes: registeredBarcodes,
           catalogBarcodeMap: catalogBarcodeMap,
           catalogProducts: catalogProducts,
+          registeredProductCount: registeredProductCount,
+          catalogForLines: catalogForLines,
           retailChainName: retailChainName,
           allowedBranches: allowedBranches,
           isAllBranches: isAllBranches,
@@ -1632,6 +1648,8 @@ class AiReceiptService {
     List<String> registeredBarcodes = const [],
     Map<String, String> catalogBarcodeMap = const {},
     List<CatalogProductRef> catalogProducts = const [],
+    int registeredProductCount = 0,
+    CatalogForLines? catalogForLines,
     String retailChainName = '',
     List<String> allowedBranches = const [],
     bool isAllBranches = true,
@@ -1744,13 +1762,16 @@ class AiReceiptService {
           : 'ابحث عن كافة الأصناف المشتراة، وقم بتصفيتها لتحديد المنتجات التابعة لشركة "$targetCompany" فقط وجمع أسعارها.';
 
       String catalogCondition = '';
-      if (registeredBarcodes.isNotEmpty) {
-        if (registeredBarcodes.length <= 25) {
+      // TAG-157: with the server catalog only its size is known before the
+      // read when it has more than 25 products ([registeredProductCount]).
+      final catalogSize = registeredBarcodes.isNotEmpty ? registeredBarcodes.length : registeredProductCount;
+      if (catalogSize > 0) {
+        if (registeredBarcodes.isNotEmpty && registeredBarcodes.length <= 25) {
           catalogCondition =
               'قائمة كروت منتجات/باركودات الشركة المعتمدة: ${registeredBarcodes.join(", ")}.';
         } else {
           catalogCondition =
-              'العرض يشمل كافة منتجات وباركودات شركة "$targetCompany" المعتمدة (إجمالي ${registeredBarcodes.length} صنف مسجل بالكتالوج). ابحث عن أي منتج تابع للعلامة التجارية.';
+              'العرض يشمل كافة منتجات وباركودات شركة "$targetCompany" المعتمدة (إجمالي $catalogSize صنف مسجل بالكتالوج). ابحث عن أي منتج تابع للعلامة التجارية.';
         }
       }
 
@@ -2239,6 +2260,23 @@ isValid (boolean), receiptNumber (string), targetCompanyTotal (number), receiptD
           );
         }
 
+        // TAG-157: the catalog products these lines can name come from the
+        // server (the phone no longer reads the whole catalog), with the
+        // whole catalog's vocabulary. Everything below runs on them as it did
+        // on the whole catalog.
+        CatalogVocabulary? serverVocabulary;
+        if (catalogForLines != null &&
+            catalogProducts.isEmpty &&
+            catalogBarcodeMap.isEmpty &&
+            result.extractedProducts.isNotEmpty) {
+          final fromServer = await catalogForLines(result.extractedProducts);
+          if (fromServer != null) {
+            catalogProducts = fromServer.products;
+            catalogBarcodeMap = fromServer.barcodeMap;
+            serverVocabulary = fromServer.vocabulary;
+          }
+        }
+
         // AIR-71: Generic Multipack Brand Isolation Guard
         // If target company is Cadbury / Mondelez, generic multipacks (like "مالتي باك شوكولات")
         // without an explicit brand token must be disqualified (isTargetCompany = false).
@@ -2408,13 +2446,14 @@ isValid (boolean), receiptNumber (string), targetCompanyTotal (number), receiptD
                   CatalogProductRef(name: e.key, barcode: e.value),
               ];
         // TAG-153 (AIR-94): the catalog's own words, built once for all lines.
-        late final fillVocabulary = CatalogVocabulary.of(fillCatalog.map((c) => c.name));
+        late final fillVocabulary = serverVocabulary ?? CatalogVocabulary.of(fillCatalog.map((c) => c.name));
         if (promotionalRules.isNotEmpty && result.extractedProducts.isNotEmpty) {
           final catalog = fillCatalog;
           final filled = await PromotionalRuleMatcher.fillMissingBarcodes(
             products: result.extractedProducts,
             catalog: catalog,
             rules: promotionalRules,
+            vocabulary: serverVocabulary,
           );
           if (!identical(filled, result.extractedProducts)) {
             result = result.copyWith(extractedProducts: filled);
@@ -5243,12 +5282,15 @@ class PromotionalRuleMatcher {
     required List<ExtractedProductItem> products,
     required List<CatalogProductRef> catalog,
     required List<PromotionalRuleItem> rules,
+    // TAG-157: the whole catalog's vocabulary when [catalog] is only the
+    // products the server picked for these lines.
+    CatalogVocabulary? vocabulary,
   }) async {
     if (catalog.isEmpty || products.isEmpty) return products;
     if (!rules.any((r) => r.hasListedItems)) return products;
     final perLine = <int, List<String>>{};
     // TAG-153 (AIR-94): the catalog's own words (brands, common words), once.
-    final vocabulary = CatalogVocabulary.of(catalog.map((c) => c.name));
+    vocabulary ??= CatalogVocabulary.of(catalog.map((c) => c.name));
     // TAG-149 (AIR-92, rule ج): lines whose printed barcode is in no catalog
     // product and whose name names exactly one product whose barcode is one
     // digit away from the printed one.

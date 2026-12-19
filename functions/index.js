@@ -144,6 +144,11 @@ exports.saveCampaignProductSet = onCall({ ...callableOptions, memory: "1GiB", ti
 exports.resolveReceiptProductSets = onCall(callableOptions, (request) =>
   resolveReceiptProductSetsHandler(db, request));
 
+const { resolveReceiptCatalogHandler } = require("./receipt_catalog");
+/** TAG-157: catalog size, and the catalog products a receipt's lines can name (the phone no longer reads the catalog). */
+exports.resolveReceiptCatalog = onCall({ ...callableOptions, memory: "512MiB" }, (request) =>
+  resolveReceiptCatalogHandler(db, request));
+
 // TAG-99 (1A): catalog version for the receipt page's catalog cache.
 const { onDocumentWritten } = require("firebase-functions/v2/firestore");
 const { changedSlugs, bumpCatalogVersions } = require("./catalog_meta");
