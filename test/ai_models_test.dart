@@ -20,6 +20,19 @@ void main() {
     expect(AiModels.helperServices, 'gemini-3.7-flash');
     expect(AiModels.familyName(AiModels.helperServices), 'Gemini 3.7');
   });
+  test('gemini-helium is offered for trials but is no default', () {
+    expect(AiModels.geminiHelium, 'gemini-helium');
+    expect(GeminiModelPreset.presets.map((p) => p.id), contains(AiModels.geminiHelium));
+    expect(AiModels.displayName(AiModels.geminiHelium), 'Gemini Helium');
+    expect([
+      AiModels.defaultPrimary,
+      AiModels.defaultFallback,
+      AiModels.defaultFastTier,
+      AiModels.defaultDeepAudit,
+      AiModels.helperServices,
+      AiModels.helperServicesFallback,
+    ], isNot(contains(AiModels.geminiHelium)));
+  });
 
   group('TAG-116 deep audit model', () {
     test('default is not the unavailable gemini-3.8-pro', () {

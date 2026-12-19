@@ -16,6 +16,9 @@ const MODELS = Object.freeze({
   GEMINI_38_PRO: "gemini-3.8-pro",
   GEMINI_38_ULTRA: "gemini-3.8-ultra",
   GEMINI_40: "gemini-4.0",
+  // Dec 2026: allowed for side-by-side tests only; no default uses it yet.
+  // Takes thinkingLevel only (thinkingBudget -> 400); gemini_route.js adapts.
+  GEMINI_HELIUM: "gemini-helium",
 });
 
 /** Model used by the legacy server-side receipt_verification endpoint. */
