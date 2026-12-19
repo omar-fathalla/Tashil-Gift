@@ -18,6 +18,12 @@ class AiModels {
   static const String gemini38Ultra = 'gemini-3.8-ultra';
   static const String gemini40 = 'gemini-4.0';
 
+  /// Dec 2026: allowed for side-by-side tests from the admin model switcher.
+  /// No default uses it. It takes `thinkingLevel` only (a `thinkingBudget`
+  /// request returns 400), which `AiReceiptService.fastTierThinkingConfig`
+  /// and the functions' `adaptGenerationConfig` already send for it.
+  static const String geminiHelium = 'gemini-helium';
+
   // --- Const display labels (for const widgets / default params).
   // Must equal displayName(id); guarded by test/ai_models_test.dart.
   static const String gemini25FlashLabel = 'Gemini 2.5 Flash';
@@ -59,6 +65,7 @@ class AiModels {
     gemini38Flash,
     gemini38Ultra,
     gemini40,
+    geminiHelium,
   ];
 
   /// Human label for a model id: `gemini-3.7-flash` -> `Gemini 3.7 Flash`.

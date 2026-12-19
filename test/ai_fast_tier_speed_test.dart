@@ -9,6 +9,10 @@ void main() {
     expect(AiReceiptService.fastTierThinkingConfig('gemini-3.8-flash'),
         {'thinkingLevel': 'low'});
   });
+  test('gemini-helium fast tier uses thinkingLevel (it rejects thinkingBudget)', () {
+    expect(AiReceiptService.fastTierThinkingConfig('gemini-helium'),
+        {'thinkingLevel': 'low'});
+  });
   test('Gemini 2.x fast tier uses a bounded thinkingBudget', () {
     expect(AiReceiptService.fastTierThinkingConfig('gemini-2.5-flash'),
         {'thinkingBudget': 1024});

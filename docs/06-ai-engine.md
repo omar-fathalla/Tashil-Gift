@@ -29,6 +29,8 @@ Gemini API  (GEMINI_API_KEY في Secret Manager، مش في العميل)
 | Deep audit | `gemini-3.8-flash` (TAG-116: `gemini-3.8-pro` مش متاح في الـ API ورجّع 404؛ لو `system_settings/ai_engine.deep_audit_model` فيه 3.8-pro بيترجع للافتراضي، وفضل في allowlist الـ functions) |
 | الخدمات المساعدة | `gemini-3.7-flash` (fallback `gemini-3.6-flash`) |
 
+`gemini-helium` (ديسمبر 2026) في allowlist الـ functions وفي اختيارات `AiModelSwitcherDialog` للتجربة بس، ومش افتراضي لأي دور. بيقبل `thinkingLevel` بس (`thinkingBudget` بيرجّع 400)، والـ fast tier و`adaptGenerationConfig` بيبعتوا `thinkingLevel` ليه أصلًا. الـ deep audit من غير `thinkingConfig` فهيشتغل على الافتراضي بتاعه (`HIGH`، أبطأ).
+
 الأدمن يقدر يغيّر الموديل وقت التشغيل من `AiModelSwitcherDialog`؛ الإعداد بيتخزن في `system_settings` عن طريق `AiModelConfigService` و`AiConfig` بيحتفظ بيه في الذاكرة.
 
 ## الخدمات

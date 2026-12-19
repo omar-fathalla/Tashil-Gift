@@ -83,29 +83,32 @@ test("only admins can save", async () => {
   }
 });
 
-test("a claim made while the page was open is kept and stockRev is bumped", async () => {
+test("TAG-155: an edit writes its fields but never the stock rows, whatever the page sends", async () => {
   const db = fakeDb({ "events/e1": { allocatedPrizes: [row(100, 60)], stockRev: 3 } });
   const res = await saveCampaignEditHandler(db, {
     auth: admin,
     data: { eventId: "e1", fields: { eventName: "جديد" }, openedPrizes: [row(100, 100)], draftPrizes: [row(120, 100)], openedStockRev: 3, saveToken: "t1" },
   });
-  assert.equal(res.stockChanged, true);
+  assert.equal(res.stockChanged, false);
   const [w] = db.writes;
   assert.equal(w.path, "events/e1");
   assert.equal(w.data.eventName, "جديد");
-  assert.equal(w.data.allocatedPrizes[0].remainingQuantity, 80);
-  assert.ok(FieldValue.increment(1).isEqual(w.data.stockRev));
+  assert.ok(!("allocatedPrizes" in w.data));
+  assert.ok(!("stockRev" in w.data));
   assert.equal(w.data.updatedBy, "admin1");
   assert.equal(w.data.lastSaveToken, "t1");
 });
 
-test("stock re-allocated elsewhere since the page opened refuses a stock change and writes nothing", async () => {
-  const db = fakeDb({ "events/e1": { allocatedPrizes: [row(100, 100)], stockRev: 4 } });
-  await assert.rejects(
-    saveCampaignEditHandler(db, { auth: admin, data: { eventId: "e1", openedPrizes: [row(100, 100)], draftPrizes: [row(50, 50)], openedStockRev: 3 } }),
-    (e) => e.code === "failed-precondition" && e.message === STOCK_MOVED,
-  );
-  assert.equal(db.writes.length, 0);
+test("TAG-155: a page whose stock rows are stale, collapsed or dropped saves without touching stock", async () => {
+  const stored = [row(1000, 998, { branchName: "سموحة" }), row(1000, 999, { branchId: "b2", branchName: "ستانلي" })];
+  for (const draftPrizes of [[], [row(0, 0, { branchId: "", branchName: "" })], [row(30, 30)]]) {
+    const db = fakeDb({ "events/e1": { allocatedPrizes: stored, stockRev: 4 } });
+    const res = await saveCampaignEditHandler(db, {
+      auth: admin, data: { eventId: "e1", fields: { welcomeTitle: "x" }, openedPrizes: stored, draftPrizes, openedStockRev: 1 },
+    });
+    assert.equal(res.stockChanged, false);
+    assert.ok(!("allocatedPrizes" in db.writes[0].data));
+  }
 });
 
 test("a text-only edit is not blocked by a moved stockRev and does not touch stock", async () => {
@@ -121,12 +124,8 @@ test("a text-only edit is not blocked by a moved stockRev and does not touch sto
   assert.ok(!("stockRev" in w.data));
 });
 
-test("below handed out and missing campaign are refusals with the Arabic message", async () => {
-  const db = fakeDb({ "events/e1": { allocatedPrizes: [row(100, 40)] } });
-  await assert.rejects(
-    saveCampaignEditHandler(db, { auth: admin, data: { eventId: "e1", openedPrizes: [row(100, 100)], draftPrizes: [row(30, 30)] } }),
-    (e) => e.code === "failed-precondition" && /أقل من المصروف فعلاً 60/.test(e.message),
-  );
+test("a missing campaign is a refusal with the Arabic message", async () => {
+  const db = fakeDb({});
   await assert.rejects(
     saveCampaignEditHandler(db, { auth: admin, data: { eventId: "nope" } }),
     (e) => e.code === "failed-precondition" && /الحملة غير موجودة/.test(e.message),

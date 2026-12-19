@@ -38,6 +38,7 @@ import '../domain/event_model.dart';
 import '../domain/campaign_edit_save.dart';
 import '../domain/campaign_draft.dart';
 import '../domain/linked_gift_cleanup.dart';
+import '../../company_portal/presentation/branch_stock_balances_screen.dart';
 import '../domain/campaign_activation_review.dart';
 import '../domain/campaign_status_toggle.dart';
 import '../domain/campaign_wording.dart';
@@ -4290,6 +4291,11 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
             : '',
         gameType: _selectedGameType,
         allocatedPrizes: () {
+          // TAG-155: an edit keeps the stored rows as they are (the server
+          // ignores stock in saveCampaignEdit too).
+          if (widget.eventToEdit != null) {
+            return List<AllocatedPrize>.of((_openedEvent ?? widget.eventToEdit!).allocatedPrizes);
+          }
           final List<AllocatedPrize> prizes = [];
 
           AllocatedPrize resolveAllocatedPrize({
@@ -4586,10 +4592,13 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
 
     // TAG-152: a campaign with chosen branches never saves a gift without a
     // branch (that gift would never be given out).
-    final generalProblem = CampaignEditSave.generalGiftProblem(
-      preview.allocatedPrizes,
-      allBranches: _isAllBranches || _selectedBranchIds.isEmpty,
-    );
+    // TAG-155: an edit does not write stock, so only a new campaign is checked.
+    final generalProblem = widget.eventToEdit != null
+        ? null
+        : CampaignEditSave.generalGiftProblem(
+            preview.allocatedPrizes,
+            allBranches: _isAllBranches || _selectedBranchIds.isEmpty,
+          );
     if (generalProblem != null) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -10140,7 +10149,81 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
     }
   }
 
+  /// TAG-155: stock rows of the edited campaign, read only, with a way to the
+  /// balances screen (the only place that changes them).
+  Widget _buildPrizeBalancesReadOnly(BuildContext context, ColorScheme colorScheme) {
+    final edited = _openedEvent ?? widget.eventToEdit!;
+    final rows = [...edited.allocatedPrizes]
+      ..sort((a, b) => a.branchName.compareTo(b.branchName));
+    final total = rows.fold<int>(0, (sum, p) => sum + p.allocatedQuantity);
+    final left = rows.fold<int>(0, (sum, p) => sum + p.remainingQuantity);
+    return _buildSectionCard(
+      context: context,
+      icon: Icons.card_giftcard_rounded,
+      title: 'أرصدة هدايا الحملة',
+      subtitle: 'الأرصدة بتتعدّل من شاشة «الأرصدة» بس. حفظ الحملة مش بيغيّر أي رصيد.',
+      actionBadge: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        decoration: BoxDecoration(
+          color: colorScheme.secondaryContainer,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Text(
+          'باقي $left من $total',
+          style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold, color: colorScheme.onSecondaryContainer),
+        ),
+      ),
+      children: [
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: FilledButton.tonalIcon(
+            key: const ValueKey('edit_campaign_open_balances'),
+            onPressed: edited.companySlug.isEmpty
+                ? null
+                : () => Navigator.of(context).push(MaterialPageRoute<void>(
+                      builder: (_) => BranchStockBalancesScreen(
+                        lockedCompanySlug: edited.companySlug,
+                        lockedCompanyName: edited.targetCompany,
+                        initialEventId: edited.id,
+                      ),
+                    )),
+            icon: const Icon(Icons.inventory_2_outlined, size: 18),
+            label: Text('افتح شاشة الأرصدة', style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
+          ),
+        ),
+        const SizedBox(height: 12),
+        if (rows.isEmpty)
+          Text(
+            'الحملة لسه ما لهاش أرصدة. بعد الحفظ، ادخل رصيد كل فرع من شاشة الأرصدة.',
+            style: GoogleFonts.cairo(fontSize: 13, color: colorScheme.onSurfaceVariant),
+          )
+        else
+          for (final p in rows)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '${p.branchName.trim().isEmpty ? 'كل الفروع' : p.branchName} • ${p.name}',
+                      style: GoogleFonts.cairo(fontSize: 13, color: colorScheme.onSurface),
+                    ),
+                  ),
+                  Text(
+                    'باقي ${p.remainingQuantity} من ${p.allocatedQuantity}',
+                    style: GoogleFonts.cairo(fontSize: 13, fontWeight: FontWeight.bold, color: colorScheme.primary),
+                  ),
+                ],
+              ),
+            ),
+      ],
+    );
+  }
+
   Widget _buildPrizeAllocationSection(BuildContext context, ColorScheme colorScheme, bool isMobile) {
+    // TAG-155: an edit never writes stock. Branch balances are changed from
+    // the balances screen only, so this step only shows them.
+    if (widget.eventToEdit != null) return _buildPrizeBalancesReadOnly(context, colorScheme);
     final totalAllocatedUnits = _getTotalAllocatedUnits();
     
     // Determine active branch for allocation

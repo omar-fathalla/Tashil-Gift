@@ -5,13 +5,9 @@
  * what the admin changed and the server applies it in one transaction:
  *  * only editor-owned fields are accepted (isActive, portal toggles,
  *    spendLadderMode, stock counters ... can never be written from here);
- *  * stock rows are rebuilt from the stored rows read in the transaction
- *    (same merge as CampaignEditSave.mergeAllocationsForEdit in the app), so
- *    claims made while the page was open are kept;
- *  * stockRev: every stock-allocation write bumps it (this save, branch
- *    balances, settlement; claims do not). When the admin changed stock and
- *    stockRev moved since the page was opened, someone else re-allocated the
- *    stock meanwhile and the save is refused instead of overwriting it;
+ *  * stock rows are never written here (TAG-155): branch balances change
+ *    from the balances screen only. openedPrizes / draftPrizes are still
+ *    accepted from older bundles and ignored;
  *  * products / prompt go to events/{id}/content like the app does (TAG-62).
  */
 const { HttpsError } = require("firebase-functions/v2/https");
@@ -413,9 +409,9 @@ async function saveCampaignEditHandler(db, request) {
   const eventId = s(data.eventId);
   if (!eventId || eventId.length > 128 || eventId.includes("/")) throw bad("رقم الحملة غير صالح.");
   const fields = cleanFields(data.fields);
-  const opened = rows(data.openedPrizes, "أرصدة الحملة");
-  const draft = rows(data.draftPrizes, "أرصدة الحملة");
-  const openedStockRev = int(data.openedStockRev);
+  // Still validated (an old bundle sends them), never written (TAG-155).
+  rows(data.openedPrizes, "أرصدة الحملة");
+  rows(data.draftPrizes, "أرصدة الحملة");
   const saveToken = s(data.saveToken).slice(0, 200);
   const ref = db.collection("events").doc(eventId);
 
@@ -426,12 +422,13 @@ async function saveCampaignEditHandler(db, request) {
       const snap = await tx.get(ref);
       if (!snap.exists) throw new EditRejected("الحملة غير موجودة أو تم حذفها، ولم يتم حفظ التعديل.");
       const current = snap.data() || {};
-      const prizes = mergeAllocationsForEdit({
-        opened,
-        draft,
-        currentRaw: Array.isArray(current.allocatedPrizes) ? current.allocatedPrizes : [],
-      });
-      if (prizes && int(current.stockRev) !== openedStockRev) throw new EditRejected(STOCK_MOVED);
+      // TAG-155: a campaign edit never writes stock. Branch balances change
+      // from the balances screen only (updateBranchAllocations), so the rows
+      // an editor sends are ignored. Before this, an editor that lost the
+      // branch rows (branch step on "all branches", a stale page or draft)
+      // replaced them with a general row or dropped them, and rows it re-added
+      // started full. mergeAllocationsForEdit stays for the parity fixtures.
+      const prizes = null;
 
       // Stored content is read only when one of products / prompt changed
       // and the other has to be rewritten next to it.
