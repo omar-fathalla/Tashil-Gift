@@ -98,6 +98,12 @@ class CatalogVocabulary {
 
   static const CatalogVocabulary empty = CatalogVocabulary._({}, {});
 
+  /// TAG-157: the vocabulary the server built from the WHOLE catalog
+  /// (functions/receipt_catalog.js vocabularyOf), used when the app only holds
+  /// the products a receipt's lines can name.
+  factory CatalogVocabulary.fromSets(Iterable<String> brands, Iterable<String> common) =>
+      CatalogVocabulary._(brands.toSet(), common.toSet());
+
   factory CatalogVocabulary.of(Iterable<String> names) {
     final brands = <String>{};
     final brandsUsing = <String, Set<String>>{};
