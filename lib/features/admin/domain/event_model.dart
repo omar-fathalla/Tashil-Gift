@@ -1108,6 +1108,50 @@ class EventModel {
     return aliases;
   }
 
+  /// TAG-156: the branch id that [branchQuery] names, or '' when it names no
+  /// single branch. An id is returned as is; a name is resolved against the
+  /// campaign's branch list, then against the stock rows.
+  String branchIdOf(String branchQuery) {
+    final q = branchQuery.trim();
+    if (q.isEmpty) return '';
+    final ql = q.toLowerCase();
+    for (final id in branchIds) {
+      if (id.trim().toLowerCase() == ql) return id.trim();
+    }
+    for (final p in allocatedPrizes) {
+      if (p.branchId.trim().toLowerCase() == ql) return p.branchId.trim();
+    }
+    final fromList = CompanyGiftsService.branchIdForName(q, branchNames, branchIds);
+    if (fromList.isNotEmpty) return fromList;
+    final rowNames = {
+      for (final p in allocatedPrizes)
+        if (p.branchName.trim().isNotEmpty && p.branchId.trim().isNotEmpty) p.branchName.trim(),
+    };
+    final hit = CompanyGiftsService.resolveBranchName(q, rowNames);
+    if (hit == null) return '';
+    final ids = {
+      for (final p in allocatedPrizes)
+        if (p.branchName.trim() == hit && p.branchId.trim().isNotEmpty) p.branchId.trim(),
+    };
+    return ids.length == 1 ? ids.first : '';
+  }
+
+  /// TAG-156: true when stock row [p] belongs to [branch]. When the branch
+  /// resolves to an id and the row has one, only the ids are compared, so a
+  /// row never serves another branch with a similar name (سموحة / سموحة ميني).
+  bool rowIsBranch(AllocatedPrize p, String branch, [Set<String>? aliases, String? resolvedId]) {
+    final b = branch.trim();
+    if (b.isEmpty) return true;
+    final id = resolvedId ?? branchIdOf(b);
+    if (id.isNotEmpty && p.branchId.trim().isNotEmpty) {
+      return p.branchId.trim().toLowerCase() == id.toLowerCase();
+    }
+    for (final alias in aliases ?? resolveBranchAliases(b)) {
+      if (p.matchesBranch(alias)) return true;
+    }
+    return false;
+  }
+
   /// Returns allocated prizes that still have remaining stock (remainingQuantity > 0),
   /// strictly filtered for [branch] if specified.
   ///
@@ -1133,14 +1177,12 @@ class EventModel {
     }
 
     final aliases = resolveBranchAliases(targetBranch);
+    final targetId = branchIdOf(targetBranch);
 
     // 1. Check for specific allocations matching this branch or any of its aliases
     final branchSpecific = allocatedPrizes.where((p) {
       if (p.branchId.trim().isEmpty && p.branchName.trim().isEmpty) return false;
-      for (final alias in aliases) {
-        if (p.matchesBranch(alias)) return true;
-      }
-      return false;
+      return rowIsBranch(p, targetBranch, aliases, targetId);
     }).toList();
 
     if (branchSpecific.isNotEmpty || strict) {
@@ -1212,6 +1254,7 @@ class EventModel {
     final inStockPrizeNames = availablePrizeNamesForBranch(branch);
     final targetBranch = (branch ?? '').trim();
     final aliases = resolveBranchAliases(targetBranch);
+    final targetId = branchIdOf(targetBranch);
 
     // Find all allocations relevant to this branch (general ones only when
     // the campaign is not strict, TAG-152).
@@ -1220,10 +1263,7 @@ class EventModel {
       if (strict && p.isGeneral) return false;
       if (targetBranch.isEmpty) return true;
       if (p.isGeneral) return true;
-      for (final alias in aliases) {
-        if (p.matchesBranch(alias)) return true;
-      }
-      return false;
+      return rowIsBranch(p, targetBranch, aliases, targetId);
     }).toList();
 
     if (candidateGifts.isEmpty) {
@@ -1288,12 +1328,10 @@ class EventModel {
     if (allocatedPrizes.isEmpty || !strictBranchStock) return shown;
 
     final aliases = resolveBranchAliases((branch ?? '').trim());
+    final targetId = branchIdOf((branch ?? '').trim());
     final branchRows = allocatedPrizes.where((p) {
       if (p.isGeneral) return false;
-      for (final alias in aliases) {
-        if (p.matchesBranch(alias)) return true;
-      }
-      return false;
+      return rowIsBranch(p, (branch ?? '').trim(), aliases, targetId);
     }).toList();
     if (branchRows.isEmpty) return shown;
 

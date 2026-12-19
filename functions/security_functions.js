@@ -90,6 +90,17 @@ function normalizePrizeText(text) {
     .trim();
 }
 
+/**
+ * TAG-156: a branch name reduced for comparison: no city in brackets, no
+ * leading "فرع". Two names are the same branch only when these are equal;
+ * a part of a name never matches («سموحة» is not «سموحة ميني»).
+ */
+function branchToken(text) {
+  return normalizePrizeText(String(text || "").replace(/\([^)]*\)|\[[^\]]*\]/g, " "))
+    .replace(/^فرع\s+/, "")
+    .trim();
+}
+
 function extractNumbers(text) {
   const matches = String(text || "").match(/\d+/g) || [];
   return matches.map((n) => parseInt(n, 10)).filter((n) => n > 0);
@@ -127,12 +138,12 @@ function findBestPrizeMatchIndex(prizes, prizeIdentifier, options) {
     const pRemaining = Number(p.remainingQuantity || 0);
     let score = 0;
 
-    const branchNorm = normalizePrizeText(branchId);
-    const pBranchNorm = normalizePrizeText(pBranchName);
+    const branchTok = branchToken(branchId);
+    const pBranchTok = branchToken(pBranchName);
     const isExactBranch = branchId &&
       (pBranchId === branchId ||
         pBranchName === branchId ||
-        (branchNorm && pBranchNorm && (pBranchNorm === branchNorm || pBranchNorm.includes(branchNorm))));
+        (branchTok && pBranchTok && pBranchTok === branchTok));
     const isGeneralBranch = !pBranchId && !pBranchName;
     if (isExactBranch) score += 120;
     else if (isGeneralBranch) score += 60;
@@ -232,11 +243,13 @@ function rowIsReceiptBranch(row, branchId, giftRows) {
     String(p.branchName || "").trim() === b ||
     (!!bNorm && normalizePrizeText(p.branchName) === bNorm);
   if (exact(row)) return true;
-  // Same tolerance the scorer gives "فرع X (القاهرة)": only when that row is
-  // the one row of this gift whose name contains the receipt branch.
+  // "فرع X (القاهرة)" is branch X: same name without the city and "فرع",
+  // and only when it is the one row of this gift with that name (TAG-156:
+  // never a part of the name).
+  const bTok = branchToken(b);
   const loose = (p) => {
-    const n = normalizePrizeText(p.branchName);
-    return !!bNorm && !!n && n.includes(bNorm);
+    const n = branchToken(p.branchName);
+    return !!bTok && !!n && n === bTok;
   };
   if (!loose(row)) return false;
   return (giftRows || [row]).filter(loose).length === 1;
@@ -451,10 +464,11 @@ function resolveLadderStockRow(prizes, decrement, receipt) {
   let index = -1;
   if (branchId) {
     const exact = same.filter((i) => isExact(rows[i])).sort(byStock);
-    // Same tolerance the legacy scorer gave branch names ("فرع X (القاهرة)").
+    // "فرع X (القاهرة)" is branch X (TAG-156: same name, never a part of it).
+    const branchTok = branchToken(branchId);
     const loose = same.filter((i) => {
-      const n = normalizePrizeText(rows[i].branchName);
-      return !!branchNorm && !!n && n.includes(branchNorm);
+      const n = branchToken(rows[i].branchName);
+      return !!branchTok && !!n && n === branchTok;
     }).sort(byStock);
     const general = same.filter((i) => isGeneral(rows[i])).sort(byStock);
     if (exact.length) index = exact[0];
