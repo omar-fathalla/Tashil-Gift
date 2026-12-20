@@ -5355,6 +5355,8 @@ class PromotionalRuleMatcher {
         catalog,
         vocabulary: vocabulary,
         includeNoBarcode: true,
+        // TAG-158 (AIR-95 ب/ج): only for a line with no candidate otherwise.
+        extended: true,
       );
       final withBarcode = [
         for (final c in found)

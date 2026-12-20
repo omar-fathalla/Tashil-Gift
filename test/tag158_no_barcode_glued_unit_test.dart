@@ -48,28 +48,30 @@ bool _eligible(List<ExtractedProductItem> lines, List<PromotionalRuleItem> rules
       spendLadderMode: 'exclusive',
     ).isNotEmpty;
 
+bool _matches(String line, String catalog) => CatalogBarcodeFill.nameMatches(line, catalog, extended: true);
+
 void main() {
   group('CatalogBarcodeFill.nameMatches (TAG-158)', () {
     test('a misspelled last word still names the product', () {
-      expect(CatalogBarcodeFill.nameMatches('فيبا 3 كجم 1 رواي', _viva), isTrue);
-      expect(CatalogBarcodeFill.nameMatches('فيبا 3 كجم 1 رواعى', _viva), isTrue);
+      expect(_matches('فيبا 3 كجم 1 رواي', _viva), isTrue);
+      expect(_matches('فيبا 3 كجم 1 رواعى', _viva), isTrue);
     });
 
     test('a number glued to the unit before it, and a cut last word', () {
-      expect(CatalogBarcodeFill.nameMatches('كوريل 1كجم 2*1 + م', _coreil), isTrue);
-      expect(CatalogBarcodeFill.nameMatches('كوريل 1كجم2*1 + م', _coreil), isTrue);
-      expect(CatalogBarcodeFill.nameMatches('كوريل 1كجم 2*1', _coreil), isTrue);
+      expect(_matches('كوريل 1كجم 2*1 + م', _coreil), isTrue);
+      expect(_matches('كوريل 1كجم2*1 + م', _coreil), isTrue);
+      expect(_matches('كوريل 1كجم 2*1', _coreil), isTrue);
     });
 
     test('different numbers never match', () {
-      expect(CatalogBarcodeFill.nameMatches('كوريل 1كجم 3*1', _coreil), isFalse);
-      expect(CatalogBarcodeFill.nameMatches('كوريل 1كجم 3*1 + م', _coreil), isFalse);
-      expect(CatalogBarcodeFill.nameMatches('كوريل 2كجم 2*1 + م', _coreil), isFalse);
+      expect(_matches('كوريل 1كجم 3*1', _coreil), isFalse);
+      expect(_matches('كوريل 1كجم 3*1 + م', _coreil), isFalse);
+      expect(_matches('كوريل 2كجم 2*1 + م', _coreil), isFalse);
     });
 
     test('a really short line is not a till cut', () {
-      expect(CatalogBarcodeFill.nameMatches('شوكو م', 'شوكو ميني'), isFalse);
-      expect(CatalogBarcodeFill.nameMatches('شوكو 1 م', 'شوكو 1 ميني'), isFalse);
+      expect(_matches('شوكو م', 'شوكو ميني'), isFalse);
+      expect(_matches('شوكو 1 م', 'شوكو 1 ميني'), isFalse);
     });
 
     test('printed length keeps symbols; glued numbers split only before a number', () {
@@ -97,7 +99,17 @@ void main() {
     });
 
     test('the coreil line gets its barcode', () {
-      expect(CatalogBarcodeFill.candidates('كوريل 1كجم 2*1 + م', catalog), [_coreilBarcode]);
+      expect(CatalogBarcodeFill.candidates('كوريل 1كجم 2*1 + م', catalog), isEmpty, reason: 'extended rules only when asked');
+      expect(CatalogBarcodeFill.candidates('كوريل 1كجم 2*1 + م', catalog, extended: true), [_coreilBarcode]);
+    });
+
+    test('a line with candidates by the older rules keeps exactly those', () {
+      const glued = [
+        CatalogProductRef(name: 'كلوريل كلاسيك مبيض 1050جم', barcode: '6221000000011'),
+        CatalogProductRef(name: 'كلوريل1050جم مبيض عرض', barcode: '6221000000004'),
+      ];
+      expect(CatalogBarcodeFill.candidates('كلوريل 1050جم مبيض', glued, extended: true), ['6221000000011']);
+      expect(CatalogBarcodeFill.nameMatches('كوريل 1كجم 2*1 + م', _coreil), isFalse, reason: 'TAG-153 answer unchanged');
     });
   });
 
