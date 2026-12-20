@@ -114,10 +114,31 @@ function vocabularyOf(names) {
   return { brands: [...brands].sort(), common: common.sort() };
 }
 
-/** Line tokens and catalog tokens: the words as read and with bare numbers. */
+/**
+ * Same as CatalogBarcodeFill.splitGluedNumbers (TAG-158, AIR-95 ب): every
+ * number split from the letters glued BEFORE it («1كجم2» → «1كجم» «2»,
+ * «مبيض1050جم» → «مبيض» «1050جم»).
+ */
+function splitGluedNumbers(list) {
+  const out = [];
+  for (const w of list) {
+    let start = 0;
+    for (let i = 1; i < w.length; i++) {
+      if (/\d/.test(w[i]) && !/\d/.test(w[i - 1])) { out.push(w.slice(start, i)); start = i; }
+    }
+    out.push(w.slice(start));
+  }
+  return out;
+}
+
+/**
+ * Line tokens and catalog tokens: the words as read and with bare numbers,
+ * and (TAG-158) the same with glued numbers split.
+ */
 function tokensOf(name) {
   const ws = words(name);
-  return [...new Set([...ws, ...bareNumbers(ws)])];
+  const split = splitGluedNumbers(ws);
+  return [...new Set([...ws, ...bareNumbers(ws), ...split, ...bareNumbers(split)])];
 }
 
 /** Every string [w] becomes with up to [max] letters deleted (w itself included). */
@@ -225,8 +246,12 @@ function buildIndex(catalog) {
     for (const t of tokensOf(p.productName)) add(tokenToIdx, t, i);
     const ws = words(p.productName);
     if (ws.length) add(firstToIdx, ws[0], i);
-    const bw = bareNumbers(ws);
-    if (bw.length && bw[0] !== ws[0]) add(firstToIdx, bw[0], i);
+    const firsts = new Set([ws[0]]);
+    // TAG-158: the first word with bare numbers and with glued numbers split.
+    const split = splitGluedNumbers(ws);
+    for (const list of [bareNumbers(ws), split, bareNumbers(split)]) {
+      if (list.length && !firsts.has(list[0])) { firsts.add(list[0]); add(firstToIdx, list[0], i); }
+    }
     const code = str(p.barcode).trim();
     if (code) add(codeToIdx, code, i);
     add(nameToIdx, str(p.productName), i);
@@ -404,6 +429,12 @@ function productsForLines(catalogOrIndex, lines) {
     const raw = words(line.name);
     take(productsForWords(ix, raw, 0, memo));
     take(productsForWords(ix, bareNumbers(raw), 2, memo));
+    // TAG-158 (AIR-95 ب): the app's second pass, glued numbers split.
+    const split = splitGluedNumbers(raw);
+    if (split.length !== raw.length) {
+      take(productsForWords(ix, split, 0, memo));
+      take(productsForWords(ix, bareNumbers(split), 2, memo));
+    }
     // A line's printed barcode, a barcode (6+) inside it (the app's barcode
     // map), or one digit off it (the digit fix also checks the name).
     const code = str(line.barcode).trim();
@@ -623,5 +654,5 @@ async function resolveReceiptCatalogHandler(db, request, nowMs = Date.now()) {
 
 module.exports = {
   resolveReceiptCatalogHandler,
-  _test: { oneLetterApart, vowelApart, typoApart, normalize, words, bareNumbers, vocabularyOf, tokensOf, productsForLines, buildIndex, catalogSlugs, cleanLines, loadCatalog, cache, oneDigitApart, priceNormalize, priceTokens, suspiciousPriceLines, priceDocFrequency },
+  _test: { splitGluedNumbers, oneLetterApart, vowelApart, typoApart, normalize, words, bareNumbers, vocabularyOf, tokensOf, productsForLines, buildIndex, catalogSlugs, cleanLines, loadCatalog, cache, oneDigitApart, priceNormalize, priceTokens, suspiciousPriceLines, priceDocFrequency },
 };

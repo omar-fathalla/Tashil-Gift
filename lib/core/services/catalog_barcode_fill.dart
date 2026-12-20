@@ -46,6 +46,19 @@
 ///   in exactly the same offer rules; in both cases a candidate must be
 ///   listed in at least one rule. With several candidates the smallest
 ///   barcode is used, so the result is stable and the eligibility the same.
+/// * TAG-158 (AIR-95): (أ) a product with NO barcode in the catalog can be
+///   the match too ([candidates] with `includeNoBarcode`, key
+///   [kNoBarcodeCandidatePrefix] + catalog name). It is tried only when the
+///   products with a barcode give no fill, under the same [choose] guard
+///   (listed in a rule, all candidates in the same rules); the line then takes
+///   the catalog name (its only key), the name as read is kept in `nameRead`;
+///   (ب) a number glued to the letters before or after it is split, on both
+///   sides, only when every rule above says no («1كجم2» = «1كجم 2»,
+///   «مبيض1050جم» = «مبيض 1050جم»); numbers still match exactly;
+///   (ج) the till-cut length ([kTruncatedLineMinLength]) is measured on the
+///   line as printed, symbols included («كوريل 1كجم 2*1 + م» is 18, not 16),
+///   and a cut line may have one word with letters when 3 words or more
+///   before the cut match exactly.
 library;
 
 /// Most candidates one line may have and still be filled (all in the same
@@ -76,6 +89,15 @@ const String kBarcodeSourceCatalogFill = 'catalog_fill';
 /// TAG-149 (AIR-92, rule ج): a line whose printed barcode was read one digit
 /// off, corrected to its catalog barcode (audit on the receipt).
 const String kBarcodeSourceCatalogDigitFix = 'catalog_digit_fix';
+
+/// TAG-158 (AIR-95 أ): a line matched to a catalog product that has no
+/// barcode; the line took the catalog name (audit on the receipt, the name as
+/// read is in `nameRead`).
+const String kBarcodeSourceCatalogNameFill = 'catalog_name_fill';
+
+/// TAG-158 (AIR-95 أ): [CatalogBarcodeFill.candidates] key of a product with
+/// no barcode: this prefix and the catalog name.
+const String kNoBarcodeCandidatePrefix = 'name:';
 
 /// One catalog product (name + barcode). Two products may share a name.
 class CatalogProductRef {
@@ -264,17 +286,65 @@ class CatalogBarcodeFill {
   /// rules: a typo in a long word or a number without its unit
   /// ([_typoOrBareNumber]), and, when [vocabulary] is given, extra brand /
   /// common words leading the line ([_extraLeadingWords]).
+  ///
+  /// TAG-158 (AIR-95 ب): only when every rule says no on the words as read,
+  /// the same rules run once more with every number split from the letters
+  /// glued before it ([splitGluedNumbers]) on both sides.
   static bool nameMatches(String lineName, String catalogName, {CatalogVocabulary? vocabulary}) {
     final line = _words(lineName);
     final cat = _words(catalogName);
     if (cat.isEmpty) return false;
+    final printed = printedLength(lineName);
+    if (_rulesMatch(printed, line, cat, vocabulary)) return true;
+    final sl = splitGluedNumbers(line);
+    final sc = splitGluedNumbers(cat);
+    if (sl.length == line.length && sc.length == cat.length) return false;
+    return _rulesMatch(printed, sl, sc, vocabulary);
+  }
+
+  static bool _rulesMatch(int printed, List<String> line, List<String> cat, CatalogVocabulary? vocabulary) {
     if (_wordsMatch(line, cat)) return true;
-    if (_shortCutLastWord(line, cat) || _mergedSplitWord(line, cat)) return true;
+    if (_shortCutLastWord(line, cat, printed) || _mergedSplitWord(line, cat)) return true;
     final l = _bareNumbers(line);
     final c = _bareNumbers(cat);
     if (_typoOrBareNumber(l, c)) return true;
-    return vocabulary != null && _extraLeadingWords(lineName, l, c, vocabulary);
+    return vocabulary != null && _extraLeadingWords(printed, l, c, vocabulary);
   }
+
+  /// TAG-158 (AIR-95 ج): the length of the line as the till printed it, for
+  /// the till-cut width ([kTruncatedLineMinLength]): digits and letters
+  /// unified and spaces collapsed as in [normalize], but symbols such as «*»
+  /// and «+» kept, since they took room on the paper. Never shorter than the
+  /// normalized line.
+  static int printedLength(String lineName) {
+    final printed = _englishDigits(lineName)
+        .replaceAll(RegExp('[ً-ٰٟـ]'), '')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim()
+        .length;
+    final normalized = normalize(lineName).length;
+    return printed > normalized ? printed : normalized;
+  }
+
+  /// TAG-158 (AIR-95 ب): [words] with every number split from the letters
+  /// glued BEFORE it: «1كجم2» → «1كجم» «2», «مبيض1050جم» → «مبيض» «1050جم».
+  /// A number followed by its unit («1050جم») stays one word.
+  static List<String> splitGluedNumbers(List<String> words) {
+    final out = <String>[];
+    for (final w in words) {
+      var start = 0;
+      for (int i = 1; i < w.length; i++) {
+        if (_isDigit(w.codeUnitAt(i)) && !_isDigit(w.codeUnitAt(i - 1))) {
+          out.add(w.substring(start, i));
+          start = i;
+        }
+      }
+      out.add(w.substring(start));
+    }
+    return out;
+  }
+
+  static bool _isDigit(int unit) => unit >= 0x30 && unit <= 0x39;
 
   /// TAG-153 (AIR-94): the weight and volume units a number may come with.
   static const Set<String> _units = {
@@ -381,7 +451,7 @@ class CatalogBarcodeFill {
   ///   cut ([kTruncatedLineMinLength]): the product's own name was cut off.
   /// Extra words in the middle or at the end (a flavour, a size) are never
   /// dropped.
-  static bool _extraLeadingWords(String lineName, List<String> line, List<String> cat, CatalogVocabulary v) {
+  static bool _extraLeadingWords(int printed, List<String> line, List<String> cat, CatalogVocabulary v) {
     if (cat.isEmpty || line.length < 2) return false;
     final head = cat.first;
     if (head.length < 3 || _digits.hasMatch(head) || v.common.contains(head)) return false;
@@ -407,7 +477,7 @@ class CatalogBarcodeFill {
       }
       if (!ok) continue;
       if (rest.length == 1) {
-        if (normalize(lineName).length >= kTruncatedLineMinLength) return true;
+        if (printed >= kTruncatedLineMinLength) return true;
         continue;
       }
       if (_wordsMatch(rest, cat, fuzzyBudget: slip ? 0 : 1, typos: true)) return true;
@@ -477,13 +547,20 @@ class CatalogBarcodeFill {
   ///   cut, no letter or vowel apart);
   /// * the cut word has no digit and starts a longer catalog word with no
   ///   digit that no other line word took.
-  static bool _shortCutLastWord(List<String> line, List<String> cat) {
+  /// * TAG-158 (AIR-95 ج): [printed] is the line's length as printed
+  ///   ([printedLength], symbols included), and one word with letters is
+  ///   enough when 3 words or more come before the cut.
+  static bool _shortCutLastWord(List<String> line, List<String> cat, int printed) {
     if (line.length < 3) return false;
-    if (line.join(' ').length < kTruncatedLineMinLength) return false;
+    final joined = line.join(' ').length;
+    if ((printed > joined ? printed : joined) < kTruncatedLineMinLength) return false;
     final last = line.last;
     if (last.isEmpty || last.length > 2 || _digits.hasMatch(last)) return false;
-    // Two whole words with letters, not only a number and a unit.
-    if (line.take(line.length - 1).where((w) => !_digits.hasMatch(w)).length < 2) return false;
+    // Whole words with letters, not only a number and a unit: two, or one
+    // with 3 words or more before the cut (TAG-158: «كوريل 1كجم 2 1 م»).
+    final before = line.length - 1;
+    final letterWords = line.take(before).where((w) => !_digits.hasMatch(w)).length;
+    if (letterWords < 2 && !(letterWords >= 1 && before >= 3)) return false;
     final used = List<bool>.filled(cat.length, false);
     for (int k = 0; k < line.length - 1; k++) {
       final c = _firstUnused(cat, used, (x) => x == line[k]);
@@ -533,28 +610,50 @@ class CatalogBarcodeFill {
   /// TAG-153 (AIR-94): the catalog's own words ([CatalogVocabulary]) let a
   /// line lead with an extra brand or common word; pass [vocabulary] when
   /// calling for many lines of the same catalog, so it is built once.
+  ///
+  /// TAG-158 (AIR-95 أ): with [includeNoBarcode], a matching product that has
+  /// no barcode is returned too, as [kNoBarcodeCandidatePrefix] + its name
+  /// (sorted after every barcode). The vocabulary is built from the products
+  /// with a barcode only, as on the server.
   static List<String> candidates(
     String lineName,
     Iterable<CatalogProductRef> catalog, {
     CatalogVocabulary? vocabulary,
+    bool includeNoBarcode = false,
   }) {
     final items = catalog is List<CatalogProductRef> ? catalog : catalog.toList();
-    final vocab = vocabulary ?? CatalogVocabulary.of(items.map((c) => c.name));
+    final vocab = vocabulary ??
+        CatalogVocabulary.of([
+          for (final c in items)
+            if (c.barcode.trim().isNotEmpty) c.name,
+        ]);
     final out = <String>{};
     for (final item in items) {
       final barcode = item.barcode.trim();
-      if (barcode.isEmpty || item.name.trim().isEmpty) continue;
-      if (nameMatches(lineName, item.name, vocabulary: vocab)) out.add(barcode);
+      final name = item.name.trim();
+      if (name.isEmpty) continue;
+      if (barcode.isEmpty && !includeNoBarcode) continue;
+      if (nameMatches(lineName, item.name, vocabulary: vocab)) {
+        out.add(barcode.isNotEmpty ? barcode : '$kNoBarcodeCandidatePrefix$name');
+      }
     }
     final list = out.toList()..sort();
     return list;
   }
 
+  /// TAG-158: the catalog name in a no-barcode [candidates] key, or null for a
+  /// barcode.
+  static String? noBarcodeName(String candidate) => candidate.startsWith(kNoBarcodeCandidatePrefix)
+      ? candidate.substring(kNoBarcodeCandidatePrefix.length)
+      : null;
+
   /// The barcode to give a line with [candidates], or null.
   ///
   /// [rulesListing] returns, for one barcode, the ids of the offer rules that
   /// list it. A candidate listed in no rule is never used, and several
-  /// candidates must be listed in exactly the same rules.
+  /// candidates must be listed in exactly the same rules. The first candidate
+  /// (smallest barcode, or a no-barcode key only when no barcode is left) is
+  /// returned.
   static String? choose(
     List<String> candidates,
     Set<String> Function(String barcode) rulesListing,

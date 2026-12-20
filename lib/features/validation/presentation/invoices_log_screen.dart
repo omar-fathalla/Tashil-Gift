@@ -1793,10 +1793,11 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
           if (item.productName.isNotEmpty && item.barcode.isNotEmpty)
             item.productName: item.barcode,
       };
-      // TAG-126: every product (two may share a name).
+      // TAG-126: every product (two may share a name). TAG-158: products
+      // with no barcode too (matched by name).
       catalogProducts = [
         for (final item in catalogItems)
-          if (item.productName.isNotEmpty && item.barcode.isNotEmpty)
+          if (item.productName.isNotEmpty)
             CatalogProductRef(name: item.productName, barcode: item.barcode),
       ];
     } catch (_) {}
