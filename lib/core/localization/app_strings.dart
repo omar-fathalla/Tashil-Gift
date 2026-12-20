@@ -3186,6 +3186,9 @@ class AppStrings {
   String get productScopeBrandWordsLabel => _t(ar: 'ماركات الشركة في الحملة (افصل بفاصلة)', en: 'Company brands in the campaign (comma separated)', hi: 'अभियान में कंपनी के ब्रांड (कॉमा से अलग)');
   String get productScopeNoOtherRules => _t(ar: 'ضيف العرض الخاص الأول، وبعدين اختاره هنا.', en: 'Add the special offer first, then pick it here.', hi: 'पहले विशेष ऑफ़र जोड़ें, फिर उसे यहाँ चुनें।');
   String get productScopeMissingExclude => _t(ar: 'اختار العرض اللي أصنافه مستثناة.', en: 'Pick the offer whose items are excluded.', hi: 'वह ऑफ़र चुनें जिसकी वस्तुएँ बाहर हैं।');
+  // TAG-159
+  String get brandFallbackToggle => _t(ar: 'احسب أي منتج للشركة بالبراند لو ما اتطابقش بالباركود أو الاسم', en: 'Count any company product by brand when the barcode and the name did not match', hi: 'बारकोड और नाम न मिलने पर कंपनी के किसी भी उत्पाद को ब्रांड से गिनें');
+  String get brandFallbackHelp => _t(ar: 'الأول الباركود، وبعده الاسم بالظبط، والبراند حالة تالتة بس: سطر للشركة فيه كلمة من ماركاتها ومفيهوش ماركة شركة تانية.', en: 'Barcode first, then the exact name; the brand is only the third step: a company line with one of its brand words and no other company\'s brand.', hi: 'पहले बारकोड, फिर सटीक नाम; ब्रांड केवल तीसरा चरण है।');
   String get productScopeMissingBrands => _t(ar: 'اكتب ماركات الشركة في الحملة.', en: 'Enter the company brands of the campaign.', hi: 'अभियान के कंपनी ब्रांड लिखें।');
   String productScopeSummary(String rules) => _t(ar: 'كل منتجات الشركة ما عدا أصناف: $rules', en: 'All company products except the items of: $rules', hi: 'कंपनी के सभी उत्पाद, इनकी वस्तुओं को छोड़कर: $rules');
   String get selectFromCatalogBtn => _t(ar: 'اختيار من الكتالوج', en: 'Select from Catalog', hi: 'कैटलॉग से चुनें');

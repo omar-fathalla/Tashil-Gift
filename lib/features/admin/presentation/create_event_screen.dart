@@ -3041,6 +3041,11 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
     final scopeBrandWordsController = TextEditingController(
       text: existingRule?.productScope?.brandWords.join('، ') ?? '',
     );
+    // TAG-159: barcode, then name, then the company's brand words.
+    bool useBrandFallback = existingRule?.brandFallback != null;
+    final fallbackBrandWordsController = TextEditingController(
+      text: existingRule?.brandFallback?.brandWords.join('، ') ?? '',
+    );
     // TAG-102: a new rule matches only the products picked for it (barcode,
     // then the exact name). A rule saved before TAG-102 keeps brand words on
     // until the admin turns them off.
@@ -3296,6 +3301,26 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
+                                SwitchListTile(
+                                  contentPadding: EdgeInsets.zero,
+                                  value: useBrandFallback,
+                                  title: Text(strings.brandFallbackToggle, style: textTheme.titleSmall),
+                                  subtitle: Text(strings.brandFallbackHelp, style: textTheme.bodySmall),
+                                  onChanged: useProductScope
+                                      ? null
+                                      : (v) => setDialogState(() => useBrandFallback = v),
+                                ),
+                                if (useBrandFallback && !useProductScope) ...[
+                                  TextField(
+                                    controller: fallbackBrandWordsController,
+                                    decoration: InputDecoration(
+                                      labelText: strings.productScopeBrandWordsLabel,
+                                      border: const OutlineInputBorder(),
+                                      isDense: true,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 8),
+                                ],
                                 SwitchListTile(
                                   contentPadding: EdgeInsets.zero,
                                   value: useProductScope,
@@ -4163,6 +4188,20 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                       ));
                       return;
                     }
+                    // TAG-159: the brand fallback needs the company's brand words.
+                    final withFallback = useBrandFallback && !scoped && conditionType == 'by_spend';
+                    final fallbackWords = fallbackBrandWordsController.text
+                        .split(RegExp(r'[,،\n]'))
+                        .map((w) => w.trim())
+                        .where((w) => w.isNotEmpty)
+                        .toList();
+                    if (withFallback && fallbackWords.isEmpty) {
+                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                        content: Text(strings.productScopeMissingBrands),
+                        backgroundColor: colorScheme.error,
+                      ));
+                      return;
+                    }
                     // TAG-128 review: converting an existing rule keeps its
                     // fields exactly as stored (older app versions read them).
                     final matchFields = CampaignEditSave.ruleMatchFields(
@@ -4201,6 +4240,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                       productScope: scoped
                           ? ProductScope(excludeRuleIds: scopeIds, brandWords: scopeWords)
                           : null,
+                      brandFallback: withFallback ? BrandFallback(brandWords: fallbackWords) : null,
                     );
 
                     setState(() {
@@ -4566,10 +4606,15 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
       _promotionalRules,
       spendLadderMode: (_openedEvent ?? widget.eventToEdit)?.spendLadderMode,
     );
-    if (scopeProblem != null) {
+    final ruleProblem = scopeProblem ??
+        CampaignEditSave.brandFallbackProblem(
+          _promotionalRules,
+          spendLadderMode: (_openedEvent ?? widget.eventToEdit)?.spendLadderMode,
+        );
+    if (ruleProblem != null) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(scopeProblem),
+          content: Text(ruleProblem),
           backgroundColor: Theme.of(context).colorScheme.error,
         ),
       );

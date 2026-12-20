@@ -21,6 +21,7 @@ import 'ai_model_config_service.dart';
 import 'synthetic_receipt_fixture.dart';
 import 'product_set_membership.dart';
 import 'catalog_barcode_fill.dart';
+import '../constants/known_brands.dart';
 
 final aiReceiptServiceProvider = Provider<AiReceiptService>((ref) {
   final config = ref.watch(aiModelConfigStreamProvider).valueOrNull;
@@ -4077,8 +4078,9 @@ class PromotionalRuleMatcher {
   /// is not membership, so an ambiguous OCR line cannot enter a consuming ladder.
   static bool hasExplicitSpendMembership(
     ExtractedProductItem product,
-    PromotionalRuleItem rule,
-  ) {
+    PromotionalRuleItem rule, [
+    List<PromotionalRuleItem>? rules,
+  ]) {
     final barcode = product.barcode.trim();
     if (barcode.isNotEmpty && rule.selectedBarcodes.isNotEmpty) {
       if (rule.selectedBarcodes.any((b) => b.trim() == barcode)) return true;
@@ -4094,6 +4096,8 @@ class PromotionalRuleMatcher {
     })) {
       return true;
     }
+    // TAG-159: the brand fallback is the third step.
+    if (brandFallbackMember(product, rule, rules)) return true;
     // TAG-102: a list-only rule never matches by a brand word.
     if (rule.listOnlyMatching) return false;
     final brands = <String>[
@@ -5531,6 +5535,62 @@ class PromotionalRuleMatcher {
         (barcode.isNotEmpty && o.selectedBarcodes.any((b) => gtin14CartonMatch(barcode, b))));
   }
 
+  /// TAG-159: the third way a line counts for [rule] (functions/product_scope.js
+  /// brandFallbackMember): only after the barcode and the exact name. A
+  /// company line whose name holds one of the rule's brand words as whole
+  /// words (server `norm`, never a substring), and that names no brand the
+  /// campaign ([rules]) does not cover.
+  static bool brandFallbackMember(
+    ExtractedProductItem product,
+    PromotionalRuleItem rule, [
+    List<PromotionalRuleItem>? rules,
+  ]) {
+    final fallback = rule.brandFallback;
+    if (fallback == null || !product.isTargetCompany) return false;
+    final name = serverNorm(product.name);
+    if (name.isEmpty) return false;
+    final words = fallback.brandWords.map(serverNorm).where((w) => w.isNotEmpty);
+    if (!words.any((w) => _hasWords(name, w))) return false;
+    return !namesBrandOutsideCampaign(product.name, brandScopeTexts(rules ?? [rule]));
+  }
+
+  static bool _hasWords(String text, String token) => ' $text '.contains(' $token ');
+
+  /// TAG-159: the campaign texts that cover brands (functions/campaign_eligibility.js
+  /// scopeOf `texts`): rule brands, listed names (or a set's covered brand
+  /// tokens), trigger, productScope and brandFallback words.
+  static List<String> brandScopeTexts(List<PromotionalRuleItem> rules) {
+    final texts = <String>[];
+    for (final rule in rules) {
+      texts.addAll(rule.requiredBrands);
+      final set = rule.productSet;
+      texts.addAll(set != null ? set.coveredBrandTokens : rule.selectedProductNames);
+      if (rule.triggerProduct.trim().isNotEmpty) texts.add(rule.triggerProduct.trim());
+      texts.addAll(rule.productScope?.brandWords ?? const []);
+      texts.addAll(rule.brandFallback?.brandWords ?? const []);
+    }
+    return texts;
+  }
+
+  /// Port of namesBrandOutsideCampaign (functions/known_brands.js), from the
+  /// same list (lib/core/constants/known_brands.dart).
+  static bool namesBrandOutsideCampaign(String lineName, List<String> scopeTexts) {
+    final name = serverNorm(lineName);
+    if (name.isEmpty) return false;
+    final scope = scopeTexts.map(serverNorm).where((t) => t.isNotEmpty).toList();
+    bool covered(String token) => scope.any((text) => _hasWords(text, token));
+    for (final group in kCompanyBrands) {
+      final companyCovered = group.company.map(serverNorm).where((t) => t.isNotEmpty).any(covered);
+      // Like GROUPS in functions/known_brands.js: a company name is a brand too.
+      for (final raw in [...group.company, ...group.brands]) {
+        final token = serverNorm(raw);
+        if (token.isEmpty) continue;
+        if (_hasWords(name, token) && !companyCovered && !covered(token)) return true;
+      }
+    }
+    return false;
+  }
+
   static bool _ruleHasItemScope(PromotionalRuleItem? rule) =>
       rule != null &&
       (rule.hasProductScope ||
@@ -5554,8 +5614,11 @@ class PromotionalRuleMatcher {
       return productScopeMember(product, rule, siblingRules);
     }
     if (rule != null && rule.listOnlyMatching) {
-      return listedItemMatch(product, rule);
+      // TAG-159: barcode, then exact name, then the brand fallback.
+      return listedItemMatch(product, rule) || brandFallbackMember(product, rule, siblingRules);
     }
+    // TAG-159: the brand fallback never narrows a broader rule.
+    if (rule != null && brandFallbackMember(product, rule, siblingRules)) return true;
     // TAG-127: in the guarded pricing a narrow offer does not take a line
     // outside its own list that a company-wide spend rule accepts.
     final guardKeys = _generalAcceptedLineKeys;

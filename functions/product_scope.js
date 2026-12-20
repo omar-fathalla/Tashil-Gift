@@ -17,6 +17,7 @@
  */
 
 const { barcodePrefixVariant, norm } = require("./consuming_spend_ladder");
+const { hasWords } = require("./known_brands");
 
 const ALL_COMPANY_EXCEPT = "all_company_except";
 
@@ -43,7 +44,7 @@ function hasProductScope(rule) {
 /** Ladder pool key of a productScope rule: rules excluding the same set share one ladder. */
 function productScopeKey(rule) {
   const scope = productScopeOf(rule);
-  return scope ? `scope:${ALL_COMPANY_EXCEPT}:${scope.excludeRuleIds.join(",")}` : "";
+  return scope ? `scope:${scope.type}:${scope.excludeRuleIds.join(",")}` : "";
 }
 
 /**
@@ -109,8 +110,46 @@ function productScopeMember(line, rule, rules, outsideBrand) {
   return !excluded.some((other) => listedItem(line, other));
 }
 
+/**
+ * TAG-159 (Mohamed, 20 Dec: «الأول الباركود، وبعده الاسم، والبراند حالة تالتة
+ * بس»): a spend rule may carry
+ *
+ *   brandFallback: { brandWords: ["ادكو", "ديفا", "فيبا", ...] }
+ *
+ * next to its own list (inline or set-backed). The list decides first
+ * (barcode, then exact name); only a line the list does not take counts by
+ * brand: a company line (isTargetCompany) whose name holds one of the brand
+ * words as whole words after norm (hasWords, never a substring) and names no
+ * brand the campaign does not cover. App versions that do not know the field
+ * keep judging by the list alone, exactly as before. Mirrors
+ * PromotionalRuleMatcher.brandFallbackMember in ai_receipt_service.dart.
+ */
+function brandFallbackOf(rule) {
+  const fallback = rule && rule.brandFallback;
+  if (!fallback || typeof fallback !== "object") return null;
+  const brandWords = [...new Set(nonEmpty(fallback.brandWords).map(norm).filter(Boolean))];
+  return brandWords.length ? { brandWords } : null;
+}
+
+/** Any rule carrying a brandFallback field at all (even a malformed one). */
+function hasBrandFallback(rule) {
+  return !!(rule && rule.brandFallback && typeof rule.brandFallback === "object");
+}
+
+/** The line counts for [rule] by its brand fallback (step 3 only). */
+function brandFallbackMember(line, rule, outsideBrand) {
+  const fallback = brandFallbackOf(rule);
+  if (!fallback || !line || typeof line !== "object" || line.isTargetCompany !== true) return false;
+  const name = norm(line.name);
+  if (!name || !fallback.brandWords.some((word) => hasWords(name, word))) return false;
+  return !(outsideBrand && outsideBrand(line.name));
+}
+
 module.exports = {
   ALL_COMPANY_EXCEPT,
+  brandFallbackOf,
+  hasBrandFallback,
+  brandFallbackMember,
   productScopeOf,
   hasProductScope,
   productScopeKey,

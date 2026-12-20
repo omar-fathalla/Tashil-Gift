@@ -1,7 +1,9 @@
 "use strict";
 
 const { explicitMember, listOnlyMatching } = require("./consuming_spend_ladder");
-const { hasProductScope, productScopeKey, productScopeMember } = require("./product_scope");
+const {
+  brandFallbackMember, hasBrandFallback, hasProductScope, productScopeKey, productScopeMember,
+} = require("./product_scope");
 
 /**
  * Server bound for exclusive spend ladders (spendLadderMode unset/"exclusive").
@@ -105,10 +107,10 @@ function exclusiveLadderUnits(event, receipt, outsideBrand) {
   }
   const allowMultiple = event.allowMultipleChances === true;
   const companyTotal = Number(receipt.target_company_total);
-  // TAG-128: a productScope rule needs the campaign's brand check; loaded
+  // TAG-128/TAG-159: a productScope or brand-fallback rule needs the campaign's brand check; loaded
   // lazily (campaign_eligibility requires this module).
   let brandCheck = outsideBrand;
-  if (!brandCheck && rules.some(hasProductScope)) {
+  if (!brandCheck && rules.some((rule) => hasProductScope(rule) || hasBrandFallback(rule))) {
     const { scopeOf } = require("./campaign_eligibility");
     const { namesBrandOutsideCampaign } = require("./known_brands");
     const texts = scopeOf(event).texts;
@@ -123,7 +125,9 @@ function exclusiveLadderUnits(event, receipt, outsideBrand) {
       // TAG-102: the company flag does not stand in for a list-only tier.
       const member = tiers.some((rule) => (hasProductScope(rule)
         ? productScopeMember(product, rule, rules, brandCheck)
-        : explicitMember(product, rule) || (product.isTargetCompany === true && !listOnlyMatching(rule))));
+        : explicitMember(product, rule) ||
+          brandFallbackMember(product, rule, brandCheck) || // TAG-159: brand as the third step
+          (product.isTargetCompany === true && !listOnlyMatching(rule))));
       if (member) spend += grossLine(product);
     }
     if (Number.isFinite(companyTotal) && companyTotal > 0 && spend > companyTotal) spend = companyTotal;
