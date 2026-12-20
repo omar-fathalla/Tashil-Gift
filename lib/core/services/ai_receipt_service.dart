@@ -49,6 +49,10 @@ class ExtractedProductItem {
   /// corrected (`catalog_digit_fix`) so the receipt can be reviewed.
   final String barcodeRead;
 
+  /// TAG-158 (AIR-95 أ): the name as read, kept when [name] was replaced by
+  /// the catalog name of a product with no barcode (`catalog_name_fill`).
+  final String nameRead;
+
   ExtractedProductItem({
     required this.name,
     required this.price,
@@ -60,6 +64,7 @@ class ExtractedProductItem {
     this.discountPercent = 0.0,
     this.barcodeSource = '',
     this.barcodeRead = '',
+    this.nameRead = '',
   });
 
   double get totalPrice => price * quantity;
@@ -363,6 +368,7 @@ class ExtractedProductItem {
       discountPercent: rawDiscountPercent,
       barcodeSource: json['barcodeSource']?.toString().trim() ?? '',
       barcodeRead: json['barcodeRead']?.toString().trim() ?? '',
+      nameRead: json['nameRead']?.toString().trim() ?? '',
     );
   }
 
@@ -380,6 +386,7 @@ class ExtractedProductItem {
       'isUnitNormalized': true,
       if (barcodeSource.isNotEmpty) 'barcodeSource': barcodeSource,
       if (barcodeRead.isNotEmpty) 'barcodeRead': barcodeRead,
+      if (nameRead.isNotEmpty) 'nameRead': nameRead,
     };
   }
 
@@ -394,6 +401,7 @@ class ExtractedProductItem {
     double? discountPercent,
     String? barcodeSource,
     String? barcodeRead,
+    String? nameRead,
   }) {
     return ExtractedProductItem(
       name: name ?? this.name,
@@ -406,6 +414,7 @@ class ExtractedProductItem {
       discountPercent: discountPercent ?? this.discountPercent,
       barcodeSource: barcodeSource ?? this.barcodeSource,
       barcodeRead: barcodeRead ?? this.barcodeRead,
+      nameRead: nameRead ?? this.nameRead,
     );
   }
 }
@@ -2446,7 +2455,11 @@ isValid (boolean), receiptNumber (string), targetCompanyTotal (number), receiptD
                   CatalogProductRef(name: e.key, barcode: e.value),
               ];
         // TAG-153 (AIR-94): the catalog's own words, built once for all lines.
-        late final fillVocabulary = serverVocabulary ?? CatalogVocabulary.of(fillCatalog.map((c) => c.name));
+        late final fillVocabulary = serverVocabulary ??
+            CatalogVocabulary.of([
+              for (final c in fillCatalog)
+                if (c.barcode.trim().isNotEmpty) c.name,
+            ]);
         if (promotionalRules.isNotEmpty && result.extractedProducts.isNotEmpty) {
           final catalog = fillCatalog;
           final filled = await PromotionalRuleMatcher.fillMissingBarcodes(
@@ -5278,6 +5291,11 @@ class PromotionalRuleMatcher {
   /// catalog. Membership of set-backed rules comes from the server for the
   /// candidate barcodes; when it cannot be read nothing is filled. Returns
   /// [products] itself when no line changes.
+  ///
+  /// TAG-158 (AIR-95 أ): a line that names only a product with no barcode in
+  /// the catalog, listed in the same rules, takes that product's catalog name
+  /// (the claim on the server matches a listed product by barcode or exact
+  /// name); the name as read is kept in `nameRead`.
   static Future<List<ExtractedProductItem>> fillMissingBarcodes({
     required List<ExtractedProductItem> products,
     required List<CatalogProductRef> catalog,
@@ -5289,13 +5307,24 @@ class PromotionalRuleMatcher {
     if (catalog.isEmpty || products.isEmpty) return products;
     if (!rules.any((r) => r.hasListedItems)) return products;
     final perLine = <int, List<String>>{};
+    // TAG-158 (AIR-95 أ): lines that also name a product with NO barcode:
+    // every candidate (barcodes and `name:` keys), tried only when the
+    // barcodes alone give no fill.
+    final perLineAll = <int, List<String>>{};
     // TAG-153 (AIR-94): the catalog's own words (brands, common words), once.
-    vocabulary ??= CatalogVocabulary.of(catalog.map((c) => c.name));
+    // TAG-158: from the products with a barcode only, as on the server.
+    vocabulary ??= CatalogVocabulary.of([
+      for (final c in catalog)
+        if (c.barcode.trim().isNotEmpty) c.name,
+    ]);
     // TAG-149 (AIR-92, rule ج): lines whose printed barcode is in no catalog
     // product and whose name names exactly one product whose barcode is one
     // digit away from the printed one.
     final digitFix = <int>{};
-    final catalogBarcodes = {for (final c in catalog) c.barcode.trim()};
+    final catalogBarcodes = {
+      for (final c in catalog)
+        if (c.barcode.trim().isNotEmpty) c.barcode.trim(),
+    };
     for (int i = 0; i < products.length; i++) {
       final p = products[i];
       if (p.name.trim().isEmpty) continue;
@@ -5321,23 +5350,40 @@ class PromotionalRuleMatcher {
         }
         continue;
       }
-      final found = CatalogBarcodeFill.candidates(p.name, catalog, vocabulary: vocabulary);
-      if (found.isNotEmpty && found.length <= kCatalogFillMaxCandidates) perLine[i] = found;
+      final found = CatalogBarcodeFill.candidates(
+        p.name,
+        catalog,
+        vocabulary: vocabulary,
+        includeNoBarcode: true,
+      );
+      final withBarcode = [
+        for (final c in found)
+          if (CatalogBarcodeFill.noBarcodeName(c) == null) c,
+      ];
+      if (withBarcode.isNotEmpty && withBarcode.length <= kCatalogFillMaxCandidates) perLine[i] = withBarcode;
+      if (found.length != withBarcode.length && found.length <= kCatalogFillMaxCandidates) {
+        perLineAll[i] = found;
+      }
     }
-    if (perLine.isEmpty) return products;
+    if (perLine.isEmpty && perLineAll.isEmpty) return products;
     final nameOf = <String, String>{};
     for (final item in catalog) {
-      nameOf.putIfAbsent(item.barcode.trim(), () => item.name);
+      final code = item.barcode.trim();
+      if (code.isNotEmpty) nameOf.putIfAbsent(code, () => item.name);
     }
+    ExtractedProductItem probeOf(String key) {
+      final noBarcode = CatalogBarcodeFill.noBarcodeName(key);
+      return ExtractedProductItem(
+        name: noBarcode ?? nameOf[key] ?? '',
+        price: 0,
+        quantity: 1,
+        isTargetCompany: true,
+        barcode: noBarcode == null ? key : '',
+      );
+    }
+
     final probes = <ExtractedProductItem>[
-      for (final barcode in {for (final c in perLine.values) ...c})
-        ExtractedProductItem(
-          name: nameOf[barcode] ?? '',
-          price: 0,
-          quantity: 1,
-          isTargetCompany: true,
-          barcode: barcode,
-        ),
+      for (final key in {for (final c in perLine.values) ...c}) probeOf(key),
     ];
     // Every rule, set-backed ones with the members of the candidates and of
     // the lines as read (so "before" and "after" are judged the same way).
@@ -5345,6 +5391,21 @@ class PromotionalRuleMatcher {
     if (ProductSetMembership.needsMembers(rules)) {
       final asked = [...probes, for (final i in perLine.keys) products[i]];
       if (asked.length > 80) return products;
+      // TAG-158: the no-barcode candidates join only while the lookup stays
+      // within its size; never at the cost of the barcode fills.
+      final seen = {for (final p in probes) p.barcode.isNotEmpty ? p.barcode : '$kNoBarcodeCandidatePrefix${p.name}'};
+      final extra = <ExtractedProductItem>[
+        for (final key in {for (final c in perLineAll.values) ...c})
+          if (!seen.contains(key)) probeOf(key),
+        for (final i in perLineAll.keys)
+          if (!perLine.containsKey(i)) products[i],
+      ];
+      if (asked.length + extra.length > 80) {
+        perLineAll.clear();
+      } else {
+        asked.addAll(extra);
+      }
+      if (perLine.isEmpty && perLineAll.isEmpty) return products;
       try {
         judgedAll = await ProductSetMembership.hydrate(rules, asked);
       } catch (_) {
@@ -5355,16 +5416,23 @@ class PromotionalRuleMatcher {
       for (final r in judgedAll)
         if (r.hasListedItems) r,
     ];
-    final probeByBarcode = {for (final p in probes) p.barcode: p};
+    final probeByKey = <String, ExtractedProductItem>{
+      for (final key in {
+        for (final c in perLine.values) ...c,
+        for (final c in perLineAll.values) ...c,
+      })
+        key: probeOf(key),
+    };
     final memo = <String, Set<String>>{};
-    Set<String> rulesListing(String barcode) => memo.putIfAbsent(barcode, () {
-          final probe = probeByBarcode[barcode];
+    Set<String> rulesListing(String key) => memo.putIfAbsent(key, () {
+          final probe = probeByKey[key];
           if (probe == null) return const <String>{};
           // Barcode only: the catalog name of a candidate is not on the receipt.
-          final byBarcode = probe.copyWith(name: '');
+          // TAG-158: a product with no barcode is known by its name only.
+          final asListed = probe.barcode.isNotEmpty ? probe.copyWith(name: '') : probe;
           return {
             for (int r = 0; r < judged.length; r++)
-              if (listedItemMatch(byBarcode, judged[r]))
+              if (listedItemMatch(asListed, judged[r]))
                 judged[r].id.isNotEmpty ? judged[r].id : 'rule_$r',
           };
         });
@@ -5388,25 +5456,38 @@ class PromotionalRuleMatcher {
 
     var changed = false;
     final out = List<ExtractedProductItem>.of(products);
-    perLine.forEach((i, found) {
-      final barcode = CatalogBarcodeFill.choose(found, rulesListing);
-      if (barcode == null) return;
+    for (final i in {...perLine.keys, ...perLineAll.keys}.toList()..sort()) {
+      final found = perLine[i];
+      var chosen = found == null ? null : CatalogBarcodeFill.choose(found, rulesListing);
       final isDigitFix = digitFix.contains(i);
+      // TAG-158 (AIR-95 أ): only when the barcodes give no fill.
+      if (chosen == null && !isDigitFix && perLineAll.containsKey(i)) {
+        chosen = CatalogBarcodeFill.choose(perLineAll[i]!, rulesListing);
+      }
+      if (chosen == null) continue;
       // The printed barcode must count in no rule as it is.
       if (isDigitFix) {
         final asPrinted = out[i].copyWith(name: '');
-        if (judged.any((r) => listedItemMatch(asPrinted, r))) return;
+        if (judged.any((r) => listedItemMatch(asPrinted, r))) continue;
       }
-      final filled = out[i].copyWith(
-        barcode: barcode,
-        isTargetCompany: true,
-        barcodeSource: isDigitFix ? kBarcodeSourceCatalogDigitFix : kBarcodeSourceCatalogFill,
-        barcodeRead: isDigitFix ? out[i].barcode.trim() : null,
-      );
-      if (losesARule(out[i], filled)) return;
+      final noBarcodeName = CatalogBarcodeFill.noBarcodeName(chosen);
+      final filled = noBarcodeName != null
+          ? out[i].copyWith(
+              name: noBarcodeName,
+              isTargetCompany: true,
+              barcodeSource: kBarcodeSourceCatalogNameFill,
+              nameRead: out[i].name,
+            )
+          : out[i].copyWith(
+              barcode: chosen,
+              isTargetCompany: true,
+              barcodeSource: isDigitFix ? kBarcodeSourceCatalogDigitFix : kBarcodeSourceCatalogFill,
+              barcodeRead: isDigitFix ? out[i].barcode.trim() : null,
+            );
+      if (losesARule(out[i], filled)) continue;
       out[i] = filled;
       changed = true;
-    });
+    }
     return changed ? out : products;
   }
 
