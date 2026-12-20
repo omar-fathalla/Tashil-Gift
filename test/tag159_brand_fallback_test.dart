@@ -51,6 +51,8 @@ void main() {
     expect(member(_line('منظف زجاج 1ك')), isFalse);
     expect(member(_line('فيبا 3 ك', company: false)), isFalse);
     expect(member(_line('فيبا كيت كات')), isFalse);
+    expect(member(_line('فيبا دومتي')), isFalse);
+    expect(member(_line('فيبا نستله')), isFalse);
     final plain = _rule(fallback: false);
     expect(PromotionalRuleMatcher.brandFallbackMember(_line('فيبا 3 ك'), plain, [plain]), isFalse);
   });
@@ -66,6 +68,8 @@ void main() {
   test('brandFallbackProblem mirrors assertBrandFallbacks', () {
     expect(CampaignEditSave.brandFallbackProblem([_rule()]), isNull);
     expect(CampaignEditSave.brandFallbackProblem([_rule(words: const [])]), isNotNull);
+    final noItems = PromotionalRuleItem.fromMap({..._rule().toMap(), 'selectedBarcodes': [], 'selectedProductNames': []});
+    expect(CampaignEditSave.brandFallbackProblem([noItems]), isNotNull);
     expect(CampaignEditSave.brandFallbackProblem([_rule(condition: 'by_quantity')]), isNotNull);
     expect(CampaignEditSave.brandFallbackProblem([_rule()], spendLadderMode: 'consuming'), isNotNull);
   });

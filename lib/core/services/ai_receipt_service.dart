@@ -5581,7 +5581,8 @@ class PromotionalRuleMatcher {
     bool covered(String token) => scope.any((text) => _hasWords(text, token));
     for (final group in kCompanyBrands) {
       final companyCovered = group.company.map(serverNorm).where((t) => t.isNotEmpty).any(covered);
-      for (final raw in group.brands) {
+      // Like GROUPS in functions/known_brands.js: a company name is a brand too.
+      for (final raw in [...group.company, ...group.brands]) {
         final token = serverNorm(raw);
         if (token.isEmpty) continue;
         if (_hasWords(name, token) && !companyCovered && !covered(token)) return true;

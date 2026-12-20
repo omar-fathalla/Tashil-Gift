@@ -4,7 +4,7 @@
 //
 //   dart run tool/gen_known_brands.dart
 //
-// test/tag159_known_brands_parity_test.dart fails when the two drift.
+// test/tag159_brand_fallback_test.dart fails when the two drift.
 import 'dart:convert';
 import 'dart:io';
 

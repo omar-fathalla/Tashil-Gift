@@ -305,6 +305,7 @@ class CampaignEditSave {
       final title = rule.ruleTitle.trim().isNotEmpty ? rule.ruleTitle.trim() : rule.id;
       if (rule.conditionType != 'by_spend') return 'احتساب المنتجات بالبراند في القاعدة «$title» لقواعد الإنفاق بس.';
       if (rule.hasProductScope) return 'القاعدة «$title» مينفعش يبقى فيها «ما عدا» واحتساب بالبراند مع بعض.';
+      if (!rule.hasListedItems) return 'القاعدة «$title» لازم يبقى فيها أصناف (باركود أو اسم) قبل الاحتساب بالبراند.';
       if (rule.brandFallback!.brandWords.isEmpty) return 'القاعدة «$title» لازم يبقى فيها كلمات ماركات الشركة.';
     }
     return null;

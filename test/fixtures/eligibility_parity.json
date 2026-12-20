@@ -6301,6 +6301,132 @@
    "expected": {
     "eligible": false
    }
+  },
+  {
+   "name": "TAG-159: a line with another company's name (فيبا دومتي) does not count",
+   "event": {
+    "allowMultipleChances": true,
+    "maxChancesPerReceipt": 3,
+    "spendLadderMode": "exclusive",
+    "promotionalRules": [
+     {
+      "id": "rule_1",
+      "ruleTitle": "اشتري ب 350 من منتجات ادكو واحصل على فاوتشر 50",
+      "triggerProduct": "منتجات ادكو",
+      "minQuantity": 1,
+      "conditionType": "by_spend",
+      "minSpend": 340,
+      "discountTolerance": 10,
+      "matchMode": "OR",
+      "selectedBarcodes": [
+       "6223000123457"
+      ],
+      "selectedProductNames": [
+       "فيبا اوتوماتيك 3 كجم روابي"
+      ],
+      "rewardType": "voucher",
+      "rewardValue": "فاوتشر 50",
+      "rewardAmount": 50,
+      "allowMultipliers": true,
+      "linkedGifts": [
+       {
+        "giftId": "g50",
+        "giftName": "فاوتشر 50",
+        "quantity": 1,
+        "unitValue": 50,
+        "giftType": "voucher"
+       }
+      ],
+      "gameType": "directGift",
+      "matchBrandWords": false,
+      "brandFallback": {
+       "brandWords": [
+        "ادكو",
+        "ديفا",
+        "فيبا",
+        "فلفيتا",
+        "ماكسيل ماجيك",
+        "سوبر ماكس"
+       ]
+      }
+     }
+    ]
+   },
+   "receipt": [
+    {
+     "name": "فيبا دومتي",
+     "price": 350,
+     "quantity": 1,
+     "isTargetCompany": true,
+     "barcode": ""
+    }
+   ],
+   "expected": {
+    "eligible": false
+   }
+  },
+  {
+   "name": "TAG-159: a line with another company's name (فيبا نستله) does not count",
+   "event": {
+    "allowMultipleChances": true,
+    "maxChancesPerReceipt": 3,
+    "spendLadderMode": "exclusive",
+    "promotionalRules": [
+     {
+      "id": "rule_1",
+      "ruleTitle": "اشتري ب 350 من منتجات ادكو واحصل على فاوتشر 50",
+      "triggerProduct": "منتجات ادكو",
+      "minQuantity": 1,
+      "conditionType": "by_spend",
+      "minSpend": 340,
+      "discountTolerance": 10,
+      "matchMode": "OR",
+      "selectedBarcodes": [
+       "6223000123457"
+      ],
+      "selectedProductNames": [
+       "فيبا اوتوماتيك 3 كجم روابي"
+      ],
+      "rewardType": "voucher",
+      "rewardValue": "فاوتشر 50",
+      "rewardAmount": 50,
+      "allowMultipliers": true,
+      "linkedGifts": [
+       {
+        "giftId": "g50",
+        "giftName": "فاوتشر 50",
+        "quantity": 1,
+        "unitValue": 50,
+        "giftType": "voucher"
+       }
+      ],
+      "gameType": "directGift",
+      "matchBrandWords": false,
+      "brandFallback": {
+       "brandWords": [
+        "ادكو",
+        "ديفا",
+        "فيبا",
+        "فلفيتا",
+        "ماكسيل ماجيك",
+        "سوبر ماكس"
+       ]
+      }
+     }
+    ]
+   },
+   "receipt": [
+    {
+     "name": "فيبا نستله",
+     "price": 350,
+     "quantity": 1,
+     "isTargetCompany": true,
+     "barcode": ""
+    }
+   ],
+   "expected": {
+    "eligible": false
+   }
   }
  ]
 }

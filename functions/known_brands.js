@@ -11,7 +11,7 @@
 const { norm } = require("./consuming_spend_ladder");
 
 // TAG-159: shared with the app (lib/core/constants/known_brands.dart, generated
-// by tool/gen_known_brands.dart; test/tag159_known_brands_parity_test.dart).
+// by tool/gen_known_brands.dart; test/tag159_brand_fallback_test.dart).
 const COMPANY_BRANDS = require("./known_brands.json");
 
 const GROUPS = COMPANY_BRANDS.map((group) => ({

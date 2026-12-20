@@ -383,6 +383,12 @@ function assertProductScopes({ rules, currentRules, spendLadderMode, cleared }) 
  * editor that does not know the field would drop it silently, so dropping it
  * needs the rule id in [cleared]. Mirrors CampaignEditSave.brandFallbackProblem.
  */
+/** The rule names products: inline barcodes/names or a product set. */
+function ruleListsItems(rule) {
+  const any = (v) => Array.isArray(v) && v.some((x) => s(x).trim());
+  return isSetBacked(rule) || any(rule.selectedBarcodes) || any(rule.selectedProductNames);
+}
+
 function assertBrandFallbacks({ rules, currentRules, spendLadderMode, cleared }) {
   if (!Array.isArray(rules)) return;
   const list = rules.filter(plainObject);
@@ -398,6 +404,10 @@ function assertBrandFallbacks({ rules, currentRules, spendLadderMode, cleared })
     }
     if (hasProductScope(rule)) {
       throw new EditRejected(`القاعدة «${title}» مينفعش يبقى فيها «ما عدا» واحتساب بالبراند مع بعض. ${SCOPE_UNCHANGED}`);
+    }
+    // The brand is the third step after the rule's own items: no items, no fallback.
+    if (!ruleListsItems(rule)) {
+      throw new EditRejected(`القاعدة «${title}» لازم يبقى فيها أصناف (باركود أو اسم) قبل الاحتساب بالبراند. ${SCOPE_UNCHANGED}`);
     }
     const words = (Array.isArray(rule.brandFallback.brandWords) ? rule.brandFallback.brandWords : [])
       .map((v) => s(v).trim()).filter(Boolean);

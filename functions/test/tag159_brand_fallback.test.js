@@ -68,6 +68,8 @@ test("assertBrandFallbacks: save checks", () => {
   const refused = [
     [rule({ conditionType: "by_quantity" })],
     [rule({ brandFallback: { brandWords: [] } })],
+    // No items: the brand would be the first step, not the third.
+    [rule({ selectedBarcodes: [], selectedProductNames: [] })],
     [rule({ productScope: { type: "all_company_except", excludeRuleIds: ["rule_2"], brandWords: ["x"] } })],
   ];
   for (const rules of refused) {
