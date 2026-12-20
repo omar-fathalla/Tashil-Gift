@@ -28,7 +28,9 @@ const { explicitMember, listOnlyMatching, netLine, norm } = require("./consuming
 const { exclusiveLadderUnits, grossLine, reaches, withinMax } = require("./exclusive_spend_ladder");
 const { namesBrandOutsideCampaign } = require("./known_brands");
 const { isSetBacked } = require("./product_set");
-const { hasProductScope, productScopeOf, productScopeMember } = require("./product_scope");
+const {
+  brandFallbackMember, brandFallbackOf, hasBrandFallback, hasProductScope, productScopeOf, productScopeMember,
+} = require("./product_scope");
 
 const CAIRO_TZ = "Africa/Cairo";
 const HOUR_MS = 3600 * 1000;
@@ -308,12 +310,16 @@ function scopeOf(event) {
     // TAG-128: the campaign's approved brand words keep the foreign-brand check.
     const productScope = productScopeOf(rule);
     if (productScope) texts.push(...productScope.brandWords);
+    // TAG-159: the brand fallback's words are the campaign's own brands.
+    const fallback = brandFallbackOf(rule);
+    if (fallback) texts.push(...fallback.brandWords);
   }
   // Products named only by barcode: a line with another barcode is another product.
   // TAG-128: a productScope rule names no products, so no campaign that has
   // one is barcode-only (not just leaving it out of every(): rule_1 alone
   // would still say true).
-  const barcodeScoped = !rules.some(hasProductScope) &&
+  // TAG-159: a brand-fallback rule counts lines outside its barcodes too.
+  const barcodeScoped = !rules.some(hasProductScope) && !rules.some(hasBrandFallback) &&
     required.length === 0 && scopedRules.length > 0 && scopedRules.every((rule) =>
     setBarcodeCount(rule) > 0 && nonEmpty(rule.requiredBrands).length === 0);
   const outsideBrand = (name) => namesBrandOutsideCampaign(name, texts);
@@ -321,11 +327,13 @@ function scopeOf(event) {
     hasScope: scopedRules.length > 0 || required.length > 0 };
 }
 
-/** A line of [rule]'s own scope: productScope first (TAG-128), else the explicit match. */
+/**
+ * A line of [rule]'s own scope: productScope first (TAG-128), else the
+ * explicit match (barcode, then name), else the brand fallback (TAG-159).
+ */
 function ruleMember(line, rule, scope) {
-  return hasProductScope(rule)
-    ? productScopeMember(line, rule, scope.rules, scope.outsideBrand)
-    : explicitMember(line, rule);
+  if (hasProductScope(rule)) return productScopeMember(line, rule, scope.rules, scope.outsideBrand);
+  return explicitMember(line, rule) || brandFallbackMember(line, rule, scope.outsideBrand);
 }
 
 function memberOfScope(line, scope) {
@@ -357,6 +365,8 @@ function spendRuleMembers(lines, rule, scope) {
     // TAG-128: productScope decides membership before listOnlyMatching.
     if (hasProductScope(rule)) return ruleMember(line, rule, scope);
     if (explicitMember(line, rule)) return true;
+    // TAG-159: the brand is the third step, before listOnlyMatching stops.
+    if (brandFallbackMember(line, rule, scope.outsideBrand)) return true;
     if (listOnlyMatching(rule)) return false;
     if (line.isTargetCompany !== true || rule.conditionType !== "by_spend") return false;
     return !(ruleHasScope(rule) && scope.scopedRules.some((other) =>

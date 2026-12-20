@@ -226,7 +226,7 @@ bool isEligibleSpendLine(
 ) =>
     rule.hasProductScope
         ? PromotionalRuleMatcher.productScopeMember(p, rule, rules)
-        : PromotionalRuleMatcher.hasExplicitSpendMembership(p, rule);
+        : PromotionalRuleMatcher.hasExplicitSpendMembership(p, rule, rules);
 
 /// TAG-149: the amount the offer actually counts: for each spend rule (not a
 /// combo) the lines that are members of that rule, the best rule wins. Null

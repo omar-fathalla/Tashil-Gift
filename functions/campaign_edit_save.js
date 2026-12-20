@@ -22,7 +22,7 @@ const {
 } = require("./campaign_content");
 const { BLOCK_BYTES, documentBytes } = require("./firestore_doc_size");
 const { isSetBacked, hasInlineLists, setVersionOf, metaDocId, SUBCOLLECTION } = require("./product_set");
-const { ALL_COMPANY_EXCEPT, hasProductScope } = require("./product_scope");
+const { ALL_COMPANY_EXCEPT, hasBrandFallback, hasProductScope } = require("./product_scope");
 
 const STAFF_ROLES = new Set(["super_admin", "admin"]);
 const MAX_PAYLOAD_CHARS = 9000000;
@@ -377,6 +377,47 @@ function assertProductScopes({ rules, currentRules, spendLadderMode, cleared }) 
 }
 
 /**
+ * TAG-159: checks the rules' brandFallback ("company products by brand when
+ * the barcode and the name did not match") before the write: a non-combo
+ * by_spend rule, brand words required, not in a consuming campaign. An old
+ * editor that does not know the field would drop it silently, so dropping it
+ * needs the rule id in [cleared]. Mirrors CampaignEditSave.brandFallbackProblem.
+ */
+function assertBrandFallbacks({ rules, currentRules, spendLadderMode, cleared }) {
+  if (!Array.isArray(rules)) return;
+  const list = rules.filter(plainObject);
+  const byId = new Map(list.map((r) => [s(r.id).trim(), r]));
+  const withFallback = list.filter(hasBrandFallback);
+  if (withFallback.length && spendLadderMode === "consuming") {
+    throw new EditRejected(`احتساب منتجات الشركة بالبراند مش متاح في حملة الشرائح المتتالية لسه. ${SCOPE_UNCHANGED}`);
+  }
+  for (const rule of withFallback) {
+    const title = s(rule.ruleTitle).trim() || s(rule.id);
+    if (rule.conditionType !== "by_spend") {
+      throw new EditRejected(`احتساب المنتجات بالبراند في القاعدة «${title}» لقواعد الإنفاق بس. ${SCOPE_UNCHANGED}`);
+    }
+    if (hasProductScope(rule)) {
+      throw new EditRejected(`القاعدة «${title}» مينفعش يبقى فيها «ما عدا» واحتساب بالبراند مع بعض. ${SCOPE_UNCHANGED}`);
+    }
+    const words = (Array.isArray(rule.brandFallback.brandWords) ? rule.brandFallback.brandWords : [])
+      .map((v) => s(v).trim()).filter(Boolean);
+    if (!words.length) throw new EditRejected(`القاعدة «${title}» لازم يبقى فيها كلمات ماركات الشركة. ${SCOPE_UNCHANGED}`);
+  }
+  const clearedIds = new Set((Array.isArray(cleared) ? cleared : []).map((v) => s(v).trim()));
+  for (const old of (Array.isArray(currentRules) ? currentRules : []).filter(plainObject)) {
+    if (!hasBrandFallback(old)) continue;
+    const id = s(old.id).trim();
+    const next = byId.get(id);
+    if (next && !hasBrandFallback(next) && !clearedIds.has(id)) {
+      throw new EditRejected(
+        "الصفحة دي نسخة قديمة ومش بتعرف «احتساب منتجات الشركة بالبراند» في القواعد. " +
+        `حدّث الصفحة (Reload) وعدّل تاني. ${SCOPE_UNCHANGED}`,
+      );
+    }
+  }
+}
+
+/**
  * TAG-99 (1A): refuse an edit that makes the campaign doc bigger once it is
  * above BLOCK_BYTES (1,000 KiB, Firestore's limit is 1 MiB), with a clear
  * message instead of the generic write error (TAG-50). An edit that does not
@@ -444,6 +485,12 @@ async function saveCampaignEditHandler(db, request) {
           spendLadderMode: current.spendLadderMode,
           cleared: data.productScopeCleared,
         });
+        assertBrandFallbacks({
+          rules: fields.promotionalRules,
+          currentRules: current.promotionalRules,
+          spendLadderMode: current.spendLadderMode,
+          cleared: data.brandFallbackCleared,
+        });
       }
 
       for (const version of productSetVersionsOf(fields.promotionalRules)) {
@@ -487,6 +534,7 @@ async function saveCampaignEditHandler(db, request) {
 module.exports = {
   saveCampaignEditHandler,
   assertProductScopes,
+  assertBrandFallbacks,
   mergeAllocationsForEdit,
   matchRows,
   cleanFields,

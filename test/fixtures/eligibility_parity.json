@@ -5800,6 +5800,507 @@
     "eligible": true,
     "units": 1
    }
+  },
+  {
+   "name": "TAG-159: brand third: cut name with no barcode counts by brand word",
+   "event": {
+    "allowMultipleChances": true,
+    "maxChancesPerReceipt": 3,
+    "spendLadderMode": "exclusive",
+    "promotionalRules": [
+     {
+      "id": "rule_1",
+      "ruleTitle": "اشتري ب 350 من منتجات ادكو واحصل على فاوتشر 50",
+      "triggerProduct": "منتجات ادكو",
+      "minQuantity": 1,
+      "conditionType": "by_spend",
+      "minSpend": 340,
+      "discountTolerance": 10,
+      "matchMode": "OR",
+      "selectedBarcodes": [
+       "6223000123457"
+      ],
+      "selectedProductNames": [
+       "فيبا اوتوماتيك 3 كجم روابي"
+      ],
+      "rewardType": "voucher",
+      "rewardValue": "فاوتشر 50",
+      "rewardAmount": 50,
+      "allowMultipliers": true,
+      "linkedGifts": [
+       {
+        "giftId": "g50",
+        "giftName": "فاوتشر 50",
+        "quantity": 1,
+        "unitValue": 50,
+        "giftType": "voucher"
+       }
+      ],
+      "gameType": "directGift",
+      "matchBrandWords": false,
+      "brandFallback": {
+       "brandWords": [
+        "ادكو",
+        "ديفا",
+        "فيبا",
+        "فلفيتا",
+        "ماكسيل ماجيك",
+        "سوبر ماكس"
+       ]
+      }
+     }
+    ]
+   },
+   "receipt": [
+    {
+     "name": "فلفيتا جيل اوتوما",
+     "price": 350,
+     "quantity": 1,
+     "isTargetCompany": true,
+     "barcode": ""
+    }
+   ],
+   "expected": {
+    "eligible": true
+   }
+  },
+  {
+   "name": "TAG-159: without brandFallback the same line stays out (list only, as before)",
+   "event": {
+    "allowMultipleChances": true,
+    "maxChancesPerReceipt": 3,
+    "spendLadderMode": "exclusive",
+    "promotionalRules": [
+     {
+      "id": "rule_1",
+      "ruleTitle": "اشتري ب 350 من منتجات ادكو واحصل على فاوتشر 50",
+      "triggerProduct": "منتجات ادكو",
+      "minQuantity": 1,
+      "conditionType": "by_spend",
+      "minSpend": 340,
+      "discountTolerance": 10,
+      "matchMode": "OR",
+      "selectedBarcodes": [
+       "6223000123457"
+      ],
+      "selectedProductNames": [
+       "فيبا اوتوماتيك 3 كجم روابي"
+      ],
+      "rewardType": "voucher",
+      "rewardValue": "فاوتشر 50",
+      "rewardAmount": 50,
+      "allowMultipliers": true,
+      "linkedGifts": [
+       {
+        "giftId": "g50",
+        "giftName": "فاوتشر 50",
+        "quantity": 1,
+        "unitValue": 50,
+        "giftType": "voucher"
+       }
+      ],
+      "gameType": "directGift",
+      "matchBrandWords": false
+     }
+    ]
+   },
+   "receipt": [
+    {
+     "name": "فلفيتا جيل اوتوما",
+     "price": 350,
+     "quantity": 1,
+     "isTargetCompany": true,
+     "barcode": ""
+    }
+   ],
+   "expected": {
+    "eligible": false
+   }
+  },
+  {
+   "name": "TAG-159: barcode first: listed barcode counts whatever the name",
+   "event": {
+    "allowMultipleChances": true,
+    "maxChancesPerReceipt": 3,
+    "spendLadderMode": "exclusive",
+    "promotionalRules": [
+     {
+      "id": "rule_1",
+      "ruleTitle": "اشتري ب 350 من منتجات ادكو واحصل على فاوتشر 50",
+      "triggerProduct": "منتجات ادكو",
+      "minQuantity": 1,
+      "conditionType": "by_spend",
+      "minSpend": 340,
+      "discountTolerance": 10,
+      "matchMode": "OR",
+      "selectedBarcodes": [
+       "6223000123457"
+      ],
+      "selectedProductNames": [
+       "فيبا اوتوماتيك 3 كجم روابي"
+      ],
+      "rewardType": "voucher",
+      "rewardValue": "فاوتشر 50",
+      "rewardAmount": 50,
+      "allowMultipliers": true,
+      "linkedGifts": [
+       {
+        "giftId": "g50",
+        "giftName": "فاوتشر 50",
+        "quantity": 1,
+        "unitValue": 50,
+        "giftType": "voucher"
+       }
+      ],
+      "gameType": "directGift",
+      "matchBrandWords": false,
+      "brandFallback": {
+       "brandWords": [
+        "ادكو",
+        "ديفا",
+        "فيبا",
+        "فلفيتا",
+        "ماكسيل ماجيك",
+        "سوبر ماكس"
+       ]
+      }
+     }
+    ]
+   },
+   "receipt": [
+    {
+     "name": "منظف 3ك رو",
+     "price": 350,
+     "quantity": 1,
+     "isTargetCompany": true,
+     "barcode": "6223000123457"
+    }
+   ],
+   "expected": {
+    "eligible": true
+   }
+  },
+  {
+   "name": "TAG-159: barcode 200 + brand 150 add up",
+   "event": {
+    "allowMultipleChances": true,
+    "maxChancesPerReceipt": 3,
+    "spendLadderMode": "exclusive",
+    "promotionalRules": [
+     {
+      "id": "rule_1",
+      "ruleTitle": "اشتري ب 350 من منتجات ادكو واحصل على فاوتشر 50",
+      "triggerProduct": "منتجات ادكو",
+      "minQuantity": 1,
+      "conditionType": "by_spend",
+      "minSpend": 340,
+      "discountTolerance": 10,
+      "matchMode": "OR",
+      "selectedBarcodes": [
+       "6223000123457"
+      ],
+      "selectedProductNames": [
+       "فيبا اوتوماتيك 3 كجم روابي"
+      ],
+      "rewardType": "voucher",
+      "rewardValue": "فاوتشر 50",
+      "rewardAmount": 50,
+      "allowMultipliers": true,
+      "linkedGifts": [
+       {
+        "giftId": "g50",
+        "giftName": "فاوتشر 50",
+        "quantity": 1,
+        "unitValue": 50,
+        "giftType": "voucher"
+       }
+      ],
+      "gameType": "directGift",
+      "matchBrandWords": false,
+      "brandFallback": {
+       "brandWords": [
+        "ادكو",
+        "ديفا",
+        "فيبا",
+        "فلفيتا",
+        "ماكسيل ماجيك",
+        "سوبر ماكس"
+       ]
+      }
+     }
+    ]
+   },
+   "receipt": [
+    {
+     "name": "منظف 3ك رو",
+     "price": 200,
+     "quantity": 1,
+     "isTargetCompany": true,
+     "barcode": "6223000123457"
+    },
+    {
+     "name": "ماكسيل ماجيك 1ك",
+     "price": 150,
+     "quantity": 1,
+     "isTargetCompany": true,
+     "barcode": ""
+    }
+   ],
+   "expected": {
+    "eligible": true
+   }
+  },
+  {
+   "name": "TAG-159: company line with no brand word does not count",
+   "event": {
+    "allowMultipleChances": true,
+    "maxChancesPerReceipt": 3,
+    "spendLadderMode": "exclusive",
+    "promotionalRules": [
+     {
+      "id": "rule_1",
+      "ruleTitle": "اشتري ب 350 من منتجات ادكو واحصل على فاوتشر 50",
+      "triggerProduct": "منتجات ادكو",
+      "minQuantity": 1,
+      "conditionType": "by_spend",
+      "minSpend": 340,
+      "discountTolerance": 10,
+      "matchMode": "OR",
+      "selectedBarcodes": [
+       "6223000123457"
+      ],
+      "selectedProductNames": [
+       "فيبا اوتوماتيك 3 كجم روابي"
+      ],
+      "rewardType": "voucher",
+      "rewardValue": "فاوتشر 50",
+      "rewardAmount": 50,
+      "allowMultipliers": true,
+      "linkedGifts": [
+       {
+        "giftId": "g50",
+        "giftName": "فاوتشر 50",
+        "quantity": 1,
+        "unitValue": 50,
+        "giftType": "voucher"
+       }
+      ],
+      "gameType": "directGift",
+      "matchBrandWords": false,
+      "brandFallback": {
+       "brandWords": [
+        "ادكو",
+        "ديفا",
+        "فيبا",
+        "فلفيتا",
+        "ماكسيل ماجيك",
+        "سوبر ماكس"
+       ]
+      }
+     }
+    ]
+   },
+   "receipt": [
+    {
+     "name": "منظف زجاج 1ك",
+     "price": 350,
+     "quantity": 1,
+     "isTargetCompany": true,
+     "barcode": ""
+    }
+   ],
+   "expected": {
+    "eligible": false
+   }
+  },
+  {
+   "name": "TAG-159: a line naming another company's brand does not count",
+   "event": {
+    "allowMultipleChances": true,
+    "maxChancesPerReceipt": 3,
+    "spendLadderMode": "exclusive",
+    "promotionalRules": [
+     {
+      "id": "rule_1",
+      "ruleTitle": "اشتري ب 350 من منتجات ادكو واحصل على فاوتشر 50",
+      "triggerProduct": "منتجات ادكو",
+      "minQuantity": 1,
+      "conditionType": "by_spend",
+      "minSpend": 340,
+      "discountTolerance": 10,
+      "matchMode": "OR",
+      "selectedBarcodes": [
+       "6223000123457"
+      ],
+      "selectedProductNames": [
+       "فيبا اوتوماتيك 3 كجم روابي"
+      ],
+      "rewardType": "voucher",
+      "rewardValue": "فاوتشر 50",
+      "rewardAmount": 50,
+      "allowMultipliers": true,
+      "linkedGifts": [
+       {
+        "giftId": "g50",
+        "giftName": "فاوتشر 50",
+        "quantity": 1,
+        "unitValue": 50,
+        "giftType": "voucher"
+       }
+      ],
+      "gameType": "directGift",
+      "matchBrandWords": false,
+      "brandFallback": {
+       "brandWords": [
+        "ادكو",
+        "ديفا",
+        "فيبا",
+        "فلفيتا",
+        "ماكسيل ماجيك",
+        "سوبر ماكس"
+       ]
+      }
+     }
+    ]
+   },
+   "receipt": [
+    {
+     "name": "فيبا كيت كات هديه",
+     "price": 350,
+     "quantity": 1,
+     "isTargetCompany": true,
+     "barcode": ""
+    }
+   ],
+   "expected": {
+    "eligible": false
+   }
+  },
+  {
+   "name": "TAG-159: a line not flagged company does not count by brand",
+   "event": {
+    "allowMultipleChances": true,
+    "maxChancesPerReceipt": 3,
+    "spendLadderMode": "exclusive",
+    "promotionalRules": [
+     {
+      "id": "rule_1",
+      "ruleTitle": "اشتري ب 350 من منتجات ادكو واحصل على فاوتشر 50",
+      "triggerProduct": "منتجات ادكو",
+      "minQuantity": 1,
+      "conditionType": "by_spend",
+      "minSpend": 340,
+      "discountTolerance": 10,
+      "matchMode": "OR",
+      "selectedBarcodes": [
+       "6223000123457"
+      ],
+      "selectedProductNames": [
+       "فيبا اوتوماتيك 3 كجم روابي"
+      ],
+      "rewardType": "voucher",
+      "rewardValue": "فاوتشر 50",
+      "rewardAmount": 50,
+      "allowMultipliers": true,
+      "linkedGifts": [
+       {
+        "giftId": "g50",
+        "giftName": "فاوتشر 50",
+        "quantity": 1,
+        "unitValue": 50,
+        "giftType": "voucher"
+       }
+      ],
+      "gameType": "directGift",
+      "matchBrandWords": false,
+      "brandFallback": {
+       "brandWords": [
+        "ادكو",
+        "ديفا",
+        "فيبا",
+        "فلفيتا",
+        "ماكسيل ماجيك",
+        "سوبر ماكس"
+       ]
+      }
+     }
+    ]
+   },
+   "receipt": [
+    {
+     "name": "فيبا 3 ك",
+     "price": 350,
+     "quantity": 1,
+     "isTargetCompany": false,
+     "barcode": ""
+    }
+   ],
+   "expected": {
+    "eligible": false
+   }
+  },
+  {
+   "name": "TAG-159: brand word must be a whole word, not part of a word",
+   "event": {
+    "allowMultipleChances": true,
+    "maxChancesPerReceipt": 3,
+    "spendLadderMode": "exclusive",
+    "promotionalRules": [
+     {
+      "id": "rule_1",
+      "ruleTitle": "اشتري ب 350 من منتجات ادكو واحصل على فاوتشر 50",
+      "triggerProduct": "منتجات ادكو",
+      "minQuantity": 1,
+      "conditionType": "by_spend",
+      "minSpend": 340,
+      "discountTolerance": 10,
+      "matchMode": "OR",
+      "selectedBarcodes": [
+       "6223000123457"
+      ],
+      "selectedProductNames": [
+       "فيبا اوتوماتيك 3 كجم روابي"
+      ],
+      "rewardType": "voucher",
+      "rewardValue": "فاوتشر 50",
+      "rewardAmount": 50,
+      "allowMultipliers": true,
+      "linkedGifts": [
+       {
+        "giftId": "g50",
+        "giftName": "فاوتشر 50",
+        "quantity": 1,
+        "unitValue": 50,
+        "giftType": "voucher"
+       }
+      ],
+      "gameType": "directGift",
+      "matchBrandWords": false,
+      "brandFallback": {
+       "brandWords": [
+        "ادكو",
+        "ديفا",
+        "فيبا",
+        "فلفيتا",
+        "ماكسيل ماجيك",
+        "سوبر ماكس"
+       ]
+      }
+     }
+    ]
+   },
+   "receipt": [
+    {
+     "name": "فيبامكس 3 ك",
+     "price": 350,
+     "quantity": 1,
+     "isTargetCompany": true,
+     "barcode": ""
+    }
+   ],
+   "expected": {
+    "eligible": false
+   }
   }
  ]
 }

@@ -292,6 +292,34 @@ class CampaignEditSave {
     return null;
   }
 
+  /// TAG-159: the problem with the rules' brand fallback («barcode, then
+  /// name, then brand»), or null. Same checks as assertBrandFallbacks in
+  /// functions/campaign_edit_save.js.
+  static String? brandFallbackProblem(List<PromotionalRuleItem> rules, {String? spendLadderMode}) {
+    final withFallback = rules.where((r) => r.hasBrandFallback).toList();
+    if (withFallback.isEmpty) return null;
+    if (EventModel.normalizeSpendLadderMode(spendLadderMode) == 'consuming') {
+      return 'احتساب منتجات الشركة بالبراند مش متاح في حملة الشرائح المتتالية لسه.';
+    }
+    for (final rule in withFallback) {
+      final title = rule.ruleTitle.trim().isNotEmpty ? rule.ruleTitle.trim() : rule.id;
+      if (rule.conditionType != 'by_spend') return 'احتساب المنتجات بالبراند في القاعدة «$title» لقواعد الإنفاق بس.';
+      if (rule.hasProductScope) return 'القاعدة «$title» مينفعش يبقى فيها «ما عدا» واحتساب بالبراند مع بعض.';
+      if (rule.brandFallback!.brandWords.isEmpty) return 'القاعدة «$title» لازم يبقى فيها كلمات ماركات الشركة.';
+    }
+    return null;
+  }
+
+  /// TAG-159: ids of the rules whose brand fallback the admin turned off in
+  /// this editor. The server refuses such a removal unless the id is listed.
+  static List<String> brandFallbackCleared({required EventModel draft, required EventModel opened}) {
+    final kept = {for (final r in draft.promotionalRules) r.id: r};
+    return [
+      for (final r in opened.promotionalRules)
+        if (r.hasBrandFallback && kept[r.id] != null && !kept[r.id]!.hasBrandFallback) r.id,
+    ];
+  }
+
   /// The brand words and matchBrandWords the rule dialog saves.
   /// TAG-102: combo bundles keep their brand words; a rule with picked
   /// products matches them only (matchBrandWords false, no brand words).
@@ -351,6 +379,8 @@ class CampaignEditSave {
       if (saveToken != null && saveToken.isNotEmpty) 'saveToken': saveToken,
       if (productScopeCleared(draft: draft, opened: opened).isNotEmpty)
         'productScopeCleared': productScopeCleared(draft: draft, opened: opened),
+      if (brandFallbackCleared(draft: draft, opened: opened).isNotEmpty)
+        'brandFallbackCleared': brandFallbackCleared(draft: draft, opened: opened),
     };
   }
 
