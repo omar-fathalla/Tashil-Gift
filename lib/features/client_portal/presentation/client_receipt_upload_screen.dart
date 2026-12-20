@@ -208,7 +208,10 @@ class _ClientReceiptUploadScreenState
   // a retry instead of a final rejection.
   bool _lastCatalogFailed = false;
   // TAG-149: the offer rules of the last scan (for the «المبلغ المؤهل» row).
-  List<PromotionalRuleItem> _lastScanRules = const [];
+  /// TAG-149/TAG-160: each scanned campaign's rules for «المبلغ المؤهل» and
+  /// the unmatched lines, one list per campaign (a scope's excluded rule ids
+  /// stay within their campaign). Set-backed rules only after hydration.
+  List<List<PromotionalRuleItem>> _lastScanRuleGroups = const [];
   // TAG-149: «حاول مرة أخرى» after a catalog failure is offered at most
   // [kMaxCatalogRetries] times for the same photos; then the normal rejection.
   final CatalogRetryBudget _catalogRetry = CatalogRetryBudget();
@@ -1261,9 +1264,15 @@ class _ClientReceiptUploadScreenState
               for (final ev in scanEvents) ev.promotionalRules,
             ])
           : CampaignRuleCatalog.fromRules(scanRules);
-      // «المبلغ المؤهل» only when the rules carry their own lists (not
-      // set-backed or «all company except», where the doc has no list).
-      _lastScanRules = ruleCatalog.usesRules ? scanRules : const [];
+      // «المبلغ المؤهل»: plain lists are usable now. Set-backed and «all
+      // company except» rules are filled in after the members of this
+      // receipt's lines are loaded (TAG-160), so a failed load or an older
+      // receipt's rules never show.
+      _lastScanRuleGroups = ruleCatalog.usesRules
+          ? (isMultiScan
+                ? [for (final ev in scanEvents) ev.promotionalRules]
+                : [scanRules])
+          : const [];
       _lastCatalogFailed = false;
       // The load outcome is kept (catalog_load) and shown instead of a
       // silent empty list (TAG-99). TAG-157: the phone no longer reads the company catalog. The server
@@ -1603,6 +1612,15 @@ class _ClientReceiptUploadScreenState
               ),
           ];
         }
+        // TAG-160: the hydrated rules (set-backed members of these lines,
+        // «all company except» scopes) for «المبلغ المؤهل».
+        if (!ruleCatalog.usesRules) {
+          _lastScanRuleGroups = isMultiScan
+              ? [for (final e in receiptCompanyEvents) e.promotionalRules]
+              : [
+                  if (_activeEvent != null) _activeEvent!.promotionalRules,
+                ];
+        }
       }
 
       final previewImgUrl = 'data:$mimeType;base64,${base64Encode(bytes)}';
@@ -1719,10 +1737,13 @@ class _ClientReceiptUploadScreenState
             minimumSpend: effectiveCampaignMinSpend,
             currency: activeCountry.currencySymbol,
           ),
-          extraReasons: <String>{
-            ...unfulfilledList,
-            ...conditions.map((c) => c.description),
-          }.toList(),
+          extraReasons: _withUnmatchedLines(
+            result,
+            <String>{
+              ...unfulfilledList,
+              ...conditions.map((c) => c.description),
+            }.toList(),
+          ),
           onPrimary: _clearPhotosForRetake,
         );
         return;
@@ -1986,9 +2007,10 @@ class _ClientReceiptUploadScreenState
               minimumSpend: 0,
               currency: activeCountry.currencySymbol,
             ),
-            extraReasons: conditions
-                .map((c) => '${c.title}: ${c.description}')
-                .toList(),
+            extraReasons: _withUnmatchedLines(
+              result,
+              conditions.map((c) => '${c.title}: ${c.description}').toList(),
+            ),
           );
           _resetFormForNextCustomer();
           return;
@@ -2135,10 +2157,13 @@ class _ClientReceiptUploadScreenState
             minimumSpend: minSpendGate,
             currency: activeCountry.currencySymbol,
           ),
-          extraReasons: <String>{
-            ...unfulfilledPromoList,
-            ...conditions.map((c) => c.description),
-          }.toList(),
+          extraReasons: _withUnmatchedLines(
+            result,
+            <String>{
+              ...unfulfilledPromoList,
+              ...conditions.map((c) => c.description),
+            }.toList(),
+          ),
         );
         _resetFormForNextCustomer();
         return;
@@ -3203,7 +3228,7 @@ class _ClientReceiptUploadScreenState
           minimumSpend: _closestSpendThreshold(campaigns),
           currency: cur,
         ),
-        extraReasons: reasons,
+        extraReasons: _withUnmatchedLines(result, reasons),
         onPrimary: _receiptImages.isNotEmpty ? _submitAndValidateReceipt : null,
       );
       return true;
@@ -3298,21 +3323,39 @@ class _ClientReceiptUploadScreenState
     return best;
   }
 
+  /// TAG-160: [reasons] plus the company lines no offer rule counted, right
+  /// after the first reason («ديفا سائل الاستحم 310: ما اتحسبش ...»).
+  List<String> _withUnmatchedLines(
+    AiReceiptAnalysisResult r,
+    List<String> reasons,
+  ) {
+    final lines = unmatchedCompanyLines(
+      products: r.extractedProducts,
+      ruleGroups: _lastScanRuleGroups,
+    );
+    return withUnmatchedReasons(
+      reasons,
+      unmatchedLineReasons(
+        lines,
+        isArabic: _isAr,
+        currency: ref.read(activeCountryProvider).currencySymbol,
+      ),
+    );
+  }
+
   List<ReceiptCheckChip> _receiptChips(
     AiReceiptAnalysisResult r, {
     required double minimumSpend,
     required String currency,
   }) {
-    String num(double v) =>
-        v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(1);
     final chain = _chainMet(r);
     final date = _dateMet(r);
     final hasProducts =
         r.extractedProducts.any((p) => p.isTargetCompany) ||
         r.targetCompanyTotal > 0;
-    final eligible = eligibleSpendAmount(
+    final eligible = eligibleSpendAmountForCampaigns(
       products: r.extractedProducts,
-      rules: _lastScanRules,
+      ruleGroups: _lastScanRuleGroups,
     );
     return [
       if (chain != null) ReceiptCheckChip('السلسلة', 'Chain', chain),
@@ -3325,22 +3368,14 @@ class _ClientReceiptUploadScreenState
           value: r.receiptDate.isNotEmpty ? r.receiptDate : null,
         ),
       ReceiptCheckChip('المنتجات', 'Products', hasProducts),
-      if (minimumSpend > 0)
-        ReceiptCheckChip(
-          'الحد الأدنى',
-          'Min. spend',
-          r.targetCompanyTotal >= minimumSpend,
-          value: '${num(r.targetCompanyTotal)}/${num(minimumSpend)} $currency',
-        ),
-      // TAG-149: what the offer actually counts. «الحد الأدنى» compares the
-      // whole company total and can be green while the offer is short.
-      if (minimumSpend > 0 && eligible != null)
-        ReceiptCheckChip(
-          'المبلغ المؤهل',
-          'Eligible amount',
-          eligible >= minimumSpend,
-          value: '${num(eligible)}/${num(minimumSpend)} $currency',
-        ),
+      // TAG-149/TAG-160: «الحد الأدنى» (company total) and «المبلغ المؤهل»
+      // (what the offer counts, set-backed rules included).
+      ...spendCheckChips(
+        companyTotal: r.targetCompanyTotal,
+        eligible: eligible,
+        minimumSpend: minimumSpend,
+        currency: currency,
+      ),
     ];
   }
 
