@@ -331,6 +331,26 @@ class ProductScope {
       };
 }
 
+/// TAG-159: the third way a line counts for a spend rule. A line that the
+/// rule's barcodes and exact names did not match still counts when it is a
+/// company line (`isTargetCompany`) whose name holds one of [brandWords] as a
+/// whole word, and names no other company's brand. Mirrors
+/// `brandFallbackMember` in functions/product_scope.js. Older app versions
+/// ignore the field and keep the list-only behaviour.
+class BrandFallback {
+  final List<String> brandWords;
+
+  const BrandFallback({this.brandWords = const []});
+
+  /// Null when [raw] is not a map (no fallback on the rule).
+  static BrandFallback? fromRaw(dynamic raw) {
+    if (raw is! Map) return null;
+    return BrandFallback(brandWords: ProductScope._clean(raw['brandWords']));
+  }
+
+  Map<String, dynamic> toMap() => {'brandWords': brandWords};
+}
+
 class PromotionalRuleItem {
   final String id;
   final String ruleTitle;
@@ -367,6 +387,9 @@ class PromotionalRuleItem {
   /// TAG-128: «every company product except rule X». Null on every rule saved
   /// before TAG-128, which then runs exactly as before.
   final ProductScope? productScope;
+  /// TAG-159: barcode, then exact name, then the brand. Null on every rule
+  /// saved before TAG-159, which then runs exactly as before.
+  final BrandFallback? brandFallback;
 
   PromotionalRuleItem({
     required this.id,
@@ -394,6 +417,7 @@ class PromotionalRuleItem {
     this.productSet,
     this.matchBrandWords,
     this.productScope,
+    this.brandFallback,
   });
 
   /// TAG-102: the rule names products and must match only those products
@@ -404,6 +428,10 @@ class PromotionalRuleItem {
 
   /// TAG-128: membership comes from [productScope].
   bool get hasProductScope => productScope != null;
+
+  /// TAG-159: the rule counts company lines by brand when the barcode and the
+  /// exact name did not match.
+  bool get hasBrandFallback => brandFallback != null;
 
   bool get isSetBacked => productSet != null;
 
@@ -613,6 +641,7 @@ class PromotionalRuleItem {
       productSet: ProductSetSummary.fromRuleMap(data, eventId: eventId),
       matchBrandWords: data['matchBrandWords'] is bool ? data['matchBrandWords'] as bool : null,
       productScope: ProductScope.fromRaw(data['productScope']),
+      brandFallback: BrandFallback.fromRaw(data['brandFallback']),
     );
   }
 
@@ -647,6 +676,7 @@ class PromotionalRuleItem {
       if (rewardOptions.isNotEmpty) 'rewardOptions': rewardOptions.map((o) => o.toMap()).toList(),
       if (matchBrandWords != null) 'matchBrandWords': matchBrandWords,
       if (productScope != null) 'productScope': productScope!.toMap(),
+      if (brandFallback != null) 'brandFallback': brandFallback!.toMap(),
     };
   }
 
@@ -678,6 +708,8 @@ class PromotionalRuleItem {
     bool? matchBrandWords,
     ProductScope? productScope,
     bool clearProductScope = false,
+    BrandFallback? brandFallback,
+    bool clearBrandFallback = false,
   }) {
     return PromotionalRuleItem(
       id: id ?? this.id,
@@ -705,6 +737,7 @@ class PromotionalRuleItem {
       productSet: clearProductSet ? null : (productSet ?? this.productSet),
       matchBrandWords: matchBrandWords ?? this.matchBrandWords,
       productScope: clearProductScope ? null : (productScope ?? this.productScope),
+      brandFallback: clearBrandFallback ? null : (brandFallback ?? this.brandFallback),
     );
   }
 }
