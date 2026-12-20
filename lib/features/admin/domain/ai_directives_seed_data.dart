@@ -1921,6 +1921,28 @@ class AiDirectivesSeedData {
           tags: ['catalog', 'barcode-fill', 'typo', 'bare-number', 'brand-prefix', 'tag-153', 'air-94'],
           lastUpdated: '2026-12-17',
         ),
+        const AiDirectiveModel(
+          id: 'AIR-95',
+          code: 'CATALOG_FILL_NO_BARCODE_GLUED_NUMBER_PRINTED_LENGTH',
+          orderIndex: 95,
+          category: AiDirectiveCategory.promotionalRules,
+          titleAr: 'أصناف الكتالوج من غير باركود، والرقم اللازق في الوحدة، وطول السطر المطبوع في تكميل الباركود',
+          titleEn: 'Catalog Products Without a Barcode, Numbers Glued to a Unit and the Printed Line Length in the Catalog Fill',
+          descriptionAr:
+              'فاتورة إدكو 174/5/268/191226 اترفضت بـ 0 مؤهل (TAG-158): «فيبا 3 كجم 1 رواي» صنفها في الكتالوج مالوش باركود فالتكميل كان بيتخطاه، و«كوريل 1كجم 2*1 + م» فيها مسافة مكان «1كجم2» اللازقة في الكتالوج، وآخر كلمة مقصوصة على سطر طوله 16 بعد حذف «*» و«+». (ب) و(ج) بيشتغلوا بس للسطر اللي ما طابقش ولا صنف بقواعد AIR-91 لـ AIR-94، فالسطر اللي كان ليه مرشحين بيفضل بنفس المرشحين.',
+          descriptionEn:
+              'Edku receipt 174/5/268/191226 was rejected with 0 eligible (TAG-158): «فيبا 3 كجم 1 رواي» names a catalog product with no barcode, which the fill skipped, and «كوريل 1كجم 2*1 + م» has a space where the catalog glues «1كجم2», with a cut last word on a line 16 long once «*» and «+» were dropped. (b) and (c) run only for a line that names no product by the AIR-91 to AIR-94 rules, so a line that had candidates keeps the same ones.',
+          logicAr:
+              '1. (أ) صنف من غير باركود في الكتالوج ممكن يبقى المطابق، بس لو المنتجات اللي ليها باركود ما ادتش تكميل، وبنفس الضوابط: الصنف لازم يكون في قاعدة من قواعد الحملة، ولو أكتر من مرشح لازم كلهم في نفس القواعد. السطر بياخد اسم الصنف في الكتالوج (مفتاحه الوحيد)، والاسم المقروء بيتحفظ في nameRead، والسطر بيتعلّم barcodeSource = catalog_name_fill.\n2. (ب) الرقم اللازق في حروف قبله بيتفصل على الجهتين («1كجم2» = «1كجم 2»، «مبيض1050جم» = «مبيض 1050جم»)، والرقم ووحدته بعده بيفضلوا كلمة واحدة. الأرقام لازم تطابق بالظبط («1كجم 3» ≠ «1كجم2»).\n3. (ج) طول السطر المقصوص (17 حرف، kTruncatedLineMinLength) بيتحسب على السطر زي ما اتطبع بالرموز («كوريل 1كجم 2*1 + م» = 18 مش 16)، وكلمة واحدة بحروف تكفي لو قبل الكلمة المقصوصة 3 كلمات أو أكتر مطابقين بالظبط. السطر القصير فعلاً («شوكو م») ما بيطابقش.',
+          logicEn:
+              '1. (a) A catalog product with no barcode can be the match, only when the products with a barcode give no fill, under the same guards: it must be listed in a campaign rule, and several candidates must all sit in the same rules. The line takes the catalog name (the product\'s only key), the name as read is kept in nameRead, and the line is marked barcodeSource = catalog_name_fill.\n2. (b) A number glued to the letters before it is split on both sides (1كجم2 = 1كجم 2, مبيض1050جم = مبيض 1050جم); a number and the unit after it stay one word. Numbers still match exactly (1كجم 3 is not 1كجم2).\n3. (c) The till-cut length (17, kTruncatedLineMinLength) is measured on the line as printed, symbols included (كوريل 1كجم 2*1 + م is 18, not 16), and one word with letters is enough when 3 words or more before the cut match exactly. A really short line (شوكو م) never matches.',
+          exampleInput:
+              'حملة إدكو: سطر «فيبا 3 كجم 1 رواي» بـ 315 من غير باركود (الصنف «فيبا 3 كجم 1 روابي» مالوش باركود)، وسطر «كوريل 1كجم 2*1 + م» بـ 52، والحد الأدنى 340.',
+          exampleOutput:
+              'السطر الأول بياخد اسم «فيبا 3 كجم 1 روابي» (catalog_name_fill)، والتاني باركود 6223004149153 (catalog_fill)، والفاتورة بتبقى 367 مؤهل.',
+          tags: ['catalog', 'barcode-fill', 'no-barcode', 'glued-number', 'printed-length', 'tag-158', 'air-95'],
+          lastUpdated: '2026-12-20',
+        ),
       ];
 }
 

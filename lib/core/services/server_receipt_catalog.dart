@@ -41,10 +41,12 @@ class ServerCatalogResult {
 
   bool get isOk => status == 'ok' || status == 'empty';
 
-  /// The fill catalog the app's matcher uses (name + barcode, both set).
+  /// The fill catalog the app's matcher uses. TAG-158 (AIR-95 أ): products
+  /// with no barcode are kept (barcode empty), so a line can be matched to
+  /// one by name.
   List<CatalogProductRef> get refs => [
         for (final p in items)
-          if (p.productName.isNotEmpty && p.barcode.isNotEmpty)
+          if (p.productName.isNotEmpty)
             CatalogProductRef(name: p.productName, barcode: p.barcode),
       ];
 
