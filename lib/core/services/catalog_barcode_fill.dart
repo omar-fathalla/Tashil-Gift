@@ -52,11 +52,11 @@
 ///   products with a barcode give no fill, under the same [choose] guard
 ///   (listed in a rule, all candidates in the same rules); the line then takes
 ///   the catalog name (its only key), the name as read is kept in `nameRead`;
-///   (ب) a number glued to the letters before or after it is split, on both
-///   sides, only when every rule above says no («1كجم2» = «1كجم 2»,
+///   (ب) a number glued to the letters before it is split, on both
+///   sides, only for a line that names no product by every rule above («1كجم2» = «1كجم 2»,
 ///   «مبيض1050جم» = «مبيض 1050جم»); numbers still match exactly;
-///   (ج) the till-cut length ([kTruncatedLineMinLength]) is measured on the
-///   line as printed, symbols included («كوريل 1كجم 2*1 + م» is 18, not 16),
+///   (ج) for such a line too, the till-cut length ([kTruncatedLineMinLength])
+///   is measured on the line as printed, symbols included («كوريل 1كجم 2*1 + م» is 18, not 16),
 ///   and a cut line may have one word with letters when 3 words or more
 ///   before the cut match exactly.
 library;
@@ -287,24 +287,40 @@ class CatalogBarcodeFill {
   /// ([_typoOrBareNumber]), and, when [vocabulary] is given, extra brand /
   /// common words leading the line ([_extraLeadingWords]).
   ///
-  /// TAG-158 (AIR-95 ب): only when every rule says no on the words as read,
-  /// the same rules run once more with every number split from the letters
-  /// glued before it ([splitGluedNumbers]) on both sides.
-  static bool nameMatches(String lineName, String catalogName, {CatalogVocabulary? vocabulary}) {
+  /// TAG-158 (AIR-95 ب/ج): with [extended], and only when every rule above
+  /// says no, the rules run again with the till-cut length measured on the
+  /// printed line ([printedLength]) and the relaxed cut guard, first on the
+  /// words as read, then with every number split from the letters glued
+  /// before it ([splitGluedNumbers]) on both sides. Without [extended] the
+  /// answer is exactly the TAG-153 one.
+  static bool nameMatches(
+    String lineName,
+    String catalogName, {
+    CatalogVocabulary? vocabulary,
+    bool extended = false,
+  }) {
     final line = _words(lineName);
     final cat = _words(catalogName);
     if (cat.isEmpty) return false;
+    if (_rulesMatch(normalize(lineName).length, line, cat, vocabulary, false)) return true;
+    if (!extended) return false;
     final printed = printedLength(lineName);
-    if (_rulesMatch(printed, line, cat, vocabulary)) return true;
+    if (_rulesMatch(printed, line, cat, vocabulary, true)) return true;
     final sl = splitGluedNumbers(line);
     final sc = splitGluedNumbers(cat);
     if (sl.length == line.length && sc.length == cat.length) return false;
-    return _rulesMatch(printed, sl, sc, vocabulary);
+    return _rulesMatch(printed, sl, sc, vocabulary, true);
   }
 
-  static bool _rulesMatch(int printed, List<String> line, List<String> cat, CatalogVocabulary? vocabulary) {
+  static bool _rulesMatch(
+    int printed,
+    List<String> line,
+    List<String> cat,
+    CatalogVocabulary? vocabulary,
+    bool relaxedCut,
+  ) {
     if (_wordsMatch(line, cat)) return true;
-    if (_shortCutLastWord(line, cat, printed) || _mergedSplitWord(line, cat)) return true;
+    if (_shortCutLastWord(line, cat, printed, relaxedCut) || _mergedSplitWord(line, cat)) return true;
     final l = _bareNumbers(line);
     final c = _bareNumbers(cat);
     if (_typoOrBareNumber(l, c)) return true;
@@ -549,18 +565,20 @@ class CatalogBarcodeFill {
   ///   digit that no other line word took.
   /// * TAG-158 (AIR-95 ج): [printed] is the line's length as printed
   ///   ([printedLength], symbols included), and one word with letters is
-  ///   enough when 3 words or more come before the cut.
-  static bool _shortCutLastWord(List<String> line, List<String> cat, int printed) {
+  ///   enough when 3 words or more come before the cut, both only when
+  ///   [relaxed] (the extended pass of [nameMatches]).
+  static bool _shortCutLastWord(List<String> line, List<String> cat, int printed, bool relaxed) {
     if (line.length < 3) return false;
     final joined = line.join(' ').length;
-    if ((printed > joined ? printed : joined) < kTruncatedLineMinLength) return false;
+    final width = relaxed && printed > joined ? printed : joined;
+    if (width < kTruncatedLineMinLength) return false;
     final last = line.last;
     if (last.isEmpty || last.length > 2 || _digits.hasMatch(last)) return false;
-    // Whole words with letters, not only a number and a unit: two, or one
-    // with 3 words or more before the cut (TAG-158: «كوريل 1كجم 2 1 م»).
+    // Whole words with letters, not only a number and a unit: two, or (TAG-158,
+    // relaxed) one with 3 words or more before the cut («كوريل 1كجم 2 1 م»).
     final before = line.length - 1;
     final letterWords = line.take(before).where((w) => !_digits.hasMatch(w)).length;
-    if (letterWords < 2 && !(letterWords >= 1 && before >= 3)) return false;
+    if (letterWords < 2 && !(relaxed && letterWords >= 1 && before >= 3)) return false;
     final used = List<bool>.filled(cat.length, false);
     for (int k = 0; k < line.length - 1; k++) {
       final c = _firstUnused(cat, used, (x) => x == line[k]);
@@ -614,12 +632,15 @@ class CatalogBarcodeFill {
   /// TAG-158 (AIR-95 أ): with [includeNoBarcode], a matching product that has
   /// no barcode is returned too, as [kNoBarcodeCandidatePrefix] + its name
   /// (sorted after every barcode). The vocabulary is built from the products
-  /// with a barcode only, as on the server.
+  /// with a barcode only, as on the server. With [extended] (AIR-95 ب/ج) and
+  /// no candidate by the older rules, the extended rules of [nameMatches] are
+  /// tried on the whole catalog.
   static List<String> candidates(
     String lineName,
     Iterable<CatalogProductRef> catalog, {
     CatalogVocabulary? vocabulary,
     bool includeNoBarcode = false,
+    bool extended = false,
   }) {
     final items = catalog is List<CatalogProductRef> ? catalog : catalog.toList();
     final vocab = vocabulary ??
@@ -627,18 +648,26 @@ class CatalogBarcodeFill {
           for (final c in items)
             if (c.barcode.trim().isNotEmpty) c.name,
         ]);
-    final out = <String>{};
-    for (final item in items) {
-      final barcode = item.barcode.trim();
-      final name = item.name.trim();
-      if (name.isEmpty) continue;
-      if (barcode.isEmpty && !includeNoBarcode) continue;
-      if (nameMatches(lineName, item.name, vocabulary: vocab)) {
-        out.add(barcode.isNotEmpty ? barcode : '$kNoBarcodeCandidatePrefix$name');
+    List<String> pass(bool ext) {
+      final out = <String>{};
+      for (final item in items) {
+        final barcode = item.barcode.trim();
+        final name = item.name.trim();
+        if (name.isEmpty) continue;
+        if (barcode.isEmpty && !includeNoBarcode) continue;
+        if (nameMatches(lineName, item.name, vocabulary: vocab, extended: ext)) {
+          out.add(barcode.isNotEmpty ? barcode : '$kNoBarcodeCandidatePrefix$name');
+        }
       }
+      return out.toList()..sort();
     }
-    final list = out.toList()..sort();
-    return list;
+
+    final first = pass(false);
+    // TAG-158 (AIR-95 ب/ج): the extended rules only for a line that names no
+    // product at all by the TAG-153 rules, so a line that had candidates keeps
+    // exactly the same ones.
+    if (first.isNotEmpty || !extended) return first;
+    return pass(true);
   }
 
   /// TAG-158: the catalog name in a no-barcode [candidates] key, or null for a
