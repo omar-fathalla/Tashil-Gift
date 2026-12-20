@@ -195,6 +195,36 @@ class ReceiptCheckChip {
   const ReceiptCheckChip(this.labelAr, this.labelEn, this.met, {this.value});
 }
 
+/// TAG-149/TAG-160: the spend chips of the rejection dialog. «الحد الأدنى»
+/// compares the company total; «المبلغ المؤهل» (when [eligible] is known)
+/// what the offer counts, so a short offer is never shown all green.
+/// English digits.
+List<ReceiptCheckChip> spendCheckChips({
+  required double companyTotal,
+  required double? eligible,
+  required double minimumSpend,
+  required String currency,
+}) {
+  if (minimumSpend <= 0) return const [];
+  String num(double v) =>
+      v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(1);
+  return [
+    ReceiptCheckChip(
+      'الحد الأدنى',
+      'Min. spend',
+      companyTotal >= minimumSpend,
+      value: '${num(companyTotal)}/${num(minimumSpend)} $currency',
+    ),
+    if (eligible != null)
+      ReceiptCheckChip(
+        'المبلغ المؤهل',
+        'Eligible amount',
+        eligible >= minimumSpend,
+        value: '${num(eligible)}/${num(minimumSpend)} $currency',
+      ),
+  ];
+}
+
 class ReceiptIssueDetail {
   final IconData icon;
   final String labelAr;
