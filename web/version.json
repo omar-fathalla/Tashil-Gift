@@ -1,7 +1,7 @@
 {
-  "version": "2.0.214",
-  "build_number": "274",
-  "build_date": "2026-12-20",
+  "version": "2.0.215",
+  "build_number": "275",
+  "build_date": "2026-12-21",
   "environment": "Production (Firebase)",
   "env": "prod"
 }
