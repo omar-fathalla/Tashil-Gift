@@ -109,7 +109,9 @@ function resumeInfo(d, { uid, isMultiScan, nowMs }) {
   if (!d || isMultiScan || !uid) return null;
   if (d.status !== "accepted" || d.is_valid === false) return null;
   if (String(d.submittedByUid || "") !== String(uid)) return null;
-  if (isTransactionClaimed(d) || d.claimedAt != null) return null;
+  if (isTransactionClaimed(d) || d.claimedAt != null || d.claimed_at != null) {
+    return null;
+  }
   if (String(d.claim_status || "").trim() !== "") return null;
   const chances = Number(d.chances_earned);
   if (!Number.isFinite(chances) || chances <= 0) return null;

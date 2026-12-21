@@ -2038,7 +2038,11 @@ class _ClientReceiptUploadScreenState
         _activeEvent!.minimumSpend,
         _activeEvent!.promotionalRules,
       );
-      if (minSpendGate > 0 && totalValue < minSpendGate) {
+      // TAG-163: a resumed receipt is already accepted and saved on the
+      // server, so this second read's gates never reject it.
+      if (resumeFrom == null &&
+          minSpendGate > 0 &&
+          totalValue < minSpendGate) {
         if (!mounted) return;
         final activeCountry = ref.read(activeCountryProvider);
         final unfulfilledList = [
@@ -2101,7 +2105,8 @@ class _ClientReceiptUploadScreenState
         spendLadderMode: _activeEvent!.spendLadderMode,
       );
 
-      if (_activeEvent!.promotionalRules.isNotEmpty &&
+      if (resumeFrom == null &&
+          _activeEvent!.promotionalRules.isNotEmpty &&
           matchedRulesList.isEmpty) {
         if (!mounted) return;
         final activeCountry = ref.read(activeCountryProvider);
@@ -2226,11 +2231,20 @@ class _ClientReceiptUploadScreenState
       // TAG-152: the receipt's branch is known now. Check its gift stock
       // before anything is saved or played, so the customer never wins a
       // gift the branch does not hold.
-      final stockBranch = ReceiptBranchResolver.resolve(
-        _activeEvent,
-        result.branchDetected,
-        receiptNumber: result.receiptNumber,
-      );
+      // TAG-163: a resumed receipt keeps the branch saved on it.
+      final ReceiptBranchResolution? savedBranch = resumeFrom == null
+          ? null
+          : ReceiptBranchResolver.saved(
+              resumeFrom.resumeBranchId,
+              resumeFrom.resumeBranchName,
+            );
+      final stockBranch =
+          savedBranch ??
+          ReceiptBranchResolver.resolve(
+            _activeEvent,
+            result.branchDetected,
+            receiptNumber: result.receiptNumber,
+          );
       final String stockBranchKey = stockBranch.name.isNotEmpty
           ? stockBranch.name
           : (stockBranch.id ?? result.branchDetected.trim());
@@ -2475,7 +2489,8 @@ class _ClientReceiptUploadScreenState
       }
 
       // Harvest discovered products asynchronously for the AI Product Discovery Hub
-      if (_canHarvestCatalog) {
+      // (not for a resumed receipt: it was harvested when it was saved).
+      if (_canHarvestCatalog && resumeFrom == null) {
         unawaited(
           ref
               .read(aiProductDiscoveryServiceProvider)
@@ -2491,7 +2506,7 @@ class _ClientReceiptUploadScreenState
       }
 
       // Live Ingest into Cross-Chain Price Intelligence & Competitor Threat Catalog (0ms dynamic radar update)
-      if (_canHarvestCatalog) {
+      if (_canHarvestCatalog && resumeFrom == null) {
         unawaited(
           ref
               .read(chainProductsIntelligenceServiceProvider)
@@ -2513,11 +2528,13 @@ class _ClientReceiptUploadScreenState
       final currentEvent = _activeEvent ?? widget.event;
       final currentEventId = currentEvent?.id ?? '';
       // Smart branch ID resolution (AIR-80 & Rule 8). No first-branch guess.
-      final branchResolution = ReceiptBranchResolver.resolve(
-        currentEvent,
-        result.branchDetected,
-        receiptNumber: result.receiptNumber,
-      );
+      final branchResolution =
+          savedBranch ??
+          ReceiptBranchResolver.resolve(
+            currentEvent,
+            result.branchDetected,
+            receiptNumber: result.receiptNumber,
+          );
       final String? resolvedBranchId = branchResolution.id;
       final String resolvedCanonicalBranchName = branchResolution.name;
 
@@ -2552,18 +2569,13 @@ class _ClientReceiptUploadScreenState
       );
       // TAG-152: same stock cap as the saved chances; tell the rep what was
       // cancelled because the branch has no more gifts.
-      final ChanceCap playCap = BranchStockGate.capChances(
-        bundleChances,
-        branchUnitsLeft,
-      );
       // TAG-163: a resumed receipt plays the chances saved on it (the
       // server checks them again on every claim).
-      final int totalChances = resumeFrom != null
-          ? BranchStockGate.capChances(
-              resumeFrom.resumeChances,
-              branchUnitsLeft,
-            ).granted
-          : playCap.granted;
+      final ChanceCap playCap = BranchStockGate.capChances(
+        resumeFrom?.resumeChances ?? bundleChances,
+        branchUnitsLeft,
+      );
+      final int totalChances = playCap.granted;
       if (playCap.cancelled > 0 && _isAr) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(

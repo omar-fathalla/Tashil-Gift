@@ -37,6 +37,7 @@ for (const [name, over, opts] of [
   ["another uid", {}, { uid: "rep2" }],
   ["game played", { game_played: true }],
   ["claimedAt set", { claimedAt: new Date() }],
+  ["claimed_at set", { claimed_at: new Date().toISOString() }],
   ["prize_won set", { prize_won: "شنطة" }],
   ["claimed_gifts set", { claimed_gifts: [{ name: "x" }] }],
   ["claim_status set", { claim_status: "pending" }],
