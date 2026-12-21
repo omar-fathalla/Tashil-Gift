@@ -89,10 +89,53 @@ function str(v, max) {
   return s && s !== "null" ? s.slice(0, max) : null;
 }
 
+/**
+ * TAG-163: an accepted receipt the same rep saved but never played (the
+ * save reached the server and the reply was lost, then a retry hit this
+ * check). Only for the same campaign doc, the same anonymous/rep uid,
+ * within 24h, with no claim of any kind started.
+ */
+const RESUME_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+
+function toMillis(v) {
+  if (!v) return null;
+  if (typeof v.toMillis === "function") return v.toMillis();
+  if (typeof v.toDate === "function") return v.toDate().getTime();
+  if (v instanceof Date) return v.getTime();
+  return null;
+}
+
+function resumeInfo(d, { uid, isMultiScan, nowMs }) {
+  if (!d || isMultiScan || !uid) return null;
+  if (d.status !== "accepted" || d.is_valid === false) return null;
+  if (String(d.submittedByUid || "") !== String(uid)) return null;
+  if (isTransactionClaimed(d) || d.claimedAt != null || d.claimed_at != null) {
+    return null;
+  }
+  if (String(d.claim_status || "").trim() !== "") return null;
+  const chances = Number(d.chances_earned);
+  if (!Number.isFinite(chances) || chances <= 0) return null;
+  const at = toMillis(d.timestamp);
+  if (at == null || nowMs - at > RESUME_MAX_AGE_MS || nowMs - at < -60000) return null;
+  return {
+    chancesEarned: Math.floor(chances),
+    branchId: str(d.branch_id, 128),
+    branchName: str(d.canonical_branch, 120) || str(d.branch_detected, 120),
+  };
+}
+
 /** Gift/voucher label for a redeemed receipt (no personal data). */
 function giftLabel(d, ev) {
-  const direct = str(d.prize_won, 120) || str(d.matched_reward_value, 120);
+  const direct = str(d.prize_won, 120);
   if (direct) return direct;
+  // TAG-163: accepted but not played yet: the chances actually saved, not
+  // the rule title («4 × ...» when the receipt was capped at 2).
+  const chances = Number(d.chances_earned);
+  if (!isTransactionClaimed(d) && d.game_played !== true && Number.isFinite(chances) && chances > 0) {
+    return `${Math.floor(chances)} فرصة`;
+  }
+  const reward = str(d.matched_reward_value, 120);
+  if (reward) return reward;
   const rules = Array.isArray(ev && ev.promotionalRules) ? ev.promotionalRules : [];
   let rule = null;
   if (d.matched_rule_id) rule = rules.find((r) => r && r.id === d.matched_rule_id) || null;
@@ -228,7 +271,13 @@ async function checkReceiptDuplicateHandler(db, request) {
       existingStatus = statusOf(d);
       // 2.0.147: any doc at the exact id blocks the rep's create under the
       // rules (create-only), so report it as already uploaded whatever its status.
-      if (isRedeemed(d) || isLockedForUpload(d) || data.exactDocId === true) return { ...(await hit(d)), exactDocExists: true };
+      if (isRedeemed(d) || isLockedForUpload(d) || data.exactDocId === true) {
+        const out = { ...(await hit(d)), exactDocExists: true };
+        const resume = resumeInfo(d, { uid: request.auth.uid, isMultiScan, nowMs: Date.now() });
+        // `locked` stays true so older app versions keep today's message.
+        if (resume) Object.assign(out, { resumable: true, receiptId: direct.id, resume });
+        return out;
+      }
     }
   }
 
@@ -289,6 +338,7 @@ module.exports = {
   isTransactionClaimed,
   isRedeemed,
   giftLabel,
+  resumeInfo,
   normalizeReceiptNumber,
   componentReceiptNumbers,
   storedComponents,
