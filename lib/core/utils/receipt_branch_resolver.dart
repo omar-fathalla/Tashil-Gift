@@ -18,8 +18,25 @@ class ReceiptBranchResolution {
 class ReceiptBranchResolver {
   ReceiptBranchResolver._();
 
-  static ReceiptBranchResolution resolve(EventModel? event, String branchDetected,
-      {String receiptNumber = ''}) {
+  /// TAG-163: the branch saved on an accepted receipt that is being resumed.
+  /// Null when the receipt has neither an id nor a name, so the caller falls
+  /// back to [resolve] on the new read.
+  static ReceiptBranchResolution? saved(String? branchId, String? branchName) {
+    final id = (branchId ?? '').trim();
+    final name = (branchName ?? '').trim();
+    if (id.isEmpty && name.isEmpty) return null;
+    return ReceiptBranchResolution(
+      id.isEmpty ? null : id,
+      name,
+      certain: id.isNotEmpty,
+    );
+  }
+
+  static ReceiptBranchResolution resolve(
+    EventModel? event,
+    String branchDetected, {
+    String receiptNumber = '',
+  }) {
     final detectedRaw = branchDetected.trim();
     if (event == null || event.branchIds.isEmpty) {
       return ReceiptBranchResolution(null, detectedRaw);
@@ -39,7 +56,10 @@ class ReceiptBranchResolver {
     // must not fall through to a prize list that contains only the short name.
     // A campaign with one branch is not a reason to assign that branch.
     if (event.allocatedPrizes.isNotEmpty &&
-        !CanonicalBranchResolver.hasAnyNameOverlap(detectedRaw, event.branchNames)) {
+        !CanonicalBranchResolver.hasAnyNameOverlap(
+          detectedRaw,
+          event.branchNames,
+        )) {
       final ids = <String>[];
       final names = <String>[];
       for (final p in event.allocatedPrizes) {

@@ -77,6 +77,7 @@ import '../../../core/utils/receipt_image_calibrator.dart';
 import '../../../core/utils/rep_customer_draft.dart';
 import '../../../core/widgets/optimistic_receipt_scanner_card.dart';
 import '../../../core/services/branch_stock_gate.dart';
+import '../../../core/services/campaign_branch_cache.dart';
 
 /// TAG-92: Arabic texts of the brand portal preview notice.
 const String kPortalPreviewTitleAr = 'معاينة فقط';
@@ -381,6 +382,55 @@ class _ClientReceiptUploadScreenState
     return RetailChainsService.parseCampaignBranches(res.data);
   }
 
+  /// TAG-164: campaign branches through the shared cache (one load per
+  /// scope; a scan that finds it running waits on it).
+  Future<List<BranchModel>> _loadCampaignBranches(
+    CampaignBranchScope scope,
+    EventModel primary,
+  ) {
+    final svc = ref.read(retailChainsServiceProvider);
+    return CampaignBranchCache.load(scope.cacheKey, () {
+      if (scope.usesEventFallback) {
+        if (_isAnonymousRepSession && scope.eventId.isNotEmpty) {
+          // TAG-71: anonymous sessions can't list all branches.
+          return _listCampaignBranchesViaServer(scope.eventId);
+        }
+        return svc.getBranchesForEvent(
+          retailChainId: primary.retailChainId,
+          branchIds: primary.branchIds,
+          branchNames: primary.branchNames,
+        );
+      }
+      return svc.getCampaignBranches(
+        branchIds: scope.branchIds,
+        retailChainId: scope.chainIdsJoined,
+      );
+    });
+  }
+
+  /// TAG-164: start loading the branches the next scan will use as soon as
+  /// the campaign is known, so the scan finds them ready.
+  void _preloadCampaignBranches() {
+    final active = _activeEvent;
+    if (active == null) return;
+    final multi = isAutoAllSelected(
+      autoMode: _isAutoMultiCampaignMode,
+      campaignCount: _availableCompanyEvents.length,
+    );
+    final events = multi && _availableCompanyEvents.isNotEmpty
+        ? _availableCompanyEvents
+        : <EventModel>[active];
+    try {
+      unawaited(_loadCampaignBranches(
+          CampaignBranchScope.fromEvents(events, primary: active), active)
+          .then<void>((_) {}, onError: (Object e) {
+        debugPrint('Branch preload failed: $e');
+      }));
+    } catch (e) {
+      debugPrint('Branch preload unavailable: $e');
+    }
+  }
+
   void _watchRepSession() {
     // TAG-92: the brand portal session belongs to the portal, not to the rep.
     if (widget.isPortalPreview) return;
@@ -524,6 +574,7 @@ class _ClientReceiptUploadScreenState
           _loadState = CampaignLoadState.ok;
           _loadError = null;
         });
+        _preloadCampaignBranches();
         return;
       }
       _setLoadFailure(CampaignLoadState.noLink);
@@ -617,6 +668,7 @@ class _ClientReceiptUploadScreenState
             _loadState = CampaignLoadState.ok;
             _loadError = null;
           });
+          _preloadCampaignBranches();
           return;
         }
       }
@@ -732,6 +784,7 @@ class _ClientReceiptUploadScreenState
           _loadState = CampaignLoadState.ok;
           _loadError = null;
         });
+        _preloadCampaignBranches();
         return;
       }
 
@@ -1192,47 +1245,26 @@ class _ClientReceiptUploadScreenState
       final scanEvents = isMultiScan && _availableCompanyEvents.isNotEmpty
           ? _availableCompanyEvents
           : <EventModel>[primaryTargetEvent];
-      final List<String> campaignBranchIds = [];
-      final List<String> campaignBranchNames = [];
-      for (final ev in scanEvents) {
-        for (int i = 0; i < ev.branchIds.length; i++) {
-          final id = ev.branchIds[i].trim();
-          if (id.isEmpty || campaignBranchIds.contains(id)) continue;
-          campaignBranchIds.add(id);
-          campaignBranchNames.add(
-            i < ev.branchNames.length ? ev.branchNames[i] : '',
-          );
-        }
-      }
-      final chainIdsJoined = scanEvents
-          .map((e) => e.retailChainId)
-          .where((c) => c.trim().isNotEmpty)
-          .join(',');
-      final branchesSvc = ref.read(retailChainsServiceProvider);
+      // TAG-164: same inputs and cache key as the page-open preload.
+      final branchScope = CampaignBranchScope.fromEvents(
+        scanEvents,
+        primary: primaryTargetEvent,
+      );
+      final List<String> campaignBranchIds = branchScope.branchIds;
+      final List<String> campaignBranchNames = branchScope.branchNames;
       String branchLoadStatus = 'ok';
       String branchLoadError = '';
       int branchLoadAttempts = 0;
+      final branchLoadSource = CampaignBranchCache.sourceFor(branchScope.cacheKey);
       final branchLoadWatch = Stopwatch()..start();
       Future<List<BranchModel>> loadBranches() async {
         for (int attempt = 1; attempt <= 2; attempt++) {
           branchLoadAttempts = attempt;
           try {
-            final list = (campaignBranchIds.isEmpty && chainIdsJoined.isEmpty)
-                ? await (_isAnonymousRepSession && primaryTargetEvent.id.isNotEmpty
-                          // TAG-71: anonymous sessions can't list all branches.
-                          ? _listCampaignBranchesViaServer(primaryTargetEvent.id)
-                          : branchesSvc.getBranchesForEvent(
-                              retailChainId: primaryTargetEvent.retailChainId,
-                              branchIds: primaryTargetEvent.branchIds,
-                              branchNames: primaryTargetEvent.branchNames,
-                            ))
-                      .timeout(AiReceiptService.preScanLookupTimeout)
-                : await branchesSvc
-                      .getCampaignBranches(
-                        branchIds: campaignBranchIds,
-                        retailChainId: chainIdsJoined,
-                      )
-                      .timeout(AiReceiptService.preScanLookupTimeout);
+            // TAG-164: a timed-out attempt keeps running; the next attempt
+            // waits on that same load instead of starting a new one.
+            final list = await _loadCampaignBranches(branchScope, primaryTargetEvent)
+                .timeout(AiReceiptService.preScanLookupTimeout);
             if (list.isNotEmpty) {
               branchLoadStatus = 'ok';
               return list;
@@ -1341,6 +1373,7 @@ class _ClientReceiptUploadScreenState
       branchLoadWatch.stop();
       _lastBranchLoad = {
         'status': branchLoadStatus,
+        'source': branchLoadSource,
         'attempts': branchLoadAttempts,
         'count': chainBranches.length,
         'campaign_branch_ids': campaignBranchIds.length,
@@ -1764,6 +1797,9 @@ class _ClientReceiptUploadScreenState
         return;
       }
       run.step = ReceiptSaveStep.dupCheck;
+      // TAG-163: set when the rep continues an own saved, unplayed receipt:
+      // no upload and no save, straight to the game on the saved chances.
+      ReceiptDuplicateCheckResult? resumeFrom;
       {
         final duplicateCheck =
             await ReceiptDeduplicationHelper.checkReceiptDuplicate(
@@ -1782,9 +1818,21 @@ class _ClientReceiptUploadScreenState
                 !(duplicateCheck.exactDocExists && !isMultiScan))) {
           if (!mounted) return;
 
-          _showAlreadyRedeemed(duplicateCheck);
-          _resetFormForNextCustomer();
-          return;
+          // TAG-163: this rep's own accepted receipt that was never played
+          // (the save reached the server, the reply did not): offer to go
+          // on to the game instead of blocking it.
+          if (duplicateCheck.resumable && !isMultiScan) {
+            if (await _askResumeClaim(duplicateCheck)) {
+              resumeFrom = duplicateCheck;
+            } else {
+              _resetFormForNextCustomer();
+              return;
+            }
+          } else {
+            _showAlreadyRedeemed(duplicateCheck);
+            _resetFormForNextCustomer();
+            return;
+          }
         }
       }
 
@@ -2023,7 +2071,11 @@ class _ClientReceiptUploadScreenState
         _activeEvent!.minimumSpend,
         _activeEvent!.promotionalRules,
       );
-      if (minSpendGate > 0 && totalValue < minSpendGate) {
+      // TAG-163: a resumed receipt is already accepted and saved on the
+      // server, so this second read's gates never reject it.
+      if (resumeFrom == null &&
+          minSpendGate > 0 &&
+          totalValue < minSpendGate) {
         if (!mounted) return;
         final activeCountry = ref.read(activeCountryProvider);
         final unfulfilledList = [
@@ -2086,7 +2138,8 @@ class _ClientReceiptUploadScreenState
         spendLadderMode: _activeEvent!.spendLadderMode,
       );
 
-      if (_activeEvent!.promotionalRules.isNotEmpty &&
+      if (resumeFrom == null &&
+          _activeEvent!.promotionalRules.isNotEmpty &&
           matchedRulesList.isEmpty) {
         if (!mounted) return;
         final activeCountry = ref.read(activeCountryProvider);
@@ -2184,7 +2237,7 @@ class _ClientReceiptUploadScreenState
       // Any existing doc at this id would make the create fail under the rules,
       // so stop here with the existing receipt's time/branch/status.
       ReceiptDuplicateCheckResult? existingExact;
-      if (receiptNumber.isNotEmpty) {
+      if (receiptNumber.isNotEmpty && resumeFrom == null) {
         final exact = await ReceiptDeduplicationHelper.checkReceiptDuplicate(
           firestore: firestore,
           receiptNumber: receiptNumber,
@@ -2197,20 +2250,34 @@ class _ClientReceiptUploadScreenState
         existingExact = exact.isDuplicate ? exact : null;
         if (exact.isDuplicate && exact.locked) {
           if (!mounted) return;
-          _showAlreadyRedeemed(exact);
-          _resetFormForNextCustomer();
-          return;
+          if (exact.resumable && await _askResumeClaim(exact)) {
+            resumeFrom = exact;
+            existingExact = null;
+          } else {
+            if (!exact.resumable) _showAlreadyRedeemed(exact);
+            _resetFormForNextCustomer();
+            return;
+          }
         }
       }
 
       // TAG-152: the receipt's branch is known now. Check its gift stock
       // before anything is saved or played, so the customer never wins a
       // gift the branch does not hold.
-      final stockBranch = ReceiptBranchResolver.resolve(
-        _activeEvent,
-        result.branchDetected,
-        receiptNumber: result.receiptNumber,
-      );
+      // TAG-163: a resumed receipt keeps the branch saved on it.
+      final ReceiptBranchResolution? savedBranch = resumeFrom == null
+          ? null
+          : ReceiptBranchResolver.saved(
+              resumeFrom.resumeBranchId,
+              resumeFrom.resumeBranchName,
+            );
+      final stockBranch =
+          savedBranch ??
+          ReceiptBranchResolver.resolve(
+            _activeEvent,
+            result.branchDetected,
+            receiptNumber: result.receiptNumber,
+          );
       final String stockBranchKey = stockBranch.name.isNotEmpty
           ? stockBranch.name
           : (stockBranch.id ?? result.branchDetected.trim());
@@ -2251,7 +2318,8 @@ class _ClientReceiptUploadScreenState
       run.step = ReceiptSaveStep.storage;
 
       await Future.wait(
-        List.generate(allBytesList.length, (index) async {
+        // TAG-163: a resumed receipt already has its image; nothing to upload.
+        List.generate(resumeFrom == null ? allBytesList.length : 0, (index) async {
           final partNum = index + 1;
           final sPath = allBytesList.length == 1
               ? 'receipts/${_activeEvent!.companySlug}/${_activeEvent!.id}/$cleanReceiptNumber.jpg'
@@ -2334,7 +2402,7 @@ class _ClientReceiptUploadScreenState
       final int calculatedChances = stockCap.granted;
       final DocumentReference<Map<String, dynamic>> transactionRef = firestore
           .collection('receipts_transactions')
-          .doc(deterministicDocId);
+          .doc(resumeFrom?.resumeReceiptId ?? deterministicDocId);
 
       final Map<String, dynamic> transactionData = {
         'app_version': AppVersionConfig.appVersion,
@@ -2412,23 +2480,50 @@ class _ClientReceiptUploadScreenState
       }
       try {
         run.step = ReceiptSaveStep.save;
-        if (replaceMode != 'reupload') {
-          await transactionRef.set(transactionData);
+        if (replaceMode != 'reupload' && resumeFrom == null) {
+          // TAG-163: a write with no reply never hangs the rep forever.
+          await transactionRef
+              .set(transactionData)
+              .timeout(const Duration(seconds: 30));
         }
         run.step = ReceiptSaveStep.after;
-      } on FirebaseException catch (e) {
-        if (!ReceiptDeduplicationHelper.isDuplicateWriteDenied(e) &&
-            receiptErrorCode(e) != 'unauthenticated') {
+      } catch (e) {
+        final ackLost = ReceiptDeduplicationHelper.isSaveAckLost(e);
+        final denied = e is FirebaseException &&
+            (ReceiptDeduplicationHelper.isDuplicateWriteDenied(e) ||
+                receiptErrorCode(e) == 'unauthenticated');
+        if (!ackLost && !denied) rethrow;
+        debugPrint('Receipt save error, checking the server: $e');
+        // TAG-163: the write may have reached the server with its reply
+        // lost (or a resend was denied because the first one landed).
+        // If this rep's own receipt is there, go on to the game.
+        final own = await _confirmOwnSavedReceipt(receiptNumber);
+        unawaited(
+          reportReceiptSaveFailure(
+            step: 'save_confirm:${own != null ? 'found' : 'missing'}',
+            code: repErrorCode(e),
+            error: '$e',
+            uid: ref.read(firebaseAuthProvider).currentUser?.uid,
+            receiptNumber: receiptNumber,
+            campaignId: _activeEvent?.id,
+            companySlug: _activeEvent?.companySlug,
+          ),
+        );
+        if (!mounted) return;
+        if (own != null) {
+          resumeFrom = own;
+          run.step = ReceiptSaveStep.after;
+        } else if (denied) {
+          await _handleSaveDenied(e, transactionData, receiptNumber);
+          return;
+        } else {
           rethrow;
         }
-        debugPrint('Receipt create denied: ${e.code}');
-        if (!mounted) return;
-        await _handleSaveDenied(e, transactionData, receiptNumber);
-        return;
       }
 
       // Harvest discovered products asynchronously for the AI Product Discovery Hub
-      if (_canHarvestCatalog) {
+      // (not for a resumed receipt: it was harvested when it was saved).
+      if (_canHarvestCatalog && resumeFrom == null) {
         unawaited(
           ref
               .read(aiProductDiscoveryServiceProvider)
@@ -2444,7 +2539,7 @@ class _ClientReceiptUploadScreenState
       }
 
       // Live Ingest into Cross-Chain Price Intelligence & Competitor Threat Catalog (0ms dynamic radar update)
-      if (_canHarvestCatalog) {
+      if (_canHarvestCatalog && resumeFrom == null) {
         unawaited(
           ref
               .read(chainProductsIntelligenceServiceProvider)
@@ -2466,11 +2561,13 @@ class _ClientReceiptUploadScreenState
       final currentEvent = _activeEvent ?? widget.event;
       final currentEventId = currentEvent?.id ?? '';
       // Smart branch ID resolution (AIR-80 & Rule 8). No first-branch guess.
-      final branchResolution = ReceiptBranchResolver.resolve(
-        currentEvent,
-        result.branchDetected,
-        receiptNumber: result.receiptNumber,
-      );
+      final branchResolution =
+          savedBranch ??
+          ReceiptBranchResolver.resolve(
+            currentEvent,
+            result.branchDetected,
+            receiptNumber: result.receiptNumber,
+          );
       final String? resolvedBranchId = branchResolution.id;
       final String resolvedCanonicalBranchName = branchResolution.name;
 
@@ -2505,11 +2602,13 @@ class _ClientReceiptUploadScreenState
       );
       // TAG-152: same stock cap as the saved chances; tell the rep what was
       // cancelled because the branch has no more gifts.
+      // TAG-163: a resumed receipt plays the chances saved on it (the
+      // server checks them again on every claim).
       final ChanceCap playCap = BranchStockGate.capChances(
-        bundleChances,
+        resumeFrom?.resumeChances ?? bundleChances,
         branchUnitsLeft,
       );
-      final totalChances = playCap.granted;
+      final int totalChances = playCap.granted;
       if (playCap.cancelled > 0 && _isAr) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -2959,6 +3058,74 @@ class _ClientReceiptUploadScreenState
     if (d == null) return iso ?? '';
     String two(int n) => n.toString().padLeft(2, '0');
     return '${two(d.day)}/${two(d.month)}/${d.year}  ${two(d.hour)}:${two(d.minute)}';
+  }
+
+  /// TAG-163: ask the rep to go on to the game for their own saved,
+  /// never-played receipt. True when they tap «كمّل اللعب»; the form is kept
+  /// until they choose.
+  Future<bool> _askResumeClaim(ReceiptDuplicateCheckResult dup) async {
+    if (!mounted) return false;
+    var go = false;
+    await showReceiptIssueDialog(
+      context: context,
+      kind: ReceiptIssueKind.resumeClaim,
+      isArabic: _isAr,
+      details: [
+        if (dup.receiptNumber.isNotEmpty)
+          ReceiptIssueDetail(
+            Icons.tag_rounded,
+            'رقم الفاتورة',
+            'Receipt no.',
+            dup.receiptNumber,
+          ),
+        ReceiptIssueDetail(
+          Icons.casino_rounded,
+          'الفرص',
+          'Chances',
+          '${dup.resumeChances}',
+        ),
+        if ((dup.resumeBranchName ?? '').isNotEmpty)
+          ReceiptIssueDetail(
+            Icons.storefront_rounded,
+            'الفرع',
+            'Branch',
+            dup.resumeBranchName!,
+          ),
+      ],
+      onPrimary: () => go = true,
+    );
+    return go && mounted;
+  }
+
+  /// TAG-163: after a save error that may hide a write that reached the
+  /// server, look for this rep's own saved receipt (server check; anonymous
+  /// reps can't read a missing doc). Up to 3 tries over about 20s; any
+  /// error counts as "not visible yet".
+  Future<ReceiptDuplicateCheckResult?> _confirmOwnSavedReceipt(
+    String receiptNumber,
+  ) async {
+    final ev = _activeEvent;
+    if (ev == null || receiptNumber.trim().isEmpty) return null;
+    for (var i = 0; i < 3; i++) {
+      if (i > 0) await Future<void>.delayed(Duration(seconds: 4 * i));
+      if (!mounted) return null;
+      try {
+        final dup = await ReceiptDeduplicationHelper.checkReceiptDuplicate(
+          firestore: ref.read(firestoreProvider),
+          receiptNumber: receiptNumber,
+          companySlug: ev.companySlug,
+          campaignId: ev.id,
+          exactDocId: true,
+          rethrowErrors: true,
+        );
+        if (dup.resumable) return dup;
+        // There, but not this rep's unplayed receipt: nothing to resume.
+        if (dup.isDuplicate) return null;
+      } catch (e) {
+        debugPrint('Save confirm try ${i + 1} failed: $e');
+      }
+    }
+    return null;
   }
 
   /// 2.0.147: classify a denied receipt create into an exact reason.
@@ -3564,6 +3731,7 @@ class _ClientReceiptUploadScreenState
         _isAutoMultiCampaignMode = true;
         _resetFormForNextCustomer();
       });
+      _preloadCampaignBranches();
     } else if (selectedId != _activeEvent?.id || _isAutoMultiCampaignMode) {
       final newActive = _availableCompanyEvents.firstWhere(
         (e) => e.id == selectedId,
@@ -3573,6 +3741,7 @@ class _ClientReceiptUploadScreenState
         _activeEvent = newActive;
         _resetFormForNextCustomer();
       });
+      _preloadCampaignBranches();
     }
   }
 
