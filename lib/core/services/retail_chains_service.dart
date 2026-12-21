@@ -238,28 +238,59 @@ class RetailChainsService {
     String retailChainId = '',
   }) async {
     final ids = branchIds.map((s) => s.trim()).where((s) => s.isNotEmpty).toSet().toList();
-    if (ids.isNotEmpty) {
-      final snaps = await Future.wait(ids.map((id) => _branchesCollection.doc(id).get()));
-      final found = [
-        for (final d in snaps)
-          if (d.exists) BranchModel.fromFirestore(d),
-      ];
-      if (found.isNotEmpty) return _deduplicateBranchList(found);
-    }
     final chainIds = retailChainId
         .split(RegExp(r'[,،]'))
         .map((s) => s.trim())
         .where((s) => s.isNotEmpty)
         .toSet()
         .toList();
+    if (ids.isNotEmpty) {
+      List<BranchModel> found = const [];
+      if (chainIds.isNotEmpty) {
+        // TAG-164: one chain query instead of one read per branch (37 reads
+        // timed out on slow shop networks). Ids outside the chains are
+        // still read one by one. A failed query falls back to the per-doc
+        // reads below.
+        try {
+          final byId = <String, BranchModel>{};
+          for (final b in await _queryChains(chainIds)) {
+            if (ids.contains(b.id)) byId[b.id] = b;
+          }
+          final missing = [for (final id in ids) if (!byId.containsKey(id)) id];
+          final extra = await _readBranchIds(missing);
+          found = [
+            for (final id in ids)
+              if (byId[id] != null) byId[id]!,
+            ...extra,
+          ];
+        } catch (_) {
+          found = const [];
+        }
+      }
+      if (found.isEmpty) found = await _readBranchIds(ids);
+      if (found.isNotEmpty) return _deduplicateBranchList(found);
+    }
     if (chainIds.isEmpty) return const [];
+    return _deduplicateBranchList(await _queryChains(chainIds));
+  }
+
+  Future<List<BranchModel>> _readBranchIds(List<String> ids) async {
+    if (ids.isEmpty) return const [];
+    final snaps = await Future.wait(ids.map((id) => _branchesCollection.doc(id).get()));
+    return [
+      for (final d in snaps)
+        if (d.exists) BranchModel.fromFirestore(d),
+    ];
+  }
+
+  Future<List<BranchModel>> _queryChains(List<String> chainIds) async {
     final out = <BranchModel>[];
     for (int i = 0; i < chainIds.length; i += 30) {
       final chunk = chainIds.sublist(i, math.min(i + 30, chainIds.length));
       final q = await _branchesCollection.where('retailChainId', whereIn: chunk).get();
       out.addAll(q.docs.map((d) => BranchModel.fromFirestore(d)));
     }
-    return _deduplicateBranchList(out);
+    return out;
   }
 
   /// TAG-71: anonymous (rep link) sessions can no longer list the whole

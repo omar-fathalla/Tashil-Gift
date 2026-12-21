@@ -77,6 +77,7 @@ import '../../../core/utils/receipt_image_calibrator.dart';
 import '../../../core/utils/rep_customer_draft.dart';
 import '../../../core/widgets/optimistic_receipt_scanner_card.dart';
 import '../../../core/services/branch_stock_gate.dart';
+import '../../../core/services/campaign_branch_cache.dart';
 
 /// TAG-92: Arabic texts of the brand portal preview notice.
 const String kPortalPreviewTitleAr = 'معاينة فقط';
@@ -381,6 +382,55 @@ class _ClientReceiptUploadScreenState
     return RetailChainsService.parseCampaignBranches(res.data);
   }
 
+  /// TAG-164: campaign branches through the shared cache (one load per
+  /// scope; a scan that finds it running waits on it).
+  Future<List<BranchModel>> _loadCampaignBranches(
+    CampaignBranchScope scope,
+    EventModel primary,
+  ) {
+    final svc = ref.read(retailChainsServiceProvider);
+    return CampaignBranchCache.load(scope.cacheKey, () {
+      if (scope.usesEventFallback) {
+        if (_isAnonymousRepSession && scope.eventId.isNotEmpty) {
+          // TAG-71: anonymous sessions can't list all branches.
+          return _listCampaignBranchesViaServer(scope.eventId);
+        }
+        return svc.getBranchesForEvent(
+          retailChainId: primary.retailChainId,
+          branchIds: primary.branchIds,
+          branchNames: primary.branchNames,
+        );
+      }
+      return svc.getCampaignBranches(
+        branchIds: scope.branchIds,
+        retailChainId: scope.chainIdsJoined,
+      );
+    });
+  }
+
+  /// TAG-164: start loading the branches the next scan will use as soon as
+  /// the campaign is known, so the scan finds them ready.
+  void _preloadCampaignBranches() {
+    final active = _activeEvent;
+    if (active == null) return;
+    final multi = isAutoAllSelected(
+      autoMode: _isAutoMultiCampaignMode,
+      campaignCount: _availableCompanyEvents.length,
+    );
+    final events = multi && _availableCompanyEvents.isNotEmpty
+        ? _availableCompanyEvents
+        : <EventModel>[active];
+    try {
+      unawaited(_loadCampaignBranches(
+          CampaignBranchScope.fromEvents(events, primary: active), active)
+          .then<void>((_) {}, onError: (Object e) {
+        debugPrint('Branch preload failed: $e');
+      }));
+    } catch (e) {
+      debugPrint('Branch preload unavailable: $e');
+    }
+  }
+
   void _watchRepSession() {
     // TAG-92: the brand portal session belongs to the portal, not to the rep.
     if (widget.isPortalPreview) return;
@@ -524,6 +574,7 @@ class _ClientReceiptUploadScreenState
           _loadState = CampaignLoadState.ok;
           _loadError = null;
         });
+        _preloadCampaignBranches();
         return;
       }
       _setLoadFailure(CampaignLoadState.noLink);
@@ -617,6 +668,7 @@ class _ClientReceiptUploadScreenState
             _loadState = CampaignLoadState.ok;
             _loadError = null;
           });
+          _preloadCampaignBranches();
           return;
         }
       }
@@ -732,6 +784,7 @@ class _ClientReceiptUploadScreenState
           _loadState = CampaignLoadState.ok;
           _loadError = null;
         });
+        _preloadCampaignBranches();
         return;
       }
 
@@ -1192,47 +1245,26 @@ class _ClientReceiptUploadScreenState
       final scanEvents = isMultiScan && _availableCompanyEvents.isNotEmpty
           ? _availableCompanyEvents
           : <EventModel>[primaryTargetEvent];
-      final List<String> campaignBranchIds = [];
-      final List<String> campaignBranchNames = [];
-      for (final ev in scanEvents) {
-        for (int i = 0; i < ev.branchIds.length; i++) {
-          final id = ev.branchIds[i].trim();
-          if (id.isEmpty || campaignBranchIds.contains(id)) continue;
-          campaignBranchIds.add(id);
-          campaignBranchNames.add(
-            i < ev.branchNames.length ? ev.branchNames[i] : '',
-          );
-        }
-      }
-      final chainIdsJoined = scanEvents
-          .map((e) => e.retailChainId)
-          .where((c) => c.trim().isNotEmpty)
-          .join(',');
-      final branchesSvc = ref.read(retailChainsServiceProvider);
+      // TAG-164: same inputs and cache key as the page-open preload.
+      final branchScope = CampaignBranchScope.fromEvents(
+        scanEvents,
+        primary: primaryTargetEvent,
+      );
+      final List<String> campaignBranchIds = branchScope.branchIds;
+      final List<String> campaignBranchNames = branchScope.branchNames;
       String branchLoadStatus = 'ok';
       String branchLoadError = '';
       int branchLoadAttempts = 0;
+      final branchLoadSource = CampaignBranchCache.sourceFor(branchScope.cacheKey);
       final branchLoadWatch = Stopwatch()..start();
       Future<List<BranchModel>> loadBranches() async {
         for (int attempt = 1; attempt <= 2; attempt++) {
           branchLoadAttempts = attempt;
           try {
-            final list = (campaignBranchIds.isEmpty && chainIdsJoined.isEmpty)
-                ? await (_isAnonymousRepSession && primaryTargetEvent.id.isNotEmpty
-                          // TAG-71: anonymous sessions can't list all branches.
-                          ? _listCampaignBranchesViaServer(primaryTargetEvent.id)
-                          : branchesSvc.getBranchesForEvent(
-                              retailChainId: primaryTargetEvent.retailChainId,
-                              branchIds: primaryTargetEvent.branchIds,
-                              branchNames: primaryTargetEvent.branchNames,
-                            ))
-                      .timeout(AiReceiptService.preScanLookupTimeout)
-                : await branchesSvc
-                      .getCampaignBranches(
-                        branchIds: campaignBranchIds,
-                        retailChainId: chainIdsJoined,
-                      )
-                      .timeout(AiReceiptService.preScanLookupTimeout);
+            // TAG-164: a timed-out attempt keeps running; the next attempt
+            // waits on that same load instead of starting a new one.
+            final list = await _loadCampaignBranches(branchScope, primaryTargetEvent)
+                .timeout(AiReceiptService.preScanLookupTimeout);
             if (list.isNotEmpty) {
               branchLoadStatus = 'ok';
               return list;
@@ -1341,6 +1373,7 @@ class _ClientReceiptUploadScreenState
       branchLoadWatch.stop();
       _lastBranchLoad = {
         'status': branchLoadStatus,
+        'source': branchLoadSource,
         'attempts': branchLoadAttempts,
         'count': chainBranches.length,
         'campaign_branch_ids': campaignBranchIds.length,
@@ -3698,6 +3731,7 @@ class _ClientReceiptUploadScreenState
         _isAutoMultiCampaignMode = true;
         _resetFormForNextCustomer();
       });
+      _preloadCampaignBranches();
     } else if (selectedId != _activeEvent?.id || _isAutoMultiCampaignMode) {
       final newActive = _availableCompanyEvents.firstWhere(
         (e) => e.id == selectedId,
@@ -3707,6 +3741,7 @@ class _ClientReceiptUploadScreenState
         _activeEvent = newActive;
         _resetFormForNextCustomer();
       });
+      _preloadCampaignBranches();
     }
   }
 
