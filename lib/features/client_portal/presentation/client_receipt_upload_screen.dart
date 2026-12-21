@@ -1764,6 +1764,9 @@ class _ClientReceiptUploadScreenState
         return;
       }
       run.step = ReceiptSaveStep.dupCheck;
+      // TAG-163: set when the rep continues an own saved, unplayed receipt:
+      // no upload and no save, straight to the game on the saved chances.
+      ReceiptDuplicateCheckResult? resumeFrom;
       {
         final duplicateCheck =
             await ReceiptDeduplicationHelper.checkReceiptDuplicate(
@@ -1782,9 +1785,21 @@ class _ClientReceiptUploadScreenState
                 !(duplicateCheck.exactDocExists && !isMultiScan))) {
           if (!mounted) return;
 
-          _showAlreadyRedeemed(duplicateCheck);
-          _resetFormForNextCustomer();
-          return;
+          // TAG-163: this rep's own accepted receipt that was never played
+          // (the save reached the server, the reply did not): offer to go
+          // on to the game instead of blocking it.
+          if (duplicateCheck.resumable && !isMultiScan) {
+            if (await _askResumeClaim(duplicateCheck)) {
+              resumeFrom = duplicateCheck;
+            } else {
+              _resetFormForNextCustomer();
+              return;
+            }
+          } else {
+            _showAlreadyRedeemed(duplicateCheck);
+            _resetFormForNextCustomer();
+            return;
+          }
         }
       }
 
@@ -2184,7 +2199,7 @@ class _ClientReceiptUploadScreenState
       // Any existing doc at this id would make the create fail under the rules,
       // so stop here with the existing receipt's time/branch/status.
       ReceiptDuplicateCheckResult? existingExact;
-      if (receiptNumber.isNotEmpty) {
+      if (receiptNumber.isNotEmpty && resumeFrom == null) {
         final exact = await ReceiptDeduplicationHelper.checkReceiptDuplicate(
           firestore: firestore,
           receiptNumber: receiptNumber,
@@ -2197,9 +2212,14 @@ class _ClientReceiptUploadScreenState
         existingExact = exact.isDuplicate ? exact : null;
         if (exact.isDuplicate && exact.locked) {
           if (!mounted) return;
-          _showAlreadyRedeemed(exact);
-          _resetFormForNextCustomer();
-          return;
+          if (exact.resumable && await _askResumeClaim(exact)) {
+            resumeFrom = exact;
+            existingExact = null;
+          } else {
+            if (!exact.resumable) _showAlreadyRedeemed(exact);
+            _resetFormForNextCustomer();
+            return;
+          }
         }
       }
 
@@ -2251,7 +2271,8 @@ class _ClientReceiptUploadScreenState
       run.step = ReceiptSaveStep.storage;
 
       await Future.wait(
-        List.generate(allBytesList.length, (index) async {
+        // TAG-163: a resumed receipt already has its image; nothing to upload.
+        List.generate(resumeFrom == null ? allBytesList.length : 0, (index) async {
           final partNum = index + 1;
           final sPath = allBytesList.length == 1
               ? 'receipts/${_activeEvent!.companySlug}/${_activeEvent!.id}/$cleanReceiptNumber.jpg'
@@ -2334,7 +2355,7 @@ class _ClientReceiptUploadScreenState
       final int calculatedChances = stockCap.granted;
       final DocumentReference<Map<String, dynamic>> transactionRef = firestore
           .collection('receipts_transactions')
-          .doc(deterministicDocId);
+          .doc(resumeFrom?.resumeReceiptId ?? deterministicDocId);
 
       final Map<String, dynamic> transactionData = {
         'app_version': AppVersionConfig.appVersion,
@@ -2412,19 +2433,45 @@ class _ClientReceiptUploadScreenState
       }
       try {
         run.step = ReceiptSaveStep.save;
-        if (replaceMode != 'reupload') {
-          await transactionRef.set(transactionData);
+        if (replaceMode != 'reupload' && resumeFrom == null) {
+          // TAG-163: a write with no reply never hangs the rep forever.
+          await transactionRef
+              .set(transactionData)
+              .timeout(const Duration(seconds: 30));
         }
         run.step = ReceiptSaveStep.after;
-      } on FirebaseException catch (e) {
-        if (!ReceiptDeduplicationHelper.isDuplicateWriteDenied(e) &&
-            receiptErrorCode(e) != 'unauthenticated') {
+      } catch (e) {
+        final ackLost = ReceiptDeduplicationHelper.isSaveAckLost(e);
+        final denied = e is FirebaseException &&
+            (ReceiptDeduplicationHelper.isDuplicateWriteDenied(e) ||
+                receiptErrorCode(e) == 'unauthenticated');
+        if (!ackLost && !denied) rethrow;
+        debugPrint('Receipt save error, checking the server: $e');
+        // TAG-163: the write may have reached the server with its reply
+        // lost (or a resend was denied because the first one landed).
+        // If this rep's own receipt is there, go on to the game.
+        final own = await _confirmOwnSavedReceipt(receiptNumber);
+        unawaited(
+          reportReceiptSaveFailure(
+            step: 'save_confirm:${own != null ? 'found' : 'missing'}',
+            code: repErrorCode(e),
+            error: '$e',
+            uid: ref.read(firebaseAuthProvider).currentUser?.uid,
+            receiptNumber: receiptNumber,
+            campaignId: _activeEvent?.id,
+            companySlug: _activeEvent?.companySlug,
+          ),
+        );
+        if (!mounted) return;
+        if (own != null) {
+          resumeFrom = own;
+          run.step = ReceiptSaveStep.after;
+        } else if (denied) {
+          await _handleSaveDenied(e, transactionData, receiptNumber);
+          return;
+        } else {
           rethrow;
         }
-        debugPrint('Receipt create denied: ${e.code}');
-        if (!mounted) return;
-        await _handleSaveDenied(e, transactionData, receiptNumber);
-        return;
       }
 
       // Harvest discovered products asynchronously for the AI Product Discovery Hub
@@ -2509,7 +2556,14 @@ class _ClientReceiptUploadScreenState
         bundleChances,
         branchUnitsLeft,
       );
-      final totalChances = playCap.granted;
+      // TAG-163: a resumed receipt plays the chances saved on it (the
+      // server checks them again on every claim).
+      final int totalChances = resumeFrom != null
+          ? BranchStockGate.capChances(
+              resumeFrom.resumeChances,
+              branchUnitsLeft,
+            ).granted
+          : playCap.granted;
       if (playCap.cancelled > 0 && _isAr) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -2959,6 +3013,74 @@ class _ClientReceiptUploadScreenState
     if (d == null) return iso ?? '';
     String two(int n) => n.toString().padLeft(2, '0');
     return '${two(d.day)}/${two(d.month)}/${d.year}  ${two(d.hour)}:${two(d.minute)}';
+  }
+
+  /// TAG-163: ask the rep to go on to the game for their own saved,
+  /// never-played receipt. True when they tap «كمّل اللعب»; the form is kept
+  /// until they choose.
+  Future<bool> _askResumeClaim(ReceiptDuplicateCheckResult dup) async {
+    if (!mounted) return false;
+    var go = false;
+    await showReceiptIssueDialog(
+      context: context,
+      kind: ReceiptIssueKind.resumeClaim,
+      isArabic: _isAr,
+      details: [
+        if (dup.receiptNumber.isNotEmpty)
+          ReceiptIssueDetail(
+            Icons.tag_rounded,
+            'رقم الفاتورة',
+            'Receipt no.',
+            dup.receiptNumber,
+          ),
+        ReceiptIssueDetail(
+          Icons.casino_rounded,
+          'الفرص',
+          'Chances',
+          '${dup.resumeChances}',
+        ),
+        if ((dup.resumeBranchName ?? '').isNotEmpty)
+          ReceiptIssueDetail(
+            Icons.storefront_rounded,
+            'الفرع',
+            'Branch',
+            dup.resumeBranchName!,
+          ),
+      ],
+      onPrimary: () => go = true,
+    );
+    return go && mounted;
+  }
+
+  /// TAG-163: after a save error that may hide a write that reached the
+  /// server, look for this rep's own saved receipt (server check; anonymous
+  /// reps can't read a missing doc). Up to 3 tries over about 20s; any
+  /// error counts as "not visible yet".
+  Future<ReceiptDuplicateCheckResult?> _confirmOwnSavedReceipt(
+    String receiptNumber,
+  ) async {
+    final ev = _activeEvent;
+    if (ev == null || receiptNumber.trim().isEmpty) return null;
+    for (var i = 0; i < 3; i++) {
+      if (i > 0) await Future<void>.delayed(Duration(seconds: 4 * i));
+      if (!mounted) return null;
+      try {
+        final dup = await ReceiptDeduplicationHelper.checkReceiptDuplicate(
+          firestore: ref.read(firestoreProvider),
+          receiptNumber: receiptNumber,
+          companySlug: ev.companySlug,
+          campaignId: ev.id,
+          exactDocId: true,
+          rethrowErrors: true,
+        );
+        if (dup.resumable) return dup;
+        // There, but not this rep's unplayed receipt: nothing to resume.
+        if (dup.isDuplicate) return null;
+      } catch (e) {
+        debugPrint('Save confirm try ${i + 1} failed: $e');
+      }
+    }
+    return null;
   }
 
   /// 2.0.147: classify a denied receipt create into an exact reason.

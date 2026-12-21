@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/foundation.dart';
@@ -29,6 +31,21 @@ class ReceiptDuplicateCheckResult {
   final String? existingApprovedAt;
   final num? existingTotal;
 
+  /// TAG-163: the existing receipt is this rep's own, accepted, never
+  /// played (the save reached the server but its reply was lost). The rep
+  /// can go on to the game instead of being blocked. Server-decided.
+  final bool resumable;
+
+  /// Document id of the receipt to resume ([resumable] only).
+  final String? resumeReceiptId;
+
+  /// Chances saved on the receipt ([resumable] only).
+  final int resumeChances;
+
+  /// Branch saved on the receipt ([resumable] only).
+  final String? resumeBranchId;
+  final String? resumeBranchName;
+
   const ReceiptDuplicateCheckResult({
     required this.isDuplicate,
     required this.receiptNumber,
@@ -47,6 +64,11 @@ class ReceiptDuplicateCheckResult {
     this.locked = false,
     this.existingApprovedAt,
     this.existingTotal,
+    this.resumable = false,
+    this.resumeReceiptId,
+    this.resumeChances = 0,
+    this.resumeBranchId,
+    this.resumeBranchName,
   });
 
   static const ReceiptDuplicateCheckResult notDuplicate = ReceiptDuplicateCheckResult(
@@ -166,6 +188,8 @@ class ReceiptDeduplicationHelper {
     String? campaignId,
     bool isMultiScan = false,
     bool exactDocId = false,
+    // TAG-163: the save-confirm path needs "unknown" to stay an error.
+    bool rethrowErrors = false,
   }) async {
     final cleanNumber = normalizeReceiptNumber(receiptNumber);
     if (cleanNumber.isEmpty) {
@@ -204,6 +228,7 @@ class ReceiptDeduplicationHelper {
         final v = summary[k]?.toString().trim();
         return (v == null || v.isEmpty || v == 'null') ? null : v;
       }
+      final resume = parseResume(data);
       return ReceiptDuplicateCheckResult(
         isDuplicate: true,
         receiptNumber: cleanNumber,
@@ -222,11 +247,40 @@ class ReceiptDeduplicationHelper {
         locked: data['locked'] == true,
         existingApprovedAt: pick('approvedAt'),
         existingTotal: summary['total'] is num ? summary['total'] as num : null,
+        resumable: resume != null,
+        resumeReceiptId: resume?.receiptId,
+        resumeChances: resume?.chances ?? 0,
+        resumeBranchId: resume?.branchId,
+        resumeBranchName: resume?.branchName,
       );
     } catch (e) {
+      if (rethrowErrors) rethrow;
       debugPrint('Receipt duplicate check unavailable (treated as unknown): $e');
       return ReceiptDuplicateCheckResult.notDuplicate;
     }
+  }
+
+  /// TAG-163: the server's resume block, or null when not resumable.
+  @visibleForTesting
+  static ({String receiptId, int chances, String? branchId, String? branchName})?
+      parseResume(Object? data) {
+    if (data is! Map || data['resumable'] != true) return null;
+    final id = data['receiptId']?.toString().trim() ?? '';
+    final r = data['resume'];
+    if (id.isEmpty || r is! Map) return null;
+    final c = r['chancesEarned'];
+    final chances = c is num ? c.floor() : int.tryParse('$c') ?? 0;
+    if (chances <= 0) return null;
+    String? t(Object? v) {
+      final x = v?.toString().trim();
+      return (x == null || x.isEmpty || x == 'null') ? null : x;
+    }
+    return (
+      receiptId: id,
+      chances: chances,
+      branchId: t(r['branchId']),
+      branchName: t(r['branchName']),
+    );
   }
 
   /// 2.0.149: re-upload an existing same-campaign receipt server-side.
@@ -281,6 +335,15 @@ class ReceiptDeduplicationHelper {
 
   /// True when a Firestore write failed because the deterministic receipt doc
   /// already exists (rules allow create only, so re-creating is denied).
+  /// TAG-163: a save error after which the write may still have reached
+  /// the server (the reply was lost on a slow network).
+  static bool isSaveAckLost(Object e) {
+    if (e is TimeoutException) return true;
+    final s = e.toString().toLowerCase();
+    return s.contains('deadline-exceeded') || s.contains('deadline_exceeded') ||
+        s.contains('[cloud_firestore/unavailable]') || s.contains('unavailable');
+  }
+
   static bool isDuplicateWriteDenied(Object e) {
     final s = e.toString().toLowerCase();
     return s.contains('permission-denied') || s.contains('permission_denied') ||
