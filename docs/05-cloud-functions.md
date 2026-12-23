@@ -11,7 +11,7 @@
 |---|---|---|---|
 | `geminiGenerate` | callable | `gemini_generate.js`, `gemini_gateway.js` | بوابة كل طلبات Gemini من العميل (cache + rate limit + fallback) |
 | `analyzeReceipt` | callable | `receipt_verification.js` | تحليل فاتورة على السيرفر (WhatsApp / قديم، مش في مسار الويب) |
-| `checkReceiptDuplicate` | callable | `receipt_duplicate_check.js` | فحص التكرار عبر كل المستخدمين، بيرجّع `{duplicate, existingStatus}` بس |
+| `checkReceiptDuplicate` | callable | `receipt_duplicate_check.js` | فحص التكرار عبر كل المستخدمين، ومعاه نفس البون برقمه التاني (`receipt_identity.js`، TAG-165)، بيرجّع `{duplicate, existingStatus}` بس |
 | `replaceReceipt` | callable | `receipt_replace.js` | إعادة رفع فاتورة موجودة (الفاتورة المعتمدة مقفولة لغير الـ staff) |
 | `logReceiptSaveFailure` | callable | `receipt_save_failure_log.js` | تسجيل فشل حفظ الفاتورة للتشخيص |
 | `listBranchReceipts` | callable | `list_branch_receipts.js` | فواتير الفرع للمندوب |

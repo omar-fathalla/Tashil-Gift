@@ -212,6 +212,10 @@ class AppErrorHandler {
         'قيمة مشتريات منتجات الحملة في الفاتورة أقل من الحد الأدنى المطلوب، ولم يُصرف أي مخزون.',
     'no_eligible_gift':
         'الفاتورة لا تستوفي شروط أي عرض في الحملة، لذلك لا تُصرف هدية.',
+    // TAG-165: same paper, already paid under its other number. Not in
+    // [claimStateMessages]: a retry treats those as this receipt's own gift.
+    'duplicate_receipt':
+        'الفاتورة دي اتصرفت قبل كده برقم تاني لنفس البون، ومفيش هدية تانية عليها.',
   };
 
   /// Reason codes for a receipt whose gift the server already dispensed.

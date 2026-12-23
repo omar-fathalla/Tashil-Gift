@@ -1,6 +1,6 @@
 const { consumeRateLimit, RateLimitError } = require("./rate_limit");
 const crypto = require("node:crypto");
-const { componentReceiptNumbers } = require("./receipt_duplicate_check");
+const { componentReceiptNumbers, deterministicDocId } = require("./receipt_duplicate_check");
 
 const TOKEN_HEADER = "x-webhook-token";
 const HMAC_HEADER = "x-webhook-hmac";
@@ -104,12 +104,6 @@ function safeDocId(messageId) {
   const clean = String(messageId || "").trim().replace(/[/\s]/g, "_");
   if (!clean) return crypto.createHash("sha256").update(String(messageId)).digest("hex");
   return clean.slice(0, 700);
-}
-
-function receiptDocId(campaignId, receiptNumber) {
-  const cleanCampaign = String(campaignId || "").trim().replace(/[/\\?%*:|"<>\s]/g, "_");
-  const cleanReceipt = String(receiptNumber || "").trim().replace(/\s+/g, "").replace(/[/\\?%*:|"<>\s]/g, "_") || "UNKNOWN";
-  return `rcpt_${cleanCampaign}_${cleanReceipt}`;
 }
 
 function isGroupOrStatus(payload) {
@@ -584,7 +578,7 @@ async function handleWahaWebhook(req, res, deps) {
     }
 
     const receiptNumber = String(result.receiptNumber || messageId);
-    const receiptId = receiptDocId(link.campaignId, receiptNumber);
+    const receiptId = deterministicDocId(link.campaignId, receiptNumber);
     const prizeNames = decrements.map((item) => item.prizeIdentifier);
     const claimResult = await deps.applyCampaignPrizeClaim(deps.db, {
       eventId: link.campaignId,
@@ -735,7 +729,6 @@ module.exports = {
   formatInternationalPhone,
   phoneFromJid,
   safeDocId,
-  receiptDocId,
   verifyWebhookAuth,
   timingSafeEqualString,
   decrementsForAward,

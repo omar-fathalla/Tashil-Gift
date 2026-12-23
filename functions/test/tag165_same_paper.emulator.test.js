@@ -1,0 +1,41 @@
+/**
+ * TAG-165 on the Firestore emulator (demo-* only): the short and the full
+ * number of one paper, claimed at the same moment, take stock once.
+ */
+const test = require("node:test");
+const assert = require("node:assert");
+const admin = require("../admin_sdk");
+const { applyCampaignPrizeClaim } = require("../security_functions")._testing;
+const { deterministicDocId } = require("../receipt_duplicate_check");
+
+const RUN = !!process.env.FIRESTORE_EMULATOR_HOST && (process.env.GCLOUD_PROJECT || "").startsWith("demo-");
+
+test("race: full and short claimed together", { skip: !RUN }, async () => {
+  admin.initializeApp({ projectId: process.env.GCLOUD_PROJECT });
+  const db = admin.firestore();
+  for (let round = 0; round < 5; round++) {
+    const E = `tag165_${Date.now()}_${round}`;
+    await db.collection("events").doc(E).set({
+      companySlug: `tag165-${round}`, isActive: true, balanceMode: "campaign_only", allowMultipleChances: false,
+      maxChancesPerReceipt: 1, branchIds: ["chain_201"],
+      allocatedPrizes: [{ giftId: "g", name: "هدية", giftType: "voucher", unitValue: 50, branchId: "chain_201", remainingQuantity: 5 }],
+    });
+    const numbers = ["7366/2/201/211226", "7366"];
+    for (const n of numbers) {
+      await db.collection("receipts_transactions").doc(deterministicDocId(E, n)).set({
+        campaignId: E, companySlug: `tag165-${round}`, submittedByUid: "rep", status: "accepted", receipt_number: n,
+        branch_id: "chain_201", receipt_date: "21/12/2026", chances_earned: 1, game_played: false,
+        extracted_products: [{ name: "أ", barcode: "111", price: 200, quantity: 1, isTargetCompany: true }],
+      });
+    }
+    const results = await Promise.allSettled(numbers.map((n) => applyCampaignPrizeClaim(db, {
+      eventId: E, receiptId: deterministicDocId(E, n), actor: { anonymous: true, uid: "rep" },
+      decrements: [{ prizeIdentifier: "g", branchId: "chain_201", count: 1 }], receiptPatch: { game_played: true },
+    })));
+    const failed = results.filter((r) => r.status === "rejected");
+    assert.strictEqual(failed.length, 1, JSON.stringify(results));
+    assert.strictEqual(failed[0].reason.details && failed[0].reason.details.reason, "duplicate_receipt", String(failed[0].reason));
+    const e = (await db.collection("events").doc(E).get()).data();
+    assert.strictEqual(e.allocatedPrizes[0].remainingQuantity, 4);
+  }
+});
