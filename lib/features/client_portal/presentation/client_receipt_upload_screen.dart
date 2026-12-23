@@ -1759,18 +1759,22 @@ class _ClientReceiptUploadScreenState
           totalValue: result.targetCompanyTotal,
         );
 
+        final issueKind = _kindForInvalidResult(
+          result,
+          unfulfilledList,
+          effectiveCampaignMinSpend,
+        );
         _showIssue(
-          _kindForInvalidResult(
-            result,
-            unfulfilledList,
-            effectiveCampaignMinSpend,
-          ),
+          issueKind,
+          scan: result,
+          minimumSpend: effectiveCampaignMinSpend,
           chips: _receiptChips(
             result,
             minimumSpend: effectiveCampaignMinSpend,
             currency: activeCountry.currencySymbol,
           ),
           extraReasons: _withUnmatchedLines(
+            issueKind,
             result,
             <String>{
               ...unfulfilledList,
@@ -2067,12 +2071,14 @@ class _ClientReceiptUploadScreenState
 
           _showIssue(
             ReceiptIssueKind.multiNoMatch,
+            scan: result,
             chips: _receiptChips(
               result,
               minimumSpend: 0,
               currency: activeCountry.currencySymbol,
             ),
             extraReasons: _withUnmatchedLines(
+              ReceiptIssueKind.multiNoMatch,
               result,
               conditions.map((c) => '${c.title}: ${c.description}').toList(),
             ),
@@ -2134,6 +2140,8 @@ class _ClientReceiptUploadScreenState
 
         _showIssue(
           ReceiptIssueKind.belowMinimum,
+          scan: result,
+          minimumSpend: minSpendGate,
           chips: _receiptChips(
             result,
             minimumSpend: minSpendGate,
@@ -2222,12 +2230,15 @@ class _ClientReceiptUploadScreenState
 
         _showIssue(
           ReceiptIssueKind.promoNotMet,
+          scan: result,
+          minimumSpend: minSpendGate,
           chips: _receiptChips(
             result,
             minimumSpend: minSpendGate,
             currency: activeCountry.currencySymbol,
           ),
           extraReasons: _withUnmatchedLines(
+            ReceiptIssueKind.promoNotMet,
             result,
             <String>{
               ...unfulfilledPromoList,
@@ -3051,9 +3062,21 @@ class _ClientReceiptUploadScreenState
     String? subtitle,
     String? errorCode,
     VoidCallback? onPrimary,
+    // TAG-168: a refused scan and its spend threshold, for the items that
+    // were not counted.
+    AiReceiptAnalysisResult? scan,
+    double minimumSpend = 0,
   }) {
     if (!mounted) return;
     final spec = receiptIssueSpecs[kind]!;
+    final currency = ref.read(activeCountryProvider).currencySymbol;
+    final uncounted = scan != null && _showsUncountedItems(kind)
+        ? UncountedItems.of(
+            products: scan.extractedProducts,
+            ruleGroups: _lastScanRuleGroups,
+            catalogFailed: _lastCatalogFailed,
+          )
+        : null;
     showReceiptIssueDialog(
       context: context,
       kind: kind,
@@ -3061,7 +3084,23 @@ class _ClientReceiptUploadScreenState
       chips: chips,
       details: details,
       extraReasons: extraReasons.where((r) => r.trim().isNotEmpty).toList(),
-      subtitleOverride: subtitle,
+      uncounted: uncounted,
+      currency: currency,
+      subtitleOverride:
+          subtitle ??
+          eligibleShortfallHint(
+            kind: kind,
+            uncounted: uncounted,
+            eligible: scan == null
+                ? null
+                : eligibleSpendAmountForCampaigns(
+                    products: scan.extractedProducts,
+                    ruleGroups: _lastScanRuleGroups,
+                  ),
+            minimumSpend: minimumSpend,
+            isArabic: _isAr,
+            currency: currency,
+          ),
       errorCode: errorCode,
       onPrimary:
           onPrimary ??
@@ -3413,7 +3452,11 @@ class _ClientReceiptUploadScreenState
           minimumSpend: _closestSpendThreshold(campaigns),
           currency: cur,
         ),
-        extraReasons: _withUnmatchedLines(result, reasons),
+        extraReasons: _withUnmatchedLines(
+          ReceiptIssueKind.catalogRetry,
+          result,
+          reasons,
+        ),
         onPrimary: _receiptImages.isNotEmpty ? _submitAndValidateReceipt : null,
       );
       return true;
@@ -3508,12 +3551,18 @@ class _ClientReceiptUploadScreenState
     return best;
   }
 
+  bool _showsUncountedItems(ReceiptIssueKind kind) =>
+      showsUncountedItems(kind, catalogFailed: _lastCatalogFailed);
+
   /// TAG-160: [reasons] plus the company lines no offer rule counted, right
   /// after the first reason («ديفا سائل الاستحم 310: ما اتحسبش ...»).
+  /// TAG-168: only for a [kind] that does not list them in the dialog itself.
   List<String> _withUnmatchedLines(
+    ReceiptIssueKind kind,
     AiReceiptAnalysisResult r,
     List<String> reasons,
   ) {
+    if (_showsUncountedItems(kind)) return reasons;
     final lines = unmatchedCompanyLines(
       products: r.extractedProducts,
       ruleGroups: _lastScanRuleGroups,

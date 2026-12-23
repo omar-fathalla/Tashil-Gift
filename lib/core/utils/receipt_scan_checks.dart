@@ -9,6 +9,7 @@ import 'dart:math' as math;
 
 import '../../features/admin/domain/event_model.dart';
 import '../services/ai_receipt_service.dart';
+import '../services/catalog_barcode_fill.dart';
 import '../services/company_products_service.dart';
 
 class PriceSanityFlag {
@@ -328,4 +329,93 @@ List<String> withUnmatchedReasons(List<String> main, List<String> unmatched) {
   if (unmatched.isEmpty) return main;
   if (main.isEmpty) return unmatched;
   return [main.first, ...unmatched, ...main.skip(1)];
+}
+
+/// TAG-168: one item (repeated lines added up) that no offer rule accepted.
+class UncountedItem {
+  final String name;
+  final double amount;
+  const UncountedItem(this.name, this.amount);
+}
+
+/// TAG-168: the items a refusal shows as not counted, most expensive first
+/// (receipt order on a tie). A receipt can hold many, so only [visible] show
+/// in the dialog, [more] go under «التفاصيل», and the rest are summed up.
+class UncountedItems {
+  static const int maxVisible = 2;
+  static const int maxMore = 10;
+
+  final List<UncountedItem> items;
+  const UncountedItems(this.items);
+
+  List<UncountedItem> get visible => items.take(maxVisible).toList();
+  List<UncountedItem> get afterVisible => items.skip(maxVisible).toList();
+  List<UncountedItem> get more => afterVisible.take(maxMore).toList();
+  List<UncountedItem> get afterMore => afterVisible.skip(maxMore).toList();
+
+  static String amountText(double v) =>
+      v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(2);
+
+  /// «وكمان 14 صنف بـ 830 ج.م», or null when [rest] is empty.
+  static String? summaryText(
+    List<UncountedItem> rest, {
+    required bool isArabic,
+    required String currency,
+  }) {
+    if (rest.isEmpty) return null;
+    final n = rest.length;
+    final sum = amountText(rest.fold<double>(0, (a, i) => a + i.amount));
+    if (!isArabic) {
+      return 'And $n more ${n == 1 ? 'item' : 'items'}: $sum $currency';
+    }
+    final count = switch (n) {
+      1 => 'صنف واحد',
+      2 => 'صنفين',
+      <= 10 => '$n أصناف',
+      _ => '$n صنف',
+    };
+    return 'وكمان $count بـ $sum $currency';
+  }
+
+  /// The company's lines that no rule of any campaign accepts. Null when
+  /// there are none, when no campaign has a spend rule (same as
+  /// [unmatchedCompanyLines]), or when [catalogFailed]: the offer items did
+  /// not load, so nothing can be said about a line.
+  static UncountedItems? of({
+    required List<ExtractedProductItem> products,
+    required List<List<PromotionalRuleItem>> ruleGroups,
+    required bool catalogFailed,
+  }) {
+    if (catalogFailed) return null;
+    final lines = unmatchedCompanyLines(
+      products: products,
+      ruleGroups: ruleGroups,
+    ).where(
+      (p) => !ruleGroups.any(
+        (rules) => PromotionalRuleMatcher.acceptedByAnyRule(p, rules),
+      ),
+    );
+    // Same barcode, or same name when the line has none. The first name read
+    // is kept.
+    final byKey = <String, UncountedItem>{};
+    for (final p in lines) {
+      final barcode = p.barcode.trim();
+      final key = barcode.isNotEmpty
+          ? 'b:$barcode'
+          : 'n:${CatalogBarcodeFill.normalize(p.name)}';
+      final seen = byKey[key];
+      byKey[key] = UncountedItem(
+        seen?.name ?? p.name.trim(),
+        (seen?.amount ?? 0) + p.actualLineSpend,
+      );
+    }
+    if (byKey.isEmpty) return null;
+    final items = byKey.values.toList();
+    final order = {for (var i = 0; i < items.length; i++) items[i]: i};
+    items.sort((a, b) {
+      final byAmount = b.amount.compareTo(a.amount);
+      return byAmount != 0 ? byAmount : order[a]!.compareTo(order[b]!);
+    });
+    return UncountedItems(items);
+  }
 }
