@@ -413,6 +413,12 @@ function longSubstrings(code) {
   return out;
 }
 
+/** TAG-171: the 13-digit codes a 14-digit reading holds with one digit too many. */
+function oneDigitRemoved(code) {
+  if (!/^\d{14}$/.test(code)) return [];
+  return Array.from(code, (_, i) => code.slice(0, i) + code.slice(i + 1));
+}
+
 /** Codes one digit off [code] (same length). */
 function oneDigitVariants(code) {
   const out = [];
@@ -448,12 +454,14 @@ function productsForLines(catalogOrIndex, lines) {
       take(productsForWords(ix, bareNumbers(split), 2, memo));
     }
     // A line's printed barcode, a barcode (6+) inside it (the app's barcode
-    // map), or one digit off it (the digit fix also checks the name).
+    // map), one digit off it, or it without one digit (the digit fix also
+    // checks the name).
     const code = str(line.barcode).trim();
     if (code) {
       take(ix.codeToIdx.get(code));
       for (const sub of longSubstrings(code)) take(ix.codeToIdx.get(sub));
       for (const v of oneDigitVariants(code)) take(ix.codeToIdx.get(v));
+      for (const v of oneDigitRemoved(code)) take(ix.codeToIdx.get(v));
     }
   }
   // Closure: same barcode or same name as a picked product, or a barcode
