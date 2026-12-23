@@ -577,7 +577,7 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
     final brand = CampaignBranding.parseColor(_brandColor);
     final palette = WheelPalette.of(brand ?? appTheme.colorScheme.primary);
     // TAG-174: a sideways phone with the browser's own bar showing has about
-    // 300 px of height. The header would take 64 of them from the wheel, and
+    // 300 px of height. The header would take 60 of them from the wheel, and
     // long gift names would be cut.
     final screen = MediaQuery.sizeOf(context);
     final hideHeader = screen.height < 400 && screen.width >= 560;
@@ -594,29 +594,36 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
             ),
       body: Directionality(
         textDirection: TextDirection.rtl,
-        child: Column(
-          children: [
-            if (widget.isDemo)
-              GameDemoBanner(
-                onReset: _resetDemo,
-                onExit: () => Navigator.of(context).pop(),
-              ),
-            Expanded(
-              child: Theme(
-                data: brand == null ? appTheme : palette.applyTo(appTheme, brand),
-                child: Builder(
-                  builder: (context) => _displayItems.isEmpty
-                      ? _buildNoGifts(context)
-                      : LayoutBuilder(
-                          builder: (context, constraints) =>
-                              _buildGame(context, constraints.biggest, palette, soundButton: hideHeader),
-                        ),
+        // The header's own SafeArea is gone with it.
+        child: SafeArea(
+          top: hideHeader,
+          left: hideHeader,
+          right: hideHeader,
+          bottom: false,
+          child: Column(
+            children: [
+              if (widget.isDemo)
+                GameDemoBanner(
+                  onReset: _resetDemo,
+                  onExit: () => Navigator.of(context).pop(),
+                ),
+              Expanded(
+                child: Theme(
+                  data: brand == null ? appTheme : palette.applyTo(appTheme, brand),
+                  child: Builder(
+                    builder: (context) => _displayItems.isEmpty
+                        ? _buildNoGifts(context)
+                        : LayoutBuilder(
+                            builder: (context, constraints) =>
+                                _buildGame(context, constraints.biggest, palette, soundButton: hideHeader),
+                          ),
+                  ),
                 ),
               ),
-            ),
-            // On a phone held sideways the wheel needs that height.
-            if (MediaQuery.sizeOf(context).height >= 600) const SwitchPointFooter(),
-          ],
+              // On a phone held sideways the wheel needs that height.
+              if (MediaQuery.sizeOf(context).height >= 600) const SwitchPointFooter(),
+            ],
+          ),
         ),
       ),
     );
