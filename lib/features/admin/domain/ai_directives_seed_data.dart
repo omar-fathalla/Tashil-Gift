@@ -1983,6 +1983,26 @@ class AiDirectivesSeedData {
           tags: ['catalog', 'barcode-fill', 'glued-words', 'tag-167', 'air-97'],
           lastUpdated: '2026-12-23',
         ),
+        const AiDirectiveModel(
+          id: 'AIR-98',
+          code: 'CATALOG_FILL_CUT_WITH_VOWEL_SLIP',
+          orderIndex: 98,
+          category: AiDirectiveCategory.promotionalRules,
+          titleAr: 'آخر كلمة مقصوصة لحرفين مع فرق حرف علة في كلمة واحدة',
+          titleEn: 'A Two-Letter Cut Together With One Vowel Slip',
+          descriptionAr:
+              'في الفاتورة 175/6/211/231226 السطر «توينكز شوكولاتة سو» ما اتحسبش مع إن «توينكز شكولاتة سوبر 10ج» في الحملة: الكاشير قص آخر كلمة لحرفين والقراية زوّدت «و»، وكل فرق لوحده كان مسموح والاتنين مع بعض لأ (TAG-170). القاعدة بتشتغل بس للسطر اللي ما طابقش ولا صنف بقواعد AIR-91 لـ AIR-97.',
+          descriptionEn:
+              'On receipt 175/6/211/231226 the line «توينكز شوكولاتة سو» did not count although «توينكز شكولاتة سوبر 10ج» is in the campaign: the till cut the last word to two letters and the read added a «و». Each slip was allowed alone, not both (TAG-170). The rule runs only for a line that names no product by the AIR-91 to AIR-97 rules.',
+          logicAr:
+              '1. السطر المطبوع 17 حرف أو أكتر، و3 كلمات أو أكتر، منهم كلمتين بحروف قبل المقصوصة.\n2. آخر كلمة حرفين بالظبط ومن غير أرقام، وبداية كلمة أطول في اسم الصنف. حرف واحد مرفوض.\n3. كلمة واحدة بس ممكن تختلف بحرف علة (ا/و/ي): مش أول كلمة، و5 حروف أو أكتر على الجهتين، ومن غير أرقام. باقي الكلمات بالظبط.\n4. الكلمات المطابقة بالظبط بتتحجز الأول، وبعدها كلمة حرف العلة، وبعدها المقصوصة.\n5. لازم مرشح واحد بس في الكتالوج كله (بباركود أو من غير)، غير كده السطر ما بيتكمّلش. مش مستخدمة في تصحيح رقم الباركود.',
+          logicEn:
+              '1. The printed line is 17 characters or more, with 3 words or more, two of them with letters before the cut.\n2. The last word is exactly two letters with no digit and starts a longer word of the product name. One letter is refused.\n3. Exactly one word may be one vowel (ا/و/ي) apart: not the first word, 5 letters or more on both sides, no digit. All other words match exactly.\n4. Exact words are taken first, then the vowel word, then the cut word.\n5. There must be a single candidate in the whole catalog (with or without a barcode), or nothing is filled. Not used by the barcode digit fix.',
+          exampleInput: 'سطر «توينكز شوكولاتة سو» من غير باركود، وفي الحملة «توينكز شكولاتة سوبر 10ج».',
+          exampleOutput: 'السطر بياخد باركود الصنف (catalog_fill) ويتحسب، و«توينكز فانيليا سو» ما بيتحسبش.',
+          tags: ['catalog', 'barcode-fill', 'truncated-line', 'tag-170', 'air-98'],
+          lastUpdated: '2026-12-23',
+        ),
       ];
 }
 
