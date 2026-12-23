@@ -6555,7 +6555,10 @@ class PromotionalRuleMatcher {
   ]) => _matchesProduct(p, trigger, rule, dynamicBrands);
 
   /// TAG-168: true when any rule of one campaign's [rules] accepts [product],
-  /// spend, quantity and combo rules alike, with the arguments [match] uses.
+  /// spend, quantity and combo rules alike. The company flag alone does not
+  /// accept a line on a rule that has its own items or brands, so the answer
+  /// agrees with «المبلغ المؤهل» ([hasExplicitSpendMembership]). A rule with no
+  /// item scope covers every company product, so there the flag is enough.
   static bool acceptedByAnyRule(
     ExtractedProductItem product,
     List<PromotionalRuleItem> rules,
@@ -6570,6 +6573,7 @@ class PromotionalRuleMatcher {
             rule,
             campaignBrands,
             rules,
+            !_ruleHasItemScope(rule),
           ) ||
           // A combo also counts a line that only names a required brand.
           (rule.isCombo &&

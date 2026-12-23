@@ -3557,12 +3557,14 @@ class _ClientReceiptUploadScreenState
   /// TAG-160: [reasons] plus the company lines no offer rule counted, right
   /// after the first reason («ديفا سائل الاستحم 310: ما اتحسبش ...»).
   /// TAG-168: only for a [kind] that does not list them in the dialog itself.
+  /// Never when the catalog failed: the offer items did not load, so nothing
+  /// can be said about a line.
   List<String> _withUnmatchedLines(
     ReceiptIssueKind kind,
     AiReceiptAnalysisResult r,
     List<String> reasons,
   ) {
-    if (_showsUncountedItems(kind)) return reasons;
+    if (_lastCatalogFailed || _showsUncountedItems(kind)) return reasons;
     final lines = unmatchedCompanyLines(
       products: r.extractedProducts,
       ruleGroups: _lastScanRuleGroups,

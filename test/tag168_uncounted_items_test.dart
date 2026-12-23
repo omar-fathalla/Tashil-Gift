@@ -193,6 +193,32 @@ void main() {
     });
   });
 
+  group('company-wide spend rule that is not list-only', () {
+    // No barcode on the line: the company flag would let the rule take it.
+    final item = [line('فريرو روشيه كولكشن', 450.5)];
+    final wide = rule('كل منتجات الشركة',
+        barcodes: ['111'],
+        names: ['ام اند امز سوداني'],
+        matchBrandWords: null);
+
+    test('a line outside its items is listed, as in the eligible amount', () {
+      expect(PromotionalRuleMatcher.isCompanyWideSpendRule(wide), isTrue);
+      expect(wide.listOnlyMatching, isFalse);
+      expect(wide.hasProductScope, isFalse);
+      expect(eligibleSpendAmount(products: item, rules: [wide]), 0);
+      expect(names(uncounted(item, [wide])), ['فريرو روشيه كولكشن']);
+    });
+
+    test('one of its items is not listed', () {
+      expect(uncounted([line('ام اند امز سوداني', 100)], [wide]), isNull);
+    });
+
+    test('a rule with no items or brands covers every company line', () {
+      final open = rule('كل منتجات الشركة', matchBrandWords: null);
+      expect(uncounted(item, [open]), isNull);
+    });
+  });
+
   group('which refusals', () {
     test('only the ones about the offer items or amount', () {
       expect(
