@@ -172,6 +172,7 @@ ReceiptIssueKind kindForInvalidReceipt({
   required bool? dateMet,
   required double minimumSpend,
   required double targetCompanyTotal,
+  double? eligible,
 }) {
   if (isHandwritten) return ReceiptIssueKind.handwritten;
   if (isTampered) return ReceiptIssueKind.tampered;
@@ -190,7 +191,16 @@ ReceiptIssueKind kindForInvalidReceipt({
   if (minimumSpend > 0 && targetCompanyTotal < minimumSpend) {
     return ReceiptIssueKind.belowMinimum;
   }
-  return reasons.isNotEmpty ? classifyConditionText(reasons.first) : fromText;
+  final kind = reasons.isNotEmpty ? classifyConditionText(reasons.first) : fromText;
+  // TAG-179: some offer items were counted, so «no offer products» is wrong:
+  // the amount is what fell short.
+  if (kind == ReceiptIssueKind.noProducts &&
+      eligible != null &&
+      eligible > 0 &&
+      eligible < minimumSpend) {
+    return ReceiptIssueKind.belowMinimum;
+  }
+  return kind;
 }
 
 class ReceiptCheckChip {
@@ -245,7 +255,7 @@ const Set<ReceiptIssueKind> uncountedItemsKinds = {
 bool showsUncountedItems(ReceiptIssueKind kind, {required bool catalogFailed}) =>
     !catalogFailed && uncountedItemsKinds.contains(kind);
 
-/// TAG-168: the promoNotMet hint with the real amounts instead of the general
+/// TAG-168/TAG-179: the promoNotMet and belowMinimum hint with the real amounts instead of the general
 /// text. Null (keep the general text) when the eligible amount is unknown or
 /// is not what fell short, or when every item was counted.
 String? eligibleShortfallHint({
@@ -256,7 +266,8 @@ String? eligibleShortfallHint({
   required bool isArabic,
   required String currency,
 }) {
-  if (kind != ReceiptIssueKind.promoNotMet ||
+  if ((kind != ReceiptIssueKind.promoNotMet &&
+          kind != ReceiptIssueKind.belowMinimum) ||
       uncounted == null ||
       eligible == null ||
       eligible >= minimumSpend) {

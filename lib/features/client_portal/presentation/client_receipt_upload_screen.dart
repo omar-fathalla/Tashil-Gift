@@ -3512,6 +3512,10 @@ class _ClientReceiptUploadScreenState
     dateMet: _dateMet(r),
     minimumSpend: minimumSpend,
     targetCompanyTotal: r.targetCompanyTotal,
+    eligible: eligibleSpendAmountForCampaigns(
+      products: r.extractedProducts,
+      ruleGroups: _lastScanRuleGroups,
+    ),
   );
 
   bool? _chainMet(AiReceiptAnalysisResult r) {
