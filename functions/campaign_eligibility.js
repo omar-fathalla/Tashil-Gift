@@ -553,5 +553,6 @@ module.exports = {
   cairoMidnightMs,
   receiptDayCandidates,
   purchaseDateVerdict,
+  westernDigits,
   toMillis,
 };

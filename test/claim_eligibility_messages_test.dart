@@ -11,6 +11,7 @@ const _serverReasons = [
   'required_products_missing',
   'min_spend_not_met',
   'no_eligible_gift',
+  'duplicate_receipt',
 ];
 
 FirebaseFunctionsException _rejection(String reason, {String message = 'rejected'}) {

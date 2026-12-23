@@ -241,6 +241,12 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // TAG-165: one paper receipt is paid once whichever number was read.
+    // Written only inside the claim transaction (Admin SDK).
+    match /receipt_claim_locks/{docId} {
+      allow read, write: if false;
+    }
+
     // TAG-71: a company is "public" to rep-link (anonymous) sessions only
     // while it has a running campaign. Only the server writes this
     // (functions/public_company_slugs.js trigger on events/{id}).

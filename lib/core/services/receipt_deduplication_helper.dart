@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/foundation.dart';
+import 'ai_receipt_service.dart';
 import 'emulator_callable.dart';
 import 'firebase_emulator_config.dart';
 import 'firebase_scope.dart';
@@ -129,6 +130,26 @@ class ReceiptDeduplicationHelper {
     return components.isEmpty ? const {} : {componentsField: components};
   }
 
+  /// TAG-165: what the server needs to tell that 18 and 18/13/250/211226 are
+  /// one paper: the certain branch, the printed date, and the company total
+  /// and lines (so another till's receipt with the same trans still passes).
+  /// [companyTotal] is the total that will be saved as target_company_total
+  /// when it is not the scanned one (consuming campaigns).
+  static Map<String, Object?> paperHints(
+    AiReceiptAnalysisResult result, {
+    String? branchId,
+    double? companyTotal,
+  }) => {
+    if ((branchId ?? '').trim().isNotEmpty) 'branchId': branchId!.trim(),
+    if (result.receiptDate.trim().isNotEmpty)
+      'receiptDate': result.receiptDate.trim(),
+    'companyTotal': companyTotal ?? result.targetCompanyTotal,
+    'lines': [
+      for (final p in result.extractedProducts.take(80))
+        {'barcode': p.barcode, 'price': p.price, 'quantity': p.quantity},
+    ],
+  };
+
   /// Sanitizes receipt number for use inside Firestore document keys (removes /, \, etc.)
   static String sanitizeForDocId(String receiptNumber) {
     final clean = normalizeReceiptNumber(receiptNumber);
@@ -190,6 +211,8 @@ class ReceiptDeduplicationHelper {
     bool exactDocId = false,
     // TAG-163: the save-confirm path needs "unknown" to stay an error.
     bool rethrowErrors = false,
+    // TAG-165: lets the server find the same paper under its other number.
+    Map<String, Object?> paperHints = const {},
   }) async {
     final cleanNumber = normalizeReceiptNumber(receiptNumber);
     if (cleanNumber.isEmpty) {
@@ -208,6 +231,7 @@ class ReceiptDeduplicationHelper {
         'campaignId': (campaignId != null && campaignId.isNotEmpty) ? campaignId : null,
         'isMultiScan': isMultiScan,
         if (exactDocId) 'exactDocId': true,
+        ...paperHints,
       };
       // TAG-90: emulator builds have no App Check, so they call the functions
       // emulator directly (loopback, local App Check header). Without this the

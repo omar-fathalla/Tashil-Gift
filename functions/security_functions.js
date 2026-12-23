@@ -12,6 +12,7 @@ const { exclusiveLadderUnits } = require("./exclusive_spend_ladder");
 const { evaluateClaimEligibility, ELIGIBILITY_REASONS, REASONS } = require("./campaign_eligibility");
 const { withCampaignContent, CampaignContentUnavailable } = require("./campaign_content");
 const { hydrateEventProductSets, ProductSetUnavailable } = require("./product_set");
+const { guardClaim } = require("./receipt_identity");
 const admin = require("./admin_sdk");
 const crypto = require("crypto");
 
@@ -1202,6 +1203,15 @@ async function applyCampaignPrizeClaim(db, input) {
       serverUnits = verdict.serverUnits;
     }
 
+    // TAG-165: the same paper already paid under its other number (short
+    // trans vs trans/pos/store/ddmmyy). Reads here, writes with the claim.
+    let paperLocks = [];
+    if (receipt && decrements.length > 0 && !confirmOnly && (createdReceipt || !claimStarted(receipt))) {
+      paperLocks = await guardClaim({
+        db, tx, event, eventId, receiptId, receipt, staff, claimed: claimStarted,
+      });
+    }
+
     if (wheelPick && event.spendLadderMode === "consuming") {
       throw new HttpsError("failed-precondition", "العجلة مش متاحة لحملة شرائح الإنفاق.", { reason: "wheel_pick_unsupported" });
     }
@@ -1385,6 +1395,9 @@ async function applyCampaignPrizeClaim(db, input) {
     }
     for (const sib of pooled.values()) {
       tx.update(sib.ref, { allocatedPrizes: sib.prizes });
+    }
+    for (const lock of paperLocks) {
+      tx.set(lock.ref, Object.assign({ updatedAt: admin.firestore.FieldValue.serverTimestamp() }, lock.data));
     }
     const pooledSources = applied.filter((a) => a.stockEventId !== eventId)
       .map((a) => ({ prizeIdentifier: a.prizeIdentifier, count: a.count, stockEventId: a.stockEventId }));
