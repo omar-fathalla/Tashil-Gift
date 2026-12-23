@@ -39,6 +39,11 @@ void main() {
     });
   });
 
+  test('a consuming campaign sends the total it will save', () {
+    final h = ReceiptDeduplicationHelper.paperHints(_result(), companyTotal: 120);
+    expect(h['companyTotal'], 120.0);
+  });
+
   test('an uncertain branch or unread date is not sent', () {
     final h = ReceiptDeduplicationHelper.paperHints(_result(date: ' '), branchId: null);
     expect(h.containsKey('branchId'), isFalse);

@@ -86,7 +86,8 @@ test("receipt number shapes", () => {
 });
 
 for (const [first, second] of [[FULL, SHORT], [SHORT, FULL], [FULL, "7366/2/201"], ["7366/2/201", FULL], ["7366/2/201", SHORT], [SHORT, "7366/2/201"]]) {
-  test(`${second} after ${first}: the check refuses it, played or not`, async () => {
+  // A short number does not look up partial ones by id (cost); the claim does refuse it.
+  if (first !== "7366/2/201" || second !== SHORT) test(`${second} after ${first}: the check refuses it, played or not`, async () => {
     for (const extra of [{}, { game_played: true, claimed_gifts: [{ giftId: "g" }] }]) {
       const r = await check(setup([receipt(first, extra)]), second);
       assert.strictEqual(r.duplicate, true);
@@ -104,7 +105,7 @@ for (const [first, second] of [[FULL, SHORT], [SHORT, FULL], [FULL, "7366/2/201"
     assert.strictEqual(stock(db), 9);
   });
 
-  test(`${second} after ${first} was claimed before the locks existed: refused`, async () => {
+  if (first !== "7366/2/201" || second !== SHORT) test(`${second} after ${first} was claimed before the locks existed: refused`, async () => {
     const db = setup([receipt(first, { game_played: true, claimedAt: new Date() }), receipt(second)]);
     await assert.rejects(claim(db, second), refused);
     assert.strictEqual(stock(db), 10);
@@ -222,4 +223,74 @@ test("ambiguous day/month: the day inside the campaign is used", () => {
   assert.deepStrictEqual(day("12/05/2026"), [20261205]);
   assert.deepStrictEqual(day("21/12/2025"), [20261221], "misread year, same rule as the claim");
   assert.deepStrictEqual(day("01/02/2027"), []);
+});
+
+for (const [first, second] of [[FULL, SHORT], [SHORT, FULL]]) {
+  test(`cropped photo (1 of 3 lines, lower total): ${second} after ${first} is refused`, async () => {
+    const three = [...LINES, { name: "هـ", barcode: "555", price: 60, quantity: 1 }];
+    const whole = receipt(first, { target_company_total: 560, extracted_products: three });
+    const cropped = receipt(second, { target_company_total: 200, extracted_products: [LINES[0]] });
+    assert.strictEqual((await check(setup([whole]), second, { companyTotal: 200, lines: [LINES[0]] })).locked, true);
+    const db = setup([whole, cropped]);
+    await claim(db, first);
+    await assert.rejects(claim(db, second), refused);
+    assert.strictEqual(stock(db), 9);
+  });
+}
+
+test("two different papers share a lock, and each still refuses its own second number", async () => {
+  // Till 9 (OTHER) and a short read of till 2 (LINES) both print trans 7366.
+  const till9 = receipt("7366/9/201/211226", { target_company_total: 195, extracted_products: OTHER });
+  const db = setup([till9, receipt(SHORT), receipt(FULL)]);
+  await claim(db, till9.receipt_number);
+  await claim(db, SHORT);
+  const lock = db.store.get("receipt_claim_locks/E_chain_201_20261221_7366");
+  assert.strictEqual(Object.keys(lock.receipts).length, 2, "the first paper stays in the lock");
+  await assert.rejects(claim(db, FULL), refused);
+  assert.strictEqual((await check(db, SHORT, { companyTotal: 195, lines: OTHER })).duplicate, true);
+  assert.strictEqual(stock(db), 8);
+});
+
+/** Counts the documents read through getAll while `fn` runs. */
+async function readsOf(db, fn) {
+  let reads = 0;
+  const getAll = db.getAll;
+  db.getAll = (...refs) => { reads += refs.length; return getAll(...refs); };
+  const run = db.runTransaction;
+  db.runTransaction = (f) => run((tx) => {
+    const txGetAll = tx.getAll;
+    return f(Object.assign(tx, { getAll: (...refs) => { reads += refs.length; return txGetAll(...refs); } }));
+  });
+  await fn();
+  return reads;
+}
+const COMBINED = Array.from({ length: 10 }, (_, i) => String(7001 + i)).join(" + ");
+
+test("reads: one receipt", async () => {
+  assert.strictEqual(await readsOf2(FULL), 1 + 2, "full: lock, short, partial");
+  assert.strictEqual(await readsOf2(SHORT), 1 + 60, "short: lock and one id per till");
+  assert.strictEqual(await readsOf2(SHORT, { exactDocId: true }), 0, "the second look does not search again");
+  const db = setup([receipt(SHORT)]);
+  assert.strictEqual(await readsOf(db, () => claim(db, SHORT)), 1 + 60, "claim");
+});
+async function readsOf2(number, extra) {
+  const db = setup([]);
+  return readsOf(db, () => check(db, number, extra));
+}
+
+test("reads: a combined upload of 10 short numbers is capped", async () => {
+  assert.strictEqual(await readsOf2(COMBINED), 10 + 300);
+  const db = setup([receipt(COMBINED)]);
+  assert.strictEqual(await readsOf(db, () => claim(db, COMBINED)), 10 + 300);
+});
+
+test("reads: «كل العروض» with 12 campaigns is capped and skips other branches", async () => {
+  const events = (n, extra) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`E${i}`, event(extra)]));
+  const multi = { campaignId: null, isMultiScan: true };
+  const run = (ev, number) => { const db = setup([], ev); return readsOf(db, () => check(db, number, multi)); };
+  assert.strictEqual(await run(events(12), SHORT), 10 * (1 + 60));
+  assert.strictEqual(await run(events(12), COMBINED), 10 * (10 + 60));
+  const elsewhere = { branchIds: ["chain_305"], allocatedPrizes: [row("chain_305")] };
+  assert.strictEqual(await run({ ...events(9, elsewhere), F: event() }, SHORT), 1 + 60);
+  assert.strictEqual(await run(events(2, { ...elsewhere, isAllBranches: true }), SHORT), 2 * (1 + 60), "all branches: not skipped");
 });

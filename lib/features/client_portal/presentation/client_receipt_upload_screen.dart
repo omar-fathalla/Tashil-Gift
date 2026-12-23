@@ -1807,6 +1807,14 @@ class _ClientReceiptUploadScreenState
           result.branchDetected,
           receiptNumber: result.receiptNumber,
         ).id,
+        companyTotal:
+            !isMultiScan && _activeEvent?.spendLadderMode == 'consuming'
+            ? PromotionalRuleMatcher.spendTotals(
+                products: result.extractedProducts,
+                rules: _activeEvent!.promotionalRules,
+                spendLadderMode: 'consuming',
+              ).eligibleNet
+            : null,
       );
       {
         final duplicateCheck =

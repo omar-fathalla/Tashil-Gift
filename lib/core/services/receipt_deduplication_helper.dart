@@ -133,14 +133,17 @@ class ReceiptDeduplicationHelper {
   /// TAG-165: what the server needs to tell that 18 and 18/13/250/211226 are
   /// one paper: the certain branch, the printed date, and the company total
   /// and lines (so another till's receipt with the same trans still passes).
+  /// [companyTotal] is the total that will be saved as target_company_total
+  /// when it is not the scanned one (consuming campaigns).
   static Map<String, Object?> paperHints(
     AiReceiptAnalysisResult result, {
     String? branchId,
+    double? companyTotal,
   }) => {
     if ((branchId ?? '').trim().isNotEmpty) 'branchId': branchId!.trim(),
     if (result.receiptDate.trim().isNotEmpty)
       'receiptDate': result.receiptDate.trim(),
-    'companyTotal': result.targetCompanyTotal,
+    'companyTotal': companyTotal ?? result.targetCompanyTotal,
     'lines': [
       for (final p in result.extractedProducts.take(80))
         {'barcode': p.barcode, 'price': p.price, 'quantity': p.quantity},

@@ -15,6 +15,17 @@
  * Different forms are linked only for the same campaign, branch and day, and
  * never when both name a till and the tills differ. With no certain branch
  * or day there is no link: a real customer is never refused on a guess.
+ *
+ * Known limits of the lookup by document id (siblingDocIds). They matter only
+ * for a receipt with no claim lock: accepted and not played yet, or claimed
+ * before the locks existed. The lock itself uses the parsed number, so it
+ * covers every form below.
+ *   - tills above MAX_POS, zero-padded parts (18/01/250), an 8-digit date or
+ *     "-" separators are not looked up;
+ *   - a short number does not look up `partial` ones (a partial does look up
+ *     the short and the full);
+ *   - a branch id that does not end with the store code has no store, so a
+ *     short number there finds only the lock.
  */
 const { HttpsError } = require("firebase-functions/v2/https");
 const { campaignWindow, receiptDayCandidates, westernDigits } = require("./campaign_eligibility");
@@ -27,6 +38,8 @@ const DUPLICATE_RECEIPT = "duplicate_receipt";
 const DUPLICATE_RECEIPT_MESSAGE = "الفاتورة دي اتصرفت قبل كده برقم تاني لنفس البون، ومفيش هدية تانية عليها.";
 /** Tills looked up by id when only the trans is known. */
 const MAX_POS = 60;
+/** Most receipt documents one lookup reads, whatever the upload holds. */
+const MAX_SIBLING_READS = 300;
 const MAX_LINES = 80;
 
 const trimZeros = (s) => s.replace(/^0+(?=\d)/, "");
@@ -46,17 +59,24 @@ function parseReceiptNumber(raw) {
   return { kind: "full", trans: trimZeros(m[1]), pos: trimZeros(m[2]), store: trimZeros(m[3]), day: days[0] };
 }
 
-/** The campaign branch id that ends with the printed store code, or "". */
-function branchIdOfStore(event, store) {
-  const ids = new Set();
+/** Branch ids named by the campaign: its own list and its stock rows. */
+function campaignBranchIds(event) {
   const rows = Array.isArray(event && event.allocatedPrizes) ? event.allocatedPrizes : [];
   const all = (Array.isArray(event && event.branchIds) ? event.branchIds : [])
     .concat(rows.map((p) => p && p.branchId));
-  for (const raw of all) {
-    const id = String(raw || "").trim();
-    if (id && storeOfBranchId(id) === store) ids.add(id);
-  }
-  return ids.size === 1 ? [...ids][0] : "";
+  return [...new Set(all.map((id) => String(id || "").trim()).filter(Boolean))];
+}
+
+/** The campaign branch id that ends with the printed store code, or "". */
+function branchIdOfStore(event, store) {
+  const ids = campaignBranchIds(event).filter((id) => storeOfBranchId(id) === store);
+  return ids.length === 1 ? ids[0] : "";
+}
+
+/** False only when the campaign lists its branches by id and this is not one of them. */
+function campaignMayUseBranch(event, branch) {
+  const ids = campaignBranchIds(event);
+  return (event && event.isAllBranches === true) || !ids.length || ids.includes(branch);
 }
 
 /** `fathalla_250` -> `250`; "" when the id does not end with a store code. */
@@ -154,17 +174,29 @@ function clearlyDifferent(a, b) {
   return shared * 2 < few.length;
 }
 
-/** Document ids where the other forms of this number would be stored. */
+/** Document ids where the other forms of this number would be stored, lowest till first. */
 function siblingDocIds(campaignId, id) {
   const store = id.store || storeOfBranchId(id.branch);
   const two = (n) => String(n).padStart(2, "0");
   const date = two(id.day % 100) + two(Math.floor(id.day / 100) % 100) + two(Math.floor(id.day / 10000) % 100);
-  const tills = id.pos ? [id.pos] : Array.from({ length: MAX_POS }, (_, i) => String(i + 1));
-  const numbers = id.pos ? [id.trans] : [];
-  if (store) {
-    for (const pos of tills) numbers.push(`${id.trans}/${pos}/${store}/${date}`, `${id.trans}/${pos}/${store}`);
-  }
+  const full = (pos) => `${id.trans}/${pos}/${store}/${date}`;
+  let numbers = [];
+  if (id.pos) numbers = [id.trans, ...(store ? [full(id.pos), `${id.trans}/${id.pos}/${store}`] : [])];
+  else if (store) numbers = Array.from({ length: MAX_POS }, (_, i) => full(i + 1));
   return numbers.map((n) => deterministicDocId(campaignId, n));
+}
+
+/** At most `max` ids, taken in turn from each list so no number is starved. */
+function takeInTurn(lists, max) {
+  const out = new Set();
+  const longest = Math.max(0, ...lists.map((l) => l.length));
+  for (let i = 0; i < longest; i++) {
+    for (const list of lists) {
+      if (out.size >= max) return out;
+      if (i < list.length) out.add(list[i]);
+    }
+  }
+  return out;
 }
 
 /**
@@ -172,9 +204,12 @@ function siblingDocIds(campaignId, id) {
  * first. `getAll(refs)` reads documents (plain or inside a transaction).
  * Looks at the claim lock and at the documents themselves: the lock exists
  * only after a claim, the documents also cover a receipt accepted but not
- * played yet and receipts claimed before the locks existed.
+ * played yet and receipts claimed before the locks existed. Two reads round
+ * trips, at most `maxReads` receipts plus the ones named by the locks.
  */
-async function findSamePaper({ db, getAll, event, campaignId, receiptId, receipt, identities, accept }) {
+async function findSamePaper({
+  db, getAll, event, campaignId, receiptId, receipt, identities, accept, maxReads = MAX_SIBLING_READS,
+}) {
   if (!identities.length) return { locks: [], hit: null };
   const receipts = db.collection("receipts_transactions");
   const lockIds = [...new Set(identities.map((i) => i.lockId))];
@@ -182,9 +217,8 @@ async function findSamePaper({ db, getAll, event, campaignId, receiptId, receipt
   const locks = lockSnaps.map((s, i) => ({
     id: lockIds[i], receipts: (s.exists && (s.data() || {}).receipts) || {},
   }));
-  const ids = new Set();
-  for (const lock of locks) Object.keys(lock.receipts).forEach((id) => ids.add(id));
-  for (const i of identities) siblingDocIds(campaignId, i).forEach((id) => ids.add(id));
+  const ids = new Set(locks.flatMap((lock) => Object.keys(lock.receipts)));
+  takeInTurn(identities.map((i) => siblingDocIds(campaignId, i)), maxReads).forEach((id) => ids.add(id));
   ids.delete(receiptId);
   if (!ids.size) return { locks, hit: null };
   const snaps = await getAll([...ids].map((id) => receipts.doc(id)));
@@ -231,14 +265,16 @@ async function guardClaim({ db, tx, event, eventId, receiptId, receipt, staff, c
 }
 
 /** Check-side lookup (no transaction): an accepted or claimed twin, or null. */
-async function findAcceptedTwin({ db, event, campaignId, receiptNumber, branchId, receiptDate, lines, total }) {
+async function findAcceptedTwin({
+  db, event, campaignId, receiptNumber, branchId, receiptDate, lines, total, maxReads,
+}) {
   const identities = receiptIdentities({
     event, campaignId, numbers: componentReceiptNumbers(receiptNumber), branchId, receiptDate,
-  });
+  }).filter((i) => campaignMayUseBranch(event, i.branch));
   const { hit } = await findSamePaper({
     db, event, campaignId, receiptId: deterministicDocId(campaignId, receiptNumber),
     receipt: { extracted_products: lines, target_company_total: total },
-    identities, accept: isRedeemed, getAll: (refs) => db.getAll(...refs),
+    identities, accept: isRedeemed, maxReads, getAll: (refs) => db.getAll(...refs),
   });
   return hit;
 }

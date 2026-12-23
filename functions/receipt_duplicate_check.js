@@ -229,6 +229,8 @@ function paperHints(data) {
 }
 
 const MAX_TWIN_CAMPAIGNS = 10;
+/** Receipt reads shared by all campaigns of one «كل العروض» check. */
+const MAX_TWIN_READS = 600;
 
 async function checkReceiptDuplicateHandler(db, request) {
   if (!request.app) {
@@ -349,6 +351,10 @@ async function checkReceiptDuplicateHandler(db, request) {
 
   // TAG-165: the same paper stored under its other number (18 for
   // 18/13/250/211226, or the reverse) in the same campaign, branch and day.
+  // Not repeated for the page's second look at one exact document
+  // (exactDocId, just before saving): the first check already did it, and the
+  // claim transaction refuses whatever was saved in between.
+  if (data.exactDocId === true) return { duplicate: false, existingStatus };
   const { findAcceptedTwin } = require("./receipt_identity");
   const hints = paperHints(data);
   let campaigns = eventData ? [{ id: eventId, event: eventData }] : [];
@@ -357,9 +363,11 @@ async function checkReceiptDuplicateHandler(db, request) {
       .where("companySlug", "==", companySlug).where("isActive", "==", true).get();
     campaigns = active.docs.slice(0, MAX_TWIN_CAMPAIGNS).map((doc) => ({ id: doc.id, event: doc.data() || {} }));
   }
-  for (const c of campaigns) {
-    const twin = await findAcceptedTwin({ db, event: c.event, campaignId: c.id, receiptNumber, ...hints });
-    if (!twin) continue;
+  const maxReads = campaigns.length > 1 ? Math.floor(MAX_TWIN_READS / campaigns.length) : undefined;
+  const twins = await Promise.all(campaigns.map((c) =>
+    findAcceptedTwin({ db, event: c.event, campaignId: c.id, receiptNumber, maxReads, ...hints })));
+  const twin = twins.find(Boolean);
+  if (twin) {
     const out = await hit(twin.data);
     // TAG-163 still applies: the rep's own accepted, unplayed receipt goes on
     // to its game under the number it was saved with.
