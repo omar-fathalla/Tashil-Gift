@@ -1587,6 +1587,29 @@ class AiReceiptService {
       _firstCheck(targetModel, primaryFallback, fallbackModel2, contentParts,
           budget: budget, perCall: perCall);
 
+  /// The company total that agrees with the company lines (outside a
+  /// consuming ladder). A sum above [readTotal] always wins (AIR-58). A sum
+  /// below it wins only when there are company lines and each has a price and
+  /// a quantity (TAG-177): with an unpriced line the read total may hold what
+  /// the lines miss. [alwaysFromLines] is for the companies whose guard takes
+  /// other brands out of the lines, so their total always follows the lines.
+  @visibleForTesting
+  static double companyTotalFromLines({
+    required List<ExtractedProductItem> products,
+    required double readTotal,
+    required bool alwaysFromLines,
+  }) {
+    final lines = [
+      for (final p in products)
+        if (p.isTargetCompany) p,
+    ];
+    final sum = lines.fold<double>(0.0, (total, p) => total + p.price * p.quantity);
+    if (sum > readTotal || alwaysFromLines) return sum;
+    final allPriced = lines.isNotEmpty && lines.every((p) => p.price > 0 && p.quantity > 0);
+    // Half a piastre, as on the server: a rounding tail is not a wrong total.
+    return allPriced && readTotal - sum > 0.005 ? sum : readTotal;
+  }
+
   Future<AiReceiptAnalysisResult> analyzeReceiptImage(
     Uint8List imageBytes,
     String mimeType, {
@@ -2523,15 +2546,15 @@ isValid (boolean), receiptNumber (string), targetCompanyTotal (number), receiptD
         // Auto-heal targetCompanyTotal if sum of extracted target products exceeds it (AIR-58).
         // A consuming ladder already stored the net of explicit members. This gross
         // sum stays on the exclusive path.
-        final double sumOfExtractedTarget = result.extractedProducts
-            .where((p) => p.isTargetCompany)
-            .fold<double>(0.0, (sum, p) => sum + (p.price * p.quantity));
-        if (spendLadderMode != 'consuming' &&
-            (sumOfExtractedTarget > result.targetCompanyTotal ||
-            (isMondelezTenant && sumOfExtractedTarget != result.targetCompanyTotal) ||
-            (isAdcoTenant && sumOfExtractedTarget != result.targetCompanyTotal) ||
-            ((isShomanTenant || isDorraTenant) && sumOfExtractedTarget != result.targetCompanyTotal))) {
-          result = result.copyWith(targetCompanyTotal: sumOfExtractedTarget);
+        // TAG-177 (AIR-99): a total read higher than its own lines is lowered too.
+        if (spendLadderMode != 'consuming') {
+          result = result.copyWith(
+            targetCompanyTotal: companyTotalFromLines(
+              products: result.extractedProducts,
+              readTotal: result.targetCompanyTotal,
+              alwaysFromLines: isMondelezTenant || isAdcoTenant || isShomanTenant || isDorraTenant,
+            ),
+          );
         }
 
         // Calculate / enforce chances & rewards earned based on quantity and spend multipliers (AIR-83)
