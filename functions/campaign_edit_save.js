@@ -27,10 +27,14 @@ const { ALL_COMPANY_EXCEPT, hasBrandFallback, hasProductScope } = require("./pro
 const STAFF_ROLES = new Set(["super_admin", "admin"]);
 const MAX_PAYLOAD_CHARS = 9000000;
 const MAX_ROWS = 5000;
+/** CampaignBranding.maxWheelLogos in the app. */
+const MAX_WHEEL_LOGOS = 8;
+const MAX_LOGO_URL_CHARS = 2000;
 
 /** EventModel.campaignEditorOwnedFields minus allocatedPrizes (merged separately). */
 const EDITOR_FIELDS = new Set([
   "eventName", "targetCompany", "companySlug", "companyLogoUrl", "minimumSpend",
+  "brandColor", "wheelLogoUrls",
   "requiredProducts", "customPrompt", "welcomeTitle", "welcomeMessage", "termsAndConditions",
   "startDate", "endDate", "gameType", "retailChainId", "retailChainName", "branchIds",
   "branchNames", "isAllBranches", "allowMultipleChances", "multiplierBasis",
@@ -247,6 +251,30 @@ function rows(value, name) {
   return value;
 }
 
+/** TAG-169: `#RRGGBB`, or empty to go back to the app colour. */
+function cleanBrandColor(value) {
+  if (value == null || value === "") return "";
+  if (typeof value !== "string" || !/^#[0-9a-fA-F]{6}$/.test(value)) {
+    throw bad("لون البراند غير صالح. اكتبه بالشكل #RRGGBB.");
+  }
+  return value.toUpperCase();
+}
+
+/** TAG-169: logos under the wheel; an empty list removes them all. */
+function cleanWheelLogos(value) {
+  if (value == null) return [];
+  if (!Array.isArray(value)) throw bad("قائمة لوجوهات العجلة غير صالحة.");
+  for (const url of value) {
+    if (typeof url !== "string" || url.length > MAX_LOGO_URL_CHARS || !/^https:\/\/[^\s/]+\/\S+$/.test(url)) {
+      throw bad("رابط لوجو من لوجوهات العجلة غير صالح.");
+    }
+  }
+  // TAG-174: a repeated logo is dropped, like CampaignBranding.normalizeLogos.
+  const logos = [...new Set(value)];
+  if (logos.length > MAX_WHEEL_LOGOS) throw bad(`أقصى عدد لوجوهات العجلة ${MAX_WHEEL_LOGOS}.`);
+  return logos;
+}
+
 /** Editor fields from the request, dates as Timestamps. Unknown keys are refused. */
 function cleanFields(fields) {
   if (fields == null) return {};
@@ -264,6 +292,10 @@ function cleanFields(fields) {
       out[key] = value.map((x) => String(x));
     } else if (key === "customPrompt") {
       out[key] = s(value);
+    } else if (key === "brandColor") {
+      out[key] = cleanBrandColor(value);
+    } else if (key === "wheelLogoUrls") {
+      out[key] = cleanWheelLogos(value);
     } else {
       out[key] = value;
     }

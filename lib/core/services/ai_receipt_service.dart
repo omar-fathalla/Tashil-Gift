@@ -1587,6 +1587,29 @@ class AiReceiptService {
       _firstCheck(targetModel, primaryFallback, fallbackModel2, contentParts,
           budget: budget, perCall: perCall);
 
+  /// The company total that agrees with the company lines (outside a
+  /// consuming ladder). A sum above [readTotal] always wins (AIR-58). A sum
+  /// below it wins only when there are company lines and each has a price and
+  /// a quantity (TAG-177): with an unpriced line the read total may hold what
+  /// the lines miss. [alwaysFromLines] is for the companies whose guard takes
+  /// other brands out of the lines, so their total always follows the lines.
+  @visibleForTesting
+  static double companyTotalFromLines({
+    required List<ExtractedProductItem> products,
+    required double readTotal,
+    required bool alwaysFromLines,
+  }) {
+    final lines = [
+      for (final p in products)
+        if (p.isTargetCompany) p,
+    ];
+    final sum = lines.fold<double>(0.0, (total, p) => total + p.price * p.quantity);
+    if (sum > readTotal || alwaysFromLines) return sum;
+    final allPriced = lines.isNotEmpty && lines.every((p) => p.price > 0 && p.quantity > 0);
+    // Half a piastre, as on the server: a rounding tail is not a wrong total.
+    return allPriced && readTotal - sum > 0.005 ? sum : readTotal;
+  }
+
   Future<AiReceiptAnalysisResult> analyzeReceiptImage(
     Uint8List imageBytes,
     String mimeType, {
@@ -2523,15 +2546,15 @@ isValid (boolean), receiptNumber (string), targetCompanyTotal (number), receiptD
         // Auto-heal targetCompanyTotal if sum of extracted target products exceeds it (AIR-58).
         // A consuming ladder already stored the net of explicit members. This gross
         // sum stays on the exclusive path.
-        final double sumOfExtractedTarget = result.extractedProducts
-            .where((p) => p.isTargetCompany)
-            .fold<double>(0.0, (sum, p) => sum + (p.price * p.quantity));
-        if (spendLadderMode != 'consuming' &&
-            (sumOfExtractedTarget > result.targetCompanyTotal ||
-            (isMondelezTenant && sumOfExtractedTarget != result.targetCompanyTotal) ||
-            (isAdcoTenant && sumOfExtractedTarget != result.targetCompanyTotal) ||
-            ((isShomanTenant || isDorraTenant) && sumOfExtractedTarget != result.targetCompanyTotal))) {
-          result = result.copyWith(targetCompanyTotal: sumOfExtractedTarget);
+        // TAG-177 (AIR-99): a total read higher than its own lines is lowered too.
+        if (spendLadderMode != 'consuming') {
+          result = result.copyWith(
+            targetCompanyTotal: companyTotalFromLines(
+              products: result.extractedProducts,
+              readTotal: result.targetCompanyTotal,
+              alwaysFromLines: isMondelezTenant || isAdcoTenant || isShomanTenant || isDorraTenant,
+            ),
+          );
         }
 
         // Calculate / enforce chances & rewards earned based on quantity and spend multipliers (AIR-83)
@@ -2649,19 +2672,12 @@ isValid (boolean), receiptNumber (string), targetCompanyTotal (number), receiptD
 
             // 1. If barcode is present from receipt OCR, resolve canonical catalog name
             if (itemBarcode.isNotEmpty) {
-              for (final entry in catalogBarcodeMap.entries) {
-                final catBarcode = entry.value.trim();
-                if (catBarcode == itemBarcode ||
-                    (catBarcode.length >= 6 &&
-                        itemBarcode.contains(catBarcode))) {
-                  final canonicalName = entry.key.trim();
-                  return item.copyWith(
-                    name: PromotionalRuleMatcher.catalogEnrichedName(item.name, canonicalName),
-                    isTargetCompany: true,
-                  );
-                }
-              }
-              return item;
+              final canonicalName = PromotionalRuleMatcher.catalogNameOfBarcode(itemBarcode, catalogBarcodeMap);
+              if (canonicalName == null) return item;
+              return item.copyWith(
+                name: PromotionalRuleMatcher.catalogEnrichedName(item.name, canonicalName),
+                isTargetCompany: true,
+              );
             }
 
             // TAG-126: a line with no barcode was already filled (or left
@@ -5349,13 +5365,18 @@ class PromotionalRuleMatcher {
         // of a sibling product is never «corrected».
         // Only a printed code whose check digit is wrong (a misread): a valid
         // code is a real product and is never changed.
+        //
+        // TAG-171 (AIR-100): with one digit too many the code is not trusted
+        // and the line goes by its name, like a line read with no barcode:
+        // the name may be cut by the till, so the other way is not asked.
         if (found.length == 1 &&
             !CatalogBarcodeFill.hasValidCheckDigit(printed) &&
             CatalogBarcodeFill.hasValidCheckDigit(found.single) &&
-            CatalogBarcodeFill.oneDigitApart(printed, found.single) &&
-            catalog.any((c) =>
-                c.barcode.trim() == found.single &&
-                CatalogBarcodeFill.nameMatches(c.name, p.name))) {
+            (CatalogBarcodeFill.oneExtraDigitOf(printed, found.single) ||
+                CatalogBarcodeFill.oneDigitApart(printed, found.single) &&
+                    catalog.any((c) =>
+                        c.barcode.trim() == found.single &&
+                        CatalogBarcodeFill.nameMatches(c.name, p.name)))) {
           perLine[i] = found;
           digitFix.add(i);
         }
@@ -6517,6 +6538,19 @@ class PromotionalRuleMatcher {
   @visibleForTesting
   static String normalize(String s) => _normalize(s);
 
+  /// The catalog name of the product with the read [barcode] in
+  /// [nameToBarcode], or null. TAG-171: the same code or its 12/13-digit
+  /// variant only, never a catalog code inside a longer reading. A leading
+  /// zero before a 13-digit code (its 14-digit form) is the same product.
+  static String? catalogNameOfBarcode(String barcode, Map<String, String> nameToBarcode) {
+    final read = barcode.trim();
+    final code = RegExp(r'^0\d{13}$').hasMatch(read) ? read.substring(1) : read;
+    for (final entry in nameToBarcode.entries) {
+      if (entry.value.trim() == read || barcodesMatch(code, entry.value)) return entry.key.trim();
+    }
+    return null;
+  }
+
   /// TAG-137: the name a line keeps after catalog enrichment by barcode. The
   /// catalog name is appended so later name checks still see it, unless the
   /// line already says it (a receipt printed with the catalog name, e.g. a
@@ -6553,6 +6587,36 @@ class PromotionalRuleMatcher {
     PromotionalRuleItem? rule,
     Iterable<String>? dynamicBrands,
   ]) => _matchesProduct(p, trigger, rule, dynamicBrands);
+
+  /// TAG-168: true when any rule of one campaign's [rules] accepts [product],
+  /// spend, quantity and combo rules alike. The company flag alone does not
+  /// accept a line on a rule that has its own items or brands, so the answer
+  /// agrees with «المبلغ المؤهل» ([hasExplicitSpendMembership]). A rule with no
+  /// item scope covers every company product, so there the flag is enough.
+  static bool acceptedByAnyRule(
+    ExtractedProductItem product,
+    List<PromotionalRuleItem> rules,
+  ) {
+    final campaignBrands = _extractCampaignBrands(rules);
+    final name = _normalize(product.name);
+    return rules.any(
+      (rule) =>
+          _matchesProduct(
+            product,
+            rule.triggerProduct,
+            rule,
+            campaignBrands,
+            rules,
+            !_ruleHasItemScope(rule),
+          ) ||
+          // A combo also counts a line that only names a required brand.
+          (rule.isCombo &&
+              rule.requiredBrands.any((b) {
+                final brand = _normalize(b);
+                return brand.isNotEmpty && name.contains(brand);
+              })),
+    );
+  }
 
   static List<String> _extractTokens(String trigger) {
     final parts = trigger.split(

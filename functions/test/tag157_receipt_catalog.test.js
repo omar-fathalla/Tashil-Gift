@@ -60,6 +60,9 @@ test("unrelated products stay out", () => {
 test("barcodes: printed, inside a longer code, one digit off, and same barcode or name", () => {
   assert.deepEqual(pick("سطر", "6221000000073"), ["a7"]);
   assert.deepEqual(pick("سطر", "6221000000074"), ["a7"]); // one digit off
+  // TAG-171: one digit too many at the start, in the middle, at the end.
+  for (const code of ["96221000000073", "62210009000073", "62210000000739"]) assert.deepEqual(pick("سطر", code), ["a7"], code);
+  assert.deepEqual(pick("سطر", "622100990000073"), []); // two too many
   const cat = [...CATALOG, p("b1", "بيبسي 1 لتر", "111"), p("b2", "شيء اخر", "6221000000073")];
   const got = ids(productsForLines(cat, [{ name: "سطر", barcode: "6221000000073" }]));
   assert.deepEqual(got, ["a7", "b1", "b2"]); // same barcode (b2) and same name (b1), catalog order

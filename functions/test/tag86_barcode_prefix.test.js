@@ -18,6 +18,12 @@ test("12/13-digit POS variation still matches", () => {
   assert.equal(barcodePrefixVariant("6223000660010", "622300066001"), true);
 });
 
+test("TAG-171: 13 against 14 digits, or letters, never prefix-match", () => {
+  assert.equal(barcodePrefixVariant("62299168000021", "6229916800002"), false);
+  assert.equal(barcodePrefixVariant("6229916800002", "62299168000021"), false);
+  assert.equal(barcodePrefixVariant("62230006600A", "62230006600A1"), false);
+});
+
 test("short or far-apart codes never prefix-match", () => {
   assert.equal(barcodePrefixVariant("6221155101204", "622115510"), false);
   assert.equal(barcodePrefixVariant("62211551012", "6221155101204"), false);

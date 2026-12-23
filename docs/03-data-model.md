@@ -63,6 +63,7 @@
 أهم الحقول:
 
 * الهوية: `id`, `eventName`, `targetCompany`, `companySlug`, `companyLogoUrl`.
+* شكل صفحة العجلة (اختياري، TAG-169): `brandColor` (`#RRGGBB` أو فاضي)، `wheelLogoUrls` (لحد 8 روابط https).
 * الوقت والحالة: `startDate`, `endDate`, `isActive`، وتشغيل كل بوابة: `isPromoterActive`, `isAgencyActive`, `isManagerActive`. الحملة بتتقفل تلقائي بعد يوم النهاية بتوقيت القاهرة (`autoCloseExpiredCampaigns`).
 * الشروط: `minimumSpend`, `requiredProducts`, `customPrompt` (برومبت الـ AI)، `promotionalIdea`, `aiValidationSummary`.
 * `promotionalRules: List<PromotionalRuleItem>`: كل قاعدة ليها `conditionType` (`by_quantity` | `by_spend` | `combo_spend`)، `minQuantity`/`minSpend`/`maxSpend`, `matchMode` (`OR`/`AND`)، `requiredBrands`, `selectedProductIds/Barcodes/Names`، `rewardType` (`voucher` | `free_product` | `game_spin`)، `allowMultipliers`، `linkedGifts: List<LinkedGiftAllocation>` (الكميات نهائية ومش بتتضرب تاني)، `gameType` خاص بالقاعدة، و`rewardOptions` (العميل يختار واحدة).

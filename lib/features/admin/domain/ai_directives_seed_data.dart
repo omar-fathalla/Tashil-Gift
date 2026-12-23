@@ -1963,6 +1963,86 @@ class AiDirectivesSeedData {
           tags: ['receipt-number', 'duplicate', 'fathalla', 'tag-165', 'air-96'],
           lastUpdated: '2026-12-23',
         ),
+        const AiDirectiveModel(
+          id: 'AIR-97',
+          code: 'CATALOG_FILL_GLUED_WORDS',
+          orderIndex: 97,
+          category: AiDirectiveCategory.promotionalRules,
+          titleAr: 'كلمتين لازقين في تكميل الباركود (فريروروشيه = فريرو روشيه)',
+          titleEn: 'Two Words Printed as One in the Catalog Fill',
+          descriptionAr:
+              'في الفاتورة 19/4/215/231226 السطر «فريروروشيه شيكولا» (290 ج.م) ما اتحسبش، لأن الكاشير طبع كلمتين البراند لازقين والكتالوج فيه «فريرو روشيه» (TAG-167). القاعدة بتشتغل بس للسطر اللي ما طابقش ولا صنف بقواعد AIR-91 لـ AIR-95، فالسطر اللي كان ليه مرشحين بيفضل بنفس المرشحين.',
+          descriptionEn:
+              'On receipt 19/4/215/231226 the line «فريروروشيه شيكولا» (290 EGP) did not count: the till printed the two brand words as one and the catalog has «فريرو روشيه» (TAG-167). The rule runs only for a line that names no product by the AIR-91 to AIR-95 rules, so a line that had candidates keeps the same ones.',
+          logicAr:
+              '1. كلمتين جنب بعض، كل واحدة 4 حروف أو أكتر ومن غير أرقام، ممكن يبقوا كلمة واحدة في السطر أو في الكتالوج، ولازم الكلمة الملزوقة تساويهم بالظبط بعد توحيد الحروف.\n2. لازم كلمة تانية في السطر من 3 حروف أو أكتر ومن غير أرقام: «فريروروشيه» لوحدها أو «فريروروشيه 100» ما بيطابقوش.\n3. مفيش أي فرق حرف تاني في السطر. القص العادي (3 حروف أو أكتر) مسموح، والأرقام بالظبط.\n4. نفس ضوابط المرشحين: الصنف متليست في قاعدة، وكل المرشحين في نفس القواعد. مش مستخدمة في تصحيح رقم الباركود.',
+          logicEn:
+              '1. Two neighbouring words, each 4 letters or more with no digit, may be one word on the line or in the catalog; the glued word must equal the two joined exactly after letter unification.\n2. The line needs another word with 3 letters or more and no digit: the glued brand alone, or with a number only, never matches.\n3. No other letter slip in the line. A usual cut (3 letters or more) is allowed; numbers match exactly.\n4. The same candidate guards: listed in a rule, all candidates in the same rules. Not used by the barcode digit fix.',
+          exampleInput: 'سطر «فريروروشيه شيكولا» بـ 290 من غير باركود، وفي الحملة «فريرو روشيه شيكولاته 8ق 100جم».',
+          exampleOutput: 'السطر بياخد باركود الصنف (catalog_fill) ويتحسب، و«فريروروشيه كولكشن» ما بيتحسبش لو الصنف مش في الحملة.',
+          tags: ['catalog', 'barcode-fill', 'glued-words', 'tag-167', 'air-97'],
+          lastUpdated: '2026-12-23',
+        ),
+        const AiDirectiveModel(
+          id: 'AIR-98',
+          code: 'CATALOG_FILL_CUT_WITH_VOWEL_SLIP',
+          orderIndex: 98,
+          category: AiDirectiveCategory.promotionalRules,
+          titleAr: 'آخر كلمة مقصوصة لحرفين مع فرق حرف علة في كلمة واحدة',
+          titleEn: 'A Two-Letter Cut Together With One Vowel Slip',
+          descriptionAr:
+              'في الفاتورة 175/6/211/231226 السطر «توينكز شوكولاتة سو» ما اتحسبش مع إن «توينكز شكولاتة سوبر 10ج» في الحملة: الكاشير قص آخر كلمة لحرفين والقراية زوّدت «و»، وكل فرق لوحده كان مسموح والاتنين مع بعض لأ (TAG-170). القاعدة بتشتغل بس للسطر اللي ما طابقش ولا صنف بقواعد AIR-91 لـ AIR-97.',
+          descriptionEn:
+              'On receipt 175/6/211/231226 the line «توينكز شوكولاتة سو» did not count although «توينكز شكولاتة سوبر 10ج» is in the campaign: the till cut the last word to two letters and the read added a «و». Each slip was allowed alone, not both (TAG-170). The rule runs only for a line that names no product by the AIR-91 to AIR-97 rules.',
+          logicAr:
+              '1. السطر المطبوع 17 حرف أو أكتر، و3 كلمات أو أكتر، منهم كلمتين بحروف قبل المقصوصة.\n2. آخر كلمة حرفين بالظبط ومن غير أرقام، وبداية كلمة أطول في اسم الصنف. حرف واحد مرفوض.\n3. كلمة واحدة بس ممكن تختلف بحرف علة (ا/و/ي): مش أول كلمة، و5 حروف أو أكتر على الجهتين، ومن غير أرقام. باقي الكلمات بالظبط.\n4. الكلمات المطابقة بالظبط بتتحجز الأول، وبعدها كلمة حرف العلة، وبعدها المقصوصة.\n5. لازم مرشح واحد بس في الكتالوج كله (بباركود أو من غير)، غير كده السطر ما بيتكمّلش. مش مستخدمة في تصحيح رقم الباركود.',
+          logicEn:
+              '1. The printed line is 17 characters or more, with 3 words or more, two of them with letters before the cut.\n2. The last word is exactly two letters with no digit and starts a longer word of the product name. One letter is refused.\n3. Exactly one word may be one vowel (ا/و/ي) apart: not the first word, 5 letters or more on both sides, no digit. All other words match exactly.\n4. Exact words are taken first, then the vowel word, then the cut word.\n5. There must be a single candidate in the whole catalog (with or without a barcode), or nothing is filled. Not used by the barcode digit fix.',
+          exampleInput: 'سطر «توينكز شوكولاتة سو» من غير باركود، وفي الحملة «توينكز شكولاتة سوبر 10ج».',
+          exampleOutput: 'السطر بياخد باركود الصنف (catalog_fill) ويتحسب، و«توينكز فانيليا سو» ما بيتحسبش.',
+          tags: ['catalog', 'barcode-fill', 'truncated-line', 'tag-170', 'air-98'],
+          lastUpdated: '2026-12-23',
+        ),
+        const AiDirectiveModel(
+          id: 'AIR-99',
+          code: 'COMPANY_TOTAL_FOLLOWS_ITS_LINES',
+          orderIndex: 99,
+          category: AiDirectiveCategory.promotionalRules,
+          titleAr: 'إجمالي الشركة = مجموع سطورها',
+          titleEn: 'The Company Total Follows Its Lines',
+          descriptionAr:
+              'فاتورة طويلة سطور الشركة فيها بـ 1308 ج.م اتقرا إجماليها 1652.50 (TAG-177). الرقم الأعلى كان بيعدّي، فالشاشة ممكن تقبل فاتورة أقل من الحد والسيرفر يرفضها بعد كده.',
+          descriptionEn:
+              'A long receipt whose company lines add up to 1308 EGP was read with a total of 1652.50 (TAG-177). The higher number was kept, so the page could accept a receipt under the limit that the server then refuses.',
+          logicAr:
+              '1. لو مجموع سطور الشركة أكبر من الإجمالي المقروء، الإجمالي = المجموع (زي الأول).\n2. لو أقل، الإجمالي = المجموع بس لما فيه سطور للشركة وكلها ليها سعر وكمية.\n3. لو فيه سطر من غير سعر أو مفيش سطور، الرقم المقروء بيفضل.\n4. وضع consuming ما بيتغيرش.\n5. أدكو ومونديليز وشومان والدرة: الإجمالي دايمًا من السطور، حتى لو فيه سطر من غير سعر.\n6. فرق لحد 0.005 ما بينزّلش الإجمالي.',
+          logicEn:
+              '1. When the company lines add up to more than the read total, the total is their sum (as before).\n2. When they add up to less, the total is their sum only if there are company lines and each has a price and a quantity.\n3. With an unpriced line or no line, the read total stays.\n4. The consuming mode is unchanged.\n5. Adco, Mondelez, Shoman and Dorra always use the sum of the lines, even with an unpriced line.\n6. A difference of up to 0.005 does not lower the total.',
+          exampleInput: 'سطور الشركة 1308 ج.م والإجمالي المقروء 1652.50، وحملة من غير قواعد حدها 1400.',
+          exampleOutput: 'targetCompanyTotal = 1308، والفاتورة تترفض لأنها أقل من الحد.',
+          tags: ['company-total', 'minimum-spend', 'long-receipt', 'tag-177', 'air-99'],
+          lastUpdated: '2026-12-23',
+        ),
+        const AiDirectiveModel(
+          id: 'AIR-100',
+          code: 'BARCODE_WITH_ONE_EXTRA_DIGIT_GOES_BY_NAME',
+          orderIndex: 100,
+          category: AiDirectiveCategory.promotionalRules,
+          titleAr: 'باركود اتقرا برقم زيادة: نمشي باسم الصنف',
+          titleEn: 'A Barcode Read With One Extra Digit Goes by the Item Name',
+          descriptionAr:
+              'صنف مش في الحملة باركوده 6229916800021 اتقرا 62299168000021، فاتحسب كأنه صنف الحملة 6229916800002 لأن الـ 14 رقم بيبدأوا بيه (TAG-171). الباركود اللي فيه رقم زيادة مش موثوق، فالاسم هو اللي بيحكم.',
+          descriptionEn:
+              'An item outside the campaign, 6229916800021, was read as 62299168000021 and counted as the campaign item 6229916800002, because the 14 digits start with it (TAG-171). A code with an extra digit is not trusted; the name decides.',
+          logicAr:
+              '1. باركودين متطابقين لو نفس الكود أو واحد 12 رقم والتاني 13 رقم بنفس البداية، أرقام بس.\n2. الاسم الكامل المطابق لصنف في الحملة بيتحسب.\n3. الاسم المقصوص بيتحسب لو طابق صنف واحد بس، والمقروء 14 رقم ورقم التحقق بتاعه غلط، وبحذف رقم واحد منه بيطلع باركود الصنف السليم. السطر بياخد باركود الكتالوج والأصلي بيتحفظ.\n4. اسم مش واضح أو بيطابق أكتر من صنف ما بيتحسبش.',
+          logicEn:
+              '1. Two barcodes match when equal, or when one has 12 digits and the other 13 with the same start, digits only.\n2. The exact full name of a campaign item counts.\n3. A cut name counts when it names exactly one product, the reading has 14 digits with a wrong check digit, and removing one digit gives that product\'s valid barcode. The line takes the catalog barcode and the reading is kept.\n4. An unclear name, or one that names several products, does not count.',
+          exampleInput: 'قراية 62299168000021 باسم صنف مش في الحملة.',
+          exampleOutput: 'السطر ما بيتحسبش. ولو الاسم هو صنف الحملة، بيتحسب.',
+          tags: ['barcode', 'extra-digit', 'misread', 'tag-171', 'air-100'],
+          lastUpdated: '2026-12-23',
+        ),
       ];
 }
 
