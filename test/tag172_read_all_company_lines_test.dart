@@ -54,6 +54,30 @@ void main() {
     }
   });
 
+  test('a company total over the limit does not replace the eligible amount', () {
+    // 212 eligible + 290 unlisted: the reading's total is 502, over 350.
+    final result = AiReceiptAnalysisResult.fromJson({
+      'isValid': true,
+      'targetCompanyTotal': 502.0,
+      'extractedProducts': [
+        for (final p in [listed, ...unlisted])
+          {
+            'name': p.name,
+            'price': p.price,
+            'quantity': 1,
+            'isTargetCompany': true,
+            'barcode': p.barcode,
+          },
+      ],
+    });
+    expect(result.targetCompanyTotal, 502);
+    expect(result.extractedProducts.length, 3);
+    expect(
+        PromotionalRuleMatcher.matchAllWithMultipliers(
+            result: result, promotionalRules: [rule]),
+        isEmpty);
+  });
+
   test('a receipt that reaches the limit is still accepted', () {
     final reached = line('سويتو بسكويت كاكاو', 350, '6224010205901');
     expect(
@@ -87,6 +111,11 @@ void main() {
     expect(r'$kAllCompanyLinesRuleAr'.allMatches(src).length, 4);
     expect(RegExp(r'description:\s+kAllCompanyLinesSchemaEn')
         .allMatches(src).length, 2);
+    // The total is every company product, as both schemas say.
+    expect(
+        RegExp(r"'The total sum in EGP(/AED)? of ONLY the target company products found on the receipt\.'")
+            .allMatches(src).length,
+        2);
     // Other companies' lines stay out of the reading (AIR-35).
     expect(kAllCompanyLinesRuleAr, contains('وتجاوز أسطر الشركات الأخرى'));
     expect(kAllCompanyLinesSchemaEn, contains('Skip products of other companies'));
