@@ -2003,6 +2003,26 @@ class AiDirectivesSeedData {
           tags: ['catalog', 'barcode-fill', 'truncated-line', 'tag-170', 'air-98'],
           lastUpdated: '2026-12-23',
         ),
+        const AiDirectiveModel(
+          id: 'AIR-99',
+          code: 'COMPANY_TOTAL_FOLLOWS_ITS_LINES',
+          orderIndex: 99,
+          category: AiDirectiveCategory.promotionalRules,
+          titleAr: 'إجمالي الشركة = مجموع سطورها',
+          titleEn: 'The Company Total Follows Its Lines',
+          descriptionAr:
+              'فاتورة طويلة سطور الشركة فيها بـ 1308 ج.م اتقرا إجماليها 1652.50 (TAG-177). الرقم الأعلى كان بيعدّي، فالشاشة ممكن تقبل فاتورة أقل من الحد والسيرفر يرفضها بعد كده.',
+          descriptionEn:
+              'A long receipt whose company lines add up to 1308 EGP was read with a total of 1652.50 (TAG-177). The higher number was kept, so the page could accept a receipt under the limit that the server then refuses.',
+          logicAr:
+              '1. لو مجموع سطور الشركة أكبر من الإجمالي المقروء، الإجمالي = المجموع (زي الأول).\n2. لو أقل، الإجمالي = المجموع بس لما فيه سطور للشركة وكلها ليها سعر وكمية.\n3. لو فيه سطر من غير سعر أو مفيش سطور، الرقم المقروء بيفضل.\n4. وضع consuming ما بيتغيرش.',
+          logicEn:
+              '1. When the company lines add up to more than the read total, the total is their sum (as before).\n2. When they add up to less, the total is their sum only if there are company lines and each has a price and a quantity.\n3. With an unpriced line or no line, the read total stays.\n4. The consuming mode is unchanged.',
+          exampleInput: 'سطور الشركة 1308 ج.م والإجمالي المقروء 1652.50، وحملة من غير قواعد حدها 1400.',
+          exampleOutput: 'targetCompanyTotal = 1308، والفاتورة تترفض لأنها أقل من الحد.',
+          tags: ['company-total', 'minimum-spend', 'long-receipt', 'tag-177', 'air-99'],
+          lastUpdated: '2026-12-23',
+        ),
       ];
 }
 
