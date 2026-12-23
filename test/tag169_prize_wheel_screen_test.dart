@@ -327,4 +327,68 @@ void main() {
     expect(find.text('تم استلام الجائزة بنجاح'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  // TAG-174: a phone held sideways, and the small fixes beside the wheel.
+  List<Rect> tileRects(WidgetTester tester) => [
+        for (final url in logos(8)) tester.getRect(find.byKey(ValueKey('wheel_logo_$url'))),
+      ];
+
+  for (final chances in [1, 3]) {
+    testScreen('800x360 with $chances chance(s): all shows without scrolling and stays put', (tester) async {
+      size(tester, const Size(800, 360));
+      await tester.pumpWidget(app(SpinTheWheelScreen(
+        totalChances: chances,
+        prizes: _names.sublist(0, 8),
+        wheelLogoUrls: logos(8),
+      )));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(tester.takeException(), isNull);
+      final side = tester.state<ScrollableState>(
+        find.ancestor(of: find.byType(WheelLogoStrip), matching: find.byType(Scrollable)).first,
+      );
+      expect(side.position.maxScrollExtent, 0);
+      final before = tileRects(tester);
+      for (final tile in before) {
+        expect(tile.width, before.first.width);
+        expect(tile.width, greaterThanOrEqualTo(44));
+        expect(tile.bottom, lessThanOrEqualTo(360));
+        expect(tile.left, greaterThanOrEqualTo(0));
+      }
+      final strip = tester.getRect(find.byType(WheelLogoStrip));
+      await tester.tap(find.byType(M3ActionButton));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(tester.widget<M3ActionButton>(find.byType(M3ActionButton)).isLoading, isTrue);
+      expect(tester.getRect(find.byType(WheelLogoStrip)), strip);
+      expect(tileRects(tester), before);
+      await tester.pump(const Duration(seconds: 20));
+    });
+  }
+
+  testScreen('sideways without logos leaves no gap under the button', (tester) async {
+    size(tester, const Size(1280, 720));
+    await tester.pumpWidget(app(SpinTheWheelScreen(prizes: _names)));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.byType(WheelLogoStrip), findsNothing);
+  });
+
+  testScreen('the button tooltip opens above it, off the logos', (tester) async {
+    size(tester, const Size(1280, 720));
+    await tester.pumpWidget(app(SpinTheWheelScreen(prizes: _names, wheelLogoUrls: logos(8))));
+    await tester.pump(const Duration(milliseconds: 100));
+    const message = 'اضغط هنا لتدوير العجلة الفائزة';
+    tester.state<TooltipState>(find.ancestor(of: find.byType(M3ActionButton), matching: find.byType(Tooltip))).ensureTooltipVisible();
+    await tester.pump(const Duration(seconds: 1));
+    final tip = tester.getRect(find.text(message));
+    expect(tip.bottom, lessThanOrEqualTo(tester.getRect(find.byType(M3ActionButton)).top + 1));
+    expect(tip.overlaps(tester.getRect(find.byType(WheelLogoStrip))), isFalse);
+  });
+
+  test('a name too long for the smallest text gets all the width of three lines', () {
+    const long = ['طقم أدوات مطبخ ستانلس ستيل فاخر مكون من اثنتي عشرة قطعة مع حامل خشبي وغطاء زجاجي'];
+    final labels = WheelLabels.fit([...long, ..._names.sublist(0, 7)], 127);
+    expect(labels.fontSize, WheelLabels.minFont);
+    // Three 12.5px lines fit from 45.3 of 127; the old fallback was 50.8.
+    expect(labels.innerPadding + 12.7, closeTo(45.3, 0.2));
+  });
 }

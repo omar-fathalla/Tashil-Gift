@@ -137,4 +137,59 @@ void main() {
     expect(host.logos, hasLength(7));
     expect(host.logos.first, 'https://l.test/0.png');
   });
+
+  testWidgets('TAG-174: GIF is named, and a half typed colour stops the form', (tester) async {
+    final form = GlobalKey<FormState>();
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(900, 1200);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(Directionality(
+      textDirection: TextDirection.rtl,
+      child: Form(key: form, child: _Host(pick: nothing, upload: noUpload)),
+    ));
+    expect(find.textContaining('GIF'), findsOneWidget);
+    expect(form.currentState!.validate(), isTrue);
+
+    final field = find.byKey(const ValueKey('wheel_brand_hex'));
+    for (final bad in ['#12', 'orange']) {
+      await tester.enterText(field, bad);
+      await tester.pump();
+      expect(form.currentState!.validate(), isFalse, reason: bad);
+    }
+    await tester.tap(find.byKey(const ValueKey('wheel_brand_#EF6C00')));
+    await tester.pump();
+    expect(form.currentState!.validate(), isTrue);
+    expect(find.text('اكتبه بالشكل #RRGGBB'), findsNothing);
+    await tester.enterText(field, '');
+    await tester.pump();
+    expect(form.currentState!.validate(), isTrue);
+  });
+
+  testWidgets('TAG-174: closing the editor during an upload releases the save', (tester) async {
+    final done = Completer<String>();
+    final busy = <bool>[];
+    Widget editor() => MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: CampaignWheelBrandingEditor(
+                brandColor: '',
+                logoUrls: const [],
+                onColorChanged: (_) {},
+                onLogosChanged: (_) => fail('the editor is closed'),
+                onBusyChanged: busy.add,
+                upload: (_, _) => done.future,
+                pick: () async => [(name: 'a.png', bytes: _png)],
+              ),
+            ),
+          ),
+        );
+    await tester.pumpWidget(editor());
+    await tester.tap(find.text('إضافة لوجوهات'));
+    await tester.pump();
+    await tester.pumpWidget(const SizedBox());
+    done.complete('https://l.test/1.png');
+    await tester.pump();
+    expect(busy, [true, false]);
+    expect(tester.takeException(), isNull);
+  });
 }

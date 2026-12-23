@@ -88,7 +88,6 @@ class CampaignWheelBrandingEditor extends StatefulWidget {
 
 class _CampaignWheelBrandingEditorState extends State<CampaignWheelBrandingEditor> {
   late final TextEditingController _hex = TextEditingController(text: widget.brandColor);
-  bool _hexInvalid = false;
   bool _uploading = false;
   List<String> _problems = const [];
 
@@ -98,7 +97,6 @@ class _CampaignWheelBrandingEditorState extends State<CampaignWheelBrandingEdito
     if (old.brandColor != widget.brandColor &&
         CampaignBranding.normalizeColor(_hex.text) != widget.brandColor) {
       _hex.text = widget.brandColor;
-      _hexInvalid = false;
     }
   }
 
@@ -109,19 +107,19 @@ class _CampaignWheelBrandingEditorState extends State<CampaignWheelBrandingEdito
   }
 
   void _setColor(String value) {
-    setState(() {
-      _hex.text = value;
-      _hexInvalid = false;
-    });
+    setState(() => _hex.text = value);
     widget.onColorChanged(value);
   }
 
+  /// TAG-174: also run by the campaign form, so a half typed colour stops the
+  /// save instead of being dropped in silence.
+  String? _hexError() => _hex.text.trim().isNotEmpty && CampaignBranding.normalizeColor(_hex.text).isEmpty
+      ? 'اكتبه بالشكل #RRGGBB'
+      : null;
+
   void _onHexTyped(String text) {
-    final color = CampaignBranding.normalizeColor(text);
-    final invalid = text.trim().isNotEmpty && color.isEmpty;
-    setState(() => _hexInvalid = invalid);
     // While a colour is half typed the last good one stays.
-    if (!invalid) widget.onColorChanged(color);
+    if (_hexError() == null) widget.onColorChanged(CampaignBranding.normalizeColor(text));
   }
 
   Future<void> _addLogos() async {
@@ -138,35 +136,41 @@ class _CampaignWheelBrandingEditorState extends State<CampaignWheelBrandingEdito
 
     setState(() => _uploading = true);
     widget.onBusyChanged(true);
-    final urls = [...widget.logoUrls];
-    for (final file in files) {
-      if (urls.length >= CampaignBranding.maxWheelLogos) {
-        problems.add('أقصى عدد ${CampaignBranding.maxWheelLogos} لوجوهات، فالباقي ما اتضافش.');
-        break;
+    try {
+      final urls = [...widget.logoUrls];
+      for (final file in files) {
+        if (urls.length >= CampaignBranding.maxWheelLogos) {
+          problems.add('أقصى عدد ${CampaignBranding.maxWheelLogos} لوجوهات، فالباقي ما اتضافش.');
+          break;
+        }
+        final type = WheelLogoType.of(file.bytes);
+        if (type == null) {
+          problems.add('«${file.name}» نوعه مش مدعوم. استخدم PNG أو JPG أو WebP أو GIF.');
+          continue;
+        }
+        if (file.bytes.length > CampaignWheelBrandingEditor.maxLogoBytes) {
+          problems.add('«${file.name}» أكبر من 2 ميجا. صغّره وارفعه تاني.');
+          continue;
+        }
+        try {
+          urls.add(await widget.upload(file.bytes, type));
+          if (!mounted) return;
+          widget.onLogosChanged(List.unmodifiable(urls));
+        } catch (_) {
+          problems.add('«${file.name}» ما اترفعش. راجع النت وجرّب تاني.');
+          if (!mounted) return;
+        }
       }
-      final type = WheelLogoType.of(file.bytes);
-      if (type == null) {
-        problems.add('«${file.name}» نوعه مش مدعوم. استخدم PNG أو JPG أو WebP.');
-        continue;
-      }
-      if (file.bytes.length > CampaignWheelBrandingEditor.maxLogoBytes) {
-        problems.add('«${file.name}» أكبر من 2 ميجا. صغّره وارفعه تاني.');
-        continue;
-      }
-      try {
-        urls.add(await widget.upload(file.bytes, type));
-        if (!mounted) return;
-        widget.onLogosChanged(List.unmodifiable(urls));
-      } catch (_) {
-        problems.add('«${file.name}» ما اترفعش. راجع النت وجرّب تاني.');
-        if (!mounted) return;
+    } finally {
+      // TAG-174: also when the editor closed during the upload.
+      widget.onBusyChanged(false);
+      if (mounted) {
+        setState(() {
+          _uploading = false;
+          _problems = problems;
+        });
       }
     }
-    setState(() {
-      _uploading = false;
-      _problems = problems;
-    });
-    widget.onBusyChanged(false);
   }
 
   void _remove(int index) => widget.onLogosChanged([...widget.logoUrls]..removeAt(index));
@@ -217,17 +221,24 @@ class _CampaignWheelBrandingEditorState extends State<CampaignWheelBrandingEdito
               for (final color in storeColorPresets) _swatch(scheme, color, color == brand),
               SizedBox(
                 width: 176,
-                child: TextField(
-                  key: const ValueKey('wheel_brand_hex'),
-                  controller: _hex,
-                  onChanged: _onHexTyped,
-                  textDirection: TextDirection.ltr,
-                  decoration: InputDecoration(
-                    labelText: 'لون تاني',
-                    hintText: '#RRGGBB',
-                    isDense: true,
-                    border: const OutlineInputBorder(),
-                    errorText: _hexInvalid ? 'اكتبه بالشكل #RRGGBB' : null,
+                child: FormField<String>(
+                  autovalidateMode: AutovalidateMode.onUserInteraction,
+                  validator: (_) => _hexError(),
+                  builder: (field) => TextField(
+                    key: const ValueKey('wheel_brand_hex'),
+                    controller: _hex,
+                    onChanged: (text) {
+                      field.didChange(text);
+                      _onHexTyped(text);
+                    },
+                    textDirection: TextDirection.ltr,
+                    decoration: InputDecoration(
+                      labelText: 'لون تاني',
+                      hintText: '#RRGGBB',
+                      isDense: true,
+                      border: const OutlineInputBorder(),
+                      errorText: field.errorText,
+                    ),
                   ),
                 ),
               ),
@@ -250,7 +261,7 @@ class _CampaignWheelBrandingEditorState extends State<CampaignWheelBrandingEdito
           ),
           const SizedBox(height: 4),
           Text(
-            'كلها بتظهر في مربعات بنفس المقاس. PNG أو JPG أو WebP لحد 2 ميجا للصورة.',
+            'كلها بتظهر في مربعات بنفس المقاس. PNG أو JPG أو WebP أو GIF لحد 2 ميجا للصورة.',
             style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
           ),
           if (count > 0) ...[

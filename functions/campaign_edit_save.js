@@ -264,13 +264,15 @@ function cleanBrandColor(value) {
 function cleanWheelLogos(value) {
   if (value == null) return [];
   if (!Array.isArray(value)) throw bad("قائمة لوجوهات العجلة غير صالحة.");
-  if (value.length > MAX_WHEEL_LOGOS) throw bad(`أقصى عدد للوجوهات العجلة ${MAX_WHEEL_LOGOS}.`);
   for (const url of value) {
     if (typeof url !== "string" || url.length > MAX_LOGO_URL_CHARS || !/^https:\/\/[^\s/]+\/\S+$/.test(url)) {
       throw bad("رابط لوجو من لوجوهات العجلة غير صالح.");
     }
   }
-  return [...value];
+  // TAG-174: a repeated logo is dropped, like CampaignBranding.normalizeLogos.
+  const logos = [...new Set(value)];
+  if (logos.length > MAX_WHEEL_LOGOS) throw bad(`أقصى عدد لوجوهات العجلة ${MAX_WHEEL_LOGOS}.`);
+  return logos;
 }
 
 /** Editor fields from the request, dates as Timestamps. Unknown keys are refused. */
