@@ -20,6 +20,9 @@ import 'package:al_mraay/core/services/company_gifts_service.dart';
 import 'package:al_mraay/core/services/firebase_service.dart';
 import 'package:al_mraay/core/services/game_audio_service.dart';
 import 'package:al_mraay/core/theme/app_theme.dart';
+import 'package:al_mraay/core/widgets/game_sound_controls.dart';
+import 'package:al_mraay/core/widgets/switch_point_branding.dart';
+import 'package:al_mraay/features/games/presentation/game_demo_banner.dart';
 import 'package:al_mraay/features/games/presentation/spin_the_wheel_screen.dart';
 import 'package:al_mraay/features/games/presentation/widgets/prize_wheel.dart';
 import 'package:al_mraay/features/games/presentation/widgets/wheel_logo_strip.dart';
@@ -364,6 +367,84 @@ void main() {
       await tester.pump(const Duration(seconds: 20));
     });
   }
+
+  // Real names from the M31, with Chrome's address bar showing (812x331).
+  const longNames = [
+    'بسكويت أوريو كلاسيك عبوة عائلية 12 قطعة',
+    'كيت كات شيكولاته باللبن 4 أصابع 41.5 جم',
+    'نوتيلا كريمة البندق بالكاكاو 350 جم',
+    'شامبو كلير للرجال ضد القشرة 400 مل',
+    'عرض خاص على منتجات العناية الشخصية',
+    'طقم حافظات طعام زجاج 5 قطع',
+    'خلاط كهربائي 600 وات بمطحنة',
+    'بسكويت أولكر بالشوكولاتة',
+  ];
+  for (final height in [360.0, 331.0, 300.0]) {
+    testScreen('800x${height.toInt()}: 8 long names are whole and the logos fit', (tester) async {
+      size(tester, Size(800, height));
+      await tester.pumpWidget(app(SpinTheWheelScreen(prizes: longNames, wheelLogoUrls: logos(8))));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(tester.takeException(), isNull);
+      final labels = tester
+          .renderObjectList<RenderParagraph>(
+            find.descendant(of: find.byType(FortuneWheel), matching: find.byType(RichText)),
+          )
+          .where((label) => longNames.contains(label.text.toPlainText()))
+          .toList();
+      expect(labels, hasLength(greaterThanOrEqualTo(8)));
+      for (final label in labels) {
+        expect(label.didExceedMaxLines, isFalse,
+            reason: '${label.text.toPlainText()} is cut at ${wheelRect(tester).width}');
+      }
+      for (final tile in tileRects(tester)) {
+        expect(tile.bottom, lessThanOrEqualTo(height));
+      }
+      // The header gives its height to the wheel; its sound button stays.
+      expect(find.byType(SwitchPointHeader), findsNothing);
+      expect(find.byType(GameSoundToggleButton), findsOneWidget);
+    });
+  }
+
+  // Distance from the wheel's centre to the closest point of the sound button.
+  void expectButtonOffWheel(WidgetTester tester) {
+    final wheel = wheelRect(tester);
+    final button = tester.getRect(find.byType(GameSoundToggleButton));
+    final nearest = Offset(
+      wheel.center.dx.clamp(button.left, button.right),
+      wheel.center.dy.clamp(button.top, button.bottom),
+    );
+    expect((nearest - wheel.center).distance, greaterThanOrEqualTo(wheel.shortestSide / 2));
+    if (find.byType(WheelLogoStrip).evaluate().isNotEmpty) {
+      expect(button.overlaps(tester.getRect(find.byType(WheelLogoStrip))), isFalse);
+    }
+  }
+
+  for (final (width, logoCount, demo) in [(812.0, 8, false), (812.0, 0, false), (812.0, 8, true), (620.0, 8, false)]) {
+    testScreen('${width.toInt()}x331, $logoCount logos, demo $demo: the sound button is off the wheel', (tester) async {
+      size(tester, Size(width, 331));
+      await tester.pumpWidget(
+        app(SpinTheWheelScreen(prizes: longNames, wheelLogoUrls: logos(logoCount), isDemo: demo)),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(tester.takeException(), isNull);
+      expect(find.byType(GameDemoBanner), demo ? findsOneWidget : findsNothing);
+      expectButtonOffWheel(tester);
+    });
+  }
+
+  testScreen('sideways without the header, the notch covers nothing', (tester) async {
+    size(tester, const Size(812, 331));
+    tester.view.padding = const FakeViewPadding(left: 40, right: 40, top: 10);
+    addTearDown(tester.view.resetPadding);
+    await tester.pumpWidget(app(SpinTheWheelScreen(prizes: longNames, wheelLogoUrls: logos(8))));
+    await tester.pump(const Duration(milliseconds: 100));
+    final button = tester.getRect(find.byType(GameSoundToggleButton));
+    expect(button.right, lessThanOrEqualTo(812 - 40));
+    expect(button.top, greaterThanOrEqualTo(10));
+    for (final tile in tileRects(tester)) {
+      expect(tile.left, greaterThanOrEqualTo(40));
+    }
+  });
 
   testScreen('sideways without logos leaves no gap under the button', (tester) async {
     size(tester, const Size(1280, 720));

@@ -576,39 +576,54 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
     final appTheme = Theme.of(context);
     final brand = CampaignBranding.parseColor(_brandColor);
     final palette = WheelPalette.of(brand ?? appTheme.colorScheme.primary);
+    // TAG-174: a sideways phone with the browser's own bar showing has about
+    // 300 px of height. The header would take 60 of them from the wheel, and
+    // long gift names would be cut.
+    final screen = MediaQuery.sizeOf(context);
+    final hideHeader = screen.height < 400 && screen.width >= 560;
 
     return Scaffold(
       backgroundColor: appTheme.colorScheme.surface,
-      appBar: const SwitchPointHeader(
-        subtitle: 'عجلة الحظ التفاعلية — السحب الفوري',
-        customActions: [
-          GameSoundToggleButton(),
-        ],
-      ),
+      appBar: hideHeader
+          ? null
+          : const SwitchPointHeader(
+              subtitle: 'عجلة الحظ التفاعلية — السحب الفوري',
+              customActions: [
+                GameSoundToggleButton(),
+              ],
+            ),
       body: Directionality(
         textDirection: TextDirection.rtl,
-        child: Column(
-          children: [
-            if (widget.isDemo)
-              GameDemoBanner(
-                onReset: _resetDemo,
-                onExit: () => Navigator.of(context).pop(),
-              ),
-            Expanded(
-              child: Theme(
-                data: brand == null ? appTheme : palette.applyTo(appTheme, brand),
-                child: Builder(
-                  builder: (context) => _displayItems.isEmpty
-                      ? _buildNoGifts(context)
-                      : LayoutBuilder(
-                          builder: (context, constraints) => _buildGame(context, constraints.biggest, palette),
-                        ),
+        // The header's own SafeArea is gone with it.
+        child: SafeArea(
+          top: hideHeader,
+          left: hideHeader,
+          right: hideHeader,
+          bottom: false,
+          child: Column(
+            children: [
+              if (widget.isDemo)
+                GameDemoBanner(
+                  onReset: _resetDemo,
+                  onExit: () => Navigator.of(context).pop(),
+                ),
+              Expanded(
+                child: Theme(
+                  data: brand == null ? appTheme : palette.applyTo(appTheme, brand),
+                  child: Builder(
+                    builder: (context) => _displayItems.isEmpty
+                        ? _buildNoGifts(context)
+                        : LayoutBuilder(
+                            builder: (context, constraints) =>
+                                _buildGame(context, constraints.biggest, palette, soundButton: hideHeader),
+                          ),
+                  ),
                 ),
               ),
-            ),
-            // On a phone held sideways the wheel needs that height.
-            if (MediaQuery.sizeOf(context).height >= 600) const SwitchPointFooter(),
-          ],
+              // On a phone held sideways the wheel needs that height.
+              if (MediaQuery.sizeOf(context).height >= 600) const SwitchPointFooter(),
+            ],
+          ),
         ),
       ),
     );
@@ -616,7 +631,7 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
 
   /// TAG-169: the wheel takes all the space the other parts leave. It never
   /// shrinks below a readable size; the page scrolls instead.
-  Widget _buildGame(BuildContext context, Size area, WheelPalette palette) {
+  Widget _buildGame(BuildContext context, Size area, WheelPalette palette, {bool soundButton = false}) {
     const gap = 16.0;
     final wheel = KeyedSubtree(
       key: _wheelKey,
@@ -641,7 +656,17 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
         child: Row(
           spacing: gap,
           children: [
-            Expanded(child: wheel),
+            Expanded(
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  wheel,
+                  // The header's button, in the empty corner beside the wheel.
+                  if (soundButton)
+                    const PositionedDirectional(top: 0, start: 0, child: GameSoundToggleButton()),
+                ],
+              ),
+            ),
             SizedBox(
               width: side,
               child: Center(
