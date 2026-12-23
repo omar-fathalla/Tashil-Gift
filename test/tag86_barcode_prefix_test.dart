@@ -17,5 +17,10 @@ void main() {
       expect(barcodePrefixVariant('62211551012', '6221155101204'), isFalse);
       expect(barcodePrefixVariant('62211551', '6221155101204'), isFalse);
     });
+    test('TAG-171: 13 against 14 digits, or letters, never match', () {
+      expect(barcodesMatch('62299168000021', '6229916800002'), isFalse);
+      expect(barcodesMatch('6229916800002', '62299168000021'), isFalse);
+      expect(barcodePrefixVariant('62230006600A', '62230006600A1'), isFalse);
+    });
   });
 }

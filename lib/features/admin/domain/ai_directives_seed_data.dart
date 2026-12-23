@@ -2015,12 +2015,32 @@ class AiDirectivesSeedData {
           descriptionEn:
               'A long receipt whose company lines add up to 1308 EGP was read with a total of 1652.50 (TAG-177). The higher number was kept, so the page could accept a receipt under the limit that the server then refuses.',
           logicAr:
-              '1. لو مجموع سطور الشركة أكبر من الإجمالي المقروء، الإجمالي = المجموع (زي الأول).\n2. لو أقل، الإجمالي = المجموع بس لما فيه سطور للشركة وكلها ليها سعر وكمية.\n3. لو فيه سطر من غير سعر أو مفيش سطور، الرقم المقروء بيفضل.\n4. وضع consuming ما بيتغيرش.',
+              '1. لو مجموع سطور الشركة أكبر من الإجمالي المقروء، الإجمالي = المجموع (زي الأول).\n2. لو أقل، الإجمالي = المجموع بس لما فيه سطور للشركة وكلها ليها سعر وكمية.\n3. لو فيه سطر من غير سعر أو مفيش سطور، الرقم المقروء بيفضل.\n4. وضع consuming ما بيتغيرش.\n5. أدكو ومونديليز وشومان والدرة: الإجمالي دايمًا من السطور، حتى لو فيه سطر من غير سعر.\n6. فرق لحد 0.005 ما بينزّلش الإجمالي.',
           logicEn:
-              '1. When the company lines add up to more than the read total, the total is their sum (as before).\n2. When they add up to less, the total is their sum only if there are company lines and each has a price and a quantity.\n3. With an unpriced line or no line, the read total stays.\n4. The consuming mode is unchanged.',
+              '1. When the company lines add up to more than the read total, the total is their sum (as before).\n2. When they add up to less, the total is their sum only if there are company lines and each has a price and a quantity.\n3. With an unpriced line or no line, the read total stays.\n4. The consuming mode is unchanged.\n5. Adco, Mondelez, Shoman and Dorra always use the sum of the lines, even with an unpriced line.\n6. A difference of up to 0.005 does not lower the total.',
           exampleInput: 'سطور الشركة 1308 ج.م والإجمالي المقروء 1652.50، وحملة من غير قواعد حدها 1400.',
           exampleOutput: 'targetCompanyTotal = 1308، والفاتورة تترفض لأنها أقل من الحد.',
           tags: ['company-total', 'minimum-spend', 'long-receipt', 'tag-177', 'air-99'],
+          lastUpdated: '2026-12-23',
+        ),
+        const AiDirectiveModel(
+          id: 'AIR-100',
+          code: 'BARCODE_WITH_ONE_EXTRA_DIGIT_GOES_BY_NAME',
+          orderIndex: 100,
+          category: AiDirectiveCategory.promotionalRules,
+          titleAr: 'باركود اتقرا برقم زيادة: نمشي باسم الصنف',
+          titleEn: 'A Barcode Read With One Extra Digit Goes by the Item Name',
+          descriptionAr:
+              'صنف مش في الحملة باركوده 6229916800021 اتقرا 62299168000021، فاتحسب كأنه صنف الحملة 6229916800002 لأن الـ 14 رقم بيبدأوا بيه (TAG-171). الباركود اللي فيه رقم زيادة مش موثوق، فالاسم هو اللي بيحكم.',
+          descriptionEn:
+              'An item outside the campaign, 6229916800021, was read as 62299168000021 and counted as the campaign item 6229916800002, because the 14 digits start with it (TAG-171). A code with an extra digit is not trusted; the name decides.',
+          logicAr:
+              '1. باركودين متطابقين لو نفس الكود أو واحد 12 رقم والتاني 13 رقم بنفس البداية، أرقام بس.\n2. الاسم الكامل المطابق لصنف في الحملة بيتحسب.\n3. الاسم المقصوص بيتحسب لو طابق صنف واحد بس، والمقروء 14 رقم ورقم التحقق بتاعه غلط، وبحذف رقم واحد منه بيطلع باركود الصنف السليم. السطر بياخد باركود الكتالوج والأصلي بيتحفظ.\n4. اسم مش واضح أو بيطابق أكتر من صنف ما بيتحسبش.',
+          logicEn:
+              '1. Two barcodes match when equal, or when one has 12 digits and the other 13 with the same start, digits only.\n2. The exact full name of a campaign item counts.\n3. A cut name counts when it names exactly one product, the reading has 14 digits with a wrong check digit, and removing one digit gives that product\'s valid barcode. The line takes the catalog barcode and the reading is kept.\n4. An unclear name, or one that names several products, does not count.',
+          exampleInput: 'قراية 62299168000021 باسم صنف مش في الحملة.',
+          exampleOutput: 'السطر ما بيتحسبش. ولو الاسم هو صنف الحملة، بيتحسب.',
+          tags: ['barcode', 'extra-digit', 'misread', 'tag-171', 'air-100'],
           lastUpdated: '2026-12-23',
         ),
       ];

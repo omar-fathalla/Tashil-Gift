@@ -297,6 +297,16 @@ class CatalogBarcodeFill {
     return diff == 1;
   }
 
+  /// TAG-171 (AIR-100): the 14-digit reading [printed] is the 13-digit barcode
+  /// [catalog] with one digit too many, anywhere in it.
+  static bool oneExtraDigitOf(String printed, String catalog) {
+    if (!RegExp(r'^\d{14}$').hasMatch(printed) || !RegExp(r'^\d{13}$').hasMatch(catalog)) return false;
+    for (int i = 0; i < printed.length; i++) {
+      if (printed.replaceRange(i, i + 1, '') == catalog) return true;
+    }
+    return false;
+  }
+
   /// Whether the receipt line [lineName] names the catalog product
   /// [catalogName] (rules in the library doc).
   ///

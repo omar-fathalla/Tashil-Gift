@@ -6427,6 +6427,271 @@
    "expected": {
     "eligible": false
    }
+  },
+  {
+   "name": "TAG-171: a 14-digit reading does not count as the 13-digit code it starts with",
+   "event": {
+    "allowMultipleChances": true,
+    "maxChancesPerReceipt": 3,
+    "spendLadderMode": "exclusive",
+    "promotionalRules": [
+     {
+      "id": "rule_1",
+      "ruleTitle": "اشتري ب 350 من اصناف الحملة",
+      "triggerProduct": "اصناف الحملة",
+      "minQuantity": 1,
+      "conditionType": "by_spend",
+      "minSpend": 340,
+      "discountTolerance": 10,
+      "matchMode": "OR",
+      "selectedBarcodes": [
+       "6229916800002"
+      ],
+      "selectedProductNames": [
+       "صنف العرض الاول 100جم"
+      ],
+      "rewardType": "voucher",
+      "rewardValue": "فاوتشر 50",
+      "rewardAmount": 50,
+      "allowMultipliers": true,
+      "linkedGifts": [
+       {
+        "giftId": "g50",
+        "giftName": "فاوتشر 50",
+        "quantity": 1,
+        "unitValue": 50,
+        "giftType": "voucher"
+       }
+      ],
+      "gameType": "directGift",
+      "matchBrandWords": false
+     }
+    ]
+   },
+   "receipt": [
+    {
+     "name": "صنف تاني 200جم",
+     "price": 350,
+     "quantity": 1,
+     "isTargetCompany": true,
+     "barcode": "62299168000021"
+    }
+   ],
+   "expected": {
+    "eligible": false
+   }
+  },
+  {
+   "name": "TAG-171: a 14-digit reading with the exact listed name counts by the name",
+   "event": {
+    "allowMultipleChances": true,
+    "maxChancesPerReceipt": 3,
+    "spendLadderMode": "exclusive",
+    "promotionalRules": [
+     {
+      "id": "rule_1",
+      "ruleTitle": "اشتري ب 350 من اصناف الحملة",
+      "triggerProduct": "اصناف الحملة",
+      "minQuantity": 1,
+      "conditionType": "by_spend",
+      "minSpend": 340,
+      "discountTolerance": 10,
+      "matchMode": "OR",
+      "selectedBarcodes": [
+       "6229916800002"
+      ],
+      "selectedProductNames": [
+       "صنف العرض الاول 100جم"
+      ],
+      "rewardType": "voucher",
+      "rewardValue": "فاوتشر 50",
+      "rewardAmount": 50,
+      "allowMultipliers": true,
+      "linkedGifts": [
+       {
+        "giftId": "g50",
+        "giftName": "فاوتشر 50",
+        "quantity": 1,
+        "unitValue": 50,
+        "giftType": "voucher"
+       }
+      ],
+      "gameType": "directGift",
+      "matchBrandWords": false
+     }
+    ]
+   },
+   "receipt": [
+    {
+     "name": "صنف العرض الاول 100جم",
+     "price": 350,
+     "quantity": 1,
+     "isTargetCompany": true,
+     "barcode": "62299168000021"
+    }
+   ],
+   "expected": {
+    "eligible": true
+   }
+  },
+  {
+   "name": "TAG-171: a listed 14-digit code does not take its 13-digit start",
+   "event": {
+    "allowMultipleChances": true,
+    "maxChancesPerReceipt": 3,
+    "spendLadderMode": "exclusive",
+    "promotionalRules": [
+     {
+      "id": "rule_1",
+      "ruleTitle": "اشتري ب 350 من اصناف الحملة",
+      "triggerProduct": "اصناف الحملة",
+      "minQuantity": 1,
+      "conditionType": "by_spend",
+      "minSpend": 340,
+      "discountTolerance": 10,
+      "matchMode": "OR",
+      "selectedBarcodes": [
+       "62299168000021"
+      ],
+      "selectedProductNames": [
+       "صنف العرض الاول 100جم"
+      ],
+      "rewardType": "voucher",
+      "rewardValue": "فاوتشر 50",
+      "rewardAmount": 50,
+      "allowMultipliers": true,
+      "linkedGifts": [
+       {
+        "giftId": "g50",
+        "giftName": "فاوتشر 50",
+        "quantity": 1,
+        "unitValue": 50,
+        "giftType": "voucher"
+       }
+      ],
+      "gameType": "directGift",
+      "matchBrandWords": false
+     }
+    ]
+   },
+   "receipt": [
+    {
+     "name": "صنف تاني 200جم",
+     "price": 350,
+     "quantity": 1,
+     "isTargetCompany": true,
+     "barcode": "6229916800002"
+    }
+   ],
+   "expected": {
+    "eligible": false
+   }
+  },
+  {
+   "name": "TAG-171: a 12-digit reading of a listed 13-digit code counts",
+   "event": {
+    "allowMultipleChances": true,
+    "maxChancesPerReceipt": 3,
+    "spendLadderMode": "exclusive",
+    "promotionalRules": [
+     {
+      "id": "rule_1",
+      "ruleTitle": "اشتري ب 350 من اصناف الحملة",
+      "triggerProduct": "اصناف الحملة",
+      "minQuantity": 1,
+      "conditionType": "by_spend",
+      "minSpend": 340,
+      "discountTolerance": 10,
+      "matchMode": "OR",
+      "selectedBarcodes": [
+       "6229916800002"
+      ],
+      "selectedProductNames": [
+       "صنف العرض الاول 100جم"
+      ],
+      "rewardType": "voucher",
+      "rewardValue": "فاوتشر 50",
+      "rewardAmount": 50,
+      "allowMultipliers": true,
+      "linkedGifts": [
+       {
+        "giftId": "g50",
+        "giftName": "فاوتشر 50",
+        "quantity": 1,
+        "unitValue": 50,
+        "giftType": "voucher"
+       }
+      ],
+      "gameType": "directGift",
+      "matchBrandWords": false
+     }
+    ]
+   },
+   "receipt": [
+    {
+     "name": "صنف تاني 200جم",
+     "price": 350,
+     "quantity": 1,
+     "isTargetCompany": true,
+     "barcode": "622991680000"
+    }
+   ],
+   "expected": {
+    "eligible": true
+   }
+  },
+  {
+   "name": "TAG-171: a 13-digit reading of a listed 12-digit code counts",
+   "event": {
+    "allowMultipleChances": true,
+    "maxChancesPerReceipt": 3,
+    "spendLadderMode": "exclusive",
+    "promotionalRules": [
+     {
+      "id": "rule_1",
+      "ruleTitle": "اشتري ب 350 من اصناف الحملة",
+      "triggerProduct": "اصناف الحملة",
+      "minQuantity": 1,
+      "conditionType": "by_spend",
+      "minSpend": 340,
+      "discountTolerance": 10,
+      "matchMode": "OR",
+      "selectedBarcodes": [
+       "622991680000"
+      ],
+      "selectedProductNames": [
+       "صنف العرض الاول 100جم"
+      ],
+      "rewardType": "voucher",
+      "rewardValue": "فاوتشر 50",
+      "rewardAmount": 50,
+      "allowMultipliers": true,
+      "linkedGifts": [
+       {
+        "giftId": "g50",
+        "giftName": "فاوتشر 50",
+        "quantity": 1,
+        "unitValue": 50,
+        "giftType": "voucher"
+       }
+      ],
+      "gameType": "directGift",
+      "matchBrandWords": false
+     }
+    ]
+   },
+   "receipt": [
+    {
+     "name": "صنف تاني 200جم",
+     "price": 350,
+     "quantity": 1,
+     "isTargetCompany": true,
+     "barcode": "6229916800002"
+    }
+   ],
+   "expected": {
+    "eligible": true
+   }
   }
  ]
 }
