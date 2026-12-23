@@ -25,7 +25,9 @@
   <!-- share-meta:start
        TAG-123: functions/share_preview.js swaps everything between these two
        markers for the campaign's title, description and OG/Twitter tags on
-       /c/, /portal/, /ops/ ... links. Keep page-wide tags outside this block. -->
+       /c/, /portal/, /ops/ ... links. Keep page-wide tags outside this block.
+       TAG-180: the manifest is inside on purpose. Its start_url is /, the admin
+       login, so those links must not have it or their home-screen icon opens it. -->
   <meta name="description" content="Tashil Gift - Smart Multi-Company Promotion & Validation Platform by Switch Point">
 
   <!-- Open Graph / WhatsApp / Facebook -->
@@ -44,8 +46,8 @@
   <meta name="twitter:image" content="icons/Icon-512.png">
 
   <title>Tashil Gift - تسهيل جيفت</title>
-  <!-- share-meta:end -->
   <link rel="manifest" href="manifest.json">
+  <!-- share-meta:end -->
   <!-- 2.0.148+209: warm DNS/TLS to Firebase hosts the scan flow hits right after boot -->
   <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
   <link rel="preconnect" href="https://us-central1-tashil-gift.cloudfunctions.net" crossorigin>

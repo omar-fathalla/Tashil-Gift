@@ -121,7 +121,16 @@ function assertTashilSplash(body) {
   assert.equal(body.includes('class="splash-logo-badge"'), false);
 }
 
+// TAG-180: the manifest's start_url is /, the admin login.
+function assertNoManifest(body) {
+  assert.equal(/rel=["']?manifest/.test(body), false);
+}
+
 test.after(() => setIndexHtmlFetcherForTest(null));
+
+test("index.html itself (the admin page) keeps the manifest", () => {
+  assert.equal(count(repoIndexHtml, '<link rel="manifest" href="manifest.json">'), 1);
+});
 
 for (const reqPath of ["/c/almarai", "/portal/almarai", "/ops/almarai"]) {
   test(`${reqPath} is the index.html shell with the campaign tags`, async () => {
@@ -149,6 +158,7 @@ for (const reqPath of ["/c/almarai", "/portal/almarai", "/ops/almarai"]) {
       assert.match(res.body, /Almarai • بوابة الشريك/);
     }
     assert.equal(res.body.includes("Tashil Gift - تسهيل جيفت"), false);
+    assertNoManifest(res.body);
     assertTashilSplash(res.body);
   });
 }
@@ -186,6 +196,7 @@ for (const [name, fetcher] of [
     assert.match(res.body, /<script src="\/receipt_resizer\.js" defer><\/script>/);
     assert.match(res.body, /<title>حملة الشتاء \(Almarai\) \| Tashil Gift<\/title>/);
     assert.match(res.body, /property="og:title" content="حملة الشتاء \(Almarai\) \| Tashil Gift"/);
+    assertNoManifest(res.body);
     assertTashilSplash(res.body);
   });
 }
