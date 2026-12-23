@@ -1943,6 +1943,26 @@ class AiDirectivesSeedData {
           tags: ['catalog', 'barcode-fill', 'no-barcode', 'glued-number', 'printed-length', 'tag-158', 'air-95'],
           lastUpdated: '2026-12-20',
         ),
+        const AiDirectiveModel(
+          id: 'AIR-96',
+          code: 'FULL_COMPOSITE_RECEIPT_NUMBER',
+          orderIndex: 96,
+          category: AiDirectiveCategory.fraudSecurity,
+          titleAr: 'رقم الفاتورة الكامل تحت الباركود، مش رقم Trans المختصر',
+          titleEn: 'The Full Composite Receipt Number, Not the Short Trans Number',
+          descriptionAr:
+              'بون فتح الله فيه الرقم الكامل تحت الباركود (18/13/250/211226) وجنبه Trans:18. القراية القصيرة كانت بتعمل مستند تاني لنفس الفاتورة فتتصرف مرتين (TAG-165).',
+          descriptionEn:
+              'A Fathalla receipt prints the full number under the barcode (18/13/250/211226) and Trans:18 next to it. The short read created a second document for the same paper, paid twice (TAG-165).',
+          logicAr:
+              '1. لو في البون رقم مركّب بصيغة trans/pos/store/ddmmyy، هو ده receiptNumber كامل بكل أجزائه.\n2. ممنوع استخراج رقم Trans أو POS لوحده بداله.\n3. لو مفيش رقم مركّب مقروء، الرقم المطبوع بيتاخد زي ما هو ومن غير تكميل أو تخمين.\n4. السيرفر بيربط الرقم القصير بالكامل لنفس الحملة والفرع واليوم (receipt_identity.js)، فالفاتورة بتتصرف مرة واحدة حتى لو القراية طلعت قصيرة.',
+          logicEn:
+              '1. When the receipt prints a composite trans/pos/store/ddmmyy number, that whole number is receiptNumber.\n2. Never return the Trans or POS number alone instead.\n3. With no readable composite number, the printed number is taken as is, never completed or guessed.\n4. The server links the short and full numbers for the same campaign, branch and day (receipt_identity.js), so the paper is paid once even on a short read.',
+          exampleInput: 'بون فيه «Trans:18 POS:13» وتحت الباركود «18/13/250/211226».',
+          exampleOutput: 'receiptNumber = 18/13/250/211226',
+          tags: ['receipt-number', 'duplicate', 'fathalla', 'tag-165', 'air-96'],
+          lastUpdated: '2026-12-23',
+        ),
       ];
 }
 

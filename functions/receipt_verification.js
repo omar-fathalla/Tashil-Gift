@@ -23,6 +23,8 @@ async function callGeminiForReceipt({ apiKey, imagePayload, branches, products, 
     "Extract structured fields and decide if the receipt is valid for the campaign. " +
     "Known branches: " + JSON.stringify(branches || []) + ". " +
     "Eligible products: " + JSON.stringify(products || []) + ". " +
+    "If the receipt prints a composite number like 295/8/211/220726 (trans/pos/store/ddmmyy, usually under the barcode), " +
+    "receiptNumber is that whole number, never the short Trans number alone. " +
     "Respond with ONLY compact JSON keys: isValid (bool), receiptNumber, storeChainDetected, " +
     "branchDetected, isBranchMatched (bool), message.";
 

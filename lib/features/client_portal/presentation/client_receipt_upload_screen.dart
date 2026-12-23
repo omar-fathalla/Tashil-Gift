@@ -1800,6 +1800,14 @@ class _ClientReceiptUploadScreenState
       // TAG-163: set when the rep continues an own saved, unplayed receipt:
       // no upload and no save, straight to the game on the saved chances.
       ReceiptDuplicateCheckResult? resumeFrom;
+      final paperHints = ReceiptDeduplicationHelper.paperHints(
+        result,
+        branchId: ReceiptBranchResolver.resolve(
+          isMultiScan ? primaryTargetEvent : _activeEvent,
+          result.branchDetected,
+          receiptNumber: result.receiptNumber,
+        ).id,
+      );
       {
         final duplicateCheck =
             await ReceiptDeduplicationHelper.checkReceiptDuplicate(
@@ -1808,6 +1816,7 @@ class _ClientReceiptUploadScreenState
               companySlug: primaryTargetEvent.companySlug,
               campaignId: isMultiScan ? null : _activeEvent?.id,
               isMultiScan: isMultiScan,
+              paperHints: paperHints,
             );
 
         // 2.0.149: the same-campaign receipt is re-uploaded through
@@ -2244,6 +2253,7 @@ class _ClientReceiptUploadScreenState
           companySlug: _activeEvent!.companySlug,
           campaignId: _activeEvent!.id,
           exactDocId: true,
+          paperHints: paperHints,
         );
         // 2.0.149: an existing doc no longer blocks; it is re-uploaded or
         // replaced server-side (replaceReceipt) and its old version archived.

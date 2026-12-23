@@ -32,6 +32,13 @@ final aiReceiptServiceProvider = Provider<AiReceiptService>((ref) {
   );
 });
 
+/// AIR-96 (TAG-165): the composite number is the receipt number. A short
+/// Trans read of the same paper made a second document that was paid again.
+const String kFullReceiptNumberRuleAr =
+    'لو في الفاتورة رقم مركّب بصيغة trans/pos/store/ddmmyy (مثال: 295/8/211/220726، غالبًا تحت الباركود)، هو ده receiptNumber كامل بكل أجزائه، وممنوع استخراج رقم Trans المختصر (295) لوحده بداله.';
+const String kFullReceiptNumberRuleEn =
+    'If the receipt prints a composite trans/pos/store/ddmmyy number (e.g., 295/8/211/220726, usually under the barcode), return that whole number, never the short Trans number (295) alone.';
+
 class ExtractedProductItem {
   final String name;
   final double price;
@@ -922,7 +929,7 @@ class AiReceiptService {
             ),
             'receiptNumber': Schema.string(
               description:
-                  'The unique receipt number or transaction ID (e.g., 295/8/211/220726). Return empty string if not found.',
+                  'The unique receipt number or transaction ID (e.g., 295/8/211/220726). $kFullReceiptNumberRuleEn Return empty string if not found.',
             ),
             'targetCompanyTotal': Schema.number(
               description:
@@ -1108,7 +1115,7 @@ class AiReceiptService {
       ),
       'receiptNumber': Schema.string(
         description:
-            'The unique receipt number or transaction ID (e.g., 295/8/211/220726). Return empty string if not found.',
+            'The unique receipt number or transaction ID (e.g., 295/8/211/220726). $kFullReceiptNumberRuleEn Return empty string if not found.',
       ),
       'targetCompanyTotal': Schema.number(
         description:
@@ -2030,7 +2037,7 @@ $branchSignaturesText
 
 تنبيهات إضافية هامة جداً:
 1. ابحث عن تاريخ الشراء (Date / التاريخ) بالفاتورة واستخرجه بوضوح في حقل receiptDate (مثال: 22/07/2026).
-2. استخرج رقم الفاتورة أو Transaction ID أو كود العملية من رأس الفاتورة في حقل receiptNumber (مثال: TP0001000420897 أو 07611-019260005484 أو 120001000420897). إياك واستخراج رقم البطاقة الضريبية (ب.ض / Tax ID) أو السجل التجاري (س.ت / CR) كرقم للفاتورة.
+2. استخرج رقم الفاتورة أو Transaction ID أو كود العملية في حقل receiptNumber (مثال: TP0001000420897 أو 07611-019260005484 أو 120001000420897). $kFullReceiptNumberRuleAr إياك واستخراج رقم البطاقة الضريبية (ب.ض / Tax ID) أو السجل التجاري (س.ت / CR) كرقم للفاتورة.
 3. استخرج اسم السلسلة والفرع من رأس الفاتورة بدقة.
 $branchCondition
 $catalogCondition
@@ -2080,7 +2087,7 @@ isValid (boolean), receiptNumber (string), targetCompanyTotal (number), receiptD
         
         1. "رأس الفاتورة والفرع": استخرج اسم سلسلة السوبرماركت في (storeChainDetected)، واسم أو رقم أو عنوان الفرع في (branchDetected).
         $branchCondition
-        2. "رقم الفاتورة" (Receipt Number أو Transaction ID). قد يكون رقم البون أو التركيبة المطبوعة في الأعلى أو الأسفل (مثال: 295/8/211/220726)، ابحث عنه بدقة واستخرجه.
+        2. "رقم الفاتورة" (Receipt Number أو Transaction ID). قد يكون رقم البون أو التركيبة المطبوعة في الأعلى أو الأسفل (مثال: 295/8/211/220726)، ابحث عنه بدقة واستخرجه. $kFullReceiptNumberRuleAr
         3. "تاريخ الشراء" (Receipt Date). استخرج تاريخ اليوم والوقت المكتوب بالفاتورة في حقل receiptDate (مثال: 22/07/2026).
         4. $catalogCondition
         5. $productsCondition
