@@ -6554,6 +6554,36 @@ class PromotionalRuleMatcher {
     Iterable<String>? dynamicBrands,
   ]) => _matchesProduct(p, trigger, rule, dynamicBrands);
 
+  /// TAG-168: true when any rule of one campaign's [rules] accepts [product],
+  /// spend, quantity and combo rules alike. The company flag alone does not
+  /// accept a line on a rule that has its own items or brands, so the answer
+  /// agrees with «المبلغ المؤهل» ([hasExplicitSpendMembership]). A rule with no
+  /// item scope covers every company product, so there the flag is enough.
+  static bool acceptedByAnyRule(
+    ExtractedProductItem product,
+    List<PromotionalRuleItem> rules,
+  ) {
+    final campaignBrands = _extractCampaignBrands(rules);
+    final name = _normalize(product.name);
+    return rules.any(
+      (rule) =>
+          _matchesProduct(
+            product,
+            rule.triggerProduct,
+            rule,
+            campaignBrands,
+            rules,
+            !_ruleHasItemScope(rule),
+          ) ||
+          // A combo also counts a line that only names a required brand.
+          (rule.isCombo &&
+              rule.requiredBrands.any((b) {
+                final brand = _normalize(b);
+                return brand.isNotEmpty && name.contains(brand);
+              })),
+    );
+  }
+
   static List<String> _extractTokens(String trigger) {
     final parts = trigger.split(
       RegExp(r'[,،/\+\n]|(\s+أو\s+)|(\s+or\s+)', caseSensitive: false),
