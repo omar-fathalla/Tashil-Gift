@@ -570,34 +570,59 @@ function buildPreviewHtml({ pageTitle, pageDescription, companyLogoUrl }) {
       } catch (e) { done(); }
     };
 
-    // Splash watchdog (same as web/index.html): retry button after 20s,
-    // one automatic clean reload after 40s.
-    setTimeout(function() {
-      var loader = document.getElementById('app-splash-loader');
-      if (!loader || loader.classList.contains('loaded')) return;
-      var card = loader.querySelector('.splash-card');
-      if (card && !document.getElementById('splash-retry')) {
+    // tashil-watchdog:start (the same text in web/index.html and
+    // functions/share_preview.js; a test compares them)
+    // 2.0.172: no first frame after 20s: offer a one-tap clean reload. Later do
+    // it automatically once. TAG-176: a slow download is not a stuck one, so
+    // the automatic reload waits until
+    //  - 180s while main.dart.js has not arrived, or
+    //  - 75s after the last file arrived (main() may spend about 65s on its own
+    //    timeouts before the first frame), and never later than 300s.
+    (function () {
+      function waitingLoader() {
+        if (window.__tashilUnsupported) return null;
+        var loader = document.getElementById('app-splash-loader');
+        return loader && !loader.classList.contains('loaded') ? loader : null;
+      }
+      setTimeout(function () {
+        var loader = waitingLoader();
+        var card = loader && loader.querySelector('.splash-card');
+        if (!card || document.getElementById('splash-retry')) return;
         card.classList.add('has-notice');
         var p = document.createElement('p');
         p.className = 'splash-subtitle';
-        p.textContent = 'التحميل بياخد وقت أطول من المعتاد. لو المشكلة استمرت جرّب تفتح الرابط في Chrome.';
+        p.textContent = 'التحميل بياخد وقت أطول من المعتاد. سيب الصفحة مفتوحة لحد ما يخلص. لو المشكلة استمرت جرّب تفتح الرابط في Chrome.';
         var b = document.createElement('button');
         b.id = 'splash-retry';
         b.textContent = 'إعادة المحاولة';
         b.className = 'splash-button';
-        b.onclick = function() { window.tashilHardReload(); };
+        b.onclick = function () { window.tashilHardReload ? window.tashilHardReload() : window.location.reload(); };
         card.appendChild(p); card.appendChild(b);
+      }, 20000);
+
+      function reloadAt() {
+        var files = [];
+        try { files = performance.getEntriesByType('resource'); } catch (e) { return 40000; }
+        var arrived = false;
+        var last = 0;
+        for (var i = 0; i < files.length; i++) {
+          if (files[i].name.indexOf('main.dart.js') !== -1) arrived = true;
+          if (files[i].responseEnd > last) last = files[i].responseEnd;
+        }
+        return arrived ? Math.min(last + 75000, 300000) : 180000;
       }
-    }, 20000);
-    setTimeout(function() {
-      var loader = document.getElementById('app-splash-loader');
-      if (!loader || loader.classList.contains('loaded')) return;
-      try {
-        if (sessionStorage.getItem('tashil_splash_autoreload')) return;
-        sessionStorage.setItem('tashil_splash_autoreload', '1');
-      } catch (e) { return; }
-      window.tashilHardReload();
-    }, 40000);
+      function check() {
+        if (!waitingLoader()) return;
+        if (performance.now() < reloadAt()) { setTimeout(check, 5000); return; }
+        try {
+          if (sessionStorage.getItem('tashil_splash_autoreload')) return;
+          sessionStorage.setItem('tashil_splash_autoreload', '1');
+        } catch (e) { return; }
+        if (window.tashilHardReload) window.tashilHardReload();
+      }
+      setTimeout(check, 40000);
+    })();
+    // tashil-watchdog:end
   </script>
   <!-- Flutter Web Bootstrap -->
   <script src="/flutter_bootstrap.js" async></script>
