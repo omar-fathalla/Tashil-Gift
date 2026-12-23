@@ -46,7 +46,7 @@ Gemini API  (GEMINI_API_KEY في Secret Manager، مش في العميل)
 
 ## عقل الـ AI (directives)
 
-* كل قاعدة اتعلّمها النظام (POS quirk، طريقة حساب، تصحيح OCR...) بتتسجل كـ directive برقم `AIR-XX` في `lib/features/admin/domain/ai_directives_seed_data.dart` (آخر رقم حاليًا `AIR-89`).
+* كل قاعدة اتعلّمها النظام (POS quirk، طريقة حساب، تصحيح OCR...) بتتسجل كـ directive برقم `AIR-XX` في `lib/features/admin/domain/ai_directives_seed_data.dart` (آخر رقم حاليًا `AIR-99`).
 * `AiDirectivesService` بيعمل seed/sync لمجموعة `ai_brain_directives`، وبتظهر في `AiBrainRulesScreen`.
 * القاعدة (AGENTS.md #11): أي heuristic جديد لازم يتسجّل directive بوصف عربي/إنجليزي وأمثلة.
 

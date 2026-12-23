@@ -1983,9 +1983,25 @@ class AiDirectivesSeedData {
           tags: ['catalog', 'barcode-fill', 'glued-words', 'tag-167', 'air-97'],
           lastUpdated: '2026-12-23',
         ),
+        const AiDirectiveModel(
+          id: 'AIR-99',
+          code: 'READ_ALL_SPONSOR_LINES',
+          orderIndex: 99,
+          category: AiDirectiveCategory.nlpMatching,
+          titleAr: 'القراية بترجع كل أصناف الشركة الراعية، حتى اللي مش في الحملة',
+          titleEn: 'Read Every Sponsor Line, In the Campaign or Not',
+          descriptionAr:
+              'تعليمات القراية كانت بتقول تركّز على منتجات الشركة «المشروطة» بس، فأصناف الشركة اللي مش في الحملة ساعات ما كانتش بترجع، ورسالة الرفض ما كانتش بتعرضها للمندوب (TAG-172، TAG-168). القاعدة دي بتوضّح AIR-35: اللي بيتساب هو أصناف الشركات التانية والسلع العامة بس.',
+          descriptionEn:
+              'The reading was told to focus on the sponsor products of the promotion only, so sponsor lines outside the campaign were sometimes dropped and the refusal dialog could not show them (TAG-172, TAG-168). This clarifies AIR-35: only other companies and general groceries are skipped.',
+          logicAr:
+              '1. كل سطر للشركة الراعية بيتكتب في extractedProducts بـ isTargetCompany = true، سواء في الحملة أو لأ.\n2. targetCompanyTotal = إجمالي كل منتجات الشركة في الفاتورة.\n3. اللي بيتحسب في العرض بتحدده قواعد الحملة في التطبيق والسيرفر، مش القراية.\n4. أصناف الشركات التانية والسلع العامة ما بتتكتبش.',
+          logicEn:
+              '1. Every sponsor line goes in extractedProducts with isTargetCompany = true, in the campaign or not.\n2. targetCompanyTotal is the sum of all sponsor products on the receipt.\n3. What counts is decided by the campaign rules in the app and on the server, not by the reading.\n4. Lines of other companies and general groceries are left out.',
+          exampleInput: 'فاتورة فيها صنف من الحملة بـ 212 وصنف لنفس الشركة مش في الحملة بـ 200.',
+          exampleOutput: 'السطرين بيرجعوا، والمبلغ المؤهل 212، والمندوب بيشوف إن صنف الـ 200 ما اتحسبش.',
+          tags: ['reading', 'extracted-products', 'uncounted-items', 'tag-172', 'air-99'],
+          lastUpdated: '2026-12-23',
+        ),
       ];
 }
-
-
-
-
