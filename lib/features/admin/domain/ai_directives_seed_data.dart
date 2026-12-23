@@ -1963,6 +1963,26 @@ class AiDirectivesSeedData {
           tags: ['receipt-number', 'duplicate', 'fathalla', 'tag-165', 'air-96'],
           lastUpdated: '2026-12-23',
         ),
+        const AiDirectiveModel(
+          id: 'AIR-97',
+          code: 'CATALOG_FILL_GLUED_WORDS',
+          orderIndex: 97,
+          category: AiDirectiveCategory.promotionalRules,
+          titleAr: 'كلمتين لازقين في تكميل الباركود (فريروروشيه = فريرو روشيه)',
+          titleEn: 'Two Words Printed as One in the Catalog Fill',
+          descriptionAr:
+              'في الفاتورة 19/4/215/231226 السطر «فريروروشيه شيكولا» (290 ج.م) ما اتحسبش، لأن الكاشير طبع كلمتين البراند لازقين والكتالوج فيه «فريرو روشيه» (TAG-167). القاعدة بتشتغل بس للسطر اللي ما طابقش ولا صنف بقواعد AIR-91 لـ AIR-95، فالسطر اللي كان ليه مرشحين بيفضل بنفس المرشحين.',
+          descriptionEn:
+              'On receipt 19/4/215/231226 the line «فريروروشيه شيكولا» (290 EGP) did not count: the till printed the two brand words as one and the catalog has «فريرو روشيه» (TAG-167). The rule runs only for a line that names no product by the AIR-91 to AIR-95 rules, so a line that had candidates keeps the same ones.',
+          logicAr:
+              '1. كلمتين جنب بعض، كل واحدة 4 حروف أو أكتر ومن غير أرقام، ممكن يبقوا كلمة واحدة في السطر أو في الكتالوج، ولازم الكلمة الملزوقة تساويهم بالظبط بعد توحيد الحروف.\n2. لازم كلمة تانية في السطر من 3 حروف أو أكتر ومن غير أرقام: «فريروروشيه» لوحدها أو «فريروروشيه 100» ما بيطابقوش.\n3. مفيش أي فرق حرف تاني في السطر. القص العادي (3 حروف أو أكتر) مسموح، والأرقام بالظبط.\n4. نفس ضوابط المرشحين: الصنف متليست في قاعدة، وكل المرشحين في نفس القواعد. مش مستخدمة في تصحيح رقم الباركود.',
+          logicEn:
+              '1. Two neighbouring words, each 4 letters or more with no digit, may be one word on the line or in the catalog; the glued word must equal the two joined exactly after letter unification.\n2. The line needs another word with 3 letters or more and no digit: the glued brand alone, or with a number only, never matches.\n3. No other letter slip in the line. A usual cut (3 letters or more) is allowed; numbers match exactly.\n4. The same candidate guards: listed in a rule, all candidates in the same rules. Not used by the barcode digit fix.',
+          exampleInput: 'سطر «فريروروشيه شيكولا» بـ 290 من غير باركود، وفي الحملة «فريرو روشيه شيكولاته 8ق 100جم».',
+          exampleOutput: 'السطر بياخد باركود الصنف (catalog_fill) ويتحسب، و«فريروروشيه كولكشن» ما بيتحسبش لو الصنف مش في الحملة.',
+          tags: ['catalog', 'barcode-fill', 'glued-words', 'tag-167', 'air-97'],
+          lastUpdated: '2026-12-23',
+        ),
       ];
 }
 

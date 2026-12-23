@@ -59,6 +59,14 @@
 ///   is measured on the line as printed, symbols included («كوريل 1كجم 2*1 + م» is 18, not 16),
 ///   and a cut line may have one word with letters when 3 words or more
 ///   before the cut match exactly.
+/// * TAG-167 (AIR-97), only for a line that names no product by EVERY rule
+///   above, extended ones included ([candidates] with `extended`): two
+///   neighbouring words of [kGluedWordMinLength] letters or more may be
+///   printed as one word, on either side («فريروروشيه شيكولا» for «فريرو
+///   روشيه شيكولاته 8ق 100جم», «مكفتيز بسكويت مينى» for «مكفتيزبسكويت
+///   مينى»). The glued word must equal the two words joined exactly, the line
+///   must have another word with 3 letters or more, and no letter slip is
+///   allowed anywhere in the line ([gluedWordsMatch]).
 library;
 
 /// Most candidates one line may have and still be filled (all in the same
@@ -82,6 +90,10 @@ const int kTwoTyposMinLength = 8;
 
 /// TAG-153 (AIR-94): how many extra brand / common words may lead the line.
 const int kMaxExtraLeadingWords = 2;
+
+/// TAG-167 (AIR-97): the shortest word that may be printed glued to its
+/// neighbour («فريرو» + «روشيه»). Two letters or fewer are the TAG-151 join.
+const int kGluedWordMinLength = 4;
 
 /// Marks a line whose barcode came from the catalog (audit on the receipt).
 const String kBarcodeSourceCatalogFill = 'catalog_fill';
@@ -616,6 +628,51 @@ class CatalogBarcodeFill {
     return false;
   }
 
+  static bool _gluable(String w) => w.length >= kGluedWordMinLength && !_digits.hasMatch(w);
+
+  /// TAG-167 (AIR-97): two neighbouring words, each [kGluedWordMinLength]
+  /// letters or more with no digit, printed as one word by the till
+  /// («فريروروشيه» for «فريرو روشيه») or by the catalog («مكفتيزبسكويت» for
+  /// «مكفتيز بسكويت»). The two are joined on the side that has them apart and
+  /// must equal the other side's word exactly. Then the usual word rules with
+  /// NO letter or vowel slip left: a word cut to 3 letters or more still
+  /// matches, a one/two-letter cut does not. The line must keep another word
+  /// with 3 letters or more: a brand alone, or with a number only
+  /// («فريروروشيه 100»), names no product.
+  ///
+  /// Used only by the last pass of [candidates].
+  static bool gluedWordsMatch(String lineName, String catalogName) {
+    final line = _bareNumbers(_words(lineName));
+    final cat = _bareNumbers(_words(catalogName));
+    bool hasOtherWord(List<String> words, int glued) {
+      for (int k = 0; k < words.length; k++) {
+        if (k != glued && words[k].length >= 3 && !_digits.hasMatch(words[k])) return true;
+      }
+      return false;
+    }
+
+    // The till glued two catalog words.
+    for (int j = 0; j + 1 < cat.length; j++) {
+      if (!_gluable(cat[j]) || !_gluable(cat[j + 1])) continue;
+      final at = line.indexOf('${cat[j]}${cat[j + 1]}');
+      if (at < 0 || !hasOtherWord(line, at)) continue;
+      if (_wordsMatch(line, _joinAt(cat, j), fuzzyBudget: 0)) return true;
+    }
+    // The catalog glued two words of the line.
+    for (int i = 0; i + 1 < line.length; i++) {
+      if (!_gluable(line[i]) || !_gluable(line[i + 1])) continue;
+      if (!cat.contains('${line[i]}${line[i + 1]}')) continue;
+      final joined = _joinAt(line, i);
+      if (!hasOtherWord(joined, i)) continue;
+      if (_wordsMatch(joined, cat, fuzzyBudget: 0)) return true;
+    }
+    return false;
+  }
+
+  /// [words] with the words at [i] and [i] + 1 joined into one.
+  static List<String> _joinAt(List<String> words, int i) =>
+      [...words.sublist(0, i), '${words[i]}${words[i + 1]}', ...words.sublist(i + 2)];
+
   static int _firstUnused(List<String> cat, List<bool> used, bool Function(String) test) {
     for (int c = 0; c < cat.length; c++) {
       if (!used[c] && test(cat[c])) return c;
@@ -634,7 +691,8 @@ class CatalogBarcodeFill {
   /// (sorted after every barcode). The vocabulary is built from the products
   /// with a barcode only, as on the server. With [extended] (AIR-95 ب/ج) and
   /// no candidate by the older rules, the extended rules of [nameMatches] are
-  /// tried on the whole catalog.
+  /// tried on the whole catalog. TAG-167 (AIR-97): only when those give none
+  /// either, [gluedWordsMatch] is tried on the whole catalog.
   static List<String> candidates(
     String lineName,
     Iterable<CatalogProductRef> catalog, {
@@ -648,26 +706,29 @@ class CatalogBarcodeFill {
           for (final c in items)
             if (c.barcode.trim().isNotEmpty) c.name,
         ]);
-    List<String> pass(bool ext) {
+    List<String> pass(bool Function(String catalogName) matches) {
       final out = <String>{};
       for (final item in items) {
         final barcode = item.barcode.trim();
         final name = item.name.trim();
         if (name.isEmpty) continue;
         if (barcode.isEmpty && !includeNoBarcode) continue;
-        if (nameMatches(lineName, item.name, vocabulary: vocab, extended: ext)) {
+        if (matches(item.name)) {
           out.add(barcode.isNotEmpty ? barcode : '$kNoBarcodeCandidatePrefix$name');
         }
       }
       return out.toList()..sort();
     }
 
-    final first = pass(false);
+    final first = pass((name) => nameMatches(lineName, name, vocabulary: vocab));
     // TAG-158 (AIR-95 ب/ج): the extended rules only for a line that names no
     // product at all by the TAG-153 rules, so a line that had candidates keeps
     // exactly the same ones.
     if (first.isNotEmpty || !extended) return first;
-    return pass(true);
+    final second = pass((name) => nameMatches(lineName, name, vocabulary: vocab, extended: true));
+    // TAG-167 (AIR-97): glued words, for the same reason only when the whole
+    // line still names nothing.
+    return second.isNotEmpty ? second : pass((name) => gluedWordsMatch(lineName, name));
   }
 
   /// TAG-158: the catalog name in a no-barcode [candidates] key, or null for a
