@@ -2676,6 +2676,8 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
                               totalChances: totalChances > 0 ? totalChances : 1,
                               branchId: resolvedBranchId ?? branchIdOrName,
                               branchName: resolvedBranchName,
+                              brandColor: winningCampaign.brandColor,
+                              wheelLogoUrls: winningCampaign.wheelLogoUrls,
                             ),
                           ),
                         );
