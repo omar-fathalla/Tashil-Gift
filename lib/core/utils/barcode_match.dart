@@ -2,13 +2,16 @@
 ///
 /// Exact match always counts. A prefix match only covers the real POS
 /// variation (a 12-digit UPC printed as a 13-digit EAN, or the other way
-/// round): both codes must have at least 12 digits and differ in length by
-/// one. A truncated catalog code such as `622115510` (9 digits) must never
-/// swallow every Unilever barcode that starts with it.
+/// round): one code has exactly 12 digits and the other exactly 13. A
+/// truncated catalog code such as `622115510` (9 digits) must never swallow
+/// every Unilever barcode that starts with it, and a 14-digit reading (one
+/// digit too many) must never count as the 13-digit code it starts with
+/// (TAG-171). Mirrors barcodePrefixVariant in
+/// functions/consuming_spend_ladder.js.
 library;
 
-/// The shortest code a prefix match accepts.
-const int kBarcodePrefixMinLength = 12;
+final RegExp _upc12 = RegExp(r'^\d{12}$');
+final RegExp _ean13 = RegExp(r'^\d{13}$');
 
 /// Whether [receipt] and [catalog] name the same product.
 bool barcodesMatch(String receipt, String catalog) {
@@ -23,12 +26,8 @@ bool barcodesMatch(String receipt, String catalog) {
 bool barcodePrefixVariant(String receipt, String catalog) {
   final a = receipt.trim();
   final b = catalog.trim();
-  if (a.isEmpty || b.isEmpty || a == b) return false;
-  final shorter = a.length <= b.length ? a : b;
-  final longer = identical(shorter, a) ? b : a;
-  if (shorter.length < kBarcodePrefixMinLength) return false;
-  if (longer.length - shorter.length != 1) return false;
-  return longer.startsWith(shorter);
+  final (shorter, longer) = a.length <= b.length ? (a, b) : (b, a);
+  return _upc12.hasMatch(shorter) && _ean13.hasMatch(longer) && longer.startsWith(shorter);
 }
 
 /// TAG-128 (Mohamed, 7 Dec): a 14-digit carton (GTIN-14) of an item carries

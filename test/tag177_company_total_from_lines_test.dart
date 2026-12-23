@@ -47,6 +47,7 @@ void main() {
   test('a company line with no price keeps the read total', () {
     expect(total([line(500), line(0)], 700), 700);
     expect(total([line(500), line(0, originalPrice: 200)], 700), 700);
+    expect(total([line(500), line(100, quantity: 0)], 700), 700);
   });
 
   test('a rounding tail does not drop a total under its limit', () {

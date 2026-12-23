@@ -2672,19 +2672,12 @@ isValid (boolean), receiptNumber (string), targetCompanyTotal (number), receiptD
 
             // 1. If barcode is present from receipt OCR, resolve canonical catalog name
             if (itemBarcode.isNotEmpty) {
-              for (final entry in catalogBarcodeMap.entries) {
-                final catBarcode = entry.value.trim();
-                if (catBarcode == itemBarcode ||
-                    (catBarcode.length >= 6 &&
-                        itemBarcode.contains(catBarcode))) {
-                  final canonicalName = entry.key.trim();
-                  return item.copyWith(
-                    name: PromotionalRuleMatcher.catalogEnrichedName(item.name, canonicalName),
-                    isTargetCompany: true,
-                  );
-                }
-              }
-              return item;
+              final canonicalName = PromotionalRuleMatcher.catalogNameOfBarcode(itemBarcode, catalogBarcodeMap);
+              if (canonicalName == null) return item;
+              return item.copyWith(
+                name: PromotionalRuleMatcher.catalogEnrichedName(item.name, canonicalName),
+                isTargetCompany: true,
+              );
             }
 
             // TAG-126: a line with no barcode was already filled (or left
@@ -5372,13 +5365,18 @@ class PromotionalRuleMatcher {
         // of a sibling product is never «corrected».
         // Only a printed code whose check digit is wrong (a misread): a valid
         // code is a real product and is never changed.
+        //
+        // TAG-171 (AIR-100): with one digit too many the code is not trusted
+        // and the line goes by its name, like a line read with no barcode:
+        // the name may be cut by the till, so the other way is not asked.
         if (found.length == 1 &&
             !CatalogBarcodeFill.hasValidCheckDigit(printed) &&
             CatalogBarcodeFill.hasValidCheckDigit(found.single) &&
-            CatalogBarcodeFill.oneDigitApart(printed, found.single) &&
-            catalog.any((c) =>
-                c.barcode.trim() == found.single &&
-                CatalogBarcodeFill.nameMatches(c.name, p.name))) {
+            (CatalogBarcodeFill.oneExtraDigitOf(printed, found.single) ||
+                CatalogBarcodeFill.oneDigitApart(printed, found.single) &&
+                    catalog.any((c) =>
+                        c.barcode.trim() == found.single &&
+                        CatalogBarcodeFill.nameMatches(c.name, p.name)))) {
           perLine[i] = found;
           digitFix.add(i);
         }
@@ -6539,6 +6537,19 @@ class PromotionalRuleMatcher {
 
   @visibleForTesting
   static String normalize(String s) => _normalize(s);
+
+  /// The catalog name of the product with the read [barcode] in
+  /// [nameToBarcode], or null. TAG-171: the same code or its 12/13-digit
+  /// variant only, never a catalog code inside a longer reading. A leading
+  /// zero before a 13-digit code (its 14-digit form) is the same product.
+  static String? catalogNameOfBarcode(String barcode, Map<String, String> nameToBarcode) {
+    final read = barcode.trim();
+    final code = RegExp(r'^0\d{13}$').hasMatch(read) ? read.substring(1) : read;
+    for (final entry in nameToBarcode.entries) {
+      if (entry.value.trim() == read || barcodesMatch(code, entry.value)) return entry.key.trim();
+    }
+    return null;
+  }
 
   /// TAG-137: the name a line keeps after catalog enrichment by barcode. The
   /// catalog name is appended so later name checks still see it, unless the

@@ -24,18 +24,16 @@ function netLine(product) {
   return line;
 }
 
-// TAG-86: a prefix match is only the 12/13-digit POS variation: both codes
-// have at least 12 digits and differ by one. A truncated catalog code such as
-// 622115510 must not swallow every barcode that starts with it.
-const BARCODE_PREFIX_MIN_LENGTH = 12;
+// TAG-86: a prefix match is only the 12/13-digit POS variation: one code has
+// exactly 12 digits and the other exactly 13. A truncated catalog code such as
+// 622115510 must not swallow every barcode that starts with it, and a 14-digit
+// reading (one digit too many) is not the 13-digit code it starts with
+// (TAG-171). Mirrors lib/core/utils/barcode_match.dart.
 function barcodePrefixVariant(receipt, catalog) {
   const a = String(receipt || "").trim();
   const b = String(catalog || "").trim();
-  if (!a || !b || a === b) return false;
   const [shorter, longer] = a.length <= b.length ? [a, b] : [b, a];
-  if (shorter.length < BARCODE_PREFIX_MIN_LENGTH) return false;
-  if (longer.length - shorter.length !== 1) return false;
-  return longer.startsWith(shorter);
+  return /^\d{12}$/.test(shorter) && /^\d{13}$/.test(longer) && longer.startsWith(shorter);
 }
 
 /**
