@@ -2,6 +2,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../../../../core/utils/receipt_scan_checks.dart';
+
 /// Every reason a receipt can fail for the rep, with a short bilingual
 /// headline + "what to do" hint. Used for AI condition mismatches, duplicates
 /// and technical errors so the rep never sees raw technical text.
@@ -229,6 +231,44 @@ List<ReceiptCheckChip> spendCheckChips({
   ];
 }
 
+/// TAG-168: the refusals that are about the offer's items or amount, the only
+/// ones that show the items that were not counted.
+const Set<ReceiptIssueKind> uncountedItemsKinds = {
+  ReceiptIssueKind.promoNotMet,
+  ReceiptIssueKind.multiNoMatch,
+  ReceiptIssueKind.belowMinimum,
+  ReceiptIssueKind.noProducts,
+};
+
+/// TAG-168: [kind] shows the uncounted items in the dialog itself. Never after
+/// a failed catalog load: the offer items are not known then.
+bool showsUncountedItems(ReceiptIssueKind kind, {required bool catalogFailed}) =>
+    !catalogFailed && uncountedItemsKinds.contains(kind);
+
+/// TAG-168: the promoNotMet hint with the real amounts instead of the general
+/// text. Null (keep the general text) when the eligible amount is unknown or
+/// is not what fell short, or when every item was counted.
+String? eligibleShortfallHint({
+  required ReceiptIssueKind kind,
+  required UncountedItems? uncounted,
+  required double? eligible,
+  required double minimumSpend,
+  required bool isArabic,
+  required String currency,
+}) {
+  if (kind != ReceiptIssueKind.promoNotMet ||
+      uncounted == null ||
+      eligible == null ||
+      eligible >= minimumSpend) {
+    return null;
+  }
+  final got = UncountedItems.amountText(eligible);
+  final need = UncountedItems.amountText(minimumSpend);
+  return isArabic
+      ? 'أصناف العرض في الفاتورة بـ $got $currency، والمطلوب $need $currency.'
+      : 'Offer items on the receipt: $got $currency. Required: $need $currency.';
+}
+
 class ReceiptIssueDetail {
   final IconData icon;
   final String labelAr;
@@ -246,6 +286,8 @@ Future<void> showReceiptIssueDialog({
   List<ReceiptCheckChip> chips = const [],
   List<ReceiptIssueDetail> details = const [],
   List<String> extraReasons = const [],
+  UncountedItems? uncounted,
+  String currency = '',
   String? subtitleOverride,
   String? errorCode,
   VoidCallback? onPrimary,
@@ -258,6 +300,8 @@ Future<void> showReceiptIssueDialog({
       chips: chips,
       details: details,
       extraReasons: extraReasons,
+      uncounted: uncounted,
+      currency: currency,
       subtitleOverride: subtitleOverride,
       errorCode: errorCode,
       onPrimary: onPrimary,
@@ -271,6 +315,9 @@ class ReceiptIssueDialog extends StatelessWidget {
   final List<ReceiptCheckChip> chips;
   final List<ReceiptIssueDetail> details;
   final List<String> extraReasons;
+  /// TAG-168: company items no offer rule accepted.
+  final UncountedItems? uncounted;
+  final String currency;
   final String? subtitleOverride;
   /// 2.0.148: raw error code shown small under the hint (for support).
   final String? errorCode;
@@ -283,6 +330,8 @@ class ReceiptIssueDialog extends StatelessWidget {
     this.chips = const [],
     this.details = const [],
     this.extraReasons = const [],
+    this.uncounted,
+    this.currency = '',
     this.subtitleOverride,
     this.errorCode,
     this.onPrimary,
@@ -297,6 +346,7 @@ class ReceiptIssueDialog extends StatelessWidget {
     final accent = isDup ? cs.tertiary : cs.error;
     final accentBg = isDup ? cs.tertiaryContainer : cs.errorContainer;
     final font = GoogleFonts.cairo;
+    final moreUncounted = uncounted?.more ?? const <UncountedItem>[];
     final actionLabel = switch (spec.action) {
       ReceiptIssueAction.retake => ar ? 'إعادة التصوير' : 'Retake photo',
       ReceiptIssueAction.tryAgain => ar ? 'حاول مرة أخرى' : 'Try again',
@@ -423,7 +473,11 @@ class ReceiptIssueDialog extends StatelessWidget {
                     ],
                   ),
                 ],
-                if (extraReasons.isNotEmpty) ...[
+                if (uncounted != null) ...[
+                  const SizedBox(height: 16),
+                  _UncountedItemsBlock(items: uncounted!, isArabic: ar, currency: currency),
+                ],
+                if (extraReasons.isNotEmpty || moreUncounted.isNotEmpty) ...[
                   const SizedBox(height: 8),
                   Theme(
                     data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
@@ -444,6 +498,8 @@ class ReceiptIssueDialog extends StatelessWidget {
                               ],
                             ),
                           ),
+                        if (moreUncounted.isNotEmpty)
+                          _MoreUncountedItems(items: uncounted!, isArabic: ar, currency: currency),
                       ],
                     ),
                   ),
@@ -477,6 +533,110 @@ class ReceiptIssueDialog extends StatelessWidget {
   }
 }
 
+
+/// TAG-168: the most expensive uncounted items, visible without opening
+/// «التفاصيل». The app can't tell "not in the campaign" from "the printed name
+/// was not matched", so the text says the items were not found there.
+class _UncountedItemsBlock extends StatelessWidget {
+  final UncountedItems items;
+  final bool isArabic;
+  final String currency;
+  const _UncountedItemsBlock({required this.items, required this.isArabic, required this.currency});
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final tt = Theme.of(context).textTheme;
+    final rest = UncountedItems.summaryText(items.afterVisible, isArabic: isArabic, currency: currency);
+    return Container(
+      key: const Key('receipt_issue_uncounted'),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        border: Border.all(color: cs.outlineVariant),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            isArabic ? 'أصناف ما اتحسبتش في العرض' : 'Items not counted in the offer',
+            style: GoogleFonts.cairo(textStyle: tt.titleSmall, color: cs.onSurface),
+          ),
+          const SizedBox(height: 8),
+          for (final item in items.visible)
+            _UncountedItemRow(item: item, isArabic: isArabic, currency: currency),
+          if (rest != null)
+            Text(rest, style: GoogleFonts.cairo(textStyle: tt.bodyMedium, color: cs.onSurfaceVariant)),
+          const SizedBox(height: 8),
+          Text(
+            isArabic
+                ? 'مش لاقيينها ضمن أصناف الحملة. لو صنف منهم موجود في العرض، بلّغ المشرف.'
+                : 'We could not find them among the campaign items. If one is part of the offer, tell your supervisor.',
+            style: GoogleFonts.cairo(textStyle: tt.bodySmall, color: cs.onSurfaceVariant),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// TAG-168: the next uncounted items, under «التفاصيل».
+class _MoreUncountedItems extends StatelessWidget {
+  final UncountedItems items;
+  final bool isArabic;
+  final String currency;
+  const _MoreUncountedItems({required this.items, required this.isArabic, required this.currency});
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final tt = Theme.of(context).textTheme;
+    final rest = UncountedItems.summaryText(items.afterMore, isArabic: isArabic, currency: currency);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: 8),
+        Text(
+          isArabic ? 'باقي الأصناف اللي ما اتحسبتش' : 'Other items not counted',
+          style: GoogleFonts.cairo(textStyle: tt.labelLarge, color: cs.onSurfaceVariant),
+        ),
+        const SizedBox(height: 8),
+        for (final item in items.more)
+          _UncountedItemRow(item: item, isArabic: isArabic, currency: currency),
+        if (rest != null)
+          Text(rest, style: GoogleFonts.cairo(textStyle: tt.bodyMedium, color: cs.onSurfaceVariant)),
+      ],
+    );
+  }
+}
+
+class _UncountedItemRow extends StatelessWidget {
+  final UncountedItem item;
+  final bool isArabic;
+  final String currency;
+  const _UncountedItemRow({required this.item, required this.isArabic, required this.currency});
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final style = GoogleFonts.cairo(textStyle: Theme.of(context).textTheme.bodyMedium, color: cs.onSurface);
+    final name = item.name.isEmpty ? (isArabic ? 'صنف اسمه مش واضح' : 'Unreadable item') : item.name;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(child: Text(name, maxLines: 2, overflow: TextOverflow.ellipsis, style: style)),
+          const SizedBox(width: 16),
+          Text(
+            '${UncountedItems.amountText(item.amount)} $currency',
+            style: style.copyWith(fontWeight: FontWeight.w700),
+          ),
+        ],
+      ),
+    );
+  }
+}
 
 /// 2.0.171: true when every reason is about spend/products/offer totals only
 /// (nothing about photo quality, branch, chain, date or fraud).
