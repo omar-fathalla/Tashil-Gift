@@ -65,6 +65,9 @@ class PrizeWheel extends StatelessWidget {
                         selected: selected,
                         duration: const Duration(seconds: 14),
                         rotationCount: 16,
+                        // TAG-173: the package spins once on its own when the
+                        // page opens, and ignores a spin asked for meanwhile.
+                        animateFirst: false,
                         curve: FortuneCurve.spin,
                         indicators: const [],
                         onAnimationEnd: onAnimationEnd,
