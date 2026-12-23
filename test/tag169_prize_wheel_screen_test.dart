@@ -20,6 +20,8 @@ import 'package:al_mraay/core/services/company_gifts_service.dart';
 import 'package:al_mraay/core/services/firebase_service.dart';
 import 'package:al_mraay/core/services/game_audio_service.dart';
 import 'package:al_mraay/core/theme/app_theme.dart';
+import 'package:al_mraay/core/widgets/game_sound_controls.dart';
+import 'package:al_mraay/core/widgets/switch_point_branding.dart';
 import 'package:al_mraay/features/games/presentation/spin_the_wheel_screen.dart';
 import 'package:al_mraay/features/games/presentation/widgets/prize_wheel.dart';
 import 'package:al_mraay/features/games/presentation/widgets/wheel_logo_strip.dart';
@@ -362,6 +364,43 @@ void main() {
       expect(tester.getRect(find.byType(WheelLogoStrip)), strip);
       expect(tileRects(tester), before);
       await tester.pump(const Duration(seconds: 20));
+    });
+  }
+
+  // Real names from the M31, with Chrome's address bar showing (812x331).
+  const longNames = [
+    'بسكويت أوريو كلاسيك عبوة عائلية 12 قطعة',
+    'كيت كات شيكولاته باللبن 4 أصابع 41.5 جم',
+    'نوتيلا كريمة البندق بالكاكاو 350 جم',
+    'شامبو كلير للرجال ضد القشرة 400 مل',
+    'عرض خاص على منتجات العناية الشخصية',
+    'طقم حافظات طعام زجاج 5 قطع',
+    'خلاط كهربائي 600 وات بمطحنة',
+    'بسكويت أولكر بالشوكولاتة',
+  ];
+  for (final height in [360.0, 331.0, 300.0]) {
+    testScreen('800x${height.toInt()}: 8 long names are whole and the logos fit', (tester) async {
+      size(tester, Size(800, height));
+      await tester.pumpWidget(app(SpinTheWheelScreen(prizes: longNames, wheelLogoUrls: logos(8))));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(tester.takeException(), isNull);
+      final labels = tester
+          .renderObjectList<RenderParagraph>(
+            find.descendant(of: find.byType(FortuneWheel), matching: find.byType(RichText)),
+          )
+          .where((label) => longNames.contains(label.text.toPlainText()))
+          .toList();
+      expect(labels, hasLength(greaterThanOrEqualTo(8)));
+      for (final label in labels) {
+        expect(label.didExceedMaxLines, isFalse,
+            reason: '${label.text.toPlainText()} is cut at ${wheelRect(tester).width}');
+      }
+      for (final tile in tileRects(tester)) {
+        expect(tile.bottom, lessThanOrEqualTo(height));
+      }
+      // The header gives its height to the wheel; its sound button stays.
+      expect(find.byType(SwitchPointHeader), findsNothing);
+      expect(find.byType(GameSoundToggleButton), findsOneWidget);
     });
   }
 
