@@ -67,6 +67,11 @@
 ///   مينى»). The glued word must equal the two words joined exactly, the line
 ///   must have another word with 3 letters or more, and no letter slip is
 ///   allowed anywhere in the line ([gluedWordsMatch]).
+/// * TAG-170 (AIR-98), only for a line that names no product by EVERY rule
+///   above, the glued words included: the last word may be cut to exactly two
+///   letters AND one other word may be one ا/و/ي apart («توينكز شوكولاتة سو»
+///   for «توينكز شكولاتة سوبر 10ج»), see [cutWithVowelSlip]. The line must
+///   name exactly ONE product of the whole catalog, or nothing is filled.
 library;
 
 /// Most candidates one line may have and still be filled (all in the same
@@ -94,6 +99,10 @@ const int kMaxExtraLeadingWords = 2;
 /// TAG-167 (AIR-97): the shortest word that may be printed glued to its
 /// neighbour («فريرو» + «روشيه»). Two letters or fewer are the TAG-151 join.
 const int kGluedWordMinLength = 4;
+
+/// TAG-170 (AIR-98): the shortest word (both words) that may be one vowel
+/// apart in a line whose last word is cut to two letters.
+const int kCutVowelMinLength = 5;
 
 /// Marks a line whose barcode came from the catalog (audit on the receipt).
 const String kBarcodeSourceCatalogFill = 'catalog_fill';
@@ -673,6 +682,67 @@ class CatalogBarcodeFill {
   static List<String> _joinAt(List<String> words, int i) =>
       [...words.sublist(0, i), '${words[i]}${words[i + 1]}', ...words.sublist(i + 2)];
 
+  /// TAG-170 (AIR-98): the last word cut to two letters together with one
+  /// vowel slip («توينكز شوكولاتة سو» for «توينكز شكولاتة سوبر 10ج»). Each of
+  /// the two is accepted alone by the older rules, never both. Allowed only
+  /// when:
+  /// * the printed line ([printedLength]) is at least [kTruncatedLineMinLength]
+  ///   long and has 3 words or more, two of them with letters before the cut;
+  /// * the last word is exactly two letters with no digit (one letter starts
+  ///   too many words);
+  /// * exactly one word is [vowelApart] from its catalog word: not the first
+  ///   word (the brand), [kCutVowelMinLength] letters or more on both sides,
+  ///   no digit;
+  /// * every other word matches a catalog word exactly.
+  ///
+  /// Matching order: the exact words take their catalog words first, then the
+  /// vowel word, then the cut word, each from what is left, so the slip never
+  /// takes a word another line word equals.
+  ///
+  /// The words are compared as read: numbers glued to letters are NOT split
+  /// ([splitGluedNumbers]) and the one-word relaxation of AIR-95 ج does not
+  /// apply, since the slip is already this line's allowance. Used only by the
+  /// last pass of [candidates], which also asks for a single product.
+  static bool cutWithVowelSlip(String lineName, String catalogName) {
+    final line = _words(lineName);
+    final cat = _words(catalogName);
+    if (line.length < 3 || printedLength(lineName) < kTruncatedLineMinLength) return false;
+    final last = line.last;
+    if (last.length != 2 || _digits.hasMatch(last)) return false;
+    final before = line.sublist(0, line.length - 1);
+    if (before.where((w) => !_digits.hasMatch(w)).length < 2) return false;
+
+    final used = List<bool>.filled(cat.length, false);
+    int slip = -1;
+    for (int k = 0; k < before.length; k++) {
+      final c = _firstUnused(cat, used, (x) => x == before[k]);
+      if (c >= 0) {
+        used[c] = true;
+      } else if (k == 0 || slip >= 0) {
+        return false;
+      } else {
+        slip = k;
+      }
+    }
+    if (slip < 0) return false;
+    bool maySlip(String w) => w.length >= kCutVowelMinLength && !_digits.hasMatch(w);
+    final word = before[slip];
+    if (!maySlip(word)) return false;
+    // Any unused word one vowel apart that still leaves one for the cut.
+    for (int c = 0; c < cat.length; c++) {
+      if (used[c] || !maySlip(cat[c]) || !vowelApart(word, cat[c])) continue;
+      used[c] = true;
+      final cut = _firstUnused(
+        cat,
+        used,
+        (x) => x.length > last.length && !_digits.hasMatch(x) && x.startsWith(last),
+      );
+      if (cut >= 0) return true;
+      used[c] = false;
+    }
+    return false;
+  }
+
   static int _firstUnused(List<String> cat, List<bool> used, bool Function(String) test) {
     for (int c = 0; c < cat.length; c++) {
       if (!used[c] && test(cat[c])) return c;
@@ -692,7 +762,12 @@ class CatalogBarcodeFill {
   /// with a barcode only, as on the server. With [extended] (AIR-95 ب/ج) and
   /// no candidate by the older rules, the extended rules of [nameMatches] are
   /// tried on the whole catalog. TAG-167 (AIR-97): only when those give none
-  /// either, [gluedWordsMatch] is tried on the whole catalog.
+  /// either, [gluedWordsMatch] is tried on the whole catalog. TAG-170 (AIR-98):
+  /// last of all [cutWithVowelSlip], kept only when it gives a single
+  /// candidate. That is counted here, on the returned keys: two rows with the
+  /// same barcode are one candidate, a product with no barcode counts as its
+  /// own. So a caller that asks for [extended] without [includeNoBarcode]
+  /// would not see the no-barcode products in that count.
   static List<String> candidates(
     String lineName,
     Iterable<CatalogProductRef> catalog, {
@@ -728,7 +803,12 @@ class CatalogBarcodeFill {
     final second = pass((name) => nameMatches(lineName, name, vocabulary: vocab, extended: true));
     // TAG-167 (AIR-97): glued words, for the same reason only when the whole
     // line still names nothing.
-    return second.isNotEmpty ? second : pass((name) => gluedWordsMatch(lineName, name));
+    if (second.isNotEmpty) return second;
+    final glued = pass((name) => gluedWordsMatch(lineName, name));
+    if (glued.isNotEmpty) return glued;
+    // TAG-170 (AIR-98): a cut word with a vowel slip, for one product only.
+    final cut = pass((name) => cutWithVowelSlip(lineName, name));
+    return cut.length == 1 ? cut : const [];
   }
 
   /// TAG-158: the catalog name in a no-barcode [candidates] key, or null for a
