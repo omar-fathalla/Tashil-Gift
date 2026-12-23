@@ -2,10 +2,9 @@ import 'package:al_mraay/core/utils/claim_retry.dart';
 import 'dart:async';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_fortune_wheel/flutter_fortune_wheel.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import '../../../core/services/firebase_service.dart';
 import '../../../core/services/company_gifts_service.dart';
@@ -14,11 +13,15 @@ import '../../../core/widgets/game_sound_controls.dart';
 import '../../../core/utils/error_handler.dart';
 import '../../../core/animations/m3_motion.dart';
 import '../../../core/widgets/switch_point_branding.dart';
+import '../../admin/domain/campaign_branding.dart';
 import '../../admin/domain/event_model.dart';
 import '../../company_portal/domain/whatsapp_gateway_service.dart';
 import '../../company_portal/domain/whatsapp_winner_notification_service.dart';
 import 'winner_celebration_dialog.dart';
 import 'game_demo_banner.dart';
+import 'widgets/prize_wheel.dart';
+import 'widgets/wheel_logo_strip.dart';
+import '../domain/wheel_palette.dart';
 
 class SpinTheWheelScreen extends ConsumerStatefulWidget {
   final String transactionId;
@@ -32,6 +35,11 @@ class SpinTheWheelScreen extends ConsumerStatefulWidget {
   final String? customerName;
   final bool? enableWhatsAppWinnerNotification;
 
+  /// TAG-169: the campaign's look, passed by the caller so the first frame is
+  /// already right. The campaign read on this screen refreshes both.
+  final String brandColor;
+  final List<String> wheelLogoUrls;
+
   const SpinTheWheelScreen({
     super.key,
     this.transactionId = '',
@@ -44,6 +52,8 @@ class SpinTheWheelScreen extends ConsumerStatefulWidget {
     this.customerPhone,
     this.customerName,
     this.enableWhatsAppWinnerNotification,
+    this.brandColor = '',
+    this.wheelLogoUrls = const [],
   });
 
   @override
@@ -75,6 +85,12 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
   bool _whatsappSent = false;
   bool? _enableWhatsAppWinnerNotification;
   String? _resolvedCustomerPhone;
+  late String _brandColor;
+  late List<String> _wheelLogoUrls;
+
+  /// Keeps the running spin when the layout changes: the wheel's stream has
+  /// one listener for its whole life, so a rebuilt wheel would miss the stop.
+  final GlobalKey _wheelKey = GlobalKey();
 
   bool get _isWhatsAppEnabled =>
       _enableWhatsAppWinnerNotification ?? widget.enableWhatsAppWinnerNotification ?? true;
@@ -86,6 +102,8 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
   void initState() {
     super.initState();
     _resolvedCustomerPhone = widget.customerPhone;
+    _brandColor = widget.brandColor;
+    _wheelLogoUrls = CampaignBranding.normalizeLogos(widget.wheelLogoUrls);
     _enableWhatsAppWinnerNotification = widget.enableWhatsAppWinnerNotification;
     _loadPrizeImages();
     _preloadMetadataForWhatsApp();
@@ -132,6 +150,12 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
       final doc = await ref.read(firestoreProvider).collection('events').doc(widget.eventId).get();
       if (!doc.exists || !mounted) return;
       final event = EventModel.fromFirestore(doc);
+      if (event.brandColor != _brandColor || !listEquals(event.wheelLogoUrls, _wheelLogoUrls)) {
+        setState(() {
+          _brandColor = event.brandColor;
+          _wheelLogoUrls = event.wheelLogoUrls;
+        });
+      }
       final branchIdentifier = (widget.branchName != null && widget.branchName!.trim().isNotEmpty)
           ? widget.branchName!.trim()
           : (widget.branchId ?? '');
@@ -525,32 +549,14 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
     });
   }
 
-  List<Color> _generateSliceColors(ColorScheme colorScheme, int count) {
-    final baseColors = [
-      colorScheme.primary,
-      colorScheme.tertiary,
-      colorScheme.secondary,
-      colorScheme.onPrimaryFixedVariant,
-      colorScheme.onTertiaryFixedVariant,
-      colorScheme.onSecondaryFixedVariant,
-    ];
-
-    List<Color> result = [];
-    for (int i = 0; i < count; i++) {
-      result.add(baseColors[i % baseColors.length]);
-    }
-    return result;
-  }
-
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-    final displayList = _displayItems;
-    final sliceColors = _generateSliceColors(colorScheme, displayList.length);
+    final appTheme = Theme.of(context);
+    final brand = CampaignBranding.parseColor(_brandColor);
+    final palette = WheelPalette.of(brand ?? appTheme.colorScheme.primary);
 
     return Scaffold(
-      backgroundColor: colorScheme.surface,
+      backgroundColor: appTheme.colorScheme.surface,
       appBar: const SwitchPointHeader(
         subtitle: 'عجلة الحظ التفاعلية — السحب الفوري',
         customActions: [
@@ -567,312 +573,255 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
                 onExit: () => Navigator.of(context).pop(),
               ),
             Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-                child: Center(
-                  child: Container(
-                    constraints: const BoxConstraints(maxWidth: 580),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        // Celebratory or Informational Header Card
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              colors: [
-                                displayList.isEmpty
-                                    ? colorScheme.errorContainer.withValues(alpha: 0.8)
-                                    : colorScheme.primaryContainer.withValues(alpha: 0.8),
-                                colorScheme.surfaceContainerHighest,
-                              ],
-                            ),
-                          ),
-                          child: Column(
-                            children: [
-                              Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Icon(
-                                    displayList.isEmpty ? Icons.warning_amber_rounded : Icons.stars_rounded,
-                                    color: displayList.isEmpty ? colorScheme.error : colorScheme.primary,
-                                    size: 28,
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Flexible(
-                                    child: Text(
-                                      displayList.isEmpty
-                                          ? 'عذراً، لا تتوفر هدايا للسحب حالياً'
-                                          : 'مبروك! لقد تأهلت للسحب الفوري',
-                                      textAlign: TextAlign.center,
-                                      style: GoogleFonts.cairo(
-                                        fontSize: 20,
-                                        fontWeight: FontWeight.bold,
-                                        color: colorScheme.onSurface,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              if (widget.totalChances > 1 && displayList.isNotEmpty) ...[
-                                const SizedBox(height: 8),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                                  decoration: BoxDecoration(
-                                    color: colorScheme.primary,
-                                    borderRadius: BorderRadius.circular(20),
-                                  ),
-                                  child: Text(
-                                    '🎲 الفرصة $_currentRound من إجمالي ${widget.totalChances} فرص (متبقي: $_remainingChances)',
-                                    style: GoogleFonts.cairo(
-                                      fontSize: 12.5,
-                                      fontWeight: FontWeight.bold,
-                                      color: colorScheme.onPrimary,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                              const SizedBox(height: 6),
-                              Text(
-                                _isSpinning
-                                    ? 'العجلة تدور الآن... ترقّب هديتك القيمة!'
-                                    : (displayList.isEmpty
-                                        ? 'عذراً، نفدت الهدايا المخصصة لهذا الفرع حالياً'
-                                        : (widget.totalChances > 1
-                                            ? 'اسحب العجلة لاستخدام الفرصة رقم ($_currentRound)'
-                                            : 'اضغط على زر "لف العجلة" لتدوير العجلة وربح هديتك فوراً')),
-                                textAlign: TextAlign.center,
-                                style: GoogleFonts.cairo(
-                                  fontSize: 13,
-                                  color: colorScheme.onSurfaceVariant,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ],
-                          ),
+              child: Theme(
+                data: brand == null ? appTheme : palette.applyTo(appTheme, brand),
+                child: Builder(
+                  builder: (context) => _displayItems.isEmpty
+                      ? _buildNoGifts(context)
+                      : LayoutBuilder(
+                          builder: (context, constraints) => _buildGame(context, constraints.biggest, palette),
                         ),
+                ),
+              ),
+            ),
+            // On a phone held sideways the wheel needs that height.
+            if (MediaQuery.sizeOf(context).height >= 600) const SwitchPointFooter(),
+          ],
+        ),
+      ),
+    );
+  }
 
-                        if (displayList.isEmpty) ...[
-                          const SizedBox(height: 36),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
-                            decoration: BoxDecoration(
-                              color: colorScheme.surfaceContainer,
-                              borderRadius: BorderRadius.circular(24),
-                              border: Border.all(color: colorScheme.error.withValues(alpha: 0.3)),
-                            ),
-                            child: Column(
-                              children: [
-                                Container(
-                                  padding: const EdgeInsets.all(16),
-                                  decoration: BoxDecoration(
-                                    color: colorScheme.errorContainer.withValues(alpha: 0.2),
-                                    shape: BoxShape.circle,
-                                  ),
-                                  child: Icon(Icons.inventory_2_outlined, size: 48, color: colorScheme.error),
-                                ),
-                                const SizedBox(height: 16),
-                                Text(
-                                  'عذراً، نفدت كمية الهدايا في هذا الفرع حالياً',
-                                  textAlign: TextAlign.center,
-                                  style: GoogleFonts.cairo(
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.bold,
-                                    color: colorScheme.onSurface,
-                                  ),
-                                ),
-                                const SizedBox(height: 8),
-                                Text(
-                                  'جميع أصناف الهدايا المخصصة لـ (${widget.branchName ?? widget.branchId ?? 'الفرع المحدد'}) رصيدها صفر حالياً. يرجى التواصل مع إدارة الحملة لإعادة تعبئة رصيد الهدايا.',
-                                  textAlign: TextAlign.center,
-                                  style: GoogleFonts.cairo(
-                                    fontSize: 14,
-                                    color: colorScheme.onSurfaceVariant,
-                                  ),
-                                ),
-                                const SizedBox(height: 24),
-                                FilledButton.icon(
-                                  onPressed: () => Navigator.of(context).pop(),
-                                  icon: const Icon(Icons.arrow_back_rounded),
-                                  label: Text('الرجوع للشاشة السابقة', style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ] else ...[
-                          const SizedBox(height: 36),
+  /// TAG-169: the wheel takes all the space the other parts leave. It never
+  /// shrinks below a readable size; the page scrolls instead.
+  Widget _buildGame(BuildContext context, Size area, WheelPalette palette) {
+    const gap = 16.0;
+    final wheel = KeyedSubtree(
+      key: _wheelKey,
+      child: PrizeWheel(
+        items: _displayItems,
+        selected: selected.stream,
+        palette: palette,
+        spinning: _isSpinning,
+        onAnimationEnd: () {
+          // Pause 600ms on the final winning slice before triggering celebration
+          Future.delayed(const Duration(milliseconds: 600), () {
+            _onSpinEnd(_prizeIndex);
+          });
+        },
+      ),
+    );
 
-                          // The Fortune Wheel with Glowing Border
-                          Stack(
-                            alignment: Alignment.center,
-                            children: [
-                              // Outer Pulsing Glow
-                              Container(
-                                width: 370,
-                                height: 370,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: colorScheme.primary.withValues(alpha: _isSpinning ? 0.35 : 0.15),
-                                      blurRadius: _isSpinning ? 40 : 24,
-                                      spreadRadius: _isSpinning ? 8 : 2,
-                                    ),
-                                  ],
-                                ),
-                              ),
-
-                              // Wheel Frame
-                              Container(
-                                width: 350,
-                                height: 350,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  border: Border.all(
-                                    color: colorScheme.primaryContainer,
-                                    width: 6,
-                                  ),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: Colors.black.withValues(alpha: 0.25),
-                                      blurRadius: 16,
-                                      offset: const Offset(0, 6),
-                                    ),
-                                  ],
-                                ),
-                                child: ClipOval(
-                                  child: SelectionContainer.disabled(
-                                    child: FortuneWheel(
-                                      selected: selected.stream,
-                                      duration: const Duration(seconds: 14), // 14 seconds of thrilling, realistic spin
-                                      rotationCount: 16, // 16 full revolutions starting fast and decelerating smoothly
-                                      curve: FortuneCurve.spin,
-                                      indicators: [
-                                        FortuneIndicator(
-                                          alignment: Alignment.topCenter,
-                                          child: TriangleIndicator(
-                                            color: colorScheme.primaryContainer,
-                                            elevation: 8,
-                                          ),
-                                        ),
-                                      ],
-                                      onAnimationEnd: () {
-                                        // Pause 600ms on the final winning slice before triggering celebration
-                                        Future.delayed(const Duration(milliseconds: 600), () {
-                                          _onSpinEnd(_prizeIndex);
-                                        });
-                                      },
-                                      items: [
-                                        for (int i = 0; i < displayList.length; i++)
-                                          FortuneItem(
-                                            style: FortuneItemStyle(
-                                              color: sliceColors[i],
-                                              borderColor: Colors.white.withValues(alpha: 0.4),
-                                              borderWidth: 2,
-                                            ),
-                                            child: Padding(
-                                              padding: const EdgeInsets.symmetric(horizontal: 14),
-                                              child: Text(
-                                                displayList[i],
-                                                style: GoogleFonts.cairo(
-                                                  fontWeight: FontWeight.bold,
-                                                  fontSize: 13,
-                                                  color: Colors.white,
-                                                ),
-                                              ),
-                                            ),
-                                          ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ),
-
-                              // Center Hub
-                              Container(
-                                width: 54,
-                                height: 54,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  gradient: RadialGradient(
-                                    colors: [colorScheme.primaryContainer, colorScheme.primary],
-                                  ),
-                                  border: Border.all(color: Colors.white, width: 3),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: Colors.black.withValues(alpha: 0.3),
-                                      blurRadius: 8,
-                                    ),
-                                  ],
-                                ),
-                                child: const Icon(
-                                  Icons.card_giftcard_rounded,
-                                  size: 26,
-                                  color: Colors.white,
-                                ),
-                              ),
-                            ],
-                          ),
-
-                          const SizedBox(height: 42),
-
-                          // Pulsing / Interactive Spin Button
-                          if (!_gamePlayed)
-                            AnimatedBuilder(
-                              animation: _pulseAnimation,
-                              builder: (context, child) {
-                                return Transform.scale(
-                                  scale: _isSpinning ? 1.0 : _pulseAnimation.value,
-                                  child: child,
-                                );
-                              },
-                              child: Tooltip(
-                                message: 'اضغط هنا لتدوير العجلة الفائزة',
-                                waitDuration: const Duration(milliseconds: 400),
-                                child: Container(
-                                  constraints: const BoxConstraints(maxWidth: 320),
-                                  child: M3ActionButton(
-                                    label: _isSpinning ? 'العجلة تدور الآن...' : 'لف العجلة واربح!',
-                                    icon: _isSpinning ? Icons.refresh_rounded : Icons.play_arrow_rounded,
-                                    isLoading: _isSpinning,
-                                    variant: M3ButtonVariant.filled,
-                                    onPressed: _isSpinning ? null : () => _spin(),
-                                  ),
-                                ),
-                              ),
-                            ),
-                        ],
-
-                        if (_gamePlayed)
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-                            decoration: BoxDecoration(
-                              color: colorScheme.primaryContainer,
-                              borderRadius: BorderRadius.circular(16),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(Icons.check_circle_rounded, color: colorScheme.primary),
-                                const SizedBox(width: 8),
-                                Text(
-                                  'تم استلام الجائزة بنجاح',
-                                  style: GoogleFonts.cairo(
-                                    fontWeight: FontWeight.bold,
-                                    color: colorScheme.onPrimaryContainer,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                      ],
-                    ),
+    final wide = area.width >= 560 && area.width > area.height * 1.15;
+    if (wide) {
+      final side = (area.width * 0.36).clamp(260.0, 420.0);
+      return Padding(
+        padding: const EdgeInsets.all(gap),
+        child: Row(
+          spacing: gap,
+          children: [
+            Expanded(child: wheel),
+            SizedBox(
+              width: side,
+              child: Center(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: gap,
+                    children: [
+                      _buildHeadline(context),
+                      _buildAction(context),
+                      WheelLogoStrip(
+                        urls: _wheelLogoUrls,
+                        tileSize: WheelLogoStrip.tileFor(width: side, height: area.height * 0.2),
+                      ),
+                    ],
                   ),
                 ),
               ),
             ),
-            const SwitchPointFooter(),
           ],
+        ),
+      );
+    }
+
+    final width = area.width - gap * 2;
+    return SingleChildScrollView(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: area.height),
+        child: IntrinsicHeight(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: gap, vertical: 12),
+            child: Column(
+              spacing: gap,
+              children: [
+                _buildHeadline(context),
+                Expanded(
+                  child: WheelSpace(minHeight: min(width, area.height * 0.5), child: wheel),
+                ),
+                _buildAction(context),
+                if (_wheelLogoUrls.isNotEmpty)
+                  WheelLogoStrip(
+                    urls: _wheelLogoUrls,
+                    tileSize: WheelLogoStrip.tileFor(width: width, height: area.height * 0.092),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildHeadline(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    final hint = _isSpinning
+        ? 'العجلة تدور الآن... ترقّب هديتك القيمة!'
+        : (widget.totalChances > 1
+            ? 'اسحب العجلة لاستخدام الفرصة رقم ($_currentRound)'
+            : 'اضغط على زر "لف العجلة" لتدوير العجلة وربح هديتك فوراً');
+    return Container(
+      width: double.infinity,
+      constraints: const BoxConstraints(maxWidth: 580),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      decoration: BoxDecoration(
+        color: colorScheme.primaryContainer,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 4,
+        children: [
+          Text(
+            'مبروك! لقد تأهلت للسحب الفوري',
+            textAlign: TextAlign.center,
+            style: textTheme.titleLarge?.copyWith(
+              fontWeight: FontWeight.bold,
+              color: colorScheme.onPrimaryContainer,
+            ),
+          ),
+          if (widget.totalChances > 1)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              decoration: BoxDecoration(
+                color: colorScheme.primary,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Text(
+                '🎲 الفرصة $_currentRound من إجمالي ${widget.totalChances} فرص (متبقي: $_remainingChances)',
+                textAlign: TextAlign.center,
+                style: textTheme.labelMedium?.copyWith(
+                  fontWeight: FontWeight.bold,
+                  color: colorScheme.onPrimary,
+                ),
+              ),
+            ),
+          Text(
+            hint,
+            textAlign: TextAlign.center,
+            style: textTheme.bodyMedium?.copyWith(color: colorScheme.onPrimaryContainer),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// The spin button, or the confirmation once every chance is used.
+  Widget _buildAction(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    if (_gamePlayed) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+        decoration: BoxDecoration(
+          color: colorScheme.primaryContainer,
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 8,
+          children: [
+            Icon(Icons.check_circle_rounded, color: colorScheme.onPrimaryContainer),
+            Flexible(
+              child: Text(
+                'تم استلام الجائزة بنجاح',
+                style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.bold,
+                      color: colorScheme.onPrimaryContainer,
+                    ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+    return AnimatedBuilder(
+      animation: _pulseAnimation,
+      builder: (context, child) {
+        return Transform.scale(
+          scale: _isSpinning ? 1.0 : _pulseAnimation.value,
+          child: child,
+        );
+      },
+      child: Tooltip(
+        message: 'اضغط هنا لتدوير العجلة الفائزة',
+        waitDuration: const Duration(milliseconds: 400),
+        child: Container(
+          constraints: const BoxConstraints(maxWidth: 320),
+          child: M3ActionButton(
+            label: _isSpinning ? 'العجلة تدور الآن...' : 'لف العجلة واربح!',
+            icon: _isSpinning ? Icons.refresh_rounded : Icons.play_arrow_rounded,
+            isLoading: _isSpinning,
+            variant: M3ButtonVariant.filled,
+            onPressed: _isSpinning ? null : () => _spin(),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildNoGifts(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: Container(
+          constraints: const BoxConstraints(maxWidth: 580),
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+          decoration: BoxDecoration(
+            color: colorScheme.surfaceContainer,
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: colorScheme.error.withValues(alpha: 0.3)),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.inventory_2_outlined, size: 48, color: colorScheme.error),
+              const SizedBox(height: 16),
+              Text(
+                'عذراً، نفدت كمية الهدايا في هذا الفرع حالياً',
+                textAlign: TextAlign.center,
+                style: textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.bold,
+                  color: colorScheme.onSurface,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'جميع أصناف الهدايا المخصصة لـ (${widget.branchName ?? widget.branchId ?? 'الفرع المحدد'}) رصيدها صفر حالياً. يرجى التواصل مع إدارة الحملة لإعادة تعبئة رصيد الهدايا.',
+                textAlign: TextAlign.center,
+                style: textTheme.bodyMedium?.copyWith(color: colorScheme.onSurfaceVariant),
+              ),
+              const SizedBox(height: 24),
+              FilledButton.icon(
+                onPressed: () => Navigator.of(context).pop(),
+                icon: const Icon(Icons.arrow_back_rounded),
+                label: const Text('الرجوع للشاشة السابقة'),
+              ),
+            ],
+          ),
         ),
       ),
     );

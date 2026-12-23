@@ -2941,6 +2941,8 @@ class _ClientReceiptUploadScreenState
               customerPhone: enteredPhone,
               customerName: enteredName,
               enableWhatsAppWinnerNotification: isWaEnabled,
+              brandColor: currentEvent?.brandColor ?? '',
+              wheelLogoUrls: currentEvent?.wheelLogoUrls ?? const [],
             ),
           ),
         );
