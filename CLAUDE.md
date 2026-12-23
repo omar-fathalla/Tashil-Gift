@@ -116,6 +116,8 @@ docs/                 # التوثيق المرجعي (عربي)
 | مسار فاضي بعد البادئة | `CampaignSuspendedScreen` |
 | `EmulatorFixtureGiftClaimScreen.route`, `EmulatorMissingLedgerProbeScreen.route` | شاشات اختبار للـ emulator بس |
 
+**العنوان ما يتقلبش `/` (TAG-178):** Flutter بيكتب سجل زيادة في الـ history تحت الصفحة بعنوان فاضي، والـ `PathUrlStrategy` الأصلية بتحوّله لـ `/` (دخول الأدمن)، فـ«رجوع» ثم reload على `/c/<slug>` كان بيفتح دخول الأدمن. `url_strategy_web.dart` بيسيب نفس العنوان (`historyUrlFor` في `core/utils/app_url_paths.dart`)؛ ما ترجعش لـ `usePathUrlStrategy()`. وأول جزء من العنوان بيتقارن بحروف صغيرة (`/C/2027` = `/c/2027`)، والـ slug زي ما هو.
+
 Hosting rewrites (`firebase.json`): `/waha/**` ← `wahaProxy`، روابط المشاركة والبوابات ← `sharePreview` (OpenGraph)، والباقي ← `index.html`.
 
 **`sharePreview` بيرجّع `index.html` نفسه (TAG-123):** روابط المندوب والبوابات (`/c/`، `/client/`، `/promoter/`، `/portal/`، `/ops/`، `/ep/`...) بتعدّي على `sharePreview`، وده بيقرا `index.html` المنشور من `PUBLIC_SITE_ORIGIN` (كاش 5 دقايق، مهلة 1.5s، بالتوازي مع قراية الحملة) ويبدّل البلوك اللي بين `<!-- share-meta:start` و`<!-- share-meta:end -->` بعنوان ووصف وOG/Twitter الحملة. يعني أي تعديل في `<head>` أو سكريبتات البداية في `web/index.html` بيوصل للروابط دي، بس الـ tags اللي بتتغير حسب الحملة لازم تفضل جوه البلوك ده. لو القراية فشلت بيرجع للـ template القديم في `share_preview.js` (الـ header `X-Share-Preview-Shell` بيقول `index` ولا `fallback`). جرّب أي تعديل في `index.html` على `/c/<slug>` مش `/` بس.

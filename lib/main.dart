@@ -20,6 +20,7 @@ import 'core/theme/cairo_font_preload.dart';
 import 'core/update/app_update_checker.dart';
 import 'core/localization/locale_provider.dart';
 import 'core/services/firebase_service.dart';
+import 'core/utils/app_url_paths.dart';
 import 'core/utils/app_url_strategy.dart';
 import 'core/widgets/env_badge.dart';
 import 'core/widgets/campaign_suspended_screen.dart';
@@ -211,7 +212,9 @@ class MyApp extends ConsumerWidget {
 
   /// Single-resolution route builder for any given URI.
   /// Prevents Flutter Navigator from decomposing deep links into multiple intermediate routes.
-  Route<dynamic> _buildRouteForUri(Uri uri, {RouteSettings? originalSettings}) {
+  Route<dynamic> _buildRouteForUri(Uri rawUri, {RouteSettings? originalSettings}) {
+    // TAG-178: /C/2027 is the rep link too, not an unknown route.
+    final uri = withLowercaseRouteRoot(rawUri);
     final effectiveSettings = RouteSettings(
       name: uri.toString(),
       arguments: originalSettings?.arguments,
