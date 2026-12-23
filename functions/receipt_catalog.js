@@ -234,6 +234,9 @@ function typoApart(a, b) {
 /** Any one-word slip CatalogBarcodeFill allows (the first word too). */
 const slipApart = (w, t) => oneLetterApart(w, t) || vowelApart(w, t) || typoApart(w, t);
 
+/** TAG-167 (AIR-97): a word that may be printed glued to its neighbour. */
+const isGluable = (w) => w.length >= 4 && !DIGIT.test(w);
+
 /** Lookup tables over a catalog, built once per catalog version. */
 function buildIndex(catalog) {
   const tokenToIdx = new Map();
@@ -241,10 +244,13 @@ function buildIndex(catalog) {
   const nameToIdx = new Map();
   const firstToIdx = new Map();
   const deleteToTokens = new Map();
+  // TAG-167: two neighbouring catalog words joined («فريروروشيه») -> products.
+  const pairToIdx = new Map();
   const add = (map, k, v) => { if (!map.has(k)) map.set(k, []); map.get(k).push(v); };
   catalog.forEach((p, i) => {
     for (const t of tokensOf(p.productName)) add(tokenToIdx, t, i);
     const ws = words(p.productName);
+    for (let k = 0; k + 1 < ws.length; k++) if (isGluable(ws[k]) && isGluable(ws[k + 1])) add(pairToIdx, ws[k] + ws[k + 1], i);
     if (ws.length) add(firstToIdx, ws[0], i);
     const firsts = new Set([ws[0]]);
     // TAG-158: the first word with bare numbers and with glued numbers split.
@@ -274,7 +280,7 @@ function buildIndex(catalog) {
   const sortedTokens = [...tokenToIdx.keys()].sort();
   const vocab = vocabularyOf(catalog.filter((p) => str(p.productName).trim() && str(p.barcode).trim()).map((p) => p.productName));
   const vocabulary = { brands: new Set(vocab.brands), common: new Set(vocab.common), lists: vocab };
-  return { catalog, tokenToIdx, codeToIdx, nameToIdx, firstToIdx, deleteToTokens, del2ToTokens, sortedTokens, vocabulary };
+  return { catalog, tokenToIdx, codeToIdx, nameToIdx, firstToIdx, pairToIdx, deleteToTokens, del2ToTokens, sortedTokens, vocabulary };
 }
 
 /** Catalog tokens longer than [w] that start with [w] (binary search). */
@@ -338,23 +344,29 @@ const isShort = (w) => !DIGIT.test(w) && w.length <= 2;
  * neighbour (TAG-151 ب) is matched as the joined word. So a product must
  * match every word of 3+ letters loosely (or the word joined with its short
  * neighbour exactly). A line with no such word needs one equal word.
+ * TAG-167 (AIR-97): a word may also be two neighbouring catalog words glued
+ * («فريروروشيه»), or be joined with a 4+ letter neighbour the catalog glues
+ * («مكفتيز بسكويت» for «مكفتيزبسكويت»).
  */
 function productsForWords(ix, L, maxDrop, memo) {
   const out = new Set();
   if (L.length < 2) return out;
-  // A word may instead be joined with a 1-2 letter neighbour into one
-  // catalog word (TAG-151 ب): then the product holds that joined word.
+  // A word may instead be joined with a 1-2 letter neighbour (TAG-151 ب) or,
+  // both 4+ letters, with any neighbour (TAG-167) into one catalog word: then
+  // the product holds that joined word.
+  const joins2 = (a, b) => isGluable(a) && isGluable(b);
   const joinedWith = (k) => {
     const out2 = [];
-    if (k > 0 && isShort(L[k - 1])) out2.push(L[k - 1] + L[k]);
-    if (k + 1 < L.length && isShort(L[k + 1])) out2.push(L[k] + L[k + 1]);
+    if (k > 0 && (isShort(L[k - 1]) || joins2(L[k - 1], L[k]))) out2.push(L[k - 1] + L[k]);
+    if (k + 1 < L.length && (isShort(L[k + 1]) || joins2(L[k], L[k + 1]))) out2.push(L[k] + L[k + 1]);
     return out2;
   };
   const matchesOf = (k) => {
     const m = looseMatches(ix, L[k], memo);
     const joins = joinedWith(k);
-    if (!joins.length) return m;
-    const all = new Set(m);
+    const glued = ix.pairToIdx.get(L[k]) || [];
+    if (!joins.length && !glued.length) return m;
+    const all = new Set([...m, ...glued]);
     for (const j of joins) for (const i of ix.tokenToIdx.get(j) || []) all.add(i);
     return all;
   };
