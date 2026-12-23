@@ -72,6 +72,11 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
   final List<String> _wonPrizes = [];
   final Map<String, String> _prizeImages = {};
   Timer? _tickTimer;
+
+  /// TAG-173: true from the moment a spin is sent to the wheel until that spin
+  /// stops. Any other animation end must not claim a gift.
+  bool _spinSent = false;
+  Timer? _spinEndTimer;
   bool _whatsappSent = false;
   bool? _enableWhatsAppWinnerNotification;
   String? _resolvedCustomerPhone;
@@ -170,6 +175,7 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
 
   @override
   void dispose() {
+    _spinEndTimer?.cancel();
     _tickTimer?.cancel();
     selected.close();
     _pulseController.dispose();
@@ -227,7 +233,19 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
       }
     });
 
+    _spinSent = true;
     selected.add(_prizeIndex);
+  }
+
+  /// The wheel stopped. Holds 600ms on the winning slice, then celebrates.
+  void _onWheelStopped() {
+    if (!_spinSent) return;
+    _spinSent = false;
+    _spinEndTimer?.cancel();
+    _spinEndTimer = Timer(const Duration(milliseconds: 600), () {
+      if (!mounted) return;
+      _onSpinEnd(_prizeIndex);
+    });
   }
 
   /// TAG-154: the server picks the gift among the ones with stock in the
@@ -326,6 +344,8 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
     final displayList = _displayItems;
     if (displayList.isEmpty) return;
     final serverPrize = _serverPrize;
+    // TAG-173: when the server picks, the device never claims a slice itself.
+    if (_serverPicks && serverPrize == null) return;
     _serverPrize = null;
     final prize = serverPrize ?? displayList[index % displayList.length];
 
@@ -517,6 +537,8 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
   }
 
   void _resetDemo() {
+    _spinEndTimer?.cancel();
+    _spinSent = false;
     setState(() {
       _gamePlayed = false;
       _isSpinning = false;
@@ -746,6 +768,9 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
                                       selected: selected.stream,
                                       duration: const Duration(seconds: 14), // 14 seconds of thrilling, realistic spin
                                       rotationCount: 16, // 16 full revolutions starting fast and decelerating smoothly
+                                      // TAG-173: the package spins once on its own when the
+                                      // page opens, and ignores a spin asked for meanwhile.
+                                      animateFirst: false,
                                       curve: FortuneCurve.spin,
                                       indicators: [
                                         FortuneIndicator(
@@ -756,12 +781,7 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
                                           ),
                                         ),
                                       ],
-                                      onAnimationEnd: () {
-                                        // Pause 600ms on the final winning slice before triggering celebration
-                                        Future.delayed(const Duration(milliseconds: 600), () {
-                                          _onSpinEnd(_prizeIndex);
-                                        });
-                                      },
+                                      onAnimationEnd: _onWheelStopped,
                                       items: [
                                         for (int i = 0; i < displayList.length; i++)
                                           FortuneItem(
