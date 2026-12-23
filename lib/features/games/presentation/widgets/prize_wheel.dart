@@ -65,6 +65,9 @@ class PrizeWheel extends StatelessWidget {
                         selected: selected,
                         duration: const Duration(seconds: 14),
                         rotationCount: 16,
+                        // TAG-173: the package spins once on its own when the
+                        // page opens, and ignores a spin asked for meanwhile.
+                        animateFirst: false,
                         curve: FortuneCurve.spin,
                         indicators: const [],
                         onAnimationEnd: onAnimationEnd,
@@ -171,12 +174,22 @@ class WheelLabels {
         return WheelLabels._(
           style: _style(font),
           boxWidth: radius * (2 * _outer - 1),
-          innerPadding: math.max(0, (start ?? radius * 0.4) - radius * (1 - _outer)),
+          innerPadding: math.max(0, (start ?? _startWhenCut(font, radius, slope)) - radius * (1 - _outer)),
         );
       }
       font -= 1;
     }
   }
+
+  /// Where [lines] lines are no taller than the slice, past the hub.
+  static double _startOf(int lines, double font, double radius, double slope) =>
+      math.max(radius * _inner, font * 1.25 * lines / slope);
+
+  /// TAG-174: for names that do not fit even at the smallest size: all the
+  /// width [maxLines] lines have, and with many thin slices never less than
+  /// from 0.4 of the radius.
+  static double _startWhenCut(double font, double radius, double slope) =>
+      math.min(radius * 0.4, _startOf(maxLines, font, radius, slope));
 
   /// Where the text may start so that no name leaves its slice, or null when
   /// a name does not fit at this size.
@@ -185,7 +198,7 @@ class WheelLabels {
     for (final name in names) {
       double? own;
       for (var lines = 1; lines <= maxLines && own == null; lines++) {
-        final from = math.max(radius * _inner, font * 1.25 * lines / slope);
+        final from = _startOf(lines, font, radius, slope);
         final width = radius * _outer - from;
         if (width > 0 && _fits(name, font, width, lines)) own = from;
       }

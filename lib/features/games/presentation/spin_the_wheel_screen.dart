@@ -82,6 +82,11 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
   final List<String> _wonPrizes = [];
   final Map<String, String> _prizeImages = {};
   Timer? _tickTimer;
+
+  /// TAG-173: true from the moment a spin is sent to the wheel until that spin
+  /// stops. Any other animation end must not claim a gift.
+  bool _spinSent = false;
+  Timer? _spinEndTimer;
   bool _whatsappSent = false;
   bool? _enableWhatsAppWinnerNotification;
   String? _resolvedCustomerPhone;
@@ -195,6 +200,7 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
   @override
   void dispose() {
     _tickTimer?.cancel();
+    _spinEndTimer?.cancel();
     selected.close();
     _pulseController.dispose();
     super.dispose();
@@ -251,7 +257,19 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
       }
     });
 
+    _spinSent = true;
     selected.add(_prizeIndex);
+  }
+
+  /// The wheel stopped. Holds 600ms on the winning slice, then celebrates.
+  void _onWheelStopped() {
+    if (!_spinSent) return;
+    _spinSent = false;
+    _spinEndTimer?.cancel();
+    _spinEndTimer = Timer(const Duration(milliseconds: 600), () {
+      if (!mounted) return;
+      _onSpinEnd(_prizeIndex);
+    });
   }
 
   /// TAG-154: the server picks the gift among the ones with stock in the
@@ -350,6 +368,8 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
     final displayList = _displayItems;
     if (displayList.isEmpty) return;
     final serverPrize = _serverPrize;
+    // TAG-173: when the server picks, the device never claims a slice itself.
+    if (_serverPicks && serverPrize == null) return;
     _serverPrize = null;
     final prize = serverPrize ?? displayList[index % displayList.length];
 
@@ -541,6 +561,8 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
   }
 
   void _resetDemo() {
+    _spinEndTimer?.cancel();
+    _spinSent = false;
     setState(() {
       _gamePlayed = false;
       _isSpinning = false;
@@ -603,20 +625,19 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
         selected: selected.stream,
         palette: palette,
         spinning: _isSpinning,
-        onAnimationEnd: () {
-          // Pause 600ms on the final winning slice before triggering celebration
-          Future.delayed(const Duration(milliseconds: 600), () {
-            _onSpinEnd(_prizeIndex);
-          });
-        },
+        onAnimationEnd: _onWheelStopped,
       ),
     );
 
     final wide = area.width >= 560 && area.width > area.height * 1.15;
     if (wide) {
       final side = (area.width * 0.36).clamp(260.0, 420.0);
+      // TAG-174: a phone held sideways. Everything beside the wheel gets
+      // tighter, so both logo rows show without scrolling.
+      final short = area.height < 400;
+      final logoGap = short ? 8.0 : WheelLogoStrip.defaultGap;
       return Padding(
-        padding: const EdgeInsets.all(gap),
+        padding: EdgeInsets.all(short ? 8 : gap),
         child: Row(
           spacing: gap,
           children: [
@@ -625,17 +646,23 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
               width: side,
               child: Center(
                 child: SingleChildScrollView(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  padding: EdgeInsets.symmetric(vertical: short ? 0 : 8),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
-                    spacing: gap,
+                    spacing: short ? 8 : gap,
                     children: [
-                      _buildHeadline(context),
+                      _buildHeadline(context, compact: short),
                       _buildAction(context),
-                      WheelLogoStrip(
-                        urls: _wheelLogoUrls,
-                        tileSize: WheelLogoStrip.tileFor(width: side, height: area.height * 0.2),
-                      ),
+                      if (_wheelLogoUrls.isNotEmpty)
+                        WheelLogoStrip(
+                          urls: _wheelLogoUrls,
+                          gap: logoGap,
+                          tileSize: WheelLogoStrip.tileFor(
+                            width: side,
+                            height: area.height * (short ? 0.14 : 0.2),
+                            gap: logoGap,
+                          ),
+                        ),
                     ],
                   ),
                 ),
@@ -674,18 +701,24 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
     );
   }
 
-  Widget _buildHeadline(BuildContext context) {
+  Widget _buildHeadline(BuildContext context, {bool compact = false}) {
     final colorScheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
-    final hint = _isSpinning
-        ? 'العجلة تدور الآن... ترقّب هديتك القيمة!'
-        : (widget.totalChances > 1
-            ? 'اسحب العجلة لاستخدام الفرصة رقم ($_currentRound)'
-            : 'اضغط على زر "لف العجلة" لتدوير العجلة وربح هديتك فوراً');
+    final hintStyle = (compact ? textTheme.bodySmall : textTheme.bodyMedium)
+        ?.copyWith(color: colorScheme.onPrimaryContainer);
+    // TAG-174: both hints keep their place, so nothing below moves when the
+    // spin starts.
+    Widget hint(String text, {required bool visible}) => Visibility(
+          visible: visible,
+          maintainSize: true,
+          maintainAnimation: true,
+          maintainState: true,
+          child: Text(text, textAlign: TextAlign.center, style: hintStyle),
+        );
     return Container(
       width: double.infinity,
       constraints: const BoxConstraints(maxWidth: 580),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      padding: EdgeInsets.symmetric(horizontal: compact ? 8 : 16, vertical: compact ? 8 : 12),
       decoration: BoxDecoration(
         color: colorScheme.primaryContainer,
         borderRadius: BorderRadius.circular(16),
@@ -697,7 +730,7 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
           Text(
             'مبروك! لقد تأهلت للسحب الفوري',
             textAlign: TextAlign.center,
-            style: textTheme.titleLarge?.copyWith(
+            style: (compact ? textTheme.titleSmall : textTheme.titleLarge)?.copyWith(
               fontWeight: FontWeight.bold,
               color: colorScheme.onPrimaryContainer,
             ),
@@ -718,10 +751,17 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
                 ),
               ),
             ),
-          Text(
-            hint,
-            textAlign: TextAlign.center,
-            style: textTheme.bodyMedium?.copyWith(color: colorScheme.onPrimaryContainer),
+          Stack(
+            alignment: Alignment.center,
+            children: [
+              hint(
+                widget.totalChances > 1
+                    ? 'اسحب العجلة لاستخدام الفرصة رقم ($_currentRound)'
+                    : 'اضغط على زر "لف العجلة" لتدوير العجلة وربح هديتك فوراً',
+                visible: !_isSpinning,
+              ),
+              hint('العجلة تدور الآن... ترقّب هديتك القيمة!', visible: _isSpinning),
+            ],
           ),
         ],
       ),
@@ -767,6 +807,8 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
       child: Tooltip(
         message: 'اضغط هنا لتدوير العجلة الفائزة',
         waitDuration: const Duration(milliseconds: 400),
+        // Below the button it would cover the logos.
+        preferBelow: false,
         child: Container(
           constraints: const BoxConstraints(maxWidth: 320),
           child: M3ActionButton(

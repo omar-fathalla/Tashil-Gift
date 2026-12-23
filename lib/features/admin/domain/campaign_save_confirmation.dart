@@ -45,6 +45,12 @@ class CampaignSaveTexts {
   static const giftsSyncFailed =
       'الحملة اتحفظت، بس تحديث أرصدة هدايا الشركة ما اكتملش. افتح صفحة هدايا الشركة واتأكد من الأرقام.';
 
+  /// TAG-174: the title over the campaign links after a save. Only a new
+  /// campaign, or an edit that was just activated, went live.
+  static String savedTitle({required bool wentLive, required bool isAr}) => wentLive
+      ? (isAr ? 'تم تفعيل الحملة!' : 'Campaign Live on Firebase!')
+      : (isAr ? 'تم حفظ التعديل' : 'Changes saved');
+
   // TAG-43
   static const failedTitle = 'الحفظ فشل والحملة ما اتحفظتش';
   static const failedBody =

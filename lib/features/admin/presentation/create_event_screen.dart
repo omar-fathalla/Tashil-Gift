@@ -4944,10 +4944,12 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
     // TAG-112: «حفظ وتفعيل دلوقتي». The edit is confirmed at this point (this
     // runs for the normal, late and «تحقق» paths); the switch is written
     // before the links dialog, while the screen and ref are still alive.
+    var wentLive = widget.eventToEdit == null;
     if (_activateOnConfirm) {
       _activateOnConfirm = false;
       final uid = ref.read(firebaseAuthProvider).currentUser?.uid ?? '';
       final activated = await CampaignActivateNow.run(firestore, eventId: eventId, uid: uid);
+      wentLive = activated;
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -4961,7 +4963,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
     }
 
     if (mounted) {
-      await _showCampaignSuccessLinksDialog(context, event, eventId);
+      await _showCampaignSuccessLinksDialog(context, event, eventId, wentLive: wentLive);
       if (!mounted) return;
       if (widget.onSaved != null) {
         widget.onSaved!();
@@ -5294,8 +5296,9 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
   Future<void> _showCampaignSuccessLinksDialog(
     BuildContext context,
     EventModel event,
-    String eventId,
-  ) async {
+    String eventId, {
+    required bool wentLive,
+  }) async {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final isAr = ref.isArabic;
@@ -5349,7 +5352,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
             const SizedBox(width: 12),
             Expanded(
               child: Text(
-                isAr ? 'تم تفعيل الحملة!' : 'Campaign Live on Firebase!',
+                CampaignSaveTexts.savedTitle(wentLive: wentLive, isAr: isAr),
                 style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 18),
               ),
             ),
@@ -6540,7 +6543,9 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                           logoUrls: _wheelLogoUrls,
                           onColorChanged: (color) => setState(() => _brandColor = color),
                           onLogosChanged: (urls) => setState(() => _wheelLogoUrls = urls),
-                          onBusyChanged: (busy) => setState(() => _uploadingWheelLogos = busy),
+                          onBusyChanged: (busy) {
+                            if (mounted) setState(() => _uploadingWheelLogos = busy);
+                          },
                           upload: _uploadWheelLogo,
                         ),
                         TextFormField(
