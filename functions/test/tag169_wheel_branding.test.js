@@ -34,3 +34,14 @@ test("bad logo lists are refused", () => {
     assert.throws(() => cleanFields({ wheelLogoUrls: [bad] }), /رابط لوجو/);
   }
 });
+
+test("TAG-174: a repeated logo is saved once and does not count to the limit", () => {
+  const logos = Array.from({ length: 8 }, (_, i) => logo(i));
+  const out = cleanFields({ wheelLogoUrls: [logo(0), ...logos, logo(3)] });
+  assert.deepEqual(out.wheelLogoUrls, logos);
+  assert.throws(
+    () => cleanFields({ wheelLogoUrls: Array.from({ length: 9 }, (_, i) => logo(i)) }),
+    /أقصى عدد لوجوهات العجلة 8/,
+  );
+  assert.throws(() => cleanFields({ wheelLogoUrls: [logo(0), logo(0), "http://a/b.png"] }), /رابط لوجو/);
+});
