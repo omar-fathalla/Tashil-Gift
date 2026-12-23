@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../../../core/services/company_gifts_service.dart';
 import '../../../../core/utils/receipt_date_window.dart';
 import 'linked_gift_cleanup.dart';
+import 'campaign_branding.dart';
 
 /// Represents a specific quantity of an inventory gift allocated to a promotional rule
 class LinkedGiftAllocation {
@@ -900,6 +901,12 @@ class EventModel {
   final String targetCompany;
   final String companySlug;
   final String companyLogoUrl;
+
+  /// TAG-169: brand colour of the wheel page as `#RRGGBB`; empty = app colour.
+  final String brandColor;
+
+  /// TAG-169: logos shown under the wheel of this campaign only.
+  final List<String> wheelLogoUrls;
   final double minimumSpend;
   final List<String> requiredProducts;
   final String customPrompt;
@@ -1013,6 +1020,8 @@ class EventModel {
     required this.targetCompany,
     this.companySlug = '',
     this.companyLogoUrl = '',
+    this.brandColor = '',
+    this.wheelLogoUrls = const [],
     required this.minimumSpend,
     this.requiredProducts = const [],
     this.customPrompt = '',
@@ -1462,6 +1471,8 @@ class EventModel {
       targetCompany: data['targetCompany'] ?? '',
       companySlug: data['companySlug'] ?? '',
       companyLogoUrl: data['companyLogoUrl'] ?? data['logoUrl'] ?? '',
+      brandColor: CampaignBranding.normalizeColor(data['brandColor']),
+      wheelLogoUrls: CampaignBranding.normalizeLogos(data['wheelLogoUrls']),
       minimumSpend: (data['minimumSpend'] as num?)?.toDouble() ?? 0.0,
       requiredProducts: List<String>.from(data['requiredProducts'] ?? []),
       customPrompt: data['customPrompt'] ?? '',
@@ -1558,6 +1569,8 @@ class EventModel {
     'targetCompany',
     'companySlug',
     'companyLogoUrl',
+    'brandColor',
+    'wheelLogoUrls',
     'minimumSpend',
     'requiredProducts',
     'customPrompt',
@@ -1602,6 +1615,8 @@ class EventModel {
       'targetCompany': targetCompany,
       'companySlug': companySlug,
       'companyLogoUrl': companyLogoUrl,
+      'brandColor': brandColor,
+      'wheelLogoUrls': wheelLogoUrls,
       'minimumSpend': minimumSpend,
       'requiredProducts': requiredProducts,
       'customPrompt': customPrompt,
@@ -1661,6 +1676,8 @@ class EventModel {
     String? targetCompany,
     String? companySlug,
     String? companyLogoUrl,
+    String? brandColor,
+    List<String>? wheelLogoUrls,
     double? minimumSpend,
     List<String>? requiredProducts,
     String? customPrompt,
@@ -1706,6 +1723,8 @@ class EventModel {
       targetCompany: targetCompany ?? this.targetCompany,
       companySlug: companySlug ?? this.companySlug,
       companyLogoUrl: companyLogoUrl ?? this.companyLogoUrl,
+      brandColor: brandColor ?? this.brandColor,
+      wheelLogoUrls: wheelLogoUrls ?? this.wheelLogoUrls,
       minimumSpend: minimumSpend ?? this.minimumSpend,
       requiredProducts: requiredProducts ?? this.requiredProducts,
       customPrompt: customPrompt ?? this.customPrompt,

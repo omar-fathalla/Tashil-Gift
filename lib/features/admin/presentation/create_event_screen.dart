@@ -52,6 +52,7 @@ import 'widgets/campaign_activation_summary_dialog.dart';
 import 'widgets/campaign_try_receipt_dialog.dart';
 import 'widgets/campaign_save_pending_banner.dart';
 import 'widgets/campaign_size_warning_dialog.dart';
+import 'widgets/campaign_wheel_branding_editor.dart';
 
 
 class CreateEventScreen extends ConsumerStatefulWidget {
@@ -141,6 +142,11 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
   String _companyLogoUrl = '';
   Uint8List? _pickedLogoBytes;
   String? _pickedLogoFileName;
+
+  // TAG-169: look of this campaign's wheel page
+  String _brandColor = '';
+  List<String> _wheelLogoUrls = const [];
+  bool _uploadingWheelLogos = false;
 
   String _selectedGameType = 'wheel';
   List<CompanyGiftModel> _companyGifts = [];
@@ -259,6 +265,8 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
     _targetCompanyController = TextEditingController(text: e?.targetCompany ?? '');
     _companySlugController = TextEditingController(text: e?.companySlug ?? '');
     _companyLogoUrl = e?.companyLogoUrl ?? '';
+    _brandColor = e?.brandColor ?? '';
+    _wheelLogoUrls = e?.wheelLogoUrls ?? const [];
     _minimumSpendController = TextEditingController(
       text: (e?.minimumSpend != null && e!.minimumSpend > 0)
           ? (e.minimumSpend == e.minimumSpend.roundToDouble()
@@ -889,6 +897,31 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
         );
       }
     }
+  }
+
+  /// TAG-169: stores one wheel logo. Unlike the company logo it never touches
+  /// the company, and an error reaches the editor instead of being hidden.
+  Future<String> _uploadWheelLogo(Uint8List bytes, WheelLogoType type) async {
+    final slug = _formSlug.replaceAll(RegExp(r'[^a-z0-9-]'), '');
+    final stamp = DateTime.now().microsecondsSinceEpoch;
+    final file = ref.read(firebaseStorageProvider).ref().child(
+          'company_logos/wheel_${slug.isEmpty ? 'campaign' : slug}_$stamp.${type.extension}',
+        );
+    await file
+        .putData(bytes, SettableMetadata(contentType: type.contentType, cacheControl: 'public, max-age=31536000'))
+        .timeout(const Duration(seconds: 30));
+    return file.getDownloadURL().timeout(const Duration(seconds: 10));
+  }
+
+  /// A save now would miss the logos still on their way.
+  bool _wheelLogosBlockSave({bool quiet = false}) {
+    if (!_uploadingWheelLogos) return false;
+    if (!quiet) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('استنى لحد ما لوجوهات العجلة تترفع، وبعدين احفظ.')),
+      );
+    }
+    return true;
   }
 
   Future<String> _uploadLogoIfNeeded(String slug) async {
@@ -4313,6 +4346,8 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
         targetCompany: _targetCompanyController.text.trim(),
         companySlug: rawSlug.isNotEmpty ? rawSlug : _targetCompanyController.text.trim().toLowerCase(),
         companyLogoUrl: finalLogoUrl,
+        brandColor: _brandColor,
+        wheelLogoUrls: _wheelLogoUrls,
         minimumSpend: _minimumSpendController.text.trim().toDoubleOrNull() ?? 0,
         requiredProducts: productsList,
         // TAG-156: the prompt's branch line follows the saved branches.
@@ -4501,7 +4536,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
   /// claims, stats and auto-close never read that collection.
   Future<void> _saveDraft({bool quiet = false}) async {
     if (quiet && (_isLoading || _eventNameController.text.trim().isEmpty)) return;
-    if (_contentBlocksSave()) return;
+    if (_contentBlocksSave() || _wheelLogosBlockSave(quiet: quiet)) return;
     if (_eventNameController.text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('اكتب اسم الحملة الأول عشان تحفظ المسودة.', style: GoogleFonts.cairo())),
@@ -4564,7 +4599,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
   }
 
   Future<void> _saveEvent() async {
-    if (_contentBlocksSave()) return;
+    if (_contentBlocksSave() || _wheelLogosBlockSave()) return;
     if (!_formKey.currentState!.validate()) {
       // TAG-36: open the step that holds the first field with an error.
       final step = _firstWizardStepWithError();
@@ -6499,6 +6534,14 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                               ),
                             ],
                           ),
+                        ),
+                        CampaignWheelBrandingEditor(
+                          brandColor: _brandColor,
+                          logoUrls: _wheelLogoUrls,
+                          onColorChanged: (color) => setState(() => _brandColor = color),
+                          onLogosChanged: (urls) => setState(() => _wheelLogoUrls = urls),
+                          onBusyChanged: (busy) => setState(() => _uploadingWheelLogos = busy),
+                          upload: _uploadWheelLogo,
                         ),
                         TextFormField(
                           controller: _welcomeTitleController,
