@@ -256,8 +256,12 @@ void main() {
           'Offer items on the receipt: 212 EGP. Required: 345 EGP.');
     });
 
+    test('belowMinimum shows them too (TAG-179)', () {
+      expect(hint(kind: ReceiptIssueKind.belowMinimum), hint());
+    });
+
     test('the general text stays when the amount is not the reason', () {
-      expect(hint(kind: ReceiptIssueKind.belowMinimum), isNull);
+      expect(hint(kind: ReceiptIssueKind.noProducts), isNull);
       expect(hint(eligible: null), isNull);
       expect(hint(eligible: 345), isNull);
       expect(hint(minimum: 0), isNull);

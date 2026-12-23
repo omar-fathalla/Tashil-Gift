@@ -1587,6 +1587,35 @@ class AiReceiptService {
       _firstCheck(targetModel, primaryFallback, fallbackModel2, contentParts,
           budget: budget, perCall: perCall);
 
+  /// TAG-179: a receipt read as accepted, then refused here because the final
+  /// company total is under [minimumSpend], still carries the reading's «the
+  /// receipt met the minimum». This replaces it with the final amounts. Texts
+  /// only: [AiReceiptAnalysisResult.isValid] never changes. With rules
+  /// ([hasRules]) the conditions stay empty, so the screen builds its own
+  /// reasons from the rules.
+  @visibleForTesting
+  static AiReceiptAnalysisResult withSpendShortfallReason(
+    AiReceiptAnalysisResult result, {
+    required double minimumSpend,
+    required bool hasRules,
+  }) {
+    if (result.isValid ||
+        !result.isBranchMatched ||
+        result.unfulfilledConditions.isNotEmpty ||
+        minimumSpend <= 0 ||
+        result.targetCompanyTotal >= minimumSpend) {
+      return result;
+    }
+    String amount(double v) =>
+        v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(2);
+    final reason =
+        'إجمالي منتجات الشركة ${amount(result.targetCompanyTotal)} ج.م، أقل من الحد الأدنى المطلوب ${amount(minimumSpend)} ج.م.';
+    return result.copyWith(
+      message: reason,
+      unfulfilledConditions: hasRules ? null : [reason],
+    );
+  }
+
   /// The company total that agrees with the company lines (outside a
   /// consuming ladder). A sum above [readTotal] always wins (AIR-58). A sum
   /// below it wins only when there are company lines and each has a price and
@@ -2291,6 +2320,10 @@ isValid (boolean), receiptNumber (string), targetCompanyTotal (number), receiptD
           }
         }
 
+        // TAG-179: the message was written for an accepted receipt, so it is
+        // wrong if the final amount turns out to be short.
+        var acceptedText = result.isValid;
+
         // Cross-seam line deduplication for genuine multi-part long receipts (AIR-39 & AIR-61)
         // When allowComplementaryReceipts is enabled, separate receipts legitimately contain repeated purchases
         // of the same product (e.g. buying another CDM chocolate to complete the required spend).
@@ -2801,6 +2834,9 @@ isValid (boolean), receiptNumber (string), targetCompanyTotal (number), receiptD
 
             if (isAllowed) {
               final wasBranchFailure = !result.isBranchMatched;
+              if (wasBranchFailure && result.message.contains('فرع')) {
+                acceptedText = true;
+              }
 
               result = result.copyWith(
                 isBranchMatched: true,
@@ -2940,6 +2976,10 @@ isValid (boolean), receiptNumber (string), targetCompanyTotal (number), receiptD
                 lower.contains('فرع غير معتمد');
             return !isSpuriousChainError;
           }).toList();
+          // The refusal was only about the branch, and the branch is right.
+          if (cleanedUnfulfilled.isEmpty && result.unfulfilledConditions.isNotEmpty) {
+            acceptedText = true;
+          }
 
           final isStillFailed = cleanedUnfulfilled.isNotEmpty ||
               (minimumSpend > 0 && result.targetCompanyTotal < minimumSpend);
@@ -3096,6 +3136,14 @@ isValid (boolean), receiptNumber (string), targetCompanyTotal (number), receiptD
               result = result.copyWith(receiptDate: normalizedDateStr);
             }
           }
+        }
+
+        if (acceptedText) {
+          result = withSpendShortfallReason(
+            result,
+            minimumSpend: minimumSpend,
+            hasRules: promotionalRules.isNotEmpty,
+          );
         }
 
         final finalResult = result.copyWith(
