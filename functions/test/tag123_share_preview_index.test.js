@@ -224,11 +224,11 @@ test("$ patterns and markup in query values stay literal and escaped", async () 
 });
 
 // TAG-132: the splash is dismissed only by flutter-first-frame (no observer
-// on <flutter-view>), and both pages carry the 20s/40s watchdog.
+// on <flutter-view>), and both pages carry the splash watchdog (timings: tag176_splash_watchdog.test.js).
 function assertSplashDismissAndWatchdog(body) {
   assert.equal(body.includes("MutationObserver"), false, "no dismiss MutationObserver");
   assert.equal(count(body, "addEventListener('flutter-first-frame', dismissSplashLoader)"), 1);
-  for (const marker of ["splash-retry", "}, 20000);", "}, 40000);", "tashil_splash_autoreload", "tashilHardReload"]) {
+  for (const marker of ["splash-retry", "}, 20000);", "setTimeout(check, 40000);", "tashil_splash_autoreload", "tashilHardReload"]) {
     assert.ok(body.includes(marker), marker);
   }
 }
