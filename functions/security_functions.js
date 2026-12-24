@@ -865,6 +865,41 @@ function sanitizeDecrements(raw) {
   }).filter((item) => item.prizeIdentifier && item.count > 0 && item.count <= 100);
 }
 
+/**
+ * TAG-175: a wheel claim where the device picked the gift (pages older than
+ * TAG-154, or one that could not read the campaign). The test is on the
+ * request, not on event.gameType: "all offers" and WhatsApp claim in wheel
+ * campaigns with "claim" and "whatsapp", and a rule may use another game.
+ */
+function isLegacyWheelClaim(decrement) {
+  return !!decrement && decrement.gameType === "wheel" && decrement.wheelPick !== true;
+}
+
+const LEGACY_WHEEL_REJECTED = "legacy_wheel_rejected";
+
+/**
+ * TAG-175: system_settings/claims.rejectLegacyWheel. Off by default, and off
+ * when it cannot be read.
+ */
+async function rejectsLegacyWheel(db) {
+  try {
+    const snap = await db.collection("system_settings").doc("claims").get();
+    return snap.exists && (snap.data() || {}).rejectLegacyWheel === true;
+  } catch (_) {
+    return false;
+  }
+}
+
+/** The device sends no gift id for a wheel gift: take it from the stock row. */
+function fillGiftIds(entries, granted, stockRows) {
+  return entries.map((entry) => {
+    if (String(entry.giftId || "").trim()) return entry;
+    const row = stockRows[granted.findIndex((d) => d.prizeIdentifier === String(entry.giftName || ""))];
+    const giftId = String((row && row.giftId) || "").trim();
+    return giftId ? Object.assign({}, entry, { giftId }) : entry;
+  });
+}
+
 async function recordShards(db, eventId, decrement) {
   const shardId = String(Math.floor(Math.random() * 10));
   const keys = [
@@ -1194,7 +1229,7 @@ function claimedGiftsAfterClaim(receipt, createdReceipt, clientGifts, granted, s
       isVoucher: d.isVoucher === true || row.giftType === "voucher",
     });
   });
-  return prior.concat(entries);
+  return prior.concat(fillGiftIds(entries, granted, stockRows));
 }
 
 async function applyCampaignPrizeClaim(db, input) {
@@ -1239,6 +1274,10 @@ async function applyCampaignPrizeClaim(db, input) {
   if (wheelPick && decrements.length !== 1) {
     throw new HttpsError("invalid-argument", "A wheel spin claims one gift at a time.");
   }
+
+  // One extra read, and only for a request shaped like the old wheel.
+  const legacyWheel = decrements.find(isLegacyWheelClaim) || null;
+  const rejectLegacy = !!legacyWheel && !staff && await rejectsLegacyWheel(db);
 
   const eventRef = db.collection("events").doc(eventId);
   const receiptRef = receiptId ? db.collection("receipts_transactions").doc(receiptId) : null;
@@ -1304,6 +1343,11 @@ async function applyCampaignPrizeClaim(db, input) {
     }
 
     if (spinIndex != null) requireActive();
+
+    const tracksStock = Array.isArray(event.allocatedPrizes) && event.allocatedPrizes.length > 0;
+    if (rejectLegacy && tracksStock) {
+      throw new HttpsError("failed-precondition", "حدّث التطبيق أو الصفحة وجرّب تاني.", { reason: LEGACY_WHEEL_REJECTED });
+    }
 
     // TAG-101: set-backed rules keep their product lists in
     // events/{id}/products. Rebuild them from this receipt's lines only (a
@@ -1655,8 +1699,26 @@ async function applyCampaignPrizeClaim(db, input) {
       if (pooledSources.length > 0) payload.claim_stock_sources = pooledSources;
       tx.set(receiptRef, payload, { merge: true });
     }
-    return { applied, hadReceipt: !!receipt, trim, wheel: wheelResult };
+    return {
+      applied, hadReceipt: !!receipt, trim, wheel: wheelResult,
+      legacyWheel: legacyWheel && tracksStock ? { strictBranchStock: strictBranchStock(prizes) } : null,
+    };
   });
+
+  if (result.legacyWheel) {
+    // Read before the switch is turned on. No customer data here.
+    console.warn(JSON.stringify({
+      severity: "WARNING",
+      fn: "decrementCampaignPrize",
+      event: "legacy_wheel_claim",
+      eventId,
+      receiptId: receiptId || null,
+      uid: actor.uid || null,
+      gameType: legacyWheel.gameType,
+      strictBranchStock: result.legacyWheel.strictBranchStock,
+      role: actor.role || (staff ? "staff" : partner ? "partner" : system ? "system" : "anonymous"),
+    }));
+  }
 
   // A replayed spin was counted the first time.
   if (!result.replayed) await Promise.all(decrements.map((decrement) => recordShards(db, eventId, decrement).catch((err) => {
@@ -1740,6 +1802,7 @@ async function decrementCampaignPrizeImpl(request) {
       system: false,
       allowCreateReceipt: false,
       uid: request.auth.uid,
+      role,
       token,
     },
   });

@@ -159,16 +159,20 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
   /// The campaign tracks stock (allocatedPrizes). Then the server picks the
   /// gift for every spin (TAG-154). Legacy campaigns keep the device pick.
   bool _hasAllocation = false;
+
+  /// TAG-175: the campaign was read at least once. Until then nobody knows
+  /// who picks the gift, so a real receipt must not spin.
+  bool _campaignRead = false;
   Future<void>? _liveLoad;
 
   /// The gift the server picked for the spin in progress.
   String? _serverPrize;
 
-  bool get _serverPicks =>
-      !widget.isDemo &&
-      widget.transactionId.isNotEmpty &&
-      widget.eventId.isNotEmpty &&
-      _hasAllocation;
+  /// A real receipt of a campaign: the spin ends in a claim.
+  bool get _needsCampaign =>
+      !widget.isDemo && widget.transactionId.isNotEmpty && widget.eventId.isNotEmpty;
+
+  bool get _serverPicks => _needsCampaign && _hasAllocation;
 
   Future<void> _loadLiveBranchStockPrizes() {
     return _liveLoad = _doLoadLiveBranchStockPrizes();
@@ -180,6 +184,8 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
       final doc = await ref.read(firestoreProvider).collection('events').doc(widget.eventId).get();
       if (!doc.exists || !mounted) return;
       final event = EventModel.fromFirestore(doc);
+      if (event.allocatedPrizes.isNotEmpty) _hasAllocation = true;
+      _campaignRead = true;
       if (event.brandColor != _brandColor || !listEquals(event.wheelLogoUrls, _wheelLogoUrls)) {
         setState(() {
           _brandColor = event.brandColor;
@@ -191,7 +197,6 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
           : (widget.branchId ?? '');
 
       if (event.allocatedPrizes.isEmpty) return;
-      _hasAllocation = true;
 
       final base = _items.isNotEmpty ? _items : widget.prizes;
       final byRule = widget.appliedRules.isNotEmpty && event.giftsDependOnRule;
@@ -274,6 +279,16 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
     } catch (_) {}
     if (!mounted) return;
 
+    if (_needsCampaign && !_campaignRead) {
+      await _loadLiveBranchStockPrizes();
+      if (!mounted) return;
+      if (!_campaignRead) {
+        final strings = AppStrings.fromLocale(ref.read(localeProvider).languageCode);
+        _stopWithMessage(strings.wheelCampaignNotLoaded, retryLabel: strings.wheelTryAgain);
+        return;
+      }
+    }
+
     if (_serverPicks) {
       try {
         final label = await _claimServerSpin();
@@ -282,22 +297,12 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
         _prizeIndex = _sliceIndexFor(label);
       } catch (e) {
         if (!mounted) return;
-        final colors = Theme.of(context).colorScheme;
         final lost = _isConnectionLost(e);
         final strings = AppStrings.fromLocale(ref.read(localeProvider).languageCode);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(lost ? strings.wheelSpinConnectionLost : AppErrorHandler.claimFailureMessage(e)),
-            backgroundColor: colors.error,
-            // The bar covers the spin button, so it carries its own.
-            action: lost
-                ? SnackBarAction(label: strings.wheelSpinAgain, textColor: colors.onError, onPressed: _spin)
-                : null,
-          ),
+        _stopWithMessage(
+          lost ? strings.wheelSpinConnectionLost : AppErrorHandler.claimFailureMessage(e),
+          retryLabel: lost ? strings.wheelSpinAgain : null,
         );
-        setState(() {
-          _isSpinning = false;
-        });
         return;
       }
     } else {
@@ -319,6 +324,22 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
 
     _spinSent = true;
     selected.add(_prizeIndex);
+  }
+
+  /// Ends a spin that never reached the wheel. The bar covers the spin button,
+  /// so with [retryLabel] it carries its own.
+  void _stopWithMessage(String message, {String? retryLabel}) {
+    final colors = Theme.of(context).colorScheme;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: colors.error,
+        action: retryLabel == null
+            ? null
+            : SnackBarAction(label: retryLabel, textColor: colors.onError, onPressed: _spin),
+      ),
+    );
+    setState(() => _isSpinning = false);
   }
 
   /// The wheel stopped. Holds 600ms on the winning slice, then celebrates.
