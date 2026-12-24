@@ -2954,6 +2954,9 @@ class _ClientReceiptUploadScreenState
               enableWhatsAppWinnerNotification: isWaEnabled,
               brandColor: currentEvent?.brandColor ?? '',
               wheelLogoUrls: currentEvent?.wheelLogoUrls ?? const [],
+              appliedRules: [
+                for (final m in compositeBundle.matchedRules) m.rule,
+              ],
             ),
           ),
         );

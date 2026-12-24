@@ -40,6 +40,10 @@ class SpinTheWheelScreen extends ConsumerStatefulWidget {
   final String brandColor;
   final List<String> wheelLogoUrls;
 
+  /// TAG-182: the campaign rules this receipt met. Their gifts all show on the
+  /// wheel. Empty when the caller does not know them.
+  final List<PromotionalRuleItem> appliedRules;
+
   const SpinTheWheelScreen({
     super.key,
     this.transactionId = '',
@@ -54,6 +58,7 @@ class SpinTheWheelScreen extends ConsumerStatefulWidget {
     this.enableWhatsAppWinnerNotification,
     this.brandColor = '',
     this.wheelLogoUrls = const [],
+    this.appliedRules = const [],
   });
 
   @override
@@ -63,15 +68,22 @@ class SpinTheWheelScreen extends ConsumerStatefulWidget {
 class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
     with SingleTickerProviderStateMixin {
   final StreamController<int> selected = StreamController<int>();
+
+  /// The gifts sent to the server as spin candidates.
   List<String> _items = [];
 
+  /// TAG-182: gifts shown beside [_items] and never sent to the server. Only
+  /// filled when the server picks, so the device can never pick one of them.
+  List<String> _extraItems = const [];
+
   List<String> get _displayItems {
-    if (_items.isEmpty) return const [];
-    if (_items.length == 1) {
+    final shown = _extraItems.isEmpty ? _items : [..._items, ..._extraItems];
+    if (shown.isEmpty) return const [];
+    if (shown.length == 1) {
       // FortuneWheel asserts items.length > 1; duplicate single item into 2 slices
-      return [_items.first, _items.first];
+      return [shown.first, shown.first];
     }
-    return _items;
+    return shown;
   }
 
   bool _isSpinning = false;
@@ -191,6 +203,16 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
         setState(() {
           _items = cleaned;
         });
+      }
+      // A spin waits for this load before it asks the server, so the slices
+      // may still change until the spin is sent.
+      if (mounted && _serverPicks && !_spinSent) {
+        final extra = event.extraWheelGiftNames(
+          drawNames: _items,
+          appliedRules: widget.appliedRules,
+          branch: branchIdentifier,
+        );
+        setState(() => _extraItems = extra);
       }
     } catch (e) {
       debugPrint('⚠️ SpinTheWheelScreen._loadLiveBranchStockPrizes error: $e');
