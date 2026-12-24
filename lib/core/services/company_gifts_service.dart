@@ -1787,6 +1787,7 @@ class CompanyGiftsService {
       label: pick['label'].toString().trim(),
       giftName: (pick['giftName'] ?? '').toString().trim(),
       giftId: (pick['giftId'] ?? '').toString().trim(),
+      remainingChances: (pick['remainingChances'] as num?)?.toInt(),
     );
   }
 
@@ -2242,10 +2243,19 @@ class CompanyGiftsService {
 
 /// The gift the server picked for one wheel spin (TAG-154).
 class WheelSpinResult {
-  const WheelSpinResult({required this.label, required this.giftName, required this.giftId});
+  const WheelSpinResult({
+    required this.label,
+    required this.giftName,
+    required this.giftId,
+    this.remainingChances,
+  });
 
   /// Slice text to land on, with the voucher value suffix when relevant.
   final String label;
   final String giftName;
   final String giftId;
+
+  /// Chances the receipt still has, as the server saved them. Null from an
+  /// older server.
+  final int? remainingChances;
 }
