@@ -93,6 +93,8 @@ test("multi-chance wheel: one claim per chance, then closed; claimed_gifts is th
     }, { decrements: [{ prizeIdentifier: "g100", branchId: "b1", count: 1, gameType: "wheel" }] });
     assert.strictEqual(stored(db).remaining_chances, left);
     assert.strictEqual(stored(db).claimed_gifts.length, 3 - left);
+    // TAG-175: the empty id is filled from the stock row.
+    assert.ok(stored(db).claimed_gifts.every((g) => g.giftId === "g100"));
   }
   await assert.rejects(claim(db, { game_played: true }), alreadyClaimed);
   assert.strictEqual(stock(db), 7);
