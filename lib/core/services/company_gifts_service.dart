@@ -1753,10 +1753,15 @@ class CompanyGiftsService {
   /// The device only sends the slice names it shows; the server picks among
   /// the gifts that still have stock in that branch. No local fallback: a
   /// device must never decide or deduct a wheel gift by itself.
+  ///
+  /// [spinIndex] is how many gifts the screen already showed (TAG-190). When
+  /// the receipt holds more, the answer of this spin was lost before, and the
+  /// server returns that gift again without a new deduction.
   Future<WheelSpinResult> claimWheelSpin({
     required String eventId,
     required String receiptId,
     required List<String> candidates,
+    required int spinIndex,
     String? branchId,
     Map<String, dynamic>? receiptPatch,
   }) async {
@@ -1768,6 +1773,7 @@ class CompanyGiftsService {
         {
           'prizeIdentifier': wheelPickSentinel,
           'wheelPick': true,
+          'spinIndex': spinIndex,
           'candidates': candidates,
           'branchId': branchId,
           'count': 1,

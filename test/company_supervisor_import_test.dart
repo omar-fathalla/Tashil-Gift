@@ -60,7 +60,7 @@ void main() {
       IntCellValue(1060249094),
       TextCellValue('اسم أطول ومكتمل'),
     ]);
-    final bytes = Uint8List.fromList(excel.save()!);
+    final bytes = Uint8List.fromList(excel.encode()!);
     final result = parseCompanySupervisorWorkbook(bytes, fileName: 'supervisors.xlsx');
 
     expect(result.uniqueCount, 1);

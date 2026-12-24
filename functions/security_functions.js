@@ -811,6 +811,30 @@ function sanitizeWheelCandidates(raw) {
   return out;
 }
 
+/** TAG-190: how many gifts the screen already showed, or null (old clients). */
+function sanitizeSpinIndex(raw) {
+  return Number.isInteger(raw) && raw >= 0 && raw <= 100 ? raw : null;
+}
+
+/**
+ * TAG-190: the gift this spin already won, when its answer was lost on the way
+ * to the screen. Null means a new spin. The chances left also count recorded
+ * gifts the screen has not shown yet.
+ */
+function recordedSpin(receipt, spinIndex) {
+  if (spinIndex == null || !claimStarted(receipt) || !Array.isArray(receipt.prizes_won)) return null;
+  const won = receipt.prizes_won.map((x) => String(x || "")).filter(Boolean);
+  if (won.length <= spinIndex) return null;
+  const gifts = Array.isArray(receipt.claimed_gifts) ? receipt.claimed_gifts : [];
+  const gift = (gifts.length === won.length && gifts[spinIndex]) || {};
+  return {
+    label: won[spinIndex],
+    giftName: String(gift.giftName || won[spinIndex]),
+    giftId: String(gift.giftId || ""),
+    remainingChances: Math.max(0, storedRemaining(receipt) || 0) + won.length - spinIndex - 1,
+  };
+}
+
 function sanitizeDecrements(raw) {
   if (!Array.isArray(raw)) return [];
   return raw.slice(0, 20).map((item) => {
@@ -825,6 +849,7 @@ function sanitizeDecrements(raw) {
         gameType: "wheel",
         wheelPick: true,
         candidates: sanitizeWheelCandidates(item.candidates),
+        spinIndex: sanitizeSpinIndex(item.spinIndex),
       };
     }
     const count = Number(item && item.count);
@@ -1224,9 +1249,14 @@ async function applyCampaignPrizeClaim(db, input) {
       throw new HttpsError("not-found", "Campaign not found.");
     }
     let event = eventSnap.data() || {};
-    if (event.isActive !== true && !staff) {
-      throw new HttpsError("failed-precondition", "Campaign is not active.", { reason: REASONS.CAMPAIGN_INACTIVE });
-    }
+    const requireActive = () => {
+      if (event.isActive !== true && !staff) {
+        throw new HttpsError("failed-precondition", "Campaign is not active.", { reason: REASONS.CAMPAIGN_INACTIVE });
+      }
+    };
+    // TAG-190: a repeated spin is answered even if the campaign closed since.
+    const spinIndex = wheelPick && receiptRef ? decrements[0].spinIndex : null;
+    if (spinIndex == null) requireActive();
     if (partner) {
       const slug = String((actor.token && actor.token.companySlug) || "");
       const access = String((actor.token && actor.token.partnerAccess) || "read");
@@ -1261,6 +1291,8 @@ async function applyCampaignPrizeClaim(db, input) {
             throw new HttpsError("permission-denied", "You can only claim your own receipt.");
           }
         }
+        const recorded = recordedSpin(receipt, spinIndex);
+        if (recorded) return { applied: [], hadReceipt: true, trim: null, wheel: recorded, replayed: true };
         if (confirmOnly) {
           if (receipt.game_played !== true) {
             throw new HttpsError("failed-precondition", "لم يتم صرف هدية هذه الفاتورة بعد.");
@@ -1270,6 +1302,8 @@ async function applyCampaignPrizeClaim(db, input) {
         }
       }
     }
+
+    if (spinIndex != null) requireActive();
 
     // TAG-101: set-backed rules keep their product lists in
     // events/{id}/products. Rebuild them from this receipt's lines only (a
@@ -1624,7 +1658,8 @@ async function applyCampaignPrizeClaim(db, input) {
     return { applied, hadReceipt: !!receipt, trim, wheel: wheelResult };
   });
 
-  await Promise.all(decrements.map((decrement) => recordShards(db, eventId, decrement).catch((err) => {
+  // A replayed spin was counted the first time.
+  if (!result.replayed) await Promise.all(decrements.map((decrement) => recordShards(db, eventId, decrement).catch((err) => {
     console.error("Shard increment failed", err);
   })));
 
@@ -1635,6 +1670,7 @@ async function applyCampaignPrizeClaim(db, input) {
     matchedRewardValue: result.trim ? patch.matched_reward_value : null,
     claimedGifts: result.trim ? (patch.claimed_gifts || null) : null,
     wheelPick: result.wheel || null,
+    replayed: result.replayed === true,
   };
 }
 

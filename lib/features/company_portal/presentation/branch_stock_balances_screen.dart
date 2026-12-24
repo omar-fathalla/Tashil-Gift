@@ -9,6 +9,7 @@ import 'package:excel/excel.dart' as xl;
 import '../../../core/services/firebase_service.dart';
 import '../../../core/utils/error_handler.dart';
 import '../../../core/utils/arabic_numbers_utils.dart';
+import '../../../core/utils/excel_sheet_name.dart';
 import '../../../core/utils/file_download_helper.dart';
 import '../../../core/localization/locale_provider.dart';
 import '../../../core/localization/app_strings.dart';
@@ -375,14 +376,13 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
 
     try {
       final excel = xl.Excel.createExcel();
+      final sheetName = excelSheetName(_selectedSettlement != null
+          ? (isAr ? 'تقرير تسوية ${_selectedSettlement!.cycleTitle}' : 'Settlement ${_selectedSettlement!.cycleTitle}')
+          : (isAr ? 'مصفوفة أرصدة الفروع' : 'Branch Balances Matrix'));
       final defaultSheet = excel.getDefaultSheet();
       if (defaultSheet != null) {
-        excel.delete(defaultSheet);
+        excel.rename(defaultSheet, sheetName);
       }
-
-      final sheetName = _selectedSettlement != null
-          ? (isAr ? 'تقرير تسوية ${_selectedSettlement!.cycleTitle}' : 'Settlement ${_selectedSettlement!.cycleTitle}')
-          : (isAr ? 'مصفوفة أرصدة الفروع' : 'Branch Balances Matrix');
       final sheet = excel[sheetName];
 
       // Header row
@@ -455,7 +455,7 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
         sheet.appendRow(rowCells);
       }
 
-      final fileBytes = excel.save();
+      final fileBytes = excel.encode();
       if (fileBytes != null) {
         final now = DateTime.now();
         final timestamp = '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
@@ -1940,8 +1940,8 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
         child: IntrinsicHeight(
           child: Row(
             children: [
-              // 1. "حفظ" (Save) - Hidden in Read-Only mode
-              if (!_readOnly) ...[
+              // 1. "حفظ" (Save) - Hidden in Read-Only mode and on an archived settlement
+              if (!_readOnly && _selectedSettlement == null) ...[
                 Expanded(
                   child: Material(
                     color: colorScheme.primary,

@@ -2,6 +2,8 @@ import 'package:al_mraay/core/utils/claim_retry.dart';
 import 'dart:async';
 import 'dart:math';
 
+import 'package:cloud_firestore/cloud_firestore.dart' show GetOptions, Source;
+import 'package:cloud_functions/cloud_functions.dart' show FirebaseFunctionsException;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -280,10 +282,17 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
         _prizeIndex = _sliceIndexFor(label);
       } catch (e) {
         if (!mounted) return;
+        final colors = Theme.of(context).colorScheme;
+        final lost = _isConnectionLost(e);
+        final strings = AppStrings.fromLocale(ref.read(localeProvider).languageCode);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(AppErrorHandler.claimFailureMessage(e)),
-            backgroundColor: Theme.of(context).colorScheme.error,
+            content: Text(lost ? strings.wheelSpinConnectionLost : AppErrorHandler.claimFailureMessage(e)),
+            backgroundColor: colors.error,
+            // The bar covers the spin button, so it carries its own.
+            action: lost
+                ? SnackBarAction(label: strings.wheelSpinAgain, textColor: colors.onError, onPressed: _spin)
+                : null,
           ),
         );
         setState(() {
@@ -323,6 +332,12 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
     });
   }
 
+  /// TAG-190: a dropped connection may hide a gift the server already
+  /// recorded. The next press returns that same gift, so the rep is told to
+  /// press again. The web SDK reports a dropped connection as `internal`.
+  bool _isConnectionLost(Object e) =>
+      e is FirebaseFunctionsException && const {'internal', 'unavailable', 'deadline-exceeded'}.contains(e.code);
+
   /// TAG-154: the server picks the gift among the ones with stock in the
   /// receipt branch, deducts it and records it on the receipt, all in one
   /// transaction. Only the last chance is retried; a lost response is
@@ -336,6 +351,7 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
         eventId: widget.eventId,
         receiptId: widget.transactionId,
         candidates: List<String>.from(_items),
+        spinIndex: wonBefore,
         branchId: widget.branchId ?? widget.branchName,
         receiptPatch: {
           'game_played': true,
@@ -373,15 +389,18 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
           .read(firestoreProvider)
           .collection('receipts_transactions')
           .doc(widget.transactionId)
-          .get();
+          .get(const GetOptions(source: Source.server));
       final data = doc.data();
       final won = data?['prizes_won'];
       if (won is List && won.length > wonBefore) {
-        final last = won.last.toString().trim();
-        if (last.isNotEmpty) {
+        final label = won[wonBefore].toString().trim();
+        if (label.isNotEmpty) {
           final left = data?['remaining_chances'];
-          if (left is num && left.isFinite && left >= 0) _serverRemaining = left.toInt();
-          return last;
+          if (left is num && left.isFinite && left >= 0) {
+            // Later recorded gifts still have to be shown, one spin each.
+            _serverRemaining = left.toInt() + won.length - wonBefore - 1;
+          }
+          return label;
         }
       }
     } catch (_) {}
