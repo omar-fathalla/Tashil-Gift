@@ -73,7 +73,6 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
   List<EventModel>? _cachedAllEvents;
   List<CompanyGiftModel>? _cachedMasterGifts;
   List<QueryDocumentSnapshot>? _cachedTxDocs;
-  List<CampaignStockSettlementModel>? _cachedSettlements;
 
   // Memoized stream lifecycle outside build()
   String? _lastStreamsKey;
@@ -205,6 +204,7 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
         effectiveEventId.isNotEmpty) {
       setState(() {
         _selectedEventId = effectiveEventId;
+        _selectedSettlement = null;
         _controllers.clear();
         _savedCellValues.clear();
       });
@@ -1031,8 +1031,10 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
                 return StreamBuilder<QuerySnapshot>(
                   stream: _settlementsStream,
                   builder: (context, settleSnapshot) {
-                    if (settleSnapshot.hasData && settleSnapshot.data!.docs.isNotEmpty) {
-                      final mapped = settleSnapshot.data!.docs
+                    // TAG-187: /ep/ reads one campaign only, so it keeps its own cache.
+                    final settlementsKey = '$targetSlug:${isCampaignLocked ? widget.lockedEventId : ''}';
+                    if (settleSnapshot.hasData) {
+                      _persistentSettlementsCache[settlementsKey] = settleSnapshot.data!.docs
                           .map((d) {
                             try {
                               return CampaignStockSettlementModel.fromFirestore(d);
@@ -1043,15 +1045,12 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
                           .whereType<CampaignStockSettlementModel>()
                           .toList()
                         ..sort((a, b) => b.settledAt.compareTo(a.settledAt));
-                      if (mapped.isNotEmpty) {
-                        _persistentSettlementsCache[targetSlug] = mapped;
-                        _cachedSettlements = mapped;
-                      }
                     }
 
-                    final rawSettlements = _persistentSettlementsCache[targetSlug] ?? _cachedSettlements ?? [];
-                    final settlements = isCampaignLocked
-                        ? rawSettlements.where((s) => s.campaignId == widget.lockedEventId).toList()
+                    // One campaign on screen: only its own settlements.
+                    final rawSettlements = _persistentSettlementsCache[settlementsKey] ?? const [];
+                    final settlements = events.length == 1
+                        ? rawSettlements.where((s) => s.campaignId == events.first.id).toList()
                         : rawSettlements;
 
                     return StreamBuilder<QuerySnapshot>(
@@ -1188,8 +1187,11 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
       return b.toLowerCase().contains(_searchQuery);
     }).toList();
 
-    // For the active wave, determine the latest settlement date cutoff
-    final DateTime? activeWaveCutoff = settlements.isNotEmpty ? settlements.first.settledAt : null;
+    // TAG-187: each campaign's active wave starts at its own latest settlement.
+    final cutoffs = CampaignStockSettlementModel.cutoffsByCampaign(settlements);
+    // A receipt saved without a campaign follows the latest settlement shown.
+    final DateTime? latestCutoff =
+        cutoffs.isEmpty ? null : cutoffs.values.reduce((a, b) => a.isAfter(b) ? a : b);
 
     // Determine effective gifts for the selected campaign vs all campaigns
     final List<CompanyGiftModel> effectiveGifts;
@@ -1234,22 +1236,23 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
     final Map<String, BranchClaimTally> txBranchDisbursedMap = {};
     for (final doc in txDocs) {
       final data = doc.data() as Map<String, dynamic>;
+      final docCampId =
+          (data['campaignId'] ?? data['event_id'] ?? data['campaign_id'] ?? data['eventId'] ?? '').toString().trim();
 
       // Strictly isolate transactions to the active campaign when scoped
       if (events.length == 1) {
         final targetCampId = events.first.id;
-        final docCampId = (data['campaignId'] ?? data['event_id'] ?? data['campaign_id'] ?? data['eventId'] ?? '').toString().trim();
         if (docCampId.isNotEmpty && docCampId != targetCampId) {
           continue; // Belongs to another campaign of the same brand
         }
       } else if (_selectedEventId != null && _selectedEventId!.isNotEmpty) {
-        final docCampId = (data['campaignId'] ?? data['event_id'] ?? data['campaign_id'] ?? data['eventId'] ?? '').toString().trim();
         if (docCampId.isNotEmpty && docCampId != _selectedEventId) {
           continue;
         }
       }
 
-      // Filter out transactions created on or before the latest settlement cutoff
+      // Filter out transactions created on or before their campaign's settlement
+      final DateTime? activeWaveCutoff = docCampId.isEmpty ? latestCutoff : cutoffs[docCampId];
       if (activeWaveCutoff != null) {
         DateTime? docDate;
         if (data['timestamp'] is Timestamp) {
@@ -2121,7 +2124,7 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
               Expanded(
                 child: DropdownButtonHideUnderline(
                   child: DropdownButton<String?>(
-                    value: _selectedSettlement?.id,
+                    value: settlements.any((s) => s.id == _selectedSettlement?.id) ? _selectedSettlement?.id : null,
                     isExpanded: true,
                     icon: Icon(Icons.arrow_drop_down_rounded, color: colorScheme.primary),
                     hint: Row(
@@ -2270,6 +2273,8 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
                       onChanged: (val) {
                         setState(() {
                           _selectedEventId = val;
+                          // The settlement list belongs to the campaign shown.
+                          _selectedSettlement = null;
                         });
                       },
                     ),
