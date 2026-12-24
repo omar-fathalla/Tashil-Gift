@@ -1416,6 +1416,85 @@ class EventModel {
     return result;
   }
 
+  /// TAG-182: gifts the wheel shows on top of [drawNames], so every branch
+  /// shows all the gifts of the rules the receipt met, also ones that ran out,
+  /// belong to other branches or have no stock row yet.
+  ///
+  /// These are for display only and must never be sent as spin candidates.
+  /// [appliedRules] empty means the caller does not know them: then only a
+  /// campaign with a single rule that links gifts gets additions, so a gift of
+  /// another spend tier is never added.
+  List<String> extraWheelGiftNames({
+    required List<String> drawNames,
+    List<PromotionalRuleItem> appliedRules = const [],
+    String? branch,
+  }) {
+    if (allocatedPrizes.isEmpty) return const [];
+
+    List<AllocatedPrize> giftsOf(PromotionalRuleItem rule) {
+      final gifts = rule.hasRewardChoice
+          ? rule.rewardOptions.map((o) => o.toAllocation())
+          : rule.linkedGifts;
+      return [
+        for (final g in gifts)
+          if (g.giftName.trim().isNotEmpty)
+            AllocatedPrize(
+              giftId: g.giftId.trim(),
+              name: g.giftName.trim(),
+              allocatedQuantity: 0,
+              remainingQuantity: 0,
+              giftType: g.giftType,
+              unitValue: g.unitValue,
+            ),
+      ];
+    }
+
+    final linking = promotionalRules.where((r) => giftsOf(r).isNotEmpty).toList();
+    final List<AllocatedPrize> wanted;
+    if (linking.isEmpty) {
+      wanted = allocatedPrizes;
+    } else if (appliedRules.isNotEmpty) {
+      wanted = appliedRules.expand(giftsOf).toList();
+    } else {
+      wanted = linking.length == 1 ? giftsOf(linking.first) : const [];
+    }
+
+    final target = (branch ?? '').trim();
+    final aliases = resolveBranchAliases(target);
+    final targetId = branchIdOf(target);
+    String norm(String s) => LinkedGiftCleanup.normalizeName(s);
+
+    // A slice stands for one gift, so two vouchers that share a name but not
+    // a value both show.
+    final free = drawNames.map(norm).toSet();
+    final all = {...free};
+    final done = <String>{};
+    final extra = <String>[];
+    for (final gift in wanted) {
+      final id = gift.giftId.trim();
+      if (!done.add(id.isNotEmpty ? id : 'name:${norm(gift.name)}')) continue;
+      final rows = allocatedPrizes.where((p) {
+        final rowId = p.giftId.trim();
+        return id.isNotEmpty && rowId.isNotEmpty ? rowId == id : norm(p.name) == norm(gift.name);
+      }).toList();
+      final own = target.isEmpty
+          ? null
+          : rows.where((p) => !p.isGeneral && rowIsBranch(p, target, aliases, targetId)).firstOrNull;
+      final label = wheelLabelOf(own ?? rows.firstOrNull ?? gift);
+      final names = {
+        norm(label),
+        for (final p in [gift, ...rows]) ...[norm(wheelLabelOf(p)), norm(p.name)],
+      };
+      final shownAs = names.where(free.contains).firstOrNull;
+      if (shownAs != null) {
+        free.remove(shownAs);
+        continue;
+      }
+      if (label.isNotEmpty && all.add(norm(label))) extra.add(label);
+    }
+    return extra;
+  }
+
   /// Slice text for an allocation row: the gift name, plus the value for a
   /// voucher whose name doesn't already carry it. The server builds the same
   /// text when it reports the picked gift (TAG-154).

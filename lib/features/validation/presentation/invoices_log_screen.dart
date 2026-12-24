@@ -1625,6 +1625,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
           resolvedBranchId: winningEval.resolvedBranchId,
           resolvedBranchName: canonical,
           resolvedLinkedGifts: winningEval.resolvedLinkedGifts,
+          appliedRules: [for (final m in winningEval.matchedRules) m.rule],
           awardRounds: winningCampaign.spendLadderMode == 'consuming'
               ? SpendAwardRound.expand(winningEval.matchedRules)
               : const [],
@@ -1975,6 +1976,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
           resolvedBranchId: winningEval.resolvedBranchId,
           resolvedBranchName: canonical,
           resolvedLinkedGifts: winningEval.resolvedLinkedGifts,
+          appliedRules: [for (final m in winningEval.matchedRules) m.rule],
           awardRounds: winningCampaign.spendLadderMode == 'consuming'
               ? SpendAwardRound.expand(winningEval.matchedRules)
               : const [],
@@ -2082,6 +2084,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
     String? resolvedBranchName,
     List<LinkedGiftAllocation> resolvedLinkedGifts = const [],
     List<SpendAwardRound> awardRounds = const [],
+    List<PromotionalRuleItem> appliedRules = const [],
     double? resolvedUnitValue,
     bool resolvedIsVoucher = false,
     VoidCallback? onViewAccepted,
@@ -2384,6 +2387,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                         branchName: resolvedBranchName,
                         brandColor: winningCampaign.brandColor,
                         wheelLogoUrls: winningCampaign.wheelLogoUrls,
+                        appliedRules: appliedRules,
                       ),
                     ),
                   );

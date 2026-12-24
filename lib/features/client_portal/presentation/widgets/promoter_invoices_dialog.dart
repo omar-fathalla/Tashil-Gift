@@ -394,6 +394,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
     String? resolvedBranchName,
     List<LinkedGiftAllocation> resolvedLinkedGifts = const [],
     List<SpendAwardRound> awardRounds = const [],
+    List<PromotionalRuleItem> appliedRules = const [],
     VoidCallback? onViewAccepted,
   }) {
     _showRecheckSuccessDialog(
@@ -408,6 +409,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
       resolvedBranchName: resolvedBranchName,
       resolvedLinkedGifts: resolvedLinkedGifts,
       awardRounds: awardRounds,
+      appliedRules: appliedRules,
       onViewAccepted: onViewAccepted,
     );
   }
@@ -2046,6 +2048,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
           resolvedBranchId: winningEval.resolvedBranchId,
           resolvedBranchName: canonical,
           resolvedLinkedGifts: winningEval.resolvedLinkedGifts,
+          appliedRules: [for (final m in winningEval.matchedRules) m.rule],
           awardRounds: winningCampaign.spendLadderMode == 'consuming'
               ? SpendAwardRound.expand(winningEval.matchedRules)
               : const [],
@@ -2364,6 +2367,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
           resolvedBranchId: winningEval.resolvedBranchId,
           resolvedBranchName: canonical,
           resolvedLinkedGifts: winningEval.resolvedLinkedGifts,
+          appliedRules: [for (final m in winningEval.matchedRules) m.rule],
           awardRounds: winningCampaign.spendLadderMode == 'consuming'
               ? SpendAwardRound.expand(winningEval.matchedRules)
               : const [],
@@ -2460,6 +2464,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
     String? resolvedBranchName,
     List<LinkedGiftAllocation> resolvedLinkedGifts = const [],
     List<SpendAwardRound> awardRounds = const [],
+    List<PromotionalRuleItem> appliedRules = const [],
     double? resolvedUnitValue,
     bool resolvedIsVoucher = false,
     VoidCallback? onViewAccepted,
@@ -2678,6 +2683,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
                               branchName: resolvedBranchName,
                               brandColor: winningCampaign.brandColor,
                               wheelLogoUrls: winningCampaign.wheelLogoUrls,
+                              appliedRules: appliedRules,
                             ),
                           ),
                         );
