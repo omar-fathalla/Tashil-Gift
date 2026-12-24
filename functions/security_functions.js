@@ -675,7 +675,7 @@ function playableChances(slots, units) {
       if (tried.has(key)) continue;
       tried.add(key);
       const holders = held.get(key) || [];
-      if (holders.length < (units.get(key) || 0)) {
+      if (holders.length < Math.floor(units.get(key) || 0)) {
         held.set(key, holders.concat(slot));
         return true;
       }

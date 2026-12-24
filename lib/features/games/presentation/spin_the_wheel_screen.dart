@@ -229,6 +229,7 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
       if (mounted && cleaned.isNotEmpty && !_isSpinning) {
         setState(() {
           _items = cleaned;
+          _tierOutOfStock = false;
         });
       }
       // A spin waits for this load before it asks the server, so the slices
