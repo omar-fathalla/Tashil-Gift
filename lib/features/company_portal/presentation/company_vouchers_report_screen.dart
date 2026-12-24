@@ -2917,7 +2917,7 @@ class _CompanyVouchersReportScreenState extends ConsumerState<CompanyVouchersRep
       }
 
       // Save and download
-      final fileBytes = excel.save();
+      final fileBytes = excel.encode();
       if (fileBytes != null) {
         final now = DateTime.now();
         final timestamp = '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';

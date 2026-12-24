@@ -102,7 +102,7 @@ void main() {
         IntCellValue(15),
       ]);
 
-      final fileBytes = Uint8List.fromList(excel.save()!);
+      final fileBytes = Uint8List.fromList(excel.encode()!);
 
       final result = await service.analyzeAndParseFile(
         fileBytes: fileBytes,
