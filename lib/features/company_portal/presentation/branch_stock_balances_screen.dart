@@ -54,6 +54,7 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
   int _viewMode = 0; // 0: Matrix Grid, 1: Branch Cards
   final TextEditingController _searchController = TextEditingController();
   final TextEditingController _bulkQtyController = TextEditingController();
+  final ScrollController _matrixScrollController = ScrollController();
   String? _selectedBulkGiftKey;
   String? _selectedEventId;
   bool _isSaving = false;
@@ -126,6 +127,11 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
 
   // Controllers map: key = "${eventId}_${branchName}_${giftKey}"
   final Map<String, TextEditingController> _controllers = {};
+
+  /// TAG-184: the saved balance each cell last followed. A cell whose text is
+  /// still this number was not touched, so it follows the server; any other
+  /// text (0 too) is the user's edit and stays.
+  final Map<String, int> _savedCellValues = {};
   final Map<String, int> _claimedCache = {};
 
   /// TAG-156: branch id of every branch shown on the screen, by its name.
@@ -200,6 +206,7 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
       setState(() {
         _selectedEventId = effectiveEventId;
         _controllers.clear();
+        _savedCellValues.clear();
       });
     }
   }
@@ -208,24 +215,31 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
   void dispose() {
     _searchController.dispose();
     _bulkQtyController.dispose();
+    _matrixScrollController.dispose();
     for (final c in _controllers.values) {
       c.dispose();
     }
     super.dispose();
   }
 
-  TextEditingController _getOrCreateController(String key, int initialValue) {
+  /// The cell's controller, following [savedValue] until the user edits it.
+  TextEditingController _cellController(String key, int savedValue) {
     final existing = _controllers[key];
     if (existing == null) {
-      final ctrl = TextEditingController(text: '$initialValue');
-      _controllers[key] = ctrl;
-      return ctrl;
+      _savedCellValues[key] = savedValue;
+      return _controllers[key] = TextEditingController(text: '$savedValue');
     }
-    // Auto-update if previous value was 0 and Firestore now loaded real stock
-    if (!_isSaving && existing.text == '0' && initialValue > 0) {
-      existing.text = '$initialValue';
+    final followed = _savedCellValues[key];
+    if (!_isSaving && followed != savedValue) {
+      if (existing.text == '$followed') existing.text = '$savedValue';
+      _savedCellValues[key] = savedValue;
     }
     return existing;
+  }
+
+  /// Writes a user's quantity in a cell, also one that was not drawn yet.
+  void _editCell(String key, int quantity) {
+    (_controllers[key] ??= TextEditingController()).text = '$quantity';
   }
 
   Future<void> _saveAllBalances({
@@ -892,7 +906,7 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
       for (final event in events) {
         for (final branchName in branches) {
           final cellKey = '${event.id}_${branchName}_$effectiveGiftKey';
-          _getOrCreateController(cellKey, qty).text = '$qty';
+          _editCell(cellKey, qty);
         }
       }
     });
@@ -1373,7 +1387,7 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
           );
 
           final initialAlloc = matchedPrize?.allocatedQuantity ?? 0;
-          final controller = _getOrCreateController(cellKey, initialAlloc);
+          final controller = _cellController(cellKey, initialAlloc);
           final currentAlloc = controller.text.trim().toIntOrNull() ?? initialAlloc;
 
           totalAllocatedStock += currentAlloc;
@@ -2573,7 +2587,7 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
                             for (final event in events) {
                               for (final branchName in branches) {
                                 final cellKey = '${event.id}_${branchName}_$effectiveGiftKey';
-                                _getOrCreateController(cellKey, 0).text = '0';
+                                _editCell(cellKey, 0);
                               }
                             }
                           });
@@ -2848,8 +2862,10 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
               border: Border.all(color: colorScheme.outlineVariant.withValues(alpha: 0.5)),
             ),
             child: Scrollbar(
+              controller: _matrixScrollController,
               thumbVisibility: true,
               child: SingleChildScrollView(
+                controller: _matrixScrollController,
                 scrollDirection: Axis.horizontal,
                 child: SizedBox(
                   width: tableWidth,
