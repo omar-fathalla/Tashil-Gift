@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../../../core/services/company_gifts_service.dart';
 import '../../../../core/utils/receipt_date_window.dart';
 import 'linked_gift_cleanup.dart';
+import 'playable_chances.dart';
 import 'campaign_branding.dart';
 
 /// Represents a specific quantity of an inventory gift allocated to a promotional rule
@@ -1299,17 +1300,24 @@ class EventModel {
 
   /// TAG-183: chances the branch can really pay for. [chancesByRule] is how
   /// many chances each met rule gave; a rule only counts the units of its own
-  /// gifts. Same as [remainingUnitsForBranch] when the rule doesn't matter.
+  /// gifts, and a row two rules share is counted once (TAG-185). Same as
+  /// [remainingUnitsForBranch] when the rule doesn't matter.
   int? remainingUnitsForRules(Map<PromotionalRuleItem, int> chancesByRule, [String? branch]) {
     final all = remainingUnitsForBranch(branch);
     if (all == null || chancesByRule.isEmpty || !giftsDependOnRule) return all;
     final rows = availablePrizesForBranch(branch);
-    var playable = 0;
+    final slots = <List<int>>[];
     chancesByRule.forEach((rule, chances) {
-      final units = _rowsOfRules(rows, [rule]).fold<int>(0, (t, p) => t + p.remainingQuantity);
-      playable += units < chances ? units : chances;
+      final own = [
+        for (var i = 0; i < rows.length; i++)
+          if (_rowsOfRules([rows[i]], [rule]).isNotEmpty) i,
+      ];
+      // More chances than units in the branch can never be played.
+      for (var c = 0; c < chances && c < all; c++) {
+        slots.add(own);
+      }
     });
-    return playable < all ? playable : all;
+    return playableChances(slots, [for (final p in rows) p.remainingQuantity]);
   }
 
   /// Returns clean prize names for display in games (strictly available ones with remainingQuantity > 0 for [branch]).
