@@ -31,19 +31,37 @@ class CampaignStockSettlementModel {
     required this.branchSnapshots,
   });
 
+  /// Date of a settlement saved without a readable one.
+  static final DateTime noDate = DateTime.fromMillisecondsSinceEpoch(0);
+
+  /// TAG-187: the latest settlement date of each campaign. A settlement only
+  /// archives the receipts of its own campaign (same as `loadReceiptsAndCutoff`
+  /// in `functions/branch_allocations.js`).
+  static Map<String, DateTime> cutoffsByCampaign(Iterable<CampaignStockSettlementModel> settlements) {
+    final cutoffs = <String, DateTime>{};
+    for (final s in settlements) {
+      if (s.campaignId.isEmpty) continue;
+      final known = cutoffs[s.campaignId];
+      if (known == null || s.settledAt.isAfter(known)) cutoffs[s.campaignId] = s.settledAt;
+    }
+    return cutoffs;
+  }
+
   factory CampaignStockSettlementModel.fromFirestore(DocumentSnapshot doc) {
     final data = doc.data() as Map<String, dynamic>? ?? {};
     final rawDate = data['settledAt'] ?? data['settled_at'] ?? data['timestamp'];
-    DateTime date = DateTime.now();
+    // TAG-187: like the server, a settlement without a readable date settles
+    // nothing. "Now" would hide every receipt of its campaign.
+    DateTime date = noDate;
     if (rawDate is Timestamp) {
       date = rawDate.toDate();
     } else if (rawDate is String && rawDate.isNotEmpty) {
-      date = DateTime.tryParse(rawDate) ?? DateTime.now();
+      date = DateTime.tryParse(rawDate) ?? noDate;
     }
 
     return CampaignStockSettlementModel(
       id: doc.id,
-      campaignId: (data['campaignId'] ?? data['campaign_id'] ?? '').toString(),
+      campaignId: (data['campaignId'] ?? data['campaign_id'] ?? data['eventId'] ?? data['event_id'] ?? '').toString().trim(),
       campaignName: (data['campaignName'] ?? data['campaign_name'] ?? '').toString(),
       companySlug: (data['companySlug'] ?? data['company_slug'] ?? '').toString(),
       cycleTitle: (data['cycleTitle'] ?? data['cycle_title'] ?? 'تسوية دورة الويك إند').toString(),
