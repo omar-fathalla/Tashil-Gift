@@ -1183,10 +1183,7 @@ class _ClientReceiptUploadScreenState
           ? _availableCompanyEvents
           : <EventModel>[_activeEvent ?? primaryTargetEvent];
       if (BranchStockGate.blocksBeforeScan(stockEvents)) {
-        _showIssue(
-          ReceiptIssueKind.branchNoStock,
-          subtitle: _isAr ? BranchStockGate.noStockMessage : null,
-        );
+        _showNoStock();
         return;
       }
 
@@ -1880,10 +1877,7 @@ class _ClientReceiptUploadScreenState
             return BranchStockGate.blocksBranch(q.campaign, key);
           });
           if (allOutOfStock) {
-            _showIssue(
-              ReceiptIssueKind.branchNoStock,
-              subtitle: _isAr ? BranchStockGate.noStockMessage : null,
-            );
+            _showNoStock();
             return;
           }
           // Upload to Firebase Storage
@@ -2324,13 +2318,13 @@ class _ClientReceiptUploadScreenState
         stockBranchKey,
         wheelChances,
       )) {
-        _showIssue(
-          ReceiptIssueKind.branchNoStock,
-          subtitle: stockBranchKey.trim().isNotEmpty
-              ? AppStrings.fromLocale(
-                  ref.read(localeProvider).languageCode,
-                ).repBranchNoStock(stockBranchKey)
-              : (_isAr ? BranchStockGate.noStockMessage : null),
+        _showNoStock(
+          branch: stockBranchKey,
+          offerOnly: BranchStockGate.onlyOfferIsOut(
+            _activeEvent,
+            stockBranchKey,
+            wheelChances,
+          ),
         );
         return;
       }
@@ -2910,6 +2904,11 @@ class _ClientReceiptUploadScreenState
           final branchDisplay = resolvedCanonicalBranchName.isNotEmpty
               ? resolvedCanonicalBranchName
               : result.branchDetected;
+          // TAG-191: say which gifts ran out, the offer's or the branch's.
+          final offerOnly =
+              branchIdentifier.trim().isNotEmpty &&
+              (currentEvent?.remainingUnitsForBranch(branchIdentifier) ?? 0) > 0;
+          final strings = _strings;
           if (mounted) {
             await showDialog(
               context: context,
@@ -2925,24 +2924,29 @@ class _ClientReceiptUploadScreenState
                       color: Theme.of(ctx).colorScheme.error,
                     ),
                     const SizedBox(width: 8),
-                    Text(
-                      'عذراً، نفدت الهدايا بالفرع',
-                      style: GoogleFonts.cairo(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 18,
+                    Expanded(
+                      child: Text(
+                        offerOnly
+                            ? strings.repOfferNoStockTitle
+                            : strings.repBranchNoStockTitle,
+                        style: GoogleFonts.cairo(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 18,
+                        ),
                       ),
                     ),
                   ],
                 ),
                 content: Text(
-                  'الفاتورة صحيحة ومطابقة لشروط العرض، ولكن جميع أصناف الهدايا المخصصة لـ ($branchDisplay) رصيدها صفر حالياً.\nيرجى التواصل مع إدارة الحملة لإعادة تعبئة رصيد الهدايا.',
+                  '${strings.repReceiptAcceptedNoGift}\n'
+                  '${offerOnly ? strings.repOfferNoStock(branchDisplay) : strings.repBranchNoStock(branchDisplay)}',
                   style: GoogleFonts.cairo(fontSize: 14),
                 ),
                 actions: [
                   FilledButton(
                     onPressed: () => Navigator.of(ctx).pop(),
                     child: Text(
-                      'حسناً',
+                      strings.repChancesCancelledOk,
                       style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
                     ),
                   ),
@@ -3075,11 +3079,26 @@ class _ClientReceiptUploadScreenState
     });
   }
 
+  AppStrings get _strings =>
+      AppStrings.fromLocale(ref.read(localeProvider).languageCode);
+
+  /// TAG-152 / TAG-191: [offerOnly] when only this receipt's gifts ran out.
+  void _showNoStock({String branch = '', bool offerOnly = false}) => _showIssue(
+    ReceiptIssueKind.branchNoStock,
+    title: offerOnly
+        ? _strings.repOfferNoStockTitle
+        : _strings.repBranchNoStockTitle,
+    subtitle: offerOnly
+        ? _strings.repOfferNoStock(branch)
+        : _strings.repBranchNoStock(branch),
+  );
+
   void _showIssue(
     ReceiptIssueKind kind, {
     List<ReceiptCheckChip> chips = const [],
     List<ReceiptIssueDetail> details = const [],
     List<String> extraReasons = const [],
+    String? title,
     String? subtitle,
     String? errorCode,
     VoidCallback? onPrimary,
@@ -3107,6 +3126,7 @@ class _ClientReceiptUploadScreenState
       extraReasons: extraReasons.where((r) => r.trim().isNotEmpty).toList(),
       uncounted: uncounted,
       currency: currency,
+      titleOverride: title,
       subtitleOverride:
           subtitle ??
           eligibleShortfallHint(

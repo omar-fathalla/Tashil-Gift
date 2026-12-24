@@ -4173,14 +4173,41 @@ class AppStrings {
 
   /// The out-of-stock line with the branch name. Many branch names already
   /// start with «فرع», so the word is added only when it is missing.
-  String repBranchNoStock(String branch) {
+  String repBranchNoStock(String branch) => _t(
+    ar: '${_arabicBranch(branch)} مفيهوش رصيد هدايا وبرجاء إدخال رصيد.',
+    en: '${_branchOr(branch, 'This branch')} has no gift stock. Please add stock.',
+    hi: '${_branchOr(branch, 'इस शाखा')} में उपहार स्टॉक नहीं है। कृपया स्टॉक जोड़ें।',
+  );
+  String get repBranchNoStockTitle => _t(
+    ar: 'الفرع مفيهوش رصيد هدايا',
+    en: 'This branch has no gift stock',
+    hi: 'इस शाखा में उपहार स्टॉक नहीं है',
+  );
+
+  /// TAG-191: the branch still holds gifts, but not the ones this receipt's
+  /// offer gives.
+  String repOfferNoStock(String branch) => _t(
+    ar: 'هدايا العرض ده خلصت في ${_arabicBranch(branch)}. برجاء إدخال رصيد ليها.',
+    en: 'The gifts of this offer ran out in ${_branchOr(branch, 'this branch')}. Please add stock for them.',
+    hi: '${_branchOr(branch, 'इस शाखा')} में इस ऑफ़र के उपहार ख़त्म हो गए हैं। कृपया उनका स्टॉक जोड़ें।',
+  );
+  String get repOfferNoStockTitle => _t(
+    ar: 'هدايا العرض ده خلصت',
+    en: 'The gifts of this offer ran out',
+    hi: 'इस ऑफ़र के उपहार ख़त्म हो गए',
+  );
+  String get repReceiptAcceptedNoGift => _t(
+    ar: 'الفاتورة سليمة ومطابقة لشروط العرض.',
+    en: 'The receipt is valid and meets the offer.',
+    hi: 'बिल सही है और ऑफ़र की शर्तें पूरी करता है।',
+  );
+
+  static String _branchOr(String branch, String fallback) =>
+      branch.trim().isEmpty ? fallback : branch.trim();
+  static String _arabicBranch(String branch) {
     final name = branch.trim();
-    final hasWord = RegExp(r'^(ال)?فرع(\s|$)').hasMatch(name);
-    return _t(
-      ar: '${hasWord ? name : 'فرع $name'} مفيهوش رصيد هدايا وبرجاء إدخال رصيد.',
-      en: '$name has no gift stock. Please add stock.',
-      hi: '$name में उपहार स्टॉक नहीं है। कृपया स्टॉक जोड़ें।',
-    );
+    if (name.isEmpty) return 'الفرع';
+    return RegExp(r'^(ال)?فرع(\s|$)').hasMatch(name) ? name : 'فرع $name';
   }
   String get repCampaignPickerLabel => _t(
     ar: 'الحملة أو العرض للفاتورة',

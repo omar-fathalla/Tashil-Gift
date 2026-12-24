@@ -299,6 +299,7 @@ Future<void> showReceiptIssueDialog({
   List<String> extraReasons = const [],
   UncountedItems? uncounted,
   String currency = '',
+  String? titleOverride,
   String? subtitleOverride,
   String? errorCode,
   VoidCallback? onPrimary,
@@ -313,6 +314,7 @@ Future<void> showReceiptIssueDialog({
       extraReasons: extraReasons,
       uncounted: uncounted,
       currency: currency,
+      titleOverride: titleOverride,
       subtitleOverride: subtitleOverride,
       errorCode: errorCode,
       onPrimary: onPrimary,
@@ -329,6 +331,7 @@ class ReceiptIssueDialog extends StatelessWidget {
   /// TAG-168: company items no offer rule accepted.
   final UncountedItems? uncounted;
   final String currency;
+  final String? titleOverride;
   final String? subtitleOverride;
   /// 2.0.148: raw error code shown small under the hint (for support).
   final String? errorCode;
@@ -343,6 +346,7 @@ class ReceiptIssueDialog extends StatelessWidget {
     this.extraReasons = const [],
     this.uncounted,
     this.currency = '',
+    this.titleOverride,
     this.subtitleOverride,
     this.errorCode,
     this.onPrimary,
@@ -394,7 +398,7 @@ class ReceiptIssueDialog extends StatelessWidget {
                 ),
                 const SizedBox(height: 16),
                 Text(
-                  ar ? spec.titleAr : spec.titleEn,
+                  titleOverride ?? (ar ? spec.titleAr : spec.titleEn),
                   textAlign: TextAlign.center,
                   style: font(fontSize: 20, fontWeight: FontWeight.w800, color: cs.onSurface, height: 1.3),
                 ),
