@@ -215,6 +215,8 @@ void main() {
 
     testWidgets('all campaigns together: each keeps its own settlement', (tester) async {
       await open(tester, 'tag187-all');
+      // 2 of campaign a + 1 of campaign b after its settlement.
+      expect(claimed(tester), 3);
       expect(waveIds(tester), [null, 'sb']);
       expect(tester.takeException(), isNull);
     });

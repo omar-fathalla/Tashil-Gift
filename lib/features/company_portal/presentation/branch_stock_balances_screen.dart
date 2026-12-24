@@ -60,7 +60,19 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
   bool _isSaving = false;
   bool _isExporting = false;
   bool _isSettling = false;
+  String? _selectedSettlementId;
+
+  /// The settlement open on the screen, found by id in the live list on every
+  /// build: one removed on the server closes by itself (TAG-188).
   CampaignStockSettlementModel? _selectedSettlement;
+
+  /// TAG-188: several campaigns on screen at once. One cell then stands for
+  /// all of them, so the view is a summary: no edit, save or settlement.
+  bool _isCombined = false;
+  bool get _readOnly => widget.isReadOnly || _isCombined;
+
+  /// Summed numbers of the combined view, keyed "${branchName}_${giftKey}".
+  final Map<String, ({int allocated, int claimed})> _combinedCells = {};
   String _searchQuery = '';
 
   // Golden Standard: Static Persistent In-Memory Caches for 0ms instant render across tab switches
@@ -204,7 +216,7 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
         effectiveEventId.isNotEmpty) {
       setState(() {
         _selectedEventId = effectiveEventId;
-        _selectedSettlement = null;
+        _selectedSettlementId = null;
         _controllers.clear();
         _savedCellValues.clear();
       });
@@ -247,7 +259,7 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
     required List<CompanyGiftModel> masterGifts,
     required List<String> branches,
   }) async {
-    if (widget.isReadOnly) return;
+    if (_readOnly) return;
     final isAr = ref.isArabic;
     final colorScheme = Theme.of(context).colorScheme;
 
@@ -277,12 +289,8 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
         for (final branchName in branches) {
           for (final gift in masterGifts) {
             final giftKey = gift.id.isNotEmpty ? gift.id : gift.giftName;
-            final targetEvent = _findEventForGift(gift, events) ?? event;
-            final cellKey = '${targetEvent.id}_${branchName}_$giftKey';
-            final controller = _controllers[cellKey] ?? _controllers['${event.id}_${branchName}_$giftKey'];
-            final val = controller?.text.trim().toIntOrNull() ?? 0;
-            cellAllocations[cellKey] = val;
-            cellAllocations['${event.id}_${branchName}_$giftKey'] = val;
+            final cellKey = '${event.id}_${branchName}_$giftKey';
+            cellAllocations[cellKey] = _controllers[cellKey]?.text.trim().toIntOrNull() ?? 0;
           }
         }
       }
@@ -396,8 +404,6 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
       ]);
       sheet.appendRow(headers);
 
-      final primaryEvent = events.isNotEmpty ? events.first : null;
-
       for (final branch in branches) {
         int branchAllocSum = 0;
         int branchClaimSum = 0;
@@ -422,12 +428,9 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
             claimed = (giftData?['claimed'] as num?)?.toInt() ?? 0;
             remaining = (giftData?['returned'] as num?)?.toInt() ?? 0;
           } else {
-            final targetEvent = _findEventForGift(gift, events) ?? primaryEvent;
-            final eventId = targetEvent?.id ?? '';
-            final cellKey = '${eventId}_${branch}_$giftKey';
-            final ctrl = _controllers[cellKey] ?? _controllers['${primaryEvent?.id ?? ''}_${branch}_$giftKey'];
-            alloc = ctrl?.text.trim().toIntOrNull() ?? 0;
-            claimed = _claimedCache[cellKey] ?? _claimedCache['${primaryEvent?.id ?? ''}_${branch}_$giftKey'] ?? 0;
+            final cell = _cellNumbers(events, branch, giftKey);
+            alloc = cell.allocated;
+            claimed = cell.claimed;
             remaining = (alloc - claimed).clamp(0, alloc);
           }
 
@@ -550,7 +553,7 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
     required int totalRemaining,
     required bool isAr,
   }) async {
-    if (widget.isReadOnly) return;
+    if (_readOnly) return;
     final colorScheme = Theme.of(context).colorScheme;
     final now = DateTime.now();
     final cycleTitleController = TextEditingController(
@@ -781,7 +784,7 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
     required List<CompanyGiftModel> masterGifts,
     required bool isAr,
   }) async {
-    if (widget.isReadOnly) return;
+    if (_readOnly) return;
     setState(() => _isSettling = true);
     final messenger = ScaffoldMessenger.of(context);
     final effectiveSlug = widget.lockedCompanySlug ?? event.companySlug;
@@ -867,7 +870,7 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
   }
 
   void _applyBulkDistribution(List<String> branches, List<EventModel> events, List<CompanyGiftModel> masterGifts) {
-    if (widget.isReadOnly) return;
+    if (_readOnly) return;
     final qty = _bulkQtyController.text.trim().toIntOrNull();
     final isAr = ref.isArabic;
     final effectiveGiftKey = _selectedBulkGiftKey ??
@@ -1065,7 +1068,7 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
                         final txDocs = isCampaignLocked
                             ? rawTxDocs.where((d) {
                                 final data = d.data() as Map<String, dynamic>?;
-                                return data?['campaignId']?.toString() == widget.lockedEventId;
+                                return data != null && CampaignStockSettlementModel.campaignIdOf(data) == widget.lockedEventId;
                               }).toList()
                             : rawTxDocs;
 
@@ -1105,24 +1108,14 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
     );
   }
 
-  static EventModel? _findEventForGift(CompanyGiftModel gift, List<EventModel> events) {
-    if (events.length == 1) return events.first;
-    for (final ev in events) {
-      if (ev.allocatedPrizes.any((p) =>
-          (p.giftId.isNotEmpty && p.giftId == gift.id) ||
-          p.name.trim().toLowerCase() == gift.giftName.trim().toLowerCase())) {
-        return ev;
-      }
-      if (ev.promotionalRules.any((r) =>
-          (r.linkedGiftId != null && r.linkedGiftId == gift.id) ||
-          r.linkedGifts.any((lg) =>
-              (lg.giftId.isNotEmpty && lg.giftId == gift.id) ||
-              lg.giftName.trim().toLowerCase() == gift.giftName.trim().toLowerCase()) ||
-          r.rewardOptions.any((o) => o.giftId.isNotEmpty && o.giftId == gift.id))) {
-        return ev;
-      }
-    }
-    return events.isNotEmpty ? events.first : null;
+  /// Numbers of one cell, the same for the grid, the cards and the Excel file.
+  ({int allocated, int claimed}) _cellNumbers(List<EventModel> events, String branchName, String giftKey) {
+    if (_isCombined) return _combinedCells['${branchName}_$giftKey'] ?? (allocated: 0, claimed: 0);
+    final cellKey = '${events.firstOrNull?.id ?? ''}_${branchName}_$giftKey';
+    return (
+      allocated: _controllers[cellKey]?.text.trim().toIntOrNull() ?? 0,
+      claimed: _claimedCache[cellKey] ?? 0,
+    );
   }
 
   Widget _buildBalancesContent({
@@ -1137,6 +1130,9 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
     required List<DocumentSnapshot> txDocs,
     List<CampaignStockSettlementModel> settlements = const [],
   }) {
+    _isCombined = events.length > 1;
+    _selectedSettlement = settlements.where((s) => s.id == _selectedSettlementId).firstOrNull;
+
     // 1. Gather all unique canonical branches, each with its branch id
     // (TAG-156: rows and receipts are matched to a branch by id).
     final List<String> allBranches = [];
@@ -1232,22 +1228,19 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
       effectiveGifts = masterGifts;
     }
 
-    // Build quick transaction disbursed map: branchName -> (giftKey / normGiftName / normGiftId -> int count)
-    final Map<String, BranchClaimTally> txBranchDisbursedMap = {};
+    // Claims per campaign and branch: campaign id -> branchName -> tally. A
+    // receipt saved without a campaign belongs to the campaign shown; in the
+    // combined view it goes under '' and is counted once.
+    final Map<String, Map<String, BranchClaimTally>> claimTallies = {};
     for (final doc in txDocs) {
       final data = doc.data() as Map<String, dynamic>;
-      final docCampId =
-          (data['campaignId'] ?? data['event_id'] ?? data['campaign_id'] ?? data['eventId'] ?? '').toString().trim();
+      final docCampId = CampaignStockSettlementModel.campaignIdOf(data);
 
       // Strictly isolate transactions to the active campaign when scoped
       if (events.length == 1) {
         final targetCampId = events.first.id;
         if (docCampId.isNotEmpty && docCampId != targetCampId) {
           continue; // Belongs to another campaign of the same brand
-        }
-      } else if (_selectedEventId != null && _selectedEventId!.isNotEmpty) {
-        if (docCampId.isNotEmpty && docCampId != _selectedEventId) {
-          continue;
         }
       }
 
@@ -1280,7 +1273,9 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
           CompanyGiftsService.resolveBranchName(rawBranch, allBranches);
       if (matchedBranch == null) continue;
 
-      final branchTally = txBranchDisbursedMap.putIfAbsent(matchedBranch, () => BranchClaimTally());
+      final branchTally = claimTallies
+          .putIfAbsent(_isCombined ? docCampId : events.firstOrNull?.id ?? '', () => {})
+          .putIfAbsent(matchedBranch, () => BranchClaimTally());
 
       // 1. claimed_gifts
       final claimedGifts = (data['claimed_gifts'] as List?) ?? [];
@@ -1338,9 +1333,32 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
     final knownGiftIds = {for (final g in effectiveGifts) if (g.id.trim().isNotEmpty) g.id};
     final knownGiftNames = {for (final g in effectiveGifts) if (g.giftName.trim().isNotEmpty) g.giftName};
 
+    // Each claimed gift counts once: by giftId, or by name for entries
+    // saved without one (older app versions).
+    int claimedOf(String campaignId, String branchName, CompanyGiftModel gift) =>
+        claimTallies[campaignId]?[branchName]?.claimedFor(
+          giftId: gift.id,
+          giftName: gift.giftName,
+          isVoucher: gift.isVoucher,
+          unitValue: gift.unitValue,
+          knownGiftIds: knownGiftIds,
+          knownGiftNames: knownGiftNames,
+        ) ??
+        0;
+
     // 2. Pre-populate controllers & compute overall live metrics
     int totalAllocatedStock = 0;
     int totalClaimedStock = 0;
+
+    _combinedCells.clear();
+    void addToCombined(String branchName, String giftKey, {int allocated = 0, required int claimed}) {
+      final key = '${branchName}_$giftKey';
+      final sum = _combinedCells[key];
+      _combinedCells[key] = (
+        allocated: (sum?.allocated ?? 0) + allocated,
+        claimed: (sum?.claimed ?? 0) + claimed,
+      );
+    }
 
     for (final event in events) {
       for (final branchName in allBranches) {
@@ -1365,18 +1383,7 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
             }
           }
 
-          // Each claimed gift counts once: by giftId, or by name for entries
-          // saved without one (older app versions).
-          final txClaimed = txBranchDisbursedMap[branchName]?.claimedFor(
-                giftId: gift.id,
-                giftName: gift.giftName,
-                isVoucher: gift.isVoucher,
-                unitValue: gift.unitValue,
-                knownGiftIds: knownGiftIds,
-                knownGiftNames: knownGiftNames,
-              ) ??
-              0;
-
+          final txClaimed = claimedOf(event.id, branchName, gift);
           _claimedCache[cellKey] = txClaimed;
           _storedRemainingCache[cellKey] = CampaignStockIntegrity.storedRemaining(
             prizes: event.allocatedPrizes,
@@ -1390,11 +1397,28 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
           );
 
           final initialAlloc = matchedPrize?.allocatedQuantity ?? 0;
-          final controller = _cellController(cellKey, initialAlloc);
-          final currentAlloc = controller.text.trim().toIntOrNull() ?? initialAlloc;
+          // The combined view sums the saved balances and touches no cell.
+          final int currentAlloc;
+          if (_isCombined) {
+            currentAlloc = initialAlloc;
+            addToCombined(branchName, giftKey, allocated: initialAlloc, claimed: txClaimed);
+          } else {
+            final controller = _cellController(cellKey, initialAlloc);
+            currentAlloc = controller.text.trim().toIntOrNull() ?? initialAlloc;
+          }
 
           totalAllocatedStock += currentAlloc;
           totalClaimedStock += txClaimed;
+        }
+      }
+    }
+    if (_isCombined) {
+      for (final branchName in allBranches) {
+        for (final gift in effectiveGifts) {
+          final unassigned = claimedOf('', branchName, gift);
+          if (unassigned == 0) continue;
+          addToCombined(branchName, gift.id.isNotEmpty ? gift.id : gift.giftName, claimed: unassigned);
+          totalClaimedStock += unassigned;
         }
       }
     }
@@ -1504,7 +1528,7 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
                           if (!isNarrowBanner) ...[
                             const SizedBox(width: 8),
                             FilledButton.tonalIcon(
-                              onPressed: () => setState(() => _selectedSettlement = null),
+                              onPressed: () => setState(() => _selectedSettlementId = null),
                               icon: const Icon(Icons.arrow_back_rounded, size: 16),
                               label: Text(isAr ? 'العودة للدورة النشطة' : 'Back to Active', style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 11.5)),
                             ),
@@ -1516,7 +1540,7 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
                         SizedBox(
                           width: double.infinity,
                           child: FilledButton.tonalIcon(
-                            onPressed: () => setState(() => _selectedSettlement = null),
+                            onPressed: () => setState(() => _selectedSettlementId = null),
                             icon: const Icon(Icons.arrow_back_rounded, size: 16),
                             label: Text(isAr ? 'العودة للدورة النشطة' : 'Back to Active', style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 11.5)),
                           ),
@@ -1528,8 +1552,8 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
               },
             ),
 
-          // Read-Only Banner for Brand Executive Mode
-          if (widget.isReadOnly) ...[
+          // Read-Only Banner (brand mode, or all campaigns together)
+          if (widget.isReadOnly || (_isCombined && _selectedSettlement == null)) ...[
             Container(
               width: double.infinity,
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
@@ -1544,7 +1568,11 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      isAr
+                      !widget.isReadOnly
+                          ? (isAr
+                              ? 'ده إجمالي كل الحملات للعرض بس. اختار حملة من القايمة فوق عشان تعدّل الأرصدة أو تعمل تسوية.'
+                              : 'This is the total of all campaigns, for viewing only. Pick a campaign above to edit balances or settle.')
+                          : isAr
                           ? 'وضع الاطلاع والمتابعة التنفيذية (للقراءة فقط) — يمكنك استعراض الأرصدة الحية والتسويات وتصدير تقارير الإكسل. تعديل وتوزيع الأرصدة يتم عبر بوابة العمليات (/ops).'
                           : 'Executive Read-Only View — You can inspect live branch stock, settlements, and export Excel reports. Stock modifications are managed via Agency Operations (/ops).',
                       style: GoogleFonts.cairo(
@@ -1561,7 +1589,7 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
           ],
 
           // 2. Quick Bulk Distribution Toolbar (active editable mode only)
-          if (!widget.isReadOnly && _selectedSettlement == null && effectiveGifts.isNotEmpty)
+          if (!_readOnly && _selectedSettlement == null && effectiveGifts.isNotEmpty)
             _buildBulkDistributionBar(
               colorScheme: colorScheme,
               strings: strings,
@@ -1571,7 +1599,7 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
               events: events,
             ),
 
-          if (!widget.isReadOnly && _selectedSettlement == null && effectiveGifts.isNotEmpty)
+          if (!_readOnly && _selectedSettlement == null && effectiveGifts.isNotEmpty)
             const SizedBox(height: 16),
 
           // 3. Search & View Mode Switcher
@@ -1703,7 +1731,7 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
               branches: filteredBranches,
             ),
 
-          if (!widget.isReadOnly && _selectedSettlement == null) ...[
+          if (!_readOnly && _selectedSettlement == null) ...[
             const SizedBox(height: 36),
 
             // Bottom Floating Save Bar
@@ -1913,7 +1941,7 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
           child: Row(
             children: [
               // 1. "حفظ" (Save) - Hidden in Read-Only mode
-              if (!widget.isReadOnly) ...[
+              if (!_readOnly) ...[
                 Expanded(
                   child: Material(
                     color: colorScheme.primary,
@@ -2006,7 +2034,7 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
               ),
 
               // 3. "تسوية الويك إند" (or "العودة للنشطة" if settlement selected)
-              if (!widget.isReadOnly || _selectedSettlement != null) ...[
+              if (!_readOnly || _selectedSettlement != null) ...[
                 VerticalDivider(width: 1, thickness: 1, color: colorScheme.outlineVariant.withValues(alpha: 0.5)),
                 Expanded(
                   child: Material(
@@ -2015,7 +2043,7 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
                         : colorScheme.tertiaryContainer.withValues(alpha: 0.4),
                     child: InkWell(
                       onTap: _selectedSettlement != null
-                          ? () => setState(() => _selectedSettlement = null)
+                          ? () => setState(() => _selectedSettlementId = null)
                           : (_isSettling || events.isEmpty
                               ? null
                               : () => _showWeekendSettlementDialog(
@@ -2124,7 +2152,7 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
               Expanded(
                 child: DropdownButtonHideUnderline(
                   child: DropdownButton<String?>(
-                    value: settlements.any((s) => s.id == _selectedSettlement?.id) ? _selectedSettlement?.id : null,
+                    value: _selectedSettlement?.id,
                     isExpanded: true,
                     icon: Icon(Icons.arrow_drop_down_rounded, color: colorScheme.primary),
                     hint: Row(
@@ -2203,16 +2231,7 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
                       }),
                     ],
                     onChanged: (val) {
-                      setState(() {
-                        if (val == null) {
-                          _selectedSettlement = null;
-                        } else {
-                          _selectedSettlement = settlements.firstWhere(
-                            (s) => s.id == val,
-                            orElse: () => settlements.first,
-                          );
-                        }
-                      });
+                      setState(() => _selectedSettlementId = val);
                     },
                   ),
                 ),
@@ -2274,7 +2293,7 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
                         setState(() {
                           _selectedEventId = val;
                           // The settlement list belongs to the campaign shown.
-                          _selectedSettlement = null;
+                          _selectedSettlementId = null;
                         });
                       },
                     ),
@@ -2827,8 +2846,6 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
       );
     }
 
-    final primaryEvent = events.isNotEmpty ? events.first : null;
-
     return LayoutBuilder(
       builder: (context, constraints) {
         final availableWidth = constraints.maxWidth;
@@ -2946,7 +2963,6 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
                           branchName: branches[rIdx],
                           masterGifts: masterGifts,
                           events: events,
-                          primaryEvent: primaryEvent,
                           isAr: isAr,
                           colorScheme: colorScheme,
                           isLast: rIdx == branches.length - 1,
@@ -2967,7 +2983,6 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
     required String branchName,
     required List<CompanyGiftModel> masterGifts,
     required List<EventModel> events,
-    required EventModel? primaryEvent,
     required bool isAr,
     required ColorScheme colorScheme,
     required bool isLast,
@@ -3090,22 +3105,13 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
           ),
         );
       } else {
-        final targetEvent = _findEventForGift(gift, events) ?? primaryEvent;
-        final eventId = targetEvent?.id ?? '';
-        final cellKey = '${eventId}_${branchName}_$giftKey';
-
-        final controller = _controllers[cellKey] ??
-            _controllers['${primaryEvent?.id ?? ''}_${branchName}_$giftKey'] ??
-            TextEditingController(text: '0');
-        final claimed = _claimedCache[cellKey] ??
-            _claimedCache['${primaryEvent?.id ?? ''}_${branchName}_$giftKey'] ??
-            0;
-        final currentAlloc = controller.text.trim().toIntOrNull() ?? 0;
+        final cellKey = '${events.firstOrNull?.id ?? ''}_${branchName}_$giftKey';
+        final cell = _cellNumbers(events, branchName, giftKey);
+        final currentAlloc = cell.allocated;
+        final claimed = cell.claimed;
         final remaining = (currentAlloc - claimed).clamp(0, currentAlloc);
         // Claims check the stored remainingQuantity, not this computed number.
-        final storedRem = _storedRemainingCache.containsKey(cellKey)
-            ? _storedRemainingCache[cellKey]
-            : _storedRemainingCache['${primaryEvent?.id ?? ''}_${branchName}_$giftKey'];
+        final storedRem = _isCombined ? null : _storedRemainingCache[cellKey];
         final stockMismatch = _selectedSettlement == null &&
             CampaignStockIntegrity.remainingMismatch(computed: remaining, stored: storedRem);
 
@@ -3119,7 +3125,7 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                if (widget.isReadOnly)
+                if (_readOnly)
                   Container(
                     width: 92,
                     height: 38,
@@ -3145,7 +3151,7 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
                     child: Semantics(
                       identifier: E2eIds.balanceCell,
                       child: TextField(
-                        controller: controller,
+                        controller: _controllers[cellKey],
                         keyboardType: TextInputType.number,
                         inputFormatters: [const ArabicToEnglishDigitsFormatter.digitsOnly()],
                         onChanged: (_) => setState(() {}),
@@ -3390,8 +3396,6 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
       );
     }
 
-    final primaryEvent = events.isNotEmpty ? events.first : null;
-
     return ListView.builder(
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
@@ -3411,14 +3415,9 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
         } else {
           for (final gift in masterGifts) {
             final giftKey = gift.id.isNotEmpty ? gift.id : gift.giftName;
-            final targetEvent = _findEventForGift(gift, events) ?? primaryEvent;
-            final eventId = targetEvent?.id ?? '';
-            final cellKey = '${eventId}_${branchName}_$giftKey';
-            final controller = _controllers[cellKey] ?? _controllers['${primaryEvent?.id ?? ''}_${branchName}_$giftKey'];
-            final alloc = controller?.text.trim().toIntOrNull() ?? 0;
-            final claimed = _claimedCache[cellKey] ?? _claimedCache['${primaryEvent?.id ?? ''}_${branchName}_$giftKey'] ?? 0;
-            branchAllocatedSum += alloc;
-            branchClaimedSum += claimed;
+            final cell = _cellNumbers(events, branchName, giftKey);
+            branchAllocatedSum += cell.allocated;
+            branchClaimedSum += cell.claimed;
           }
         }
 
@@ -3544,15 +3543,10 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
                   );
                 }
 
-                final targetEvent = _findEventForGift(gift, events) ?? primaryEvent;
-                final eventId = targetEvent?.id ?? '';
-                final cellKey = '${eventId}_${branchName}_$giftKey';
-                final controller = _controllers[cellKey] ??
-                    _controllers['${primaryEvent?.id ?? ''}_${branchName}_$giftKey'] ??
+                final cell = _cellNumbers(events, branchName, giftKey);
+                final claimed = cell.claimed;
+                final controller = _controllers['${events.firstOrNull?.id ?? ''}_${branchName}_$giftKey'] ??
                     TextEditingController(text: '0');
-                final claimed = _claimedCache[cellKey] ??
-                    _claimedCache['${primaryEvent?.id ?? ''}_${branchName}_$giftKey'] ??
-                    0;
 
                 return Container(
                   margin: const EdgeInsets.only(bottom: 8),
@@ -3584,7 +3578,7 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
                         ),
                         const SizedBox(width: 8),
                       ],
-                      if (widget.isReadOnly)
+                      if (_readOnly)
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
                           decoration: BoxDecoration(
@@ -3593,7 +3587,7 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
                             border: Border.all(color: colorScheme.outlineVariant.withValues(alpha: 0.6)),
                           ),
                           child: Text(
-                            controller.text.trim().isNotEmpty ? controller.text.trim() : '0',
+                            '${cell.allocated}',
                             style: GoogleFonts.cairo(
                               fontWeight: FontWeight.w800,
                               fontSize: 13,
