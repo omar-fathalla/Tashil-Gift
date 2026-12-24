@@ -106,7 +106,7 @@ void main() {
         sheet.cell(xl.CellIndex.indexByColumnRow(columnIndex: colIndex++, rowIndex: rowIndex)).value = xl.TextCellValue('متطابق / عادي');
       }
 
-      final fileBytes = excel.save();
+      final fileBytes = excel.encode();
       expect(fileBytes, isNotNull);
       expect(fileBytes!.length, greaterThan(100));
     });
