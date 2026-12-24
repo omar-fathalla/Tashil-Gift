@@ -31,6 +31,12 @@ class CampaignStockSettlementModel {
     required this.branchSnapshots,
   });
 
+  /// Campaign id of a receipt or a settlement: the first non-empty of the
+  /// field names used over time (TAG-188).
+  static String campaignIdOf(Map<String, dynamic> data) => ['campaignId', 'campaign_id', 'eventId', 'event_id']
+      .map((k) => (data[k] ?? '').toString().trim())
+      .firstWhere((id) => id.isNotEmpty, orElse: () => '');
+
   /// Date of a settlement saved without a readable one.
   static final DateTime noDate = DateTime.fromMillisecondsSinceEpoch(0);
 
@@ -61,7 +67,7 @@ class CampaignStockSettlementModel {
 
     return CampaignStockSettlementModel(
       id: doc.id,
-      campaignId: (data['campaignId'] ?? data['campaign_id'] ?? data['eventId'] ?? data['event_id'] ?? '').toString().trim(),
+      campaignId: campaignIdOf(data),
       campaignName: (data['campaignName'] ?? data['campaign_name'] ?? '').toString(),
       companySlug: (data['companySlug'] ?? data['company_slug'] ?? '').toString(),
       cycleTitle: (data['cycleTitle'] ?? data['cycle_title'] ?? 'تسوية دورة الويك إند').toString(),
