@@ -24,7 +24,7 @@
 | `marketing_contacts/{id}` | أرقام العملاء للتسويق | الأدمن والشريك | الأدمن والشريك بشروط |
 | `discovered_products_inbox/{id}` | منتجات اكتشفها الـ AI ومستنية مراجعة | الأدمن | الأدمن |
 | `ai_brain_directives/{id}` | قواعد عقل الـ AI (`AIR-XX`) | الأدمن | الأدمن |
-| `system_settings/{id}` | إعدادات عامة (منها الموديل النشط، و`stock_alerts.lowBranchStockThreshold` حد تنبيه رصيد الفرع، افتراضي 10، TAG-152) | الأدمن | الأدمن |
+| `system_settings/{id}` | إعدادات عامة (منها الموديل النشط، و`stock_alerts.lowBranchStockThreshold` حد تنبيه رصيد الفرع، افتراضي 10، TAG-152، و`claims.rejectLegacyWheel` رفض صرف العجلة بالطريقة القديمة، مقفول افتراضيًا، TAG-175) | الأدمن | الأدمن |
 | `branch_stock_alerts/{eventId}__{branchKey}` | TAG-152: تنبيه رصيد فرع قليل (`eventId`, `eventName`, `companySlug`, `branchId`, `branchName`, `remaining`, `allocated`, `threshold`, `status` = `open`/`resolved`, `updatedAt`, `resolvedAt`) | الأدمن | السيرفر بس (trigger `onEventWrittenBranchStockAlerts`) |
 | `admins/{email}` | قائمة الأدمنز | super_admin | super_admin |
 | `portal_credentials/{id}` | بيانات دخول البوابات (مش مستخدمة في الكود) | super_admin | super_admin |
