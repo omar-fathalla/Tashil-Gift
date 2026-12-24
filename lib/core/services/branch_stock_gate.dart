@@ -51,6 +51,18 @@ class BranchStockGate {
     return units != null && units <= 0;
   }
 
+  /// TAG-191: the gifts of the met rules ran out while [branch] still holds
+  /// gifts of other rules. False without a branch name, where the stock of
+  /// every branch would be added up.
+  static bool onlyOfferIsOut(
+    EventModel? event,
+    String branch,
+    Map<PromotionalRuleItem, int> chancesByRule,
+  ) =>
+      branch.trim().isNotEmpty &&
+      blocksBranch(event, branch, chancesByRule) &&
+      !blocksBranch(event, branch);
+
   /// Chances the customer gets once stock is counted, and how many were
   /// cancelled because the branch holds fewer units than the receipt earned.
   static ChanceCap capChances(int earned, int? remainingUnits) {
