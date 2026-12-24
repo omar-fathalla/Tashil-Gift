@@ -60,11 +60,6 @@ class BranchStockGate {
     final granted = remainingUnits < 0 ? 0 : remainingUnits;
     return ChanceCap(granted: granted, cancelled: earned - granted);
   }
-
-  /// Rep notice when some chances were cancelled.
-  static String cancelledNotice(ChanceCap cap) =>
-      'الفاتورة تستحق ${cap.granted + cap.cancelled} فرص، والرصيد في الفرع يكفي '
-      '${cap.granted} بس. اتلغت ${cap.cancelled} لعدم وجود رصيد هدايا.';
 }
 
 class ChanceCap {

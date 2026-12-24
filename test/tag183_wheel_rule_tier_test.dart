@@ -17,6 +17,7 @@ import 'package:al_mraay/features/admin/domain/event_model.dart';
 import 'package:al_mraay/features/client_portal/domain/wheel_chances.dart';
 import 'package:al_mraay/features/games/presentation/spin_the_wheel_screen.dart';
 import 'package:al_mraay/features/games/presentation/widgets/prize_wheel.dart';
+import 'package:al_mraay/features/games/presentation/winner_celebration_dialog.dart';
 
 AllocatedPrize row(String id, String branch, int remaining, {String? name}) => AllocatedPrize(
       giftId: id,
@@ -210,15 +211,23 @@ void main() {
     await tester.pump(const Duration(milliseconds: 200));
     expect(tester.widget<PrizeWheel>(find.byType(PrizeWheel)).items.toSet(), {'هدية cup', 'هدية pen'});
     await tester.tap(find.byType(M3ActionButton).first);
-    var notice = false;
-    for (var i = 0; i < 40; i++) {
+    final ok = find.byKey(const ValueKey('chances_cancelled_ok'));
+    for (var i = 0; i < 40 && ok.evaluate().isEmpty; i++) {
       await tester.pump(const Duration(milliseconds: 500));
-      notice = notice || find.textContaining('لعدم وجود رصيد').evaluate().isNotEmpty;
     }
+    // TAG-186: a dialog that waits for the rep, not a SnackBar over the button.
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.textContaining('لعدم وجود رصيد'), findsOneWidget);
+    expect(find.byType(SnackBar), findsNothing);
+    expect(find.byType(WinnerCelebrationDialog), findsNothing);
+    await tester.tap(ok);
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+    expect(find.byType(WinnerCelebrationDialog), findsOneWidget);
     expect(gifts.sent, [
       ['هدية cup', 'هدية pen'],
     ]);
-    expect(notice, isTrue);
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 1));
   });

@@ -4134,6 +4134,46 @@ class AppStrings {
     en: n == 1 ? '1 offer available' : '$n offers available',
     hi: '$n ऑफ़र उपलब्ध',
   );
+  // TAG-186: chances cancelled for lack of branch gift stock.
+  static String _arabicChances(int n) => arabicCount(
+    n,
+    one: 'فرصة واحدة',
+    two: 'فرصتين',
+    few: 'فرص',
+    many: 'فرصة',
+  );
+  String repChancesCancelledTitle(int cancelled) => _t(
+    ar: 'اتلغت ${_arabicChances(cancelled)} لعدم وجود رصيد هدايا',
+    en: cancelled == 1
+        ? '1 chance cancelled: no gift stock'
+        : '$cancelled chances cancelled: no gift stock',
+    hi: 'उपहार स्टॉक न होने से $cancelled मौके रद्द हुए',
+  );
+  String repChancesCancelledBody({
+    required int earned,
+    required int granted,
+  }) => _t(
+    ar:
+        'الفاتورة تستحق ${_arabicChances(earned)}، ورصيد الفرع يكفي '
+        '${_arabicChances(granted)} بس.',
+    en:
+        'The receipt earned $earned ${earned == 1 ? 'chance' : 'chances'}, '
+        'but the branch only has stock for $granted.',
+    hi: 'बिल पर $earned मौके मिले, पर शाखा में केवल $granted के लिए स्टॉक है।',
+  );
+  String get repChancesCancelledOk => _t(ar: 'تمام', en: 'OK', hi: 'ठीक है');
+
+  /// The out-of-stock line with the branch name. Many branch names already
+  /// start with «فرع», so the word is added only when it is missing.
+  String repBranchNoStock(String branch) {
+    final name = branch.trim();
+    final hasWord = RegExp(r'^(ال)?فرع(\s|$)').hasMatch(name);
+    return _t(
+      ar: '${hasWord ? name : 'فرع $name'} مفيهوش رصيد هدايا وبرجاء إدخال رصيد.',
+      en: '$name has no gift stock. Please add stock.',
+      hi: '$name में उपहार स्टॉक नहीं है। कृपया स्टॉक जोड़ें।',
+    );
+  }
   String get repCampaignPickerLabel => _t(
     ar: 'الحملة أو العرض للفاتورة',
     en: 'Offer / campaign for the receipt',
