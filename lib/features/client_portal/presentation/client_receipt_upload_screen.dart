@@ -58,6 +58,7 @@ import '../../games/presentation/scratch_card_screen.dart';
 import '../../games/presentation/direct_gift_claim_screen.dart';
 import '../../games/presentation/choose_gift_screen.dart';
 import '../../validation/presentation/widgets/receipt_validation_dialog.dart';
+import 'widgets/chances_cancelled_dialog.dart';
 import 'widgets/receipt_issue_dialog.dart';
 import 'widgets/campaign_gift_balance_dialog.dart';
 import 'widgets/campaign_brief_dialog.dart';
@@ -73,6 +74,7 @@ import '../../../core/widgets/portal_data_error_view.dart';
 import '../domain/campaign_load_state.dart';
 import '../domain/campaign_picker_mode.dart';
 import '../domain/campaign_min_spend.dart';
+import '../domain/wheel_chances.dart';
 import '../../../core/utils/receipt_image_calibrator.dart';
 import '../../../core/utils/rep_customer_draft.dart';
 import '../../../core/widgets/optimistic_receipt_scanner_card.dart';
@@ -2310,18 +2312,25 @@ class _ClientReceiptUploadScreenState
       final String stockBranchKey = stockBranch.name.isNotEmpty
           ? stockBranch.name
           : (stockBranch.id ?? result.branchDetected.trim());
+      // TAG-183: on a wheel the receipt draws from its own rules' gifts only.
+      final wheelChances = wheelChancesByRule(_activeEvent, matchedRulesList);
       final int? branchUnitsLeft = BranchStockGate.remainingFor(
         _activeEvent,
         stockBranchKey,
+        wheelChances,
       );
-      if (BranchStockGate.blocksBranch(_activeEvent, stockBranchKey)) {
+      if (BranchStockGate.blocksBranch(
+        _activeEvent,
+        stockBranchKey,
+        wheelChances,
+      )) {
         _showIssue(
           ReceiptIssueKind.branchNoStock,
-          subtitle: _isAr
-              ? (stockBranchKey.isNotEmpty
-                    ? 'فرع $stockBranchKey مفيهوش رصيد هدايا وبرجاء إدخال رصيد.'
-                    : BranchStockGate.noStockMessage)
-              : null,
+          subtitle: stockBranchKey.trim().isNotEmpty
+              ? AppStrings.fromLocale(
+                  ref.read(localeProvider).languageCode,
+                ).repBranchNoStock(stockBranchKey)
+              : (_isAr ? BranchStockGate.noStockMessage : null),
         );
         return;
       }
@@ -2638,13 +2647,17 @@ class _ClientReceiptUploadScreenState
         branchUnitsLeft,
       );
       final int totalChances = playCap.granted;
-      if (playCap.cancelled > 0 && _isAr) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(BranchStockGate.cancelledNotice(playCap)),
-            duration: const Duration(seconds: 8),
+      if (playCap.cancelled > 0) {
+        // TAG-186: a dialog before the game, not a SnackBar over its button.
+        // The receipt is saved, so the game opens however this closes.
+        await showChancesCancelledDialog(
+          context,
+          strings: AppStrings.fromLocale(
+            ref.read(localeProvider).languageCode,
           ),
+          cap: playCap,
         );
+        if (!mounted) return;
       }
 
       final ruleLevelGame =
@@ -2885,6 +2898,9 @@ class _ClientReceiptUploadScreenState
             ? currentEvent.filterGiftsByBranchStock(
                 candidateGifts: candidateGifts,
                 branch: branchIdentifier,
+                appliedRules: [
+                  for (final m in compositeBundle.matchedRules) m.rule,
+                ],
               )
             : candidateGifts;
         final finalWheelPrizes = branchFilteredPrizes;
@@ -2954,6 +2970,9 @@ class _ClientReceiptUploadScreenState
               enableWhatsAppWinnerNotification: isWaEnabled,
               brandColor: currentEvent?.brandColor ?? '',
               wheelLogoUrls: currentEvent?.wheelLogoUrls ?? const [],
+              appliedRules: [
+                for (final m in compositeBundle.matchedRules) m.rule,
+              ],
             ),
           ),
         );
@@ -3512,6 +3531,10 @@ class _ClientReceiptUploadScreenState
     dateMet: _dateMet(r),
     minimumSpend: minimumSpend,
     targetCompanyTotal: r.targetCompanyTotal,
+    eligible: eligibleSpendAmountForCampaigns(
+      products: r.extractedProducts,
+      ruleGroups: _lastScanRuleGroups,
+    ),
   );
 
   bool? _chainMet(AiReceiptAnalysisResult r) {

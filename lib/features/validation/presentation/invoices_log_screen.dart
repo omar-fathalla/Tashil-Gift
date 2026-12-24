@@ -35,6 +35,7 @@ import '../../../core/utils/responsive.dart';
 import '../../../core/widgets/m3_adaptive_scaffold.dart';
 import '../../../core/widgets/m3_date_range_picker_dialog.dart';
 import '../../../core/widgets/m3_list_tile.dart';
+import '../../../core/services/branch_stock_gate.dart';
 import '../../../core/widgets/m3_action_menu.dart';
 import '../../../core/widgets/m3_button_groups.dart';
 import 'package:http/http.dart' as http;
@@ -1625,6 +1626,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
           resolvedBranchId: winningEval.resolvedBranchId,
           resolvedBranchName: canonical,
           resolvedLinkedGifts: winningEval.resolvedLinkedGifts,
+          appliedRules: [for (final m in winningEval.matchedRules) m.rule],
           awardRounds: winningCampaign.spendLadderMode == 'consuming'
               ? SpendAwardRound.expand(winningEval.matchedRules)
               : const [],
@@ -1975,6 +1977,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
           resolvedBranchId: winningEval.resolvedBranchId,
           resolvedBranchName: canonical,
           resolvedLinkedGifts: winningEval.resolvedLinkedGifts,
+          appliedRules: [for (final m in winningEval.matchedRules) m.rule],
           awardRounds: winningCampaign.spendLadderMode == 'consuming'
               ? SpendAwardRound.expand(winningEval.matchedRules)
               : const [],
@@ -2082,6 +2085,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
     String? resolvedBranchName,
     List<LinkedGiftAllocation> resolvedLinkedGifts = const [],
     List<SpendAwardRound> awardRounds = const [],
+    List<PromotionalRuleItem> appliedRules = const [],
     double? resolvedUnitValue,
     bool resolvedIsVoucher = false,
     VoidCallback? onViewAccepted,
@@ -2109,16 +2113,27 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
     } else if (resolvedLinkedGifts.isNotEmpty) {
       candidatePrizes = resolvedLinkedGifts.map((g) => g.giftName.trim()).where((n) => n.isNotEmpty).toSet().toList();
     }
+    // TAG-183: on the wheel the met rules decide the gifts. An empty list means
+    // their gifts ran out in this branch, never "any other gift".
+    final bool byRule = isWheel && !isChooseGift &&
+        !consumingLadder &&
+        appliedRules.isNotEmpty &&
+        (winningCampaign?.giftsDependOnRule ?? false);
     if (winningCampaign != null && !consumingLadder) {
-      if (candidatePrizes.isNotEmpty) {
-        final filtered = winningCampaign.filterGiftsByBranchStock(candidateGifts: candidatePrizes, branch: branchIdOrName);
-        if (filtered.isNotEmpty) {
+      if (candidatePrizes.isNotEmpty || byRule) {
+        final filtered = winningCampaign.filterGiftsByBranchStock(
+          candidateGifts: candidatePrizes,
+          branch: branchIdOrName,
+          appliedRules: byRule ? appliedRules : const [],
+        );
+        if (filtered.isNotEmpty || byRule) {
           candidatePrizes = filtered;
         }
       } else {
         candidatePrizes = winningCampaign.availablePrizeNamesForBranch(branchIdOrName);
       }
     }
+    final bool noRuleStock = byRule && candidatePrizes.isEmpty;
 
     // Clean display title for choice campaigns
     String effectiveTitle = prizeTitle ?? '';
@@ -2333,7 +2348,13 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
         actionsAlignment: MainAxisAlignment.center,
         actions: [
           // Primary Action Button (Game / Choice / Direct Claim)
-          if (docId != null && docId.isNotEmpty && winningCampaign != null) ...[
+          if (noRuleStock)
+            Text(
+              isAr ? BranchStockGate.noStockMessage : 'No gift stock left in this branch for this offer.',
+              key: const ValueKey('recheck_no_rule_stock'),
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.error),
+            )
+          else if (docId != null && docId.isNotEmpty && winningCampaign != null) ...[
             if ((consumingLadder && effectiveRounds.isNotEmpty) || (isChooseGift && !consumingLadder))
               FilledButton.icon(
                 onPressed: () {
@@ -2384,6 +2405,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                         branchName: resolvedBranchName,
                         brandColor: winningCampaign.brandColor,
                         wheelLogoUrls: winningCampaign.wheelLogoUrls,
+                        appliedRules: appliedRules,
                       ),
                     ),
                   );

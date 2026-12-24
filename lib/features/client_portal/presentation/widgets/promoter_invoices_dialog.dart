@@ -36,6 +36,7 @@ import '../../../games/presentation/choose_gift_screen.dart';
 import '../../../games/presentation/spin_the_wheel_screen.dart';
 import '../../../games/presentation/scratch_card_screen.dart';
 import '../../../games/presentation/direct_gift_claim_screen.dart';
+import '../../../../core/services/branch_stock_gate.dart';
 import '../../../../core/services/firebase_scope.dart';
 
 enum PromoterDateFilter { today, custom, all }
@@ -394,6 +395,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
     String? resolvedBranchName,
     List<LinkedGiftAllocation> resolvedLinkedGifts = const [],
     List<SpendAwardRound> awardRounds = const [],
+    List<PromotionalRuleItem> appliedRules = const [],
     VoidCallback? onViewAccepted,
   }) {
     _showRecheckSuccessDialog(
@@ -408,6 +410,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
       resolvedBranchName: resolvedBranchName,
       resolvedLinkedGifts: resolvedLinkedGifts,
       awardRounds: awardRounds,
+      appliedRules: appliedRules,
       onViewAccepted: onViewAccepted,
     );
   }
@@ -2046,6 +2049,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
           resolvedBranchId: winningEval.resolvedBranchId,
           resolvedBranchName: canonical,
           resolvedLinkedGifts: winningEval.resolvedLinkedGifts,
+          appliedRules: [for (final m in winningEval.matchedRules) m.rule],
           awardRounds: winningCampaign.spendLadderMode == 'consuming'
               ? SpendAwardRound.expand(winningEval.matchedRules)
               : const [],
@@ -2364,6 +2368,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
           resolvedBranchId: winningEval.resolvedBranchId,
           resolvedBranchName: canonical,
           resolvedLinkedGifts: winningEval.resolvedLinkedGifts,
+          appliedRules: [for (final m in winningEval.matchedRules) m.rule],
           awardRounds: winningCampaign.spendLadderMode == 'consuming'
               ? SpendAwardRound.expand(winningEval.matchedRules)
               : const [],
@@ -2460,6 +2465,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
     String? resolvedBranchName,
     List<LinkedGiftAllocation> resolvedLinkedGifts = const [],
     List<SpendAwardRound> awardRounds = const [],
+    List<PromotionalRuleItem> appliedRules = const [],
     double? resolvedUnitValue,
     bool resolvedIsVoucher = false,
     VoidCallback? onViewAccepted,
@@ -2491,16 +2497,27 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
           .toSet()
           .toList();
     }
+    // TAG-183: on the wheel the met rules decide the gifts. An empty list means
+    // their gifts ran out in this branch, never "any other gift".
+    final bool byRule = isWheel &&
+        !consumingLadder &&
+        appliedRules.isNotEmpty &&
+        (winningCampaign?.giftsDependOnRule ?? false);
     if (winningCampaign != null && !consumingLadder) {
-      if (candidatePrizes.isNotEmpty) {
-        final filtered = winningCampaign.filterGiftsByBranchStock(candidateGifts: candidatePrizes, branch: branchIdOrName);
-        if (filtered.isNotEmpty) {
+      if (candidatePrizes.isNotEmpty || byRule) {
+        final filtered = winningCampaign.filterGiftsByBranchStock(
+          candidateGifts: candidatePrizes,
+          branch: branchIdOrName,
+          appliedRules: byRule ? appliedRules : const [],
+        );
+        if (filtered.isNotEmpty || byRule) {
           candidatePrizes = filtered;
         }
       } else {
         candidatePrizes = winningCampaign.availablePrizeNamesForBranch(branchIdOrName);
       }
     }
+    final bool noRuleStock = byRule && candidatePrizes.isEmpty;
 
     // Clean display title for choice campaigns
     String effectiveTitle = prizeTitle ?? '';
@@ -2633,7 +2650,13 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
                     label: Text(isAr ? 'عرض في المقبولة' : 'View in Accepted'),
                   ),
                 // Primary Action Button (Game / Choice / Direct Claim)
-                if (docId != null && docId.isNotEmpty && winningCampaign != null) ...[
+                if (noRuleStock)
+                  Text(
+                    isAr ? BranchStockGate.noStockMessage : 'No gift stock left in this branch for this offer.',
+                    key: const ValueKey('recheck_no_rule_stock'),
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.error),
+                  )
+                else if (docId != null && docId.isNotEmpty && winningCampaign != null) ...[
                   if ((consumingLadder && effectiveRounds.isNotEmpty) || (isChooseGift && !consumingLadder))
                     FilledButton.icon(
                       key: const ValueKey('recheck_success_primary'),
@@ -2678,6 +2701,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
                               branchName: resolvedBranchName,
                               brandColor: winningCampaign.brandColor,
                               wheelLogoUrls: winningCampaign.wheelLogoUrls,
+                              appliedRules: appliedRules,
                             ),
                           ),
                         );

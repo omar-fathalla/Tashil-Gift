@@ -301,6 +301,8 @@ function buildShareMetaBlock({ pageTitle, pageDescription, companyLogoUrl }) {
   <title>${escapedTitle}</title>`;
 }
 
+// No manifest here or in buildPreviewHtml: its start_url is /, the admin login,
+// so a home-screen icon made from a /c/ link would open that (TAG-180).
 /** index.html with the share-meta block replaced (slices, so `$` in values is literal). */
 function buildPageFromIndex(indexHtml, meta) {
   const start = indexHtml.indexOf(SHARE_META_START);
@@ -356,8 +358,6 @@ function buildPreviewHtml({ pageTitle, pageDescription, companyLogoUrl }) {
   <meta name="twitter:title" content="${escapedTitle}">
   <meta name="twitter:description" content="${escapedDesc}">
   <meta name="twitter:image" content="${escapedLogo}">
-
-  <link rel="manifest" href="/manifest.json">
 
   <style>
     /* TAG-129: boot splash. Colours are ColorScheme.fromSeed(AppTheme.defaultSeedColor)

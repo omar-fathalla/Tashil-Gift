@@ -95,7 +95,6 @@ void main() {
       final cap = BranchStockGate.capChances(3, 1);
       expect(cap.granted, 1);
       expect(cap.cancelled, 2);
-      expect(BranchStockGate.cancelledNotice(cap), contains('اتلغت 2'));
       final full = BranchStockGate.capChances(3, 10);
       expect(full.granted, 3);
       expect(full.cancelled, 0);

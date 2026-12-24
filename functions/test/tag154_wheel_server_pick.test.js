@@ -209,3 +209,27 @@ test("voucher rows are labelled the way the wheel shows them", () => {
   assert.equal(wheelLabelOfRow({ name: "فواتشر", giftType: "voucher", unitValue: 50 }), "فواتشر (50 ج.م)");
   assert.equal(wheelLabelOfRow({ name: "فواتشر 50", giftType: "voucher", unitValue: 50 }), "فواتشر 50");
 });
+
+// TAG-182: the wheel shows gifts of other branches and gifts without a row.
+// Even if a device sent them all, only stock of the receipt branch is drawn.
+test("a gift with no stock in the receipt branch is never drawn, even when sent", async () => {
+  const event = { promotionalRules: [{ linkedGifts: ["g1", "g2", "gold", "tablet"].map((g) => ({ giftId: g, giftName: `هدية ${g}`, quantity: 1 })) }] };
+  const sent = ["هدية g1", "هدية g2", "هدية gold", "هدية tablet"];
+  const picks = async (prizes) => {
+    const seen = new Set();
+    for (let i = 0; i < 4; i++) {
+      const out = await pickWheelPrize({
+        prizes, decrement: spin("b1", sent), hint: receiptAt("b1"), event: Object.assign({ allocatedPrizes: prizes }, event),
+        loadSiblings: async () => [], randomIndex: at(i),
+      });
+      assert.equal(out.option.row.branchId, "b1");
+      seen.add(out.option.label);
+    }
+    return [...seen];
+  };
+  const rows = [row("g1", "b1", 0), row("g2", "b1", 4), row("gold", "b2", 9)];
+  assert.deepEqual(await picks(rows), ["هدية g2"]);
+  // Stock put in the branch during the day, also for a gift without any row before.
+  assert.deepEqual((await picks([...rows, row("gold", "b1", 1), row("tablet", "b1", 1)])).sort(),
+    ["هدية g2", "هدية gold", "هدية tablet"]);
+});

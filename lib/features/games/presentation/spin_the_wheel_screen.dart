@@ -7,14 +7,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/services/firebase_service.dart';
+import '../../../core/services/branch_stock_gate.dart';
 import '../../../core/services/company_gifts_service.dart';
 import '../../../core/services/game_audio_service.dart';
 import '../../../core/widgets/game_sound_controls.dart';
+import '../../../core/localization/app_strings.dart';
+import '../../../core/localization/locale_provider.dart';
 import '../../../core/utils/error_handler.dart';
 import '../../../core/animations/m3_motion.dart';
 import '../../../core/widgets/switch_point_branding.dart';
 import '../../admin/domain/campaign_branding.dart';
 import '../../admin/domain/event_model.dart';
+import '../../client_portal/presentation/widgets/chances_cancelled_dialog.dart';
 import '../../company_portal/domain/whatsapp_gateway_service.dart';
 import '../../company_portal/domain/whatsapp_winner_notification_service.dart';
 import 'winner_celebration_dialog.dart';
@@ -40,6 +44,10 @@ class SpinTheWheelScreen extends ConsumerStatefulWidget {
   final String brandColor;
   final List<String> wheelLogoUrls;
 
+  /// TAG-182: the campaign rules this receipt met. Their gifts all show on the
+  /// wheel. Empty when the caller does not know them.
+  final List<PromotionalRuleItem> appliedRules;
+
   const SpinTheWheelScreen({
     super.key,
     this.transactionId = '',
@@ -54,6 +62,7 @@ class SpinTheWheelScreen extends ConsumerStatefulWidget {
     this.enableWhatsAppWinnerNotification,
     this.brandColor = '',
     this.wheelLogoUrls = const [],
+    this.appliedRules = const [],
   });
 
   @override
@@ -63,15 +72,22 @@ class SpinTheWheelScreen extends ConsumerStatefulWidget {
 class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
     with SingleTickerProviderStateMixin {
   final StreamController<int> selected = StreamController<int>();
+
+  /// The gifts sent to the server as spin candidates.
   List<String> _items = [];
 
+  /// TAG-182: gifts shown beside [_items] and never sent to the server. Only
+  /// filled when the server picks, so the device can never pick one of them.
+  List<String> _extraItems = const [];
+
   List<String> get _displayItems {
-    if (_items.isEmpty) return const [];
-    if (_items.length == 1) {
+    final shown = _extraItems.isEmpty ? _items : [..._items, ..._extraItems];
+    if (shown.isEmpty) return const [];
+    if (shown.length == 1) {
       // FortuneWheel asserts items.length > 1; duplicate single item into 2 slices
-      return [_items.first, _items.first];
+      return [shown.first, shown.first];
     }
-    return _items;
+    return shown;
   }
 
   bool _isSpinning = false;
@@ -86,6 +102,10 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
   /// TAG-173: true from the moment a spin is sent to the wheel until that spin
   /// stops. Any other animation end must not claim a gift.
   bool _spinSent = false;
+
+  /// TAG-183: chances the server left open after the last spin. It closes the
+  /// ones whose gifts ran out in this branch.
+  int? _serverRemaining;
   Timer? _spinEndTimer;
   bool _whatsappSent = false;
   bool? _enableWhatsAppWinnerNotification;
@@ -173,13 +193,19 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
       if (event.strictBranchStock) {
         // TAG-154: every gift of this branch stays on the wheel, stock or
         // not. The server never lands on one without stock.
-        updatedList = event.wheelGiftNamesForBranch(shownGifts: base, branch: branchIdentifier);
+        updatedList = event.wheelGiftNamesForBranch(
+          shownGifts: base,
+          branch: branchIdentifier,
+          appliedRules: widget.appliedRules,
+        );
       } else {
         final filteredCandidates = event.filterGiftsByBranchStock(
           candidateGifts: base,
           branch: branchIdentifier,
+          appliedRules: widget.appliedRules,
         );
-        updatedList = filteredCandidates.isNotEmpty
+        final byRule = widget.appliedRules.isNotEmpty && event.giftsDependOnRule;
+        updatedList = filteredCandidates.isNotEmpty || byRule
             ? filteredCandidates
             : event.availablePrizeNamesForBranch(branchIdentifier);
       }
@@ -191,6 +217,16 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
         setState(() {
           _items = cleaned;
         });
+      }
+      // A spin waits for this load before it asks the server, so the slices
+      // may still change until the spin is sent.
+      if (mounted && _serverPicks && !_spinSent) {
+        final extra = event.extraWheelGiftNames(
+          drawNames: _items,
+          appliedRules: widget.appliedRules,
+          branch: branchIdentifier,
+        );
+        setState(() => _extraItems = extra);
       }
     } catch (e) {
       debugPrint('⚠️ SpinTheWheelScreen._loadLiveBranchStockPrizes error: $e');
@@ -216,6 +252,7 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
     });
 
     _serverPrize = null;
+    _serverRemaining = null;
     try {
       await _liveLoad;
     } catch (_) {}
@@ -293,6 +330,7 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
           'event_id': widget.eventId,
         },
       );
+      _serverRemaining = result.remainingChances;
       return result.label;
     }
 
@@ -377,9 +415,18 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
       _remainingChances = (_remainingChances - 1).clamp(0, 999);
       _wonPrizes.add(prize);
       Future<WhatsAppGatewayResult?>? whatsappFuture;
+      ChanceCap? closedChances;
 
       if (serverPrize != null) {
         // TAG-154: the server already deducted and recorded this gift.
+        final open = _serverRemaining;
+        if (open != null && open < _remainingChances) {
+          closedChances = ChanceCap(
+            granted: _wonPrizes.length + open,
+            cancelled: _remainingChances - open,
+          );
+          _remainingChances = open;
+        }
         if (_remainingChances > 0) {
           unawaited(_loadLiveBranchStockPrizes());
         }
@@ -436,6 +483,19 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
 
       final imgUrl = _resolvePrizeImage(prize);
       final effectivePhone = (_resolvedCustomerPhone ?? widget.customerPhone ?? '').trim();
+
+      // TAG-186: chances the server closed are told in a dialog, never in a
+      // SnackBar over the spin button.
+      if (closedChances != null) {
+        await showChancesCancelledDialog(
+          context,
+          strings: AppStrings.fromLocale(
+            ref.read(localeProvider).languageCode,
+          ),
+          cap: closedChances,
+        );
+        if (!mounted) return;
+      }
 
       // Trigger the world-class winner celebration dialog
       await showWinnerCelebrationDialog(
