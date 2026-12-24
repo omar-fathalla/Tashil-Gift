@@ -72,7 +72,12 @@ function withinMax(rule, spend) {
   return spend <= max + tolerance(rule);
 }
 
-function poolUnits(tiers, spend, allowMultiple) {
+/**
+ * TAG-183: the rule behind every chance of one ladder, highest tier first:
+ * the reached tier (once per multiple), then the lower tier the remainder
+ * buys. 1200 EGP on 1000/200 tiers gives [1000, 200].
+ */
+function poolSlots(tiers, spend, allowMultiple) {
   const ladder = tiers.length > 1;
   for (let i = 0; i < tiers.length; i++) {
     const rule = tiers[i];
@@ -83,15 +88,26 @@ function poolUnits(tiers, spend, allowMultiple) {
     if (top && allowMultiple) {
       count = Math.max(1, Math.floor((spend + Math.max(0, tolerance(rule))) / min));
     }
-    if (!ladder) return count;
+    const slots = Array(count).fill(rule);
+    if (!ladder) return slots;
     const remainder = Math.max(0, spend - min * count);
     const lower = tiers.slice(i + 1).find((r) => Number(r.minSpend) < min && reaches(r, remainder));
-    return count + (lower ? 1 : 0);
+    return lower ? slots.concat([lower]) : slots;
   }
-  return 0;
+  return [];
+}
+
+function poolUnits(tiers, spend, allowMultiple) {
+  return poolSlots(tiers, spend, allowMultiple).length;
 }
 
 function exclusiveLadderUnits(event, receipt, outsideBrand) {
+  const slots = exclusiveLadderSlots(event, receipt, outsideBrand);
+  return slots ? slots.length : null;
+}
+
+/** TAG-183: the rule behind every chance, or null (see exclusiveLadderUnits). */
+function exclusiveLadderSlots(event, receipt, outsideBrand) {
   if (!event || event.spendLadderMode === "consuming") return null;
   const rules = Array.isArray(event.promotionalRules) ? event.promotionalRules : [];
   if (!rules.length) return null;
@@ -116,7 +132,7 @@ function exclusiveLadderUnits(event, receipt, outsideBrand) {
     const texts = scopeOf(event).texts;
     brandCheck = (name) => namesBrandOutsideCampaign(name, texts);
   }
-  let units = 0;
+  const slots = [];
   for (const tiers of pools.values()) {
     tiers.sort((a, b) => Number(b.minSpend) - Number(a.minSpend));
     let spend = 0;
@@ -131,9 +147,9 @@ function exclusiveLadderUnits(event, receipt, outsideBrand) {
       if (member) spend += grossLine(product);
     }
     if (Number.isFinite(companyTotal) && companyTotal > 0 && spend > companyTotal) spend = companyTotal;
-    units += poolUnits(tiers, spend, allowMultiple);
+    slots.push(...poolSlots(tiers, spend, allowMultiple));
   }
-  return units;
+  return slots;
 }
 
-module.exports = { exclusiveLadderUnits, poolUnits, grossLine, reaches, withinMax };
+module.exports = { exclusiveLadderUnits, exclusiveLadderSlots, poolUnits, grossLine, reaches, withinMax };

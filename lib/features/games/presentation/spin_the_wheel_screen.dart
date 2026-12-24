@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/services/firebase_service.dart';
+import '../../../core/services/branch_stock_gate.dart';
 import '../../../core/services/company_gifts_service.dart';
 import '../../../core/services/game_audio_service.dart';
 import '../../../core/widgets/game_sound_controls.dart';
@@ -98,6 +99,10 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
   /// TAG-173: true from the moment a spin is sent to the wheel until that spin
   /// stops. Any other animation end must not claim a gift.
   bool _spinSent = false;
+
+  /// TAG-183: chances the server left open after the last spin. It closes the
+  /// ones whose gifts ran out in this branch.
+  int? _serverRemaining;
   Timer? _spinEndTimer;
   bool _whatsappSent = false;
   bool? _enableWhatsAppWinnerNotification;
@@ -185,13 +190,19 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
       if (event.strictBranchStock) {
         // TAG-154: every gift of this branch stays on the wheel, stock or
         // not. The server never lands on one without stock.
-        updatedList = event.wheelGiftNamesForBranch(shownGifts: base, branch: branchIdentifier);
+        updatedList = event.wheelGiftNamesForBranch(
+          shownGifts: base,
+          branch: branchIdentifier,
+          appliedRules: widget.appliedRules,
+        );
       } else {
         final filteredCandidates = event.filterGiftsByBranchStock(
           candidateGifts: base,
           branch: branchIdentifier,
+          appliedRules: widget.appliedRules,
         );
-        updatedList = filteredCandidates.isNotEmpty
+        final byRule = widget.appliedRules.isNotEmpty && event.giftsDependOnRule;
+        updatedList = filteredCandidates.isNotEmpty || byRule
             ? filteredCandidates
             : event.availablePrizeNamesForBranch(branchIdentifier);
       }
@@ -238,6 +249,7 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
     });
 
     _serverPrize = null;
+    _serverRemaining = null;
     try {
       await _liveLoad;
     } catch (_) {}
@@ -315,6 +327,7 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
           'event_id': widget.eventId,
         },
       );
+      _serverRemaining = result.remainingChances;
       return result.label;
     }
 
@@ -402,6 +415,22 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
 
       if (serverPrize != null) {
         // TAG-154: the server already deducted and recorded this gift.
+        final open = _serverRemaining;
+        if (open != null && open < _remainingChances) {
+          final cap = ChanceCap(
+            granted: _wonPrizes.length + open,
+            cancelled: _remainingChances - open,
+          );
+          _remainingChances = open;
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(BranchStockGate.cancelledNotice(cap)),
+                duration: const Duration(seconds: 8),
+              ),
+            );
+          }
+        }
         if (_remainingChances > 0) {
           unawaited(_loadLiveBranchStockPrizes());
         }

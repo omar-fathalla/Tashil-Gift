@@ -19,8 +19,14 @@ class BranchStockGate {
 
   /// Units the receipt branch may still draw from, or null when the campaign
   /// tracks no stock (legacy campaign without allocated prizes).
-  static int? remainingFor(EventModel? event, [String? branch]) =>
-      event?.remainingUnitsForBranch(branch);
+  ///
+  /// TAG-183: with [chancesByRule] (a wheel receipt's met rules) only the
+  /// gifts of those rules count, never another tier's.
+  static int? remainingFor(
+    EventModel? event, [
+    String? branch,
+    Map<PromotionalRuleItem, int> chancesByRule = const {},
+  ]) => event?.remainingUnitsForRules(chancesByRule, branch);
 
   /// True when the scan must stop before the AI reading: every campaign that
   /// could take the receipt tracks stock and has none left. A legacy
@@ -36,8 +42,12 @@ class BranchStockGate {
   }
 
   /// True when the receipt branch has no stock left (after the AI reading).
-  static bool blocksBranch(EventModel? event, String? branch) {
-    final units = remainingFor(event, branch);
+  static bool blocksBranch(
+    EventModel? event,
+    String? branch, [
+    Map<PromotionalRuleItem, int> chancesByRule = const {},
+  ]) {
+    final units = remainingFor(event, branch, chancesByRule);
     return units != null && units <= 0;
   }
 

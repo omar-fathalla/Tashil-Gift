@@ -25,7 +25,7 @@
  * so the caller throws before it writes anything.
  */
 const { explicitMember, listOnlyMatching, netLine, norm } = require("./consuming_spend_ladder");
-const { exclusiveLadderUnits, grossLine, reaches, withinMax } = require("./exclusive_spend_ladder");
+const { exclusiveLadderSlots, grossLine, reaches, withinMax } = require("./exclusive_spend_ladder");
 const { namesBrandOutsideCampaign } = require("./known_brands");
 const { isSetBacked } = require("./product_set");
 const {
@@ -394,32 +394,44 @@ function sum(lines, lineFn) {
  * null when the rules cannot be read (combo or unscoped rule): no opinion.
  */
 function exclusiveUnits(event, strictReceipt, scope) {
-  const ladder = exclusiveLadderUnits(event, strictReceipt, scope.outsideBrand);
+  const slots = exclusiveSlots(event, strictReceipt, scope);
+  return slots ? slots.length : unitsWithoutRules(event, strictReceipt, scope);
+}
+
+/** TAG-183: the rule behind every chance, or null when it can't be recomputed. */
+function exclusiveSlots(event, strictReceipt, scope) {
+  const ladder = exclusiveLadderSlots(event, strictReceipt, scope.outsideBrand);
   if (ladder != null) return ladder;
   const lines = usableLines(strictReceipt);
   const allowMulti = event.allowMultipleChances === true;
-  if (scope.rules.length > 0) {
-    if (scope.rules.some((rule) => !ruleHasScope(rule) || isComboRule(rule))) return null;
-    let total = 0;
-    for (const rule of scope.rules) {
-      const multiply = allowMulti && rule.allowMultipliers !== false;
-      if (isSpendRule(rule)) {
-        const spend = sum(spendRuleMembers(lines, rule, scope), grossLine);
-        if (!reaches(rule, spend) || !withinMax(rule, spend)) continue;
-        const min = Number(rule.minSpend);
-        const tolerance = Math.max(0, Number(rule.discountTolerance) || 0);
-        total += multiply ? Math.max(1, Math.floor((spend + tolerance) / min)) : 1;
-      } else {
-        const minQty = Math.max(1, Math.floor(Number(rule.minQuantity) || 1));
-        const members = lines.filter((line) => explicitMember(line, rule));
-        // Twin-pack lines count as two pieces on the client; never below that.
-        const pieces = sum(members, (line) => (Number(line.quantity) > 0 ? Math.floor(Number(line.quantity)) : 1) * 2);
-        if (pieces < minQty) continue;
-        total += multiply ? Math.max(1, Math.floor(pieces / minQty)) : 1;
-      }
+  if (scope.rules.length === 0) return null;
+  if (scope.rules.some((rule) => !ruleHasScope(rule) || isComboRule(rule))) return null;
+  const slots = [];
+  const add = (rule, count) => { for (let i = 0; i < count; i++) slots.push(rule); };
+  for (const rule of scope.rules) {
+    const multiply = allowMulti && rule.allowMultipliers !== false;
+    if (isSpendRule(rule)) {
+      const spend = sum(spendRuleMembers(lines, rule, scope), grossLine);
+      if (!reaches(rule, spend) || !withinMax(rule, spend)) continue;
+      const min = Number(rule.minSpend);
+      const tolerance = Math.max(0, Number(rule.discountTolerance) || 0);
+      add(rule, multiply ? Math.max(1, Math.floor((spend + tolerance) / min)) : 1);
+    } else {
+      const minQty = Math.max(1, Math.floor(Number(rule.minQuantity) || 1));
+      const members = lines.filter((line) => explicitMember(line, rule));
+      // Twin-pack lines count as two pieces on the client; never below that.
+      const pieces = sum(members, (line) => (Number(line.quantity) > 0 ? Math.floor(Number(line.quantity)) : 1) * 2);
+      if (pieces < minQty) continue;
+      add(rule, multiply ? Math.max(1, Math.floor(pieces / minQty)) : 1);
     }
-    return total;
   }
+  return slots;
+}
+
+function unitsWithoutRules(event, strictReceipt, scope) {
+  if (scope.rules.length > 0) return null;
+  const lines = usableLines(strictReceipt);
+  const allowMulti = event.allowMultipleChances === true;
   const min = Number(event.minimumSpend) || 0;
   if (!(min > 0) && scope.required.length === 0) return null;
   if (!allowMulti) return 1;
@@ -436,6 +448,52 @@ function fail(code, message, details) {
 function money(value) {
   const n = Math.round(Number(value) * 100) / 100;
   return Number.isInteger(n) ? String(n) : n.toFixed(2);
+}
+
+/** Which lines of the receipt the campaign counts, and the receipt flagged that way. */
+function countedLines(event, receipt, scope) {
+  // Product presence needs an explicit match; the company flag alone proves it
+  // only for a campaign (or a rule) that names no brand or product at all.
+  // The spend total also counts the lines the page counts (pageCompanyLine).
+  const flagCounts = !scope.hasScope || scope.rules.some((rule) => !ruleHasScope(rule));
+  const isMember = (line) => memberOfScope(line, scope) || (flagCounts && line.isTargetCompany === true);
+  const pageCounts = (line) => event.spendLadderMode !== "consuming" && scope.hasScope && pageCompanyLine(line, scope);
+  const strictReceipt = Object.assign({}, receipt, {
+    extracted_products: usableLines(receipt).map((line) =>
+      Object.assign({}, line, scope.hasScope ? { isTargetCompany: pageCounts(line) } : {})),
+  });
+  return { isMember, pageCounts, strictReceipt };
+}
+
+/**
+ * TAG-183: which rules this receipt met, for the wheel.
+ *  * slots: the rule behind every chance, highest threshold first; null when
+ *    the server can't recompute the chances (a combo rule, or a rule without
+ *    products or brands).
+ *  * rules: the rules the chances may come from. Without slots these are all
+ *    the rules except the ones the receipt surely missed: a spend threshold
+ *    above everything the receipt could count for it.
+ */
+function metRules({ event, receipt }) {
+  const ev = event || {};
+  const scope = scopeOf(ev);
+  const lines = usableLines(receipt);
+  if (scope.rules.length === 0 || lines.length === 0) return { slots: null, rules: scope.rules };
+  const { isMember, pageCounts, strictReceipt } = countedLines(ev, receipt, scope);
+  const slots = exclusiveSlots(ev, strictReceipt, scope);
+  if (slots) {
+    const threshold = (rule) => (isSpendRule(rule) ? Number(rule.minSpend) : 0);
+    const ordered = slots.slice().sort((a, b) => threshold(b) - threshold(a));
+    return { slots: ordered, rules: [...new Set(ordered)] };
+  }
+  const all = sum(lines, grossLine);
+  const counted = sum(lines.filter((line) => isMember(line) || pageCounts(line)), grossLine);
+  const rules = scope.rules.filter((rule) => {
+    if (!isSpendRule(rule)) return true;
+    const min = Number(rule.minSpend) - Math.max(0, Number(rule.discountTolerance) || 0);
+    return (ruleHasScope(rule) ? counted : all) + 0.005 >= min;
+  });
+  return { slots: null, rules };
 }
 
 /**
@@ -496,13 +554,8 @@ function evaluateClaimEligibility({ event, receipt, nowMs, system }) {
   }
 
   const lineSpend = consuming ? netLine : grossLine;
-  // Product presence needs an explicit match; the company flag alone proves it
-  // only for a campaign (or a rule) that names no brand or product at all.
-  // The spend total also counts the lines the page counts (pageCompanyLine).
-  const flagCounts = !scope.hasScope || rules.some((rule) => !ruleHasScope(rule));
-  const isMember = (line) => memberOfScope(line, scope) || (flagCounts && line.isTargetCompany === true);
+  const { isMember, pageCounts, strictReceipt } = countedLines(ev, rec, scope);
   const members = lines.filter(isMember);
-  const pageCounts = (line) => !consuming && scope.hasScope && pageCompanyLine(line, scope);
   const spendMembers = lines.filter((line) => isMember(line) || pageCounts(line));
 
   if (scope.hasScope && members.length === 0) {
@@ -529,9 +582,6 @@ function evaluateClaimEligibility({ event, receipt, nowMs, system }) {
 
   if (consuming) return { ok: true, serverUnits: null };
 
-  const strictReceipt = Object.assign({}, rec, {
-    extracted_products: lines.map((line) => Object.assign({}, line, scope.hasScope ? { isTargetCompany: pageCounts(line) } : {})),
-  });
   const units = exclusiveUnits(ev, strictReceipt, scope);
   if (units === 0) {
     return fail(
@@ -547,6 +597,7 @@ module.exports = {
   REASONS,
   ELIGIBILITY_REASONS,
   evaluateClaimEligibility,
+  metRules,
   campaignWindow,
   isCampaignEnded,
   cairoDayKey,

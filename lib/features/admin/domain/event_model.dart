@@ -1253,6 +1253,65 @@ class EventModel {
         .fold<int>(0, (total, p) => total + (p.remainingQuantity > 0 ? p.remainingQuantity : 0));
   }
 
+  /// TAG-183: the rule the receipt met decides which gifts it may win: more
+  /// than one rule, and at least one links gifts. The server applies the same
+  /// test (ruleGiftBook in functions/security_functions.js).
+  bool get giftsDependOnRule =>
+      promotionalRules.length > 1 && promotionalRules.any((r) => _giftsOfRule(r).isNotEmpty);
+
+  /// Gifts a rule hands out: linked gifts and reward options.
+  static List<AllocatedPrize> _giftsOfRule(PromotionalRuleItem rule) => [
+        for (final g in [...rule.linkedGifts, ...rule.rewardOptions.map((o) => o.toAllocation())])
+          if (g.giftId.trim().isNotEmpty || g.giftName.trim().isNotEmpty)
+            AllocatedPrize(
+              giftId: g.giftId.trim(),
+              name: g.giftName.trim(),
+              allocatedQuantity: 0,
+              remainingQuantity: 0,
+              giftType: g.giftType,
+              unitValue: g.unitValue,
+            ),
+      ];
+
+  /// The stock rows of [rows] that belong to [rules]: by gift id, else by the
+  /// full name when no rule links the row's own id. A rule that links no gift
+  /// holds the rows no rule links.
+  List<AllocatedPrize> _rowsOfRules(Iterable<AllocatedPrize> rows, List<PromotionalRuleItem> rules) {
+    final linkedIds = {
+      for (final r in promotionalRules)
+        for (final g in _giftsOfRule(r))
+          if (g.giftId.isNotEmpty) g.giftId,
+    };
+    bool links(PromotionalRuleItem rule, AllocatedPrize row) {
+      final id = row.giftId.trim();
+      final name = LinkedGiftCleanup.normalizeName(row.name);
+      return _giftsOfRule(rule).any((g) =>
+          (id.isNotEmpty && g.giftId == id) ||
+          (name.isNotEmpty && LinkedGiftCleanup.normalizeName(g.name) == name && !linkedIds.contains(id)));
+    }
+
+    return [
+      for (final row in rows)
+        if (rules.any((r) => _giftsOfRule(r).isNotEmpty ? links(r, row) : !promotionalRules.any((o) => links(o, row))))
+          row,
+    ];
+  }
+
+  /// TAG-183: chances the branch can really pay for. [chancesByRule] is how
+  /// many chances each met rule gave; a rule only counts the units of its own
+  /// gifts. Same as [remainingUnitsForBranch] when the rule doesn't matter.
+  int? remainingUnitsForRules(Map<PromotionalRuleItem, int> chancesByRule, [String? branch]) {
+    final all = remainingUnitsForBranch(branch);
+    if (all == null || chancesByRule.isEmpty || !giftsDependOnRule) return all;
+    final rows = availablePrizesForBranch(branch);
+    var playable = 0;
+    chancesByRule.forEach((rule, chances) {
+      final units = _rowsOfRules(rows, [rule]).fold<int>(0, (t, p) => t + p.remainingQuantity);
+      playable += units < chances ? units : chances;
+    });
+    return playable < all ? playable : all;
+  }
+
   /// Returns clean prize names for display in games (strictly available ones with remainingQuantity > 0 for [branch]).
   List<String> availablePrizeNamesForBranch([String? branch]) {
     final available = availablePrizesForBranch(branch);
@@ -1286,11 +1345,19 @@ class EventModel {
   /// Any item with remainingQuantity <= 0 in this branch is strictly excluded.
   List<String> filterGiftsByBranchStock({
     required List<String> candidateGifts,
+    List<PromotionalRuleItem> appliedRules = const [],
     String? branch,
   }) {
     // If the campaign has no inventory management configured, return raw candidates
     if (allocatedPrizes.isEmpty) {
       return candidateGifts.where((g) => g.trim().isNotEmpty).toSet().toList();
+    }
+
+    if (appliedRules.isNotEmpty && giftsDependOnRule) {
+      // TAG-183: only the met rules' own gifts. Empty means "no stock".
+      return {
+        for (final p in _rowsOfRules(availablePrizesForBranch(branch), appliedRules)) wheelLabelOf(p),
+      }.where((n) => n.isNotEmpty).toList();
     }
 
     final inStockPrizeNames = availablePrizeNamesForBranch(branch);
@@ -1359,6 +1426,7 @@ class EventModel {
   /// Other campaigns keep [shownGifts] as they are.
   List<String> wheelGiftNamesForBranch({
     required List<String> shownGifts,
+    List<PromotionalRuleItem> appliedRules = const [],
     String? branch,
   }) {
     final shown = <String>[];
@@ -1376,6 +1444,12 @@ class EventModel {
       return rowIsBranch(p, (branch ?? '').trim(), aliases, targetId);
     }).toList();
     if (branchRows.isEmpty) return shown;
+    if (appliedRules.isNotEmpty && giftsDependOnRule) {
+      // TAG-183: a gift of another spend tier is neither shown nor sent.
+      return {
+        for (final p in _rowsOfRules(branchRows, appliedRules)) wheelLabelOf(p),
+      }.where((n) => n.isNotEmpty).toList();
+    }
 
     final linkedIds = <String>{};
     final linkedNames = <String>{};
@@ -1431,23 +1505,8 @@ class EventModel {
   }) {
     if (allocatedPrizes.isEmpty) return const [];
 
-    List<AllocatedPrize> giftsOf(PromotionalRuleItem rule) {
-      final gifts = rule.hasRewardChoice
-          ? rule.rewardOptions.map((o) => o.toAllocation())
-          : rule.linkedGifts;
-      return [
-        for (final g in gifts)
-          if (g.giftName.trim().isNotEmpty)
-            AllocatedPrize(
-              giftId: g.giftId.trim(),
-              name: g.giftName.trim(),
-              allocatedQuantity: 0,
-              remainingQuantity: 0,
-              giftType: g.giftType,
-              unitValue: g.unitValue,
-            ),
-      ];
-    }
+    List<AllocatedPrize> giftsOf(PromotionalRuleItem rule) =>
+        _giftsOfRule(rule).where((g) => g.name.isNotEmpty).toList();
 
     final linking = promotionalRules.where((r) => giftsOf(r).isNotEmpty).toList();
     final List<AllocatedPrize> wanted;
@@ -1472,7 +1531,7 @@ class EventModel {
     final extra = <String>[];
     for (final gift in wanted) {
       final id = gift.giftId.trim();
-      if (!done.add(id.isNotEmpty ? id : 'name:${norm(gift.name)}')) continue;
+      if (!done.add(id.isNotEmpty ? id : 'name:${norm(wheelLabelOf(gift))}')) continue;
       final rows = allocatedPrizes.where((p) {
         final rowId = p.giftId.trim();
         return id.isNotEmpty && rowId.isNotEmpty ? rowId == id : norm(p.name) == norm(gift.name);

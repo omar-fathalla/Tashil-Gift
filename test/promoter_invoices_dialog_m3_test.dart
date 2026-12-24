@@ -253,6 +253,59 @@ void main() {
       ('directgift', _event(gameType: 'directgift'), const [], DirectGiftClaimScreen),
     ];
 
+    // TAG-183: a wheel campaign with two rules only offers the met rule's gifts.
+    for (final (stock, linked) in [(0, true), (0, false), (3, true)]) {
+      testWidgets('wheel tier with $stock in stock, gifts ${linked ? '' : 'not '}passed', (tester) async {
+        await _size(tester, const Size(360, 780));
+        final pushes = _Pushes();
+        await tester.pumpWidget(_host(PromoterInvoicesDialog(event: _event()), await _db(), observer: pushes));
+        await tester.pumpAndSettle();
+        final gold = LinkedGiftAllocation(giftId: 'gold', giftName: 'الذهب');
+        final cup = LinkedGiftAllocation(giftId: 'cup', giftName: 'كوب');
+        PromotionalRuleItem rule(String id, LinkedGiftAllocation gift) => PromotionalRuleItem(
+              id: id,
+              ruleTitle: id,
+              triggerProduct: 'منتج',
+              rewardValue: 'لفة عجلة',
+              linkedGifts: [gift],
+            );
+        AllocatedPrize row(LinkedGiftAllocation g, int left) => AllocatedPrize(
+              giftId: g.giftId,
+              name: g.giftName,
+              allocatedQuantity: 5,
+              remainingQuantity: left,
+              branchId: 'b1',
+              branchName: _branch,
+            );
+        final high = rule('high', gold);
+        _state(tester).debugShowRecheckSuccess(
+          winningCampaign: _event().copyWith(
+            promotionalRules: [high, rule('low', cup)],
+            allocatedPrizes: [row(gold, stock), row(cup, 5)],
+          ),
+          docId: 'bad1',
+          resolvedBranchId: 'b1',
+          resolvedBranchName: _branch,
+          resolvedLinkedGifts: <LinkedGiftAllocation>[if (linked) gold],
+          appliedRules: [high],
+        );
+        await tester.pumpAndSettle();
+        final primary = find.byKey(const ValueKey('recheck_success_primary'));
+        final noStock = find.byKey(const ValueKey('recheck_no_rule_stock'));
+        if (stock == 0) {
+          expect(noStock, findsOneWidget);
+          expect(primary, findsNothing);
+          return;
+        }
+        expect(noStock, findsNothing);
+        final before = pushes.routes.length;
+        await tester.tap(primary);
+        final page = pushes.routes.skip(before).whereType<MaterialPageRoute<dynamic>>().single
+            .builder(tester.element(find.byType(legacy.Scaffold).first)) as SpinTheWheelScreen;
+        expect(page.prizes, ['الذهب']);
+      });
+    }
+
     for (final (name, campaign, awardRounds, screen) in cases) {
       testWidgets('$name → exactly one primary button, opens $screen with the same arguments',
           (tester) async {

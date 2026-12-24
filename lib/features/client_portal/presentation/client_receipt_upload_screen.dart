@@ -73,6 +73,7 @@ import '../../../core/widgets/portal_data_error_view.dart';
 import '../domain/campaign_load_state.dart';
 import '../domain/campaign_picker_mode.dart';
 import '../domain/campaign_min_spend.dart';
+import '../domain/wheel_chances.dart';
 import '../../../core/utils/receipt_image_calibrator.dart';
 import '../../../core/utils/rep_customer_draft.dart';
 import '../../../core/widgets/optimistic_receipt_scanner_card.dart';
@@ -2310,11 +2311,18 @@ class _ClientReceiptUploadScreenState
       final String stockBranchKey = stockBranch.name.isNotEmpty
           ? stockBranch.name
           : (stockBranch.id ?? result.branchDetected.trim());
+      // TAG-183: on a wheel the receipt draws from its own rules' gifts only.
+      final wheelChances = wheelChancesByRule(_activeEvent, matchedRulesList);
       final int? branchUnitsLeft = BranchStockGate.remainingFor(
         _activeEvent,
         stockBranchKey,
+        wheelChances,
       );
-      if (BranchStockGate.blocksBranch(_activeEvent, stockBranchKey)) {
+      if (BranchStockGate.blocksBranch(
+        _activeEvent,
+        stockBranchKey,
+        wheelChances,
+      )) {
         _showIssue(
           ReceiptIssueKind.branchNoStock,
           subtitle: _isAr
@@ -2885,6 +2893,9 @@ class _ClientReceiptUploadScreenState
             ? currentEvent.filterGiftsByBranchStock(
                 candidateGifts: candidateGifts,
                 branch: branchIdentifier,
+                appliedRules: [
+                  for (final m in compositeBundle.matchedRules) m.rule,
+                ],
               )
             : candidateGifts;
         final finalWheelPrizes = branchFilteredPrizes;
