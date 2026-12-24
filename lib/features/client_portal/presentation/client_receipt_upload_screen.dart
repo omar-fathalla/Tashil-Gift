@@ -58,6 +58,7 @@ import '../../games/presentation/scratch_card_screen.dart';
 import '../../games/presentation/direct_gift_claim_screen.dart';
 import '../../games/presentation/choose_gift_screen.dart';
 import '../../validation/presentation/widgets/receipt_validation_dialog.dart';
+import 'widgets/chances_cancelled_dialog.dart';
 import 'widgets/receipt_issue_dialog.dart';
 import 'widgets/campaign_gift_balance_dialog.dart';
 import 'widgets/campaign_brief_dialog.dart';
@@ -2325,11 +2326,11 @@ class _ClientReceiptUploadScreenState
       )) {
         _showIssue(
           ReceiptIssueKind.branchNoStock,
-          subtitle: _isAr
-              ? (stockBranchKey.isNotEmpty
-                    ? 'فرع $stockBranchKey مفيهوش رصيد هدايا وبرجاء إدخال رصيد.'
-                    : BranchStockGate.noStockMessage)
-              : null,
+          subtitle: stockBranchKey.trim().isNotEmpty
+              ? AppStrings.fromLocale(
+                  ref.read(localeProvider).languageCode,
+                ).repBranchNoStock(stockBranchKey)
+              : (_isAr ? BranchStockGate.noStockMessage : null),
         );
         return;
       }
@@ -2646,13 +2647,17 @@ class _ClientReceiptUploadScreenState
         branchUnitsLeft,
       );
       final int totalChances = playCap.granted;
-      if (playCap.cancelled > 0 && _isAr) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(BranchStockGate.cancelledNotice(playCap)),
-            duration: const Duration(seconds: 8),
+      if (playCap.cancelled > 0) {
+        // TAG-186: a dialog before the game, not a SnackBar over its button.
+        // The receipt is saved, so the game opens however this closes.
+        await showChancesCancelledDialog(
+          context,
+          strings: AppStrings.fromLocale(
+            ref.read(localeProvider).languageCode,
           ),
+          cap: playCap,
         );
+        if (!mounted) return;
       }
 
       final ruleLevelGame =

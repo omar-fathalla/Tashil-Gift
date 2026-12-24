@@ -11,11 +11,14 @@ import '../../../core/services/branch_stock_gate.dart';
 import '../../../core/services/company_gifts_service.dart';
 import '../../../core/services/game_audio_service.dart';
 import '../../../core/widgets/game_sound_controls.dart';
+import '../../../core/localization/app_strings.dart';
+import '../../../core/localization/locale_provider.dart';
 import '../../../core/utils/error_handler.dart';
 import '../../../core/animations/m3_motion.dart';
 import '../../../core/widgets/switch_point_branding.dart';
 import '../../admin/domain/campaign_branding.dart';
 import '../../admin/domain/event_model.dart';
+import '../../client_portal/presentation/widgets/chances_cancelled_dialog.dart';
 import '../../company_portal/domain/whatsapp_gateway_service.dart';
 import '../../company_portal/domain/whatsapp_winner_notification_service.dart';
 import 'winner_celebration_dialog.dart';
@@ -412,24 +415,17 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
       _remainingChances = (_remainingChances - 1).clamp(0, 999);
       _wonPrizes.add(prize);
       Future<WhatsAppGatewayResult?>? whatsappFuture;
+      ChanceCap? closedChances;
 
       if (serverPrize != null) {
         // TAG-154: the server already deducted and recorded this gift.
         final open = _serverRemaining;
         if (open != null && open < _remainingChances) {
-          final cap = ChanceCap(
+          closedChances = ChanceCap(
             granted: _wonPrizes.length + open,
             cancelled: _remainingChances - open,
           );
           _remainingChances = open;
-          if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text(BranchStockGate.cancelledNotice(cap)),
-                duration: const Duration(seconds: 8),
-              ),
-            );
-          }
         }
         if (_remainingChances > 0) {
           unawaited(_loadLiveBranchStockPrizes());
@@ -487,6 +483,19 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
 
       final imgUrl = _resolvePrizeImage(prize);
       final effectivePhone = (_resolvedCustomerPhone ?? widget.customerPhone ?? '').trim();
+
+      // TAG-186: chances the server closed are told in a dialog, never in a
+      // SnackBar over the spin button.
+      if (closedChances != null) {
+        await showChancesCancelledDialog(
+          context,
+          strings: AppStrings.fromLocale(
+            ref.read(localeProvider).languageCode,
+          ),
+          cap: closedChances,
+        );
+        if (!mounted) return;
+      }
 
       // Trigger the world-class winner celebration dialog
       await showWinnerCelebrationDialog(
