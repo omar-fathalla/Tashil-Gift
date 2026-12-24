@@ -4161,6 +4161,14 @@ class AppStrings {
         'but the branch only has stock for $granted.',
     hi: 'बिल पर $earned मौके मिले, पर शाखा में केवल $granted के लिए स्टॉक है।',
   );
+  /// TAG-190: a dropped connection during a spin. The next press returns the
+  /// gift the server may already have recorded.
+  String get wheelSpinConnectionLost => _t(
+    ar: 'النت فصل وقت اللفة. لف العجلة تاني، ومش هتضيع عليك هدية.',
+    en: 'The connection dropped during the spin. Spin again, no gift is lost.',
+    hi: 'स्पिन के दौरान कनेक्शन टूट गया। फिर से घुमाएँ, कोई उपहार नहीं खोएगा।',
+  );
+  String get wheelSpinAgain => _t(ar: 'لف تاني', en: 'Spin again', hi: 'फिर घुमाएँ');
   String get repChancesCancelledOk => _t(ar: 'تمام', en: 'OK', hi: 'ठीक है');
 
   /// The out-of-stock line with the branch name. Many branch names already

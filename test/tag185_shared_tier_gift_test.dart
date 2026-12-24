@@ -64,6 +64,7 @@ class _LostAnswer extends CompanyGiftsService {
     required String eventId,
     required String receiptId,
     required List<String> candidates,
+    required int spinIndex,
     String? branchId,
     Map<String, dynamic>? receiptPatch,
   }) async {
