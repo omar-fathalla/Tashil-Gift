@@ -16,8 +16,9 @@ Map<PromotionalRuleItem, int> wheelChancesByRule(
       .lastOrNull;
   final game = (ruleGame ?? event.gameType).trim().toLowerCase();
   if (game != 'wheel' && game != 'spinthewheel') return const {};
-  return {
-    for (final m in matched)
-      m.rule: PromotionalRuleMatcher.matchedRuleUnits(m),
-  };
+  final chances = <PromotionalRuleItem, int>{};
+  for (final m in matched) {
+    chances[m.rule] = (chances[m.rule] ?? 0) + PromotionalRuleMatcher.matchedRuleUnits(m);
+  }
+  return chances;
 }

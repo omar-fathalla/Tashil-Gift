@@ -2072,6 +2072,26 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
     return null;
   }
 
+  /// Test hook (TAG-185): opens the recheck success dialog.
+  @visibleForTesting
+  void debugShowRecheckSuccess({
+    required EventModel winningCampaign,
+    required String docId,
+    String? resolvedBranchId,
+    String? resolvedBranchName,
+    List<PromotionalRuleItem> appliedRules = const [],
+  }) =>
+      _showRecheckSuccessDialog(
+        context: context,
+        isAr: true,
+        strings: AppStrings.of(ref),
+        winningCampaign: winningCampaign,
+        docId: docId,
+        resolvedBranchId: resolvedBranchId,
+        resolvedBranchName: resolvedBranchName,
+        appliedRules: appliedRules,
+      );
+
   void _showRecheckSuccessDialog({
     required BuildContext context,
     required bool isAr,
