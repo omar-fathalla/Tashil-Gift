@@ -409,7 +409,7 @@ class _DailyBranchSalesScreenState extends ConsumerState<DailyBranchSalesScreen>
         totVouchersCell.cellStyle = xl.CellStyle(bold: true);
       }
 
-      final fileBytes = excel.save();
+      final fileBytes = excel.encode();
       if (fileBytes != null) {
         final dateLabel = _isAllDays ? 'all_days' : _formatDateStr(_selectedDate);
         final fileName = 'daily_sales_${dateLabel}_${DateTime.now().millisecondsSinceEpoch}.xlsx';

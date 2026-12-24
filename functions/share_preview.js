@@ -12,6 +12,7 @@ const { publicSiteOrigin } = require("./env_config");
 
 const PREVIEW_CACHE_CONTROL = "public, max-age=300, s-maxage=3600";
 const NOT_FOUND_CACHE_CONTROL = "public, max-age=60, s-maxage=300";
+const ERROR_CACHE_CONTROL = "no-store";
 const SHARE_PREVIEW_MAX_INSTANCES = 5;
 const BROWSER_LOOKUP_TIMEOUT_MS = 250;
 
@@ -689,6 +690,26 @@ function sendNotFound(res) {
   res.status(404).send("Not Found");
 }
 
+/**
+ * The app page on the same link with generic tags, never cached (TAG-181).
+ * A redirect to /index.html would lose the path, and the app would open the
+ * admin login instead of the rep page.
+ */
+async function sendErrorPage(res, route, indexHtmlPromise) {
+  const meta = extractPreviewMetadata(null, {}, route.manager);
+  let page = null;
+  try {
+    const indexHtml = await indexHtmlPromise;
+    if (indexHtml) page = buildPageFromIndex(indexHtml, meta);
+  } catch (error) {
+    console.error("Error building share preview error page:", error);
+  }
+  res.set("Cache-Control", ERROR_CACHE_CONTROL);
+  res.set("Content-Type", "text/html; charset=utf-8");
+  res.set("X-Share-Preview-Shell", page ? "index" : "fallback");
+  res.status(200).send(page || buildPreviewHtml(meta));
+}
+
 async function handleSharePreview(req, res, db) {
   const route = matchSharePreviewRoute(req && req.method, requestPath(req));
   if (!route) {
@@ -751,7 +772,8 @@ async function handleSharePreview(req, res, db) {
     res.status(200).send(indexHtml ? buildPageFromIndex(indexHtml, meta) : buildPreviewHtml(meta));
   } catch (error) {
     console.error("Error generating share preview:", error);
-    res.redirect("/index.html");
+    if (res.headersSent) return;
+    await sendErrorPage(res, route, indexHtmlPromise);
   }
 }
 

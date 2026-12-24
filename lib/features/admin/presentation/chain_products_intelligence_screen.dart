@@ -11,6 +11,7 @@ import '../../../core/services/chain_products_intelligence_service.dart';
 import '../../../core/widgets/m3_progress_indicators.dart';
 import '../../../core/widgets/m3_action_menu.dart';
 import '../../../core/animations/m3_motion.dart';
+import '../../../core/utils/excel_sheet_name.dart';
 import '../../../core/utils/file_download_helper.dart';
 import '../../admin/domain/chain_product_model.dart';
 import 'widgets/chain_product_card.dart';
@@ -1862,9 +1863,9 @@ class _ChainProductsIntelligenceScreenState extends ConsumerState<ChainProductsI
 
     try {
       final excel = xl.Excel.createExcel();
-      final sheetName = _isHeadToHeadMode
+      final sheetName = excelSheetName(_isHeadToHeadMode
           ? (isAr ? 'مقارنة $_headToHeadChain1 ضد $_headToHeadChain2' : 'Head-to-Head Comparison')
-          : (isAr ? 'مصفوفة الأسعار والمنافسين' : 'Price Matrix Intelligence');
+          : (isAr ? 'مصفوفة الأسعار والمنافسين' : 'Price Matrix Intelligence'));
       final defaultSheet = excel.getDefaultSheet();
       if (defaultSheet != null) {
         excel.rename(defaultSheet, sheetName);
@@ -2013,7 +2014,7 @@ class _ChainProductsIntelligenceScreenState extends ConsumerState<ChainProductsI
         rowIndex++;
       }
 
-      final fileBytes = excel.save();
+      final fileBytes = excel.encode();
       if (fileBytes != null) {
         final timestamp = DateTime.now().millisecondsSinceEpoch;
         final fileName = _isHeadToHeadMode
