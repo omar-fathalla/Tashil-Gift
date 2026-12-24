@@ -662,6 +662,35 @@ function openRuleSlots(book, slots, gifts) {
 }
 
 /**
+ * TAG-185: how many of these chances can each get a gift. [slots] holds the
+ * stock row keys every chance may draw from and [units] what is left in each
+ * row, so a row that two tiers share is counted once. A chance moves to
+ * another of its rows when that leaves room for the next one. Same as
+ * playableChances in lib/features/admin/domain/playable_chances.dart.
+ */
+function playableChances(slots, units) {
+  const held = new Map();
+  const place = (slot, tried) => {
+    for (const key of slots[slot]) {
+      if (tried.has(key)) continue;
+      tried.add(key);
+      const holders = held.get(key) || [];
+      if (holders.length < Math.floor(units.get(key) || 0)) {
+        held.set(key, holders.concat(slot));
+        return true;
+      }
+      const at = holders.findIndex((other) => place(other, tried));
+      if (at !== -1) {
+        holders[at] = slot;
+        return true;
+      }
+    }
+    return false;
+  };
+  return slots.filter((_, i) => place(i, new Set())).length;
+}
+
+/**
  * TAG-154: the server picks the wheel gift. Every option is one stock row
  * (one gift type) of the receipt branch that still has stock; the pick is
  * uniform over those rows, whatever the remaining counts.
@@ -674,6 +703,7 @@ function openRuleSlots(book, slots, gifts) {
  *
  * TAG-183: with [holdsRow] only the rows it accepts take part, whatever the
  * device sent, and there is no fallback to the other rows of the branch.
+ * TAG-185: the won label is then the row's own, not the text the device sent.
  */
 async function pickWheelPrize({ prizes, decrement, hint, event, loadSiblings, randomIndex, holdsRow }) {
   const { options, noBranchStock, strict } = await wheelOptions({ prizes, decrement, hint, event, loadSiblings, holdsRow });
@@ -724,7 +754,7 @@ async function wheelOptions({ prizes, decrement, hint, event, loadSiblings, hold
     if (holdsRow ? !holdsRow(row) : (ruleCheck && !rowInRuleGifts(row, keys))) return;
     if (Number(row.remainingQuantity || 0) < 1) return;
     seen.add(key);
-    options.push({ key, identifier, label: label || wheelLabelOfRow(row), row });
+    options.push({ key, identifier, label: (!holdsRow && label) || wheelLabelOfRow(row), row });
   };
 
   const rowIdentifiers = () => prizes
@@ -1300,7 +1330,12 @@ async function applyCampaignPrizeClaim(db, input) {
       if (met && met.slots && met.slots.length > 0) {
         ruleSlots = openRuleSlots(book, met.slots, given);
         // Staff may spin past the counted chances: the last tier stands.
-        if (ruleSlots.length === 0) ruleSlots = met.slots.slice(-1);
+        if (ruleSlots.length === 0) {
+          if (!staff) {
+            throw new HttpsError("failed-precondition", "This receipt was already claimed.", { reason: ALREADY_CLAIMED });
+          }
+          ruleSlots = met.slots.slice(-1);
+        }
       } else if (met && !met.slots && met.rules.length > 0) {
         ruleChoices = met.rules;
       } else if (staff) {
@@ -1454,8 +1489,8 @@ async function applyCampaignPrizeClaim(db, input) {
         } else {
           pick = await pickWheelPrize(source);
         }
-        if (!pick.option) {
-          if (pick.noBranchStock) {
+        if (!pick || !pick.option) {
+          if (pick && pick.noBranchStock) {
             throw new HttpsError("failed-precondition", NO_BRANCH_STOCK_MESSAGE, { reason: "no_branch_stock" });
           }
           throw new HttpsError("failed-precondition", "مفيش هدايا ليها رصيد في الحملة دي حاليًا.", { reason: "no_wheel_stock" });
@@ -1522,12 +1557,14 @@ async function applyCampaignPrizeClaim(db, input) {
     if (wheelRule) {
       const left = ruleSlots.slice();
       left.splice(left.indexOf(wheelRule), 1);
-      playableSlots = 0;
+      const rowsOf = new Map();
+      const units = new Map();
       for (const rule of new Set(left)) {
         const { options } = await wheelOptions(Object.assign({ holdsRow: (row) => book.holds(rule, row) }, wheelSource));
-        const units = options.reduce((s, o) => s + Number(o.row.remainingQuantity || 0), 0);
-        playableSlots += Math.min(units, left.filter((r) => r === rule).length);
+        rowsOf.set(rule, options.map((o) => o.key));
+        for (const o of options) units.set(o.key, Number(o.row.remainingQuantity || 0));
       }
+      playableSlots = playableChances(left.map((rule) => rowsOf.get(rule)), units);
     }
 
     if (decrements.length > 0 && applied.some((a) => a.stockEventId === eventId)) {
@@ -1674,7 +1711,7 @@ async function decrementCampaignPrizeImpl(request) {
 
 // Non-enumerable so index.js Object.assign does not expose it as a function group.
 Object.defineProperty(exports, "_testing", {
-  value: { NO_BRANCH_STOCK_MESSAGE, WHEEL_PICK_SENTINEL, pickWheelPrize, ruleGiftKeys, ruleGiftBook, openRuleSlots, wheelLabelOfRow, strictBranchStock, isGeneralPrizeRow, findBestPrizeMatchIndex, resolvePrizeIndexForDecrement, resolveLadderStockRow, ladderRowConflicts, storeCodeFromReceiptNumber, branchIdFromStoreCode, findSharedPoolRow, sharedPoolEnabled, applyCampaignPrizeClaim, receiptUnitLimit,
+  value: { NO_BRANCH_STOCK_MESSAGE, WHEEL_PICK_SENTINEL, pickWheelPrize, ruleGiftKeys, ruleGiftBook, openRuleSlots, playableChances, wheelLabelOfRow, strictBranchStock, isGeneralPrizeRow, findBestPrizeMatchIndex, resolvePrizeIndexForDecrement, resolveLadderStockRow, ladderRowConflicts, storeCodeFromReceiptNumber, branchIdFromStoreCode, findSharedPoolRow, sharedPoolEnabled, applyCampaignPrizeClaim, receiptUnitLimit,
     piecesPerOffer, claimedUnits, recordClaimFailure, trimDecrementsToLimit, trimPatchToDecrements, planConsumingClaim },
   enumerable: false,
 });

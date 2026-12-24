@@ -90,6 +90,9 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
     return shown;
   }
 
+  /// TAG-185: the tiers this receipt met have no gift left in the branch.
+  bool _tierOutOfStock = false;
+
   bool _isSpinning = false;
   bool _gamePlayed = false;
   int _prizeIndex = 0;
@@ -189,6 +192,7 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
       _hasAllocation = true;
 
       final base = _items.isNotEmpty ? _items : widget.prizes;
+      final byRule = widget.appliedRules.isNotEmpty && event.giftsDependOnRule;
       final List<String> updatedList;
       if (event.strictBranchStock) {
         // TAG-154: every gift of this branch stays on the wheel, stock or
@@ -204,7 +208,6 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
           branch: branchIdentifier,
           appliedRules: widget.appliedRules,
         );
-        final byRule = widget.appliedRules.isNotEmpty && event.giftsDependOnRule;
         updatedList = filteredCandidates.isNotEmpty || byRule
             ? filteredCandidates
             : event.availablePrizeNamesForBranch(branchIdentifier);
@@ -213,9 +216,20 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
       final seen = <String>{};
       final cleaned = updatedList.where((p) => p.trim().isNotEmpty && seen.add(p.trim())).toList();
 
+      // TAG-185: no gift of its tiers is left, so the wheel doesn't open on
+      // old names. After the first spin the server closes the chances itself.
+      if (mounted && byRule && cleaned.isEmpty && !_isSpinning && _wonPrizes.isEmpty) {
+        setState(() {
+          _items = [];
+          _extraItems = const [];
+          _tierOutOfStock = true;
+        });
+        return;
+      }
       if (mounted && cleaned.isNotEmpty && !_isSpinning) {
         setState(() {
           _items = cleaned;
+          _tierOutOfStock = false;
         });
       }
       // A spin waits for this load before it asks the server, so the slices
@@ -360,10 +374,15 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
           .collection('receipts_transactions')
           .doc(widget.transactionId)
           .get();
-      final won = doc.data()?['prizes_won'];
+      final data = doc.data();
+      final won = data?['prizes_won'];
       if (won is List && won.length > wonBefore) {
         final last = won.last.toString().trim();
-        if (last.isNotEmpty) return last;
+        if (last.isNotEmpty) {
+          final left = data?['remaining_chances'];
+          if (left is num && left.isFinite && left >= 0) _serverRemaining = left.toInt();
+          return last;
+        }
       }
     } catch (_) {}
     return null;
@@ -928,7 +947,9 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
               Icon(Icons.inventory_2_outlined, size: 48, color: colorScheme.error),
               const SizedBox(height: 16),
               Text(
-                'عذراً، نفدت كمية الهدايا في هذا الفرع حالياً',
+                _tierOutOfStock
+                    ? 'عذراً، نفدت هدايا العرض الذي حققته الفاتورة في هذا الفرع'
+                    : 'عذراً، نفدت كمية الهدايا في هذا الفرع حالياً',
                 textAlign: TextAlign.center,
                 style: textTheme.titleMedium?.copyWith(
                   fontWeight: FontWeight.bold,
@@ -937,7 +958,7 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
               ),
               const SizedBox(height: 8),
               Text(
-                'جميع أصناف الهدايا المخصصة لـ (${widget.branchName ?? widget.branchId ?? 'الفرع المحدد'}) رصيدها صفر حالياً. يرجى التواصل مع إدارة الحملة لإعادة تعبئة رصيد الهدايا.',
+                '${_tierOutOfStock ? 'هدايا العرض الذي حققته الفاتورة' : 'جميع أصناف الهدايا المخصصة'} لـ (${widget.branchName ?? widget.branchId ?? 'الفرع المحدد'}) رصيدها صفر حالياً. يرجى التواصل مع إدارة الحملة لإعادة تعبئة رصيد الهدايا.',
                 textAlign: TextAlign.center,
                 style: textTheme.bodyMedium?.copyWith(color: colorScheme.onSurfaceVariant),
               ),
