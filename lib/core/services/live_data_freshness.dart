@@ -38,9 +38,20 @@ class LiveQuerySource {
 final liveQuerySourceProvider =
     Provider<LiveQuerySource>((ref) => const LiveQuerySource());
 
+/// What the notice above the numbers needs to know, for one query
+/// ([LiveDataFreshness]) or a whole screen (`LiveQueries`).
+abstract interface class DataFreshnessView {
+  DataFreshness get state;
+  Object? get error;
+  bool get isRefreshing;
+
+  /// Exports must not leave the screen with numbers the server did not confirm.
+  bool get blocksExport;
+}
+
 /// Follows one live query at a time and says whether its data is confirmed by
 /// the server or is only the copy saved on the device.
-class LiveDataFreshness {
+class LiveDataFreshness implements DataFreshnessView {
   LiveDataFreshness({required this.onChanged});
 
   static const Duration slowAfter = Duration(seconds: 10);
@@ -59,15 +70,18 @@ class LiveDataFreshness {
   LiveQuerySource? _source;
   void Function(QuerySnapshot)? _onData;
 
+  @override
   DataFreshness get state => _state;
+  @override
   Object? get error => _error;
+  @override
   bool get isRefreshing => _refreshing;
 
   /// Grows with every snapshot, so memoized numbers are computed again even if
   /// the receipts have the same ids and count.
   int get revision => _revision;
 
-  /// Exports must not leave the screen with numbers the server did not confirm.
+  @override
   bool get blocksExport =>
       _state != DataFreshness.idle && _state != DataFreshness.confirmed;
 

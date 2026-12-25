@@ -4215,6 +4215,13 @@ class AppStrings {
     en: 'The connection dropped during the spin. Spin again, no gift is lost.',
     hi: 'स्पिन के दौरान कनेक्शन टूट गया। फिर से घुमाएँ, कोई उपहार नहीं खोएगा।',
   );
+  /// TAG-175: the campaign could not be read, so no gift can be given yet.
+  String get wheelCampaignNotLoaded => _t(
+    ar: 'بيانات الحملة ما اتحمّلتش. اتأكد من النت وجرّب تاني.',
+    en: 'The campaign did not load. Check the connection and try again.',
+    hi: 'अभियान लोड नहीं हुआ। कनेक्शन जाँचें और फिर कोशिश करें।',
+  );
+  String get wheelTryAgain => _t(ar: 'حاول تاني', en: 'Try again', hi: 'फिर कोशिश करें');
   String get wheelSpinAgain => _t(ar: 'لف تاني', en: 'Spin again', hi: 'फिर घुमाएँ');
   String get repChancesCancelledOk => _t(ar: 'تمام', en: 'OK', hi: 'ठीक है');
 

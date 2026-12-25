@@ -5,6 +5,10 @@ import 'package:google_fonts/google_fonts.dart';
 
 import 'package:excel/excel.dart' hide Border;
 import '../../../core/services/firebase_service.dart';
+import '../../../core/services/live_data_freshness.dart';
+import '../../../core/services/live_queries.dart';
+import '../../../core/widgets/live_queries_placeholder.dart';
+import '../../../core/widgets/saved_data_notice.dart';
 import '../../../core/services/company_gifts_service.dart';
 import '../../../core/utils/error_handler.dart';
 import '../../../core/utils/arabic_numbers_utils.dart';
@@ -173,56 +177,70 @@ class _CompanyPrizesStockReportScreenState
   DateTime _selectedDate = DateTime.now();
   bool _isAllTime = false;
 
-  // Memoized stream lifecycle outside build() per Rule 9
-  String? _lastStreamsKey;
-  Stream<QuerySnapshot>? _eventsStream;
-  Stream<QuerySnapshot>? _giftsStream;
-  Stream<QuerySnapshot>? _transactionsStream;
-  final Map<String, Stream<List<GiftStockMovement>>> _stockMovementsStreams = {};
+  /// TAG-194: every live query behind the numbers. Exports and stock edits stay closed until
+  /// the server confirmed all of them.
+  late final LiveQueries _queries = LiveQueries(
+    onChanged: () {
+      if (mounted) setState(() {});
+    },
+  );
 
-  Stream<List<GiftStockMovement>> _ensureStockMovementsStream(String companySlug, {String? giftId}) {
+  /// The stock ledger of one gift, or of the whole company, with its own notice.
+  Widget _stockMovements(
+    String companySlug, {
+    String? giftId,
+    required bool isAr,
+    required Widget Function(List<GiftStockMovement> movements) builder,
+  }) {
     // TAG-135: the company stock ledger isn't open to a session locked to one
     // campaign (the rules refuse it once the switch is on), so /ep/ shows none.
-    if (_isEventLocked) return Stream.value(const <GiftStockMovement>[]);
-    final key = '${companySlug}_${giftId ?? 'all'}';
-    return _stockMovementsStreams.putIfAbsent(
-      key,
-      () => ref.read(companyGiftsServiceProvider).stockMovementsStream(companySlug, giftId: giftId),
+    final slug = companySlug.toLowerCase().trim();
+    if (_isEventLocked || slug.isEmpty) return builder(const []);
+    return _StockMovements(
+      key: ValueKey('$slug/${giftId ?? 'all'}'),
+      query: ref.read(companyGiftsServiceProvider).stockMovementsQuery(slug, giftId: giftId),
+      cacheKey: 'stock/movements/$slug/${giftId ?? 'all'}',
+      isAr: isAr,
+      builder: builder,
     );
   }
 
-  void _ensureStreams(FirebaseFirestore firestore, String slug) {
-    final effectiveKey = '${slug}_${_selectedEventId ?? 'all'}';
-    if (_lastStreamsKey != effectiveKey || _transactionsStream == null) {
-      _lastStreamsKey = effectiveKey;
+  void _openQueries(FirebaseFirestore db, String slug) {
+    final source = ref.read(liveQuerySourceProvider);
+    final company = widget.lockedCompanySlug.trim();
+    final eventId = _selectedEventId;
+    final oneCampaign = eventId != null && eventId != 'ALL' && eventId != 'all';
 
-      if (_eventsStream == null) {
-        Query eventsQuery = firestore.collection('events');
-        if (slug.isNotEmpty) {
-          eventsQuery = eventsQuery.where('companySlug', isEqualTo: widget.lockedCompanySlug.trim());
-        }
-        if (_isEventLocked) {
-          eventsQuery = eventsQuery.where(FieldPath.documentId, isEqualTo: widget.lockedEventId!.trim());
-        }
-        _eventsStream = eventsQuery.snapshots();
-      }
-
-      _giftsStream ??= firestore
-          .collection('company_gifts')
-          .where('companySlug', isEqualTo: slug)
-          .snapshots();
-
-      Query transactionsQuery = firestore.collection('receipts_transactions');
-      if (_selectedEventId != null && _selectedEventId != 'ALL' && _selectedEventId != 'all') {
-        transactionsQuery = transactionsQuery.where('campaignId', isEqualTo: _selectedEventId);
-        if (slug.isNotEmpty) {
-          transactionsQuery = transactionsQuery.where('companySlug', isEqualTo: widget.lockedCompanySlug.trim());
-        }
-      } else if (slug.isNotEmpty) {
-        transactionsQuery = transactionsQuery.where('companySlug', isEqualTo: widget.lockedCompanySlug.trim());
-      }
-      _transactionsStream = transactionsQuery.snapshots();
+    Query events = db.collection('events');
+    Query receipts = db.collection('receipts_transactions');
+    if (slug.isNotEmpty) {
+      events = events.where('companySlug', isEqualTo: company);
+      receipts = receipts.where('companySlug', isEqualTo: company);
     }
+    if (_isEventLocked) {
+      events = events.where(FieldPath.documentId, isEqualTo: widget.lockedEventId!.trim());
+    }
+    if (oneCampaign) receipts = receipts.where('campaignId', isEqualTo: eventId);
+
+    _queries
+      ..open(
+        'events',
+        source,
+        events,
+        cacheKey: 'stock/events/$company:${_isEventLocked ? widget.lockedEventId!.trim() : ''}',
+      )
+      ..open(
+        'gifts',
+        source,
+        db.collection('company_gifts').where('companySlug', isEqualTo: slug),
+        cacheKey: 'stock/gifts/$slug',
+      )
+      ..open(
+        'receipts',
+        source,
+        receipts,
+        cacheKey: 'stock/receipts/$company:${oneCampaign ? eventId : ''}',
+      );
   }
 
   Future<void> _pickDate(BuildContext context) async {
@@ -287,6 +305,7 @@ class _CompanyPrizesStockReportScreenState
 
   @override
   void dispose() {
+    _queries.dispose();
     _searchController.dispose();
     super.dispose();
   }
@@ -296,6 +315,7 @@ class _CompanyPrizesStockReportScreenState
     required AppStrings strings,
     required bool isAr,
   }) async {
+    if (SavedDataNotice.blocks(context, _queries, isAr: isAr)) return;
     try {
       final excel = Excel.createExcel();
 
@@ -418,6 +438,7 @@ class _CompanyPrizesStockReportScreenState
     bool initialDirectMode = false,
   }) {
     if (widget.isReadOnly) return; // TAG-79: report is read-only from the portal
+    if (SavedDataNotice.blocks(context, _queries, isAr: ref.isArabic, editing: true)) return;
     // Find master gift if available to show warehouse inventory
     final normGiftKey = giftId.trim().toLowerCase();
     final normGiftName = giftName.trim().toLowerCase();
@@ -984,6 +1005,7 @@ class _CompanyPrizesStockReportScreenState
     required bool isAr,
   }) {
     if (widget.isReadOnly) return; // TAG-79: report is read-only from the portal
+    if (SavedDataNotice.blocks(context, _queries, isAr: ref.isArabic, editing: true)) return;
     final colorScheme = Theme.of(context).colorScheme;
     final unitLabel = (masterGift?.isVoucher ?? false) ? (isAr ? 'كارت' : 'cards') : (isAr ? 'قطعة' : 'pcs');
 
@@ -1594,13 +1616,11 @@ class _CompanyPrizesStockReportScreenState
                               ),
 
                         // Tab 2: Stock Movement Ledger (Live Stream)
-                        StreamBuilder<List<GiftStockMovement>>(
-                          stream: _ensureStockMovementsStream(gift.companySlug, giftId: gift.id),
-                          builder: (context, snapshot) {
-                            if (snapshot.connectionState == ConnectionState.waiting) {
-                              return const Center(child: CircularProgressIndicator.adaptive());
-                            }
-                            final movements = snapshot.data ?? [];
+                        _stockMovements(
+                          gift.companySlug,
+                          giftId: gift.id,
+                          isAr: isAr,
+                          builder: (movements) {
                             if (movements.isEmpty) {
                               return Center(
                                 child: Text(isAr ? 'لا توجد حركات مخزنية مسجلة بعد' : 'No stock movements recorded yet', style: GoogleFonts.cairo(color: colorScheme.onSurfaceVariant)),
@@ -1785,89 +1805,66 @@ class _CompanyPrizesStockReportScreenState
     }
 
     final slug = widget.lockedCompanySlug.toLowerCase().trim();
-    _ensureStreams(firestore, slug);
+    _openQueries(firestore, slug);
+    if (!_queries.hasAll) return LiveQueriesPlaceholder(queries: _queries);
 
-    // 1. Stream events for this company to obtain all allocated prizes per campaign & branch
-    return StreamBuilder<QuerySnapshot>(
-      stream: _eventsStream,
-      builder: (context, eventsSnapshot) {
-        if (eventsSnapshot.connectionState == ConnectionState.waiting &&
-            !eventsSnapshot.hasData) {
-          return const Center(child: CircularProgressIndicator.adaptive());
-        }
+    final allEventDocs = _queries.docs('events') ?? const <QueryDocumentSnapshot>[];
+    final companyEvents = allEventDocs
+        .map((doc) {
+          try {
+            return EventModel.fromFirestore(doc);
+          } catch (_) {
+            return null;
+          }
+        })
+        .whereType<EventModel>()
+        .where((e) =>
+            e.companySlug.toLowerCase() == slug ||
+            e.targetCompany.toLowerCase().contains(slug) ||
+            slug.isEmpty)
+        .toList();
+    final scopedEvents = CompanyPrizesStockReportScreen.scopeEventsToLock(companyEvents, widget.lockedEventId);
+    final masterGifts = (_queries.docs('gifts') ?? const <QueryDocumentSnapshot>[])
+        .map((d) {
+          try {
+            return CompanyGiftModel.fromFirestore(d);
+          } catch (_) {
+            return null;
+          }
+        })
+        .whereType<CompanyGiftModel>()
+        .toList();
 
-        final allEventDocs = eventsSnapshot.data?.docs ?? [];
-        final companyEvents = allEventDocs
-            .map((doc) {
-              try {
-                return EventModel.fromFirestore(doc);
-              } catch (_) {
-                return null;
-              }
-            })
-            .whereType<EventModel>()
-            .where((e) =>
-                e.companySlug.toLowerCase() == slug ||
-                e.targetCompany.toLowerCase().contains(slug) ||
-                slug.isEmpty)
-            .toList();
-        final scopedEvents = CompanyPrizesStockReportScreen.scopeEventsToLock(companyEvents, widget.lockedEventId);
-
-        // 2. Stream company_gifts master catalog
-        return StreamBuilder<QuerySnapshot>(
-          stream: _giftsStream,
-          builder: (context, giftsSnapshot) {
-            final masterGifts = (giftsSnapshot.data?.docs ?? [])
-                .map((d) {
-                  try {
-                    return CompanyGiftModel.fromFirestore(d);
-                  } catch (_) {
-                    return null;
-                  }
-                })
-                .whereType<CompanyGiftModel>()
-                .toList();
-
-            // 3. Stream receipts_transactions for live claimed gifts verification & audit reconciliation
-            return StreamBuilder<QuerySnapshot>(
-              stream: _transactionsStream,
-              builder: (context, receiptsSnapshot) {
-                final allDocs = receiptsSnapshot.data?.docs ?? [];
-                final companyEventIds = scopedEvents.map((e) => e.id).toSet();
-                final targetCompAr = scopedEvents.isNotEmpty ? scopedEvents.first.targetCompany.trim() : '';
-                final transactionDocs = allDocs.where((doc) {
-                  final data = doc.data() as Map<String, dynamic>? ?? {};
-                  final tSlug = (data['companySlug'] ?? data['company_slug'] ?? '').toString().trim();
-                  if (slug.isNotEmpty && tSlug.isNotEmpty && tSlug.toLowerCase() == slug.toLowerCase()) {
-                    return true;
-                  }
-                  final tComp = (data['targetCompany'] ?? data['target_company'] ?? '').toString().trim();
-                  if (targetCompAr.isNotEmpty && tComp.isNotEmpty && tComp == targetCompAr) {
-                    return true;
-                  }
-                  final tEventId = (data['campaignId'] ?? data['event_id'] ?? data['campaign_id'] ?? '').toString().trim();
-                  if (tEventId.isNotEmpty && companyEventIds.contains(tEventId)) {
-                    return true;
-                  }
-                  return false;
-                }).toList();
-
-                return _buildAnalyzedView(
-                  context: context,
-                  colorScheme: colorScheme,
-                  strings: strings,
-                  isAr: isAr,
-                  isHi: isHi,
-                  isMobile: isMobile,
-                  companyEvents: scopedEvents,
-                  masterGifts: masterGifts,
-                  transactionDocs: transactionDocs,
-                );
-              },
-            );
-          },
-        );
-      },
+    // Live receipts, to check the claimed gifts against them.
+    final allDocs = _queries.docs('receipts') ?? const <QueryDocumentSnapshot>[];
+    final companyEventIds = scopedEvents.map((e) => e.id).toSet();
+    final targetCompAr = scopedEvents.isNotEmpty ? scopedEvents.first.targetCompany.trim() : '';
+    final transactionDocs = allDocs.where((doc) {
+      final data = doc.data() as Map<String, dynamic>? ?? {};
+      final tSlug = (data['companySlug'] ?? data['company_slug'] ?? '').toString().trim();
+      if (slug.isNotEmpty && tSlug.isNotEmpty && tSlug.toLowerCase() == slug.toLowerCase()) {
+        return true;
+      }
+      final tComp = (data['targetCompany'] ?? data['target_company'] ?? '').toString().trim();
+      if (targetCompAr.isNotEmpty && tComp.isNotEmpty && tComp == targetCompAr) {
+        return true;
+      }
+      final tEventId = (data['campaignId'] ?? data['event_id'] ?? data['campaign_id'] ?? '').toString().trim();
+      if (tEventId.isNotEmpty && companyEventIds.contains(tEventId)) {
+        return true;
+      }
+      return false;
+    }).toList();
+    return _buildAnalyzedView(
+      context: context,
+      colorScheme: colorScheme,
+      strings: strings,
+      isAr: isAr,
+      isHi: isHi,
+      isMobile: isMobile,
+      companyEvents: scopedEvents,
+      masterGifts: masterGifts,
+      transactionDocs: transactionDocs,
     );
   }
 
@@ -2369,7 +2366,7 @@ class _CompanyPrizesStockReportScreenState
                   isMobile: isMobile,
                   actions: [
                     FilledButton.tonalIcon(
-                      onPressed: () => _exportExcelReport(
+                      onPressed: _queries.blocksExport ? null : () => _exportExcelReport(
                         gifts: allGiftsList,
                         strings: strings,
                         isAr: isAr,
@@ -2389,6 +2386,11 @@ class _CompanyPrizesStockReportScreenState
 
                 const SizedBox(height: 18),
 
+                SavedDataNotice(
+                  freshness: _queries,
+                  isAr: isAr,
+                  onRefresh: _queries.refresh,
+                ),
                 if (branchMissing) PortalBranchMissing(strings: strings) else ...[
                 PortalBranchLine(
                   strings: strings,
@@ -2433,7 +2435,7 @@ class _CompanyPrizesStockReportScreenState
                   isMobile: isMobile,
                   companyEvents: allCompanyEvents,
                   distinctBranches: portalBranch == null ? distinctBranches.toList() : const [],
-                  onExport: () => _exportExcelReport(
+                  onExport: _queries.blocksExport ? null : () => _exportExcelReport(
                     gifts: allGiftsList,
                     strings: strings,
                     isAr: isAr,
@@ -2778,7 +2780,7 @@ class _CompanyPrizesStockReportScreenState
     required bool isMobile,
     required List<EventModel> companyEvents,
     required List<String> distinctBranches,
-    required VoidCallback onExport,
+    required VoidCallback? onExport,
   }) {
     return Container(
       padding: EdgeInsets.all(isMobile ? 12 : 16),
@@ -3346,19 +3348,10 @@ class _CompanyPrizesStockReportScreenState
     required String companySlug,
     required List<CompanyGiftModel> masterGifts,
   }) {
-    return StreamBuilder<List<GiftStockMovement>>(
-      stream: _ensureStockMovementsStream(companySlug),
-      builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Center(
-            child: Padding(
-              padding: EdgeInsets.all(40),
-              child: CircularProgressIndicator.adaptive(),
-            ),
-          );
-        }
-
-        final allMovements = snapshot.data ?? [];
+    return _stockMovements(
+      companySlug,
+      isAr: isAr,
+      builder: (allMovements) {
         if (allMovements.isEmpty) {
           return Container(
             padding: const EdgeInsets.all(40),
@@ -5876,6 +5869,65 @@ class _CompanyPrizesStockReportScreenState
             textAlign: TextAlign.center,
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Follows one stock ledger query and says when its rows are only the copy
+/// saved on the device (TAG-194).
+class _StockMovements extends ConsumerStatefulWidget {
+  const _StockMovements({
+    super.key,
+    required this.query,
+    required this.cacheKey,
+    required this.isAr,
+    required this.builder,
+  });
+
+  final Query query;
+  final String cacheKey;
+  final bool isAr;
+  final Widget Function(List<GiftStockMovement> movements) builder;
+
+  @override
+  ConsumerState<_StockMovements> createState() => _StockMovementsState();
+}
+
+class _StockMovementsState extends ConsumerState<_StockMovements> {
+  late final LiveQueries _queries = LiveQueries(
+    onChanged: () {
+      if (mounted) setState(() {});
+    },
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _queries.open('movements', ref.read(liveQuerySourceProvider), widget.query, cacheKey: widget.cacheKey);
+  }
+
+  @override
+  void dispose() {
+    _queries.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_queries.hasAll) return LiveQueriesPlaceholder(queries: _queries);
+    final body = widget.builder(CompanyGiftsService.parseStockMovements(_queries.docs('movements')!));
+    final notice = SavedDataNotice(
+      freshness: _queries,
+      isAr: widget.isAr,
+      onRefresh: _queries.refresh,
+      padding: const EdgeInsets.all(16),
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [notice, if (constraints.hasBoundedHeight) Expanded(child: body) else body],
       ),
     );
   }
