@@ -15,6 +15,8 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:fl_chart/fl_chart.dart';
 
 import '../../../core/utils/canonical_branch_resolver.dart';
+import '../../../core/services/live_data_freshness.dart';
+import '../../../core/widgets/saved_data_notice.dart';
 import '../../../core/services/firebase_service.dart';
 import '../../../core/services/company_gifts_service.dart';
 import '../../../core/services/ai_receipt_service.dart';
@@ -99,6 +101,20 @@ class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> {
   Stream<QuerySnapshot>? _eventsStream;
   Stream<QuerySnapshot>? _transactionsStream;
 
+  // TAG-192: are the receipts on screen confirmed by the server?
+  late final LiveDataFreshness _freshness = LiveDataFreshness(
+    onChanged: () {
+      if (mounted) setState(() {});
+    },
+  );
+
+  Future<void> _refreshFromServer(FirebaseFirestore firestore) async {
+    final answered = await _freshness.refresh();
+    if (answered && mounted) {
+      setState(() => _ensureStreams(firestore, force: true));
+    }
+  }
+
   // Memoized computation caches
   String? _lastAllInvoicesCacheKey;
   List<Map<String, dynamic>>? _cachedAllInvoices;
@@ -148,7 +164,19 @@ class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> {
             .where('timestamp', isGreaterThanOrEqualTo: Timestamp.fromDate(range.start))
             .where('timestamp', isLessThanOrEqualTo: Timestamp.fromDate(range.end));
       }
-      _transactionsStream = transactionsQuery.snapshots();
+      _transactionsStream = _freshness.watch(
+        ref.read(liveQuerySourceProvider),
+        transactionsQuery,
+        onData: (snapshot) {
+          // Zero-wipe invariant: an empty copy from the device never replaces
+          // saved receipts, but an empty answer from the server does.
+          if (snapshot.docs.isNotEmpty ||
+              !snapshot.metadata.isFromCache ||
+              !_persistentInvoicesCache.containsKey(effectiveKey)) {
+            _persistentInvoicesCache[effectiveKey] = snapshot.docs;
+          }
+        },
+      );
     }
   }
 
@@ -185,6 +213,7 @@ class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> {
 
   @override
   void dispose() {
+    _freshness.dispose();
     _searchController.dispose();
     _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
@@ -481,6 +510,15 @@ class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> {
   }
 
   Future<void> _exportInvoicesToCsv(List<Map<String, dynamic>> filteredInvoices, AppStrings strings) async {
+    if (_freshness.blocksExport) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(SavedDataNotice.exportBlockedText(ref.read(localeProvider).languageCode == 'ar')),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
     if (filteredInvoices.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -2712,7 +2750,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
       _selectedCampaignId = widget.lockedEventId!;
     }
     final eventsKey = widget.lockedCompanySlug ?? 'all';
-    final txKey = '${widget.lockedCompanySlug ?? 'all'}_${_selectedCampaignId}_${_serverDateKey()}';
+    final txKey = _lastStreamsKey!;
 
     // Clean M3 Scaffold with NO duplicate AppBar & 0ms instant cached rendering
     return Scaffold(
@@ -2740,37 +2778,26 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
 
           return StreamBuilder<QuerySnapshot>(
             stream: _transactionsStream,
-            builder: (context, transactionsSnapshot) {
-              if (transactionsSnapshot.hasData) {
-                final docs = transactionsSnapshot.data!.docs;
-                // Zero-wipe invariant: never clear existing cached records with empty transient data
-                if (docs.isNotEmpty || !_persistentInvoicesCache.containsKey(txKey)) {
-                  _persistentInvoicesCache[txKey] = docs;
-                }
-              }
-
+            builder: (context, _) {
+              // The stream writes the receipts of its own query here, so a
+              // snapshot left over from the previous query is never shown.
               final cachedDocs = _persistentInvoicesCache[txKey];
-
-              if (transactionsSnapshot.hasError && cachedDocs == null) {
-                return Center(child: Text('${strings.error}: ${transactionsSnapshot.error}'));
-              }
-
-              if (transactionsSnapshot.connectionState == ConnectionState.waiting && cachedDocs == null) {
+              if (cachedDocs == null) {
+                if (_freshness.state == DataFreshness.failed) {
+                  return Center(child: Text('${strings.error}: ${_freshness.error}'));
+                }
                 return SlowLoadPlaceholder(
                   onRetry: () => setState(() => _ensureStreams(activeFirestore, force: true)),
                 );
               }
 
-              final unFilteredDocs = cachedDocs ?? transactionsSnapshot.data?.docs ?? [];
+              final unFilteredDocs = cachedDocs;
               final rawDocs = isCampaignLocked
                   ? unFilteredDocs.where((d) {
                       final data = d.data() as Map<String, dynamic>?;
                       return data?['campaignId']?.toString() == widget.lockedEventId;
                     }).toList()
                   : unFilteredDocs;
-              final int snapshotHash = transactionsSnapshot.data != null
-                  ? identityHashCode(transactionsSnapshot.data)
-                  : 0;
               return _buildInvoicesView(
                 context: context,
                 activeCountry: activeCountry,
@@ -2781,7 +2808,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                 textTheme: textTheme,
                 eventsMap: eventsMap,
                 rawDocs: rawDocs,
-                snapshotHash: snapshotHash,
+                onRefresh: () => _refreshFromServer(activeFirestore),
               );
             },
           );
@@ -2800,7 +2827,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
     required TextTheme textTheme,
     required Map<String, EventModel> eventsMap,
     required List<QueryDocumentSnapshot> rawDocs,
-    int snapshotHash = 0,
+    VoidCallback? onRefresh,
   }) {
     // 1. Scoped Events by locked company & locked campaign
     final scopedEvents = eventsMap.values.where((e) {
@@ -2831,7 +2858,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
     }
 
     // Map documents to enriched representations with canonical branch resolution (O(1) memoized cache)
-    final allInvoicesCacheKey = '${rawDocs.length}_${rawDocs.isEmpty ? "" : rawDocs.first.id}_${rawDocs.isEmpty ? "" : rawDocs.last.id}_${eventsMap.length}_${canonicalBranches.length}_${snapshotHash}_${_invoicesRevisionCounter}_$isAr';
+    final allInvoicesCacheKey = '${rawDocs.length}_${rawDocs.isEmpty ? "" : rawDocs.first.id}_${rawDocs.isEmpty ? "" : rawDocs.last.id}_${eventsMap.length}_${canonicalBranches.length}_${_freshness.revision}_${_invoicesRevisionCounter}_$isAr';
     final List<Map<String, dynamic>> allInvoices;
     if (_lastAllInvoicesCacheKey == allInvoicesCacheKey && _cachedAllInvoices != null) {
       allInvoices = _cachedAllInvoices!;
@@ -3129,6 +3156,12 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                       ),
                     ],
                   ),
+                SavedDataNotice(
+                  freshness: _freshness,
+                  isAr: isAr,
+                  onRefresh: onRefresh ?? () {},
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                ),
                 _buildKpiSummaryBar(
                   colorScheme: colorScheme,
                   strings: strings,
