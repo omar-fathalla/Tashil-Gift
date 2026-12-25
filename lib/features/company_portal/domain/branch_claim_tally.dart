@@ -1,3 +1,5 @@
+import 'voucher_text.dart';
+
 /// Gifts handed out in one branch, read from its receipts (TG-2).
 ///
 /// Each claimed gift entry is stored once. A gift column then counts an entry
@@ -20,7 +22,10 @@ class BranchClaimTally {
     bool isVoucher = false,
     double unitValue = 0,
   }) {
-    _entries.add((id: _norm(giftId), name: _norm(giftName), qty: qty, voucherValue: isVoucher ? unitValue : 0));
+    // A voucher saved without its value has it in its name (TAG-197).
+    final voucher = isVoucher || VoucherText.isVoucher(giftName);
+    final value = !voucher ? 0.0 : (unitValue > 0 ? unitValue : VoucherText.valueIn(giftName));
+    _entries.add((id: _norm(giftId), name: _norm(giftName), qty: qty, voucherValue: value));
   }
 
   /// A receipt with no structured gift entries (`prizes_won`, `prize_won`, `voucher_VALUE`).

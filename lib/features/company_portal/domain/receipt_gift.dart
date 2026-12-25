@@ -6,6 +6,15 @@
 /// campaign's id in `gift_id`. Each screen used to read other keys, so the same
 /// receipt counted in one screen and not in the next.
 class ReceiptGift {
+  /// True when the gifts of this receipt were handed out: it is not refused,
+  /// and it was played, accepted or handed over.
+  static bool wasGiven(Map<String, dynamic> data) {
+    if (data['status'] == 'rejected' || data['is_valid'] == false) return false;
+    return data['game_played'] == true ||
+        const ['accepted', 'approved', 'completed'].contains(data['status']) ||
+        data['claim_status'] == 'handed_over';
+  }
+
   const ReceiptGift({
     this.id = '',
     this.name = '',
