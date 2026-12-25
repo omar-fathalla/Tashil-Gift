@@ -44,6 +44,7 @@ class PortalBranchLine extends StatelessWidget {
   const PortalBranchLine({
     super.key,
     required this.strings,
+    this.period,
     this.unknown = 0,
     this.unknownAccepted = 0,
     this.sharedStock = false,
@@ -51,6 +52,9 @@ class PortalBranchLine extends StatelessWidget {
   });
 
   final AppStrings strings;
+
+  /// What days the numbers cover, where the section can show one day (TAG-192).
+  final String? period;
   final int unknown;
   final int unknownAccepted;
 
@@ -68,6 +72,7 @@ class PortalBranchLine extends StatelessWidget {
       child: ReportScopeLine(
         text: [
           strings.portalBranchOnly(branch.name),
+          ?period,
           if (unknown > 0) strings.portalBranchUnknownReceipts(unknown, unknownAccepted),
           if (sharedStock) strings.portalBranchSharedStock,
         ].join(' • '),
