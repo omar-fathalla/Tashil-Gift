@@ -8,6 +8,9 @@ import 'package:google_fonts/google_fonts.dart';
 
 import 'package:excel/excel.dart' hide Border;
 import '../../../core/services/firebase_service.dart';
+import '../../../core/services/live_data_freshness.dart';
+import '../../../core/widgets/report_scope_line.dart';
+import '../../../core/widgets/saved_data_notice.dart';
 import '../../../core/services/retail_chains_service.dart';
 import '../../../core/services/chain_products_intelligence_service.dart';
 import '../../company_portal/domain/portal_branch_filter.dart';
@@ -249,7 +252,6 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
   }
 
   // Golden Standard: Static Persistent In-Memory Caches for 0ms instant render across tab switches
-  static final Map<String, _ReportAggregationResult> _persistentMetricsCache = {};
   static final Map<String, List<EventModel>> _persistentEventsCache = {};
   static final Map<String, List<BranchModel>> _persistentBranchesCache = {};
   static final Map<String, List<QueryDocumentSnapshot>> _persistentTransactionsCache = {};
@@ -263,6 +265,40 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
   Stream<List<BranchModel>>? _branchesStream;
   Stream<QuerySnapshot>? _eventsStream;
   Stream<QuerySnapshot>? _transactionsStream;
+
+  // TAG-192: are the receipts on screen confirmed by the server?
+  late final LiveDataFreshness _freshness = LiveDataFreshness(
+    onChanged: () {
+      if (mounted) setState(() {});
+    },
+  );
+
+  Future<void> _refreshFromServer(FirebaseFirestore firestore) async {
+    final answered = await _freshness.refresh();
+    if (answered && mounted) {
+      setState(() => _ensureStreams(firestore, force: true));
+    }
+  }
+
+  bool _blockUnconfirmedExport(BuildContext context, bool isAr) {
+    if (!_freshness.blocksExport) return false;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(SavedDataNotice.exportBlockedText(isAr))),
+    );
+    return true;
+  }
+
+  void _showAllDays() {
+    setState(() {
+      _isAllDays = true;
+      _productsCurrentPage = 0;
+      _branchesCurrentPage = 0;
+      _productsMobileLimit = _reportPageSize;
+      _branchesMobileLimit = _reportPageSize;
+      _cachedMetrics = null;
+      _lastMetricsCacheKey = null;
+    });
+  }
 
   void _ensureStreams(FirebaseFirestore firestore, {bool force = false}) {
     final effectiveSlug = widget.lockedCompanySlug ?? 'all';
@@ -298,7 +334,19 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
       } else if (widget.lockedCompanySlug != null && widget.lockedCompanySlug!.isNotEmpty) {
         transactionsQuery = transactionsQuery.where('companySlug', isEqualTo: widget.lockedCompanySlug);
       }
-      _transactionsStream = transactionsQuery.snapshots();
+      _transactionsStream = _freshness.watch(
+        ref.read(liveQuerySourceProvider),
+        transactionsQuery,
+        onData: (snapshot) {
+          // Zero-wipe invariant: an empty copy from the device never replaces
+          // saved receipts, but an empty answer from the server does.
+          if (snapshot.docs.isNotEmpty ||
+              !snapshot.metadata.isFromCache ||
+              !_persistentTransactionsCache.containsKey(streamKey)) {
+            _persistentTransactionsCache[streamKey] = snapshot.docs;
+          }
+        },
+      );
     }
   }
 
@@ -336,6 +384,7 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
 
   @override
   void dispose() {
+    _freshness.dispose();
     _productSearchController.dispose();
     super.dispose();
   }
@@ -418,7 +467,7 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
     _ensureStreams(firestore);
     final eventsKey = widget.lockedCompanySlug ?? 'all';
     final effectiveEventId = _selectedEvent?.id ?? (_selectedEventId != null && _selectedEventId != 'ALL' && _selectedEventId != 'all' ? _selectedEventId : null);
-    final persistentKey = '${widget.lockedCompanySlug ?? 'all'}_${effectiveEventId ?? 'all'}';
+    final persistentKey = _lastStreamsKey!;
 
     return StreamBuilder<List<BranchModel>>(
       stream: _branchesStream,
@@ -470,36 +519,24 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
 
             return StreamBuilder<QuerySnapshot>(
               stream: _transactionsStream,
-              builder: (context, transactionsSnapshot) {
-                if (transactionsSnapshot.hasError && !transactionsSnapshot.hasData) {
-                  return PortalDataErrorView(error: transactionsSnapshot.error);
-                }
-                if (transactionsSnapshot.hasData) {
-                  final docs = transactionsSnapshot.data!.docs;
-                  // Zero-wipe invariant: never wipe cached data with empty transient data
-                  if (docs.isNotEmpty || !_persistentTransactionsCache.containsKey(persistentKey)) {
-                    _persistentTransactionsCache[persistentKey] = docs;
-                  }
-                }
-
+              builder: (context, _) {
+                // The stream writes the receipts of its own campaign here, so a
+                // snapshot left over from the previous campaign is never shown.
                 final cachedDocs = _persistentTransactionsCache[persistentKey];
-                final dateFilterKey = _isAllDays
-                    ? 'all_days'
-                    : '${_selectedDate.year}_${_selectedDate.month}_${_selectedDate.day}';
-                final cachedResult = _persistentMetricsCache['${persistentKey}_$dateFilterKey${_portalBranch?.cacheKey ?? ''}'];
-
-                if (transactionsSnapshot.connectionState == ConnectionState.waiting &&
-                    !transactionsSnapshot.hasData &&
-                    _cachedMetrics == null &&
-                    cachedResult == null &&
-                    cachedDocs == null) {
+                if (cachedDocs == null) {
+                  if (_freshness.state == DataFreshness.failed) {
+                    return PortalDataErrorView(
+                      error: _freshness.error,
+                      onRetry: () => setState(() => _ensureStreams(firestore, force: true)),
+                    );
+                  }
                   return SlowLoadPlaceholder(
                     message: isAr ? 'جاري تحميل التقارير… لو طوّل تقدر تعيد المحاولة.' : null,
                     onRetry: () => setState(() => _ensureStreams(firestore, force: true)),
                   );
                 }
 
-                final allTransactions = cachedDocs ?? transactionsSnapshot.data?.docs ?? [];
+                final allTransactions = cachedDocs;
 
                 // 1. Scope transactions according to selected event or locked company
                 final campaignTransactions = allTransactions.where((doc) {
@@ -551,6 +588,7 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
                   unknownBranch: branchSplit?.unknown ?? 0,
                   unknownBranchAccepted: branchSplit?.unknownAccepted ?? 0,
                   dbBranches: dbBranches,
+                  onRefresh: () => _refreshFromServer(firestore),
                 );
               },
             );
@@ -576,7 +614,7 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
         ? 'all_days'
         : '${_selectedDate.year}_${_selectedDate.month}_${_selectedDate.day}';
     final cacheKey =
-        '${filteredTransactions.length}_${firstId}_${lastId}_${productSortBy}_${effectiveFilterCompanyOnly}_${_selectedEvent?.id}_${dateFilterKey}_${isAr}_${_portalBranch?.cacheKey ?? ''}';
+        '${filteredTransactions.length}_${firstId}_${lastId}_${productSortBy}_${effectiveFilterCompanyOnly}_${_selectedEvent?.id}_${dateFilterKey}_${isAr}_${_freshness.revision}_${_portalBranch?.cacheKey ?? ''}';
 
     if (_cachedMetrics != null && _lastMetricsCacheKey == cacheKey) {
       return _cachedMetrics!;
@@ -703,10 +741,18 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
       topProductName: topProductName,
     );
     _lastMetricsCacheKey = cacheKey;
-    final effectiveEventId = _selectedEvent?.id ?? (_selectedEventId != null && _selectedEventId != 'ALL' && _selectedEventId != 'all' ? _selectedEventId : null);
-    final persistentKey = '${widget.lockedCompanySlug ?? 'all'}_${effectiveEventId ?? 'all'}_$dateFilterKey${_portalBranch?.cacheKey ?? ''}';
-    _persistentMetricsCache[persistentKey] = _cachedMetrics!;
     return _cachedMetrics!;
+  }
+
+  String _scopeText(bool isAr) {
+    if (!_isAllDays) {
+      final day = _formatDisplayDate(_selectedDate, isAr);
+      return isAr ? 'يوم $day بس' : 'Only $day';
+    }
+    final allCampaigns = _selectedEvent == null &&
+        (_selectedEventId == null || _selectedEventId!.isEmpty || _selectedEventId!.toLowerCase() == 'all');
+    if (allCampaigns) return isAr ? 'إجمالي كل الحملات' : 'Total of all campaigns';
+    return isAr ? 'إجمالي الحملة' : 'Campaign total';
   }
 
   Widget _buildReportsViewContent({
@@ -722,6 +768,7 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
     int unknownBranch = 0,
     int unknownBranchAccepted = 0,
     List<BranchModel> dbBranches = const [],
+    VoidCallback? onRefresh,
   }) {
     final bool branchMissing = PortalBranchMissing.applies(
       _portalBranch,
@@ -797,14 +844,33 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
                       filteredTransactions: filteredTransactions,
                       isMobile: isMobile,
                     ),
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 8),
                     if (branchMissing)
                       PortalBranchMissing(strings: strings)
                     else ...[
+                    // A picked day keeps its own line, so it can be undone
+                    // apart from the branch; otherwise one line says both.
+                    if (_portalBranch == null || !_isAllDays)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: ReportScopeLine(
+                          text: _scopeText(isAr),
+                          icon: _isAllDays ? Icons.analytics_outlined : Icons.today_rounded,
+                          actionLabel: _isAllDays ? null : (isAr ? 'اعرض الإجمالي' : 'Show total'),
+                          onAction: _isAllDays ? null : _showAllDays,
+                        ),
+                      ),
                     PortalBranchLine(
                       strings: strings,
+                      period: _isAllDays ? strings.portalAllDays : null,
                       unknown: unknownBranch,
                       unknownAccepted: unknownBranchAccepted,
+                      padding: const EdgeInsets.only(bottom: 8),
+                    ),
+                    SavedDataNotice(
+                      freshness: _freshness,
+                      isAr: isAr,
+                      onRefresh: onRefresh ?? () {},
                     ),
 
                     // 2. M3 High-Impact KPI Metric Cards Grid (2 on top, 2 underneath on mobile)
@@ -1149,7 +1215,9 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
             _buildStatKpiCard(
               title: strings.metricAcceptedInvoices,
               value: '$acceptedInvoices',
-              subtitle: isAr ? 'من إجمالي $totalScans فاتورة مفحوصة' : 'out of $totalScans total scanned',
+              subtitle: _isAllDays
+                  ? (isAr ? 'من إجمالي $totalScans فاتورة مفحوصة' : 'out of $totalScans total scanned')
+                  : (isAr ? 'من $totalScans فاتورة في اليوم ده' : 'of $totalScans scanned that day'),
               icon: Icons.receipt_long_rounded,
               accentColor: colorScheme.primary,
               badgeText: '$acceptanceRate% ${isAr ? "مقبول" : "valid"}',
@@ -1183,7 +1251,7 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
               badgeText: isAr ? 'قطع مباعة' : 'Units',
               colorScheme: colorScheme,
               tooltip: isAr
-                  ? (effectiveFilterCompanyOnly ? 'إجمالي كميات منتجات الشركة المعتمدة في كافة الفواتير' : 'إجمالي كميات الأصناف المشتراة في كافة الفواتير')
+                  ? '${effectiveFilterCompanyOnly ? 'إجمالي كميات منتجات الشركة المعتمدة' : 'إجمالي كميات الأصناف المشتراة'} ${_isAllDays ? 'في كافة الفواتير' : 'في فواتير اليوم ده'}'
                   : 'Total quantity of items purchased',
               isCompact: layout.isCompact,
             ),
@@ -1513,7 +1581,7 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
 
     Widget buildExcelButton({double height = 38}) {
       return FilledButton.tonalIcon(
-        onPressed: _isExporting ? null : onExportExcel,
+        onPressed: _isExporting || _freshness.blocksExport ? null : onExportExcel,
         style: FilledButton.styleFrom(
           backgroundColor: colorScheme.primaryContainer.withValues(alpha: 0.6),
           foregroundColor: colorScheme.primary,
@@ -1530,13 +1598,12 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
                 height: 14,
                 child: CircularProgressIndicator(strokeWidth: 2, color: colorScheme.primary),
               )
-            : Icon(Icons.table_chart_rounded, size: 16, color: colorScheme.primary),
+            : Icon(Icons.table_chart_rounded, size: 16),
         label: Text(
           strings.excelBtn,
           style: GoogleFonts.cairo(
             fontWeight: FontWeight.bold,
             fontSize: 11.5,
-            color: colorScheme.primary,
           ),
         ),
       );
@@ -1544,7 +1611,7 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
 
     Widget buildCsvButton({double height = 38}) {
       return FilledButton.tonalIcon(
-        onPressed: _isExporting ? null : onExportCSV,
+        onPressed: _isExporting || _freshness.blocksExport ? null : onExportCSV,
         style: FilledButton.styleFrom(
           backgroundColor: colorScheme.secondaryContainer.withValues(alpha: 0.6),
           foregroundColor: colorScheme.secondary,
@@ -1561,13 +1628,12 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
                 height: 14,
                 child: CircularProgressIndicator(strokeWidth: 2, color: colorScheme.secondary),
               )
-            : Icon(Icons.description_rounded, size: 16, color: colorScheme.secondary),
+            : Icon(Icons.description_rounded, size: 16),
         label: Text(
           strings.csvBtn,
           style: GoogleFonts.cairo(
             fontWeight: FontWeight.bold,
             fontSize: 11.5,
-            color: colorScheme.secondary,
           ),
         ),
       );
@@ -2860,6 +2926,7 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
     required bool isAr,
     required CountryCurrency activeCountry,
   }) {
+    if (_blockUnconfirmedExport(context, isAr)) return;
     final messenger = ScaffoldMessenger.of(context);
     setState(() => _isExporting = true);
     try {
@@ -3030,6 +3097,7 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
     required bool isAr,
     required CountryCurrency activeCountry,
   }) {
+    if (_blockUnconfirmedExport(context, isAr)) return;
     final messenger = ScaffoldMessenger.of(context);
     final themeColor = Theme.of(context).colorScheme.primary;
     setState(() => _isExporting = true);
