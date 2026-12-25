@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/widgets/report_scope_line.dart';
 import '../../../../core/design/m3_scope.dart';
 import '../../../../core/design/tokens.dart';
 import '../../../../core/design/widgets/button_group.dart';
@@ -78,6 +79,10 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
   ColorScheme get colorScheme => Theme.of(context).colorScheme;
 
   String? _selectedBranchKey;
+
+  /// The portal's picked branch is not in this campaign, until the user picks
+  /// one here by hand.
+  bool _portalBranchMissing = false;
   String? _pinnedBranchKey;
 
   // View Tabs: 0 = Daily Disbursals / Handover, 1 = Remaining Stock Balance
@@ -122,7 +127,11 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
     _selectedDate = DateTime(now.year, now.month, now.day);
     if (widget.isPortalPreview) {
       final branch = widget.portalBranch;
-      if (branch != null) _selectedBranchKey = branch.nameIn(widget.event) ?? 'all';
+      if (branch != null) {
+        final name = branch.nameIn(widget.event);
+        _portalBranchMissing = name == null;
+        _selectedBranchKey = name ?? 'all';
+      }
     } else {
       _loadSavedBranch();
     }
@@ -651,6 +660,10 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        if (_portalBranchMissing) ...[
+                          ReportScopeLine(text: strings.portalBranchNotInCampaign(widget.portalBranch!.name)),
+                          const SizedBox(height: TashilSpacing.lg),
+                        ],
                         if (branchKeys.length > 1) ...[
                           _buildBranchSelector(
                             context: context,
@@ -1118,6 +1131,7 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
               // branch (TAG-198); the pin button does.
               setState(() {
                 _selectedBranchKey = newKey;
+                _portalBranchMissing = false;
               });
             }
           },

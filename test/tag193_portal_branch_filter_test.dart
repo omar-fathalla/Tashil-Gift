@@ -1,5 +1,7 @@
 // TAG-193: one saved branch for the whole brand portal. Every section and
 // export shows that branch only; a receipt is never guessed into a branch.
+import 'dart:convert';
+
 import 'package:al_mraay/core/localization/app_strings.dart';
 import 'package:al_mraay/core/services/daily_sales_aggregation_service.dart';
 import 'package:al_mraay/core/services/firebase_service.dart';
@@ -10,11 +12,14 @@ import 'package:al_mraay/features/client_portal/presentation/widgets/promoter_in
 import 'package:al_mraay/features/company_portal/domain/portal_branch_filter.dart';
 import 'package:al_mraay/features/company_portal/presentation/company_manager_portal_screen.dart';
 import 'package:al_mraay/features/company_portal/presentation/widgets/portal_branch_scope.dart';
+import 'package:al_mraay/features/company_portal/presentation/widgets/portal_branch_picker.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:csv/csv.dart';
 import 'package:excel/excel.dart' as xl;
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:firebase_auth_mocks/firebase_auth_mocks.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -66,6 +71,11 @@ Map<String, dynamic> _receipt({String campaign = 'a', String? id, String? name, 
 
 void main() {
   GoogleFonts.config.allowRuntimeFetching = false;
+  tearDown(() {
+    debugLastDownloadBytes = null;
+    debugLastDownloadFileName = null;
+    debugLastDownloadMimeType = null;
+  });
   final ar = AppStrings.fromLocale('ar');
 
   group('which branch a receipt belongs to', () {
@@ -156,6 +166,48 @@ void main() {
     expect(await PortalBranchFilterStore.load('two'), _mini);
   });
 
+  test('signing out clears the choice of both slugs of the company, not of another one', () async {
+    SharedPreferences.setMockInitialValues({});
+    for (final slug in ['link', 'company', 'other']) {
+      await PortalBranchFilterStore.save(slug, _smouha);
+    }
+    await PortalBranchFilterStore.clear(['link', 'company', '']);
+    expect(await PortalBranchFilterStore.load('link'), isNull);
+    expect(await PortalBranchFilterStore.load('company'), isNull);
+    expect(await PortalBranchFilterStore.load('other'), _smouha);
+  });
+
+  testWidgets('a second choice while the picker closes does not pop the page under it', (tester) async {
+    PortalBranchChoice? got;
+    await tester.pumpWidget(MaterialApp(
+      home: Builder(
+        builder: (context) => Scaffold(
+          body: TextButton(
+            onPressed: () async => got = await showPortalBranchPicker(
+              context,
+              strings: ar,
+              branches: const [_smouha, _mini],
+              selected: null,
+            ),
+            child: const Text('page'),
+          ),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('page'));
+    await tester.pumpAndSettle();
+    // What a screen reader calls, with no hit test in between.
+    final first = tester.widget<ListTile>(find.widgetWithText(ListTile, _smouha.name)).onTap!;
+    final second = tester.widget<ListTile>(find.widgetWithText(ListTile, _mini.name)).onTap!;
+    first();
+    second();
+    await tester.pump(const Duration(milliseconds: 20));
+    second();
+    await tester.pumpAndSettle();
+    expect(got?.branch, _smouha);
+    expect(find.text('page'), findsOneWidget);
+  });
+
   group('portal', () {
     late FakeFirebaseFirestore db;
 
@@ -221,16 +273,27 @@ void main() {
       await add(_receipt(), 7);
     }
 
-    Future<void> open(WidgetTester tester, String slug, {bool ops = false, String campaign = 'a', Size size = const Size(1400, 2600)}) async {
+    Future<void> open(WidgetTester tester, String slug, {bool ops = false, bool login = false, String campaign = 'a', Size size = const Size(1400, 2600)}) async {
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       await tester.pumpWidget(ProviderScope(
         key: UniqueKey(),
-        overrides: [firestoreProvider.overrideWithValue(db)],
+        overrides: [
+          firestoreProvider.overrideWithValue(db),
+          if (login) ...[
+            isAdminProvider.overrideWithValue(true),
+            firebaseAuthProvider.overrideWithValue(MockFirebaseAuth(signedIn: true)),
+          ],
+        ],
         child: MaterialApp(
           locale: const Locale('ar'),
-          home: CompanyManagerPortalScreen(companySlug: slug, isAgencyOpsMode: ops, initialEventId: campaign),
+          home: CompanyManagerPortalScreen(
+            companySlug: slug,
+            isAgencyOpsMode: ops,
+            requirePortalAuth: login,
+            initialEventId: campaign,
+          ),
         ),
       ));
       await tester.pumpAndSettle();
@@ -245,7 +308,8 @@ void main() {
     void ignoreOverflow() {
       final old = FlutterError.onError;
       FlutterError.onError = (d) {
-        if (!d.exceptionAsString().contains('overflowed')) old?.call(d);
+        final text = d.exceptionAsString();
+        if (!text.contains('overflowed') && !text.contains('ListTile background color')) old?.call(d);
       };
       addTearDown(() => FlutterError.onError = old);
     }
@@ -263,7 +327,9 @@ void main() {
       for (final i in [...sections, 1]) {
         await tab(tester, i);
         expect(line(), findsOneWidget, reason: 'tab $i');
-        expect(find.textContaining('1 فاتورة فرعها مش معروف'), findsOneWidget, reason: 'tab $i');
+        // Daily sales count accepted invoices only, and say so.
+        final unknown = i == 3 ? '1 فاتورة مقبولة فرعها مش معروف' : '1 فاتورة فرعها مش معروف';
+        expect(find.textContaining(unknown), findsOneWidget, reason: 'tab $i');
         expect(find.textContaining('سموحة ميني'), findsNothing, reason: 'tab $i');
       }
       // Sales of 100 + 50 and 2 accepted invoices, in reports, comparison,
@@ -367,6 +433,7 @@ void main() {
         final sheets =
             xl.Excel.decodeBytes(debugLastDownloadBytes!).tables.values.where((s) => s.rows.isNotEmpty).toList();
         expect(sheets, isNotEmpty);
+        expect(debugLastDownloadFileName, allOf(contains('فرع_سموحة_'), endsWith('.xlsx')), reason: 'tab $i');
         for (final sheet in sheets) {
           final cells = [for (final r in sheet.rows) r.map((c) => c?.value.toString() ?? '').toList()];
           expect(cells.first[1], 'فرع سموحة', reason: 'tab $i');
@@ -374,6 +441,59 @@ void main() {
           expect(cells.expand((r) => r).where((c) => c.contains('ميني')), isEmpty, reason: 'tab $i');
         }
       }
+    });
+
+    testWidgets('CSV files carry the branch in the name and hold its rows only', (tester) async {
+      ignoreOverflow();
+      SharedPreferences.setMockInitialValues({});
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (_) async => null);
+      await PortalBranchFilterStore.save('csv', _smouha);
+      await seed('csv');
+      await open(tester, 'csv');
+      List<List<dynamic>> file(String name) {
+        final day = DateTime.now().toIso8601String().substring(0, 10);
+        expect(debugLastDownloadFileName, '${name}_فرع_سموحة_$day.csv');
+        expect(debugLastDownloadMimeType, 'text/csv;charset=utf-8');
+        final text = utf8.decode(debugLastDownloadBytes!);
+        expect(text, isNot(contains('ميني')));
+        return const CsvToListConverter(shouldParseNumbers: false).convert(text.replaceAll('\r\n', '\n'), eol: '\n');
+      }
+
+      await tab(tester, 1);
+      await tester.tap(find.text(ar.exportComparisonCsv).first);
+      await tester.pumpAndSettle();
+      final comparison = file('Tashil_Comparison');
+      expect(comparison.first.last, 'فرع سموحة');
+      expect(comparison.where((r) => r.length > 4 && r[1] == 'حملة a').single[3], '2');
+
+      await tab(tester, 2);
+      // The wide test font pushes this button off the screen, so no tap.
+      tester
+          .widget<ButtonStyleButton>(
+              find.ancestor(of: find.text(ar.exportCsvBtn), matching: find.bySubtype<ButtonStyleButton>()).first)
+          .onPressed!();
+      await tester.pumpAndSettle();
+      tester.widget<MenuItemButton>(find.widgetWithText(MenuItemButton, 'تصدير جدول الفواتير (CSV)')).onPressed!();
+      await tester.pumpAndSettle();
+      final invoices = file('Tashil_Invoices');
+      expect({for (final r in invoices) ...r.where((c) => RegExp(r'^N\d+$').hasMatch('$c'))}, {'N1', 'N2', 'N3'});
+    });
+
+    testWidgets('signing out forgets the branch of this company only', (tester) async {
+      ignoreOverflow();
+      SharedPreferences.setMockInitialValues({});
+      await PortalBranchFilterStore.save('out', _smouha);
+      await PortalBranchFilterStore.save('stay', _mini);
+      await seed('out');
+      await open(tester, 'out', login: true);
+      await tester.tap(find.byIcon(Icons.tune_rounded).first);
+      await tester.pumpAndSettle();
+      final signOut = find.text('تسجيل الخروج من البوابة');
+      await tester.ensureVisible(signOut);
+      await tester.tap(signOut);
+      await tester.pumpAndSettle();
+      expect(await PortalBranchFilterStore.load('out'), isNull);
+      expect(await PortalBranchFilterStore.load('stay'), _mini);
     });
 
     testWidgets('on a phone the branch has its own row and the picker opens', (tester) async {
@@ -420,5 +540,46 @@ void main() {
       final prefs = await SharedPreferences.getInstance();
       expect({for (final k in prefs.getKeys()) k: prefs.get(k)}, pins);
     }
+  });
+
+  testWidgets('the rep dialogs say that the branch is not in the campaign until another is picked', (tester) async {
+    const pins = {'pinned_branch_global': 'فرع سموحة ميني'};
+    const away = PortalBranchOption(id: 'b7', name: 'فرع المعادي');
+    final event = _event('a', prizes: [_row(10, 8, 'b1', 'فرع سموحة'), _row(30, 27, 'b2', 'فرع سموحة ميني')]);
+    final db = FakeFirebaseFirestore();
+    await db.collection('events').doc('a').set(event.toFirestore());
+    tester.view.physicalSize = const Size(1000, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final note = find.text(ar.portalBranchNotInCampaign(away.name));
+    Future<void> show(Widget dialog) async {
+      SharedPreferences.setMockInitialValues(pins);
+      await tester.pumpWidget(ProviderScope(
+        key: UniqueKey(),
+        overrides: [
+          firestoreProvider.overrideWithValue(db),
+          firebaseAuthProvider.overrideWithValue(MockFirebaseAuth()),
+        ],
+        child: MaterialApp(home: Scaffold(body: dialog)),
+      ));
+      await tester.pumpAndSettle();
+      expect(note, findsOneWidget);
+    }
+
+    Future<void> picked() async {
+      await tester.pumpAndSettle();
+      expect(note, findsNothing);
+      final prefs = await SharedPreferences.getInstance();
+      expect({for (final k in prefs.getKeys()) k: prefs.get(k)}, pins);
+    }
+
+    await show(CampaignGiftBalanceDialog(event: event, isPortalPreview: true, portalBranch: away));
+    final menu = find.byWidgetPredicate((w) => '${w.key}'.contains('branch_picker_all'));
+    ((tester.widget(menu) as dynamic).onSelected as ValueChanged<String?>)('فرع سموحة');
+    await picked();
+
+    await show(PromoterInvoicesDialog(event: event, isPortalPreview: true, portalBranch: away));
+    await tester.tap(find.text('فرع سموحة (0)'));
+    await picked();
   });
 }

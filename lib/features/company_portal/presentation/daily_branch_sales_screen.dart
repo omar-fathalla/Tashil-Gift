@@ -763,6 +763,7 @@ class _DailyBranchSalesScreenState extends ConsumerState<DailyBranchSalesScreen>
         if (!branchMissing) PortalBranchLine(
           strings: strings,
           unknown: unknownBranch,
+          acceptedOnly: true,
         ),
 
         // 1. The 4 KPI Cards (at the top across mobile, tablet, and desktop)

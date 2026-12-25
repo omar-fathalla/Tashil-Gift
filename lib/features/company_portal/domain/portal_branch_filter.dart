@@ -379,6 +379,13 @@ class PortalBranchFilterStore {
     }
   }
 
+  /// The next person to sign in on this device starts from all branches.
+  static Future<void> clear(Iterable<String> companySlugs) async {
+    for (final slug in {...companySlugs}) {
+      if (slug.isNotEmpty) await save(slug, null);
+    }
+  }
+
   static Future<void> save(String companySlug, PortalBranchOption? branch) async {
     try {
       final prefs = await SharedPreferences.getInstance();

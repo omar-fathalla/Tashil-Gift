@@ -34,6 +34,7 @@ import '../../../core/localization/app_strings.dart';
 import '../../admin/data/campaign_content_repository.dart';
 import '../../admin/domain/event_model.dart';
 import '../../../core/utils/arabic_numbers_utils.dart';
+import '../../../core/utils/file_download_helper.dart';
 import '../../../core/widgets/portal_screen_header_card.dart';
 import '../../../core/widgets/interactive_receipt_viewer_dialog.dart';
 import '../../../core/services/multi_campaign_receipt_evaluator.dart';
@@ -661,11 +662,13 @@ class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> {
     final utf8Bom = [0xEF, 0xBB, 0xBF];
     final bytes = Uint8List.fromList([...utf8Bom, ...utf8.encode(csvData)]);
 
-    if (kIsWeb) {
-      final base64Csv = base64Encode(bytes);
-      final url = 'data:text/csv;charset=utf-8;base64,$base64Csv';
-      await launchUrl(Uri.parse(url));
-    } else {
+    final branchPart = _portalBranch == null ? '' : '${_portalBranch!.filePart}_';
+    downloadFileBytes(
+      bytes: bytes,
+      fileName: 'Tashil_Invoices_$branchPart${DateTime.now().toIso8601String().substring(0, 10)}.csv',
+      mimeType: 'text/csv;charset=utf-8',
+    );
+    if (!kIsWeb) {
       Clipboard.setData(ClipboardData(text: csvData));
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
