@@ -34,7 +34,7 @@ class DailySalesAggregationService {
   /// gifts saved with an empty id used to share one key, so a voucher was
   /// added to the gift before it (TAG-195).
   static String _giftKey(Map<String, dynamic> gift, {required String fallback}) {
-    for (final k in const ['giftId', 'gift_id', 'giftName', 'name']) {
+    for (final k in const ['giftId', 'gift_id', 'giftName', 'gift_name', 'name']) {
       final v = (gift[k] ?? '').toString().trim();
       if (v.isNotEmpty) return v;
     }
@@ -444,7 +444,7 @@ class DailySalesAggregationService {
           if (g is Map) {
             final gMap = Map<String, dynamic>.from(g);
             final giftKey = _giftKey(gMap, fallback: 'gift');
-            final giftName = (gMap['giftName'] ?? gMap['name'] ?? giftKey).toString();
+            final giftName = (gMap['giftName'] ?? gMap['gift_name'] ?? gMap['name'] ?? giftKey).toString();
             final qty = (gMap['quantity'] as num?)?.toInt() ?? (gMap['count'] as num?)?.toInt() ?? 1;
             final isVoucher = gMap['isVoucher'] == true || gMap['is_voucher'] == true || _isVoucherText(giftName);
             final rawUnitVal = (gMap['unitValue'] ?? gMap['unit_value'] as num?)?.toDouble() ?? 0.0;
@@ -472,7 +472,7 @@ class DailySalesAggregationService {
           for (final lg in rawLinked) {
             if (lg is Map) {
               final lgMap = Map<String, dynamic>.from(lg);
-              final gName = (lgMap['giftName'] ?? lgMap['name'] ?? '').toString().trim();
+              final gName = (lgMap['giftName'] ?? lgMap['gift_name'] ?? lgMap['name'] ?? '').toString().trim();
               final gKey = _giftKey(lgMap, fallback: gName);
               final gQty = (lgMap['quantity'] as num?)?.toInt() ?? 1;
               final isVoucher = lgMap['isVoucher'] == true || lgMap['giftType'] == 'voucher' || _isVoucherText(gName);

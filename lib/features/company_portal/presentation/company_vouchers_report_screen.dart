@@ -22,6 +22,7 @@ import '../../../core/widgets/m3_adaptive_scaffold.dart';
 import '../../../core/widgets/m3_button_groups.dart';
 import '../domain/portal_branch_filter.dart';
 import '../domain/portal_scope.dart';
+import '../domain/receipt_gift.dart';
 import 'widgets/portal_branch_scope.dart';
 
 /// Data structure representing a single voucher denomination (e.g. 25 EGP, 50 EGP)
@@ -146,13 +147,8 @@ class CompanyVouchersReportScreen extends ConsumerStatefulWidget {
 
     int countMaps(List<dynamic> gifts) {
       var n = 0;
-      for (final g in gifts.whereType<Map>()) {
-        n += count(
-          (g['giftName'] ?? g['name'] ?? '').toString(),
-          unitValue: (g['unitValue'] ?? g['unit_value']) as num?,
-          voucher: g['isVoucher'] == true || g['is_voucher'] == true || g['giftType'] == 'voucher',
-          quantity: (g['quantity'] ?? g['count']) as num?,
-        );
+      for (final g in gifts.whereType<Map>().map(ReceiptGift.fromMap)) {
+        n += count(g.name, unitValue: g.unitValue, voucher: g.isVoucher, quantity: g.quantity);
       }
       return n;
     }
