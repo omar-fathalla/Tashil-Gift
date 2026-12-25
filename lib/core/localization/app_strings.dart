@@ -391,6 +391,7 @@ class AppStrings {
   // Brand portal branch filter (TAG-193).
   String get portalBranchPick => _t(ar: 'تحديد الفرع', en: 'Choose branch', hi: 'शाखा चुनें');
   String get portalBranchAll => _t(ar: 'كل الفروع', en: 'All branches', hi: 'सभी शाखाएं');
+  String get portalAllDays => _t(ar: 'كل الأيام', en: 'All days', hi: 'सभी दिन');
   String get portalBranchShowAll => _t(ar: 'اعرض كل الفروع', en: 'Show all branches', hi: 'सभी शाखाएं दिखाएं');
   String get portalBranchPickHint => _t(
     ar: 'كل الأقسام والتصدير هيعرضوا الفرع ده بس، والاختيار بيفضل محفوظ.',
