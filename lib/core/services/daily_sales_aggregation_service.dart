@@ -30,9 +30,21 @@ class DailySalesAggregationService {
     return '${s}_${c}_${b}_$d';
   }
 
+  /// The gift's id, or its name when the id is missing or saved as ''. Two
+  /// gifts saved with an empty id used to share one key, so a voucher was
+  /// added to the gift before it (TAG-195).
+  static String _giftKey(Map<String, dynamic> gift, {required String fallback}) {
+    for (final k in const ['giftId', 'gift_id', 'giftName', 'name']) {
+      final v = (gift[k] ?? '').toString().trim();
+      if (v.isNotEmpty) return v;
+    }
+    return fallback;
+  }
+
   static bool _isVoucherText(String text) {
     final clean = text.toLowerCase();
     return clean.contains('فواتشر') ||
+        clean.contains('فاوتشر') ||
         clean.contains('فوتشر') ||
         clean.contains('voucher') ||
         clean.contains('قسيمة') ||
@@ -423,6 +435,7 @@ class DailySalesAggregationService {
 
       // Extract Disbursed Gifts and Vouchers
       bool giftsFound = false;
+      final vouchersBefore = acc.totalVouchersValue;
 
       // 1. claimed_gifts (List of maps)
       final rawClaimedGifts = (data['claimed_gifts'] as List?) ?? [];
@@ -430,7 +443,7 @@ class DailySalesAggregationService {
         for (final g in rawClaimedGifts) {
           if (g is Map) {
             final gMap = Map<String, dynamic>.from(g);
-            final giftKey = (gMap['giftId'] ?? gMap['gift_id'] ?? gMap['giftName'] ?? gMap['name'] ?? 'gift').toString();
+            final giftKey = _giftKey(gMap, fallback: 'gift');
             final giftName = (gMap['giftName'] ?? gMap['name'] ?? giftKey).toString();
             final qty = (gMap['quantity'] as num?)?.toInt() ?? (gMap['count'] as num?)?.toInt() ?? 1;
             final isVoucher = gMap['isVoucher'] == true || gMap['is_voucher'] == true || _isVoucherText(giftName);
@@ -460,7 +473,7 @@ class DailySalesAggregationService {
             if (lg is Map) {
               final lgMap = Map<String, dynamic>.from(lg);
               final gName = (lgMap['giftName'] ?? lgMap['name'] ?? '').toString().trim();
-              final gKey = (lgMap['giftId'] ?? lgMap['gift_id'] ?? gName).toString();
+              final gKey = _giftKey(lgMap, fallback: gName);
               final gQty = (lgMap['quantity'] as num?)?.toInt() ?? 1;
               final isVoucher = lgMap['isVoucher'] == true || lgMap['giftType'] == 'voucher' || _isVoucherText(gName);
               final rawUnitVal = (lgMap['unitValue'] as num?)?.toDouble() ?? 0.0;
@@ -524,7 +537,7 @@ class DailySalesAggregationService {
 
       // 5. Standalone voucher values
       final vVal = (data['voucher_value'] ?? data['voucherValue'] as num?)?.toDouble() ?? 0.0;
-      if (vVal > 0 && acc.totalVouchersValue == 0) {
+      if (vVal > 0 && acc.totalVouchersValue == vouchersBefore) {
         final label = 'فواتشر ${vVal.toInt()} جنيه';
         acc.addGiftDisbursal(
           giftKey: label,
@@ -727,7 +740,12 @@ class _DailyBranchAccumulator {
       totalVouchersValue += totalValue;
     }
 
-    final existing = giftsDisbursed[giftKey];
+    var existing = giftsDisbursed[giftKey];
+    if (existing != null && existing.isVoucher != isVoucher) {
+      // One id saved on a voucher and on another gift: keep them apart.
+      giftKey = '$giftKey|$giftName';
+      existing = giftsDisbursed[giftKey];
+    }
     if (existing != null) {
       giftsDisbursed[giftKey] = existing.copyWith(
         quantity: existing.quantity + quantity,
