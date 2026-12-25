@@ -1,6 +1,11 @@
 const { consumeRateLimit, RateLimitError } = require("./rate_limit");
 const crypto = require("node:crypto");
 const { componentReceiptNumbers, deterministicDocId } = require("./receipt_duplicate_check");
+const { DUPLICATE_RECEIPT } = require("./receipt_identity");
+const { REASONS } = require("./campaign_eligibility");
+const { normBranch } = require("./branch_allocations");
+
+const ALREADY_CLAIMED = "already_claimed"; // security_functions.js
 
 const TOKEN_HEADER = "x-webhook-token";
 const HMAC_HEADER = "x-webhook-hmac";
@@ -19,8 +24,16 @@ const DEFAULT_TEMPLATES = {
   verified: "🎉 ألف مبروك يا {name}! كسبت معانا. تم التحقق من فاتورتك رقم {receipt} - {campaign}.",
   pendingReview: "مرحباً {name}، استلمنا رسالتك وهي قيد المراجعة لحملة {campaign}.",
   rejected: "تعذر قبول الفاتورة {receipt}. {campaign}",
+  dateOutside: "معلش يا {name}، تاريخ الفاتورة رقم {receipt} برّه فترة حملة {campaign}، فمش هينفع تتقبل.",
+  duplicate: "الفاتورة رقم {receipt} اتسجلت قبل كده في حملة {campaign}، وكل فاتورة بتتحسب مرة واحدة.",
   notAllowed: "هذا الرقم غير مسموح به. اطلب رابط الدعوة من المسؤول للانضمام.",
   registered: "تم تسجيلك يا {name} في حملة {campaign}. أرسل صورة الفاتورة الآن.",
+};
+/** Claim refusals that are a final answer to the customer, not a server failure. */
+const REFUSAL_TEMPLATES = {
+  [REASONS.RECEIPT_DATE_OUTSIDE]: "dateOutside",
+  [DUPLICATE_RECEIPT]: "duplicate",
+  [ALREADY_CLAIMED]: "duplicate",
 };
 const PROCESSING_LEASE_MS = 2 * 60 * 1000;
 
@@ -263,6 +276,7 @@ function analysisFromResult(result) {
     isValid: value.isValid === true,
     verdict: value.isValid === true ? "valid" : "rejected",
     receiptNumber: value.receiptNumber || null,
+    receiptDate: value.receiptDate || null,
     message: value.message || null,
     storeChainDetected: value.storeChainDetected || null,
     branchDetected: value.branchDetected || null,
@@ -271,6 +285,27 @@ function analysisFromResult(result) {
     prizeWon: value.prize_won || null,
     prizesWon: Array.isArray(value.prizes_won) ? value.prizes_won : null,
   };
+}
+
+/**
+ * The campaign branch id of a receipt photo: the one on the sender link, else
+ * the branch the reader matched, by its whole name and only when exactly one
+ * campaign branch has it. "" when it is not certain (never the first branch).
+ */
+function receiptBranchId(event, result, link) {
+  const linked = String((link && link.branchId) || "").trim();
+  if (linked) return linked;
+  const wanted = result && result.isBranchMatched === true ? normBranch(result.branchDetected) : "";
+  if (!wanted || !event) return "";
+  const list = (v) => (Array.isArray(v) ? v : []);
+  const names = list(event.branchNames);
+  const branches = list(event.allocatedPrizes)
+    .map((p) => ({ id: p && p.branchId, name: p && p.branchName }))
+    .concat(list(event.branchIds).map((id, i) => ({ id, name: names[i] })));
+  const ids = new Set(branches
+    .filter((b) => String(b.id || "").trim() && normBranch(b.name) === wanted)
+    .map((b) => String(b.id).trim()));
+  return ids.size === 1 ? [...ids][0] : "";
 }
 
 function linkIsActive(link) {
@@ -580,45 +615,79 @@ async function handleWahaWebhook(req, res, deps) {
     const receiptNumber = String(result.receiptNumber || messageId);
     const receiptId = deterministicDocId(link.campaignId, receiptNumber);
     const prizeNames = decrements.map((item) => item.prizeIdentifier);
-    const claimResult = await deps.applyCampaignPrizeClaim(deps.db, {
-      eventId: link.campaignId,
-      receiptId,
-      decrements,
-      receiptCreate: {
-        campaignId: link.campaignId,
-        event_id: link.campaignId,
-        companySlug: link.companySlug || "",
-        receipt_number: receiptNumber,
-        component_receipt_numbers: componentReceiptNumbers(receiptNumber),
-        customerPhone: phone,
-        submittedByUid: `whatsapp:${phone}`,
-        source: "waha_webhook",
-        waha_message_id: messageId,
-        is_valid: true,
-        timestamp: stamp,
-        ...(result.receiptDate ? { receipt_date: String(result.receiptDate) } : {}),
-        ...(Array.isArray(result.extractedProducts) && result.extractedProducts.length
-          ? { extracted_products: result.extractedProducts }
-          : {}),
-      },
-      receiptPatch: {
-        game_played: true,
-        game_type: "whatsapp",
-        prize_won: prizeNames[0],
-        prizes_won: prizeNames,
-        claim_status: "claimed",
-        claimed_at: stamp,
-      },
-      actor: {
-        staff: false,
-        partner: false,
-        anonymous: false,
-        system: true,
-        allowCreateReceipt: true,
-        uid: "waha-webhook",
-        token: {},
-      },
-    });
+    const eventSnap = await deps.db.collection("events").doc(link.campaignId).get();
+    const branchId = receiptBranchId(eventSnap.exists ? eventSnap.data() : null, result, link);
+    const receiptDate = String(result.receiptDate || "").trim();
+    let claimResult;
+    try {
+      claimResult = await deps.applyCampaignPrizeClaim(deps.db, {
+        eventId: link.campaignId,
+        receiptId,
+        decrements,
+        receiptCreate: {
+          campaignId: link.campaignId,
+          event_id: link.campaignId,
+          companySlug: link.companySlug || "",
+          receipt_number: receiptNumber,
+          component_receipt_numbers: componentReceiptNumbers(receiptNumber),
+          customerPhone: phone,
+          submittedByUid: `whatsapp:${phone}`,
+          source: "waha_webhook",
+          waha_message_id: messageId,
+          is_valid: true,
+          timestamp: stamp,
+          ...(receiptDate ? { receipt_date: receiptDate } : {}),
+          ...(branchId ? { branch_id: branchId } : {}),
+          ...(Array.isArray(result.extractedProducts) && result.extractedProducts.length
+            ? { extracted_products: result.extractedProducts }
+            : {}),
+        },
+        receiptPatch: {
+          game_played: true,
+          game_type: "whatsapp",
+          prize_won: prizeNames[0],
+          prizes_won: prizeNames,
+          claim_status: "claimed",
+          claimed_at: stamp,
+        },
+        actor: {
+          staff: false,
+          partner: false,
+          anonymous: false,
+          system: true,
+          allowCreateReceipt: true,
+          uid: "waha-webhook",
+          token: {},
+        },
+      });
+    } catch (err) {
+      const reason = err && err.details && err.details.reason;
+      if (!Object.hasOwn(REFUSAL_TEMPLATES, reason || "")) throw err;
+      // A retry of a message whose gift was already given is not a refusal.
+      const stored = reason === ALREADY_CLAIMED
+        ? (await deps.db.collection("receipts_transactions").doc(receiptId).get()).data() : null;
+      if (stored && stored.waha_message_id === messageId) {
+        claimResult = { applied: [] };
+      } else {
+        // Two short numbers without a till can be two papers: a person decides.
+        const unsure = reason === DUPLICATE_RECEIPT && err.details.certain !== true;
+        await completeInbound(deps, ctx, {
+          kind: "image",
+          status: unsure ? "pending_review" : "rejected",
+          reason,
+          phone,
+          campaignId: link.campaignId,
+          receiptNumber,
+          message: err.message || null,
+          analysis,
+        }, unsure ? "pendingReview" : REFUSAL_TEMPLATES[reason], {
+          name: senderName,
+          receipt: receiptNumber,
+          campaign: campaignLabel,
+        });
+        return json(res, 200, { ok: true, [unsure ? "pendingReview" : "rejected"]: true, reason, messageId });
+      }
+    }
 
     await completeInbound(deps, ctx, {
       kind: "image",

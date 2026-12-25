@@ -8,7 +8,7 @@ const callableOptions = {
   enforceAppCheck: true,
 };
 
-const TEMPLATE_KEYS = ["verified", "pendingReview", "rejected", "notAllowed", "registered"];
+const TEMPLATE_KEYS = ["verified", "pendingReview", "rejected", "dateOutside", "duplicate", "notAllowed", "registered"];
 
 function assertWebhookStaff(request) {
   if (!request || request.app == null) {

@@ -1,5 +1,12 @@
 const { analyzeReceiptWithGateway } = require("./gemini_gateway");
 const { RECEIPT_VERIFICATION_MODEL, GEMINI_UPSTREAM_TIMEOUT_MS } = require("./ai_models");
+const { receiptDayCandidates } = require("./campaign_eligibility");
+
+/** The printed date as text, or "" when no day can be read from it. */
+function printedDate(raw) {
+  const text = String(raw == null ? "" : raw).trim().slice(0, 40);
+  return receiptDayCandidates(text).length ? text : "";
+}
 
 /**
  * Gemini callback shared by the analyzeReceipt callable and the WhatsApp webhook.
@@ -25,7 +32,11 @@ async function callGeminiForReceipt({ apiKey, imagePayload, branches, products, 
     "Eligible products: " + JSON.stringify(products || []) + ". " +
     "If the receipt prints a composite number like 295/8/211/220726 (trans/pos/store/ddmmyy, usually under the barcode), " +
     "receiptNumber is that whole number, never the short Trans number alone. " +
-    "Respond with ONLY compact JSON keys: isValid (bool), receiptNumber, storeChainDetected, " +
+    "receiptDate is the purchase date printed on the receipt, day first, as dd/mm/yyyy in English digits. " +
+    "If the date is missing or not clearly readable, receiptDate is an empty string; never guess it. " +
+    "branchDetected is the branch printed on the receipt, written as in Known branches when it is one of them, " +
+    "or an empty string when it is not printed; never guess it. " +
+    "Respond with ONLY compact JSON keys: isValid (bool), receiptNumber, receiptDate, storeChainDetected, " +
     "branchDetected, isBranchMatched (bool), message.";
 
   const url =
@@ -72,8 +83,9 @@ async function callGeminiForReceipt({ apiKey, imagePayload, branches, products, 
       return {
         isValid: parsed.isValid === true,
         receiptNumber: String(parsed.receiptNumber || ("EXT-" + imageHash.substring(0, 8).toUpperCase())),
+        receiptDate: printedDate(parsed.receiptDate),
         storeChainDetected: String(parsed.storeChainDetected || ""),
-        branchDetected: String(parsed.branchDetected || (branches[0] || "")),
+        branchDetected: String(parsed.branchDetected || ""),
         isBranchMatched: parsed.isBranchMatched === true,
         confidence: typeof parsed.confidence === "number" ? parsed.confidence : null,
         message: String(parsed.message || "تم التحليل عبر Gemini Gateway"),
@@ -86,8 +98,9 @@ async function callGeminiForReceipt({ apiKey, imagePayload, branches, products, 
   return {
     isValid: false,
     receiptNumber: "EXT-" + imageHash.substring(0, 8).toUpperCase(),
+    receiptDate: "",
     storeChainDetected: "",
-    branchDetected: branches[0] || "",
+    branchDetected: "",
     isBranchMatched: false,
     message: "تعذر تفسير رد Gemini",
     rawText: text.slice(0, 500),

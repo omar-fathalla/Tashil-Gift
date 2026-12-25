@@ -230,8 +230,9 @@ async function findSamePaper({
     const pairs = identities.flatMap((a) => others.filter((b) => linked(a, b)).map((b) => [a, b]));
     if (!pairs.length) continue;
     // Same till on both numbers is certain; a missing till is not.
-    if (!pairs.some(([a, b]) => a.pos && b.pos) && clearlyDifferent(receipt, d)) continue;
-    return { locks, hit: { id: snap.id, data: d } };
+    const certain = pairs.some(([a, b]) => a.pos && b.pos);
+    if (!certain && clearlyDifferent(receipt, d)) continue;
+    return { locks, hit: { id: snap.id, data: d, certain } };
   }
   return { locks, hit: null };
 }
@@ -250,7 +251,7 @@ async function guardClaim({ db, tx, event, eventId, receiptId, receipt, staff, c
     getAll: (refs) => (tx.getAll ? tx.getAll(...refs) : Promise.all(refs.map((r) => tx.get(r)))),
   });
   if (hit && !staff) {
-    throw new HttpsError("failed-precondition", DUPLICATE_RECEIPT_MESSAGE, { reason: DUPLICATE_RECEIPT });
+    throw new HttpsError("failed-precondition", DUPLICATE_RECEIPT_MESSAGE, { reason: DUPLICATE_RECEIPT, certain: hit.certain });
   }
   return locks.map((lock) => {
     const own = identities.find((i) => i.lockId === lock.id);

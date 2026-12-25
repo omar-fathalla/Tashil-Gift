@@ -4147,6 +4147,10 @@ class AppStrings {
         return _t(ar: 'قيد المراجعة', en: 'Pending review', hi: 'समीक्षा लंबित');
       case 'rejected':
         return _t(ar: 'مرفوضة', en: 'Rejected', hi: 'अस्वीकृत');
+      case 'dateOutside':
+        return _t(ar: 'تاريخ برّه الحملة', en: 'Date outside the campaign', hi: 'अभियान से बाहर की तारीख');
+      case 'duplicate':
+        return _t(ar: 'فاتورة مكررة', en: 'Duplicate receipt', hi: 'डुप्लिकेट रसीद');
       case 'notAllowed':
         return _t(ar: 'رقم غير مسموح', en: 'Number not allowed', hi: 'नंबर अनुमत नहीं');
       case 'registered':

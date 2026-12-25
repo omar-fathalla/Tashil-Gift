@@ -576,6 +576,7 @@ async function updateBranchAllocationsHandler(db, request) {
 
 module.exports = {
   updateBranchAllocationsHandler,
+  normBranch,
   loadClaimed,
   claimedFor,
   _test: { cleanPrize, assertConsumedKept, authorize, buildHandedOut, buildClaimed, claimedFor, capRemainingToClaimed, assertBranchRowsDistinct, branchMatches, lockedEventOf, giftKeysOf },
