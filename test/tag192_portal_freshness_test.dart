@@ -458,6 +458,18 @@ void main() {
       });
     }
 
+    testWidgets('an error with nothing saved offers a retry', (tester) async {
+      final w = await _pump(tester, (w) => w.invoices());
+      w.source.last.addError(FirebaseException(plugin: 'firestore', code: 'unavailable'));
+      await _settle(tester);
+      await tester.tap(find.text('إعادة المحاولة'));
+      await _settle(tester);
+      expect(w.source.streams, hasLength(2));
+      await _emit(tester, w, await w.receipts(9, 4, fromCache: false));
+      expect(find.text('إعادة المحاولة'), findsNothing);
+      expect(find.text('4', skipOffstage: false), findsWidgets);
+    });
+
     testWidgets('error with saved receipts warns; confirmed empty clears them', (tester) async {
       final w = await _pump(tester, (w) => w.invoices());
       await _emit(tester, w, await w.receipts(3, 3, fromCache: true));

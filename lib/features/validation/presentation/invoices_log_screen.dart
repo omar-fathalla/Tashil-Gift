@@ -18,6 +18,7 @@ import '../../company_portal/domain/portal_branch_filter.dart';
 import '../../company_portal/presentation/widgets/portal_branch_scope.dart';
 import '../../../core/utils/canonical_branch_resolver.dart';
 import '../../../core/services/live_data_freshness.dart';
+import '../../../core/widgets/portal_data_error_view.dart';
 import '../../../core/widgets/saved_data_notice.dart';
 import '../../../core/services/firebase_service.dart';
 import '../../../core/services/company_gifts_service.dart';
@@ -2798,7 +2799,10 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
               final cachedDocs = _persistentInvoicesCache[txKey];
               if (cachedDocs == null) {
                 if (_freshness.state == DataFreshness.failed) {
-                  return Center(child: Text('${strings.error}: ${_freshness.error}'));
+                  return PortalDataErrorView(
+                    error: _freshness.error,
+                    onRetry: () => setState(() => _ensureStreams(activeFirestore, force: true)),
+                  );
                 }
                 return SlowLoadPlaceholder(
                   onRetry: () => setState(() => _ensureStreams(activeFirestore, force: true)),

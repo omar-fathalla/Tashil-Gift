@@ -293,6 +293,8 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
       _isAllDays = true;
       _productsCurrentPage = 0;
       _branchesCurrentPage = 0;
+      _productsMobileLimit = _reportPageSize;
+      _branchesMobileLimit = _reportPageSize;
       _cachedMetrics = null;
       _lastMetricsCacheKey = null;
     });
@@ -1596,13 +1598,12 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
                 height: 14,
                 child: CircularProgressIndicator(strokeWidth: 2, color: colorScheme.primary),
               )
-            : Icon(Icons.table_chart_rounded, size: 16, color: colorScheme.primary),
+            : Icon(Icons.table_chart_rounded, size: 16),
         label: Text(
           strings.excelBtn,
           style: GoogleFonts.cairo(
             fontWeight: FontWeight.bold,
             fontSize: 11.5,
-            color: colorScheme.primary,
           ),
         ),
       );
@@ -1627,13 +1628,12 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
                 height: 14,
                 child: CircularProgressIndicator(strokeWidth: 2, color: colorScheme.secondary),
               )
-            : Icon(Icons.description_rounded, size: 16, color: colorScheme.secondary),
+            : Icon(Icons.description_rounded, size: 16),
         label: Text(
           strings.csvBtn,
           style: GoogleFonts.cairo(
             fontWeight: FontWeight.bold,
             fontSize: 11.5,
-            color: colorScheme.secondary,
           ),
         ),
       );
