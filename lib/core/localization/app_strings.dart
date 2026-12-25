@@ -411,6 +411,12 @@ class AppStrings {
     en: '$count invoices with no known branch are not counted here${accepted > 0 ? ' ($accepted accepted)' : ''}',
     hi: '$count इनवॉइस की शाखा अज्ञात है, यहां शामिल नहीं${accepted > 0 ? ' ($accepted स्वीकृत)' : ''}',
   );
+  /// Where the section counts accepted invoices only.
+  String portalBranchUnknownAccepted(int count) => _t(
+    ar: '$count فاتورة مقبولة فرعها مش معروف ومش محسوبة هنا',
+    en: '$count accepted invoices with no known branch are not counted here',
+    hi: '$count स्वीकृत इनवॉइस की शाखा अज्ञात है, यहां शामिल नहीं',
+  );
   String get portalBranchSharedStock => _t(
     ar: 'رصيد الهدايا في الحملة دي مشترك لكل الفروع، مش متقسم على فرع',
     en: 'This campaign shares its gift stock between all branches',

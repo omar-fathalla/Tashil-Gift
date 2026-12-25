@@ -626,17 +626,15 @@ class _CompanyVouchersReportScreenState extends ConsumerState<CompanyVouchersRep
     final effectiveCompanyName = widget.lockedCompanyName?.trim() ??
         (effectiveSlug.isNotEmpty ? SlugUtils.formatSlugToName(effectiveSlug) : '');
 
+    final portalBranch = _portalBranch;
+    // TAG-195: the branch comes from the shared index, never from part of a name.
+    final branchIndex = _indexFor(companyEvents);
+    // Before the campaign filter, so a branch keeps its name in every campaign.
+    if (portalBranch == null) companyEvents = withUniqueBranchNames(companyEvents);
     var filteredEvents = companyEvents.where((e) {
       if (_selectedEventId == null || _selectedEventId!.isEmpty) return true;
       return e.id == _selectedEventId;
     }).toList();
-    final portalBranch = _portalBranch;
-    // TAG-195: the branch comes from the shared index, never from part of a name.
-    final branchIndex = _indexFor(companyEvents);
-    if (portalBranch == null) {
-      companyEvents = withUniqueBranchNames(companyEvents);
-      filteredEvents = withUniqueBranchNames(filteredEvents);
-    }
     final bool branchMissing = PortalBranchMissing.applies(portalBranch, filteredEvents);
     final bool sharedStock = portalBranch != null && filteredEvents.any(PortalBranchFilter.sharesStock);
     var unknownBranch = 0, unknownBranchAccepted = 0;

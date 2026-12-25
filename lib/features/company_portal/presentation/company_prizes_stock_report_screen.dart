@@ -1425,6 +1425,8 @@ class _CompanyPrizesStockReportScreenState
     final colorScheme = Theme.of(context).colorScheme;
     final isAr = ref.isArabic;
     final giftTitle = gift.giftName.isNotEmpty ? gift.giftName : 'الهدية';
+    // The sheet is outside the portal's branch scope, so read it here.
+    final companyLevelNote = _portalBranch == null ? null : AppStrings.of(ref).portalBranchCompanyLevel;
 
     showModalBottomSheet(
       context: context,
@@ -1491,6 +1493,12 @@ class _CompanyPrizesStockReportScreenState
                       ],
                     ),
                   ),
+
+                  if (companyLevelNote != null)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                      child: ReportScopeLine(text: companyLevelNote),
+                    ),
 
                   // KPI Summary Bar
                   Padding(

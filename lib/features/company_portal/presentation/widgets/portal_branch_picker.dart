@@ -62,6 +62,7 @@ class PortalBranchPicker extends StatefulWidget {
 
 class _PortalBranchPickerState extends State<PortalBranchPicker> {
   String _query = '';
+  bool _chosen = false;
 
   @override
   Widget build(BuildContext context) {
@@ -72,7 +73,13 @@ class _PortalBranchPickerState extends State<PortalBranchPicker> {
       for (final b in widget.branches)
         if (b.matchesQuery(q)) b,
     ];
-    void choose(PortalBranchOption? b) => Navigator.of(context).pop((branch: b));
+    // Only the first choice closes the picker; a second tap while it closes
+    // would pop the portal under it.
+    void choose(PortalBranchOption? b) {
+      if (_chosen || !mounted || ModalRoute.of(context)?.isCurrent != true) return;
+      _chosen = true;
+      Navigator.of(context).pop((branch: b));
+    }
 
     Widget tile({required String title, String? subtitle, required bool isSelected, required VoidCallback onTap}) {
       final scheme = Theme.of(context).colorScheme;
