@@ -9,6 +9,7 @@ import 'package:intl/intl.dart' hide TextDirection;
 import 'package:material_ui/material_ui.dart';
 import 'package:http/http.dart' as http;
 
+import '../../../../core/widgets/report_scope_line.dart';
 import '../../../../core/design/m3_scope.dart';
 import '../../../../core/design/tokens.dart';
 import '../../../../core/design/widgets/dialogs.dart';
@@ -110,6 +111,10 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
   final ScrollController _scrollController = ScrollController();
 
   String? _selectedBranch; // null or empty string means 'All Branches'
+
+  /// The portal's picked branch is not in this campaign, until the user picks
+  /// one here by hand.
+  bool _portalBranchMissing = false;
   String? _pinnedBranch;
   PromoterDateFilter _dateFilter = PromoterDateFilter.today; // Defaults to Today per user request
   PromoterStatusFilter _statusFilter = PromoterStatusFilter.all;
@@ -188,6 +193,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
     super.initState();
     if (widget.isPortalPreview) {
       _selectedBranch = widget.portalBranch?.nameIn(widget.event);
+      _portalBranchMissing = widget.portalBranch != null && _selectedBranch == null;
     } else {
       _loadPinnedBranch();
     }
@@ -1004,6 +1010,11 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (_portalBranchMissing)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(TashilSpacing.lg, 0, TashilSpacing.lg, TashilSpacing.sm),
+              child: ReportScopeLine(text: strings.portalBranchNotInCampaign(widget.portalBranch!.name)),
+            ),
           // 1. Branch + pin action
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.lg),
@@ -1028,6 +1039,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
               onSelected: (selected) {
                 setState(() {
                   _selectedBranch = null;
+                  _portalBranchMissing = false;
                   _displayedCount = _pageSize;
                 });
               },
@@ -1040,6 +1052,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
                 onSelected: (selected) {
                   setState(() {
                     _selectedBranch = selected ? branchName : null;
+                    _portalBranchMissing = false;
                     _displayedCount = _pageSize;
                   });
                 },

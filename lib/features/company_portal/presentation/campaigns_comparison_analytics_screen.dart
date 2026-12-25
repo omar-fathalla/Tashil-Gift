@@ -8,7 +8,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart' hide TextDirection;
-import 'package:url_launcher/url_launcher.dart';
 
 import '../domain/portal_branch_filter.dart';
 import 'widgets/portal_branch_scope.dart';
@@ -22,6 +21,7 @@ import '../../../core/widgets/saved_data_notice.dart';
 import '../../../core/widgets/m3_button_groups.dart';
 import '../../../core/widgets/switch_point_branding.dart';
 import '../../admin/domain/event_model.dart';
+import '../../../core/utils/file_download_helper.dart';
 import '../../../core/utils/responsive.dart';
 import '../../../core/widgets/m3_adaptive_scaffold.dart';
 
@@ -5135,14 +5135,13 @@ class _CampaignsComparisonAnalyticsScreenState
     }
 
     final csvData = buffer.toString();
-    if (kIsWeb) {
-      final bytes = utf8.encode(csvData);
-      final base64Csv = base64Encode(bytes);
-      final url = 'data:text/csv;charset=utf-8;base64,$base64Csv';
-      try {
-        await launchUrl(Uri.parse(url));
-      } catch (_) {}
-    } else {
+    final branchPart = _portalBranch == null ? '' : '${_portalBranch!.filePart}_';
+    downloadFileBytes(
+      bytes: utf8.encode(csvData),
+      fileName: 'Tashil_Comparison_$branchPart${DateTime.now().toIso8601String().substring(0, 10)}.csv',
+      mimeType: 'text/csv;charset=utf-8',
+    );
+    if (!kIsWeb) {
       await Clipboard.setData(ClipboardData(text: csvData));
     }
 
