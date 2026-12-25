@@ -31,6 +31,7 @@ import '../../../../core/widgets/interactive_receipt_viewer_dialog.dart';
 import '../../../../core/services/multi_campaign_receipt_evaluator.dart';
 import '../../../admin/data/campaign_content_repository.dart';
 import '../../../admin/domain/event_model.dart';
+import '../../../company_portal/domain/portal_branch_filter.dart';
 import '../../../admin/domain/retail_chain_model.dart';
 import '../../../games/presentation/choose_gift_screen.dart';
 import '../../../games/presentation/spin_the_wheel_screen.dart';
@@ -69,16 +70,32 @@ enum PromoterStatusFilter { all, accepted, rejected }
 class PromoterInvoicesDialog extends ConsumerStatefulWidget {
   final EventModel event;
 
+  /// The rep page shown inside the brand portal (TAG-193): it starts on the
+  /// portal's branch and never reads or changes the rep's own pinned branch.
+  final bool isPortalPreview;
+  final PortalBranchOption? portalBranch;
+
   const PromoterInvoicesDialog({
     super.key,
     required this.event,
+    this.isPortalPreview = false,
+    this.portalBranch,
   });
 
   /// Opens the log with the M3 enter and exit transition.
-  static Future<void> show(BuildContext context, EventModel event) {
+  static Future<void> show(
+    BuildContext context,
+    EventModel event, {
+    bool isPortalPreview = false,
+    PortalBranchOption? portalBranch,
+  }) {
     return showTashilDialog<void>(
       context: context,
-      builder: (ctx) => PromoterInvoicesDialog(event: event),
+      builder: (ctx) => PromoterInvoicesDialog(
+        event: event,
+        isPortalPreview: isPortalPreview,
+        portalBranch: portalBranch,
+      ),
     );
   }
 
@@ -169,7 +186,11 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
   @override
   void initState() {
     super.initState();
-    _loadPinnedBranch();
+    if (widget.isPortalPreview) {
+      _selectedBranch = widget.portalBranch?.nameIn(widget.event);
+    } else {
+      _loadPinnedBranch();
+    }
     _scrollController.addListener(_onScroll);
     _initStream();
     _branchRefreshTimer = Timer.periodic(const Duration(seconds: 60), (_) {
@@ -1015,7 +1036,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
             child: Row(
               children: [
                 Expanded(child: Text(strings.branchField, style: textTheme.titleSmall)),
-                if (hasBranch)
+                if (hasBranch && !widget.isPortalPreview)
                   TextButton.icon(
                     onPressed: () => _togglePinBranch(_selectedBranch!),
                     icon: Icon(isPinned ? Icons.push_pin_rounded : Icons.push_pin_outlined),

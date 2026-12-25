@@ -13,6 +13,7 @@ import '../../../../core/services/firebase_service.dart';
 import '../../../../core/localization/app_strings.dart';
 import '../../../../core/constants/country_currency_config.dart';
 import '../../../admin/domain/event_model.dart';
+import '../../../company_portal/domain/portal_branch_filter.dart';
 
 /// Gift stock for the delegate: the daily disbursal log (date navigation)
 /// and each branch's remaining stock (TAG-109, M3 kit; `docs/m3-catalog.md`).
@@ -40,16 +41,32 @@ import '../../../admin/domain/event_model.dart';
 class CampaignGiftBalanceDialog extends ConsumerStatefulWidget {
   final EventModel event;
 
+  /// The rep page shown inside the brand portal (TAG-193): it starts on the
+  /// portal's branch and never reads or changes the rep's own pinned branch.
+  final bool isPortalPreview;
+  final PortalBranchOption? portalBranch;
+
   const CampaignGiftBalanceDialog({
     super.key,
     required this.event,
+    this.isPortalPreview = false,
+    this.portalBranch,
   });
 
   /// Opens the dialog with the M3 enter and exit transition.
-  static Future<void> show(BuildContext context, EventModel event) {
+  static Future<void> show(
+    BuildContext context,
+    EventModel event, {
+    bool isPortalPreview = false,
+    PortalBranchOption? portalBranch,
+  }) {
     return showTashilDialog<void>(
       context: context,
-      builder: (ctx) => CampaignGiftBalanceDialog(event: event),
+      builder: (ctx) => CampaignGiftBalanceDialog(
+        event: event,
+        isPortalPreview: isPortalPreview,
+        portalBranch: portalBranch,
+      ),
     );
   }
 
@@ -103,7 +120,12 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
     super.initState();
     final now = DateTime.now();
     _selectedDate = DateTime(now.year, now.month, now.day);
-    _loadSavedBranch();
+    if (widget.isPortalPreview) {
+      final branch = widget.portalBranch;
+      if (branch != null) _selectedBranchKey = branch.nameIn(widget.event) ?? 'all';
+    } else {
+      _loadSavedBranch();
+    }
   }
 
   Future<void> _loadSavedBranch() async {
@@ -1111,13 +1133,13 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
               setState(() {
                 _selectedBranchKey = newKey;
               });
-              if (newKey != 'all') {
+              if (newKey != 'all' && !widget.isPortalPreview) {
                 _savePinnedBranch(newKey);
               }
             }
           },
         ),
-        if (effectiveValue != null && effectiveValue != 'all')
+        if (effectiveValue != null && effectiveValue != 'all' && !widget.isPortalPreview)
           Padding(
             padding: const EdgeInsets.only(top: TashilSpacing.xs),
             child: Row(

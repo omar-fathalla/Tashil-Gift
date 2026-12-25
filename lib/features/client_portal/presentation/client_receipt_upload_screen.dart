@@ -51,6 +51,7 @@ import '../../../core/constants/country_currency_config.dart';
 import '../../../core/localization/locale_provider.dart';
 import '../../../core/localization/app_strings.dart';
 import '../../admin/data/campaign_content_repository.dart';
+import '../../company_portal/presentation/widgets/portal_branch_scope.dart';
 import '../../admin/domain/event_model.dart';
 import '../../admin/domain/retail_chain_model.dart';
 import '../../games/presentation/spin_the_wheel_screen.dart';
@@ -3741,21 +3742,36 @@ class _ClientReceiptUploadScreenState
               icon: Icons.campaign_rounded,
               label: strings.repBriefAction,
               tooltip: strings.repBriefTooltip,
-              onPressed: () => CampaignBriefDialog.show(context, event),
+              onPressed: () => CampaignBriefDialog.show(
+                context,
+                event,
+                isPortalPreview: widget.isPortalPreview,
+                portalBranch: PortalBranchScope.read(context)?.branch,
+              ),
             ),
             RepPageAction(
               identifier: E2eIds.promoterGiftBalance,
               icon: Icons.card_giftcard_rounded,
               label: strings.repStockAction,
               tooltip: strings.promoterGiftsBalanceTooltip,
-              onPressed: () => CampaignGiftBalanceDialog.show(context, event),
+              onPressed: () => CampaignGiftBalanceDialog.show(
+                context,
+                event,
+                isPortalPreview: widget.isPortalPreview,
+                portalBranch: PortalBranchScope.read(context)?.branch,
+              ),
             ),
             RepPageAction(
               identifier: E2eIds.promoterInvoices,
               icon: Icons.receipt_long_rounded,
               label: strings.repInvoicesAction,
               tooltip: strings.promoterInvoicesLogTooltip,
-              onPressed: () => PromoterInvoicesDialog.show(context, event),
+              onPressed: () => PromoterInvoicesDialog.show(
+                context,
+                event,
+                isPortalPreview: widget.isPortalPreview,
+                portalBranch: PortalBranchScope.read(context)?.branch,
+              ),
             ),
           ],
           // Mohamed (1 Dec): a short fixed card so the page fits one phone

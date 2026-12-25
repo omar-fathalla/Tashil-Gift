@@ -16,6 +16,9 @@ import '../../admin/domain/event_model.dart';
 import '../../admin/domain/company_gift_model.dart';
 import '../../../core/utils/file_download_helper.dart';
 import '../../../core/widgets/portal_screen_header_card.dart';
+import '../../../core/widgets/report_scope_line.dart';
+import '../domain/portal_branch_filter.dart';
+import 'widgets/portal_branch_scope.dart';
 
 /// Data structure representing aggregated prize stock metrics across events & branches
 class AggregatedGiftStock {
@@ -132,6 +135,15 @@ class _CompanyPrizesStockReportScreenState
   void _selectEvent(String? eventId) {
     if (_isEventLocked) return;
     setState(() => _selectedEventId = eventId);
+  }
+
+  /// TAG-193: the brand portal's picked branch; null elsewhere.
+  PortalBranchFilter? _portalBranch;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _portalBranch = PortalBranchScope.maybeOf(context)?.filter;
   }
 
   // Search & Filter State
@@ -276,6 +288,9 @@ class _CompanyPrizesStockReportScreenState
       final String giftsSheetName = isAr ? 'رصيد وجرد الهدايا' : 'Gifts Stock';
       excel.rename('Sheet1', giftsSheetName);
       final Sheet giftsSheet = excel[giftsSheetName];
+      if (_portalBranch != null) {
+        giftsSheet.appendRow([TextCellValue(strings.branchField), TextCellValue(_portalBranch!.branch.name)]);
+      }
 
       giftsSheet.appendRow([
         TextCellValue(isAr ? 'كود الهدية (SKU)' : 'Gift SKU'),
@@ -320,7 +335,7 @@ class _CompanyPrizesStockReportScreenState
         final now = DateTime.now();
         final dateStr = '${now.year}_${now.month.toString().padLeft(2, '0')}_${now.day.toString().padLeft(2, '0')}';
         final cleanName = widget.lockedCompanyName.replaceAll(RegExp(r'[^\w\s\u0600-\u06FF]'), '').replaceAll(' ', '_');
-        final fileName = 'Tashil_Stock_${cleanName}_$dateStr.xlsx';
+        final fileName = 'Tashil_Stock_${cleanName}_${_portalBranch == null ? '' : '${_portalBranch!.filePart}_'}$dateStr.xlsx';
 
         downloadFileBytes(
           bytes: fileBytes,
@@ -2027,6 +2042,26 @@ class _CompanyPrizesStockReportScreenState
       filteredEvents =
           companyEvents.where((e) => e.id == _selectedEventId).toList();
     }
+    final allCompanyEvents = companyEvents;
+    final portalBranch = _portalBranch;
+    final bool branchMissing = PortalBranchMissing.applies(portalBranch, filteredEvents);
+    final bool sharedStock = portalBranch != null && filteredEvents.any(PortalBranchFilter.sharesStock);
+    var unknownBranch = 0, unknownBranchAccepted = 0;
+    if (portalBranch != null) {
+      // The portal's branch replaces this screen's own branch filter.
+      _selectedBranch = null;
+      final shownEvents = filteredEvents;
+      final split = portalBranch.split(transactionDocs.where((d) {
+        final data = d.data() as Map<String, dynamic>? ?? {};
+        final id = (data['campaignId'] ?? data['event_id'] ?? data['campaign_id'] ?? '').toString().trim();
+        return id.isEmpty || shownEvents.any((e) => e.id == id);
+      }));
+      transactionDocs = split.mine;
+      unknownBranch = split.unknown;
+      unknownBranchAccepted = split.unknownAccepted;
+      filteredEvents = filteredEvents.where(portalBranch.hasBranch).map(portalBranch.narrow).toList();
+      companyEvents = companyEvents.where(portalBranch.hasBranch).map(portalBranch.narrow).toList();
+    }
 
     // 2. Build verified live claimed reconciliation function
     int getReconciledClaimed(
@@ -2059,7 +2094,7 @@ class _CompanyPrizesStockReportScreenState
           continue;
         }
 
-        if (branchName != null && branchName.isNotEmpty) {
+        if (portalBranch == null && branchName != null && branchName.isNotEmpty) {
           final branchMatches = _matchesBranchStrict(branchName, branchId ?? '', data);
           if (!branchMatches) continue;
         }
@@ -2294,7 +2329,7 @@ class _CompanyPrizesStockReportScreenState
                   subtitle: isAr
                       ? 'جرد ومتابعة أرصدة الجوائز والهدايا العينية والمخزون اللحظي بالفروع'
                       : (isHi ? 'वास्तविक समय पुरस्कार और स्टॉक प्रबंधन' : 'Real-time physical prize inventory, balances, and branch stock movement ledger'),
-                  events: companyEvents,
+                  events: allCompanyEvents,
                   selectedEventId: _selectedEventId,
                   onEventChanged: _selectEvent,
                   showEventSelector: !_isEventLocked,
@@ -2321,6 +2356,14 @@ class _CompanyPrizesStockReportScreenState
                 ),
 
                 const SizedBox(height: 18),
+
+                if (branchMissing) PortalBranchMissing(strings: strings) else ...[
+                PortalBranchLine(
+                  strings: strings,
+                  unknown: unknownBranch,
+                  unknownAccepted: unknownBranchAccepted,
+                  sharedStock: sharedStock,
+                ),
 
                 // General Gifts & Physical Inventory Section Header
                 _buildGeneralStockHeader(
@@ -2356,8 +2399,8 @@ class _CompanyPrizesStockReportScreenState
                   isAr: isAr,
                   isHi: isHi,
                   isMobile: isMobile,
-                  companyEvents: companyEvents,
-                  distinctBranches: distinctBranches.toList(),
+                  companyEvents: allCompanyEvents,
+                  distinctBranches: portalBranch == null ? distinctBranches.toList() : const [],
                   onExport: () => _exportExcelReport(
                     gifts: allGiftsList,
                     strings: strings,
@@ -2379,6 +2422,11 @@ class _CompanyPrizesStockReportScreenState
                 const SizedBox(height: 20),
 
                 // 4. Main Dynamic View Content
+                if (_viewMode == 3 && portalBranch != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: ReportScopeLine(text: strings.portalBranchCompanyLevel),
+                  ),
                 if (_viewMode == 3 && !_isEventLocked)
                   _buildStockMovementsLedgerView(
                     context: context,
@@ -2432,6 +2480,7 @@ class _CompanyPrizesStockReportScreenState
                     masterGifts: masterGifts,
                     transactionDocs: transactionDocs,
                   ),
+                ],
 
                 const SizedBox(height: 32),
               ],
@@ -5158,7 +5207,7 @@ class _CompanyPrizesStockReportScreenState
             }
 
             for (final prize in event.allocatedPrizes) {
-              if (_matchesBranchStrict(prize.branchName, prize.branchId, data) &&
+              if ((_portalBranch != null || _matchesBranchStrict(prize.branchName, prize.branchId, data)) &&
                   _matchesPrizeStrict(prize, cgMap)) {
                 final pKey = '${prize.giftId.isNotEmpty ? prize.giftId : prize.name}__${prize.branchName}';
                 disbursedPerPrizeBranch[pKey] = (disbursedPerPrizeBranch[pKey] ?? 0) + qty;
@@ -5182,7 +5231,7 @@ class _CompanyPrizesStockReportScreenState
           if (p.trim().isNotEmpty) {
             campaignGiftsOnDate += 1;
             for (final prize in event.allocatedPrizes) {
-              if (_matchesBranchStrict(prize.branchName, prize.branchId, data) &&
+              if ((_portalBranch != null || _matchesBranchStrict(prize.branchName, prize.branchId, data)) &&
                   _matchesPrizeStrict(prize, {'giftName': p})) {
                 final pKey = '${prize.giftId.isNotEmpty ? prize.giftId : prize.name}__${prize.branchName}';
                 disbursedPerPrizeBranch[pKey] = (disbursedPerPrizeBranch[pKey] ?? 0) + 1;
