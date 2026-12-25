@@ -19,6 +19,7 @@ import '../../company_portal/presentation/widgets/portal_branch_scope.dart';
 import '../../../core/utils/canonical_branch_resolver.dart';
 import '../../../core/services/live_data_freshness.dart';
 import '../../../core/widgets/portal_data_error_view.dart';
+import '../../../core/widgets/report_scope_line.dart';
 import '../../../core/widgets/saved_data_notice.dart';
 import '../../../core/services/firebase_service.dart';
 import '../../../core/services/company_gifts_service.dart';
@@ -500,6 +501,34 @@ class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> {
   String _serverDateKey() {
     final r = _serverDateRange();
     return r == null ? 'any' : '${r.start.millisecondsSinceEpoch}-${r.end.millisecondsSinceEpoch}';
+  }
+
+  /// The days the cards cover, from the date filter.
+  String _periodText(bool isAr) {
+    String day(DateTime d) =>
+        '${d.year}-${'${d.month}'.padLeft(2, '0')}-${'${d.day}'.padLeft(2, '0')}';
+    switch (_dateFilter) {
+      case DateFilterType.all:
+        return isAr ? 'كل الأيام' : 'All days';
+      case DateFilterType.today:
+        return isAr ? 'فواتير النهارده بس' : "Today's receipts only";
+      case DateFilterType.thisMonth:
+        return isAr ? 'فواتير الشهر ده بس' : "This month's receipts only";
+      case DateFilterType.custom:
+        final range = _customDateRange;
+        if (range == null) return isAr ? 'كل الأيام' : 'All days';
+        final from = day(range.start), to = day(range.end);
+        if (from == to) return isAr ? 'يوم $from بس' : 'Only $from';
+        return isAr ? 'من $from لـ $to بس' : 'Only $from to $to';
+    }
+  }
+
+  void _showAllDays() {
+    setState(() {
+      _dateFilter = DateFilterType.all;
+      _customDateRange = null;
+    });
+    _resetPagination();
   }
 
   bool _passesDateFilter(DateTime? date) {
@@ -3206,8 +3235,20 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                   onRefresh: onRefresh ?? () {},
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
                 ),
+                // TAG-194: the screen opens on today only, so the cards say so.
+                if (portalBranch == null || _dateFilter != DateFilterType.all)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: ReportScopeLine(
+                      text: _periodText(isAr),
+                      icon: _dateFilter == DateFilterType.all ? Icons.analytics_outlined : Icons.today_rounded,
+                      actionLabel: _dateFilter == DateFilterType.all ? null : (isAr ? 'اعرض كل الأيام' : 'Show all days'),
+                      onAction: _dateFilter == DateFilterType.all ? null : _showAllDays,
+                    ),
+                  ),
                 if (!branchMissing) PortalBranchLine(
                   strings: strings,
+                  period: _dateFilter == DateFilterType.all ? strings.portalAllDays : null,
                   unknown: unknownBranch,
                   unknownAccepted: unknownBranchAccepted,
                   padding: const EdgeInsets.symmetric(vertical: 8),

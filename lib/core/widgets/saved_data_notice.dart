@@ -16,7 +16,7 @@ class SavedDataNotice extends StatelessWidget {
     this.padding = const EdgeInsets.only(bottom: 16),
   });
 
-  final LiveDataFreshness freshness;
+  final DataFreshnessView freshness;
   final bool isAr;
   final VoidCallback onRefresh;
   final EdgeInsetsGeometry padding;
@@ -24,6 +24,27 @@ class SavedDataNotice extends StatelessWidget {
   static String exportBlockedText(bool isAr) => isAr
       ? 'التصدير هيفتح أول ما الأرقام الجديدة توصل من السيرفر.'
       : 'Export opens once the server confirms the numbers.';
+
+  static String editBlockedText(bool isAr) => isAr
+      ? 'التعديل هيفتح أول ما الأرصدة الجديدة توصل من السيرفر.'
+      : 'Editing opens once the server confirms the balances.';
+
+  /// Says why and returns true while the numbers are not confirmed.
+  static bool blocks(
+    BuildContext context,
+    DataFreshnessView freshness, {
+    required bool isAr,
+    bool editing = false,
+  }) {
+    if (!freshness.blocksExport) return false;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(editing ? editBlockedText(isAr) : exportBlockedText(isAr)),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+    return true;
+  }
 
   String _failedText() {
     final error = freshness.error;

@@ -7,6 +7,10 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:excel/excel.dart' as xl;
 import '../../../core/services/firebase_service.dart';
+import '../../../core/services/live_data_freshness.dart';
+import '../../../core/services/live_queries.dart';
+import '../../../core/widgets/live_queries_placeholder.dart';
+import '../../../core/widgets/saved_data_notice.dart';
 import '../../../core/utils/error_handler.dart';
 import '../../../core/utils/arabic_numbers_utils.dart';
 import '../../../core/utils/excel_sheet_name.dart';
@@ -88,65 +92,60 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
   final Map<String, ({int allocated, int claimed})> _combinedCells = {};
   String _searchQuery = '';
 
-  // Golden Standard: Static Persistent In-Memory Caches for 0ms instant render across tab switches
-  static final Map<String, List<EventModel>> _persistentEventsCache = {};
-  static final Map<String, List<CompanyGiftModel>> _persistentGiftsCache = {};
-  static final Map<String, List<QueryDocumentSnapshot>> _persistentTxDocsCache = {};
-  static final Map<String, List<CampaignStockSettlementModel>> _persistentSettlementsCache = {};
+  /// TAG-194: every live query behind the numbers. Exports, saves and edits stay closed until
+  /// the server confirmed all of them.
+  late final LiveQueries _queries = LiveQueries(
+    onChanged: () {
+      if (mounted) setState(() {});
+    },
+  );
 
-  // In-memory cache for instant 0ms tab switching
-  List<EventModel>? _cachedAllEvents;
-  List<CompanyGiftModel>? _cachedMasterGifts;
-  List<QueryDocumentSnapshot>? _cachedTxDocs;
+  /// TAG-194: a balance typed or settled over old numbers would overwrite newer
+  /// ones, so editing waits for the server. What was typed stays in its cell.
+  bool get _editLocked => _queries.blocksExport;
 
-  // Memoized stream lifecycle outside build()
-  String? _lastStreamsKey;
-  Stream<QuerySnapshot>? _eventsStream;
-  Stream<QuerySnapshot>? _giftsStream;
-  Stream<QuerySnapshot>? _settlementsStream;
-  Stream<QuerySnapshot>? _transactionsStream;
-
-  void _ensureStreams(FirebaseFirestore db, String targetSlug, {bool force = false}) {
+  void _openQueries(FirebaseFirestore db, String slug) {
     // TAG-135: in /ep/ every query is scoped to the locked campaign on the server.
-    final locked = targetSlug.isNotEmpty ? PortalScope.lockedId(widget.lockedEventId) : null;
-    final streamKey = '$targetSlug:${locked ?? ''}';
+    final locked = slug.isNotEmpty ? PortalScope.lockedId(widget.lockedEventId) : null;
+    final source = ref.read(liveQuerySourceProvider);
+    final scope = '$slug:${locked ?? ''}';
 
-    if (_lastStreamsKey != streamKey || force || _transactionsStream == null) {
-      if (_lastStreamsKey != null && _lastStreamsKey != streamKey) force = true;
-      _lastStreamsKey = streamKey;
-
-      if (_eventsStream == null || force) {
-        _eventsStream = targetSlug.isNotEmpty
-            ? PortalScope.events(db, targetSlug, lockedEventId: locked).snapshots()
-            : db.collection('events').snapshots();
-      }
-
-      if (_giftsStream == null || force) {
-        _giftsStream = targetSlug.isNotEmpty
-            ? db.collection('company_gifts').where('companySlug', isEqualTo: targetSlug).snapshots()
-            : db.collection('company_gifts').snapshots();
-      }
-
-      if (_settlementsStream == null || force) {
-        Query settlementsQuery = db.collection('campaign_stock_settlements');
-        if (targetSlug.isNotEmpty) {
-          settlementsQuery = PortalScope.byCampaign(
-            db.collection('campaign_stock_settlements').where('companySlug', isEqualTo: targetSlug),
-            lockedEventId: locked,
-          );
-        }
-        _settlementsStream = settlementsQuery.snapshots();
-      }
-
-      Query txQuery = db.collection('receipts_transactions');
-      if (targetSlug.isNotEmpty) {
-        txQuery = PortalScope.byCampaign(
-          db.collection('receipts_transactions').where('companySlug', isEqualTo: targetSlug),
-          lockedEventId: locked,
-        );
-      }
-      _transactionsStream = txQuery.snapshots();
+    Query byCompany(String collection) {
+      final query = db.collection(collection);
+      if (slug.isEmpty) return query;
+      return PortalScope.byCampaign(
+        query.where('companySlug', isEqualTo: slug),
+        lockedEventId: locked,
+      );
     }
+
+    _queries
+      ..open(
+        'events',
+        source,
+        slug.isNotEmpty ? PortalScope.events(db, slug, lockedEventId: locked) : db.collection('events'),
+        cacheKey: 'balances/events/$scope',
+      )
+      ..open(
+        'gifts',
+        source,
+        slug.isNotEmpty
+            ? db.collection('company_gifts').where('companySlug', isEqualTo: slug)
+            : db.collection('company_gifts'),
+        cacheKey: 'balances/gifts/$slug',
+      )
+      ..open(
+        'settlements',
+        source,
+        byCompany('campaign_stock_settlements'),
+        cacheKey: 'balances/settlements/$scope',
+      )
+      ..open(
+        'receipts',
+        source,
+        byCompany('receipts_transactions'),
+        cacheKey: 'balances/receipts/$scope',
+      );
   }
 
   // Controllers map: key = "${eventId}_${branchName}_${giftKey}"
@@ -238,6 +237,7 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
 
   @override
   void dispose() {
+    _queries.dispose();
     _searchController.dispose();
     _bulkQtyController.dispose();
     _matrixScrollController.dispose();
@@ -272,7 +272,7 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
     required List<CompanyGiftModel> masterGifts,
     required List<String> branches,
   }) async {
-    if (_readOnly) return;
+    if (_readOnly || SavedDataNotice.blocks(context, _queries, isAr: ref.isArabic, editing: true)) return;
     final isAr = ref.isArabic;
     final colorScheme = Theme.of(context).colorScheme;
 
@@ -404,6 +404,7 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
     required AppStrings strings,
     required bool isAr,
   }) async {
+    if (SavedDataNotice.blocks(context, _queries, isAr: isAr)) return;
     final messenger = ScaffoldMessenger.of(context);
     setState(() {
       _isExporting = true;
@@ -590,7 +591,7 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
     required int totalRemaining,
     required bool isAr,
   }) async {
-    if (_readOnly) return;
+    if (_readOnly || SavedDataNotice.blocks(context, _queries, isAr: ref.isArabic, editing: true)) return;
     final colorScheme = Theme.of(context).colorScheme;
     final now = DateTime.now();
     final cycleTitleController = TextEditingController(
@@ -821,7 +822,7 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
     required List<CompanyGiftModel> masterGifts,
     required bool isAr,
   }) async {
-    if (_readOnly) return;
+    if (_readOnly || SavedDataNotice.blocks(context, _queries, isAr: ref.isArabic, editing: true)) return;
     setState(() => _isSettling = true);
     final messenger = ScaffoldMessenger.of(context);
     final effectiveSlug = widget.lockedCompanySlug ?? event.companySlug;
@@ -907,7 +908,7 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
   }
 
   void _applyBulkDistribution(List<String> branches, List<EventModel> events, List<CompanyGiftModel> masterGifts) {
-    if (_readOnly) return;
+    if (_readOnly || SavedDataNotice.blocks(context, _queries, isAr: ref.isArabic, editing: true)) return;
     final qty = _bulkQtyController.text.trim().toIntOrNull();
     final isAr = ref.isArabic;
     final effectiveGiftKey = _selectedBulkGiftKey ??
@@ -1000,134 +1001,64 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
 
     final db = firestore;
     final targetSlug = widget.lockedCompanySlug?.toLowerCase().trim() ?? '';
-    _ensureStreams(db, targetSlug);
+    _openQueries(db, targetSlug);
+    if (!_queries.hasAll) {
+      return Scaffold(
+        backgroundColor: colorScheme.surface,
+        body: SafeArea(child: LiveQueriesPlaceholder(queries: _queries)),
+      );
+    }
+
+    List<T> parse<T>(String name, T Function(QueryDocumentSnapshot d) read) {
+      final out = <T>[];
+      for (final d in _queries.docs(name) ?? const <QueryDocumentSnapshot>[]) {
+        try {
+          out.add(read(d));
+        } catch (_) {}
+      }
+      return out;
+    }
+
+    final rawAllEvents = parse('events', EventModel.fromFirestore);
+    final isCampaignLocked = widget.lockedEventId != null && widget.lockedEventId!.isNotEmpty;
+    final allEvents = isCampaignLocked
+        ? rawAllEvents.where((e) => e.id == widget.lockedEventId).toList()
+        : rawAllEvents;
+    final effectiveSelectedId = isCampaignLocked ? widget.lockedEventId : _selectedEventId;
+    final selected = effectiveSelectedId != null && effectiveSelectedId.isNotEmpty
+        ? allEvents.where((e) => e.id == effectiveSelectedId).toList()
+        : const <EventModel>[];
+    final events = selected.isNotEmpty ? selected : allEvents;
+
+    final rawSettlements = parse('settlements', CampaignStockSettlementModel.fromFirestore)
+      ..sort((a, b) => b.settledAt.compareTo(a.settledAt));
+    // One campaign on screen: only its own settlements.
+    final settlements = events.length == 1
+        ? rawSettlements.where((s) => s.campaignId == events.first.id).toList()
+        : rawSettlements;
+
+    final rawTxDocs = _queries.docs('receipts') ?? const <QueryDocumentSnapshot>[];
+    final txDocs = isCampaignLocked
+        ? rawTxDocs.where((d) {
+            final data = d.data() as Map<String, dynamic>?;
+            return data != null && CampaignStockSettlementModel.campaignIdOf(data) == widget.lockedEventId;
+          }).toList()
+        : rawTxDocs;
 
     return Scaffold(
       backgroundColor: colorScheme.surface,
       body: SafeArea(
-        child: StreamBuilder<QuerySnapshot>(
-          stream: _eventsStream,
-          builder: (context, eventsSnapshot) {
-            if (eventsSnapshot.hasData && eventsSnapshot.data!.docs.isNotEmpty) {
-              final mapped = eventsSnapshot.data!.docs
-                  .map((d) {
-                    try {
-                      return EventModel.fromFirestore(d);
-                    } catch (_) {
-                      return null;
-                    }
-                  })
-                  .whereType<EventModel>()
-                  .toList();
-              if (mapped.isNotEmpty) {
-                _persistentEventsCache[targetSlug] = mapped;
-                _cachedAllEvents = mapped;
-              }
-            }
-
-            final rawAllEvents = _persistentEventsCache[targetSlug] ?? _cachedAllEvents ?? [];
-            final isCampaignLocked = widget.lockedEventId != null && widget.lockedEventId!.isNotEmpty;
-            final allEvents = isCampaignLocked
-                ? rawAllEvents.where((e) => e.id == widget.lockedEventId).toList()
-                : rawAllEvents;
-
-            if (eventsSnapshot.connectionState == ConnectionState.waiting && !eventsSnapshot.hasData && allEvents.isEmpty) {
-              return const Center(child: CircularProgressIndicator());
-            }
-
-            final effectiveSelectedId = isCampaignLocked ? widget.lockedEventId : _selectedEventId;
-            final events = effectiveSelectedId != null && effectiveSelectedId.isNotEmpty
-                ? (allEvents.where((e) => e.id == effectiveSelectedId).toList().isNotEmpty
-                    ? allEvents.where((e) => e.id == effectiveSelectedId).toList()
-                    : allEvents)
-                : allEvents;
-
-            return StreamBuilder<QuerySnapshot>(
-              stream: _giftsStream,
-              builder: (context, giftsSnapshot) {
-                if (giftsSnapshot.hasData && giftsSnapshot.data!.docs.isNotEmpty) {
-                  final mapped = giftsSnapshot.data!.docs
-                      .map((d) {
-                        try {
-                          return CompanyGiftModel.fromFirestore(d);
-                        } catch (_) {
-                          return null;
-                        }
-                      })
-                      .whereType<CompanyGiftModel>()
-                      .toList();
-                  if (mapped.isNotEmpty) {
-                    _persistentGiftsCache[targetSlug] = mapped;
-                    _cachedMasterGifts = mapped;
-                  }
-                }
-
-                final masterGifts = _persistentGiftsCache[targetSlug] ?? _cachedMasterGifts ?? [];
-
-                if (giftsSnapshot.connectionState == ConnectionState.waiting && !giftsSnapshot.hasData && masterGifts.isEmpty) {
-                  return const Center(child: CircularProgressIndicator());
-                }
-
-                return StreamBuilder<QuerySnapshot>(
-                  stream: _settlementsStream,
-                  builder: (context, settleSnapshot) {
-                    // TAG-187: /ep/ reads one campaign only, so it keeps its own cache.
-                    final settlementsKey = '$targetSlug:${isCampaignLocked ? widget.lockedEventId : ''}';
-                    if (settleSnapshot.hasData) {
-                      _persistentSettlementsCache[settlementsKey] = settleSnapshot.data!.docs
-                          .map((d) {
-                            try {
-                              return CampaignStockSettlementModel.fromFirestore(d);
-                            } catch (_) {
-                              return null;
-                            }
-                          })
-                          .whereType<CampaignStockSettlementModel>()
-                          .toList()
-                        ..sort((a, b) => b.settledAt.compareTo(a.settledAt));
-                    }
-
-                    // One campaign on screen: only its own settlements.
-                    final rawSettlements = _persistentSettlementsCache[settlementsKey] ?? const [];
-                    final settlements = events.length == 1
-                        ? rawSettlements.where((s) => s.campaignId == events.first.id).toList()
-                        : rawSettlements;
-
-                    return StreamBuilder<QuerySnapshot>(
-                      stream: _transactionsStream,
-                      builder: (context, txSnapshot) {
-                        if (txSnapshot.hasData && txSnapshot.data!.docs.isNotEmpty) {
-                          _persistentTxDocsCache[targetSlug] = txSnapshot.data!.docs;
-                          _cachedTxDocs = txSnapshot.data!.docs;
-                        }
-
-                        final rawTxDocs = _persistentTxDocsCache[targetSlug] ?? _cachedTxDocs ?? txSnapshot.data?.docs ?? [];
-                        final txDocs = isCampaignLocked
-                            ? rawTxDocs.where((d) {
-                                final data = d.data() as Map<String, dynamic>?;
-                                return data != null && CampaignStockSettlementModel.campaignIdOf(data) == widget.lockedEventId;
-                              }).toList()
-                            : rawTxDocs;
-
-                        return _buildBalancesContent(
-                          context: context,
-                          colorScheme: colorScheme,
-                          strings: strings,
-                          isAr: isAr,
-                          isHi: isHi,
-                          events: events,
-                          allEvents: allEvents,
-                          masterGifts: masterGifts,
-                          txDocs: txDocs,
-                          settlements: settlements,
-                        );
-                      },
-                    );
-                  },
-                );
-              },
-            );
-          },
+        child: _buildBalancesContent(
+          context: context,
+          colorScheme: colorScheme,
+          strings: strings,
+          isAr: isAr,
+          isHi: isHi,
+          events: events,
+          allEvents: allEvents,
+          masterGifts: parse('gifts', CompanyGiftModel.fromFirestore),
+          txDocs: txDocs,
+          settlements: settlements,
         ),
       ),
     );
@@ -1503,6 +1434,11 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
           _buildHeaderTitle(colorScheme, strings, isAr),
           const SizedBox(height: 16),
 
+          SavedDataNotice(
+            freshness: _queries,
+            isAr: isAr,
+            onRefresh: _queries.refresh,
+          ),
           if (branchMissing) ...[
             _buildWaveAndCampaignSelectorCard(
               colorScheme: colorScheme,
@@ -1825,7 +1761,7 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
                 identifier: E2eIds.balancesSave,
                 container: true,
                 child: FilledButton.icon(
-                  onPressed: _isSaving
+                  onPressed: _isSaving || _editLocked
                       ? null
                       : () => _saveAllBalances(
                             events: events,
@@ -2029,42 +1965,45 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
               // 1. "حفظ" (Save) - Hidden in Read-Only mode and on an archived settlement
               if (!_readOnly && _selectedSettlement == null) ...[
                 Expanded(
-                  child: Material(
-                    color: colorScheme.primary,
-                    child: InkWell(
-                      onTap: _isSaving
-                          ? null
-                          : () => _saveAllBalances(
-                                events: events,
-                                masterGifts: masterGifts,
-                                branches: branches,
-                              ),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            if (_isSaving)
-                              const SizedBox(
-                                width: 16,
-                                height: 16,
-                                child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                              )
-                            else
-                              const Icon(Icons.save_rounded, size: 18, color: Colors.white),
-                            const SizedBox(width: 6),
-                            Flexible(
-                              child: Text(
-                                _isSaving ? (isAr ? 'جاري...' : 'Saving...') : (isAr ? 'حفظ' : 'Save'),
-                                style: GoogleFonts.cairo(
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 13,
-                                  color: Colors.white,
+                  child: Opacity(
+                    opacity: _editLocked ? 0.38 : 1,
+                    child: Material(
+                      color: colorScheme.primary,
+                      child: InkWell(
+                        onTap: _isSaving || _editLocked
+                            ? null
+                            : () => _saveAllBalances(
+                                  events: events,
+                                  masterGifts: masterGifts,
+                                  branches: branches,
                                 ),
-                                overflow: TextOverflow.ellipsis,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              if (_isSaving)
+                                const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                                )
+                              else
+                                const Icon(Icons.save_rounded, size: 18, color: Colors.white),
+                              const SizedBox(width: 6),
+                              Flexible(
+                                child: Text(
+                                  _isSaving ? (isAr ? 'جاري...' : 'Saving...') : (isAr ? 'حفظ' : 'Save'),
+                                  style: GoogleFonts.cairo(
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 13,
+                                    color: Colors.white,
+                                  ),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -2075,44 +2014,47 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
 
               // 2. "إكسل" (Excel)
               Expanded(
-                child: Material(
-                  color: Colors.transparent,
-                  child: InkWell(
-                    onTap: _isExporting
-                        ? null
-                        : () => _exportExcelReport(
-                              events: events,
-                              masterGifts: masterGifts,
-                              branches: branches,
-                              strings: strings,
-                              isAr: isAr,
-                            ),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          if (_isExporting)
-                            SizedBox(
-                              width: 16,
-                              height: 16,
-                              child: CircularProgressIndicator(strokeWidth: 2, color: colorScheme.primary),
-                            )
-                          else
-                            Icon(Icons.table_chart_rounded, size: 18, color: colorScheme.primary),
-                          const SizedBox(width: 6),
-                          Flexible(
-                            child: Text(
-                              isAr ? 'إكسل' : 'Excel',
-                              style: GoogleFonts.cairo(
-                                fontWeight: FontWeight.bold,
-                                fontSize: 13,
-                                color: colorScheme.onSurface,
+                child: Opacity(
+                  opacity: _queries.blocksExport ? 0.38 : 1,
+                  child: Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      onTap: _isExporting || _queries.blocksExport
+                          ? null
+                          : () => _exportExcelReport(
+                                events: events,
+                                masterGifts: masterGifts,
+                                branches: branches,
+                                strings: strings,
+                                isAr: isAr,
                               ),
-                              overflow: TextOverflow.ellipsis,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            if (_isExporting)
+                              SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(strokeWidth: 2, color: colorScheme.primary),
+                              )
+                            else
+                              Icon(Icons.table_chart_rounded, size: 18, color: colorScheme.primary),
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                isAr ? 'إكسل' : 'Excel',
+                                style: GoogleFonts.cairo(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 13,
+                                  color: colorScheme.onSurface,
+                                ),
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -2123,57 +2065,60 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
               if (!_readOnly || _selectedSettlement != null) ...[
                 VerticalDivider(width: 1, thickness: 1, color: colorScheme.outlineVariant.withValues(alpha: 0.5)),
                 Expanded(
-                  child: Material(
-                    color: _selectedSettlement != null
-                        ? colorScheme.secondaryContainer.withValues(alpha: 0.4)
-                        : colorScheme.tertiaryContainer.withValues(alpha: 0.4),
-                    child: InkWell(
-                      onTap: _selectedSettlement != null
-                          ? () => setState(() => _selectedSettlementId = null)
-                          : (_isSettling || events.isEmpty
-                              ? null
-                              : () => _showWeekendSettlementDialog(
-                                    context: context,
-                                    event: events.first,
-                                    masterGifts: masterGifts,
-                                    branches: branches,
-                                    totalAllocated: totalAllocated,
-                                    totalClaimed: totalClaimed,
-                                    totalRemaining: totalRemaining,
-                                    isAr: isAr,
-                                  )),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            if (_isSettling)
-                              SizedBox(
-                                width: 16,
-                                height: 16,
-                                child: CircularProgressIndicator(strokeWidth: 2, color: colorScheme.tertiary),
-                              )
-                            else
-                              Icon(
-                                _selectedSettlement != null ? Icons.arrow_back_rounded : Icons.published_with_changes_rounded,
-                                size: 18,
-                                color: _selectedSettlement != null ? colorScheme.secondary : colorScheme.tertiary,
-                              ),
-                            const SizedBox(width: 6),
-                            Flexible(
-                              child: Text(
-                                _selectedSettlement != null
-                                    ? (isAr ? 'العودة للنشطة' : 'Active Wave')
-                                    : (isAr ? 'تسوية الويك إند' : 'Settle Wave'),
-                                style: GoogleFonts.cairo(
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 12.5,
-                                  color: _selectedSettlement != null ? colorScheme.secondary : colorScheme.onTertiaryContainer,
+                  child: Opacity(
+                    opacity: _selectedSettlement == null && _editLocked ? 0.38 : 1,
+                    child: Material(
+                      color: _selectedSettlement != null
+                          ? colorScheme.secondaryContainer.withValues(alpha: 0.4)
+                          : colorScheme.tertiaryContainer.withValues(alpha: 0.4),
+                      child: InkWell(
+                        onTap: _selectedSettlement != null
+                            ? () => setState(() => _selectedSettlementId = null)
+                            : (_isSettling || _editLocked || events.isEmpty
+                                ? null
+                                : () => _showWeekendSettlementDialog(
+                                      context: context,
+                                      event: events.first,
+                                      masterGifts: masterGifts,
+                                      branches: branches,
+                                      totalAllocated: totalAllocated,
+                                      totalClaimed: totalClaimed,
+                                      totalRemaining: totalRemaining,
+                                      isAr: isAr,
+                                    )),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              if (_isSettling)
+                                SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(strokeWidth: 2, color: colorScheme.tertiary),
+                                )
+                              else
+                                Icon(
+                                  _selectedSettlement != null ? Icons.arrow_back_rounded : Icons.published_with_changes_rounded,
+                                  size: 18,
+                                  color: _selectedSettlement != null ? colorScheme.secondary : colorScheme.tertiary,
                                 ),
-                                overflow: TextOverflow.ellipsis,
+                              const SizedBox(width: 6),
+                              Flexible(
+                                child: Text(
+                                  _selectedSettlement != null
+                                      ? (isAr ? 'العودة للنشطة' : 'Active Wave')
+                                      : (isAr ? 'تسوية الويك إند' : 'Settle Wave'),
+                                  style: GoogleFonts.cairo(
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 12.5,
+                                    color: _selectedSettlement != null ? colorScheme.secondary : colorScheme.onTertiaryContainer,
+                                  ),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -2654,7 +2599,7 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
         final applyButton = SizedBox(
           height: 44,
           child: FilledButton.icon(
-            onPressed: () => _applyBulkDistribution(branches, events, masterGifts),
+            onPressed: _editLocked ? null : () => _applyBulkDistribution(branches, events, masterGifts),
             icon: const Icon(Icons.bolt_rounded, size: 18),
             label: Text(
               isAr ? 'تطبيق موحد على كافة الفروع' : 'Apply to All Branches',
@@ -2687,7 +2632,7 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
                   child: Material(
                     color: colorScheme.errorContainer.withValues(alpha: 0.3),
                     child: InkWell(
-                      onTap: () {
+                      onTap: _editLocked ? null : () {
                         final effectiveGiftKey = _selectedBulkGiftKey ??
                             (masterGifts.isNotEmpty
                                 ? (masterGifts.first.id.isNotEmpty ? masterGifts.first.id : masterGifts.first.giftName)
@@ -2736,7 +2681,7 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
                   child: Material(
                     color: colorScheme.errorContainer.withValues(alpha: 0.7),
                     child: InkWell(
-                      onTap: () {
+                      onTap: _editLocked ? null : () {
                         setState(() {
                           for (final entry in _controllers.entries) {
                             entry.value.text = '0';
@@ -3238,6 +3183,7 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
                       identifier: E2eIds.balanceCell,
                       child: TextField(
                         controller: _controllers[cellKey],
+                        readOnly: _editLocked,
                         keyboardType: TextInputType.number,
                         inputFormatters: [const ArabicToEnglishDigitsFormatter.digitsOnly()],
                         onChanged: (_) => setState(() {}),
@@ -3686,7 +3632,7 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
                           backgroundColor: colorScheme.error.withValues(alpha: 0.08),
                           side: BorderSide(color: colorScheme.error.withValues(alpha: 0.2)),
                           padding: EdgeInsets.zero,
-                          onPressed: () {
+                          onPressed: _editLocked ? null : () {
                             final cur = controller.text.trim().toIntOrNull() ?? 0;
                             final minAllowed = claimed;
                             final nextVal = (cur - 50).clamp(minAllowed, 999999);
@@ -3716,7 +3662,7 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
                           backgroundColor: colorScheme.error.withValues(alpha: 0.08),
                           side: BorderSide(color: colorScheme.error.withValues(alpha: 0.2)),
                           padding: EdgeInsets.zero,
-                          onPressed: () {
+                          onPressed: _editLocked ? null : () {
                             final cur = controller.text.trim().toIntOrNull() ?? 0;
                             final minAllowed = claimed;
                             final nextVal = (cur - 10).clamp(minAllowed, 999999);
@@ -3748,6 +3694,7 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
                             identifier: E2eIds.balanceCell,
                             child: TextField(
                               controller: controller,
+                              readOnly: _editLocked,
                               keyboardType: TextInputType.number,
                               inputFormatters: [const ArabicToEnglishDigitsFormatter.digitsOnly()],
                               onChanged: (_) => setState(() {}),
@@ -3781,7 +3728,7 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
                           backgroundColor: colorScheme.primary.withValues(alpha: 0.08),
                           side: BorderSide(color: colorScheme.primary.withValues(alpha: 0.2)),
                           padding: EdgeInsets.zero,
-                          onPressed: () {
+                          onPressed: _editLocked ? null : () {
                             final cur = controller.text.trim().toIntOrNull() ?? 0;
                             setState(() {
                               controller.text = '${cur + 10}';
@@ -3794,7 +3741,7 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
                           backgroundColor: colorScheme.primary.withValues(alpha: 0.08),
                           side: BorderSide(color: colorScheme.primary.withValues(alpha: 0.2)),
                           padding: EdgeInsets.zero,
-                          onPressed: () {
+                          onPressed: _editLocked ? null : () {
                             final cur = controller.text.trim().toIntOrNull() ?? 0;
                             setState(() {
                               controller.text = '${cur + 50}';

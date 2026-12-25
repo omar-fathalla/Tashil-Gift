@@ -15,6 +15,10 @@ import 'widgets/portal_branch_scope.dart';
 import '../../../core/constants/country_currency_config.dart';
 import '../../../core/localization/app_strings.dart';
 import '../../../core/services/firebase_service.dart';
+import '../../../core/services/live_data_freshness.dart';
+import '../../../core/services/live_queries.dart';
+import '../../../core/widgets/live_queries_placeholder.dart';
+import '../../../core/widgets/saved_data_notice.dart';
 import '../../../core/widgets/m3_button_groups.dart';
 import '../../../core/widgets/switch_point_branding.dart';
 import '../../admin/domain/event_model.dart';
@@ -168,10 +172,7 @@ class _CampaignsComparisonAnalyticsScreenState
 
   ColorScheme get colorScheme => Theme.of(context).colorScheme;
 
-  // Global / Persistent In-Memory Caches across tab switches and widget re-mounts (0ms Instant Render)
-  static final Map<String, Map<String, CampaignMetricsSummary>> _persistentMetricsCache = {};
-  static final Map<String, List<EventModel>> _persistentEventsCache = {};
-  static final Map<String, List<QueryDocumentSnapshot>> _persistentInvoicesCache = {};
+  // What the user picked, kept across tab switches.
   static final Map<String, String> _savedCampaignA = {};
   static final Map<String, String> _savedCampaignB = {};
   static final Map<String, int> _savedComparisonMode = {};
@@ -200,18 +201,18 @@ class _CampaignsComparisonAnalyticsScreenState
   final Map<String, CampaignMetricsSummary> _metricsCache = {};
   String _lastCacheKey = '';
 
-  // Stream memoization to prevent re-subscription on dimension toggles
-  Stream<QuerySnapshot>? _eventsStream;
-  Stream<QuerySnapshot>? _transactionsStream;
-  String? _lastStreamCompanySlug;
+  /// TAG-194: every live query behind the numbers. Exports stay closed until
+  /// the server confirmed all of them.
+  late final LiveQueries _queries = LiveQueries(
+    onChanged: () {
+      if (mounted) setState(() {});
+    },
+  );
 
   @override
   void initState() {
     super.initState();
     final slug = widget.lockedCompanySlug;
-    if (widget.companyEvents != null && widget.companyEvents!.isNotEmpty) {
-      _persistentEventsCache[slug] = widget.companyEvents!;
-    }
     _selectedCampaignAId = _savedCampaignA[slug] ?? widget.initialEventId;
     _selectedCampaignBId = _savedCampaignB[slug];
     if (widget.companyEvents != null && widget.companyEvents!.length <= 1) {
@@ -304,17 +305,10 @@ class _CampaignsComparisonAnalyticsScreenState
     required List<EventModel> events,
     required List<QueryDocumentSnapshot> invoiceDocs,
   }) {
-    final cached = _persistentMetricsCache[_metricsKey];
-
-    // If incoming docs is empty but we have non-empty persistent cache, retain cached data!
-    if (_portalBranch == null && invoiceDocs.isEmpty && cached != null && cached.isNotEmpty) {
-      return cached;
-    }
-
     final firstId = invoiceDocs.isNotEmpty ? invoiceDocs.first.id : '';
     final lastId = invoiceDocs.isNotEmpty ? invoiceDocs.last.id : '';
     final cacheKey =
-        '${_metricsKey}_${events.map((e) => e.id).join(',')}_${invoiceDocs.length}_${firstId}_$lastId';
+        '${_metricsKey}_${events.map((e) => e.id).join(',')}_${invoiceDocs.length}_${firstId}_${lastId}_${_queries.revision}';
     if (_lastCacheKey == cacheKey && _metricsCache.isNotEmpty) {
       return _metricsCache;
     }
@@ -474,28 +468,28 @@ class _CampaignsComparisonAnalyticsScreenState
       );
     }
 
-    if (_metricsCache.isNotEmpty) {
-      _persistentMetricsCache[_metricsKey] = Map.from(_metricsCache);
-    }
     return _metricsCache;
   }
 
-  void _ensureStreams(FirebaseFirestore firestore) {
+  void _openQueries(FirebaseFirestore db) {
     final slug = widget.lockedCompanySlug;
-    if (_eventsStream != null && _lastStreamCompanySlug == slug) {
-      return;
-    }
-    _lastStreamCompanySlug = slug;
-    _eventsStream = firestore
-        .collection('events')
-        .where('companySlug', isEqualTo: slug)
-        .snapshots();
+    final source = ref.read(liveQuerySourceProvider);
+    Query receipts = db.collection('receipts_transactions');
+    if (slug.isNotEmpty) receipts = receipts.where('companySlug', isEqualTo: slug);
+    _queries
+      ..open(
+        'events',
+        source,
+        db.collection('events').where('companySlug', isEqualTo: slug),
+        cacheKey: 'comparison/events/$slug',
+      )
+      ..open('receipts', source, receipts, cacheKey: 'comparison/receipts/$slug');
+  }
 
-    Query transactionsQuery = firestore.collection('receipts_transactions');
-    if (slug.isNotEmpty) {
-      transactionsQuery = transactionsQuery.where('companySlug', isEqualTo: slug);
-    }
-    _transactionsStream = transactionsQuery.snapshots();
+  @override
+  void dispose() {
+    _queries.dispose();
+    super.dispose();
   }
 
   @override
@@ -513,18 +507,11 @@ class _CampaignsComparisonAnalyticsScreenState
       firestore = null;
     }
 
-    final slug = widget.lockedCompanySlug;
-    final cachedEvents = _persistentEventsCache[slug] ?? widget.companyEvents;
-    final cachedMetrics = _persistentMetricsCache[_metricsKey];
+    final givenEvents = widget.companyEvents;
 
     if (firestore == null) {
-      if (cachedEvents != null && cachedEvents.isNotEmpty) {
-        _initializeCampaignSelections(cachedEvents);
-        final metricsMap = cachedMetrics ??
-            _computeMetrics(
-              events: cachedEvents,
-              invoiceDocs: const [],
-            );
+      if (givenEvents != null && givenEvents.isNotEmpty) {
+        _initializeCampaignSelections(givenEvents);
         return _buildMainScaffold(
           context: context,
           colorScheme: colorScheme,
@@ -532,8 +519,8 @@ class _CampaignsComparisonAnalyticsScreenState
           isAr: isAr,
           isHi: isHi,
           activeCountry: activeCountry,
-          events: cachedEvents,
-          metricsMap: metricsMap,
+          events: givenEvents,
+          metricsMap: _computeMetrics(events: givenEvents, invoiceDocs: const []),
           effectiveDocs: const [],
         );
       }
@@ -549,78 +536,37 @@ class _CampaignsComparisonAnalyticsScreenState
       );
     }
 
-    final activeFirestore = firestore;
-    _ensureStreams(activeFirestore);
+    _openQueries(firestore);
+    if (!_queries.hasAll) return LiveQueriesPlaceholder(queries: _queries);
 
-    return StreamBuilder<QuerySnapshot>(
-      stream: _eventsStream,
-      builder: (context, eventsSnapshot) {
-        List<EventModel> events = [];
+    final events = [
+      for (final d in _queries.docs('events') ?? const <QueryDocumentSnapshot>[]) EventModel.fromFirestore(d),
+    ]
+      // Active first, then latest created.
+      ..sort((a, b) {
+        if (a.isActive != b.isActive) return a.isActive ? -1 : 1;
+        final aDate = a.createdAt ?? a.startDate ?? DateTime.fromMillisecondsSinceEpoch(0);
+        final bDate = b.createdAt ?? b.startDate ?? DateTime.fromMillisecondsSinceEpoch(0);
+        return bDate.compareTo(aDate);
+      });
+    _initializeCampaignSelections(events);
 
-        if (eventsSnapshot.hasData && eventsSnapshot.data!.docs.isNotEmpty) {
-          events = eventsSnapshot.data!.docs
-              .map((doc) => EventModel.fromFirestore(doc))
-              .toList();
-          // Sort: Active first, then latest created
-          events.sort((a, b) {
-            if (a.isActive != b.isActive) return a.isActive ? -1 : 1;
-            final aDate = a.createdAt ?? a.startDate ?? DateTime.fromMillisecondsSinceEpoch(0);
-            final bDate = b.createdAt ?? b.startDate ?? DateTime.fromMillisecondsSinceEpoch(0);
-            return bDate.compareTo(aDate);
-          });
-          _persistentEventsCache[slug] = events;
-        } else if (cachedEvents != null && cachedEvents.isNotEmpty) {
-          events = cachedEvents;
-        } else if (eventsSnapshot.connectionState == ConnectionState.waiting) {
-          return const Center(child: CircularProgressIndicator.adaptive());
-        }
+    final allDocs = _queries.docs('receipts') ?? const <QueryDocumentSnapshot>[];
+    final branchSplit = _portalBranch?.split(allDocs);
+    final effectiveDocs = branchSplit?.mine ?? allDocs;
 
-        _initializeCampaignSelections(events);
-
-        return StreamBuilder<QuerySnapshot>(
-          stream: _transactionsStream,
-          builder: (context, invoicesSnapshot) {
-            final incomingDocs = invoicesSnapshot.data?.docs ?? [];
-            if (incomingDocs.isNotEmpty) {
-              _persistentInvoicesCache[slug] = incomingDocs;
-            }
-            final allDocs = incomingDocs.isNotEmpty
-                ? incomingDocs
-                : (_persistentInvoicesCache[slug] ?? <QueryDocumentSnapshot>[]);
-            final branchSplit = _portalBranch?.split(allDocs);
-            final effectiveDocs = branchSplit?.mine ?? allDocs;
-
-            Map<String, CampaignMetricsSummary> metricsMap;
-            if (effectiveDocs.isNotEmpty || _portalBranch != null) {
-              metricsMap = _computeMetrics(
-                events: events,
-                invoiceDocs: effectiveDocs,
-              );
-            } else if (cachedMetrics != null && cachedMetrics.isNotEmpty) {
-              metricsMap = cachedMetrics;
-            } else {
-              metricsMap = _computeMetrics(
-                events: events,
-                invoiceDocs: [],
-              );
-            }
-
-            return _buildMainScaffold(
-              context: context,
-              colorScheme: colorScheme,
-              strings: strings,
-              isAr: isAr,
-              isHi: isHi,
-              activeCountry: activeCountry,
-              events: events,
-              metricsMap: metricsMap,
-              effectiveDocs: effectiveDocs,
-              unknownBranch: branchSplit?.unknown ?? 0,
-              unknownBranchAccepted: branchSplit?.unknownAccepted ?? 0,
-            );
-          },
-        );
-      },
+    return _buildMainScaffold(
+      context: context,
+      colorScheme: colorScheme,
+      strings: strings,
+      isAr: isAr,
+      isHi: isHi,
+      activeCountry: activeCountry,
+      events: events,
+      metricsMap: _computeMetrics(events: events, invoiceDocs: effectiveDocs),
+      effectiveDocs: effectiveDocs,
+      unknownBranch: branchSplit?.unknown ?? 0,
+      unknownBranchAccepted: branchSplit?.unknownAccepted ?? 0,
     );
   }
 
@@ -680,6 +626,11 @@ class _CampaignsComparisonAnalyticsScreenState
                       const SizedBox(height: 18),
                     ],
 
+                    SavedDataNotice(
+                      freshness: _queries,
+                      isAr: isAr,
+                      onRefresh: _queries.refresh,
+                    ),
                     PortalBranchLine(
                       strings: strings,
                       unknown: unknownBranch,
@@ -4905,14 +4856,14 @@ class _CampaignsComparisonAnalyticsScreenState
                           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                         ),
-                        icon: Icon(Icons.file_download_rounded, size: 16, color: colorScheme.primary),
+                        icon: Icon(Icons.file_download_rounded, size: 16, color: _queries.blocksExport ? null : colorScheme.primary),
                         label: Text(
                           strings.exportComparisonCsv,
                           style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 13),
                         ),
-                        onPressed: () {
-                          _exportPortfolioCsv(summaries, currency, isAr);
-                        },
+                        onPressed: _queries.blocksExport
+                            ? null
+                            : () => _exportPortfolioCsv(summaries, currency, isAr),
                       ),
                     ),
                   ],
@@ -5164,6 +5115,7 @@ class _CampaignsComparisonAnalyticsScreenState
     String currency,
     bool isAr,
   ) async {
+    if (SavedDataNotice.blocks(context, _queries, isAr: isAr)) return;
     final buffer = StringBuffer();
     // UTF-8 BOM for Excel / Google Sheets compatibility with Arabic text
     buffer.write('\uFEFF');

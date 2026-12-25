@@ -6,8 +6,11 @@ import 'package:intl/intl.dart' as intl;
 import 'package:excel/excel.dart' as xl;
 
 import '../../../core/services/firebase_service.dart';
+import '../../../core/services/live_data_freshness.dart';
+import '../../../core/services/live_queries.dart';
+import '../../../core/widgets/live_queries_placeholder.dart';
+import '../../../core/widgets/saved_data_notice.dart';
 import '../../../core/services/daily_sales_aggregation_service.dart';
-import '../../../core/services/company_gifts_service.dart';
 import '../../../core/utils/error_handler.dart';
 import '../../../core/utils/branch_chain_resolver.dart';
 import '../../../core/services/retail_chains_service.dart';
@@ -66,19 +69,13 @@ class _DailyBranchSalesScreenState extends ConsumerState<DailyBranchSalesScreen>
   String _searchQuery = '';
   final TextEditingController _searchController = TextEditingController();
   bool _isExporting = false;
-  // Golden Standard: Static Persistent In-Memory Caches for 0ms instant render across tab switches
-  static final Map<String, List<DailyBranchSalesModel>> _persistentSalesCache = {};
-  static final Map<String, List<EventModel>> _persistentEventsCache = {};
-  static final Map<String, List<CompanyGiftModel>> _persistentGiftsCache = {};
-  static final Map<String, List<Map<String, dynamic>>> _persistentTxCache = {};
-
-  List<DailyBranchSalesModel>? _lastLoadedRecords;
-
-  // Memoized stream lifecycle outside build()
-  String? _lastStreamsKey;
-  Stream<QuerySnapshot>? _eventsStream;
-  Stream<List<CompanyGiftModel>>? _giftsStream;
-  Stream<QuerySnapshot>? _transactionsStream;
+  /// TAG-194: every live query behind the numbers. Exports stay closed until
+  /// the server confirmed all of them.
+  late final LiveQueries _queries = LiveQueries(
+    onChanged: () {
+      if (mounted) setState(() {});
+    },
+  );
 
   /// branch id (lower-case) -> retail chain name from the branch doc.
   Map<String, String> _branchChainById = const {};
@@ -99,35 +96,34 @@ class _DailyBranchSalesScreenState extends ConsumerState<DailyBranchSalesScreen>
     }).catchError((_) {});
   }
 
-  void _ensureStreams(FirebaseFirestore activeDb, String effectiveSlug, {bool force = false}) {
+  void _openQueries(FirebaseFirestore db, String slug) {
     _ensureBranchChains();
     // TAG-135: in /ep/ every query is scoped to the locked campaign on the server.
-    final locked = effectiveSlug.isNotEmpty ? PortalScope.lockedId(widget.lockedEventId) : null;
-    final streamKey = '$effectiveSlug:${locked ?? ''}';
+    final locked = slug.isNotEmpty ? PortalScope.lockedId(widget.lockedEventId) : null;
+    final source = ref.read(liveQuerySourceProvider);
+    final scope = '$slug:${locked ?? ''}';
 
-    if (_lastStreamsKey != streamKey || force || _transactionsStream == null) {
-      if (_lastStreamsKey != null && _lastStreamsKey != streamKey) force = true;
-      _lastStreamsKey = streamKey;
-
-      if (_eventsStream == null || force) {
-        _eventsStream = effectiveSlug.isNotEmpty
-            ? PortalScope.events(activeDb, effectiveSlug, lockedEventId: locked).snapshots()
-            : activeDb.collection('events').snapshots();
-      }
-
-      if (_giftsStream == null || force) {
-        _giftsStream = ref.read(companyGiftsServiceProvider).giftsStream(effectiveSlug);
-      }
-
-      Query transactionsQuery = activeDb.collection('receipts_transactions');
-      if (effectiveSlug.isNotEmpty) {
-        transactionsQuery = PortalScope.byCampaign(
-          activeDb.collection('receipts_transactions').where('companySlug', isEqualTo: effectiveSlug),
-          lockedEventId: locked,
-        );
-      }
-      _transactionsStream = transactionsQuery.snapshots();
+    Query receipts = db.collection('receipts_transactions');
+    if (slug.isNotEmpty) {
+      receipts = PortalScope.byCampaign(
+        db.collection('receipts_transactions').where('companySlug', isEqualTo: slug),
+        lockedEventId: locked,
+      );
     }
+    _queries
+      ..open(
+        'events',
+        source,
+        slug.isNotEmpty ? PortalScope.events(db, slug, lockedEventId: locked) : db.collection('events'),
+        cacheKey: 'daily/events/$scope',
+      )
+      ..open(
+        'gifts',
+        source,
+        db.collection('company_gifts').where('companySlug', isEqualTo: slug.toLowerCase()),
+        cacheKey: 'daily/gifts/$slug',
+      )
+      ..open('receipts', source, receipts, cacheKey: 'daily/receipts/$scope');
   }
 
   @override
@@ -170,6 +166,7 @@ class _DailyBranchSalesScreenState extends ConsumerState<DailyBranchSalesScreen>
 
   @override
   void dispose() {
+    _queries.dispose();
     _searchController.dispose();
     super.dispose();
   }
@@ -331,6 +328,7 @@ class _DailyBranchSalesScreenState extends ConsumerState<DailyBranchSalesScreen>
     required String campaignName,
     required bool isAr,
   }) async {
+    if (SavedDataNotice.blocks(context, _queries, isAr: isAr)) return;
     setState(() {
       _isExporting = true;
     });
@@ -498,158 +496,103 @@ class _DailyBranchSalesScreenState extends ConsumerState<DailyBranchSalesScreen>
       );
     }
 
-    _ensureStreams(activeDb, effectiveSlug);
+    _openQueries(activeDb, effectiveSlug);
+    if (!_queries.hasAll) return LiveQueriesPlaceholder(queries: _queries);
 
-    return StreamBuilder<QuerySnapshot>(
-      stream: _eventsStream,
-      builder: (context, eventsSnap) {
-        if (eventsSnap.hasData && eventsSnap.data!.docs.isNotEmpty) {
-          _persistentEventsCache[effectiveSlug] = eventsSnap.data!.docs
-              .map((d) {
-                try {
-                  return EventModel.fromFirestore(d);
-                } catch (_) {
-                  return null;
-                }
-              })
-              .whereType<EventModel>()
-              .toList();
-        }
+    final isCampaignLocked = widget.lockedEventId != null && widget.lockedEventId!.isNotEmpty;
+    if (isCampaignLocked && _selectedEventId != widget.lockedEventId) {
+      _selectedEventId = widget.lockedEventId;
+    }
+    final rawCompanyEvents = (_queries.docs('events') ?? const [])
+        .map((d) {
+          try {
+            return EventModel.fromFirestore(d);
+          } catch (_) {
+            return null;
+          }
+        })
+        .whereType<EventModel>()
+        .toList();
 
-        final isCampaignLocked = widget.lockedEventId != null && widget.lockedEventId!.isNotEmpty;
-        if (isCampaignLocked && _selectedEventId != widget.lockedEventId) {
-          _selectedEventId = widget.lockedEventId;
-        }
+    final companyEvents = isCampaignLocked
+        ? rawCompanyEvents.where((e) => e.id == widget.lockedEventId).toList()
+        : rawCompanyEvents;
+    // Selected Campaign Scoping
+    final isAllCampaigns = !isCampaignLocked &&
+        (_selectedEventId == null || _selectedEventId == 'all' || _selectedEventId == 'ALL');
+    EventModel? currentEvent;
+    if (!isAllCampaigns) {
+      final targetId = isCampaignLocked ? widget.lockedEventId : _selectedEventId;
+      currentEvent = companyEvents.where((e) => e.id == targetId).firstOrNull;
+    }
+    final targetEventId = isAllCampaigns ? null : (currentEvent?.id ?? (isCampaignLocked ? widget.lockedEventId : null));
+    final targetDateStr = _isAllDays ? null : _formatDateStr(_selectedDate);
 
-        final rawCompanyEvents = _persistentEventsCache[effectiveSlug] ?? (eventsSnap.data?.docs ?? [])
-            .map((d) {
-              try {
-                return EventModel.fromFirestore(d);
-              } catch (_) {
-                return null;
-              }
-            })
-            .whereType<EventModel>()
-            .toList();
+    final masterGifts = [
+      for (final d in _queries.docs('gifts') ?? const <QueryDocumentSnapshot>[]) CompanyGiftModel.fromFirestore(d),
+    ];
+    final unFilteredTransactions = [
+      for (final d in _queries.docs('receipts') ?? const <QueryDocumentSnapshot>[]) d.data() as Map<String, dynamic>,
+    ];
+    final scopedTransactions = isCampaignLocked
+        ? unFilteredTransactions.where((tx) => tx['campaignId']?.toString() == widget.lockedEventId).toList()
+        : unFilteredTransactions;
+    // TAG-193: the receipts are read once; what is counted
+    // from them depends on the branch and the branch list.
+    final branch = _portalBranch;
+    final rawTransactions =
+        branch == null ? scopedTransactions : scopedTransactions.where(branch.belongs).toList();
 
-        final companyEvents = isCampaignLocked
-            ? rawCompanyEvents.where((e) => e.id == widget.lockedEventId).toList()
-            : rawCompanyEvents;
-
-        // Selected Campaign Scoping
-        final isAllCampaigns = !isCampaignLocked &&
-            (_selectedEventId == null || _selectedEventId == 'all' || _selectedEventId == 'ALL');
-        EventModel? currentEvent;
-        if (!isAllCampaigns) {
-          final targetId = isCampaignLocked ? widget.lockedEventId : _selectedEventId;
-          currentEvent = companyEvents.where((e) => e.id == targetId).firstOrNull;
-        }
-
-        final targetEventId = isAllCampaigns ? null : (currentEvent?.id ?? (isCampaignLocked ? widget.lockedEventId : null));
-        final targetDateStr = _isAllDays ? null : _formatDateStr(_selectedDate);
-        final cacheKey = '${effectiveSlug}_${targetEventId ?? 'all'}_${targetDateStr ?? 'all'}';
-
-        return StreamBuilder<List<CompanyGiftModel>>(
-          stream: _giftsStream,
-          builder: (context, giftsSnap) {
-            if (giftsSnap.hasData && giftsSnap.data!.isNotEmpty) {
-              _persistentGiftsCache[effectiveSlug] = giftsSnap.data!;
-            }
-            final masterGifts = giftsSnap.data ?? _persistentGiftsCache[effectiveSlug] ?? [];
-
-            return StreamBuilder<QuerySnapshot>(
-              stream: _transactionsStream,
-              builder: (context, txSnap) {
-                if (txSnap.hasData) {
-                  final docs = txSnap.data!.docs;
-                  final mapped = docs.map((d) => d.data() as Map<String, dynamic>).toList();
-                  if (mapped.isNotEmpty || !_persistentTxCache.containsKey(cacheKey)) {
-                    _persistentTxCache[cacheKey] = mapped;
-                  }
-                }
-
-                final unFilteredTransactions = _persistentTxCache[cacheKey] ?? (txSnap.data?.docs ?? []).map((d) => d.data() as Map<String, dynamic>).toList();
-                final scopedTransactions = isCampaignLocked
-                    ? unFilteredTransactions.where((tx) => tx['campaignId']?.toString() == widget.lockedEventId).toList()
-                    : unFilteredTransactions;
-                // TAG-193: the raw receipts stay cached once; what is counted
-                // from them depends on the branch and the branch list.
-                final branch = _portalBranch;
-                final rawTransactions =
-                    branch == null ? scopedTransactions : scopedTransactions.where(branch.belongs).toList();
-                final salesKey = '${cacheKey}_${branch?.cacheKey ?? _portalIndex?.signature.hashCode ?? ''}';
-                final cachedSales = _persistentSalesCache[salesKey];
-
-                if (txSnap.connectionState == ConnectionState.waiting && !txSnap.hasData && _lastLoadedRecords == null && cachedSales == null) {
-                  return const Center(child: CircularProgressIndicator());
-                }
-
-                final companyEventIds = companyEvents.map((d) => d.id).toSet();
-                final companyEventNames = <String, String>{
-                  for (var d in companyEvents) d.id: d.eventName
-                };
-                final companyTargetNames = companyEvents
-                    .map((d) => d.targetCompany.trim())
-                    .where((t) => t.isNotEmpty)
-                    .toSet();
-
-                final Set<String> companyBranches = {};
-                if (currentEvent != null && currentEvent.branchNames.isNotEmpty) {
-                  companyBranches.addAll(currentEvent.branchNames);
-                } else {
-                  for (final d in companyEvents) {
-                    companyBranches.addAll(d.branchNames);
-                  }
-                }
-
-                List<DailyBranchSalesModel> aggregate(List<Map<String, dynamic>> transactions) =>
-                    DailySalesAggregationService.aggregateTransactionsData(
-                        rawTransactions: transactions,
-                        companySlug: effectiveSlug,
-                        campaignId: targetEventId,
-                        targetDateStr: targetDateStr,
-                        companyBranches: companyBranches,
-                        companyEventIds: companyEventIds,
-                        companyEventNames: companyEventNames,
-                        companyTargetNames: companyTargetNames,
-                        resolveBranch: _portalIndex == null
-                            ? null
-                            : (tx) {
-                                final b = branch?.branch ?? _portalIndex!.companyBranchOf(tx);
-                                return b == null ? null : (id: b.id, name: b.name);
-                              },
-                      );
-                final displayRecords = (rawTransactions.isNotEmpty || cachedSales == null)
-                    ? aggregate(rawTransactions)
-                    : cachedSales;
-                // Same campaign, period and accepted-only rule as the numbers above.
-                final unknownBranch = branch == null
-                    ? 0
-                    : aggregate(scopedTransactions.where((tx) => branch.index.branchOf(tx) == null).toList())
-                        .fold<int>(0, (n, r) => n + r.invoicesCount);
-
-                if (displayRecords.isNotEmpty || rawTransactions.isNotEmpty) {
-                  _lastLoadedRecords = displayRecords;
-                  _persistentSalesCache[salesKey] = displayRecords;
-                }
-
-                return _buildContent(
-                  context: context,
-                  colorScheme: colorScheme,
-                  strings: strings,
-                  isAr: isAr,
-                  effectiveSlug: effectiveSlug,
-                  events: companyEvents,
-                  currentEvent: currentEvent,
-                  masterGifts: masterGifts,
-                  records: displayRecords,
-                  unknownBranch: unknownBranch,
-                );
-              },
-            );
-          },
-        );
-      },
+    final companyEventIds = companyEvents.map((d) => d.id).toSet();
+    final companyEventNames = <String, String>{
+      for (var d in companyEvents) d.id: d.eventName
+    };
+    final companyTargetNames = companyEvents
+        .map((d) => d.targetCompany.trim())
+        .where((t) => t.isNotEmpty)
+        .toSet();
+    final Set<String> companyBranches = {};
+    if (currentEvent != null && currentEvent.branchNames.isNotEmpty) {
+      companyBranches.addAll(currentEvent.branchNames);
+    } else {
+      for (final d in companyEvents) {
+        companyBranches.addAll(d.branchNames);
+      }
+    }
+    List<DailyBranchSalesModel> aggregate(List<Map<String, dynamic>> transactions) =>
+        DailySalesAggregationService.aggregateTransactionsData(
+            rawTransactions: transactions,
+            companySlug: effectiveSlug,
+            campaignId: targetEventId,
+            targetDateStr: targetDateStr,
+            companyBranches: companyBranches,
+            companyEventIds: companyEventIds,
+            companyEventNames: companyEventNames,
+            companyTargetNames: companyTargetNames,
+            resolveBranch: _portalIndex == null
+                ? null
+                : (tx) {
+                    final b = branch?.branch ?? _portalIndex!.companyBranchOf(tx);
+                    return b == null ? null : (id: b.id, name: b.name);
+                  },
+          );
+    final displayRecords = aggregate(rawTransactions);
+    // Same campaign, period and accepted-only rule as the numbers above.
+    final unknownBranch = branch == null
+        ? 0
+        : aggregate(scopedTransactions.where((tx) => branch.index.branchOf(tx) == null).toList())
+            .fold<int>(0, (n, r) => n + r.invoicesCount);
+    return _buildContent(
+      context: context,
+      colorScheme: colorScheme,
+      strings: strings,
+      isAr: isAr,
+      effectiveSlug: effectiveSlug,
+      events: companyEvents,
+      currentEvent: currentEvent,
+      masterGifts: masterGifts,
+      records: displayRecords,
+      unknownBranch: unknownBranch,
     );
   }
 
@@ -779,6 +722,11 @@ class _DailyBranchSalesScreenState extends ConsumerState<DailyBranchSalesScreen>
 
         const SizedBox(height: 12),
 
+        SavedDataNotice(
+          freshness: _queries,
+          isAr: isAr,
+          onRefresh: _queries.refresh,
+        ),
         if (!branchMissing) PortalBranchLine(
           strings: strings,
           unknown: unknownBranch,
@@ -1249,6 +1197,7 @@ class _DailyBranchSalesScreenState extends ConsumerState<DailyBranchSalesScreen>
       required VoidCallback onTap,
       String? tooltip,
       bool isLoading = false,
+      bool enabled = true,
       bool isFirst = false,
       bool isLast = false,
     }) {
@@ -1262,7 +1211,7 @@ class _DailyBranchSalesScreenState extends ConsumerState<DailyBranchSalesScreen>
             ? colorScheme.primaryContainer
             : colorScheme.surfaceContainerLow,
         child: InkWell(
-          onTap: isLoading ? null : onTap,
+          onTap: isLoading || !enabled ? null : onTap,
           borderRadius: itemBorderRadius,
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
@@ -1286,7 +1235,7 @@ class _DailyBranchSalesScreenState extends ConsumerState<DailyBranchSalesScreen>
                     size: 16,
                     color: isSelected
                         ? colorScheme.onPrimaryContainer
-                        : colorScheme.onSurfaceVariant,
+                        : colorScheme.onSurfaceVariant.withValues(alpha: enabled ? 1 : 0.38),
                   ),
                 const SizedBox(width: 4),
                 Flexible(
@@ -1297,7 +1246,7 @@ class _DailyBranchSalesScreenState extends ConsumerState<DailyBranchSalesScreen>
                       fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
                       color: isSelected
                           ? colorScheme.onPrimaryContainer
-                          : colorScheme.onSurfaceVariant,
+                          : colorScheme.onSurfaceVariant.withValues(alpha: enabled ? 1 : 0.38),
                     ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -1401,6 +1350,7 @@ class _DailyBranchSalesScreenState extends ConsumerState<DailyBranchSalesScreen>
                   label: isAr ? 'إكسل' : 'Excel',
                   tooltip: isAr ? 'تصدير البيانات إلى تقرير Excel' : 'Export to Excel report',
                   isLoading: _isExporting,
+                  enabled: !_queries.blocksExport,
                   isLast: true,
                   onTap: () {
                     if (!_isExporting) {

@@ -190,7 +190,13 @@ class CompanyGiftsService {
   Stream<List<GiftStockMovement>> stockMovementsStream(String companySlug, {String? giftId}) {
     final slug = companySlug.toLowerCase().trim();
     if (slug.isEmpty) return Stream.value([]);
+    return stockMovementsQuery(slug, giftId: giftId)
+        .snapshots()
+        .map((snap) => parseStockMovements(snap.docs));
+  }
 
+  /// The query behind [stockMovementsStream]; [slug] is lower-case.
+  Query stockMovementsQuery(String slug, {String? giftId}) {
     Query query = _firestore
         .collection('gift_stock_movements')
         .where('companySlug', isEqualTo: slug);
@@ -198,15 +204,12 @@ class CompanyGiftsService {
     if (giftId != null && giftId.isNotEmpty) {
       query = query.where('giftId', isEqualTo: giftId);
     }
-
-    query = query.orderBy('timestamp', descending: true).limit(stockMovementsLimit);
-
-    return query.snapshots().map((snap) {
-      final list = snap.docs.map((d) => GiftStockMovement.fromFirestore(d)).toList();
-      list.sort((a, b) => b.timestamp.compareTo(a.timestamp));
-      return list;
-    });
+    return query.orderBy('timestamp', descending: true).limit(stockMovementsLimit);
   }
+
+  static List<GiftStockMovement> parseStockMovements(List<QueryDocumentSnapshot> docs) =>
+      docs.map((d) => GiftStockMovement.fromFirestore(d)).toList()
+        ..sort((a, b) => b.timestamp.compareTo(a.timestamp));
 
   /// Adds a new supply batch to an existing gift in the master inventory.
   /// Automatically updates totalQuantity, availableQuantity, and logs to `gift_stock_movements`.

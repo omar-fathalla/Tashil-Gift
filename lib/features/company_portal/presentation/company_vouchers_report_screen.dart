@@ -10,6 +10,10 @@ import '../../../core/localization/locale_provider.dart';
 import '../../../core/utils/file_download_helper.dart';
 import '../../../core/widgets/switch_point_branding.dart';
 import '../../../core/services/firebase_service.dart';
+import '../../../core/services/live_data_freshness.dart';
+import '../../../core/services/live_queries.dart';
+import '../../../core/widgets/live_queries_placeholder.dart';
+import '../../../core/widgets/saved_data_notice.dart';
 import '../../../core/utils/slug_utils.dart';
 import '../../admin/domain/retail_chain_model.dart';
 import '../../admin/domain/company_gift_model.dart';
@@ -143,65 +147,44 @@ class _CompanyVouchersReportScreenState extends ConsumerState<CompanyVouchersRep
   String? _inspectedBranchName;
   final TextEditingController _branchSearchController = TextEditingController();
 
-  // Golden Standard: Static Persistent In-Memory Caches for 0ms instant render across tab switches
-  static final Map<String, List<EventModel>> _persistentEventsCache = {};
-  static final Map<String, List<QueryDocumentSnapshot>> _persistentGiftsCache = {};
-  static final Map<String, List<QueryDocumentSnapshot>> _persistentTxDocsCache = {};
-  static final Map<String, List<BranchModel>> _persistentBranchesCache = {};
+  /// TAG-194: every live query behind the numbers. Exports stay closed until
+  /// the server confirmed all of them.
+  late final LiveQueries _queries = LiveQueries(
+    onChanged: () {
+      if (mounted) setState(() {});
+    },
+  );
 
-  // In-memory cache for instant 0ms tab switching
-  List<EventModel>? _cachedAllEvents;
-  List<QueryDocumentSnapshot>? _cachedGiftsDocs;
-  List<QueryDocumentSnapshot>? _cachedTxDocs;
-  List<BranchModel>? _cachedDbBranches;
-
-  // Memoized stream lifecycle outside build()
-  String? _lastStreamsKey;
-  Stream<QuerySnapshot>? _eventsStream;
-  Stream<QuerySnapshot>? _giftsStream;
-  Stream<QuerySnapshot>? _txStream;
+  /// Branch names and chains only label the numbers, so they are not part of
+  /// [_queries].
+  static List<BranchModel>? _cachedDbBranches;
   Stream<QuerySnapshot>? _branchesStream;
 
-  void _ensureStreams(FirebaseFirestore db, String effectiveSlug, {bool force = false}) {
+  void _openQueries(FirebaseFirestore db, String slug) {
     // TAG-135: in /ep/ every query is scoped to the locked campaign on the server.
-    final locked = effectiveSlug.isNotEmpty ? PortalScope.lockedId(widget.lockedEventId) : null;
-    final streamKey = '$effectiveSlug:${locked ?? ''}';
+    final locked = slug.isNotEmpty ? PortalScope.lockedId(widget.lockedEventId) : null;
+    final source = ref.read(liveQuerySourceProvider);
+    final scope = '$slug:${locked ?? ''}';
 
-    if (_lastStreamsKey != streamKey || force || _txStream == null) {
-      if (_lastStreamsKey != null && _lastStreamsKey != streamKey) force = true;
-      _lastStreamsKey = streamKey;
-
-      if (_eventsStream == null || force) {
-        Query eventsQuery = db.collection('events');
-        if (effectiveSlug.isNotEmpty) {
-          eventsQuery = PortalScope.events(db, effectiveSlug, lockedEventId: locked);
-        }
-        _eventsStream = eventsQuery.snapshots();
-      }
-
-      if (_giftsStream == null || force) {
-        Query giftsQuery = db.collection('company_gifts');
-        if (effectiveSlug.isNotEmpty) {
-          giftsQuery = giftsQuery.where('companySlug', isEqualTo: effectiveSlug);
-        }
-        _giftsStream = giftsQuery.snapshots();
-      }
-
-      if (_txStream == null || force) {
-        Query txQuery = db.collection('receipts_transactions');
-        if (effectiveSlug.isNotEmpty) {
-          txQuery = PortalScope.byCampaign(
-            db.collection('receipts_transactions').where('companySlug', isEqualTo: effectiveSlug),
-            lockedEventId: locked,
-          );
-        }
-        _txStream = txQuery.snapshots();
-      }
-
-      if (_branchesStream == null || force) {
-        _branchesStream = db.collection('branches').snapshots();
-      }
+    Query gifts = db.collection('company_gifts');
+    Query receipts = db.collection('receipts_transactions');
+    if (slug.isNotEmpty) {
+      gifts = gifts.where('companySlug', isEqualTo: slug);
+      receipts = PortalScope.byCampaign(
+        db.collection('receipts_transactions').where('companySlug', isEqualTo: slug),
+        lockedEventId: locked,
+      );
     }
+    _queries
+      ..open(
+        'events',
+        source,
+        slug.isNotEmpty ? PortalScope.events(db, slug, lockedEventId: locked) : db.collection('events'),
+        cacheKey: 'vouchers/events/$scope',
+      )
+      ..open('gifts', source, gifts, cacheKey: 'vouchers/gifts/$slug')
+      ..open('receipts', source, receipts, cacheKey: 'vouchers/receipts/$scope');
+    _branchesStream ??= db.collection('branches').snapshots();
   }
 
   @override
@@ -230,6 +213,7 @@ class _CompanyVouchersReportScreenState extends ConsumerState<CompanyVouchersRep
 
   @override
   void dispose() {
+    _queries.dispose();
     _branchSearchController.dispose();
     super.dispose();
   }
@@ -506,122 +490,65 @@ class _CompanyVouchersReportScreenState extends ConsumerState<CompanyVouchersRep
 
     final db = firestore;
     final effectiveSlug = widget.lockedCompanySlug?.trim().toLowerCase() ?? '';
-    _ensureStreams(db, effectiveSlug);
+    _openQueries(db, effectiveSlug);
+    if (!_queries.hasAll) return LiveQueriesPlaceholder(queries: _queries);
+
+    final allEvents = _parse(_queries.docs('events'), EventModel.fromFirestore);
+
+    // Resolve Company Scoping
+    final effectiveCompanyName = widget.lockedCompanyName?.trim() ??
+        (effectiveSlug.isNotEmpty ? SlugUtils.formatSlugToName(effectiveSlug) : '');
+    final isCampaignLocked = widget.lockedEventId != null && widget.lockedEventId!.isNotEmpty;
+    if (isCampaignLocked && _selectedEventId != widget.lockedEventId) {
+      _selectedEventId = widget.lockedEventId;
+    }
+    final companyEvents = allEvents.where((e) {
+      if (isCampaignLocked && e.id != widget.lockedEventId) return false;
+      if (effectiveSlug.isEmpty && effectiveCompanyName.isEmpty) return true;
+      final matchSlug = effectiveSlug.isNotEmpty &&
+          e.companySlug.trim().toLowerCase() == effectiveSlug;
+      final matchName = effectiveCompanyName.isNotEmpty &&
+          e.targetCompany.trim().toLowerCase() == effectiveCompanyName.toLowerCase();
+      return matchSlug || matchName;
+    }).toList();
+    final rawTxDocs = _queries.docs('receipts') ?? const <QueryDocumentSnapshot>[];
+    final txDocs = isCampaignLocked
+        ? rawTxDocs.where((d) {
+            final data = d.data() as Map<String, dynamic>?;
+            return data?['campaignId']?.toString() == widget.lockedEventId;
+          }).toList()
+        : rawTxDocs;
 
     return StreamBuilder<QuerySnapshot>(
-      stream: _eventsStream,
-      builder: (context, eventsSnapshot) {
-        return StreamBuilder<QuerySnapshot>(
-          stream: _giftsStream,
-          builder: (context, giftsSnapshot) {
-            return StreamBuilder<QuerySnapshot>(
-              stream: _txStream,
-              builder: (context, txSnapshot) {
-                return StreamBuilder<QuerySnapshot>(
-                  stream: _branchesStream,
-                  builder: (context, branchesSnapshot) {
-                    if (eventsSnapshot.hasData && eventsSnapshot.data!.docs.isNotEmpty) {
-                      final mapped = eventsSnapshot.data!.docs.map((d) {
-                        try {
-                          return EventModel.fromFirestore(d);
-                        } catch (_) {
-                          return null;
-                        }
-                      }).whereType<EventModel>().toList();
-                      if (mapped.isNotEmpty) {
-                        _persistentEventsCache[effectiveSlug] = mapped;
-                        _cachedAllEvents = mapped;
-                      }
-                    }
-
-                    final allEvents = _persistentEventsCache[effectiveSlug] ?? _cachedAllEvents ?? [];
-
-                    if (eventsSnapshot.connectionState == ConnectionState.waiting &&
-                        !eventsSnapshot.hasData &&
-                        allEvents.isEmpty) {
-                      return const Center(child: CircularProgressIndicator());
-                    }
-
-                    // Resolve Company Scoping
-                    final effectiveCompanyName = widget.lockedCompanyName?.trim() ??
-                        (effectiveSlug.isNotEmpty ? SlugUtils.formatSlugToName(effectiveSlug) : '');
-
-                    final isCampaignLocked = widget.lockedEventId != null && widget.lockedEventId!.isNotEmpty;
-                    if (isCampaignLocked && _selectedEventId != widget.lockedEventId) {
-                      _selectedEventId = widget.lockedEventId;
-                    }
-
-                    final companyEvents = allEvents.where((e) {
-                      if (isCampaignLocked && e.id != widget.lockedEventId) return false;
-                      if (effectiveSlug.isEmpty && effectiveCompanyName.isEmpty) return true;
-                      final matchSlug = effectiveSlug.isNotEmpty &&
-                          e.companySlug.trim().toLowerCase() == effectiveSlug;
-                      final matchName = effectiveCompanyName.isNotEmpty &&
-                          e.targetCompany.trim().toLowerCase() == effectiveCompanyName.toLowerCase();
-                      return matchSlug || matchName;
-                    }).toList();
-
-                    if (giftsSnapshot.hasData && giftsSnapshot.data!.docs.isNotEmpty) {
-                      _persistentGiftsCache[effectiveSlug] = giftsSnapshot.data!.docs;
-                      _cachedGiftsDocs = giftsSnapshot.data!.docs;
-                    }
-                    final giftDocs = _persistentGiftsCache[effectiveSlug] ?? _cachedGiftsDocs ?? giftsSnapshot.data?.docs ?? [];
-
-                    final masterGifts = giftDocs.map((d) {
-                          try {
-                            return CompanyGiftModel.fromFirestore(d);
-                          } catch (_) {
-                            return null;
-                          }
-                        }).whereType<CompanyGiftModel>().toList();
-
-                    if (txSnapshot.hasData && txSnapshot.data!.docs.isNotEmpty) {
-                      _persistentTxDocsCache[effectiveSlug] = txSnapshot.data!.docs;
-                      _cachedTxDocs = txSnapshot.data!.docs;
-                    }
-                    final rawTxDocs = _persistentTxDocsCache[effectiveSlug] ?? _cachedTxDocs ?? txSnapshot.data?.docs ?? [];
-                    final txDocs = isCampaignLocked
-                        ? rawTxDocs.where((d) {
-                            final data = d.data() as Map<String, dynamic>?;
-                            return data?['campaignId']?.toString() == widget.lockedEventId;
-                          }).toList()
-                        : rawTxDocs;
-
-                    if (branchesSnapshot.hasData && branchesSnapshot.data!.docs.isNotEmpty) {
-                      final mapped = branchesSnapshot.data!.docs.map((d) {
-                        try {
-                          return BranchModel.fromFirestore(d);
-                        } catch (_) {
-                          return null;
-                        }
-                      }).whereType<BranchModel>().toList();
-                      if (mapped.isNotEmpty) {
-                        _persistentBranchesCache['all'] = mapped;
-                        _cachedDbBranches = mapped;
-                      }
-                    }
-                    final dbBranches = _persistentBranchesCache['all'] ?? _cachedDbBranches ?? [];
-
-                    return _buildVouchersView(
-                      context: context,
-                      colorScheme: colorScheme,
-                      textTheme: textTheme,
-                      strings: strings,
-                      isAr: isAr,
-                      isHi: isHi,
-                      companyEvents: companyEvents,
-                      masterGifts: masterGifts,
-                      txDocs: txDocs,
-                      dbBranches: dbBranches,
-                    );
-                  },
-                );
-              },
-            );
-          },
+      stream: _branchesStream,
+      builder: (context, branchesSnapshot) {
+        final branches = _parse(branchesSnapshot.data?.docs, BranchModel.fromFirestore);
+        if (branches.isNotEmpty) _cachedDbBranches = branches;
+        return _buildVouchersView(
+          context: context,
+          colorScheme: colorScheme,
+          textTheme: textTheme,
+          strings: strings,
+          isAr: isAr,
+          isHi: isHi,
+          companyEvents: companyEvents,
+          masterGifts: _parse(_queries.docs('gifts'), CompanyGiftModel.fromFirestore),
+          txDocs: txDocs,
+          dbBranches: _cachedDbBranches ?? const [],
         );
       },
     );
+  }
+
+  /// The documents that can be read; a broken one is left out.
+  static List<T> _parse<T>(List<QueryDocumentSnapshot>? docs, T Function(QueryDocumentSnapshot d) read) {
+    final out = <T>[];
+    for (final d in docs ?? const <QueryDocumentSnapshot>[]) {
+      try {
+        out.add(read(d));
+      } catch (_) {}
+    }
+    return out;
   }
 
   Widget _buildVouchersView({
@@ -812,6 +739,11 @@ class _CompanyVouchersReportScreenState extends ConsumerState<CompanyVouchersRep
             ),
             const SizedBox(height: 14),
 
+            SavedDataNotice(
+              freshness: _queries,
+              isAr: isAr,
+              onRefresh: _queries.refresh,
+            ),
             if (!branchMissing)
               PortalBranchLine(
                 strings: strings,
@@ -1174,35 +1106,38 @@ class _CompanyVouchersReportScreenState extends ConsumerState<CompanyVouchersRep
               ),
               // 2. "إكسل"
               Expanded(
-                child: Material(
-                  color: Colors.transparent,
-                  child: InkWell(
-                    onTap: () => _exportVouchersExcel(
-                      context: context,
-                      voucherMetrics: voucherMetrics,
-                      distinctBranches: distinctBranches,
-                      txDocs: txDocs,
-                      isAr: isAr,
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(Icons.table_chart_rounded, size: 18, color: colorScheme.primary),
-                          const SizedBox(width: 6),
-                          Flexible(
-                            child: Text(
-                              isAr ? 'إكسل' : 'Excel',
-                              style: GoogleFonts.cairo(
-                                fontWeight: FontWeight.bold,
-                                fontSize: 12.5,
-                                color: colorScheme.onSurface,
+                child: Opacity(
+                  opacity: _queries.blocksExport ? 0.38 : 1,
+                  child: Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      onTap: _queries.blocksExport ? null : () => _exportVouchersExcel(
+                        context: context,
+                        voucherMetrics: voucherMetrics,
+                        distinctBranches: distinctBranches,
+                        txDocs: txDocs,
+                        isAr: isAr,
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(Icons.table_chart_rounded, size: 18, color: colorScheme.primary),
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                isAr ? 'إكسل' : 'Excel',
+                                style: GoogleFonts.cairo(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 12.5,
+                                  color: colorScheme.onSurface,
+                                ),
+                                overflow: TextOverflow.ellipsis,
                               ),
-                              overflow: TextOverflow.ellipsis,
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -2885,6 +2820,7 @@ class _CompanyVouchersReportScreenState extends ConsumerState<CompanyVouchersRep
     required List<QueryDocumentSnapshot> txDocs,
     required bool isAr,
   }) {
+    if (SavedDataNotice.blocks(context, _queries, isAr: isAr)) return;
     final messenger = ScaffoldMessenger.of(context);
     try {
       final excel = Excel.createExcel();
