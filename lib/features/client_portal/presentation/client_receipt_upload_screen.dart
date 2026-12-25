@@ -51,6 +51,7 @@ import '../../../core/constants/country_currency_config.dart';
 import '../../../core/localization/locale_provider.dart';
 import '../../../core/localization/app_strings.dart';
 import '../../admin/data/campaign_content_repository.dart';
+import '../../company_portal/domain/portal_branch_filter.dart';
 import '../../company_portal/presentation/widgets/portal_branch_scope.dart';
 import '../../admin/domain/event_model.dart';
 import '../../admin/domain/retail_chain_model.dart';
@@ -64,6 +65,7 @@ import 'widgets/receipt_issue_dialog.dart';
 import 'widgets/campaign_gift_balance_dialog.dart';
 import 'widgets/campaign_brief_dialog.dart';
 import 'widgets/promoter_invoices_dialog.dart';
+import 'widgets/rep_branch_sheet.dart';
 import 'widgets/rep_receipt_capture_view.dart';
 import 'widgets/receipt_source_sheet.dart';
 import '../../../core/design/m3_scope.dart';
@@ -75,6 +77,7 @@ import '../../../core/widgets/portal_data_error_view.dart';
 import '../domain/campaign_load_state.dart';
 import '../domain/campaign_picker_mode.dart';
 import '../domain/campaign_min_spend.dart';
+import '../domain/rep_branch_store.dart';
 import '../domain/wheel_chances.dart';
 import '../../../core/utils/receipt_image_calibrator.dart';
 import '../../../core/utils/rep_customer_draft.dart';
@@ -416,6 +419,7 @@ class _ClientReceiptUploadScreenState
   void _preloadCampaignBranches() {
     final active = _activeEvent;
     if (active == null) return;
+    unawaited(_refreshRepBranch());
     final multi = isAutoAllSelected(
       autoMode: _isAutoMultiCampaignMode,
       campaignCount: _availableCompanyEvents.length,
@@ -433,6 +437,122 @@ class _ClientReceiptUploadScreenState
       debugPrint('Branch preload unavailable: $e');
     }
   }
+
+  // TAG-198: the rep's own branch. A helper only: nothing here is read by the
+  // scan, the acceptance, the stock checks or the server calls.
+  final RepBranchStore _repBranchStore = RepBranchStore();
+  final Map<String, List<BranchModel>> _repBranchLists = {};
+  PortalBranchIndex _repBranchIndex = PortalBranchIndex.empty;
+  PortalBranchOption? _repBranch;
+  int _repBranchLoad = 0;
+
+  bool get _isAutoAll => isAutoAllSelected(
+        autoMode: _isAutoMultiCampaignMode,
+        campaignCount: _availableCompanyEvents.length,
+      );
+
+  /// The campaigns the rep is working on: the picked one, or all of them.
+  List<EventModel> get _repCampaigns => _isAutoAll
+      ? _availableCompanyEvents
+      : [if (_activeEvent != null) _activeEvent!];
+
+  Future<void> _refreshRepBranch() async {
+    // The portal preview never reads or changes the rep's own choice.
+    if (widget.isPortalPreview) return;
+    final load = ++_repBranchLoad;
+    final events = _repCampaigns;
+    for (final e in events.where(RepBranchStore.needsBranchList)) {
+      if (_repBranchLists.containsKey(e.id)) continue;
+      try {
+        final list = await _loadCampaignBranches(
+          CampaignBranchScope.fromEvents([e], primary: e),
+          e,
+        );
+        if (list.isNotEmpty) _repBranchLists[e.id] = list;
+      } catch (err) {
+        debugPrint('Rep branch list failed: $err');
+      }
+    }
+    final index = RepBranchStore.indexFor(events, loaded: _repBranchLists);
+    final branch = await _repBranchStore.load(index, events);
+    if (!mounted || load != _repBranchLoad) return;
+    setState(() {
+      _repBranchIndex = index;
+      _repBranch = branch;
+    });
+  }
+
+  Future<void> _setRepBranch(PortalBranchOption? branch) async {
+    final events = _repCampaigns;
+    if (branch != null) {
+      await _repBranchStore.save(branch, _repBranchIndex, events);
+    } else if (_repBranch != null) {
+      await _repBranchStore.clear(_repBranch!, events);
+    }
+    await _refreshRepBranch();
+  }
+
+  Future<void> _pickRepBranch(BuildContext sheetContext) async {
+    final choice = await showRepBranchSheet(
+      sheetContext,
+      strings: AppStrings.of(ref),
+      branches: _repBranchIndex.branches,
+      selected: _repBranch,
+    );
+    if (choice != null && mounted) await _setRepBranch(choice.branch);
+  }
+
+  /// Null hides the line: never an empty or half-known list to pick from.
+  RepBranchLine? _repBranchLine(AppStrings strings) {
+    if (widget.isPortalPreview ||
+        _repBranchIndex.hasOpenEvents ||
+        _repBranchIndex.branches.isEmpty) {
+      return null;
+    }
+    final branch = _repBranch;
+    final event = _activeEvent;
+    String? detail;
+    // Several campaigns have no single number for the branch.
+    if (branch != null && event != null && !_isAutoAll) {
+      final units = repBranchUnits(event, branch);
+      if (units != null) {
+        detail = !event.strictBranchStock
+            ? strings.repBranchSharedLeft(units)
+            : event.giftsDependOnRule
+                ? strings.repBranchLeftAllOffers(units)
+                : strings.repBranchLeft(units);
+      }
+    }
+    return RepBranchLine(name: branch?.name, detail: detail, onTap: _pickRepBranch);
+  }
+
+  /// Tells the rep, before the game, that the receipt is certainly from
+  /// another branch. The game opens however the message closes.
+  Future<void> _noticeOtherBranch(
+    Iterable<ReceiptBranchResolution> receipt,
+  ) async {
+    final mine = _repBranch;
+    final others = receiptBranchesOtherThan(mine, receipt);
+    if (mine == null ||
+        others.isEmpty ||
+        widget.isPortalPreview ||
+        _repBranchIndex.hasOpenEvents) {
+      return;
+    }
+    final change = await showRepBranchMismatchDialog(
+      context,
+      strings: AppStrings.fromLocale(ref.read(localeProvider).languageCode),
+      mine: mine,
+      receipt: others,
+    );
+    if (change && mounted) await _setRepBranch(others.single);
+  }
+
+  /// Tests only: the notice every save path runs before its game.
+  @visibleForTesting
+  Future<void> debugNoticeOtherBranch(
+    Iterable<ReceiptBranchResolution> receipt,
+  ) => _noticeOtherBranch(receipt);
 
   void _watchRepSession() {
     // TAG-92: the brand portal session belongs to the portal, not to the rep.
@@ -1971,6 +2091,17 @@ class _ClientReceiptUploadScreenState
             _aiPhaseText = '';
           });
 
+          // TAG-198: every campaign's own certain branch for this receipt.
+          if (!mounted) return;
+          await _noticeOtherBranch([
+            for (final q in summary.qualifiedCampaigns)
+              ReceiptBranchResolver.resolve(
+                q.campaign,
+                result.branchDetected,
+                receiptNumber: result.receiptNumber,
+              ),
+          ]);
+
           final bundleGroupId =
               'BUNDLE_${DateTime.now().millisecondsSinceEpoch}_${math.Random().nextInt(9999)}';
           if (!mounted) return;
@@ -2603,6 +2734,10 @@ class _ClientReceiptUploadScreenState
           );
       final String? resolvedBranchId = branchResolution.id;
       final String resolvedCanonicalBranchName = branchResolution.name;
+
+      // TAG-198: the receipt is saved; one place before every game.
+      await _noticeOtherBranch([branchResolution]);
+      if (!mounted) return;
 
       final branchIdentifier =
           (resolvedCanonicalBranchName.isNotEmpty
@@ -3736,6 +3871,7 @@ class _ClientReceiptUploadScreenState
       body: M3Scope(
         child: RepReceiptCaptureView(
           strings: strings,
+          branchLine: _repBranchLine(strings),
           actions: [
             RepPageAction(
               identifier: E2eIds.promoterBrief,
@@ -3754,24 +3890,32 @@ class _ClientReceiptUploadScreenState
               icon: Icons.card_giftcard_rounded,
               label: strings.repStockAction,
               tooltip: strings.promoterGiftsBalanceTooltip,
-              onPressed: () => CampaignGiftBalanceDialog.show(
-                context,
-                event,
-                isPortalPreview: widget.isPortalPreview,
-                portalBranch: PortalBranchScope.read(context)?.branch,
-              ),
+              onPressed: () async {
+                await CampaignGiftBalanceDialog.show(
+                  context,
+                  event,
+                  isPortalPreview: widget.isPortalPreview,
+                  portalBranch: PortalBranchScope.read(context)?.branch,
+                );
+                // TAG-198: the pin may have changed in there.
+                if (mounted) await _refreshRepBranch();
+              },
             ),
             RepPageAction(
               identifier: E2eIds.promoterInvoices,
               icon: Icons.receipt_long_rounded,
               label: strings.repInvoicesAction,
               tooltip: strings.promoterInvoicesLogTooltip,
-              onPressed: () => PromoterInvoicesDialog.show(
-                context,
-                event,
-                isPortalPreview: widget.isPortalPreview,
-                portalBranch: PortalBranchScope.read(context)?.branch,
-              ),
+              onPressed: () async {
+                await PromoterInvoicesDialog.show(
+                  context,
+                  event,
+                  isPortalPreview: widget.isPortalPreview,
+                  portalBranch: PortalBranchScope.read(context)?.branch,
+                );
+                // TAG-198: the pin may have changed in there.
+                if (mounted) await _refreshRepBranch();
+              },
             ),
           ],
           // Mohamed (1 Dec): a short fixed card so the page fits one phone

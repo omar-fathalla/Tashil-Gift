@@ -63,21 +63,14 @@ class PortalBranchPicker extends StatefulWidget {
 class _PortalBranchPickerState extends State<PortalBranchPicker> {
   String _query = '';
 
-  static String _fold(String s) => s
-      .trim()
-      .toLowerCase()
-      .replaceAll(RegExp('[أإآ]'), 'ا')
-      .replaceAll('ة', 'ه')
-      .replaceAll('ى', 'ي');
-
   @override
   Widget build(BuildContext context) {
     final strings = widget.strings;
     final selected = widget.selected;
-    final q = _fold(_query);
+    final q = _query.trim();
     final shown = [
       for (final b in widget.branches)
-        if (q.isEmpty || _fold(b.name).contains(q) || b.code.contains(q)) b,
+        if (b.matchesQuery(q)) b,
     ];
     void choose(PortalBranchOption? b) => Navigator.of(context).pop((branch: b));
 
