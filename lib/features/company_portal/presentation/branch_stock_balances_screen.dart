@@ -20,7 +20,9 @@ import '../../admin/domain/campaign_stock_integrity.dart';
 import '../../admin/domain/company_gift_model.dart';
 import '../domain/campaign_stock_settlement_model.dart';
 import '../domain/branch_claim_tally.dart';
+import '../domain/portal_branch_filter.dart';
 import '../domain/portal_scope.dart';
+import 'widgets/portal_branch_scope.dart';
 
 /// Branch Stock Balances Screen (شاشة تغذية وإدارة أرصدة الفروع)
 /// Central hub where Company Manager sets, bulk distributes, increases, and syncs
@@ -52,6 +54,15 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
   @override
   bool get wantKeepAlive => true;
 
+  /// TAG-193: the brand portal's picked branch; null elsewhere.
+  PortalBranchFilter? _portalBranch;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _portalBranch = PortalBranchScope.maybeOf(context)?.filter;
+  }
+
   int _viewMode = 0; // 0: Matrix Grid, 1: Branch Cards
   final TextEditingController _searchController = TextEditingController();
   final TextEditingController _bulkQtyController = TextEditingController();
@@ -69,6 +80,7 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
 
   /// TAG-188: several campaigns on screen at once. One cell then stands for
   /// all of them, so the view is a summary: no edit, save or settlement.
+  /// The brand portal's picked branch (TAG-193) is a view of the same kind.
   bool _isCombined = false;
   bool get _readOnly => widget.isReadOnly || _isCombined;
 
@@ -362,6 +374,29 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
     }
   }
 
+  /// The settlement's numbers of [branchName]. Settlements are kept by the
+  /// branch's name at the time, so the portal's branch is also looked up as
+  /// the campaign writes it, then by the one entry with the same full name.
+  Map<String, dynamic>? _settlementOf(String branchName) {
+    final snapshots = _selectedSettlement?.branchSnapshots;
+    if (snapshots == null) return null;
+    final portalBranch = _portalBranch;
+    if (portalBranch == null) return snapshots[branchName] as Map<String, dynamic>?;
+    final event = portalBranch.index.events.where((e) => e.id == _selectedSettlement!.campaignId).firstOrNull;
+    final names = {
+      branchName,
+      if (event != null) portalBranch.index.inEvent(portalBranch.branch, event)?.name ?? branchName,
+    };
+    for (final name in names) {
+      final exact = snapshots[name];
+      if (exact is Map) return Map<String, dynamic>.from(exact);
+    }
+    final same = snapshots.entries
+        .where((e) => names.any((n) => CompanyGiftsService.matchesBranchName(e.key, n)))
+        .toList();
+    return same.length == 1 ? Map<String, dynamic>.from(same.single.value as Map) : null;
+  }
+
   Future<void> _exportExcelReport({
     required List<EventModel> events,
     required List<CompanyGiftModel> masterGifts,
@@ -384,6 +419,10 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
         excel.rename(defaultSheet, sheetName);
       }
       final sheet = excel[sheetName];
+
+      if (_portalBranch != null) {
+        sheet.appendRow([xl.TextCellValue(strings.branchField), xl.TextCellValue(_portalBranch!.branch.name)]);
+      }
 
       // Header row
       final headers = <xl.CellValue>[
@@ -412,9 +451,7 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
           xl.TextCellValue(branch),
         ];
 
-        final branchSnapshot = _selectedSettlement != null
-            ? (_selectedSettlement!.branchSnapshots[branch] as Map<String, dynamic>?)
-            : null;
+        final branchSnapshot = _settlementOf(branch);
 
         for (final gift in masterGifts) {
           final giftKey = gift.id.isNotEmpty ? gift.id : gift.giftName;
@@ -461,7 +498,7 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
         final timestamp = '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
         final slug = widget.lockedCompanySlug ?? 'company';
         final prefix = _selectedSettlement != null ? 'Settlement' : 'Balances';
-        final fileName = 'Tashil_${prefix}_${slug}_$timestamp.xlsx';
+        final fileName = 'Tashil_${prefix}_${slug}_${_portalBranch == null ? '' : '${_portalBranch!.filePart}_'}$timestamp.xlsx';
 
         downloadFileBytes(
           bytes: fileBytes,
@@ -1130,7 +1167,14 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
     required List<DocumentSnapshot> txDocs,
     List<CampaignStockSettlementModel> settlements = const [],
   }) {
-    _isCombined = events.length > 1;
+    final portalBranch = _portalBranch;
+    final bool branchMissing = PortalBranchMissing.applies(portalBranch, events);
+    final bool sharedStock = portalBranch != null && events.any(PortalBranchFilter.sharesStock);
+    // The gift columns stay the campaign's, also where this branch has none.
+    final EventModel? singleCampaign = events.length == 1 ? events.first : null;
+    var unknownBranch = 0, unknownBranchAccepted = 0;
+    if (portalBranch != null) events = [for (final e in events) if (portalBranch.hasBranch(e)) portalBranch.narrow(e)];
+    _isCombined = portalBranch != null || events.length > 1;
     _selectedSettlement = settlements.where((s) => s.id == _selectedSettlementId).firstOrNull;
 
     // 1. Gather all unique canonical branches, each with its branch id
@@ -1179,7 +1223,7 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
 
     // Filter branches by search query
     final filteredBranches = allBranches.where((b) {
-      if (_searchQuery.isEmpty) return true;
+      if (_searchQuery.isEmpty || portalBranch != null) return true;
       return b.toLowerCase().contains(_searchQuery);
     }).toList();
 
@@ -1191,8 +1235,8 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
 
     // Determine effective gifts for the selected campaign vs all campaigns
     final List<CompanyGiftModel> effectiveGifts;
-    if (events.length == 1) {
-      final singleEvent = events.first;
+    if (singleCampaign != null) {
+      final singleEvent = singleCampaign;
       final campaignGiftKeys = <String>{};
       for (final p in singleEvent.allocatedPrizes) {
         if (p.giftId.isNotEmpty) campaignGiftKeys.add(p.giftId.toLowerCase().trim());
@@ -1237,8 +1281,8 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
       final docCampId = CampaignStockSettlementModel.campaignIdOf(data);
 
       // Strictly isolate transactions to the active campaign when scoped
-      if (events.length == 1) {
-        final targetCampId = events.first.id;
+      if (singleCampaign != null) {
+        final targetCampId = singleCampaign.id;
         if (docCampId.isNotEmpty && docCampId != targetCampId) {
           continue; // Belongs to another campaign of the same brand
         }
@@ -1263,14 +1307,25 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
         }
       }
 
-      final rawBranch = (data['canonical_branch'] ?? data['branch_detected'] ?? data['branchName'] ?? data['branch'] ?? '').toString().trim();
-      final rawBranchId = (data['branch_id'] ?? data['branchId'] ?? '').toString().trim();
-      if (rawBranch.isEmpty && rawBranchId.isEmpty) continue;
+      final String? matchedBranch;
+      if (portalBranch != null) {
+        final receiptBranch = portalBranch.index.branchOf(data);
+        if (receiptBranch == null) {
+          unknownBranch++;
+          if (data['status'] == 'accepted' || data['is_valid'] == true) unknownBranchAccepted++;
+        }
+        if (receiptBranch == null || !receiptBranch.isSame(portalBranch.branch)) continue;
+        matchedBranch = portalBranch.branch.name;
+      } else {
+        final rawBranch = (data['canonical_branch'] ?? data['branch_detected'] ?? data['branchName'] ?? data['branch'] ?? '').toString().trim();
+        final rawBranchId = (data['branch_id'] ?? data['branchId'] ?? '').toString().trim();
+        if (rawBranch.isEmpty && rawBranchId.isEmpty) continue;
 
-      // TAG-156: the receipt's branch id first, then the one branch whose
-      // name the receipt names. No partial name match.
-      final String? matchedBranch = branchNameById[rawBranchId] ??
-          CompanyGiftsService.resolveBranchName(rawBranch, allBranches);
+        // TAG-156: the receipt's branch id first, then the one branch whose
+        // name the receipt names. No partial name match.
+        matchedBranch = branchNameById[rawBranchId] ??
+            CompanyGiftsService.resolveBranchName(rawBranch, allBranches);
+      }
       if (matchedBranch == null) continue;
 
       final branchTally = claimTallies
@@ -1427,9 +1482,16 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
       totalAllocatedStock = _selectedSettlement!.totalAllocatedBefore;
       totalClaimedStock = _selectedSettlement!.totalClaimed;
     }
+    var settledReturned = _selectedSettlement?.totalReturned ?? 0;
+    if (_selectedSettlement != null && portalBranch != null) {
+      final snapshot = _settlementOf(portalBranch.branch.name);
+      totalAllocatedStock = (snapshot?['totalAllocated'] as num?)?.toInt() ?? 0;
+      totalClaimedStock = (snapshot?['totalClaimed'] as num?)?.toInt() ?? 0;
+      settledReturned = (snapshot?['totalReturned'] as num?)?.toInt() ?? 0;
+    }
 
     final totalRemainingStock = _selectedSettlement != null
-        ? _selectedSettlement!.totalReturned
+        ? settledReturned
         : (totalAllocatedStock - totalClaimedStock).clamp(0, totalAllocatedStock);
 
     return SingleChildScrollView(
@@ -1440,6 +1502,23 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
           // 1. Header Title
           _buildHeaderTitle(colorScheme, strings, isAr),
           const SizedBox(height: 16),
+
+          if (branchMissing) ...[
+            _buildWaveAndCampaignSelectorCard(
+              colorScheme: colorScheme,
+              isAr: isAr,
+              settlements: settlements,
+              allEvents: allEvents,
+            ),
+            const SizedBox(height: 16),
+            PortalBranchMissing(strings: strings),
+          ] else ...[
+          PortalBranchLine(
+            strings: strings,
+            unknown: unknownBranch,
+            unknownAccepted: unknownBranchAccepted,
+            sharedStock: sharedStock,
+          ),
 
           // 2. 4 Executive KPI Cards (First section at the top! 2x2 on mobile & tablet, 4 on desktop)
           _buildKpiGrid(
@@ -1568,7 +1647,9 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      !widget.isReadOnly
+                      !widget.isReadOnly && portalBranch != null
+                          ? strings.portalBranchReadOnlyStock
+                          : !widget.isReadOnly
                           ? (isAr
                               ? 'ده إجمالي كل الحملات للعرض بس. اختار حملة من القايمة فوق عشان تعدّل الأرصدة أو تعمل تسوية.'
                               : 'This is the total of all campaigns, for viewing only. Pick a campaign above to edit balances or settle.')
@@ -1669,8 +1750,10 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    searchField,
-                    const SizedBox(height: 10),
+                    if (portalBranch == null) ...[
+                      searchField,
+                      const SizedBox(height: 10),
+                    ],
                     SizedBox(width: double.infinity, child: segmentBtn),
                   ],
                 );
@@ -1678,8 +1761,10 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
 
               return Row(
                 children: [
-                  Expanded(flex: 3, child: searchField),
-                  const SizedBox(width: 14),
+                  if (portalBranch == null) ...[
+                    Expanded(flex: 3, child: searchField),
+                    const SizedBox(width: 14),
+                  ],
                   Expanded(flex: 2, child: segmentBtn),
                 ],
               );
@@ -1768,6 +1853,7 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
                 ),
               ),
             ),
+          ],
           ],
         ],
       ),
@@ -3026,7 +3112,7 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
       final giftKey = gift.id.isNotEmpty ? gift.id : gift.giftName;
 
       if (_selectedSettlement != null) {
-        final branchSnapshot = _selectedSettlement!.branchSnapshots[branchName] as Map<String, dynamic>?;
+        final branchSnapshot = _settlementOf(branchName);
         final giftData = (branchSnapshot?['gifts'] as Map<String, dynamic>?)?[giftKey];
         final alloc = (giftData?['allocated'] as num?)?.toInt() ?? 0;
         final claimed = (giftData?['claimed'] as num?)?.toInt() ?? 0;
@@ -3405,9 +3491,7 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
         int branchAllocatedSum = 0;
         int branchClaimedSum = 0;
 
-        final branchSnapshot = _selectedSettlement != null
-            ? (_selectedSettlement!.branchSnapshots[branchName] as Map<String, dynamic>?)
-            : null;
+        final branchSnapshot = _settlementOf(branchName);
 
         if (_selectedSettlement != null) {
           branchAllocatedSum = (branchSnapshot?['totalAllocated'] as num?)?.toInt() ?? 0;
