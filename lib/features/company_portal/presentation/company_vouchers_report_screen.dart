@@ -118,6 +118,52 @@ class CompanyVouchersReportScreen extends ConsumerStatefulWidget {
 
   @override
   ConsumerState<CompanyVouchersReportScreen> createState() => _CompanyVouchersReportScreenState();
+
+  /// How many vouchers of one kind a receipt gave.
+  ///
+  /// The receipt can name its gift in several fields; only the first one that
+  /// is filled counts, so one voucher is never counted twice.
+  static int receiptVoucherCount(
+    Map<String, dynamic> data, {
+    required String giftName,
+    required double denomination,
+  }) {
+    final target = giftName.trim().toLowerCase();
+
+    int count(String rawName, {num? unitValue, bool voucher = false, num? quantity}) {
+      final name = rawName.trim().toLowerCase();
+      if (!voucher && !_CompanyVouchersReportScreenState._isVoucherText(name)) return 0;
+      final value = _CompanyVouchersReportScreenState._extractDenomination(name, unitValue?.toDouble() ?? 0.0);
+      final same = value > 0 && denomination > 0
+          ? (value - denomination).abs() < 0.01
+          : name.isNotEmpty && name == target;
+      return same ? (quantity ?? 1).toInt() : 0;
+    }
+
+    int countMaps(List<dynamic> gifts) {
+      var n = 0;
+      for (final g in gifts.whereType<Map>()) {
+        n += count(
+          (g['giftName'] ?? g['name'] ?? '').toString(),
+          unitValue: (g['unitValue'] ?? g['unit_value']) as num?,
+          voucher: g['isVoucher'] == true || g['is_voucher'] == true || g['giftType'] == 'voucher',
+          quantity: (g['quantity'] ?? g['count']) as num?,
+        );
+      }
+      return n;
+    }
+
+    final claimed = (data['claimed_gifts'] as List?) ?? const [];
+    if (claimed.isNotEmpty) return countMaps(claimed);
+    final linked = ((data['linkedGifts'] ?? data['linked_gifts']) as List?) ?? const [];
+    if (linked.isNotEmpty) return countMaps(linked);
+    final won = [for (final p in (data['prizes_won'] as List?) ?? const []) '$p'.trim()]..removeWhere((p) => p.isEmpty);
+    if (won.isNotEmpty) return won.fold(0, (n, p) => n + count(p));
+    final single = (data['prize_won'] ?? data['prizeName'] ?? '').toString().trim();
+    if (single.isNotEmpty && single != 'null' && single != 'لم يفز') return count(single);
+    final value = ((data['voucher_value'] ?? data['voucherValue']) as num?)?.toDouble() ?? 0.0;
+    return value > 0 && (value - denomination).abs() < 0.01 ? 1 : 0;
+  }
 }
 
 class _CompanyVouchersReportScreenState extends ConsumerState<CompanyVouchersReportScreen>
@@ -129,11 +175,25 @@ class _CompanyVouchersReportScreenState extends ConsumerState<CompanyVouchersRep
 
   /// TAG-193: the brand portal's picked branch; null elsewhere.
   PortalBranchFilter? _portalBranch;
+  PortalBranchIndex? _sharedIndex;
+  PortalBranchIndex? _ownIndex;
+
+  /// The portal's branch index, or one built here where there is none
+  /// (`/ops/`, `/ep/`, the admin dashboard).
+  PortalBranchIndex _indexFor(List<EventModel> events) {
+    final shared = _sharedIndex;
+    if (shared != null) return shared;
+    final own = _ownIndex;
+    if (own != null && own.signature == PortalBranchIndex.signatureOf(events, const {})) return own;
+    return _ownIndex = PortalBranchIndex.build(events);
+  }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _portalBranch = PortalBranchScope.maybeOf(context)?.filter;
+    final scope = PortalBranchScope.maybeOf(context);
+    _portalBranch = scope?.filter;
+    _sharedIndex = scope?.index;
   }
 
   String? _selectedEventId;
@@ -251,6 +311,8 @@ class _CompanyVouchersReportScreenState extends ConsumerState<CompanyVouchersRep
     return clean.contains('قسيمة') ||
         clean.contains('قسائم') ||
         clean.contains('فوتشر') ||
+        clean.contains('فواتشر') ||
+        clean.contains('فاوتشر') ||
         clean.contains('voucher') ||
         clean.contains('كوبون') ||
         clean.contains('coupon') ||
@@ -294,20 +356,18 @@ class _CompanyVouchersReportScreenState extends ConsumerState<CompanyVouchersRep
     return null;
   }
 
-
   static AggregatedVoucherMetrics _calculateVoucherMetrics({
     required List<EventModel> filteredEvents,
     required List<CompanyGiftModel> masterGifts,
     required String? selectedBranch,
     required int Function(
       String giftName,
-      int rawClaimed, [
-      String? branchName,
-      String? branchId,
-      String? eventId,
-      double? unitValue,
-      bool? isVoucher,
-    ]) getReconciledClaimed,
+      int rawClaimed,
+      String branchName,
+      String branchId,
+      EventModel event,
+      double unitValue,
+    ) getReconciledClaimed,
     required bool isAr,
   }) {
     final Map<double, VoucherDenominationStats> denominationMap = {};
@@ -389,13 +449,13 @@ class _CompanyVouchersReportScreenState extends ConsumerState<CompanyVouchersRep
         final txBranchClaimed = getReconciledClaimed(
           matchingMasterGift?.giftName ?? prize.name,
           rawBranchClaimed,
-          branchKey,
+          prize.branchName,
           prize.branchId,
-          event.id,
+          event,
           denom,
-          true,
         );
-        final branchClaimed = txBranchClaimed > rawBranchClaimed ? txBranchClaimed : rawBranchClaimed;
+        // Never above the allocation, so allocated = claimed + remaining.
+        final branchClaimed = txBranchClaimed.clamp(rawBranchClaimed, prize.allocatedQuantity);
         final branchRemaining = (prize.allocatedQuantity - branchClaimed).clamp(0, prize.allocatedQuantity);
 
         if (branchKey.isNotEmpty) {
@@ -682,101 +742,34 @@ class _CompanyVouchersReportScreenState extends ConsumerState<CompanyVouchersRep
         ..add(portalBranch.branch.name);
     }
 
-    bool matchesBranchName(String b1, String b2) {
-      if (b1 == b2) return true;
-      final c1 = b1.replaceAll(RegExp(r'\s*\([^)]*\)'), '').replaceAll(RegExp(r'فرع\s+'), '').trim().toLowerCase();
-      final c2 = b2.replaceAll(RegExp(r'\s*\([^)]*\)'), '').replaceAll(RegExp(r'فرع\s+'), '').trim().toLowerCase();
-      return c1 == c2 || b1.toLowerCase().contains(c2) || b2.toLowerCase().contains(c1);
-    }
+    // TAG-195: the branch comes from the shared index, never from part of a name.
+    final receipts = [for (final d in txDocs) d.data() as Map<String, dynamic>];
+    final branchIndex = _indexFor(companyEvents);
+    final receiptBranches = portalBranch != null ? const [] : [for (final r in receipts) branchIndex.branchOf(r)];
 
     int getReconciledClaimed(
       String giftName,
-      int rawClaimed, [
-      String? branchName,
-      String? branchId,
-      String? eventId,
-      double? unitValue,
-      bool? isVoucher,
-    ]) {
-      if (txDocs.isEmpty) return rawClaimed;
+      int rawClaimed,
+      String branchName,
+      String branchId,
+      EventModel event,
+      double unitValue,
+    ) {
       int count = 0;
-      final cleanTargetGiftName = giftName.trim().toLowerCase();
-      final targetDenom = (unitValue != null && unitValue > 0) ? unitValue : _extractDenomination(giftName, 0.0);
-
-      for (final doc in txDocs) {
-        final data = doc.data() as Map<String, dynamic>;
-
-        // Event Scoping
-        if (eventId != null && eventId.isNotEmpty && eventId != 'all' && eventId != 'ALL') {
-          final txEventId = (data['campaignId'] ?? data['event_id'] ?? data['eventId'] ?? '').toString();
-          if (txEventId.isNotEmpty && txEventId != eventId) continue;
+      for (var i = 0; i < receipts.length; i++) {
+        final data = receipts[i];
+        final txEventId = (data['campaignId'] ?? data['event_id'] ?? data['eventId'] ?? '').toString();
+        if (txEventId.isNotEmpty && txEventId != event.id) continue;
+        if (portalBranch == null &&
+            !PortalBranchIndex.isRowReceipt(
+              receiptBranches[i],
+              event,
+              rowBranchId: branchId,
+              rowBranchName: branchName,
+            )) {
+          continue;
         }
-
-        // Branch Scoping
-        if (portalBranch == null && branchName != null && branchName.isNotEmpty && branchName != (isAr ? 'كافة الفروع' : 'All Branches')) {
-          final txBranch = (data['canonical_branch'] ?? data['branch_detected'] ?? data['branchName'] ?? data['branch'] ?? '').toString().trim();
-          if (txBranch.isNotEmpty && !matchesBranchName(branchName, txBranch)) {
-            continue;
-          }
-        }
-
-        // 1. claimed_gifts
-        final claimedGifts = (data['claimed_gifts'] as List?) ?? [];
-        if (claimedGifts.isNotEmpty) {
-          for (final cg in claimedGifts) {
-            if (cg is Map) {
-              final cgMap = Map<String, dynamic>.from(cg);
-              final gName = (cgMap['giftName'] ?? cgMap['name'] ?? '').toString().trim().toLowerCase();
-              final gVal = (cgMap['unitValue'] ?? cgMap['unit_value'] as num?)?.toDouble() ?? _extractDenomination(gName, 0.0);
-              final isV = cgMap['isVoucher'] == true || cgMap['is_voucher'] == true || _isVoucherText(gName);
-
-              if (isV && (gVal == targetDenom || gName == cleanTargetGiftName || gName.contains(cleanTargetGiftName))) {
-                count += ((cgMap['quantity'] ?? cgMap['count'] ?? 1) as num).toInt();
-              }
-            }
-          }
-        } else {
-          // 2. linkedGifts
-          final linked = (data['linkedGifts'] ?? data['linked_gifts'] as List?) ?? [];
-          if (linked.isNotEmpty) {
-            for (final lg in linked) {
-              if (lg is Map) {
-                final lgMap = Map<String, dynamic>.from(lg);
-                final gName = (lgMap['giftName'] ?? lgMap['name'] ?? '').toString().trim().toLowerCase();
-                final gVal = (lgMap['unitValue'] as num?)?.toDouble() ?? _extractDenomination(gName, 0.0);
-                final isV = lgMap['isVoucher'] == true || lgMap['giftType'] == 'voucher' || _isVoucherText(gName);
-                if (isV && (gVal == targetDenom || gName == cleanTargetGiftName || gName.contains(cleanTargetGiftName))) {
-                  count += ((lgMap['quantity'] ?? 1) as num).toInt();
-                }
-              }
-            }
-          }
-
-          // 3. prizes_won (List)
-          final prizesWon = (data['prizes_won'] as List?) ?? [];
-          for (final p in prizesWon) {
-            final pName = p.toString().trim().toLowerCase();
-            final pVal = _extractDenomination(pName, 0.0);
-            if (_isVoucherText(pName) && (pVal == targetDenom || pName == cleanTargetGiftName || pName.contains(cleanTargetGiftName))) {
-              count += 1;
-            }
-          }
-
-          // 4. prize_won (String)
-          final prizeWon = (data['prize_won'] ?? data['prizeName'] ?? '').toString().trim().toLowerCase();
-          if (prizeWon.isNotEmpty && prizeWon != 'null' && prizeWon != 'لم يفز') {
-            final pVal = _extractDenomination(prizeWon, 0.0);
-            if (_isVoucherText(prizeWon) && (pVal == targetDenom || prizeWon == cleanTargetGiftName || prizeWon.contains(cleanTargetGiftName))) {
-              count += 1;
-            }
-          }
-
-          // 5. voucher_value
-          final vVal = (data['voucher_value'] ?? data['voucherValue'] as num?)?.toDouble() ?? 0.0;
-          if (vVal > 0 && vVal == targetDenom && count == 0) {
-            count += 1;
-          }
-        }
+        count += CompanyVouchersReportScreen.receiptVoucherCount(data, giftName: giftName, denomination: unitValue);
       }
       return count > rawClaimed ? count : rawClaimed;
     }

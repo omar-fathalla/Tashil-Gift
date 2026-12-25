@@ -54,6 +54,7 @@ class AggregatedGiftStock {
     final clean = giftName.toLowerCase();
     return unitValue > 0 &&
         (clean.contains('فواتشر') ||
+            clean.contains('فاوتشر') ||
             clean.contains('فوتشر') ||
             clean.contains('قسيمة') ||
             clean.contains('قسائم') ||
@@ -139,11 +140,25 @@ class _CompanyPrizesStockReportScreenState
 
   /// TAG-193: the brand portal's picked branch; null elsewhere.
   PortalBranchFilter? _portalBranch;
+  PortalBranchIndex? _sharedIndex;
+  PortalBranchIndex? _ownIndex;
+
+  /// The portal's branch index, or one built here where there is none
+  /// (`/ops/`, `/ep/`, the admin dashboard).
+  PortalBranchIndex _indexFor(List<EventModel> events) {
+    final shared = _sharedIndex;
+    if (shared != null) return shared;
+    final own = _ownIndex;
+    if (own != null && own.signature == PortalBranchIndex.signatureOf(events, const {})) return own;
+    return _ownIndex = PortalBranchIndex.build(events);
+  }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _portalBranch = PortalBranchScope.maybeOf(context)?.filter;
+    final scope = PortalBranchScope.maybeOf(context);
+    _portalBranch = scope?.filter;
+    _sharedIndex = scope?.index;
   }
 
   // Search & Filter State
@@ -1875,7 +1890,9 @@ class _CompanyPrizesStockReportScreenState
         .replaceAll('٧', '7')
         .replaceAll('٨', '8')
         .replaceAll('٩', '9')
-        .replaceAll(RegExp(r'[^\w\s\d]'), ' ')
+        .replaceAll('\u0640', '')
+        // `\w` is ASCII only: the Arabic letters must be named to be kept.
+        .replaceAll(RegExp(r'[^\w\s\u0621-\u064A\u066E-\u06D3]'), ' ')
         .replaceAll(RegExp(r'\s+'), ' ')
         .trim();
   }
@@ -1883,6 +1900,7 @@ class _CompanyPrizesStockReportScreenState
   static bool _isVoucherText(String text) {
     final clean = text.toLowerCase();
     return clean.contains('فواتشر') ||
+        clean.contains('فاوتشر') ||
         clean.contains('فوتشر') ||
         clean.contains('قسيمة') ||
         clean.contains('قسائم') ||
@@ -1973,7 +1991,9 @@ class _CompanyPrizesStockReportScreenState
     final pDenom = _extractDenomination(prize.name, prize.unitValue, giftType: prize.giftType);
 
     // 2. Exact Normalized Name Match
-    final exactName = masterGifts.where((mg) => _normalizePrizeKey(mg.giftName) == pNameNorm).firstOrNull;
+    final exactName = pNameNorm.isEmpty
+        ? null
+        : masterGifts.where((mg) => _normalizePrizeKey(mg.giftName) == pNameNorm).firstOrNull;
     if (exactName != null) return exactName;
 
     // 3. For Vouchers: Match by EXACT denomination & voucher status
@@ -2064,22 +2084,27 @@ class _CompanyPrizesStockReportScreenState
     }
 
     // 2. Build verified live claimed reconciliation function
+    final receipts = [for (final d in transactionDocs) d.data() as Map<String, dynamic>? ?? const <String, dynamic>{}];
+    // TAG-195: the branch comes from the shared index, never from part of a name.
+    final branchIndex = _indexFor(companyEvents);
+    final receiptBranches = portalBranch != null ? const [] : [for (final r in receipts) branchIndex.branchOf(r)];
+
     int getReconciledClaimed(
       String giftName,
-      int rawClaimed, [
-      String? branchName,
-      String? branchId,
-      String? eventId,
-      double? unitValue,
-      bool? isVoucher,
-    ]) {
+      int rawClaimed,
+      String branchName,
+      String branchId,
+      EventModel event,
+      double unitValue,
+      bool isVoucher,
+    ) {
       int txClaimed = 0;
-      final targetEventId = eventId ?? _selectedEventId;
+      final targetEventId = event.id;
 
-      for (final doc in transactionDocs) {
-        final data = doc.data() as Map<String, dynamic>? ?? {};
+      for (var i = 0; i < receipts.length; i++) {
+        final data = receipts[i];
         final tCampId = (data['campaignId'] ?? data['event_id'] ?? data['campaign_id'] ?? '').toString().trim();
-        if (targetEventId != null && targetEventId.isNotEmpty && tCampId.isNotEmpty && tCampId != targetEventId) {
+        if (targetEventId.isNotEmpty && tCampId.isNotEmpty && tCampId != targetEventId) {
           continue;
         }
 
@@ -2094,9 +2119,14 @@ class _CompanyPrizesStockReportScreenState
           continue;
         }
 
-        if (portalBranch == null && branchName != null && branchName.isNotEmpty) {
-          final branchMatches = _matchesBranchStrict(branchName, branchId ?? '', data);
-          if (!branchMatches) continue;
+        if (portalBranch == null &&
+            !PortalBranchIndex.isRowReceipt(
+              receiptBranches[i],
+              event,
+              rowBranchId: branchId,
+              rowBranchName: branchName,
+            )) {
+          continue;
         }
 
         final dummyPrize = AllocatedPrize(
@@ -2104,10 +2134,10 @@ class _CompanyPrizesStockReportScreenState
           giftId: '',
           allocatedQuantity: 1,
           remainingQuantity: 1,
-          unitValue: unitValue ?? 0.0,
-          giftType: (isVoucher == true || _isVoucherText(giftName)) ? 'voucher' : 'product',
-          branchName: branchName ?? '',
-          branchId: branchId ?? '',
+          unitValue: unitValue,
+          giftType: (isVoucher || _isVoucherText(giftName)) ? 'voucher' : 'product',
+          branchName: branchName,
+          branchId: branchId,
         );
 
         final claimedGifts = (data['claimed_gifts'] as List?) ?? [];
@@ -2207,13 +2237,15 @@ class _CompanyPrizesStockReportScreenState
         final txBranchClaimed = getReconciledClaimed(
           canonicalGiftName,
           rawBranchClaimed,
-          branchKey,
+          prize.branchName,
           prize.branchId,
-          event.id,
+          event,
           canonicalUnitValue,
           canonicalGiftType == 'voucher',
         );
-        final branchClaimed = prize.allocatedQuantity > 0 ? (txBranchClaimed > rawBranchClaimed ? txBranchClaimed : rawBranchClaimed) : 0;
+        // Never above the allocation, so allocated = claimed + remaining. Receipts
+        // of a wave that was already settled can add up to more.
+        final branchClaimed = txBranchClaimed.clamp(rawBranchClaimed, prize.allocatedQuantity);
         final branchRemaining = (prize.allocatedQuantity - branchClaimed).clamp(0, prize.allocatedQuantity);
 
         final existing = aggregatedMap[key];
@@ -4032,13 +4064,13 @@ class _CompanyPrizesStockReportScreenState
     required List<QueryDocumentSnapshot> transactionDocs,
     required int Function(
       String giftName,
-      int rawClaimed, [
-      String? branchName,
-      String? branchId,
-      String? eventId,
-      double? unitValue,
-      bool? isVoucher,
-    ]) getReconciledClaimed,
+      int rawClaimed,
+      String branchName,
+      String branchId,
+      EventModel event,
+      double unitValue,
+      bool isVoucher,
+    ) getReconciledClaimed,
   }) {
     // 1. Collect all distinct branches from filteredEvents
     final List<Map<String, String>> targetBranches = [];
@@ -4097,12 +4129,12 @@ class _CompanyPrizesStockReportScreenState
                 rawClaimed,
                 bName,
                 bId,
-                event.id,
+                event,
                 mg.unitValue,
                 mg.giftType == 'voucher' || mg.isVoucher,
               );
               final branchClaimed = matchingPrize.allocatedQuantity > 0
-                  ? (txClaimed > rawClaimed ? txClaimed : rawClaimed)
+                  ? txClaimed.clamp(rawClaimed, matchingPrize.allocatedQuantity)
                   : txClaimed;
               final branchRemaining = (matchingPrize.allocatedQuantity - branchClaimed).clamp(0, matchingPrize.allocatedQuantity);
 
@@ -4125,7 +4157,7 @@ class _CompanyPrizesStockReportScreenState
                 0,
                 bName,
                 bId,
-                event.id,
+                event,
                 mg.unitValue,
                 mg.giftType == 'voucher' || mg.isVoucher,
               );
@@ -4154,12 +4186,12 @@ class _CompanyPrizesStockReportScreenState
                 rawClaimed,
                 bName,
                 bId,
-                event.id,
+                event,
                 prize.unitValue,
                 prize.giftType == 'voucher' || prize.isVoucher,
               );
               final branchClaimed = prize.allocatedQuantity > 0
-                  ? (txClaimed > rawClaimed ? txClaimed : rawClaimed)
+                  ? txClaimed.clamp(rawClaimed, prize.allocatedQuantity)
                   : txClaimed;
               final branchRemaining = (prize.allocatedQuantity - branchClaimed).clamp(0, prize.allocatedQuantity);
 
@@ -4704,33 +4736,6 @@ class _CompanyPrizesStockReportScreenState
     return dt.year == now.year && dt.month == now.month && dt.day == now.day;
   }
 
-  static bool _matchesBranchStrict(String prizeBranchName, String prizeBranchId, Map<String, dynamic> data) {
-    final normPBranch = _normalizePrizeKey(prizeBranchName);
-    final normPId = _normalizePrizeKey(prizeBranchId);
-
-    if (normPBranch.isEmpty && normPId.isEmpty) return true;
-    if (normPBranch == 'all' || normPBranch.contains('عام') || normPBranch.contains('كافة')) return true;
-
-    final docBranchId = (data['branch_id'] ?? data['branchId'] ?? '').toString().trim();
-    final normDocId = _normalizePrizeKey(docBranchId);
-    if (normPId.isNotEmpty && normDocId.isNotEmpty && (normPId == normDocId || normPId.contains(normDocId) || normDocId.contains(normPId))) {
-      return true;
-    }
-
-    final docBranchName = (data['branch_detected'] ?? data['branch'] ?? data['branchName'] ?? '').toString().trim();
-    final normDocName = _normalizePrizeKey(docBranchName);
-
-    if (normDocName.isEmpty) {
-      return normPBranch.isEmpty || normPBranch.contains('عام') || normPBranch.contains('كافة');
-    }
-
-    if (normDocName == normPBranch || normDocName.contains(normPBranch) || normPBranch.contains(normDocName)) {
-      return true;
-    }
-
-    return false;
-  }
-
   static bool _matchesPrizeStrict(AllocatedPrize prize, Map<String, dynamic> cg) {
     final gId = (cg['giftId'] ?? cg['gift_id'] ?? '').toString().trim();
     if (gId.isNotEmpty && prize.giftId.isNotEmpty && gId == prize.giftId) {
@@ -4745,8 +4750,9 @@ class _CompanyPrizesStockReportScreenState
       return true;
     }
 
-    final cgVal = (cg['unitValue'] ?? cg['unit_value'] as num?)?.toDouble() ?? 0.0;
     final cgIsVoucher = cg['isVoucher'] == true || cg['is_voucher'] == true || _isVoucherText(gName);
+    final cgRawVal = (cg['unitValue'] ?? cg['unit_value'] as num?)?.toDouble() ?? 0.0;
+    final cgVal = cgIsVoucher ? _extractDenomination(gName, cgRawVal, giftType: 'voucher') : cgRawVal;
 
     // Strict voucher denomination matching
     if (prize.isVoucher && cgIsVoucher && prize.unitValue > 0 && cgVal > 0) {
@@ -4755,14 +4761,12 @@ class _CompanyPrizesStockReportScreenState
       }
     }
 
-    // Brand specific match
-    final isClearP = normP.contains('كلير') || normP.contains('clear');
-    final isClearG = normG.contains('كلير') || normG.contains('clear');
-    if (isClearP && isClearG) return true;
-
-    final isTresemmeP = normP.contains('تريزيمي') || normP.contains('تريزمي') || normP.contains('tresemme');
-    final isTresemmeG = normG.contains('تريزيمي') || normG.contains('تريزمي') || normG.contains('tresemme');
-    if (isTresemmeP && isTresemmeG) return true;
+    // The same brand under two spellings, only at the same size.
+    bool sameBrand(List<String> names) => names.any(normP.contains) && names.any(normG.contains);
+    if (sameBrand(const ['كلير', 'clear']) || sameBrand(const ['تريزيمي', 'تريزمي', 'tresemme'])) {
+      String size(String s) => RegExp(r'\d+').allMatches(s).map((m) => m.group(0)).join('x');
+      return size(normP).isNotEmpty && size(normP) == size(normG);
+    }
 
     return false;
   }
@@ -5077,8 +5081,12 @@ class _CompanyPrizesStockReportScreenState
           if (cg is Map) {
             final cgMap = Map<String, dynamic>.from(cg);
             final qty = (cgMap['quantity'] as num?)?.toInt() ?? 1;
-            final uVal = (cgMap['unitValue'] ?? cgMap['unit_value'] as num?)?.toDouble() ?? 0.0;
             final isVoucher = cgMap['isVoucher'] == true || cgMap['is_voucher'] == true || _isVoucherText(cgMap['giftName'] ?? '');
+            final rawVal = (cgMap['unitValue'] ?? cgMap['unit_value'] as num?)?.toDouble() ?? 0.0;
+            // Some receipts hold a voucher with value 0; its name has the value.
+            final uVal = isVoucher
+                ? _extractDenomination((cgMap['giftName'] ?? '').toString(), rawVal, giftType: 'voucher')
+                : rawVal;
 
             overallGiftsOnDate += qty;
             if (isVoucher && uVal > 0) {
@@ -5168,10 +5176,20 @@ class _CompanyPrizesStockReportScreenState
     int campaignGiftsOnDate = 0;
     double campaignVouchersValueOnDate = 0.0;
 
+    final branchIndex = _sharedIndex ?? PortalBranchIndex.build([event]);
     for (final doc in transactionDocs) {
       final data = doc.data() as Map<String, dynamic>? ?? {};
       final tCampId = (data['campaignId'] ?? data['event_id'] ?? '').toString();
       if (tCampId.isNotEmpty && tCampId != event.id) continue;
+      final receiptBranch = _portalBranch == null ? branchIndex.branchOf(data) : null;
+      bool onRow(AllocatedPrize prize) =>
+          _portalBranch != null ||
+          PortalBranchIndex.isRowReceipt(
+            receiptBranch,
+            event,
+            rowBranchId: prize.branchId,
+            rowBranchName: prize.branchName,
+          );
       if (data['status'] == 'rejected' || data['is_valid'] == false) continue;
       if (data['game_played'] != true && data['status'] != 'approved' && data['status'] != 'completed') continue;
 
@@ -5198,8 +5216,12 @@ class _CompanyPrizesStockReportScreenState
           if (cg is Map) {
             final cgMap = Map<String, dynamic>.from(cg);
             final qty = (cgMap['quantity'] as num?)?.toInt() ?? 1;
-            final uVal = (cgMap['unitValue'] ?? cgMap['unit_value'] as num?)?.toDouble() ?? 0.0;
             final isVoucher = cgMap['isVoucher'] == true || cgMap['is_voucher'] == true || _isVoucherText(cgMap['giftName'] ?? '');
+            final rawVal = (cgMap['unitValue'] ?? cgMap['unit_value'] as num?)?.toDouble() ?? 0.0;
+            // Some receipts hold a voucher with value 0; its name has the value.
+            final uVal = isVoucher
+                ? _extractDenomination((cgMap['giftName'] ?? '').toString(), rawVal, giftType: 'voucher')
+                : rawVal;
 
             campaignGiftsOnDate += qty;
             if (isVoucher && uVal > 0) {
@@ -5207,7 +5229,7 @@ class _CompanyPrizesStockReportScreenState
             }
 
             for (final prize in event.allocatedPrizes) {
-              if ((_portalBranch != null || _matchesBranchStrict(prize.branchName, prize.branchId, data)) &&
+              if (onRow(prize) &&
                   _matchesPrizeStrict(prize, cgMap)) {
                 final pKey = '${prize.giftId.isNotEmpty ? prize.giftId : prize.name}__${prize.branchName}';
                 disbursedPerPrizeBranch[pKey] = (disbursedPerPrizeBranch[pKey] ?? 0) + qty;
@@ -5231,7 +5253,7 @@ class _CompanyPrizesStockReportScreenState
           if (p.trim().isNotEmpty) {
             campaignGiftsOnDate += 1;
             for (final prize in event.allocatedPrizes) {
-              if ((_portalBranch != null || _matchesBranchStrict(prize.branchName, prize.branchId, data)) &&
+              if (onRow(prize) &&
                   _matchesPrizeStrict(prize, {'giftName': p})) {
                 final pKey = '${prize.giftId.isNotEmpty ? prize.giftId : prize.name}__${prize.branchName}';
                 disbursedPerPrizeBranch[pKey] = (disbursedPerPrizeBranch[pKey] ?? 0) + 1;

@@ -223,6 +223,21 @@ class PortalBranchIndex {
     });
   }
 
+  /// True when the receipt's branch, as [branchOf] gave it, is the branch of a
+  /// stock row (TAG-195). A receipt with no certain branch is on no row. A row
+  /// that names no branch takes every receipt, but only where the campaign's
+  /// whole stock is shared.
+  static bool isRowReceipt(
+    PortalBranchOption? receiptBranch,
+    EventModel event, {
+    required String rowBranchId,
+    required String rowBranchName,
+  }) {
+    final row = PortalBranchOption(id: rowBranchId.trim(), name: rowBranchName.trim());
+    if (row.id.isEmpty && row.name.isEmpty) return PortalBranchFilter.sharesStock(event);
+    return receiptBranch != null && receiptBranch.isSame(row);
+  }
+
   /// [branchOf] as the company's picker lists it, so one branch keeps one
   /// name across campaigns that write it differently.
   PortalBranchOption? companyBranchOf(Map<String, dynamic> data) {
