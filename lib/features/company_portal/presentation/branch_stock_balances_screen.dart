@@ -141,6 +141,7 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
         source,
         byCompany('campaign_stock_settlements'),
         cacheKey: 'balances/settlements/$scope',
+        mayBeEmpty: true,
       )
       ..open(
         'receipts',

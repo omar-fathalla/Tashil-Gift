@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:al_mraay/core/services/firebase_service.dart';
 import 'package:al_mraay/core/services/live_data_freshness.dart';
 import 'package:al_mraay/core/services/live_queries.dart';
+import 'package:al_mraay/core/widgets/live_queries_placeholder.dart';
 import 'package:al_mraay/core/widgets/portal_data_error_view.dart';
 import 'package:al_mraay/features/company_portal/presentation/branch_stock_balances_screen.dart';
 import 'package:al_mraay/features/company_portal/presentation/campaigns_comparison_analytics_screen.dart';
@@ -285,6 +286,21 @@ void main() {
       expect(queries.docs('a'), isEmpty);
     });
 
+    test('an empty copy from the device is nothing to show until the server confirms it', () async {
+      open('a');
+      queries.open('b', source, db.collection('b'), cacheKey: 'unit$_companies/b', mayBeEmpty: true);
+      await source.answer(0, fromCache: true, docs: const []);
+      await source.answer(1, fromCache: true, docs: const []);
+      await pumpEventQueue();
+      expect(queries.docs('a'), isNull);
+      expect(queries.docs('b'), isEmpty);
+      expect(queries.hasAll, isFalse);
+      await source.answer(0, fromCache: false, docs: const []);
+      await pumpEventQueue();
+      expect(queries.docs('a'), isEmpty);
+      expect(queries.hasAll, isTrue);
+    });
+
     test('refresh asks only for the queries the server did not confirm', () async {
       open('a');
       open('b');
@@ -345,6 +361,34 @@ void main() {
         await _settle(tester);
         expect(find.byType(PortalDataErrorView), findsNothing);
         expect(_tappable(tester, s.exportIcon), isTrue);
+        await tester.pumpWidget(const SizedBox());
+      });
+
+      testWidgets('first open without a connection: loading, then a retry, never zeros', (tester) async {
+        final w = await _pump(tester, s.build);
+        for (var i = 0; i < s.queries; i++) {
+          await w.source.answer(i, fromCache: true, docs: const []);
+        }
+        await _settle(tester);
+        expect(find.byType(LiveQueriesPlaceholder), findsOneWidget);
+        expect(find.byIcon(s.exportIcon), findsNothing);
+        await tester.pump(LiveDataFreshness.slowAfter);
+        expect(find.byType(PortalDataErrorView), findsOneWidget);
+        expect(find.text('إعادة المحاولة'), findsOneWidget);
+
+        // The connection is back: the same live queries answer.
+        await _answerAll(tester, w, s.queries, fromCache: false);
+        expect(find.byType(LiveQueriesPlaceholder), findsNothing);
+        expect(_tappable(tester, s.exportIcon), isTrue);
+        await tester.pumpWidget(const SizedBox());
+      });
+
+      testWidgets('saved campaigns with receipts never loaded are not shown as zero', (tester) async {
+        final w = await _pump(tester, s.build);
+        await _answerAll(tester, w, s.queries - 1, fromCache: true);
+        await w.source.answer(s.queries - 1, fromCache: true, docs: const []);
+        await _settle(tester);
+        expect(find.byType(LiveQueriesPlaceholder), findsOneWidget);
         await tester.pumpWidget(const SizedBox());
       });
 
