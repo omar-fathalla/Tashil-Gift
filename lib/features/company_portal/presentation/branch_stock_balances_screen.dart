@@ -24,8 +24,10 @@ import '../../admin/domain/campaign_stock_integrity.dart';
 import '../../admin/domain/company_gift_model.dart';
 import '../domain/campaign_stock_settlement_model.dart';
 import '../domain/branch_claim_tally.dart';
+import '../domain/branch_columns.dart';
 import '../domain/portal_branch_filter.dart';
 import '../domain/portal_scope.dart';
+import '../domain/receipt_gift.dart';
 import 'widgets/portal_branch_scope.dart';
 
 /// Branch Stock Balances Screen (شاشة تغذية وإدارة أرصدة الفروع)
@@ -1110,43 +1112,28 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
 
     // 1. Gather all unique canonical branches, each with its branch id
     // (TAG-156: rows and receipts are matched to a branch by id).
-    final List<String> allBranches = [];
-    final Map<String, String> branchIdByName = {};
-    void addBranch(String name, String id) {
-      final n = name.trim();
-      if (n.isEmpty) return;
-      if (!allBranches.contains(n)) allBranches.add(n);
-      if (id.trim().isNotEmpty && !branchIdByName.containsKey(n)) branchIdByName[n] = id.trim();
-    }
-
+    final columns = BranchColumns();
     for (final event in events) {
       for (var i = 0; i < event.branchNames.length; i++) {
-        addBranch(event.branchNames[i], i < event.branchIds.length ? event.branchIds[i] : '');
+        columns.add(event.branchNames[i], i < event.branchIds.length ? event.branchIds[i] : '');
       }
       // All-branches campaigns list every branch of their chain, so a branch
       // that has no row yet can still be given stock.
       if (event.isAllBranches || event.branchNames.isEmpty) {
         _loadChainBranches(event.retailChainId);
         for (final b in _chainBranches[event.retailChainId.trim()] ?? const <MapEntry<String, String>>[]) {
-          addBranch(b.value, b.key);
+          columns.add(b.value, b.key);
         }
       }
     }
     for (final event in events) {
       for (final prize in event.allocatedPrizes) {
-        final bName = prize.branchName.trim();
-        if (bName.isEmpty) continue;
-        // A row whose id is already shown under another name stays under
-        // that branch; it does not add a second column for the same branch.
-        final idOwner = prize.branchId.trim().isEmpty
-            ? null
-            : branchIdByName.entries.where((e) => e.value == prize.branchId.trim()).map((e) => e.key).firstOrNull;
-        if (idOwner != null) continue;
-        addBranch(bName, prize.branchId);
+        columns.add(prize.branchName, prize.branchId);
       }
     }
+    final allBranches = columns.names;
+    final branchIdByName = columns.idByName;
     _branchIdByName = branchIdByName;
-    final branchNameById = {for (final e in branchIdByName.entries) e.value: e.key};
 
     if (allBranches.isEmpty) {
       allBranches.add(isAr ? 'كافة الفروع / عام' : 'All Branches');
@@ -1248,14 +1235,13 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
         if (receiptBranch == null || !receiptBranch.isSame(portalBranch.branch)) continue;
         matchedBranch = portalBranch.branch.name;
       } else {
-        final rawBranch = (data['canonical_branch'] ?? data['branch_detected'] ?? data['branchName'] ?? data['branch'] ?? '').toString().trim();
+        final rawBranch = (data['canonical_branch'] ?? data['branch_detected'] ?? data['branch_name'] ?? data['branchName'] ?? data['branch'] ?? '').toString().trim();
         final rawBranchId = (data['branch_id'] ?? data['branchId'] ?? '').toString().trim();
         if (rawBranch.isEmpty && rawBranchId.isEmpty) continue;
 
         // TAG-156: the receipt's branch id first, then the one branch whose
         // name the receipt names. No partial name match.
-        matchedBranch = branchNameById[rawBranchId] ??
-            CompanyGiftsService.resolveBranchName(rawBranch, allBranches);
+        matchedBranch = columns.shownNameOf(id: rawBranchId, name: rawBranch);
       }
       if (matchedBranch == null) continue;
 
@@ -1263,17 +1249,23 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
           .putIfAbsent(_isCombined ? docCampId : events.firstOrNull?.id ?? '', () => {})
           .putIfAbsent(matchedBranch, () => BranchClaimTally());
 
+      void addGift(Map<dynamic, dynamic> map) {
+        final gift = ReceiptGift.fromMap(map);
+        branchTally.addEntry(
+          giftId: gift.id,
+          giftName: gift.name,
+          qty: gift.quantity,
+          isVoucher: gift.isVoucher,
+          unitValue: gift.unitValue,
+        );
+      }
+
       // 1. claimed_gifts
       final claimedGifts = (data['claimed_gifts'] as List?) ?? [];
       if (claimedGifts.isNotEmpty) {
         for (final cg in claimedGifts) {
           if (cg is Map) {
-            final cgMap = Map<String, dynamic>.from(cg);
-            final gName = (cgMap['giftName'] ?? cgMap['name'] ?? '').toString().trim().toLowerCase();
-            final gId = (cgMap['giftId'] ?? cgMap['gift_id'] ?? '').toString().trim().toLowerCase();
-            final qty = ((cgMap['quantity'] ?? cgMap['count'] ?? 1) as num).toInt();
-
-            branchTally.addEntry(giftId: gId, giftName: gName, qty: qty);
+            addGift(cg);
           }
         }
       } else {
@@ -1282,12 +1274,7 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
         if (linked.isNotEmpty) {
           for (final lg in linked) {
             if (lg is Map) {
-              final lgMap = Map<String, dynamic>.from(lg);
-              final gName = (lgMap['giftName'] ?? lgMap['name'] ?? '').toString().trim().toLowerCase();
-              final gId = (lgMap['giftId'] ?? lgMap['gift_id'] ?? '').toString().trim().toLowerCase();
-              final qty = ((lgMap['quantity'] ?? 1) as num).toInt();
-
-              branchTally.addEntry(giftId: gId, giftName: gName, qty: qty);
+              addGift(lg);
             }
           }
         }
@@ -1319,6 +1306,13 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
     final knownGiftIds = {for (final g in effectiveGifts) if (g.id.trim().isNotEmpty) g.id};
     final knownGiftNames = {for (final g in effectiveGifts) if (g.giftName.trim().isNotEmpty) g.giftName};
 
+    final voucherGiftByValue = <double, String>{};
+    for (final g in effectiveGifts) {
+      if (g.isVoucher && g.unitValue > 0) {
+        voucherGiftByValue.putIfAbsent(g.unitValue, () => g.id.trim().isNotEmpty ? g.id : g.giftName);
+      }
+    }
+
     // Each claimed gift counts once: by giftId, or by name for entries
     // saved without one (older app versions).
     int claimedOf(String campaignId, String branchName, CompanyGiftModel gift) =>
@@ -1329,6 +1323,7 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
           unitValue: gift.unitValue,
           knownGiftIds: knownGiftIds,
           knownGiftNames: knownGiftNames,
+          voucherGiftByValue: voucherGiftByValue,
         ) ??
         0;
 
