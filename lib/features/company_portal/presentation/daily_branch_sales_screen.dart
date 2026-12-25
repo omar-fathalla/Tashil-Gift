@@ -19,6 +19,8 @@ import '../../admin/domain/event_model.dart';
 import '../../admin/domain/company_gift_model.dart';
 import '../domain/daily_branch_sales_model.dart';
 import '../domain/portal_scope.dart';
+import '../domain/portal_branch_filter.dart';
+import 'widgets/portal_branch_scope.dart';
 import '../../../core/utils/responsive.dart';
 import '../../../core/widgets/m3_adaptive_scaffold.dart';
 
@@ -41,6 +43,20 @@ class DailyBranchSalesScreen extends ConsumerStatefulWidget {
 
 class _DailyBranchSalesScreenState extends ConsumerState<DailyBranchSalesScreen>
     with AutomaticKeepAliveClientMixin {
+  /// TAG-193: the brand portal's picked branch; null = all branches.
+  PortalBranchFilter? _portalBranch;
+
+  /// The brand portal's branches; null in the other portals and the admin.
+  PortalBranchIndex? _portalIndex;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final scope = PortalBranchScope.maybeOf(context);
+    _portalBranch = scope?.filter;
+    _portalIndex = scope?.index;
+  }
+
   @override
   bool get wantKeepAlive => true;
 
@@ -341,8 +357,16 @@ class _DailyBranchSalesScreenState extends ConsumerState<DailyBranchSalesScreen>
         isAr ? 'إجمالي قيمة الفواتشرات' : 'Total Vouchers Value',
       ];
 
+      // A picked branch takes the first row.
+      final headerRow = _portalBranch == null ? 0 : 1;
+      if (_portalBranch != null) {
+        sheet.cell(xl.CellIndex.indexByColumnRow(columnIndex: 0, rowIndex: 0)).value =
+            xl.TextCellValue(isAr ? 'الفرع' : 'Branch');
+        sheet.cell(xl.CellIndex.indexByColumnRow(columnIndex: 1, rowIndex: 0)).value =
+            xl.TextCellValue(_portalBranch!.branch.name);
+      }
       for (var col = 0; col < headers.length; col++) {
-        final cell = sheet.cell(xl.CellIndex.indexByColumnRow(columnIndex: col, rowIndex: 0));
+        final cell = sheet.cell(xl.CellIndex.indexByColumnRow(columnIndex: col, rowIndex: headerRow));
         cell.value = xl.TextCellValue(headers[col]);
         cell.cellStyle = xl.CellStyle(
           bold: true,
@@ -352,7 +376,7 @@ class _DailyBranchSalesScreenState extends ConsumerState<DailyBranchSalesScreen>
         );
       }
 
-      int rowIndex = 1;
+      int rowIndex = headerRow + 1;
       for (final rec in salesRecords) {
         int colIndex = 0;
         sheet.cell(xl.CellIndex.indexByColumnRow(columnIndex: colIndex++, rowIndex: rowIndex)).value = xl.TextCellValue(rec.dateStr);
@@ -412,7 +436,7 @@ class _DailyBranchSalesScreenState extends ConsumerState<DailyBranchSalesScreen>
       final fileBytes = excel.encode();
       if (fileBytes != null) {
         final dateLabel = _isAllDays ? 'all_days' : _formatDateStr(_selectedDate);
-        final fileName = 'daily_sales_${dateLabel}_${DateTime.now().millisecondsSinceEpoch}.xlsx';
+        final fileName = 'daily_sales_${_portalBranch == null ? '' : '${_portalBranch!.filePart}_'}${dateLabel}_${DateTime.now().millisecondsSinceEpoch}.xlsx';
         downloadFileBytes(
           bytes: fileBytes,
           fileName: fileName,
@@ -545,10 +569,16 @@ class _DailyBranchSalesScreenState extends ConsumerState<DailyBranchSalesScreen>
                 }
 
                 final unFilteredTransactions = _persistentTxCache[cacheKey] ?? (txSnap.data?.docs ?? []).map((d) => d.data() as Map<String, dynamic>).toList();
-                final rawTransactions = isCampaignLocked
+                final scopedTransactions = isCampaignLocked
                     ? unFilteredTransactions.where((tx) => tx['campaignId']?.toString() == widget.lockedEventId).toList()
                     : unFilteredTransactions;
-                final cachedSales = _persistentSalesCache[cacheKey];
+                // TAG-193: the raw receipts stay cached once; what is counted
+                // from them depends on the branch and the branch list.
+                final branch = _portalBranch;
+                final rawTransactions =
+                    branch == null ? scopedTransactions : scopedTransactions.where(branch.belongs).toList();
+                final salesKey = '${cacheKey}_${branch?.cacheKey ?? _portalIndex?.signature.hashCode ?? ''}';
+                final cachedSales = _persistentSalesCache[salesKey];
 
                 if (txSnap.connectionState == ConnectionState.waiting && !txSnap.hasData && _lastLoadedRecords == null && cachedSales == null) {
                   return const Center(child: CircularProgressIndicator());
@@ -572,9 +602,9 @@ class _DailyBranchSalesScreenState extends ConsumerState<DailyBranchSalesScreen>
                   }
                 }
 
-                final displayRecords = (rawTransactions.isNotEmpty || cachedSales == null)
-                    ? DailySalesAggregationService.aggregateTransactionsData(
-                        rawTransactions: rawTransactions,
+                List<DailyBranchSalesModel> aggregate(List<Map<String, dynamic>> transactions) =>
+                    DailySalesAggregationService.aggregateTransactionsData(
+                        rawTransactions: transactions,
                         companySlug: effectiveSlug,
                         campaignId: targetEventId,
                         targetDateStr: targetDateStr,
@@ -582,12 +612,25 @@ class _DailyBranchSalesScreenState extends ConsumerState<DailyBranchSalesScreen>
                         companyEventIds: companyEventIds,
                         companyEventNames: companyEventNames,
                         companyTargetNames: companyTargetNames,
-                      )
+                        resolveBranch: _portalIndex == null
+                            ? null
+                            : (tx) {
+                                final b = branch?.branch ?? _portalIndex!.companyBranchOf(tx);
+                                return b == null ? null : (id: b.id, name: b.name);
+                              },
+                      );
+                final displayRecords = (rawTransactions.isNotEmpty || cachedSales == null)
+                    ? aggregate(rawTransactions)
                     : cachedSales;
+                // Same campaign, period and accepted-only rule as the numbers above.
+                final unknownBranch = branch == null
+                    ? 0
+                    : aggregate(scopedTransactions.where((tx) => branch.index.branchOf(tx) == null).toList())
+                        .fold<int>(0, (n, r) => n + r.invoicesCount);
 
                 if (displayRecords.isNotEmpty || rawTransactions.isNotEmpty) {
                   _lastLoadedRecords = displayRecords;
-                  _persistentSalesCache[cacheKey] = displayRecords;
+                  _persistentSalesCache[salesKey] = displayRecords;
                 }
 
                 return _buildContent(
@@ -600,6 +643,7 @@ class _DailyBranchSalesScreenState extends ConsumerState<DailyBranchSalesScreen>
                   currentEvent: currentEvent,
                   masterGifts: masterGifts,
                   records: displayRecords,
+                  unknownBranch: unknownBranch,
                 );
               },
             );
@@ -619,7 +663,10 @@ class _DailyBranchSalesScreenState extends ConsumerState<DailyBranchSalesScreen>
     required EventModel? currentEvent,
     required List<CompanyGiftModel> masterGifts,
     required List<DailyBranchSalesModel> records,
+    int unknownBranch = 0,
   }) {
+    final bool branchMissing =
+        PortalBranchMissing.applies(_portalBranch, currentEvent != null ? [currentEvent] : events);
     final mediaQuery = MediaQuery.of(context);
     final isDesktop = mediaQuery.size.width >= 900;
 
@@ -672,7 +719,9 @@ class _DailyBranchSalesScreenState extends ConsumerState<DailyBranchSalesScreen>
     if (_isAllDays) {
       final Map<String, _ConsolidatedBranchAccumulator> branchAccs = {};
       for (final r in filteredRecords) {
-        final bKey = r.branchName;
+        // In the brand portal the id is already the certain one, so two
+        // branches with one name stay two rows.
+        final bKey = _portalIndex != null && r.branchId.isNotEmpty ? r.branchId : r.branchName;
         final acc = branchAccs.putIfAbsent(
           bKey,
           () => _ConsolidatedBranchAccumulator(
@@ -730,8 +779,13 @@ class _DailyBranchSalesScreenState extends ConsumerState<DailyBranchSalesScreen>
 
         const SizedBox(height: 12),
 
+        if (!branchMissing) PortalBranchLine(
+          strings: strings,
+          unknown: unknownBranch,
+        ),
+
         // 1. The 4 KPI Cards (at the top across mobile, tablet, and desktop)
-        _buildKpiGrid(
+        if (!branchMissing) _buildKpiGrid(
           context: context,
           colorScheme: colorScheme,
           strings: strings,
@@ -752,6 +806,7 @@ class _DailyBranchSalesScreenState extends ConsumerState<DailyBranchSalesScreen>
         ),
 
         const SizedBox(height: 10),
+        if (branchMissing) PortalBranchMissing(strings: strings) else ...[
 
         // 3. Unified Single-Row Button Group: [ اليوم ] [ الإجمالي ] [ التاريخ ] [ إكسل ]
         _buildUnifiedControlsButtonGroup(
@@ -790,6 +845,7 @@ class _DailyBranchSalesScreenState extends ConsumerState<DailyBranchSalesScreen>
           totalDaySales: totalSales,
           currentEvent: currentEvent,
         ),
+        ],
       ],
     );
 
@@ -819,7 +875,7 @@ class _DailyBranchSalesScreenState extends ConsumerState<DailyBranchSalesScreen>
           maxWidth: 1440.0,
           child: M3SupportingPaneLayout(
             body: mainBody,
-            supportingPane: supportingPane,
+            supportingPane: branchMissing ? const SizedBox.shrink() : supportingPane,
             supportingPaneWidth: 320.0,
             showDivider: true,
             crossAxisAlignment: CrossAxisAlignment.start,
