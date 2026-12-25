@@ -24,16 +24,21 @@ class LiveQueries implements DataFreshnessView {
   /// Follows [query] under [name]. Does nothing when [name] already follows
   /// [cacheKey], so it is safe to call from build. [cacheKey] must name the
   /// screen and every filter of the query.
+  ///
+  /// The device answers an empty list both for "none" and for "never loaded".
+  /// So an empty copy counts as nothing to show until the server confirms it,
+  /// except with [mayBeEmpty], for documents a company normally has none of.
   void open(
     String name,
     LiveQuerySource source,
     Query query, {
     required String cacheKey,
+    bool mayBeEmpty = false,
   }) {
     final current = _queries[name];
     if (current?.cacheKey == cacheKey) return;
     current?.dispose();
-    _start(_queries[name] = _LiveQuery(source, query, cacheKey, _changed));
+    _start(_queries[name] = _LiveQuery(source, query, cacheKey, mayBeEmpty, _changed));
   }
 
   void close(String name) => _queries.remove(name)?.dispose();
@@ -42,7 +47,7 @@ class LiveQueries implements DataFreshnessView {
   List<QueryDocumentSnapshot>? docs(String name) =>
       _saved[_queries[name]?.cacheKey];
 
-  /// Every open query has documents to show (an empty list counts).
+  /// Every open query has documents to show, or the server said it has none.
   bool get hasAll =>
       _queries.values.every((q) => _saved.containsKey(q.cacheKey));
 
@@ -123,7 +128,7 @@ class LiveQueries implements DataFreshnessView {
         // empty answer from the server does.
         if (snapshot.docs.isNotEmpty ||
             !snapshot.metadata.isFromCache ||
-            !_saved.containsKey(q.cacheKey)) {
+            (q.mayBeEmpty && !_saved.containsKey(q.cacheKey))) {
           _saved[q.cacheKey] = snapshot.docs;
         }
       },
@@ -132,12 +137,13 @@ class LiveQueries implements DataFreshnessView {
 }
 
 class _LiveQuery {
-  _LiveQuery(this.source, this.query, this.cacheKey, void Function() onChanged)
+  _LiveQuery(this.source, this.query, this.cacheKey, this.mayBeEmpty, void Function() onChanged)
       : freshness = LiveDataFreshness(onChanged: onChanged);
 
   final LiveQuerySource source;
   final Query query;
   final String cacheKey;
+  final bool mayBeEmpty;
   final LiveDataFreshness freshness;
   StreamSubscription<QuerySnapshot>? subscription;
 
