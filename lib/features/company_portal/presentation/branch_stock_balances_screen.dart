@@ -2617,113 +2617,116 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
         );
 
         // 3. Zeroing Button Group: Solid M3 Error Container Tones (Not Washed Out!)
-        final zeroingButtonGroup = Container(
-          height: 44,
-          decoration: BoxDecoration(
-            color: colorScheme.errorContainer.withValues(alpha: 0.45),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: colorScheme.error.withValues(alpha: 0.6), width: 1.2),
-          ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(11),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Material(
-                    color: colorScheme.errorContainer.withValues(alpha: 0.3),
-                    child: InkWell(
-                      onTap: _editLocked ? null : () {
-                        final effectiveGiftKey = _selectedBulkGiftKey ??
-                            (masterGifts.isNotEmpty
-                                ? (masterGifts.first.id.isNotEmpty ? masterGifts.first.id : masterGifts.first.giftName)
-                                : null);
-                        if (effectiveGiftKey != null) {
-                          setState(() {
-                            for (final event in events) {
-                              for (final branchName in branches) {
-                                final cellKey = '${event.id}_${branchName}_$effectiveGiftKey';
-                                _editCell(cellKey, 0);
+        final zeroingButtonGroup = Opacity(
+          opacity: _editLocked ? 0.38 : 1,
+          child: Container(
+            height: 44,
+            decoration: BoxDecoration(
+              color: colorScheme.errorContainer.withValues(alpha: 0.45),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: colorScheme.error.withValues(alpha: 0.6), width: 1.2),
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(11),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Material(
+                      color: colorScheme.errorContainer.withValues(alpha: 0.3),
+                      child: InkWell(
+                        onTap: _editLocked ? null : () {
+                          final effectiveGiftKey = _selectedBulkGiftKey ??
+                              (masterGifts.isNotEmpty
+                                  ? (masterGifts.first.id.isNotEmpty ? masterGifts.first.id : masterGifts.first.giftName)
+                                  : null);
+                          if (effectiveGiftKey != null) {
+                            setState(() {
+                              for (final event in events) {
+                                for (final branchName in branches) {
+                                  final cellKey = '${event.id}_${branchName}_$effectiveGiftKey';
+                                  _editCell(cellKey, 0);
+                                }
                               }
+                            });
+                          }
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(Icons.refresh_rounded, size: 16, color: colorScheme.error),
+                              const SizedBox(width: 6),
+                              Flexible(
+                                child: Text(
+                                  isAr ? 'تصفير الصنف' : 'Zero Item',
+                                  style: GoogleFonts.cairo(
+                                    color: colorScheme.error,
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 12,
+                                  ),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  VerticalDivider(
+                    width: 1,
+                    thickness: 1.2,
+                    color: colorScheme.error.withValues(alpha: 0.6),
+                  ),
+                  Expanded(
+                    child: Material(
+                      color: colorScheme.errorContainer.withValues(alpha: 0.7),
+                      child: InkWell(
+                        onTap: _editLocked ? null : () {
+                          setState(() {
+                            for (final entry in _controllers.entries) {
+                              entry.value.text = '0';
                             }
                           });
-                        }
-                      },
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 10),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(Icons.refresh_rounded, size: 16, color: colorScheme.error),
-                            const SizedBox(width: 6),
-                            Flexible(
-                              child: Text(
-                                isAr ? 'تصفير الصنف' : 'Zero Item',
-                                style: GoogleFonts.cairo(
-                                  color: colorScheme.error,
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 12,
-                                ),
-                                overflow: TextOverflow.ellipsis,
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                isAr ? 'تم تصفير كافة أرصدة الفروع (0) بنجاح - يمكنك إدخال الكميات الجديدة وحفظها' : 'All branch quotas reset to 0',
+                                style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
                               ),
+                              backgroundColor: colorScheme.error,
+                              behavior: SnackBarBehavior.floating,
+                              duration: const Duration(seconds: 3),
                             ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                VerticalDivider(
-                  width: 1,
-                  thickness: 1.2,
-                  color: colorScheme.error.withValues(alpha: 0.6),
-                ),
-                Expanded(
-                  child: Material(
-                    color: colorScheme.errorContainer.withValues(alpha: 0.7),
-                    child: InkWell(
-                      onTap: _editLocked ? null : () {
-                        setState(() {
-                          for (final entry in _controllers.entries) {
-                            entry.value.text = '0';
-                          }
-                        });
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              isAr ? 'تم تصفير كافة أرصدة الفروع (0) بنجاح - يمكنك إدخال الكميات الجديدة وحفظها' : 'All branch quotas reset to 0',
-                              style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
-                            ),
-                            backgroundColor: colorScheme.error,
-                            behavior: SnackBarBehavior.floating,
-                            duration: const Duration(seconds: 3),
+                          );
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(Icons.delete_sweep_rounded, size: 16, color: colorScheme.error),
+                              const SizedBox(width: 6),
+                              Flexible(
+                                child: Text(
+                                  isAr ? 'تصفير كل الأرصدة (0)' : 'Zero All Quotas (0)',
+                                  style: GoogleFonts.cairo(
+                                    color: colorScheme.error,
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 12,
+                                  ),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ],
                           ),
-                        );
-                      },
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 10),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(Icons.delete_sweep_rounded, size: 16, color: colorScheme.error),
-                            const SizedBox(width: 6),
-                            Flexible(
-                              child: Text(
-                                isAr ? 'تصفير كل الأرصدة (0)' : 'Zero All Quotas (0)',
-                                style: GoogleFonts.cairo(
-                                  color: colorScheme.error,
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 12,
-                                ),
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          ],
                         ),
                       ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         );
