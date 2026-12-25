@@ -13,6 +13,7 @@ import '../../../../core/services/firebase_service.dart';
 import '../../../../core/localization/app_strings.dart';
 import '../../../../core/constants/country_currency_config.dart';
 import '../../../admin/domain/event_model.dart';
+import '../../../company_portal/domain/portal_branch_filter.dart';
 import '../../../admin/domain/retail_chain_model.dart';
 import '../../../../core/services/retail_chains_service.dart';
 import '../../../../core/utils/branch_chain_resolver.dart';
@@ -45,16 +46,32 @@ import 'package:al_mraay/core/utils/receipt_date_window.dart';
 class CampaignBriefDialog extends ConsumerStatefulWidget {
   final EventModel event;
 
+  /// The rep page shown inside the brand portal (TAG-193): it starts on the
+  /// portal's branch and never reads or changes the rep's own pinned branch.
+  final bool isPortalPreview;
+  final PortalBranchOption? portalBranch;
+
   const CampaignBriefDialog({
     super.key,
     required this.event,
+    this.isPortalPreview = false,
+    this.portalBranch,
   });
 
   /// Opens the brief with the M3 enter and exit transition.
-  static Future<void> show(BuildContext context, EventModel event) {
+  static Future<void> show(
+    BuildContext context,
+    EventModel event, {
+    bool isPortalPreview = false,
+    PortalBranchOption? portalBranch,
+  }) {
     return showTashilDialog<void>(
       context: context,
-      builder: (ctx) => CampaignBriefDialog(event: event),
+      builder: (ctx) => CampaignBriefDialog(
+        event: event,
+        isPortalPreview: isPortalPreview,
+        portalBranch: portalBranch,
+      ),
     );
   }
 
@@ -314,7 +331,12 @@ class _CampaignBriefDialogState extends ConsumerState<CampaignBriefDialog> {
                 children: [
                   Expanded(
                     child: FilledButton.tonalIcon(
-                      onPressed: () => CampaignGiftBalanceDialog.show(context, event),
+                      onPressed: () => CampaignGiftBalanceDialog.show(
+                        context,
+                        event,
+                        isPortalPreview: widget.isPortalPreview,
+                        portalBranch: widget.portalBranch,
+                      ),
                       icon: const Icon(Icons.card_giftcard_rounded),
                       label: Text(strings.repGuidePrizesBtn),
                     ),
@@ -322,7 +344,12 @@ class _CampaignBriefDialogState extends ConsumerState<CampaignBriefDialog> {
                   const SizedBox(width: TashilSpacing.sm),
                   Expanded(
                     child: FilledButton.tonalIcon(
-                      onPressed: () => PromoterInvoicesDialog.show(context, event),
+                      onPressed: () => PromoterInvoicesDialog.show(
+                        context,
+                        event,
+                        isPortalPreview: widget.isPortalPreview,
+                        portalBranch: widget.portalBranch,
+                      ),
                       icon: const Icon(Icons.receipt_long_rounded),
                       label: Text(strings.repGuideInvoicesBtn),
                     ),

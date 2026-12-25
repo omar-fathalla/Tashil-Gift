@@ -388,6 +388,52 @@ class AppStrings {
     en: 'Read-only report of gift stock and its movements',
     hi: 'Read-only report of gift stock and its movements',
   );
+  // Brand portal branch filter (TAG-193).
+  String get portalBranchPick => _t(ar: 'تحديد الفرع', en: 'Choose branch', hi: 'शाखा चुनें');
+  String get portalBranchAll => _t(ar: 'كل الفروع', en: 'All branches', hi: 'सभी शाखाएं');
+  String get portalBranchShowAll => _t(ar: 'اعرض كل الفروع', en: 'Show all branches', hi: 'सभी शाखाएं दिखाएं');
+  String get portalBranchPickHint => _t(
+    ar: 'كل الأقسام والتصدير هيعرضوا الفرع ده بس، والاختيار بيفضل محفوظ.',
+    en: 'Every section and export shows this branch only. The choice is saved.',
+    hi: 'हर अनुभाग और निर्यात केवल यही शाखा दिखाएगा। चयन सहेजा जाता है।',
+  );
+  String get portalBranchSearch => _t(ar: 'ابحث عن فرع', en: 'Search branches', hi: 'शाखा खोजें');
+  String get portalBranchNoResults => _t(ar: 'مفيش فرع بالاسم ده', en: 'No branch found', hi: 'कोई शाखा नहीं मिली');
+  String portalBranchCode(String code) => _t(ar: 'كود $code', en: 'Code $code', hi: 'कोड $code');
+  String portalBranchOnly(String name) {
+    final arName = name.trim().startsWith('فرع') ? name.trim() : 'فرع ${name.trim()}';
+    return _t(ar: '$arName بس', en: '$name only', hi: 'केवल $name');
+  }
+
+  String portalBranchUnknownReceipts(int count, int accepted) => _t(
+    ar: '$count فاتورة فرعها مش معروف ومش محسوبة هنا${accepted > 0 ? ' (منها $accepted مقبولة)' : ''}',
+    en: '$count invoices with no known branch are not counted here${accepted > 0 ? ' ($accepted accepted)' : ''}',
+    hi: '$count इनवॉइस की शाखा अज्ञात है, यहां शामिल नहीं${accepted > 0 ? ' ($accepted स्वीकृत)' : ''}',
+  );
+  String get portalBranchSharedStock => _t(
+    ar: 'رصيد الهدايا في الحملة دي مشترك لكل الفروع، مش متقسم على فرع',
+    en: 'This campaign shares its gift stock between all branches',
+    hi: 'इस अभियान का उपहार स्टॉक सभी शाखाओं में साझा है',
+  );
+  String portalBranchNotInCampaign(String name) {
+    final arName = name.trim().startsWith('فرع') ? name.trim() : 'فرع ${name.trim()}';
+    return _t(
+      ar: '$arName مش في الحملة دي',
+      en: '$name is not in this campaign',
+      hi: '$name इस अभियान में नहीं है',
+    );
+  }
+
+  String get portalBranchCompanyLevel => _t(
+    ar: 'على مستوى الشركة، مش الفرع',
+    en: 'Company level, not this branch',
+    hi: 'कंपनी स्तर पर, इस शाखा का नहीं',
+  );
+  String get portalBranchReadOnlyStock => _t(
+    ar: 'أرصدة الفرع للعرض بس. للتعديل اعرض كل الفروع.',
+    en: 'Branch balances are view only. Show all branches to edit.',
+    hi: 'शाखा शेष केवल देखने के लिए है। संपादन हेतु सभी शाखाएं दिखाएं।',
+  );
   String get branchBalancesNavSubtitle => _t(
     ar: 'تغذية وتوزيع أرصدة الهدايا والقسائم على الفروع',
     en: 'Direct gift & voucher quota allocation across branches',

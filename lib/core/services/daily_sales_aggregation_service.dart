@@ -287,6 +287,10 @@ class DailySalesAggregationService {
   }
 
   /// Core pure aggregation algorithm from raw transaction data maps (0ms CPU overhead)
+  ///
+  /// With [resolveBranch] (the brand portal, TAG-193) the branch comes only from
+  /// it, and a receipt it cannot place goes to «فرع غير محدد»; the name is never
+  /// guessed from the area.
   static List<DailyBranchSalesModel> aggregateTransactionsData({
     required List<Map<String, dynamic>> rawTransactions,
     required String companySlug,
@@ -296,6 +300,7 @@ class DailySalesAggregationService {
     Set<String> companyEventIds = const {},
     Map<String, String> companyEventNames = const {},
     Set<String> companyTargetNames = const {},
+    ({String id, String name})? Function(Map<String, dynamic> data)? resolveBranch,
   }) {
     final slug = companySlug.toLowerCase().trim();
     if (slug.isEmpty || rawTransactions.isEmpty) return [];
@@ -373,15 +378,24 @@ class DailySalesAggregationService {
 
       // Extract Branch with Rule #8 Canonical Normalization (Never dropped)
       final rawBranch = (data['canonical_branch'] ?? data['branch_detected'] ?? data['branch_name'] ?? data['branchName'] ?? data['branch'] ?? '').toString().trim();
-      final branchName = normalizeBranchName(rawBranch, companyBranches);
-      final branchId = (data['branch_id'] ?? data['branchId'] ?? '').toString();
+      final resolved = resolveBranch?.call(data);
+      final String branchName;
+      final String branchId;
+      if (resolveBranch == null) {
+        branchName = normalizeBranchName(rawBranch, companyBranches);
+        branchId = (data['branch_id'] ?? data['branchId'] ?? '').toString();
+      } else {
+        branchName = resolved?.name ?? normalizeBranchName('', const []);
+        branchId = resolved?.id ?? '';
+      }
       final retailChain = (data['retail_chain_name'] ?? data['store_chain_detected'] ?? data['store_chain'] ?? '').toString();
 
       // Accumulator Key
       final key = buildDocId(
         companySlug: slug,
         campaignId: effectiveCampaignId,
-        branchName: branchName,
+        // Two branches can share a name; the id keeps them apart.
+        branchName: resolveBranch != null && branchId.isNotEmpty ? '${branchName}_$branchId' : branchName,
         dateStr: dateStr,
       );
 
