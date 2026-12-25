@@ -1,8 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../../core/widgets/report_scope_line.dart';
 import '../../../../core/design/m3_scope.dart';
 import '../../../../core/design/tokens.dart';
 import '../../../../core/design/widgets/button_group.dart';
@@ -14,6 +14,7 @@ import '../../../../core/localization/app_strings.dart';
 import '../../../../core/constants/country_currency_config.dart';
 import '../../../admin/domain/event_model.dart';
 import '../../../company_portal/domain/portal_branch_filter.dart';
+import '../../domain/rep_branch_store.dart';
 
 /// Gift stock for the delegate: the daily disbursal log (date navigation)
 /// and each branch's remaining stock (TAG-109, M3 kit; `docs/m3-catalog.md`).
@@ -78,6 +79,10 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
   ColorScheme get colorScheme => Theme.of(context).colorScheme;
 
   String? _selectedBranchKey;
+
+  /// The portal's picked branch is not in this campaign, until the user picks
+  /// one here by hand.
+  bool _portalBranchMissing = false;
   String? _pinnedBranchKey;
 
   // View Tabs: 0 = Daily Disbursals / Handover, 1 = Remaining Stock Balance
@@ -122,62 +127,46 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
     _selectedDate = DateTime(now.year, now.month, now.day);
     if (widget.isPortalPreview) {
       final branch = widget.portalBranch;
-      if (branch != null) _selectedBranchKey = branch.nameIn(widget.event) ?? 'all';
+      if (branch != null) {
+        final name = branch.nameIn(widget.event);
+        _portalBranchMissing = name == null;
+        _selectedBranchKey = name ?? 'all';
+      }
     } else {
       _loadSavedBranch();
     }
   }
 
+  // TAG-198: the same saved choice as the page and «الفواتير».
+  final RepBranchStore _branchStore = RepBranchStore();
+  late final PortalBranchIndex _branchIndex = RepBranchStore.indexFor([widget.event]);
+
+  PortalBranchOption _branchFor(String key) => _branchIndex.branches.firstWhere(
+        (b) => b.nameIn(widget.event) == key,
+        orElse: () => PortalBranchOption(name: key),
+      );
+
   Future<void> _loadSavedBranch() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final savedForEvent = prefs.getString('pinned_branch_event_${widget.event.id}');
-      final savedGlobal = prefs.getString('pinned_branch_global');
-      final effectiveSaved = (savedForEvent != null && savedForEvent.isNotEmpty)
-          ? savedForEvent
-          : savedGlobal;
-
-      final canonicalBranches = widget.event.branchNames
-          .map((b) => b.trim())
-          .where((b) => b.isNotEmpty)
-          .toList();
-
-      if (mounted && effectiveSaved != null && effectiveSaved.isNotEmpty) {
-        final normalized = _normalizeBranchName(effectiveSaved, canonicalBranches, true);
-        if (canonicalBranches.contains(normalized)) {
-          setState(() {
-            _selectedBranchKey = normalized;
-            _pinnedBranchKey = normalized;
-          });
-        }
-      }
-    } catch (_) {}
+    final saved = await _branchStore.load(_branchIndex, [widget.event]);
+    final name = saved?.nameIn(widget.event);
+    if (!mounted || name == null) return;
+    if (!widget.event.branchNames.any((b) => b.trim() == name)) return;
+    setState(() {
+      _selectedBranchKey = name;
+      _pinnedBranchKey = name;
+    });
   }
 
   Future<void> _savePinnedBranch(String branchKey) async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString('pinned_branch_event_${widget.event.id}', branchKey);
-      await prefs.setString('pinned_branch_global', branchKey);
-      if (mounted) {
-        setState(() {
-          _pinnedBranchKey = branchKey;
-        });
-      }
-    } catch (_) {}
+    await _branchStore.save(_branchFor(branchKey), _branchIndex, [widget.event]);
+    if (mounted) setState(() => _pinnedBranchKey = branchKey);
   }
 
   Future<void> _clearPinnedBranch() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.remove('pinned_branch_event_${widget.event.id}');
-      await prefs.remove('pinned_branch_global');
-      if (mounted) {
-        setState(() {
-          _pinnedBranchKey = null;
-        });
-      }
-    } catch (_) {}
+    final pinned = _pinnedBranchKey;
+    if (pinned == null) return;
+    await _branchStore.clear(_branchFor(pinned), [widget.event]);
+    if (mounted) setState(() => _pinnedBranchKey = null);
   }
 
   static String _cleanBranchForComparison(String branch) {
@@ -542,9 +531,13 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
                   final currentBranchKey = _selectedBranchKey ?? 'all';
                   final currentBranchName = branchDisplayNames[currentBranchKey] ?? currentBranchKey;
 
-                  final activeBranchPrizes = (currentBranchKey != 'all' && (branchPrizesMap[currentBranchKey]?.isNotEmpty ?? false))
-                      ? branchPrizesMap[currentBranchKey]!
-                      : _aggregatePrizes(allPrizes);
+                  // TAG-198: where stock is split by branch, a branch without
+                  // rows has none; it never shows every branch's total.
+                  final ownPrizes = branchPrizesMap[currentBranchKey] ?? const <AllocatedPrize>[];
+                  final activeBranchPrizes =
+                      currentBranchKey != 'all' && (ownPrizes.isNotEmpty || liveEvent.strictBranchStock)
+                          ? ownPrizes
+                          : _aggregatePrizes(allPrizes);
 
                   // Stock calculations
                   int totalAllocatedInBranch = 0;
@@ -667,6 +660,10 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        if (_portalBranchMissing) ...[
+                          ReportScopeLine(text: strings.portalBranchNotInCampaign(widget.portalBranch!.name)),
+                          const SizedBox(height: TashilSpacing.lg),
+                        ],
                         if (branchKeys.length > 1) ...[
                           _buildBranchSelector(
                             context: context,
@@ -1130,12 +1127,12 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
           ],
           onSelected: (newKey) {
             if (newKey != null) {
+              // Looking at another branch does not change the rep's own
+              // branch (TAG-198); the pin button does.
               setState(() {
                 _selectedBranchKey = newKey;
+                _portalBranchMissing = false;
               });
-              if (newKey != 'all' && !widget.isPortalPreview) {
-                _savePinnedBranch(newKey);
-              }
             }
           },
         ),

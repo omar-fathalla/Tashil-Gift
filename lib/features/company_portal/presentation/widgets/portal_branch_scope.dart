@@ -47,6 +47,7 @@ class PortalBranchLine extends StatelessWidget {
     this.period,
     this.unknown = 0,
     this.unknownAccepted = 0,
+    this.acceptedOnly = false,
     this.sharedStock = false,
     this.padding = const EdgeInsets.only(bottom: 12),
   });
@@ -57,6 +58,9 @@ class PortalBranchLine extends StatelessWidget {
   final String? period;
   final int unknown;
   final int unknownAccepted;
+
+  /// [unknown] counts accepted receipts only.
+  final bool acceptedOnly;
 
   /// The campaign's stock is not split by branch.
   final bool sharedStock;
@@ -73,7 +77,10 @@ class PortalBranchLine extends StatelessWidget {
         text: [
           strings.portalBranchOnly(branch.name),
           ?period,
-          if (unknown > 0) strings.portalBranchUnknownReceipts(unknown, unknownAccepted),
+          if (unknown > 0)
+            acceptedOnly
+                ? strings.portalBranchUnknownAccepted(unknown)
+                : strings.portalBranchUnknownReceipts(unknown, unknownAccepted),
           if (sharedStock) strings.portalBranchSharedStock,
         ].join(' • '),
         actionLabel: strings.portalBranchShowAll,

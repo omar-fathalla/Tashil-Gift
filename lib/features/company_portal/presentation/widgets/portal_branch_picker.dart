@@ -62,24 +62,24 @@ class PortalBranchPicker extends StatefulWidget {
 
 class _PortalBranchPickerState extends State<PortalBranchPicker> {
   String _query = '';
-
-  static String _fold(String s) => s
-      .trim()
-      .toLowerCase()
-      .replaceAll(RegExp('[أإآ]'), 'ا')
-      .replaceAll('ة', 'ه')
-      .replaceAll('ى', 'ي');
+  bool _chosen = false;
 
   @override
   Widget build(BuildContext context) {
     final strings = widget.strings;
     final selected = widget.selected;
-    final q = _fold(_query);
+    final q = _query.trim();
     final shown = [
       for (final b in widget.branches)
-        if (q.isEmpty || _fold(b.name).contains(q) || b.code.contains(q)) b,
+        if (b.matchesQuery(q)) b,
     ];
-    void choose(PortalBranchOption? b) => Navigator.of(context).pop((branch: b));
+    // Only the first choice closes the picker; a second tap while it closes
+    // would pop the portal under it.
+    void choose(PortalBranchOption? b) {
+      if (_chosen || !mounted || ModalRoute.of(context)?.isCurrent != true) return;
+      _chosen = true;
+      Navigator.of(context).pop((branch: b));
+    }
 
     Widget tile({required String title, String? subtitle, required bool isSelected, required VoidCallback onTap}) {
       final scheme = Theme.of(context).colorScheme;

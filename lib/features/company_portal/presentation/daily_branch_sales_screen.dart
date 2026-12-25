@@ -185,6 +185,20 @@ class _DailyBranchSalesScreenState extends ConsumerState<DailyBranchSalesScreen>
     return s;
   }
 
+  static bool _belongsToAnotherColumn(
+    DailyGiftDisbursalItem item,
+    CompanyGiftModel gift,
+    List<CompanyGiftModel> columns,
+  ) {
+    final name = _normalizeGiftStatic(item.giftName);
+    bool names(CompanyGiftModel g) =>
+        g.isVoucher == item.isVoucher && (g.id == item.giftKey || _normalizeGiftStatic(g.giftName) == name);
+    if (columns.any(names)) return !names(gift);
+    bool sameValue(CompanyGiftModel g) =>
+        g.isVoucher && item.isVoucher && item.unitValue > 0 && (g.unitValue - item.unitValue).abs() < 0.01;
+    return columns.any(sameValue) && !sameValue(gift);
+  }
+
   /// Resolves disbursed gift quantity for a master gift from record.giftsDisbursed
   /// Handles ID matches, name matches, normalized Arabic comparisons, containment, and single-gift fallback.
   int _resolveDisbursedGiftQty(
@@ -200,10 +214,15 @@ class _DailyBranchSalesScreenState extends ConsumerState<DailyBranchSalesScreen>
     }
 
     int totalQty = 0;
-    final Set<String> matchedKeys = {};
+    // What another column names belongs to it, not to this one (TAG-197): a
+    // voucher and a gift with one name, or two vouchers of one value.
+    final Set<String> matchedKeys = {
+      for (final e in record.giftsDisbursed.entries)
+        if (_belongsToAnotherColumn(e.value, gift, allMasterGifts)) e.key,
+    };
 
     // 1. Direct ID match
-    if (gift.id.isNotEmpty && record.giftsDisbursed.containsKey(gift.id)) {
+    if (gift.id.isNotEmpty && !matchedKeys.contains(gift.id) && record.giftsDisbursed.containsKey(gift.id)) {
       totalQty += record.giftsDisbursed[gift.id]!.quantity;
       matchedKeys.add(gift.id);
     }
@@ -626,13 +645,27 @@ class _DailyBranchSalesScreenState extends ConsumerState<DailyBranchSalesScreen>
       }
     }
 
+    final disbursed = [for (final r in records) ...r.giftsDisbursed.values];
+    final voucherNames = {for (final g in disbursed) if (g.isVoucher) _normalizeGiftStatic(g.giftName)};
+    final giftNames = {for (final g in disbursed) if (!g.isVoucher) _normalizeGiftStatic(g.giftName)};
     for (final r in records) {
       for (final gEntry in r.giftsDisbursed.entries) {
         final gItem = gEntry.value;
         final normName = _normalizeGiftStatic(gItem.giftName);
-        if (!knownGiftKeysAndNames.contains(gEntry.key) &&
-            !knownGiftKeysAndNames.contains(gItem.giftName) &&
-            !knownGiftKeysAndNames.contains(normName)) {
+        // A voucher is already counted in the column of its value.
+        if (gItem.isVoucher &&
+            gItem.unitValue > 0 &&
+            effectiveMasterGifts.any((g) => g.isVoucher && (g.unitValue - gItem.unitValue).abs() < 0.01)) {
+          continue;
+        }
+        // One name on a voucher and on a gift is two columns.
+        final otherKind = voucherNames.contains(normName) &&
+            giftNames.contains(normName) &&
+            !effectiveMasterGifts.any(
+                (g) => g.isVoucher == gItem.isVoucher && _normalizeGiftStatic(g.giftName) == normName);
+        if (otherKind || !knownGiftKeysAndNames.contains(gEntry.key) &&
+                !knownGiftKeysAndNames.contains(gItem.giftName) &&
+                !knownGiftKeysAndNames.contains(normName)) {
           effectiveMasterGifts.add(
             CompanyGiftModel(
               id: gItem.giftKey.isNotEmpty ? gItem.giftKey : gItem.giftName,
@@ -730,6 +763,7 @@ class _DailyBranchSalesScreenState extends ConsumerState<DailyBranchSalesScreen>
         if (!branchMissing) PortalBranchLine(
           strings: strings,
           unknown: unknownBranch,
+          acceptedOnly: true,
         ),
 
         // 1. The 4 KPI Cards (at the top across mobile, tablet, and desktop)
@@ -2412,12 +2446,13 @@ class _ConsolidatedBranchAccumulator {
     String targetKey = giftKey;
     DailyGiftDisbursalItem? existing = giftsDisbursed[giftKey];
     if (existing != null && existing.isVoucher != isVoucher) {
-      giftKey = '$giftKey|$giftName';
+      giftKey = '$giftKey|${isVoucher ? 'voucher' : 'gift'}|$giftName';
       targetKey = giftKey;
       existing = giftsDisbursed[giftKey];
     }
     if (existing == null && normNew.isNotEmpty) {
       for (final e in giftsDisbursed.entries) {
+        if (e.value.isVoucher != isVoucher) continue;
         if (_DailyBranchSalesScreenState._normalizeGiftStatic(e.value.giftName) == normNew ||
             _DailyBranchSalesScreenState._normalizeGiftStatic(e.key) == normNew) {
           existing = e.value;

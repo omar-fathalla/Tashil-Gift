@@ -7,9 +7,9 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:intl/intl.dart' hide TextDirection;
 import 'package:material_ui/material_ui.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:http/http.dart' as http;
 
+import '../../../../core/widgets/report_scope_line.dart';
 import '../../../../core/design/m3_scope.dart';
 import '../../../../core/design/tokens.dart';
 import '../../../../core/design/widgets/dialogs.dart';
@@ -32,6 +32,7 @@ import '../../../../core/services/multi_campaign_receipt_evaluator.dart';
 import '../../../admin/data/campaign_content_repository.dart';
 import '../../../admin/domain/event_model.dart';
 import '../../../company_portal/domain/portal_branch_filter.dart';
+import '../../domain/rep_branch_store.dart';
 import '../../../admin/domain/retail_chain_model.dart';
 import '../../../games/presentation/choose_gift_screen.dart';
 import '../../../games/presentation/spin_the_wheel_screen.dart';
@@ -110,6 +111,10 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
   final ScrollController _scrollController = ScrollController();
 
   String? _selectedBranch; // null or empty string means 'All Branches'
+
+  /// The portal's picked branch is not in this campaign, until the user picks
+  /// one here by hand.
+  bool _portalBranchMissing = false;
   String? _pinnedBranch;
   PromoterDateFilter _dateFilter = PromoterDateFilter.today; // Defaults to Today per user request
   PromoterStatusFilter _statusFilter = PromoterStatusFilter.all;
@@ -188,6 +193,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
     super.initState();
     if (widget.isPortalPreview) {
       _selectedBranch = widget.portalBranch?.nameIn(widget.event);
+      _portalBranchMissing = widget.portalBranch != null && _selectedBranch == null;
     } else {
       _loadPinnedBranch();
     }
@@ -374,34 +380,23 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
     return CanonicalBranchResolver.pickCampaignName(clean, canonicalBranches) ?? clean;
   }
 
+  // TAG-198: the same saved choice as the page and «الرصيد».
+  final RepBranchStore _branchStore = RepBranchStore();
+  late final PortalBranchIndex _branchIndex = RepBranchStore.indexFor([widget.event]);
+
+  PortalBranchOption _branchFor(String name) => _branchIndex.branches.firstWhere(
+        (b) => b.nameIn(widget.event) == name,
+        orElse: () => PortalBranchOption(name: name),
+      );
+
   Future<void> _loadPinnedBranch() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final savedForEvent = prefs.getString('pinned_branch_event_${widget.event.id}');
-      final savedGlobal = prefs.getString('pinned_branch_global');
-      final effective = (savedForEvent != null && savedForEvent.isNotEmpty)
-          ? savedForEvent
-          : savedGlobal;
-
-      final canonicalBranches = widget.event.branchNames
-          .map((b) => b.trim())
-          .where((b) => b.isNotEmpty)
-          .toList();
-
-      if (mounted && effective != null && effective.isNotEmpty) {
-        // Only accept pinned branch if it exists in canonical branches
-        if (canonicalBranches.isEmpty || canonicalBranches.contains(effective)) {
-          setState(() {
-            _pinnedBranch = effective;
-            _selectedBranch = effective;
-          });
-        } else {
-          // Clean legacy/invalid pin
-          await prefs.remove('pinned_branch_event_${widget.event.id}');
-          await prefs.remove('pinned_branch_global');
-        }
-      }
-    } catch (_) {}
+    final saved = await _branchStore.load(_branchIndex, [widget.event]);
+    final name = saved?.nameIn(widget.event);
+    if (!mounted || name == null) return;
+    setState(() {
+      _pinnedBranch = name;
+      _selectedBranch = name;
+    });
   }
 
   /// Test hook (TAG-110): opens the recheck success dialog with these
@@ -442,41 +437,26 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
   void debugMarkRechecking(String docId) => setState(() => _recheckingDocIds.add(docId));
 
   /// Messages shown inside the dialog (the app's own messenger is behind it).
-  final GlobalKey<ScaffoldMessengerState> _messengerKey = GlobalKey<ScaffoldMessengerState>();
+  /// On the Scaffold, not on its messenger: the message is looked up from below it.
+  final GlobalKey _scaffoldKey = GlobalKey();
 
   void _snack(String message) {
-    final ctx = _messengerKey.currentContext;
+    final ctx = _scaffoldKey.currentContext;
     if (ctx == null) return;
     showTashilSnackBar(ctx, message);
   }
 
   Future<void> _togglePinBranch(String branchName) async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final strings = AppStrings.of(ref);
-
-      if (_pinnedBranch == branchName) {
-        // Unpin
-        await prefs.remove('pinned_branch_event_${widget.event.id}');
-        await prefs.remove('pinned_branch_global');
-        if (mounted) {
-          setState(() {
-            _pinnedBranch = null;
-          });
-          _snack(strings.branchUnpinnedSuccess);
-        }
-      } else {
-        // Pin
-        await prefs.setString('pinned_branch_event_${widget.event.id}', branchName);
-        await prefs.setString('pinned_branch_global', branchName);
-        if (mounted) {
-          setState(() {
-            _pinnedBranch = branchName;
-          });
-          _snack('${strings.branchPinnedSuccess}: $branchName');
-        }
-      }
-    } catch (_) {}
+    final strings = AppStrings.of(ref);
+    final unpin = _pinnedBranch == branchName;
+    if (unpin) {
+      await _branchStore.clear(_branchFor(branchName), [widget.event]);
+    } else {
+      await _branchStore.save(_branchFor(branchName), _branchIndex, [widget.event]);
+    }
+    if (!mounted) return;
+    setState(() => _pinnedBranch = unpin ? null : branchName);
+    _snack(unpin ? strings.branchUnpinnedSuccess : '${strings.branchPinnedSuccess}: $branchName');
   }
 
   void _toggleExpand(String docId) {
@@ -891,8 +871,8 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
     if (compact) {
       return Dialog.fullscreen(
         child: ScaffoldMessenger(
-          key: _messengerKey,
           child: Scaffold(
+            key: _scaffoldKey,
             appBar: AppBar(
               automaticallyImplyLeading: false,
               leading: close,
@@ -913,8 +893,8 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
         child: SizedBox(
           height: (size.height * 0.88).clamp(0, 920),
           child: ScaffoldMessenger(
-            key: _messengerKey,
             child: Scaffold(
+              key: _scaffoldKey,
               backgroundColor: scheme.surfaceContainerHigh,
               body: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1030,6 +1010,11 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (_portalBranchMissing)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(TashilSpacing.lg, 0, TashilSpacing.lg, TashilSpacing.sm),
+              child: ReportScopeLine(text: strings.portalBranchNotInCampaign(widget.portalBranch!.name)),
+            ),
           // 1. Branch + pin action
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.lg),
@@ -1054,6 +1039,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
               onSelected: (selected) {
                 setState(() {
                   _selectedBranch = null;
+                  _portalBranchMissing = false;
                   _displayedCount = _pageSize;
                 });
               },
@@ -1066,6 +1052,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
                 onSelected: (selected) {
                   setState(() {
                     _selectedBranch = selected ? branchName : null;
+                    _portalBranchMissing = false;
                     _displayedCount = _pageSize;
                   });
                 },

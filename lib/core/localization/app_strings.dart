@@ -411,6 +411,12 @@ class AppStrings {
     en: '$count invoices with no known branch are not counted here${accepted > 0 ? ' ($accepted accepted)' : ''}',
     hi: '$count इनवॉइस की शाखा अज्ञात है, यहां शामिल नहीं${accepted > 0 ? ' ($accepted स्वीकृत)' : ''}',
   );
+  /// Where the section counts accepted invoices only.
+  String portalBranchUnknownAccepted(int count) => _t(
+    ar: '$count فاتورة مقبولة فرعها مش معروف ومش محسوبة هنا',
+    en: '$count accepted invoices with no known branch are not counted here',
+    hi: '$count स्वीकृत इनवॉइस की शाखा अज्ञात है, यहां शामिल नहीं',
+  );
   String get portalBranchSharedStock => _t(
     ar: 'رصيد الهدايا في الحملة دي مشترك لكل الفروع، مش متقسم على فرع',
     en: 'This campaign shares its gift stock between all branches',
@@ -430,6 +436,57 @@ class AppStrings {
     en: 'Company level, not this branch',
     hi: 'कंपनी स्तर पर, इस शाखा का नहीं',
   );
+  // The rep's own branch, a helper on the receipt page (TAG-198).
+  static String _arabicGifts(int n) => arabicCount(
+    n,
+    one: 'هدية واحدة',
+    two: 'هديتين',
+    few: 'هدايا',
+    many: 'هدية',
+  );
+  String get repBranchOptional => _t(
+    ar: 'حدد فرعك (اختياري)',
+    en: 'Choose your branch (optional)',
+    hi: 'अपनी शाखा चुनें (वैकल्पिक)',
+  );
+  String repBranchName(String name) => _t(ar: _arabicBranch(name), en: name, hi: name);
+  String get repBranchSheetTitle => _t(ar: 'فرعك فين؟', en: 'Which branch are you in?', hi: 'आप किस शाखा में हैं?');
+  String get repBranchSheetHint => _t(
+    ar: 'مرة واحدة، ويفضل محفوظ على الموبايل ده',
+    en: 'Choose once. It stays saved on this phone.',
+    hi: 'एक बार चुनें। यह इस फ़ोन पर सहेजा रहता है।',
+  );
+  String get repBranchClear => _t(ar: 'إلغاء التحديد', en: 'Clear', hi: 'चयन हटाएं');
+  String repBranchLeft(int n) => n <= 0
+      ? _t(ar: 'مفيش رصيد هدايا', en: 'No gifts left', hi: 'कोई उपहार नहीं बचा')
+      : _t(ar: 'متبقي ${_arabicGifts(n)}', en: n == 1 ? '1 gift left' : '$n gifts left', hi: '$n उपहार बचे');
+  String repBranchSharedLeft(int n) => n <= 0
+      ? repBranchLeft(n)
+      : _t(
+          ar: 'رصيد مشترك: ${_arabicGifts(n)}',
+          en: 'Shared stock: $n',
+          hi: 'साझा स्टॉक: $n',
+        );
+  String repBranchLeftAllOffers(int n) => n <= 0
+      ? repBranchLeft(n)
+      : _t(
+          ar: '${repBranchLeft(n)} لكل العروض',
+          en: '${repBranchLeft(n)} in all offers',
+          hi: 'सभी ऑफ़र में ${repBranchLeft(n)}',
+        );
+  String repBranchMismatchTitle(List<String> receipt) => _t(
+    ar: 'الفاتورة من ${receipt.map(_arabicBranch).join(' و')}',
+    en: 'The receipt is from ${receipt.join(' and ')}',
+    hi: 'बिल ${receipt.join(' और ')} का है',
+  );
+  String repBranchMismatchBody(String mine, List<String> receipt) => _t(
+    ar: 'إنت محدد ${_arabicBranch(mine)}. الهدية هتتخصم من رصيد ${receipt.map(_arabicBranch).join(' و')}، زي ما مكتوب في الفاتورة.',
+    en: 'You chose $mine. The gift comes from the stock of ${receipt.join(' and ')}, as printed on the receipt.',
+    hi: 'आपने $mine चुना है। उपहार ${receipt.join(' और ')} के स्टॉक से जाएगा, जैसा बिल पर छपा है।',
+  );
+  String get repBranchContinue => _t(ar: 'كمّل', en: 'Continue', hi: 'जारी रखें');
+  String get repBranchChange => _t(ar: 'غيّر فرعي', en: 'Change my branch', hi: 'मेरी शाखा बदलें');
+
   String get portalBranchReadOnlyStock => _t(
     ar: 'أرصدة الفرع للعرض بس. للتعديل اعرض كل الفروع.',
     en: 'Branch balances are view only. Show all branches to edit.',

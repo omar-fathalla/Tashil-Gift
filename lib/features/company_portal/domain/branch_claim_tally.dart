@@ -1,3 +1,5 @@
+import 'voucher_text.dart';
+
 /// Gifts handed out in one branch, read from its receipts (TG-2).
 ///
 /// Each claimed gift entry is stored once. A gift column then counts an entry
@@ -7,14 +9,23 @@
 /// is ever counted twice. Before this, an entry with a giftId hid every
 /// legacy name-only entry of the same gift (Smouha: 100 handed out, table 51).
 class BranchClaimTally {
-  final List<({String id, String name, int qty})> _entries = [];
+  final List<({String id, String name, int qty, double voucherValue})> _entries = [];
   final Map<String, int> _legacyKeys = {};
 
   static String _norm(String s) => s.trim().toLowerCase();
 
   /// One claimed_gifts / linkedGifts entry.
-  void addEntry({required String giftId, required String giftName, required int qty}) {
-    _entries.add((id: _norm(giftId), name: _norm(giftName), qty: qty));
+  void addEntry({
+    required String giftId,
+    required String giftName,
+    required int qty,
+    bool isVoucher = false,
+    double unitValue = 0,
+  }) {
+    // A voucher saved without its value has it in its name (TAG-197).
+    final voucher = isVoucher || VoucherText.isVoucher(giftName);
+    final value = !voucher ? 0.0 : (unitValue > 0 ? unitValue : VoucherText.valueIn(giftName));
+    _entries.add((id: _norm(giftId), name: _norm(giftName), qty: qty, voucherValue: value));
   }
 
   /// A receipt with no structured gift entries (`prizes_won`, `prize_won`, `voucher_VALUE`).
@@ -28,6 +39,9 @@ class BranchClaimTally {
   ///
   /// [knownGiftIds] / [knownGiftNames] are every gift column of the table, so an
   /// entry that belongs to another column is never fuzzily matched to this one.
+  /// [voucherGiftByValue] names the one column (id, or name where it has none)
+  /// that takes a voucher known only by its value, so two columns of the same
+  /// value never both count it (TAG-199).
   int claimedFor({
     required String giftId,
     required String giftName,
@@ -35,6 +49,7 @@ class BranchClaimTally {
     required double unitValue,
     required Set<String> knownGiftIds,
     required Set<String> knownGiftNames,
+    Map<double, String> voucherGiftByValue = const {},
   }) {
     final id = _norm(giftId);
     final name = _norm(giftName);
@@ -49,6 +64,11 @@ class BranchClaimTally {
       }
       if (e.name.isNotEmpty && names.contains(e.name)) {
         if (e.name == name) total += e.qty;
+        continue;
+      }
+      final byValue = voucherGiftByValue[e.voucherValue];
+      if (byValue != null) {
+        if (_norm(byValue) == (id.isNotEmpty ? id : name)) total += e.qty;
         continue;
       }
       if (e.name.isNotEmpty) unresolved[e.name] = (unresolved[e.name] ?? 0) + e.qty;

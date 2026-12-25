@@ -25,13 +25,27 @@ class RepCampaignOption {
   final bool isAuto;
 }
 
+/// The rep's own branch line (TAG-198). [name] null: nothing chosen yet.
+class RepBranchLine {
+  const RepBranchLine({required this.onTap, this.name, this.detail});
+
+  final String? name;
+
+  /// Gifts left in the branch, or null where there is no single number.
+  final String? detail;
+
+  /// Gets a context inside the kit scope, for the sheet.
+  final ValueChanged<BuildContext> onTap;
+}
+
 /// The delegate's receipt page body, built only from the M3 kit (TAG-105).
 ///
 /// The screen keeps all the logic (picking, AI scan, saving); this widget only
 /// lays out what it is given. Order and catalog IDs, top to bottom:
 ///
 /// 1. Campaign card: C-22 filled card in the P-07 summary layout (logo,
-///    headline, message, minimum spend as a label-over-value fact).
+///    headline, message, minimum spend as a label-over-value fact), then the
+///    rep's own branch (TAG-198): C-01 outlined until chosen, then filled.
 /// 2. Campaign picker: C-10 select menu (`DropdownMenu`), only with 2+ offers.
 /// 3. Customer name and phone: C-08 text fields.
 /// 4. No photo yet: C-22 outlined card with C-01 buttons (filled camera,
@@ -79,6 +93,7 @@ class RepReceiptCaptureView extends StatelessWidget {
     this.footer,
     this.previewNotice,
     this.inAppBrowserNotice,
+    this.branchLine,
   });
 
   final AppStrings strings;
@@ -140,6 +155,9 @@ class RepReceiptCaptureView extends StatelessWidget {
   /// Never shown in the brand portal preview.
   final RepInAppBrowserNotice? inAppBrowserNotice;
 
+  /// TAG-198: null hides the line (portal preview, branch list not known).
+  final RepBranchLine? branchLine;
+
   bool get _isPreview => previewNotice != null;
 
   bool get _isAr => strings.isAr;
@@ -177,6 +195,10 @@ class RepReceiptCaptureView extends StatelessWidget {
                         minSpendLabel: strings.minSpendPrefix,
                         minSpendText: minSpendText,
                       ),
+                      if (branchLine != null && !_isPreview) ...[
+                        const SizedBox(height: TashilSpacing.md),
+                        _branchButton(context, branchLine!),
+                      ],
                       if (actions.isNotEmpty) ...[
                         const SizedBox(height: TashilSpacing.md),
                         _actionsGroup(),
@@ -241,6 +263,59 @@ class RepReceiptCaptureView extends StatelessWidget {
           ?footer,
         ],
       ),
+    );
+  }
+
+  // 1a. The rep's branch: optional, never a condition for the photo.
+  Widget _branchButton(BuildContext context, RepBranchLine line) {
+    final tt = Theme.of(context).textTheme;
+    final style = ButtonStyle(
+      minimumSize: const WidgetStatePropertyAll(Size.fromHeight(48)),
+      padding: const WidgetStatePropertyAll(
+        EdgeInsets.symmetric(horizontal: TashilSpacing.lg, vertical: TashilSpacing.sm),
+      ),
+      shape: WidgetStatePropertyAll(
+        RoundedRectangleBorder(borderRadius: BorderRadius.circular(TashilRadius.medium)),
+      ),
+    );
+    final detail = line.detail;
+    final child = Row(
+      children: [
+        const Icon(Icons.storefront_rounded),
+        const SizedBox(width: TashilSpacing.md),
+        Expanded(
+          // A long branch name pushes the number to a second line.
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: TashilSpacing.sm,
+            children: [
+              Text(line.name == null ? strings.repBranchOptional : strings.repBranchName(line.name!)),
+              // Colour from the button around it, not from the text theme.
+              if (detail != null) Text(detail, style: TextStyle(fontSize: tt.bodySmall?.fontSize)),
+            ],
+          ),
+        ),
+        const SizedBox(width: TashilSpacing.sm),
+        const Icon(Icons.arrow_drop_down_rounded),
+      ],
+    );
+    return Semantics(
+      identifier: E2eIds.promoterBranch,
+      container: true,
+      child: line.name == null
+          ? OutlinedButton(
+              key: const ValueKey(E2eIds.promoterBranch),
+              style: style,
+              onPressed: () => line.onTap(context),
+              child: child,
+            )
+          : FilledButton(
+              key: const ValueKey(E2eIds.promoterBranch),
+              style: style,
+              onPressed: () => line.onTap(context),
+              child: child,
+            ),
     );
   }
 

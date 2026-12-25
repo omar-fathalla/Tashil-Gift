@@ -239,8 +239,7 @@ class _CompanyManagerPortalScreenState extends ConsumerState<CompanyManagerPorta
       );
     }
 
-    // The next person to sign in here starts from all branches.
-    await PortalBranchFilterStore.save(widget.companySlug, null);
+    await PortalBranchFilterStore.clear([widget.companySlug, effectiveSlug]);
 
     if (!mounted) return;
     _branch = null;
