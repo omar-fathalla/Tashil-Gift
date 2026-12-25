@@ -92,3 +92,26 @@ test("verifyReceiptImage refuses to call Gemini without an API key", async () =>
     global.fetch = original;
   }
 });
+
+test("TAG-166: asks for the printed date, keeps a readable one and never guesses", async () => {
+  const original = global.fetch;
+  try {
+    for (const [raw, want] of [
+      ["21/12/2026", "21/12/2026"], ["٢١/١٢/٢٠٢٦", "٢١/١٢/٢٠٢٦"], [" 2026-12-21 ", "2026-12-21"],
+      ["", ""], ["null", ""], ["  ", ""], [null, ""], [undefined, ""],
+    ]) {
+      global.fetch = async (_url, init) => {
+        assert.match(JSON.parse(init.body).contents[0].parts[0].text, /receiptDate/);
+        const text = JSON.stringify({ isValid: true, receiptNumber: "1", receiptDate: raw });
+        return { ok: true, json: async () => ({ candidates: [{ content: { parts: [{ text }] } }] }) };
+      };
+      const result = await callGeminiForReceipt({
+        apiKey: "k", imagePayload: "abc", branches: ["Main"], products: [], imageHash: "abcdef1234567890",
+      });
+      assert.equal(result.receiptDate, want, String(raw));
+      assert.equal(result.branchDetected, "", "an unread branch is not the first campaign branch");
+    }
+  } finally {
+    global.fetch = original;
+  }
+});

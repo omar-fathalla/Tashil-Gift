@@ -14,6 +14,8 @@ const Map<String, String> kWhatsappReplyTemplateDefaults = {
   'verified': 'تم التحقق من فاتورتك رقم {receipt}. جائزتك: {prize}. حملة {campaign}.',
   'pendingReview': 'مرحباً {name}، استلمنا رسالتك وهي قيد المراجعة لحملة {campaign}.',
   'rejected': 'تعذر قبول الفاتورة {receipt}. {campaign}',
+  'dateOutside': 'معلش يا {name}، تاريخ الفاتورة رقم {receipt} برّه فترة حملة {campaign}، فمش هينفع تتقبل.',
+  'duplicate': 'الفاتورة رقم {receipt} اتسجلت قبل كده في حملة {campaign}، وكل فاتورة بتتحسب مرة واحدة.',
   'notAllowed': 'هذا الرقم غير مسموح به. اطلب رابط الدعوة من المسؤول للانضمام.',
   'registered': 'تم تسجيلك يا {name} في حملة {campaign}. أرسل صورة الفاتورة الآن.',
 };
@@ -22,6 +24,8 @@ const List<String> kWhatsappReplyTemplateKeys = [
   'verified',
   'pendingReview',
   'rejected',
+  'dateOutside',
+  'duplicate',
   'notAllowed',
   'registered',
 ];

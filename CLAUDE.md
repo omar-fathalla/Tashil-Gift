@@ -221,7 +221,7 @@ Hosting rewrites (`firebase.json`): `/waha/**` ← `wahaProxy`، روابط ال
 
 * الإعدادات لكل شركة في `companies/{slug}.whatsappGatewayConfig`. العميل بيكلّم `<origin>/waha/**` ← `wahaProxy` (ID token + App Check + origin allowlist). مفتاح WAHA عمره ما بيوصل للعميل.
 * إشعار الفائز: `sendWinnerWhatsApp` لو `enableWhatsAppWinnerNotification`.
-* الوارد: `wahaWebhook` (HMAC بـ `WAHA_WEBHOOK_SECRET`) بيستقبل صورة فاتورة ويحللها بنفس `verifyReceiptImage` ويصرف. ربط الأرقام بالحملات في `whatsapp_sender_links` (`manageWhatsappSenderLink`).
+* الوارد: `wahaWebhook` (HMAC بـ `WAHA_WEBHOOK_SECRET`) بيستقبل صورة فاتورة ويحللها بنفس `verifyReceiptImage` ويصرف. ربط الأرقام بالحملات في `whatsapp_sender_links` (`manageWhatsappSenderLink`). **TAG-166:** الفاتورة الواردة بتتحفظ بـ `receipt_date` و`branch_id` لما يكونوا أكيدين (`receiptBranchId`، عمره ما بيخمّن أول فرع)، فتاريخ برّه الحملة والتكرار بيترفضوا برد للعميل (قوالب `dateOutside` و`duplicate`) من غير خصم، والتكرار اللي مش أكيد بيستنى مراجعة.
 * في dev: `WAHA_API_KEY` لازم يفضل dummy، وما تستخدمش جلسة WhatsApp الإنتاج أبدًا (هتبعت لعملاء حقيقيين).
 
 ---

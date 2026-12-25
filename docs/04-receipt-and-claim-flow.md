@@ -55,5 +55,5 @@
 
 * **تعدد الحملات**: لو الرابط بتاع شركة وفيها أكتر من حملة، `MultiCampaignReceiptEvaluator.evaluateAll` بيقيّم الفاتورة على كل الحملات و`UnifiedMultiCampaignClaimScreen` بيصرف.
 * **التحقق اليدوي**: `InvoicesLogScreen` (الأدمن والشريك ops) بيعيد التحليل ويعدّل.
-* **WhatsApp**: `wahaWebhook` بيستقبل صورة فاتورة ويستخدم نفس `verifyReceiptImage`.
+* **WhatsApp**: `wahaWebhook` بيستقبل صورة فاتورة ويستخدم نفس `verifyReceiptImage`. **TAG-166:** بيحفظ `receipt_date` (المطبوع، والفاضي أو اللي مش مقروء بيعدّي زي الأول) و`branch_id` (من الربط، أو من الفرع المقروء لو طابق فرع واحد بالاسم كامل). الفاتورة اللي تاريخها برّه الحملة أو المتكررة بتترفض برد واضح وHTTP 200 من غير خصم، والتكرار اللي مش أكيد (رقم مختصر من غير ماكينة) بيقف `pending_review`.
 * **جرّب على فاتورة** (C-05): `dryRunCampaignEligibility` بيشغّل الأهلية على حملة لسه ما اتحفظتش.

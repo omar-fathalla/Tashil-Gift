@@ -504,3 +504,96 @@ test("2.0.158: verified reply never includes the prize name", () => {
   const old = renderTemplate({ templates: { verified: "تم التحقق من فاتورتك رقم {receipt}. جائزتك: {prize}. حملة {campaign}." } }, "verified", vars);
   assert.equal(old, "تم التحقق من فاتورتك رقم R-1. حملة Durra.");
 });
+
+// ---------------------------------------------------------------- TAG-166
+
+const photo = (id) => ({
+  event: "message",
+  payload: { id, from: "201012345678@c.us", hasMedia: true, media: { mimetype: "image/jpeg" } },
+});
+const refusal = (reason, extra) => async () => {
+  throw Object.assign(new Error("refused"), { code: "failed-precondition", details: { reason, ...extra } });
+};
+function linkedDeps(extra = {}, seed = {}, link = {}) {
+  return deps({
+    ...extra,
+    db: createDb({
+      "whatsapp_webhook_config/default": { enabled: true, autoRepliesEnabled: true },
+      "whatsapp_sender_links/201012345678": { campaignId: "camp-1", campaignName: "Durra", prizeIdentifier: "Gift A", ...link },
+      "events/camp-1": {
+        branchIds: ["c_1", "c_2", "c_3", "c_4"], branchNames: ["فرع سموحة (الإسكندرية)", "سموحة ميني", "نيس", "نيس"],
+      },
+      ...seed,
+    }),
+    deps: { sendText: async () => ({ id: "r" }), ...(extra.deps || {}) },
+  });
+}
+
+test("TAG-166: stores the date and the branch only when they are certain", async () => {
+  const cases = [
+    [{ receiptDate: " 21/12/2026 ", branchDetected: "سموحه", isBranchMatched: true }, "21/12/2026", "c_1"],
+    [{ receiptDate: "", branchDetected: "سموحة", isBranchMatched: false }, undefined, undefined],
+    [{ branchDetected: "سمو", isBranchMatched: true }, undefined, undefined],
+    [{ branchDetected: "نيس", isBranchMatched: true }, undefined, undefined], // two branches, one name
+    [{ branchDetected: "", isBranchMatched: true }, undefined, undefined],
+  ];
+  for (const [answer, date, branch] of cases) {
+    const bag = linkedDeps({ verification: { result: { isValid: true, receiptNumber: "7366", ...answer } } });
+    const res = response();
+    await handleWahaWebhook(signedRequest(photo("m")), res, bag.deps);
+    assert.equal(res.body.awarded, true);
+    const saved = bag.calls.claim[0].input.receiptCreate;
+    assert.equal(saved.receipt_date, date, JSON.stringify(answer));
+    assert.equal(saved.branch_id, branch, JSON.stringify(answer));
+  }
+});
+
+test("TAG-166: a branch on the sender link wins over the reader's branch", async () => {
+  const bag = linkedDeps(
+    { verification: { result: { isValid: true, receiptNumber: "7366", branchDetected: "سموحة", isBranchMatched: true } } },
+    {}, { branchId: "c_2" });
+  await handleWahaWebhook(signedRequest(photo("m")), response(), bag.deps);
+  assert.equal(bag.calls.claim[0].input.receiptCreate.branch_id, "c_2");
+});
+
+test("TAG-166: a refused receipt is final, answered and HTTP 200", async () => {
+  for (const [reason, extra, status, reply] of [
+    ["receipt_date_outside_campaign", {}, "rejected", /تاريخ الفاتورة/],
+    ["duplicate_receipt", { certain: true }, "rejected", /اتسجلت قبل كده/],
+    ["already_claimed", {}, "rejected", /اتسجلت قبل كده/],
+    ["duplicate_receipt", { certain: false }, "pending_review", /قيد المراجعة/],
+  ]) {
+    let claims = 0;
+    const refuse = refusal(reason, extra);
+    const bag = linkedDeps({ deps: { applyCampaignPrizeClaim: async () => { claims += 1; return refuse(); } } });
+    const first = response();
+    await handleWahaWebhook(signedRequest(photo("m")), first, bag.deps);
+    assert.equal(first.statusCode, 200, reason);
+    const stored = bag.db.docs.get("whatsapp_inbound_messages/m");
+    assert.equal(stored.status, status);
+    assert.equal(stored.reason, reason);
+    assert.match(stored.replyText, reply);
+    const again = response();
+    await handleWahaWebhook(signedRequest(photo("m")), again, bag.deps);
+    assert.equal(again.body.duplicate, true);
+    assert.equal(claims, 1);
+  }
+});
+
+test("TAG-166: a retry of a message that already gave its gift stays awarded", async () => {
+  const bag = linkedDeps(
+    { deps: { applyCampaignPrizeClaim: refusal("already_claimed") } },
+    { "receipts_transactions/rcpt_camp-1_R-1": { waha_message_id: "m" } });
+  const res = response();
+  await handleWahaWebhook(signedRequest(photo("m")), res, bag.deps);
+  assert.equal(res.body.awarded, true);
+  assert.equal(bag.db.docs.get("whatsapp_inbound_messages/m").status, "awarded");
+});
+
+test("TAG-166: any other claim failure is still a retryable error", async () => {
+  const bag = linkedDeps({ deps: { applyCampaignPrizeClaim: refusal("campaign_content_unavailable") } });
+  const res = response();
+  await handleWahaWebhook(signedRequest(photo("m")), res, bag.deps);
+  assert.equal(res.statusCode, 500);
+  assert.equal(bag.db.docs.get("whatsapp_inbound_messages/m").status, "error");
+});
