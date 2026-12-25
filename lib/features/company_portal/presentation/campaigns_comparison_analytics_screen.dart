@@ -10,6 +10,8 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart' hide TextDirection;
 import 'package:url_launcher/url_launcher.dart';
 
+import '../domain/portal_branch_filter.dart';
+import 'widgets/portal_branch_scope.dart';
 import '../../../core/constants/country_currency_config.dart';
 import '../../../core/localization/app_strings.dart';
 import '../../../core/services/firebase_service.dart';
@@ -150,6 +152,20 @@ class CampaignsComparisonAnalyticsScreen extends ConsumerStatefulWidget {
 
 class _CampaignsComparisonAnalyticsScreenState
     extends ConsumerState<CampaignsComparisonAnalyticsScreen> {
+  /// TAG-193: the brand portal's picked branch; null = all branches.
+  PortalBranchFilter? _portalBranch;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _portalBranch = PortalBranchScope.maybeOf(context)?.filter;
+  }
+
+  /// The metrics cache key: a branch never reads all-branches numbers.
+  String get _metricsKey => '${widget.lockedCompanySlug}${_portalBranch?.cacheKey ?? ''}';
+
+  bool _inBranch(EventModel e) => _portalBranch?.hasBranch(e) ?? true;
+
   ColorScheme get colorScheme => Theme.of(context).colorScheme;
 
   // Global / Persistent In-Memory Caches across tab switches and widget re-mounts (0ms Instant Render)
@@ -288,18 +304,17 @@ class _CampaignsComparisonAnalyticsScreenState
     required List<EventModel> events,
     required List<QueryDocumentSnapshot> invoiceDocs,
   }) {
-    final slug = widget.lockedCompanySlug;
-    final cached = _persistentMetricsCache[slug];
+    final cached = _persistentMetricsCache[_metricsKey];
 
     // If incoming docs is empty but we have non-empty persistent cache, retain cached data!
-    if (invoiceDocs.isEmpty && cached != null && cached.isNotEmpty) {
+    if (_portalBranch == null && invoiceDocs.isEmpty && cached != null && cached.isNotEmpty) {
       return cached;
     }
 
     final firstId = invoiceDocs.isNotEmpty ? invoiceDocs.first.id : '';
     final lastId = invoiceDocs.isNotEmpty ? invoiceDocs.last.id : '';
     final cacheKey =
-        '${events.map((e) => e.id).join(',')}_${invoiceDocs.length}_${firstId}_$lastId';
+        '${_metricsKey}_${events.map((e) => e.id).join(',')}_${invoiceDocs.length}_${firstId}_$lastId';
     if (_lastCacheKey == cacheKey && _metricsCache.isNotEmpty) {
       return _metricsCache;
     }
@@ -460,7 +475,7 @@ class _CampaignsComparisonAnalyticsScreenState
     }
 
     if (_metricsCache.isNotEmpty) {
-      _persistentMetricsCache[slug] = Map.from(_metricsCache);
+      _persistentMetricsCache[_metricsKey] = Map.from(_metricsCache);
     }
     return _metricsCache;
   }
@@ -500,7 +515,7 @@ class _CampaignsComparisonAnalyticsScreenState
 
     final slug = widget.lockedCompanySlug;
     final cachedEvents = _persistentEventsCache[slug] ?? widget.companyEvents;
-    final cachedMetrics = _persistentMetricsCache[slug];
+    final cachedMetrics = _persistentMetricsCache[_metricsKey];
 
     if (firestore == null) {
       if (cachedEvents != null && cachedEvents.isNotEmpty) {
@@ -569,12 +584,14 @@ class _CampaignsComparisonAnalyticsScreenState
             if (incomingDocs.isNotEmpty) {
               _persistentInvoicesCache[slug] = incomingDocs;
             }
-            final effectiveDocs = incomingDocs.isNotEmpty
+            final allDocs = incomingDocs.isNotEmpty
                 ? incomingDocs
-                : (_persistentInvoicesCache[slug] ?? []);
+                : (_persistentInvoicesCache[slug] ?? <QueryDocumentSnapshot>[]);
+            final branchSplit = _portalBranch?.split(allDocs);
+            final effectiveDocs = branchSplit?.mine ?? allDocs;
 
             Map<String, CampaignMetricsSummary> metricsMap;
-            if (effectiveDocs.isNotEmpty) {
+            if (effectiveDocs.isNotEmpty || _portalBranch != null) {
               metricsMap = _computeMetrics(
                 events: events,
                 invoiceDocs: effectiveDocs,
@@ -598,6 +615,8 @@ class _CampaignsComparisonAnalyticsScreenState
               events: events,
               metricsMap: metricsMap,
               effectiveDocs: effectiveDocs,
+              unknownBranch: branchSplit?.unknown ?? 0,
+              unknownBranchAccepted: branchSplit?.unknownAccepted ?? 0,
             );
           },
         );
@@ -615,6 +634,8 @@ class _CampaignsComparisonAnalyticsScreenState
     required List<EventModel> events,
     required Map<String, CampaignMetricsSummary> metricsMap,
     required List<QueryDocumentSnapshot> effectiveDocs,
+    int unknownBranch = 0,
+    int unknownBranchAccepted = 0,
   }) {
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -658,6 +679,12 @@ class _CampaignsComparisonAnalyticsScreenState
                       ),
                       const SizedBox(height: 18),
                     ],
+
+                    PortalBranchLine(
+                      strings: strings,
+                      unknown: unknownBranch,
+                      unknownAccepted: unknownBranchAccepted,
+                    ),
 
                     // Mode Content
                     if (_comparisonMode == 0) ...[
@@ -933,7 +960,14 @@ class _CampaignsComparisonAnalyticsScreenState
     required bool isHi,
   }) {
     final summaryA = metricsMap[_selectedCampaignAId];
-    final summaryB = (_selectedCampaignBId != null && _selectedCampaignBId != _selectedCampaignAId)
+    // A campaign without the picked branch has no numbers to compare, not 0.
+    final missing = [
+      for (final e in events)
+        if ((e.id == _selectedCampaignAId || e.id == _selectedCampaignBId) && !_inBranch(e)) e,
+    ];
+    final summaryB = (_selectedCampaignBId != null &&
+            _selectedCampaignBId != _selectedCampaignAId &&
+            !missing.any((e) => e.id == _selectedCampaignBId))
         ? metricsMap[_selectedCampaignBId]
         : null;
 
@@ -1113,6 +1147,12 @@ class _CampaignsComparisonAnalyticsScreenState
 
         const SizedBox(height: 20),
 
+        if (missing.isNotEmpty) ...[
+          PortalBranchMissing(strings: strings, campaigns: missing),
+          const SizedBox(height: 24),
+        ],
+        if (!missing.any((e) => e.id == _selectedCampaignAId)) ...[
+
         // 2. Comprehensive Visual Performance Comparison Report (Multi-Metric Bar Chart)
         _buildHeadToHeadVisualReport(
           summaryA: summaryA,
@@ -1134,6 +1174,7 @@ class _CampaignsComparisonAnalyticsScreenState
           activeCountry: activeCountry,
           isAr: isAr,
         ),
+        ],
       ],
     );
   }
@@ -4329,6 +4370,30 @@ class _CampaignsComparisonAnalyticsScreenState
       orElse: () => events.first,
     );
 
+    final campaignPicker = _buildIntraCampaignPicker(
+      selectedId: targetCampaignId,
+      events: events,
+      onChanged: (id) {
+        if (id != null) {
+          _savedIntraCampaign[widget.lockedCompanySlug] = id;
+          setState(() {
+            _selectedIntraCampaignId = id;
+            _selectedClusterAId = null;
+            _selectedClusterBId = null;
+          });
+        }
+      },
+      colorScheme: colorScheme,
+      strings: strings,
+      isAr: isAr,
+    );
+    if (!_inBranch(targetEvent)) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [campaignPicker, const SizedBox(height: 16), PortalBranchMissing(strings: strings)],
+      );
+    }
+
     // 1. Get filtered invoices for this campaign
     final invoices = _getIntraCampaignInvoices(
       campaignId: targetCampaignId,
@@ -4440,23 +4505,7 @@ class _CampaignsComparisonAnalyticsScreenState
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               // Campaign Picker
-              _buildIntraCampaignPicker(
-                selectedId: targetCampaignId,
-                events: events,
-                onChanged: (id) {
-                  if (id != null) {
-                    _savedIntraCampaign[widget.lockedCompanySlug] = id;
-                    setState(() {
-                      _selectedIntraCampaignId = id;
-                      _selectedClusterAId = null;
-                      _selectedClusterBId = null;
-                    });
-                  }
-                },
-                colorScheme: colorScheme,
-                strings: strings,
-                isAr: isAr,
-              ),
+              campaignPicker,
 
               const SizedBox(height: 14),
 
@@ -4734,7 +4783,9 @@ class _CampaignsComparisonAnalyticsScreenState
     required bool isHi,
   }) {
     final currency = activeCountry.currencySymbol;
+    final missing = events.where((e) => !_inBranch(e)).toList();
     final summaries = events
+        .where(_inBranch)
         .map((e) => metricsMap[e.id])
         .whereType<CampaignMetricsSummary>()
         .toList();
@@ -4758,6 +4809,10 @@ class _CampaignsComparisonAnalyticsScreenState
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (missing.isNotEmpty) ...[
+          PortalBranchMissing(strings: strings, campaigns: missing),
+          const SizedBox(height: 16),
+        ],
         // 1. Portfolio Summary M3FeedLayout (1 col mobile, 2 cols tablet, 4 cols desktop)
         if (summaries.isNotEmpty) ...[
           M3FeedLayout(
@@ -5112,6 +5167,9 @@ class _CampaignsComparisonAnalyticsScreenState
     final buffer = StringBuffer();
     // UTF-8 BOM for Excel / Google Sheets compatibility with Arabic text
     buffer.write('\uFEFF');
+    if (_portalBranch != null) {
+      buffer.writeln('${isAr ? 'الفرع' : 'Branch'},"${_portalBranch!.branch.name.replaceAll('"', '""')}"');
+    }
     // CSV Header
     buffer.writeln(
         '${isAr ? 'الترتيب' : 'Rank'},${isAr ? 'الاسم' : 'Campaign Title'},${isAr ? 'المبيعات' : 'Sales'} ($currency),${isAr ? 'الفواتير' : 'Invoices'},${isAr ? 'المنتجات' : 'Products'},${isAr ? 'العملاء' : 'Customers'},${isAr ? 'سلة المشتريات' : 'Avg Basket'} ($currency),${isAr ? 'الحالة' : 'Status'}');

@@ -13,6 +13,8 @@ import '../../../core/widgets/report_scope_line.dart';
 import '../../../core/widgets/saved_data_notice.dart';
 import '../../../core/services/retail_chains_service.dart';
 import '../../../core/services/chain_products_intelligence_service.dart';
+import '../../company_portal/domain/portal_branch_filter.dart';
+import '../../company_portal/presentation/widgets/portal_branch_scope.dart';
 import '../domain/retail_chain_model.dart';
 import '../../../core/localization/locale_provider.dart';
 import '../../../core/localization/app_strings.dart';
@@ -82,6 +84,15 @@ class CampaignReportsScreen extends ConsumerStatefulWidget {
 
 class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
     with AutomaticKeepAliveClientMixin {
+  /// TAG-193: the brand portal's picked branch; null = all branches.
+  PortalBranchFilter? _portalBranch;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _portalBranch = PortalBranchScope.maybeOf(context)?.filter;
+  }
+
   ColorScheme get colorScheme => Theme.of(context).colorScheme;
 
   @override
@@ -558,6 +569,7 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
                         final docDate = _extractDocDate(data);
                         return docDate != null && _isSameDay(docDate, _selectedDate);
                       }).toList();
+                final branchSplit = _portalBranch?.split(filteredTransactions);
 
                 return _buildReportsViewContent(
                   context: context,
@@ -567,8 +579,12 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
                   isHi: isHi,
                   activeCountry: activeCountry,
                   scopedEvents: scopedEvents,
-                  filteredTransactions: filteredTransactions,
-                  totalCampaignTransactions: campaignTransactions.length,
+                  filteredTransactions: branchSplit?.mine ?? filteredTransactions,
+                  totalCampaignTransactions: _portalBranch == null
+                      ? campaignTransactions.length
+                      : _portalBranch!.split(campaignTransactions).mine.length,
+                  unknownBranch: branchSplit?.unknown ?? 0,
+                  unknownBranchAccepted: branchSplit?.unknownAccepted ?? 0,
                   dbBranches: dbBranches,
                   onRefresh: () => _refreshFromServer(firestore),
                 );
@@ -596,7 +612,7 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
         ? 'all_days'
         : '${_selectedDate.year}_${_selectedDate.month}_${_selectedDate.day}';
     final cacheKey =
-        '${filteredTransactions.length}_${firstId}_${lastId}_${productSortBy}_${effectiveFilterCompanyOnly}_${_selectedEvent?.id}_${dateFilterKey}_${isAr}_${_freshness.revision}';
+        '${filteredTransactions.length}_${firstId}_${lastId}_${productSortBy}_${effectiveFilterCompanyOnly}_${_selectedEvent?.id}_${dateFilterKey}_${isAr}_${_freshness.revision}_${_portalBranch?.cacheKey ?? ''}';
 
     if (_cachedMetrics != null && _lastMetricsCacheKey == cacheKey) {
       return _cachedMetrics!;
@@ -628,12 +644,13 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
 
         // Smart Branch aggregation with canonical matching & deduplication
         final rawBranch = (data['branch_detected'] ?? data['branchName'] ?? data['store_chain_detected'] ?? '').toString().trim();
-        final effectiveBranch = _normalizeBranchName(
-          rawBranch,
-          allKnownBranches,
-          isAr,
-          dbBranches: dbBranches,
-        );
+        final effectiveBranch = _portalBranch?.branch.name ??
+            _normalizeBranchName(
+              rawBranch,
+              allKnownBranches,
+              isAr,
+              dbBranches: dbBranches,
+            );
         if (!branchStatsMap.containsKey(effectiveBranch)) {
           branchStatsMap[effectiveBranch] = _BranchStat(branchName: effectiveBranch);
         }
@@ -746,9 +763,15 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
     required List<EventModel> scopedEvents,
     required List<QueryDocumentSnapshot> filteredTransactions,
     int totalCampaignTransactions = 0,
+    int unknownBranch = 0,
+    int unknownBranchAccepted = 0,
     List<BranchModel> dbBranches = const [],
     VoidCallback? onRefresh,
   }) {
+    final bool branchMissing = PortalBranchMissing.applies(
+      _portalBranch,
+      _selectedEvent != null ? [_selectedEvent!] : scopedEvents,
+    );
     final String effectiveCompanySlug = widget.lockedCompanySlug?.isNotEmpty == true
         ? widget.lockedCompanySlug!
         : (_selectedEvent?.companySlug ?? '');
@@ -820,11 +843,27 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
                       isMobile: isMobile,
                     ),
                     const SizedBox(height: 8),
-                    ReportScopeLine(
-                      text: _scopeText(isAr),
-                      highlighted: !_isAllDays,
-                      actionLabel: _isAllDays ? null : (isAr ? 'اعرض الإجمالي' : 'Show total'),
-                      onAction: _isAllDays ? null : _showAllDays,
+                    if (branchMissing)
+                      PortalBranchMissing(strings: strings)
+                    else ...[
+                    // A picked day keeps its own line, so it can be undone
+                    // apart from the branch; otherwise one line says both.
+                    if (_portalBranch == null || !_isAllDays)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: ReportScopeLine(
+                          text: _scopeText(isAr),
+                          icon: _isAllDays ? Icons.analytics_outlined : Icons.today_rounded,
+                          actionLabel: _isAllDays ? null : (isAr ? 'اعرض الإجمالي' : 'Show total'),
+                          onAction: _isAllDays ? null : _showAllDays,
+                        ),
+                      ),
+                    PortalBranchLine(
+                      strings: strings,
+                      period: _isAllDays ? strings.portalAllDays : null,
+                      unknown: unknownBranch,
+                      unknownAccepted: unknownBranchAccepted,
+                      padding: const EdgeInsets.only(bottom: 8),
                     ),
                     SavedDataNotice(
                       freshness: _freshness,
@@ -854,7 +893,7 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
                     // 3. Active Campaign Information Card (if a specific campaign is selected)
                     if (_selectedEvent != null) ...[
                       _CampaignEventDetailsCard(
-                        event: _selectedEvent!,
+                        event: _portalBranch?.narrow(_selectedEvent!) ?? _selectedEvent!,
                         colorScheme: colorScheme,
                         activeCountry: activeCountry,
                         isAr: isAr,
@@ -863,6 +902,7 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
                       ),
                       const SizedBox(height: 14),
                     ],
+                    ],
 
                   ],
                 ),
@@ -870,7 +910,7 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
             ),
 
             // 2. PINNED STICKY HEADER DELEGATE (Unified Master Controls Header)
-            SliverPersistentHeader(
+            if (!branchMissing) SliverPersistentHeader(
               pinned: true,
               delegate: _StickyReportsHeaderDelegate(
                 height: stickyHeight,
@@ -911,7 +951,7 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
             ),
 
             // 3. Scrollable Active Tab View Content
-            SliverToBoxAdapter(
+            if (!branchMissing) SliverToBoxAdapter(
               child: Padding(
                 padding: EdgeInsets.fromLTRB(
                   isMobile ? 12 : 20,
@@ -2897,6 +2937,13 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
       excel.rename('Sheet1', productsSheetName);
       final Sheet productsSheet = excel[productsSheetName];
 
+      final branchRow = [
+        if (_portalBranch != null) ...[
+          TextCellValue(isAr ? 'الفرع' : 'Branch'),
+          TextCellValue(_portalBranch!.branch.name),
+        ],
+      ];
+      if (branchRow.isNotEmpty) productsSheet.appendRow(branchRow);
       productsSheet.appendRow([
         TextCellValue(isAr ? 'الترتيب' : 'Rank'),
         TextCellValue(isAr ? 'اسم الصنف' : 'Product Name'),
@@ -2922,6 +2969,7 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
       final String receiptsSheetName = isAr ? 'سجل الفواتير' : 'Invoices Log';
       final Sheet receiptsSheet = excel[receiptsSheetName];
 
+      if (branchRow.isNotEmpty) receiptsSheet.appendRow(branchRow);
       receiptsSheet.appendRow([
         TextCellValue(isAr ? 'رقم الفاتورة' : 'Receipt #'),
         TextCellValue(isAr ? 'تاريخ الفاتورة' : 'Receipt Date'),
@@ -2940,7 +2988,7 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
         final recNum = data['receipt_number']?.toString() ?? '';
         final recDate = data['receipt_date']?.toString() ?? '';
         final chain = data['store_chain_detected']?.toString() ?? '';
-        final branch = data['branch_detected']?.toString() ?? '';
+        final branch = _portalBranch?.branch.name ?? data['branch_detected']?.toString() ?? '';
         final custName = data['customerName']?.toString() ?? '';
         final custPhone = data['customerPhone']?.toString() ?? '';
         final val = (data['target_company_total'] ?? data['total_value'] as num?)?.toDouble() ?? 0.0;
@@ -2970,6 +3018,7 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
       final String branchesSheetName = isAr ? 'توزيع الفروع' : 'Branches Breakdown';
       final Sheet branchesSheet = excel[branchesSheetName];
 
+      if (branchRow.isNotEmpty) branchesSheet.appendRow(branchRow);
       branchesSheet.appendRow([
         TextCellValue(isAr ? 'اسم الفرع' : 'Branch Name'),
         TextCellValue(isAr ? 'عدد الفواتير' : 'Receipts Count'),
@@ -2991,7 +3040,8 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
             ? '${now.year}_${now.month.toString().padLeft(2, '0')}_${now.day.toString().padLeft(2, '0')}'
             : 'Day_${_selectedDate.year}_${_selectedDate.month.toString().padLeft(2, '0')}_${_selectedDate.day.toString().padLeft(2, '0')}';
         final cleanName = effectiveCompanyName.replaceAll(RegExp(r'[^\w\s\u0600-\u06FF]'), '').replaceAll(' ', '_');
-        final fileName = 'Tashil_Report_${cleanName}_$datePart.xlsx';
+        final branchPart = _portalBranch == null ? '' : '${_portalBranch!.filePart}_';
+        final fileName = 'Tashil_Report_${cleanName}_$branchPart$datePart.xlsx';
 
         downloadFileBytes(
           bytes: fileBytes,
@@ -3054,6 +3104,10 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
     try {
       final buffer = StringBuffer();
 
+      if (_portalBranch != null) {
+        buffer.writeln('${isAr ? "الفرع" : "Branch"},"${_portalBranch!.branch.name.replaceAll('"', '""')}"');
+      }
+
       // Section 1: Invoices Log
       buffer.writeln(isAr ? 'سجل الفواتير والمرفوعات' : 'Invoices & Transactions Log');
       buffer.writeln(
@@ -3074,7 +3128,7 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
         final recNum = data['receipt_number']?.toString().replaceAll('"', '""') ?? '';
         final recDate = data['receipt_date']?.toString().replaceAll('"', '""') ?? '';
         final chain = data['store_chain_detected']?.toString().replaceAll('"', '""') ?? '';
-        final branch = data['branch_detected']?.toString().replaceAll('"', '""') ?? '';
+        final branch = (_portalBranch?.branch.name ?? data['branch_detected']?.toString() ?? '').replaceAll('"', '""');
         final custName = data['customerName']?.toString().replaceAll('"', '""') ?? '';
         final custPhone = data['customerPhone']?.toString().replaceAll('"', '""') ?? '';
         final val = (data['target_company_total'] ?? data['total_value'] as num?)?.toDouble() ?? 0.0;
@@ -3129,7 +3183,8 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
           ? '${now.year}_${now.month.toString().padLeft(2, '0')}_${now.day.toString().padLeft(2, '0')}'
           : 'Day_${_selectedDate.year}_${_selectedDate.month.toString().padLeft(2, '0')}_${_selectedDate.day.toString().padLeft(2, '0')}';
       final cleanName = effectiveCompanyName.replaceAll(RegExp(r'[^\w\s\u0600-\u06FF]'), '').replaceAll(' ', '_');
-      final fileName = 'Tashil_Report_${cleanName}_$datePart.csv';
+      final branchPart = _portalBranch == null ? '' : '${_portalBranch!.filePart}_';
+      final fileName = 'Tashil_Report_${cleanName}_$branchPart$datePart.csv';
 
       downloadFileBytes(
         bytes: bytes,

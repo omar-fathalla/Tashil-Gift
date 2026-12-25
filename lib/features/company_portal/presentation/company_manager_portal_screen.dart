@@ -21,7 +21,10 @@ import 'company_prizes_stock_report_screen.dart';
 import 'branch_stock_balances_screen.dart';
 import 'daily_branch_sales_screen.dart';
 import 'campaigns_comparison_analytics_screen.dart';
+import '../domain/portal_branch_filter.dart';
 import '../domain/portal_scope.dart';
+import 'widgets/portal_branch_picker.dart';
+import 'widgets/portal_branch_scope.dart';
 import '../../../core/utils/url_builder.dart';
 import '../../../core/utils/slug_utils.dart';
 import '../../../core/widgets/campaign_suspended_screen.dart';
@@ -87,6 +90,76 @@ class _CompanyManagerPortalScreenState extends ConsumerState<CompanyManagerPorta
   String _brandName = '';
   String _brandLogoUrl = '';
   String? _brandKey;
+
+  // TAG-193: the branch every section of the brand portal is narrowed to.
+  PortalBranchOption? _branch;
+  PortalBranchIndex _branchIndex = PortalBranchIndex.empty;
+  final Map<String, List<PortalBranchOption>> _chainBranches = {};
+  final Set<String> _chainBranchesLoading = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _restoreBranch();
+  }
+
+  Future<void> _restoreBranch() async {
+    if (widget.isAgencyOpsMode) return;
+    final slug = widget.companySlug;
+    final saved = await PortalBranchFilterStore.load(slug);
+    if (!mounted || saved == null || slug != widget.companySlug || _branch != null) return;
+    setState(() => _branch = saved);
+  }
+
+  void _setBranch(PortalBranchOption? branch) {
+    setState(() => _branch = branch);
+    PortalBranchFilterStore.save(widget.companySlug, branch);
+  }
+
+  Future<void> _pickBranch() async {
+    final choice = await showPortalBranchPicker(
+      context,
+      strings: AppStrings.fromLocale(ref.read(localeProvider).languageCode),
+      branches: _branchIndex.branches,
+      selected: _branch,
+    );
+    if (choice == null || !mounted) return;
+    _setBranch(choice.branch);
+  }
+
+  void _ensureBranchIndex(List<EventModel> events) {
+    for (final e in events.where(PortalBranchIndex.usesWholeChain)) {
+      _loadChainBranches(e.retailChainId.trim());
+    }
+    if (PortalBranchIndex.signatureOf(events, _chainBranches) == _branchIndex.signature) return;
+    _branchIndex = PortalBranchIndex.build(events, chainBranches: _chainBranches);
+  }
+
+  /// Branches of a campaign that runs in the whole chain; the campaign itself
+  /// holds no branch list then.
+  void _loadChainBranches(String key) {
+    if (key.isEmpty || _chainBranches.containsKey(key) || !_chainBranchesLoading.add(key)) return;
+    final ids = key.split(RegExp(r'[,،]')).map((s) => s.trim()).where((s) => s.isNotEmpty).take(30).toList();
+    if (ids.isEmpty) return;
+    () async {
+      try {
+        final snap = await ref.read(firestoreProvider).collection('branches').where('retailChainId', whereIn: ids).get();
+        final out = <PortalBranchOption>[];
+        for (final d in snap.docs) {
+          final name = (d.data()['branchName'] ?? '').toString().trim();
+          final city = (d.data()['city'] ?? '').toString().trim();
+          if (name.isEmpty) continue;
+          // Same display name the campaign editor saves in branchNames.
+          final display = city.isNotEmpty && !name.contains(city) && !name.contains('(') ? '$name ($city)' : name;
+          out.add(PortalBranchOption(id: d.id, name: display));
+        }
+        if (mounted) setState(() => _chainBranches[key] = out);
+      } catch (_) {
+        // The key stays in the loading set: a rebuild must not retry in a
+        // loop. The campaign counts every branch as its own meanwhile.
+      }
+    }();
+  }
 
   void _ensureBranding() {
     final key = '${widget.companySlug}|${widget.initialEventId ?? ''}';
@@ -166,7 +239,11 @@ class _CompanyManagerPortalScreenState extends ConsumerState<CompanyManagerPorta
       );
     }
 
+    // The next person to sign in here starts from all branches.
+    await PortalBranchFilterStore.save(widget.companySlug, null);
+
     if (!mounted) return;
+    _branch = null;
 
     // 4. Invalidate memoized UI tabs and trigger reactive guard rebuild
     _cachedTabWidgets.clear();
@@ -181,6 +258,10 @@ class _CompanyManagerPortalScreenState extends ConsumerState<CompanyManagerPorta
         oldWidget.initialEventId != widget.initialEventId ||
         oldWidget.isAgencyOpsMode != widget.isAgencyOpsMode) {
       _cachedTabWidgets.clear();
+      if (oldWidget.companySlug != widget.companySlug || oldWidget.isAgencyOpsMode != widget.isAgencyOpsMode) {
+        _branch = null;
+        _restoreBranch();
+      }
     }
   }
 
@@ -571,6 +652,14 @@ class _CompanyManagerPortalScreenState extends ConsumerState<CompanyManagerPorta
     final isReadOnlyStock =
         !widget.isAgencyOpsMode && (!isSystemAdmin || portalSession?.role == PartnerPortalRole.brandManager);
 
+    final bool hasBranchFilter = !widget.isAgencyOpsMode;
+    if (hasBranchFilter) {
+      _ensureBranchIndex(companyEvents);
+      if (_branch != null) _branch = _branchIndex.refresh(_branch!);
+    }
+    // The header switches to its phone layout under 900 and has no room there.
+    final bool branchInHeader = MediaQuery.sizeOf(context).width >= 900;
+
     return Directionality(
       textDirection: isAr ? TextDirection.rtl : TextDirection.ltr,
       child: Scaffold(
@@ -586,7 +675,7 @@ class _CompanyManagerPortalScreenState extends ConsumerState<CompanyManagerPorta
           showLanguageSelector: false,
           showCountryCurrencySelector: false,
           showDarkModeToggle: true,
-          customActions: null,
+          customActions: hasBranchFilter && branchInHeader ? [_buildBranchChip(strings)] : null,
         ),
 
         // Mobile Drawer for compact smartphone navigation (Opens from Right in RTL, Left in LTR)
@@ -666,8 +755,11 @@ class _CompanyManagerPortalScreenState extends ConsumerState<CompanyManagerPorta
                       ],
                     ),
                   ),
+                if (hasBranchFilter && !branchInHeader) _buildBranchRow(colorScheme, strings),
                 Expanded(
-                  child: RepaintBoundary(
+                  child: _wrapWithBranchScope(
+                    enabled: hasBranchFilter,
+                    child: RepaintBoundary(
                     child: Stack(
                       fit: StackFit.expand,
                       children: [
@@ -692,6 +784,7 @@ class _CompanyManagerPortalScreenState extends ConsumerState<CompanyManagerPorta
                           ),
                       ],
                     ),
+                    ),
                   ),
                 ),
               ],
@@ -702,6 +795,80 @@ class _CompanyManagerPortalScreenState extends ConsumerState<CompanyManagerPorta
     ),
   );
 }
+
+  Widget _wrapWithBranchScope({required bool enabled, required Widget child}) {
+    if (!enabled) return child;
+    return PortalBranchScope(
+      index: _branchIndex,
+      branch: _branch,
+      onPick: _pickBranch,
+      onClear: () => _setBranch(null),
+      child: child,
+    );
+  }
+
+  Widget _buildBranchChip(AppStrings strings) {
+    final branch = _branch;
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 280),
+      child: InputChip(
+        key: const ValueKey('portal_branch_chip'),
+        avatar: const Icon(Icons.storefront_rounded),
+        label: Text(branch?.name ?? strings.portalBranchPick, overflow: TextOverflow.ellipsis),
+        tooltip: strings.portalBranchPick,
+        selected: branch != null,
+        showCheckmark: false,
+        onPressed: _pickBranch,
+        onDeleted: branch == null ? null : () => _setBranch(null),
+        deleteButtonTooltipMessage: strings.portalBranchShowAll,
+      ),
+    );
+  }
+
+  /// Phones: the same choice in a fixed row under the header.
+  Widget _buildBranchRow(ColorScheme colorScheme, AppStrings strings) {
+    final branch = _branch;
+    final textTheme = Theme.of(context).textTheme;
+    final color = branch == null ? colorScheme.onSurface : colorScheme.onSecondaryContainer;
+    return Material(
+      color: branch == null ? colorScheme.surfaceContainerLow : colorScheme.secondaryContainer,
+      child: InkWell(
+        key: const ValueKey('portal_branch_row'),
+        onTap: _pickBranch,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Padding(
+            padding: const EdgeInsetsDirectional.only(start: 16, end: 8),
+            child: Row(
+              children: [
+                Icon(Icons.storefront_rounded, size: 20, color: color),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    branch?.name ?? '${strings.portalBranchPick}: ${strings.portalBranchAll}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: textTheme.labelLarge?.copyWith(color: color),
+                  ),
+                ),
+                if (branch == null)
+                  Padding(
+                    padding: const EdgeInsetsDirectional.only(end: 8),
+                    child: Icon(Icons.arrow_drop_down_rounded, color: color),
+                  )
+                else
+                  IconButton(
+                    onPressed: () => _setBranch(null),
+                    icon: Icon(Icons.close_rounded, color: color),
+                    tooltip: strings.portalBranchShowAll,
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
   /// Retrieves existing tab widget from memory cache or builds it on-demand (0ms instant tab switching)
   Widget _getOrCreateTabWidget({
@@ -1927,6 +2094,24 @@ class _CompanyManagerPortalScreenState extends ConsumerState<CompanyManagerPorta
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
+                              if (!widget.isAgencyOpsMode) ...[
+                                ListTile(
+                                  key: const ValueKey('portal_branch_setting'),
+                                  contentPadding: EdgeInsets.zero,
+                                  leading: const Icon(Icons.storefront_rounded),
+                                  title: Text(AppStrings.fromLocale(activeLangCode).portalBranchPick),
+                                  subtitle: Text(
+                                    _branch?.name ?? AppStrings.fromLocale(activeLangCode).portalBranchAll,
+                                  ),
+                                  trailing: const Icon(Icons.chevron_right_rounded),
+                                  onTap: () {
+                                    Navigator.of(dialogContext).pop();
+                                    _pickBranch();
+                                  },
+                                ),
+                                const Divider(height: 24),
+                              ],
+
                               // 1. Language Section
                               Text(
                                 currentAr ? 'لغة الواجهة' : (currentHi ? 'ऐप भाषा' : 'Interface Language'),

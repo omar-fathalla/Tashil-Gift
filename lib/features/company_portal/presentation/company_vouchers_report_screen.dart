@@ -16,7 +16,9 @@ import '../../admin/domain/company_gift_model.dart';
 import '../../admin/domain/event_model.dart';
 import '../../../core/widgets/m3_adaptive_scaffold.dart';
 import '../../../core/widgets/m3_button_groups.dart';
+import '../domain/portal_branch_filter.dart';
 import '../domain/portal_scope.dart';
+import 'widgets/portal_branch_scope.dart';
 
 /// Data structure representing a single voucher denomination (e.g. 25 EGP, 50 EGP)
 class VoucherDenominationStats {
@@ -124,6 +126,15 @@ class _CompanyVouchersReportScreenState extends ConsumerState<CompanyVouchersRep
 
   @override
   bool get wantKeepAlive => true;
+
+  /// TAG-193: the brand portal's picked branch; null elsewhere.
+  PortalBranchFilter? _portalBranch;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _portalBranch = PortalBranchScope.maybeOf(context)?.filter;
+  }
 
   String? _selectedEventId;
   String? _selectedBranch;
@@ -629,10 +640,27 @@ class _CompanyVouchersReportScreenState extends ConsumerState<CompanyVouchersRep
     final effectiveCompanyName = widget.lockedCompanyName?.trim() ??
         (effectiveSlug.isNotEmpty ? SlugUtils.formatSlugToName(effectiveSlug) : '');
 
-    final filteredEvents = companyEvents.where((e) {
+    var filteredEvents = companyEvents.where((e) {
       if (_selectedEventId == null || _selectedEventId!.isEmpty) return true;
       return e.id == _selectedEventId;
     }).toList();
+    final portalBranch = _portalBranch;
+    final bool branchMissing = PortalBranchMissing.applies(portalBranch, filteredEvents);
+    final bool sharedStock = portalBranch != null && filteredEvents.any(PortalBranchFilter.sharesStock);
+    var unknownBranch = 0, unknownBranchAccepted = 0;
+    if (portalBranch != null) {
+      // The portal's branch replaces this screen's own branch filter.
+      _selectedBranch = null;
+      final split = portalBranch.split(txDocs.where((d) {
+        final data = d.data() as Map<String, dynamic>;
+        final id = (data['campaignId'] ?? data['event_id'] ?? data['eventId'] ?? '').toString();
+        return id.isEmpty || filteredEvents.any((e) => e.id == id);
+      }));
+      txDocs = split.mine;
+      unknownBranch = split.unknown;
+      unknownBranchAccepted = split.unknownAccepted;
+      filteredEvents = filteredEvents.where(portalBranch.hasBranch).map(portalBranch.narrow).toList();
+    }
 
     // Extract all distinct branches across the company's events
     final Set<String> distinctBranches = {};
@@ -647,6 +675,11 @@ class _CompanyVouchersReportScreenState extends ConsumerState<CompanyVouchersRep
           distinctBranches.add(b.trim());
         }
       }
+    }
+    if (portalBranch != null) {
+      distinctBranches
+        ..clear()
+        ..add(portalBranch.branch.name);
     }
 
     bool matchesBranchName(String b1, String b2) {
@@ -680,7 +713,7 @@ class _CompanyVouchersReportScreenState extends ConsumerState<CompanyVouchersRep
         }
 
         // Branch Scoping
-        if (branchName != null && branchName.isNotEmpty && branchName != (isAr ? 'كافة الفروع' : 'All Branches')) {
+        if (portalBranch == null && branchName != null && branchName.isNotEmpty && branchName != (isAr ? 'كافة الفروع' : 'All Branches')) {
           final txBranch = (data['canonical_branch'] ?? data['branch_detected'] ?? data['branchName'] ?? data['branch'] ?? '').toString().trim();
           if (txBranch.isNotEmpty && !matchesBranchName(branchName, txBranch)) {
             continue;
@@ -779,8 +812,16 @@ class _CompanyVouchersReportScreenState extends ConsumerState<CompanyVouchersRep
             ),
             const SizedBox(height: 14),
 
+            if (!branchMissing)
+              PortalBranchLine(
+                strings: strings,
+                unknown: unknownBranch,
+                unknownAccepted: unknownBranchAccepted,
+                sharedStock: sharedStock,
+              ),
+
             // 2. Hero KPI Grid (2x2 on Mobile & Tablet, 4-across on Desktop, Pure Theme Colors)
-            _buildVoucherKpiGrid(
+            if (!branchMissing) _buildVoucherKpiGrid(
               colorScheme: colorScheme,
               strings: strings,
               isAr: isAr,
@@ -805,6 +846,7 @@ class _CompanyVouchersReportScreenState extends ConsumerState<CompanyVouchersRep
             ),
             const SizedBox(height: 14),
 
+            if (branchMissing) PortalBranchMissing(strings: strings) else ...[
             // 4. Denominations Button Group (كافة الفئات، فئة 25، فئة 50...)
             if (voucherMetrics.denominations.isNotEmpty) ...[
               _buildDenominationButtonGroup(
@@ -827,6 +869,7 @@ class _CompanyVouchersReportScreenState extends ConsumerState<CompanyVouchersRep
               distinctBranches: distinctBranches.toList(),
               dbBranches: dbBranches,
             ),
+            ],
           ],
         ),
       ),
@@ -1031,14 +1074,18 @@ class _CompanyVouchersReportScreenState extends ConsumerState<CompanyVouchersRep
         children: [
           if (isMobile) ...[
             campaignDropdown,
-            const SizedBox(height: 8),
-            branchDropdown,
+            if (_portalBranch == null) ...[
+              const SizedBox(height: 8),
+              branchDropdown,
+            ],
           ] else ...[
             Row(
               children: [
                 Expanded(child: campaignDropdown),
-                const SizedBox(width: 10),
-                Expanded(child: branchDropdown),
+                if (_portalBranch == null) ...[
+                  const SizedBox(width: 10),
+                  Expanded(child: branchDropdown),
+                ],
               ],
             ),
           ],
@@ -2846,6 +2893,11 @@ class _CompanyVouchersReportScreenState extends ConsumerState<CompanyVouchersRep
       final String denomSheetName = isAr ? 'ملخص فئات القسائم' : 'Denominations Summary';
       excel.rename('Sheet1', denomSheetName);
       final Sheet denomSheet = excel[denomSheetName];
+      final strings = AppStrings.of(ref);
+      final branchRow = _portalBranch == null
+          ? null
+          : [TextCellValue(strings.branchField), TextCellValue(_portalBranch!.branch.name)];
+      if (branchRow != null) denomSheet.appendRow(branchRow);
 
       denomSheet.appendRow([
         TextCellValue(isAr ? 'فئة القسيمة' : 'Denomination'),
@@ -2856,7 +2908,8 @@ class _CompanyVouchersReportScreenState extends ConsumerState<CompanyVouchersRep
         TextCellValue(isAr ? 'الكروت المتبقية' : 'Remaining Cards'),
         TextCellValue(isAr ? 'الرصيد المتبقي (ج.م)' : 'Remaining Value (EGP)'),
         TextCellValue(isAr ? 'نسبة الاستهلاك' : 'Depletion Rate'),
-        TextCellValue(isAr ? 'رصيد المخزن العام' : 'Master Warehouse Stock'),
+        TextCellValue('${isAr ? 'رصيد المخزن العام' : 'Master Warehouse Stock'}'
+            '${branchRow == null ? '' : ' (${strings.portalBranchCompanyLevel})'}'),
       ]);
 
       for (final d in voucherMetrics.denominations) {
@@ -2876,6 +2929,7 @@ class _CompanyVouchersReportScreenState extends ConsumerState<CompanyVouchersRep
       // Sheet 2: Branch Voucher Matrix (كشف توزيع الفروع)
       final String branchSheetName = isAr ? 'كشف توزيع الفروع' : 'Branch Matrix';
       final Sheet branchSheet = excel[branchSheetName];
+      if (branchRow != null) branchSheet.appendRow(branchRow);
 
       final List<CellValue> branchHeader = [
         TextCellValue(isAr ? 'الفرع / المنفذ' : 'Branch Outlet'),
@@ -2921,7 +2975,7 @@ class _CompanyVouchersReportScreenState extends ConsumerState<CompanyVouchersRep
       if (fileBytes != null) {
         final now = DateTime.now();
         final timestamp = '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
-        final fileName = 'Tashil_Vouchers_Report_$timestamp.xlsx';
+        final fileName = 'Tashil_Vouchers_Report_${_portalBranch == null ? '' : '${_portalBranch!.filePart}_'}$timestamp.xlsx';
 
         downloadFileBytes(
           bytes: fileBytes,

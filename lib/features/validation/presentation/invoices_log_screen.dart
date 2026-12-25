@@ -14,6 +14,8 @@ import 'package:csv/csv.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:fl_chart/fl_chart.dart';
 
+import '../../company_portal/domain/portal_branch_filter.dart';
+import '../../company_portal/presentation/widgets/portal_branch_scope.dart';
 import '../../../core/utils/canonical_branch_resolver.dart';
 import '../../../core/services/live_data_freshness.dart';
 import '../../../core/widgets/saved_data_notice.dart';
@@ -70,6 +72,15 @@ class InvoicesLogScreen extends ConsumerStatefulWidget {
 }
 
 class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> {
+  /// TAG-193: the brand portal's picked branch; null = all branches.
+  PortalBranchFilter? _portalBranch;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _portalBranch = PortalBranchScope.maybeOf(context)?.filter;
+  }
+
   ColorScheme get colorScheme => Theme.of(context).colorScheme;
 
   static const int _pageSize = 25;
@@ -547,7 +558,10 @@ class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> {
       strings.customerPhoneField,
     ];
 
-    final rows = <List<dynamic>>[headers];
+    final rows = <List<dynamic>>[
+      if (_portalBranch != null) [strings.branchField, _portalBranch!.branch.name],
+      headers,
+    ];
 
     for (final inv in filteredInvoices) {
       final receiptNumber = inv['receipt_number'] ?? 'N/A';
@@ -2829,6 +2843,21 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
     required List<QueryDocumentSnapshot> rawDocs,
     VoidCallback? onRefresh,
   }) {
+    final portalBranch = _portalBranch;
+    var unknownBranch = 0, unknownBranchAccepted = 0;
+    if (portalBranch != null) {
+      // The portal's branch replaces this screen's own branch filter.
+      _selectedBranch = 'all';
+      final shown = portalBranch.split(rawDocs.where((d) {
+        final data = d.data() as Map<String, dynamic>;
+        if (_selectedCampaignId != 'all' && data['campaignId']?.toString() != _selectedCampaignId) return false;
+        final ts = data['timestamp'];
+        return _passesDateFilter(ts is Timestamp ? ts.toDate() : DateTime.tryParse(ts?.toString() ?? ''));
+      }));
+      unknownBranch = shown.unknown;
+      unknownBranchAccepted = shown.unknownAccepted;
+      rawDocs = portalBranch.split(rawDocs).mine;
+    }
     // 1. Scoped Events by locked company & locked campaign
     final scopedEvents = eventsMap.values.where((e) {
       if (widget.lockedEventId != null && widget.lockedEventId!.isNotEmpty && e.id != widget.lockedEventId) {
@@ -2843,9 +2872,18 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
       return true;
     }).toList();
 
+    final bool branchMissing = PortalBranchMissing.applies(
+      portalBranch,
+      _selectedCampaignId != 'all' && eventsMap.containsKey(_selectedCampaignId)
+          ? [eventsMap[_selectedCampaignId]!]
+          : scopedEvents,
+    );
+
     // 2. Official Canonical Branches from campaign definitions
     final List<String> canonicalBranches;
-    if (_selectedCampaignId != 'all' && eventsMap.containsKey(_selectedCampaignId)) {
+    if (portalBranch != null) {
+      canonicalBranches = [portalBranch.branch.name];
+    } else if (_selectedCampaignId != 'all' && eventsMap.containsKey(_selectedCampaignId)) {
       final selEvt = eventsMap[_selectedCampaignId]!;
       canonicalBranches = selEvt.branchNames.where((b) => b.trim().isNotEmpty).toList();
     } else {
@@ -2858,7 +2896,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
     }
 
     // Map documents to enriched representations with canonical branch resolution (O(1) memoized cache)
-    final allInvoicesCacheKey = '${rawDocs.length}_${rawDocs.isEmpty ? "" : rawDocs.first.id}_${rawDocs.isEmpty ? "" : rawDocs.last.id}_${eventsMap.length}_${canonicalBranches.length}_${_freshness.revision}_${_invoicesRevisionCounter}_$isAr';
+    final allInvoicesCacheKey = '${rawDocs.length}_${rawDocs.isEmpty ? "" : rawDocs.first.id}_${rawDocs.isEmpty ? "" : rawDocs.last.id}_${eventsMap.length}_${canonicalBranches.length}_${_freshness.revision}_${_invoicesRevisionCounter}_${isAr}_${portalBranch?.cacheKey ?? ''}';
     final List<Map<String, dynamic>> allInvoices;
     if (_lastAllInvoicesCacheKey == allInvoicesCacheKey && _cachedAllInvoices != null) {
       allInvoices = _cachedAllInvoices!;
@@ -2885,7 +2923,9 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
         );
         // A known id or a unique store code corrects a stored short sibling.
         // An uncertain row keeps the text it already has.
-        final canonicalBranch = identity.certain && identity.name.trim().isNotEmpty
+        final canonicalBranch = portalBranch != null
+            ? portalBranch.branch.name
+            : identity.certain && identity.name.trim().isNotEmpty
             ? identity.name.trim()
             : (rawBranch.isNotEmpty ? rawBranch : _normalizeBranchName(rawBranch, eventBranches, isAr));
 
@@ -3156,13 +3196,19 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                       ),
                     ],
                   ),
-                SavedDataNotice(
+                if (!branchMissing) SavedDataNotice(
                   freshness: _freshness,
                   isAr: isAr,
                   onRefresh: onRefresh ?? () {},
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
                 ),
-                _buildKpiSummaryBar(
+                if (!branchMissing) PortalBranchLine(
+                  strings: strings,
+                  unknown: unknownBranch,
+                  unknownAccepted: unknownBranchAccepted,
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                ),
+                if (!branchMissing) _buildKpiSummaryBar(
                   colorScheme: colorScheme,
                   strings: strings,
                   isAr: isAr,
@@ -3241,7 +3287,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
             ),
 
           // 2.5. BRANCH INVOICES DISTRIBUTION & ANALYTICS CHART
-          SliverToBoxAdapter(
+          if (portalBranch == null) SliverToBoxAdapter(
             child: _buildBranchInvoicesChartCard(
               allInvoices: allInvoices,
               canonicalBranches: sortedBranches,
@@ -3254,7 +3300,9 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
           ),
 
           // 3. SCROLLABLE INVOICES FEED / DATA ROWS
-          if (filteredInvoices.isEmpty)
+          if (branchMissing)
+            SliverToBoxAdapter(child: PortalBranchMissing(strings: strings))
+          else if (filteredInvoices.isEmpty)
             SliverToBoxAdapter(
               child: _buildEmptyState(strings, colorScheme),
             )
@@ -4472,8 +4520,10 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                       const SizedBox(width: 10),
                       statusFilterWidget,
                       const SizedBox(width: 10),
-                      buildBranchPickerWidget(isMobile: false),
-                      const SizedBox(width: 10),
+                      if (_portalBranch == null) ...[
+                        buildBranchPickerWidget(isMobile: false),
+                        const SizedBox(width: 10),
+                      ],
                       buildQuickDateToggle(isMobile: false),
                       const SizedBox(width: 6),
                       buildDatePickerWidget(isMobile: false),
@@ -4516,8 +4566,10 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                 Row(
                   children: [
                     Expanded(child: buildCampaignPickerWidget(isMobile: true)),
-                    const SizedBox(width: 6),
-                    Expanded(child: buildBranchPickerWidget(isMobile: true)),
+                    if (_portalBranch == null) ...[
+                      const SizedBox(width: 6),
+                      Expanded(child: buildBranchPickerWidget(isMobile: true)),
+                    ],
                   ],
                 ),
                 const SizedBox(height: 8),

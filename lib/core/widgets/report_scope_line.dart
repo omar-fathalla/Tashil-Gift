@@ -1,49 +1,51 @@
 import 'package:flutter/material.dart';
 
-/// One line above the KPI cards that says what the numbers cover (TAG-192),
-/// with an optional action that widens the scope again.
+/// One line above a report's numbers saying what they cover, with an optional
+/// action (TAG-193: the picked branch; TAG-192: the period).
 class ReportScopeLine extends StatelessWidget {
   const ReportScopeLine({
     super.key,
     required this.text,
+    this.icon = Icons.storefront_rounded,
     this.actionLabel,
     this.onAction,
-    this.highlighted = false,
   });
 
   final String text;
+  final IconData icon;
   final String? actionLabel;
   final VoidCallback? onAction;
 
-  /// True when the numbers cover only a part of the campaign.
-  final bool highlighted;
-
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final color = highlighted ? cs.primary : cs.onSurfaceVariant;
-    return ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 48),
-      child: Row(
-        children: [
-          Icon(
-            highlighted ? Icons.today_rounded : Icons.analytics_outlined,
-            size: 20,
-            color: color,
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    return Material(
+      color: scheme.secondaryContainer,
+      borderRadius: BorderRadius.circular(12),
+      child: Padding(
+        padding: const EdgeInsetsDirectional.only(start: 16, end: 8, top: 4, bottom: 4),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 40),
+          child: Row(
+            children: [
+              Icon(icon, size: 20, color: scheme.onSecondaryContainer),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  text,
+                  style: textTheme.labelLarge?.copyWith(color: scheme.onSecondaryContainer),
+                ),
+              ),
+              if (actionLabel != null && onAction != null)
+                TextButton(
+                  onPressed: onAction,
+                  style: TextButton.styleFrom(foregroundColor: scheme.onSecondaryContainer),
+                  child: Text(actionLabel!),
+                ),
+            ],
           ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              text,
-              style: Theme.of(context)
-                  .textTheme
-                  .titleSmall
-                  ?.copyWith(color: color, fontWeight: FontWeight.bold),
-            ),
-          ),
-          if (actionLabel != null && onAction != null)
-            TextButton(onPressed: onAction, child: Text(actionLabel!)),
-        ],
+        ),
       ),
     );
   }

@@ -2,7 +2,10 @@ import 'dart:async';
 
 import 'package:al_mraay/core/services/firebase_service.dart';
 import 'package:al_mraay/core/services/live_data_freshness.dart';
+import 'package:al_mraay/features/admin/domain/event_model.dart';
 import 'package:al_mraay/features/admin/presentation/campaign_reports_screen.dart';
+import 'package:al_mraay/features/company_portal/domain/portal_branch_filter.dart';
+import 'package:al_mraay/features/company_portal/presentation/widgets/portal_branch_scope.dart';
 import 'package:al_mraay/features/validation/presentation/invoices_log_screen.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
@@ -78,7 +81,7 @@ class _World {
 
   /// [accepted] of [total] receipts, always with the same ids.
   Future<_Snapshot> receipts(int total, int accepted,
-      {required bool fromCache, String? campaignId, DateTime? day}) async {
+      {required bool fromCache, String? campaignId, DateTime? day, String? branchId}) async {
     final date = day ?? DateTime.now();
     final store = FakeFirebaseFirestore();
     for (var i = 0; i < total; i++) {
@@ -93,6 +96,7 @@ class _World {
         'timestamp': Timestamp.fromDate(date),
         'target_company_total': 100.0,
         'branch_detected': 'سموحة',
+        'branch_id': ?branchId,
         'extracted_products': const [],
       });
     }
@@ -117,6 +121,28 @@ class _World {
         initialEventId: campaignId ?? campaign,
         isEmbedded: true,
       ));
+
+  /// The screen inside the brand portal, with one branch picked (TAG-193).
+  Widget inBranch(Widget Function() screen, {VoidCallback? onClear}) {
+    const smouha = PortalBranchOption(id: 'b1', name: 'سموحة');
+    final event = EventModel(
+      id: campaign,
+      eventName: campaign,
+      targetCompany: slug,
+      companySlug: slug,
+      minimumSpend: 0,
+      requiredProducts: const [],
+      branchIds: const ['b1', 'b2'],
+      branchNames: const ['سموحة', 'ميامي'],
+    );
+    return PortalBranchScope(
+      index: PortalBranchIndex.build([event]),
+      branch: smouha,
+      onPick: () {},
+      onClear: onClear ?? () {},
+      child: screen(),
+    );
+  }
 
   Widget invoices() => _app(InvoicesLogScreen(
         lockedCompanySlug: slug,
@@ -331,6 +357,64 @@ void main() {
       expect(find.text('إجمالي الحملة', skipOffstage: false), findsOneWidget);
       expect(find.text('من إجمالي 8 فاتورة مفحوصة', skipOffstage: false), findsOneWidget);
       expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('with a branch picked in the portal', () {
+    Future<_Snapshot> twoBranches(_World w, {required bool fromCache}) async => _Snapshot([
+          ...(await w.receipts(6, 4, fromCache: fromCache, branchId: 'b1', day: DateTime(2026, 1, 5))).docs,
+          ...(await w.receipts(2, 2, fromCache: fromCache, branchId: 'b1')).docs,
+          ...(await w.receipts(7, 7, fromCache: fromCache, branchId: 'b2')).docs,
+        ], fromCache: fromCache);
+
+    testWidgets('phone: one line says branch and period; a picked day has its own line', (tester) async {
+      final w = await _pump(tester, (w) => w.inBranch(w.reports), size: const Size(360, 760));
+      await _emit(tester, w, await twoBranches(w, fromCache: true));
+      expect(find.text('فرع سموحة بس • كل الأيام'), findsOneWidget);
+      expect(find.text('إجمالي الحملة'), findsNothing);
+      expect(find.text(_savedText), findsOneWidget);
+      expect(_scanned(8), findsOneWidget);
+
+      await _emit(tester, w, await twoBranches(w, fromCache: false));
+      expect(find.text(_savedText), findsNothing);
+
+      final days = find.text('أيام');
+      await tester.ensureVisible(days.first);
+      await _settle(tester);
+      await tester.tap(days.first);
+      await _settle(tester);
+      expect(find.text('من 2 فاتورة في اليوم ده', skipOffstage: false), findsOneWidget);
+      expect(find.text('فرع سموحة بس', skipOffstage: false), findsOneWidget);
+      expect(find.textContaining('${DateTime.now().year} بس', skipOffstage: false), findsOneWidget);
+
+      await tester.ensureVisible(find.text('اعرض الإجمالي', skipOffstage: false));
+      await _settle(tester);
+      await tester.tap(find.text('اعرض الإجمالي'));
+      await _settle(tester);
+      expect(find.text('فرع سموحة بس • كل الأيام', skipOffstage: false), findsOneWidget);
+      expect(_scanned(8), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('exports stay locked on saved numbers', (tester) async {
+      final w = await _pump(tester, (w) => w.inBranch(w.reports));
+      await _emit(tester, w, await twoBranches(w, fromCache: true));
+      _expectExports(tester, open: false);
+      await _emit(tester, w, await twoBranches(w, fromCache: false));
+      _expectExports(tester, open: true);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('the invoices screen shows the notice and the branch line together', (tester) async {
+      final w = await _pump(tester, (w) => w.inBranch(w.invoices));
+      await _emit(tester, w, await twoBranches(w, fromCache: true));
+      expect(find.text(_savedText), findsOneWidget);
+      expect(find.text('فرع سموحة بس'), findsOneWidget);
+      await _emit(tester, w, await twoBranches(w, fromCache: false));
+      expect(find.text(_savedText), findsNothing);
+      expect(find.text('فرع سموحة بس'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
     });
   });
 
