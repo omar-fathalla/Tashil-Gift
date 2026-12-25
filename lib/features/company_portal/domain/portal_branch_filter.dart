@@ -28,6 +28,19 @@ class PortalBranchOption {
   /// Store code at the end of the id (`fathalla_224` -> `224`), or ''.
   String get code => StoreCodeBranchResolver.trailingDigits(id);
 
+  /// True when the picker's search text [query] finds this branch.
+  bool matchesQuery(String query) {
+    final q = _fold(query);
+    return q.isEmpty || _fold(name).contains(q) || code.contains(q);
+  }
+
+  static String _fold(String s) => s
+      .trim()
+      .toLowerCase()
+      .replaceAll(RegExp('[أإآ]'), 'ا')
+      .replaceAll('ة', 'ه')
+      .replaceAll('ى', 'ي');
+
   Map<String, String> toJson() => {'id': id, 'name': name};
 
   static PortalBranchOption? fromJson(Object? raw) {

@@ -31,6 +31,7 @@ abstract final class E2eIds {
 
   // TAG-90: delegate (promoter) journey.
   static const promoterBrief = 'e2e-promoter-brief';
+  static const promoterBranch = 'e2e-promoter-branch';
   static const promoterGiftBalance = 'e2e-promoter-gift-balance';
   static const promoterInvoices = 'e2e-promoter-invoices';
   // TAG-105: the kit page's fields and scan button (text finders still work).
