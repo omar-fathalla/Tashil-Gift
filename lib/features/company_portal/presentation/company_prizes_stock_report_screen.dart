@@ -23,6 +23,8 @@ import '../../../core/widgets/portal_screen_header_card.dart';
 import '../../../core/widgets/report_scope_line.dart';
 import '../domain/portal_branch_filter.dart';
 import '../domain/receipt_gift.dart';
+import '../domain/unique_branch_names.dart';
+import '../domain/voucher_text.dart';
 import 'widgets/portal_branch_scope.dart';
 
 /// Data structure representing aggregated prize stock metrics across events & branches
@@ -1895,18 +1897,7 @@ class _CompanyPrizesStockReportScreenState
         .trim();
   }
 
-  static bool _isVoucherText(String text) {
-    final clean = text.toLowerCase();
-    return clean.contains('فواتشر') ||
-        clean.contains('فاوتشر') ||
-        clean.contains('فوتشر') ||
-        clean.contains('قسيمة') ||
-        clean.contains('قسائم') ||
-        clean.contains('كارت مشتريات') ||
-        clean.contains('كوبون') ||
-        clean.contains('voucher') ||
-        clean.contains('coupon');
-  }
+  static bool _isVoucherText(String text) => VoucherText.isVoucher(text);
 
   static double _extractDenomination(String name, double rawUnitValue, {String giftType = 'product'}) {
     // If explicitly product and name has no voucher words, denomination is strictly 0.0
@@ -1920,56 +1911,7 @@ class _CompanyPrizesStockReportScreenState
     // Only extract denomination from text if it is explicitly a voucher text
     if (!_isVoucherText(name)) return 0.0;
 
-    final normalized = name.toEnglishDigits().toLowerCase();
-
-    // Look for explicit denomination keywords: "فئة 50", "بقيمة 50", "50 ج", "50 جنيه", "50 egp"
-    final explicitPatterns = [
-      RegExp(r'(?:فئة|بقيمة|قيمة|بمبلغ|قسيمة|فواتشر|فوتشر|كوبون|كارت)\s*(\d+(?:\.\d+)?)'),
-      RegExp(r'(\d+(?:\.\d+)?)\s*(?:ج\.?م|جنيه|ج|egp|le|pound)', caseSensitive: false),
-    ];
-    for (final pattern in explicitPatterns) {
-      final m = pattern.firstMatch(normalized);
-      if (m != null) {
-        final parsed = double.tryParse(m.group(1)!);
-        if (parsed != null && parsed > 0 && parsed <= 50000) {
-          return parsed;
-        }
-      }
-    }
-
-    // General fallback for vouchers only (ignore size units like مل, ml, جم, g, l, لتر)
-    final numMatches = RegExp(r'(\d+(?:\.\d+)?)\s*([a-zA-Z\u0600-\u06FF]*)').allMatches(normalized);
-    for (final m in numMatches) {
-      final numStr = m.group(1)!;
-      final unitStr = (m.group(2) ?? '').trim().toLowerCase();
-
-      // If unit represents product volume/weight/size, ignore completely
-      if (unitStr.startsWith('مل') ||
-          unitStr.startsWith('ml') ||
-          unitStr.startsWith('جم') ||
-          unitStr.startsWith('gm') ||
-          unitStr.startsWith('g') ||
-          unitStr.startsWith('kg') ||
-          unitStr.startsWith('كجم') ||
-          unitStr.startsWith('كيلو') ||
-          unitStr.startsWith('لتر') ||
-          unitStr.startsWith('liter') ||
-          unitStr.startsWith('l') ||
-          unitStr.startsWith('سم') ||
-          unitStr.startsWith('cm') ||
-          unitStr.startsWith('حبة') ||
-          unitStr.startsWith('قطعة') ||
-          unitStr.startsWith('pcs')) {
-        continue;
-      }
-
-      final parsed = double.tryParse(numStr);
-      if (parsed != null && parsed > 0 && parsed <= 50000) {
-        return parsed;
-      }
-    }
-
-    return 0.0;
+    return VoucherText.valueIn(name);
   }
 
   static CompanyGiftModel? findMatchingMasterGift(
@@ -2054,6 +1996,9 @@ class _CompanyPrizesStockReportScreenState
     required List<CompanyGiftModel> masterGifts,
     required List<QueryDocumentSnapshot> transactionDocs,
   }) {
+    // TAG-195: the branch comes from the shared index, never from part of a name.
+    final branchIndex = _indexFor(companyEvents);
+    if (_portalBranch == null) companyEvents = withUniqueBranchNames(companyEvents);
     // 1. Filter events if specific event selected
     List<EventModel> filteredEvents = companyEvents;
     if (_selectedEventId != null && _selectedEventId!.isNotEmpty) {
@@ -2083,8 +2028,6 @@ class _CompanyPrizesStockReportScreenState
 
     // 2. Build verified live claimed reconciliation function
     final receipts = [for (final d in transactionDocs) d.data() as Map<String, dynamic>? ?? const <String, dynamic>{}];
-    // TAG-195: the branch comes from the shared index, never from part of a name.
-    final branchIndex = _indexFor(companyEvents);
     final receiptBranches = portalBranch != null ? const [] : [for (final r in receipts) branchIndex.branchOf(r)];
 
     int getReconciledClaimed(
@@ -2107,16 +2050,7 @@ class _CompanyPrizesStockReportScreenState
           continue;
         }
 
-        final status = data['status']?.toString();
-        final isValid = data['is_valid'];
-        if (status == 'rejected' || isValid == false) continue;
-        if (data['game_played'] != true &&
-            status != 'accepted' &&
-            status != 'approved' &&
-            status != 'completed' &&
-            data['claim_status'] != 'handed_over') {
-          continue;
-        }
+        if (!ReceiptGift.wasGiven(data)) continue;
 
         if (portalBranch == null &&
             !PortalBranchIndex.isRowReceipt(
@@ -4733,7 +4667,7 @@ class _CompanyPrizesStockReportScreenState
   }
 
   static bool _matchesPrizeStrict(AllocatedPrize prize, ReceiptGift gift) {
-    if (gift.id.isNotEmpty && gift.id == prize.giftId) {
+    if (gift.id.isNotEmpty && gift.id.toLowerCase() == prize.giftId.trim().toLowerCase()) {
       return true;
     }
 

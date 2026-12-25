@@ -2,6 +2,8 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'firebase_service.dart';
 import '../../features/company_portal/domain/daily_branch_sales_model.dart';
+import '../../features/company_portal/domain/receipt_gift.dart';
+import '../../features/company_portal/domain/voucher_text.dart';
 import '../../core/utils/slug_utils.dart';
 import '../../core/utils/arabic_numbers_utils.dart';
 
@@ -52,16 +54,6 @@ class DailySalesAggregationService {
         clean.contains('coupon') ||
         clean.contains('مشتريات') ||
         clean.contains('shopping');
-  }
-
-  static double _extractVoucherDenom(String text) {
-    final regex = RegExp(r'(\d+(?:\.\d+)?)\s*(?:ج\.م|egp|جنيه|ريال|درهم|جم)?', caseSensitive: false);
-    final match = regex.firstMatch(text);
-    if (match != null) {
-      final parsed = double.tryParse(match.group(1) ?? '');
-      if (parsed != null && parsed > 0) return parsed;
-    }
-    return 0.0;
   }
 
   static String _cleanBranchForComparison(String branch) {
@@ -444,11 +436,11 @@ class DailySalesAggregationService {
           if (g is Map) {
             final gMap = Map<String, dynamic>.from(g);
             final giftKey = _giftKey(gMap, fallback: 'gift');
-            final giftName = (gMap['giftName'] ?? gMap['gift_name'] ?? gMap['name'] ?? giftKey).toString();
-            final qty = (gMap['quantity'] as num?)?.toInt() ?? (gMap['count'] as num?)?.toInt() ?? 1;
-            final isVoucher = gMap['isVoucher'] == true || gMap['is_voucher'] == true || _isVoucherText(giftName);
-            final rawUnitVal = (gMap['unitValue'] ?? gMap['unit_value'] as num?)?.toDouble() ?? 0.0;
-            final unitVal = rawUnitVal > 0 ? rawUnitVal : _extractVoucherDenom(giftName);
+            final gift = ReceiptGift.fromMap(gMap);
+            final giftName = gift.name.isEmpty ? giftKey : gift.name;
+            final qty = gift.quantity;
+            final isVoucher = gift.isVoucher || _isVoucherText(giftName);
+            final unitVal = gift.unitValue > 0 ? gift.unitValue : VoucherText.valueIn(giftName);
             final rawTotalVal = (gMap['totalValue'] ?? gMap['total_value'] as num?)?.toDouble() ?? 0.0;
             final totalVal = rawTotalVal > 0 ? rawTotalVal : (qty * unitVal);
 
@@ -472,12 +464,12 @@ class DailySalesAggregationService {
           for (final lg in rawLinked) {
             if (lg is Map) {
               final lgMap = Map<String, dynamic>.from(lg);
-              final gName = (lgMap['giftName'] ?? lgMap['gift_name'] ?? lgMap['name'] ?? '').toString().trim();
+              final gift = ReceiptGift.fromMap(lgMap);
+              final gName = gift.name;
               final gKey = _giftKey(lgMap, fallback: gName);
-              final gQty = (lgMap['quantity'] as num?)?.toInt() ?? 1;
-              final isVoucher = lgMap['isVoucher'] == true || lgMap['giftType'] == 'voucher' || _isVoucherText(gName);
-              final rawUnitVal = (lgMap['unitValue'] as num?)?.toDouble() ?? 0.0;
-              final unitVal = rawUnitVal > 0 ? rawUnitVal : _extractVoucherDenom(gName);
+              final gQty = gift.quantity;
+              final isVoucher = gift.isVoucher || _isVoucherText(gName);
+              final unitVal = gift.unitValue > 0 ? gift.unitValue : VoucherText.valueIn(gName);
               if (gName.isNotEmpty && gQty > 0) {
                 acc.addGiftDisbursal(
                   giftKey: gKey,
@@ -502,7 +494,7 @@ class DailySalesAggregationService {
             final pName = p.toString().trim();
             if (pName.isNotEmpty && pName != 'null' && pName != 'لم يفز' && pName != 'لا توجد هدية') {
               final isVoucher = _isVoucherText(pName);
-              final unitVal = _extractVoucherDenom(pName);
+              final unitVal = VoucherText.valueIn(pName);
               acc.addGiftDisbursal(
                 giftKey: pName,
                 giftName: pName,
@@ -522,7 +514,7 @@ class DailySalesAggregationService {
         final prizeWon = (data['prize_won'] ?? data['prizeName'] ?? data['gift_name'] ?? '').toString().trim();
         if (prizeWon.isNotEmpty && prizeWon != 'null' && prizeWon != 'لم يفز' && prizeWon != 'لا توجد هدية') {
           final isVoucher = _isVoucherText(prizeWon);
-          final unitVal = _extractVoucherDenom(prizeWon);
+          final unitVal = VoucherText.valueIn(prizeWon);
           acc.addGiftDisbursal(
             giftKey: prizeWon,
             giftName: prizeWon,
@@ -743,7 +735,7 @@ class _DailyBranchAccumulator {
     var existing = giftsDisbursed[giftKey];
     if (existing != null && existing.isVoucher != isVoucher) {
       // One id saved on a voucher and on another gift: keep them apart.
-      giftKey = '$giftKey|$giftName';
+      giftKey = '$giftKey|${isVoucher ? 'voucher' : 'gift'}|$giftName';
       existing = giftsDisbursed[giftKey];
     }
     if (existing != null) {
