@@ -2411,6 +2411,11 @@ class _ConsolidatedBranchAccumulator {
     final normNew = _DailyBranchSalesScreenState._normalizeGiftStatic(giftName);
     String targetKey = giftKey;
     DailyGiftDisbursalItem? existing = giftsDisbursed[giftKey];
+    if (existing != null && existing.isVoucher != isVoucher) {
+      giftKey = '$giftKey|$giftName';
+      targetKey = giftKey;
+      existing = giftsDisbursed[giftKey];
+    }
     if (existing == null && normNew.isNotEmpty) {
       for (final e in giftsDisbursed.entries) {
         if (_DailyBranchSalesScreenState._normalizeGiftStatic(e.value.giftName) == normNew ||
