@@ -2063,6 +2063,26 @@ class AiDirectivesSeedData {
           tags: ['catalog', 'barcode-fill', 'truncated-line', 'split-word', 'tag-202', 'air-101'],
           lastUpdated: '2026-12-26',
         ),
+        const AiDirectiveModel(
+          id: 'AIR-102',
+          code: 'CATALOG_FILL_PIECE_COUNT_SHORT_FORM',
+          orderIndex: 102,
+          category: AiDirectiveCategory.promotionalRules,
+          titleAr: '«ق» بعد رقم = «قطعة»',
+          titleEn: '«ق» After a Number Means «قطعة»',
+          descriptionAr:
+              'في الفاتورة 43/1/226 السطر «اونيرو كوكيز 2 ق» ما اتحسبش مع إن «اونيرو كوكيز 2 قطعة» بطعمين في الحملة، لأن الكاشير بيختصر «قطعة» (TAG-203). القاعدة بتشتغل بس للسطر اللي ما طابقش ولا صنف بقواعد AIR-91 لـ AIR-101.',
+          descriptionEn:
+              'On receipt 43/1/226 the line «اونيرو كوكيز 2 ق» did not count although «اونيرو كوكيز 2 قطعة» is in the campaign in two flavours: the till shortens «قطعة» (TAG-203). The rule runs only for a line that names no product by the AIR-91 to AIR-101 rules.',
+          logicAr:
+              '1. رقم وبعده «ق» (لازقة أو بمسافة) = نفس الرقم وبعده «قطعة» أو «قطع» في اسم الصنف. الرقم بالظبط.\n2. «ق» من غير رقم قبلها، أو أي كلمة تانية مقصوصة، ما بتدخلش هنا.\n3. باقي كلمات السطر بالظبط، منهم كلمتين على الأقل 3 حروف أو أكتر ومن غير أرقام.\n4. لو أكتر من صنف طابق (طعمين مثلًا)، لازم كلهم يكونوا متليستين في نفس القواعد، غير كده السطر ما بيتكمّلش. مش مستخدمة في تصحيح رقم الباركود.',
+          logicEn:
+              '1. A number followed by «ق» (glued or apart) equals the same number followed by «قطعة» or «قطع» in the product name. The number matches exactly.\n2. A «ق» with no number before it, or any other cut word, is not covered.\n3. All other words of the line match exactly, two of them at least 3 letters long with no digit.\n4. When several products match (two flavours), all must be listed in the same rules, or nothing is filled. Not used by the barcode digit fix.',
+          exampleInput: 'سطر «اونيرو كوكيز 2 ق» من غير باركود، وفي الحملة «اونيرو كوكيز 2 قطعة - شوكولاتة» و«... - فانيليا».',
+          exampleOutput: 'السطر بياخد باركود الصنف (catalog_fill) ويتحسب، و«اونيرو كوكيز 9 ق» ما بيتحسبش.',
+          tags: ['catalog', 'barcode-fill', 'piece-count', 'tag-203', 'air-102'],
+          lastUpdated: '2026-12-26',
+        ),
       ];
 }
 
