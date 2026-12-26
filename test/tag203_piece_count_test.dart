@@ -61,6 +61,17 @@ void main() {
       expect(_pick('اونيرو كوكيز 2 ق كراميل'), isEmpty);
     });
 
+    test('an offer pack is not a plain count', () {
+      const offer = 'اوريو بسكويت بطعم الشوكولاتة 8+2 قطع 80 جم';
+      expect(_matches('اوريو بسكويت 2ق', offer), isFalse);
+      expect(_matches('اوريو بسكويت 2ق+', offer), isFalse);
+      expect(_matches('اوريو بسكويت 8+2ق', offer), isTrue);
+      expect(_matches('اوريو بسكويت 5+2ق', offer), isFalse);
+      // «3ق +» is a cut offer («3ق + 1 مجانا»), not the pack of 3.
+      expect(_matches('اوريو بسكويت 3ق +', 'بسكويت اوريو شوكولاته 3 قطع 26.25جم'), isFalse);
+      expect(_matches('اوريو بسكويت 3ق', 'بسكويت اوريو شوكولاته 3 قطع 26.25جم'), isTrue);
+    });
+
     test('a brand and a count name no product', () {
       expect(_pick('اونيرو 2 ق'), isEmpty);
     });
