@@ -288,5 +288,9 @@ class ClaimStock {
 module.exports = {
   SUBCOLLECTION, FOLD_DELAY_MS, STALE_MS, ClaimStock, normBranch, bucketOf, rowSlots, takeUsedOff,
   readUsed, clearUsed, foldStockUsed, foldSoon, addedUnits, stockQueueOn, usedCollection,
-  _test: { forgetSwitch: (db) => switches.delete(db) },
+  _test: {
+    forgetSwitch: (db) => switches.delete(db),
+    /** For this process only: test files share one emulator, so none may write the real switch. */
+    fixSwitch: (db, on) => switches.set(db, { on, at: Infinity }),
+  },
 };
