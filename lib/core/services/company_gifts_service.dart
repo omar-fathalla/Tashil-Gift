@@ -2105,6 +2105,16 @@ class CompanyGiftsService {
     }
   }
 
+  /// The stock rows of the wave that starts after a settlement: every row gets
+  /// [quota]. TAG-210: the empty rows of a branch taken out of [event] stay
+  /// empty, or that branch could give gifts again.
+  static List<AllocatedPrize> nextWaveRows(EventModel event, List<AllocatedPrize> rows, int quota) => [
+        for (final p in rows)
+          p.allocatedQuantity == 0 && p.remainingQuantity == 0 && event.isRemovedBranchRow(p)
+              ? p
+              : p.copyWith(allocatedQuantity: quota, remainingQuantity: quota),
+      ];
+
   /// Records an immutable audit snapshot for a completed weekend/wave cycle,
   /// saves the settlement to `campaign_stock_settlements`, and updates the active campaign quota for the new wave.
   Future<String> recordWeekendSettlement({
@@ -2191,13 +2201,7 @@ class CompanyGiftsService {
     };
 
     // 2. Update the event with the new wave quotas
-    final List<AllocatedPrize> newPrizes = [];
-    for (final prize in livePrizes) {
-      newPrizes.add(prize.copyWith(
-        allocatedQuantity: newAllocatedQuota,
-        remainingQuantity: newAllocatedQuota,
-      ));
-    }
+    final newPrizes = nextWaveRows(event, livePrizes, newAllocatedQuota);
 
     // 3. Audit entry in gift_stock_movements (reference = settlement id, set by server)
     final movement = GiftStockMovement(

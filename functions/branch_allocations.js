@@ -445,6 +445,15 @@ async function syncAvailable(db, slug) {
   await batch.commit();
 }
 
+/**
+ * TAG-210: a campaign with its own branch list gets branches from the campaign
+ * editor only. The balances screen sends the names of every stock row, which
+ * put a removed branch back (by name, with no id) on the next balance save.
+ */
+function hasOwnBranchList(event) {
+  return event.get("isAllBranches") !== true && (event.get("branchNames") || []).some((n) => s(n));
+}
+
 async function bulk(db, data, slug, performedBy, locked = "") {
   const events = data.events;
   if (!Array.isArray(events) || events.length === 0 || events.length > MAX_EVENTS) throw bad("events is invalid.");
@@ -493,7 +502,7 @@ async function bulk(db, data, slug, performedBy, locked = "") {
     items.forEach((it, i) => {
       // TAG-38: a stock re-allocation; an open campaign edit must not overwrite it.
       const patch = { allocatedPrizes: it.prizes, stockRev: FieldValue.increment(1) };
-      if (it.branchNames && it.branchNames.length) patch.branchNames = it.branchNames;
+      if (it.branchNames && it.branchNames.length && !hasOwnBranchList(snaps[i])) patch.branchNames = it.branchNames;
       tx.update(refs[i], patch);
     });
     for (const m of cleanMoves) tx.set(db.collection("gift_stock_movements").doc(), m);
@@ -579,5 +588,5 @@ module.exports = {
   normBranch,
   loadClaimed,
   claimedFor,
-  _test: { cleanPrize, assertConsumedKept, authorize, buildHandedOut, buildClaimed, claimedFor, capRemainingToClaimed, assertBranchRowsDistinct, branchMatches, lockedEventOf, giftKeysOf },
+  _test: { cleanPrize, assertConsumedKept, authorize, buildHandedOut, buildClaimed, claimedFor, capRemainingToClaimed, assertBranchRowsDistinct, branchMatches, lockedEventOf, giftKeysOf, bulk },
 };
