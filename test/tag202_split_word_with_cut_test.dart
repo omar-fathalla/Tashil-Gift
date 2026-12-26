@@ -125,9 +125,12 @@ void main() {
       expect((await fill([_catalog[1]], _catalog)).barcode, isEmpty);
     });
 
-    test('two products in the same rule still fill nothing', () async {
+    // TAG-204 (AIR-103): this rule still names neither, but the close guess that
+    // runs after it does when both are in the same rules.
+    test('two products: a close guess, only when both are in the same rule', () async {
       final two = [_hohos, _p('هوهوز كينج غير مغلف', '6223000556511')];
-      expect((await fill(two, two)).barcode, isEmpty);
+      expect((await fill(two, two)).barcodeSource, kBarcodeSourceCatalogGuess);
+      expect((await fill([_hohos], two)).barcode, isEmpty);
     });
   });
 }

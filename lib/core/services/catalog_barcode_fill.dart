@@ -80,7 +80,13 @@
 ///   above: «ق» after a number is the till's short form of «قطعة» / «قطع»
 ///   («اونيرو كوكيز 2 ق» for «اونيرو كوكيز 2 قطعة - شوكولاتة»), never of
 ///   another word, and the number must be the same, see [pieceCountMatches].
+/// * TAG-204 (AIR-103), only for a line that names no product by EVERY rule
+///   above: the close guess of `catalog_close_guess.dart`, which adds up
+///   several slips in one line ([guesses]). A guessed line is marked
+///   [kBarcodeSourceCatalogGuess].
 library;
+
+import 'catalog_close_guess.dart';
 
 /// Most candidates one line may have and still be filled (all in the same
 /// rules).
@@ -123,6 +129,11 @@ const String kBarcodeSourceCatalogDigitFix = 'catalog_digit_fix';
 /// barcode; the line took the catalog name (audit on the receipt, the name as
 /// read is in `nameRead`).
 const String kBarcodeSourceCatalogNameFill = 'catalog_name_fill';
+
+/// TAG-204 (AIR-103): a line matched by [CatalogBarcodeFill.guesses], so every
+/// guess can be reviewed later on the receipts (the name as read is kept on the
+/// line, or in `nameRead` when the product has no barcode).
+const String kBarcodeSourceCatalogGuess = 'catalog_guess';
 
 /// TAG-158 (AIR-95 أ): [CatalogBarcodeFill.candidates] key of a product with
 /// no barcode: this prefix and the catalog name.
@@ -938,6 +949,46 @@ class CatalogBarcodeFill {
     if (split.isNotEmpty) return split.length == 1 ? split : const [];
     // TAG-203 (AIR-102): «2 ق» for «2 قطعة».
     return pass((name) => pieceCountMatches(lineName, name));
+  }
+
+  /// TAG-204 (AIR-103): the products [lineName] is a close reading of, as
+  /// [candidates] keys (products with no barcode included). Ask only for a line
+  /// with no [candidates] at all.
+  ///
+  /// The cheapest product and every other one within [kCloseGuessMargin] of it
+  /// are returned, so [choose] refuses the line when the guess is not clear
+  /// between a product of the offer and one outside it.
+  static List<String> guesses(
+    String lineName,
+    Iterable<CatalogProductRef> catalog, {
+    required CatalogVocabulary vocabulary,
+  }) {
+    // An offer pack («3ق +») is another product, as in [pieceCountMatches].
+    if (_countWithOffer.hasMatch(_englishDigits(lineName))) return const [];
+    final line = CloseGuessWords.of(splitGluedNumbers(_words(lineName)));
+    final printed = printedLength(lineName);
+    final costs = <String, double>{};
+    var best = double.infinity;
+    for (final item in catalog) {
+      final name = item.name.trim();
+      if (name.isEmpty) continue;
+      final cost = closeGuessCost(
+        line,
+        CloseGuessWords.of(splitGluedNumbers(_words(name))),
+        printedLength: printed,
+        common: vocabulary.common,
+      );
+      if (cost == null) continue;
+      final barcode = item.barcode.trim();
+      final key = barcode.isNotEmpty ? barcode : '$kNoBarcodeCandidatePrefix$name';
+      final before = costs[key];
+      if (before == null || cost < before) costs[key] = cost;
+      if (cost < best) best = cost;
+    }
+    return [
+      for (final e in costs.entries)
+        if (e.value <= best + kCloseGuessMargin) e.key,
+    ]..sort();
   }
 
   /// TAG-158: the catalog name in a no-barcode [candidates] key, or null for a

@@ -37,6 +37,7 @@
  * what it could read before (TAG-71: catalogs of companies with an active
  * campaign).
  */
+const { canStart, closeGuessCost, guessWords } = require("./catalog_close_guess");
 const { HttpsError } = require("firebase-functions/v2/https");
 
 const MAX_LINES = 120;
@@ -280,7 +281,11 @@ function buildIndex(catalog) {
   const sortedTokens = [...tokenToIdx.keys()].sort();
   const vocab = vocabularyOf(catalog.filter((p) => str(p.productName).trim() && str(p.barcode).trim()).map((p) => p.productName));
   const vocabulary = { brands: new Set(vocab.brands), common: new Set(vocab.common), lists: vocab };
-  return { catalog, tokenToIdx, codeToIdx, nameToIdx, firstToIdx, pairToIdx, deleteToTokens, del2ToTokens, sortedTokens, vocabulary };
+  // TAG-204: the words the close guess compares, grouped by their first three.
+  const guessNames = catalog.map((p) => guessWords(splitGluedNumbers(words(p.productName))));
+  const guessGroups = new Map();
+  guessNames.forEach((g, i) => add(guessGroups, g.words.slice(0, 3).join(" "), i));
+  return { guessNames, guessGroups, catalog, tokenToIdx, codeToIdx, nameToIdx, firstToIdx, pairToIdx, deleteToTokens, del2ToTokens, sortedTokens, vocabulary };
 }
 
 /** Catalog tokens longer than [w] that start with [w] (binary search). */
@@ -406,6 +411,24 @@ function productsForWords(ix, L, maxDrop, memo) {
   return out;
 }
 
+/** Same as CatalogBarcodeFill.printedLength. */
+function printedLength(name) {
+  const printed = str(name).replace(/[ً-ٰٟـ]/g, "").replace(/\s+/g, " ").trim().length;
+  return Math.max(printed, normalize(name).length);
+}
+
+/** TAG-204 (AIR-103): products the app's close guess can pick for [name]. */
+function productsForGuess(ix, name) {
+  const line = guessWords(splitGluedNumbers(words(name)));
+  const options = { printedLength: printedLength(name), common: ix.vocabulary.common };
+  const out = [];
+  for (const group of ix.guessGroups.values()) {
+    if (!canStart(line, ix.guessNames[group[0]], options.common)) continue;
+    for (const i of group) if (closeGuessCost(line, ix.guessNames[i], options) !== null) out.push(i);
+  }
+  return out;
+}
+
 /** Every substring of [code] with 6 characters or more. */
 function longSubstrings(code) {
   const out = [];
@@ -457,6 +480,7 @@ function productsForLines(catalogOrIndex, lines) {
     // map), one digit off it, or it without one digit (the digit fix also
     // checks the name).
     const code = str(line.barcode).trim();
+    if (!code) take(productsForGuess(ix, line.name));
     if (code) {
       take(ix.codeToIdx.get(code));
       for (const sub of longSubstrings(code)) take(ix.codeToIdx.get(sub));
@@ -674,5 +698,5 @@ async function resolveReceiptCatalogHandler(db, request, nowMs = Date.now()) {
 
 module.exports = {
   resolveReceiptCatalogHandler,
-  _test: { splitGluedNumbers, oneLetterApart, vowelApart, typoApart, normalize, words, bareNumbers, vocabularyOf, tokensOf, productsForLines, buildIndex, catalogSlugs, cleanLines, loadCatalog, cache, oneDigitApart, priceNormalize, priceTokens, suspiciousPriceLines, priceDocFrequency },
+  _test: { printedLength, splitGluedNumbers, oneLetterApart, vowelApart, typoApart, normalize, words, bareNumbers, vocabularyOf, tokensOf, productsForLines, buildIndex, catalogSlugs, cleanLines, loadCatalog, cache, oneDigitApart, priceNormalize, priceTokens, suspiciousPriceLines, priceDocFrequency },
 };
