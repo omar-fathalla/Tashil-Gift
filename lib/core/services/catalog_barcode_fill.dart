@@ -326,6 +326,13 @@ class CatalogBarcodeFill {
     return false;
   }
 
+  static final RegExp _anyNumber = RegExp(r'\d+(?:\.\d+)?');
+
+  /// TAG-212 (AIR-105): whether [name] has a number that starts with the
+  /// digits [cut] («94.5 جم» for «9»).
+  static bool hasNumberStarting(String cut, String name) =>
+      _anyNumber.allMatches(_englishDigits(name)).any((m) => m.group(0)!.startsWith(cut));
+
   /// Whether the receipt line [lineName] names the catalog product
   /// [catalogName] (rules in the library doc).
   ///

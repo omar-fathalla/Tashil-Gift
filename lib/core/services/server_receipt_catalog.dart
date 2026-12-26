@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:al_mraay/core/services/ai_receipt_service.dart' show ExtractedProductItem;
 import 'package:al_mraay/core/services/catalog_barcode_fill.dart';
 import 'package:al_mraay/core/services/company_products_service.dart';
 import 'package:al_mraay/core/services/firebase_scope.dart';
@@ -109,12 +110,15 @@ class ServerReceiptCatalog {
   Future<ServerCatalogResult> forLines(String eventId, List<Map<String, String>> lines) =>
       _run({'mode': 'lines', 'eventId': eventId, 'lines': lines.take(120).toList()});
 
-  /// Lines as sent: the name and barcode the AI read.
+  /// Lines as sent: the name and barcode the AI read. TAG-212: the cut size
+  /// and the price are no barcode, so such a line is looked up by its name.
   static List<Map<String, String>> linesOf(Iterable<dynamic> products) => [
         for (final p in products)
           {
             'name': (p.name as String?)?.trim() ?? '',
-            'barcode': (p.barcode as String?)?.trim() ?? '',
+            'barcode': p is ExtractedProductItem && p.sizeGluedToPrice != null
+                ? ''
+                : (p.barcode as String?)?.trim() ?? '',
           },
       ];
 

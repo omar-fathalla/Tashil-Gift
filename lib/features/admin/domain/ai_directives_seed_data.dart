@@ -2123,6 +2123,26 @@ class AiDirectivesSeedData {
           tags: ['catalog', 'barcode-fill', 'close-guess', 'tag-209', 'air-104'],
           lastUpdated: '2026-12-26',
         ),
+        AiDirectiveModel(
+          id: 'AIR-105',
+          code: 'CUT_SIZE_GLUED_TO_PRICE',
+          orderIndex: 105,
+          category: AiDirectiveCategory.promotionalRules,
+          titleAr: 'المقاس اللازق في السعر مش باركود',
+          titleEn: 'A Cut Size Glued to the Price Is Not a Barcode',
+          descriptionAr:
+              'فاتورة 183/3/232 اترفضت على 240 بدل 355 (TAG-212): الكاشير قص المقاس ولزقه في السعر («كيت كات مينتشرز 9» + 160.00 = 9160.00)، والرقم اتقرا باركود، فالسطر ما اتطابقش بالاسم.',
+          descriptionEn:
+              'Receipt 183/3/232 was refused at 240 instead of 355 (TAG-212): the till cut the size and glued it to the price («كيت كات مينتشرز 9» + 160.00 = 9160.00), the number was read as a barcode, and the line was not matched by its name.',
+          logicAr:
+              '1. لو الباركود المقروء رقم بعلامة عشرية وآخره هو سعر السطر نفسه المطبوع، يبقى مش باركود، والسطر بيتطابق بالاسم بنفس القواعد من غير أي توسيع.\n2. الأرقام اللي قبل السعر هي أول المقاس: الصنف بيتقبل بس لو في اسمه رقم بيبدأ بيها («9» ← 94.5 جم).\n3. ممنوع نتجاهل المقاس: «بابلى شوكولاتة 12» (120 جم) مش «بابلى 156جم».\n4. لو آخره مش سعر السطر، السطر بيفضل زي ما هو.',
+          logicEn:
+              '1. When the barcode read is a number with decimals that ends with the printed price of its own line, it is not a barcode, and the line is matched by its name under the same rules; nothing is loosened.\n2. The digits before the price are the start of the size: a product is accepted only when its name has a number starting with them («9» for 94.5 g).\n3. Never ignore the size: «بابلى شوكولاتة 12» (120 g) is not the 156 g bag.\n4. When it does not end with the price of the line, the line stays as read.',
+          exampleInput: 'سطر «كيت كات مينتشرز»، السعر المطبوع 160، والباركود المقروء 9160.00.',
+          exampleOutput: 'السطر بياخد باركود «كيت كات مينتشرز 94.5 جم» ويتحسب.',
+          tags: ['catalog', 'barcode-fill', 'tag-212', 'air-105'],
+          lastUpdated: '2026-12-26',
+        ),
       ];
 }
 
