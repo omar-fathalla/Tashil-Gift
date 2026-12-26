@@ -26,6 +26,7 @@ function fakeDb(docs) {
   const q = (filters) => ({
     where: (f, _op, v) => q([...filters, [f, v]]),
     limit: () => q(filters),
+    select: () => q(filters),
     get: async () => ({ docs: docs.filter((d) => filters.every(([f, v]) => d.data[f] === v)).map((d) => ({ id: d.id, data: () => d.data })) }),
   });
   return {

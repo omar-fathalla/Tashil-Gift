@@ -324,10 +324,20 @@ function assertBranchRowsDistinct(oldPrizes, newPrizes, branchNames, branchIds) 
   }
 }
 
+/**
+ * TAG-215: the only receipt fields buildHandedOut / buildClaimed read. Whole
+ * receipts can hold the photo itself (up to 1 MB each); reading all of them
+ * for a big campaign ran the function out of memory and no balance was saved.
+ */
+const RECEIPT_FIELDS = [
+  "timestamp", "branch_id", "branchId", "canonical_branch", "branch_detected", "branchName", "branch",
+  "claimed_gifts", "linkedGifts", "linked_gifts", "prizes_won", "prize_won", "prizeName",
+];
+
 async function loadReceiptsAndCutoff(db, eventId) {
   const [a, b, st, st2] = await Promise.all([
-    db.collection("receipts_transactions").where("campaignId", "==", eventId).get(),
-    db.collection("receipts_transactions").where("event_id", "==", eventId).get(),
+    db.collection("receipts_transactions").where("campaignId", "==", eventId).select(...RECEIPT_FIELDS).get(),
+    db.collection("receipts_transactions").where("event_id", "==", eventId).select(...RECEIPT_FIELDS).get(),
     db.collection("campaign_stock_settlements").where("eventId", "==", eventId).get(),
     db.collection("campaign_stock_settlements").where("campaignId", "==", eventId).get(),
   ]);

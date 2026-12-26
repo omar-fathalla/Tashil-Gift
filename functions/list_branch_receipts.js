@@ -13,6 +13,13 @@ const { consumeRateLimit, clientKey, RateLimitError } = require("./rate_limit");
  */
 const MAX_RESULTS = 300;
 const QUERY_LIMIT = 500;
+/** TAG-215: what projectReceipt reads; never the photo saved in some receipts. */
+const RECEIPT_FIELDS = [
+  "campaignId", "companySlug", "receipt_number", "receipt_date", "timestamp", "branch_detected", "branch_id",
+  "store_chain_detected", "status", "is_valid", "claim_status", "game_played", "target_company_total",
+  "total_value", "matched_reward_value", "prize_won", "rejection_reason", "unfulfilled_conditions",
+  "customerPhone", "submittedByUid",
+];
 
 function str(v, max) {
   if (v == null) return null;
@@ -125,11 +132,11 @@ async function listBranchReceiptsHandler(db, request) {
   const queries = [];
   if (branch.branchId) {
     queries.push(col.where("campaignId", "==", campaignId)
-      .where("branch_id", "==", branch.branchId).limit(QUERY_LIMIT).get());
+      .where("branch_id", "==", branch.branchId).limit(QUERY_LIMIT).select(...RECEIPT_FIELDS).get());
   }
   if (branch.branchName) {
     queries.push(col.where("campaignId", "==", campaignId)
-      .where("branch_detected", "==", branch.branchName).limit(QUERY_LIMIT).get());
+      .where("branch_detected", "==", branch.branchName).limit(QUERY_LIMIT).select(...RECEIPT_FIELDS).get());
   }
   const snaps = await Promise.all(queries);
   const byId = new Map();
