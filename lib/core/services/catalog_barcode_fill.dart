@@ -72,6 +72,10 @@
 ///   letters AND one other word may be one ا/و/ي apart («توينكز شوكولاتة سو»
 ///   for «توينكز شكولاتة سوبر 10ج»), see [cutWithVowelSlip]. The line must
 ///   name exactly ONE product of the whole catalog, or nothing is filled.
+/// * TAG-202 (AIR-101), only for a line that names no product by EVERY rule
+///   above: the till split one word in two AND cut the last word to exactly
+///   two letters («هو هوز كينج غير مغ» for «هوهوز كينج غير مغطى شوكولاته»),
+///   see [splitWordWithCut]. Again exactly ONE product of the whole catalog.
 library;
 
 /// Most candidates one line may have and still be filled (all in the same
@@ -630,7 +634,8 @@ class CatalogBarcodeFill {
   /// letters or more exactly, and the joined line keeps two words with
   /// letters (so «170 ج.م» never becomes «170 جم»). The joined line is then judged by the usual rules with no
   /// letter or vowel slip left (the join is the line's one allowance), and
-  /// with no one/two-letter cut (rule أ is never used with a join).
+  /// with no one/two-letter cut (rule أ is used with a join only in the last pass
+  /// of [candidates], [splitWordWithCut]).
   static bool _mergedSplitWord(List<String> line, List<String> cat) {
     for (int i = 0; i + 1 < line.length; i++) {
       final a = line[i];
@@ -753,6 +758,40 @@ class CatalogBarcodeFill {
     return false;
   }
 
+  /// TAG-202 (AIR-101): one word split in two by the till together with a last
+  /// word cut to two letters («هو هوز كينج غير مغ» for «هوهوز كينج غير مغطى
+  /// شوكولاته»). Each of the two is accepted alone by the TAG-151 rules, never
+  /// both. Allowed only when:
+  /// * two neighbouring words, one of them two letters or fewer and neither
+  ///   with a digit, joined equal a catalog word of 4 letters or more exactly
+  ///   (as [_mergedSplitWord]); the cut word is never part of the join;
+  /// * the last word is exactly two letters with no digit (one letter starts
+  ///   too many words);
+  /// * the joined line passes [_shortCutLastWord] with none of the TAG-158
+  ///   relaxation: [kTruncatedLineMinLength] long after the join, 3 words or
+  ///   more, two of them with letters before the cut, and every word before
+  ///   the cut matches a catalog word exactly.
+  ///
+  /// Used only by the last pass of [candidates], which also asks for a single
+  /// product.
+  static bool splitWordWithCut(String lineName, String catalogName) {
+    final line = _words(lineName);
+    final cat = _words(catalogName);
+    if (line.length < 4 || line.last.length != 2) return false;
+    // i + 1 stops before the last word: the cut word is never joined.
+    for (int i = 0; i + 2 < line.length; i++) {
+      final a = line[i];
+      final b = line[i + 1];
+      if (a.length > 2 && b.length > 2) continue;
+      if (_digits.hasMatch(a) || _digits.hasMatch(b)) continue;
+      final joined = '$a$b';
+      if (joined.length < 4 || !cat.contains(joined)) continue;
+      final merged = _joinAt(line, i);
+      if (_shortCutLastWord(merged, cat, 0, false)) return true;
+    }
+    return false;
+  }
+
   static int _firstUnused(List<String> cat, List<bool> used, bool Function(String) test) {
     for (int c = 0; c < cat.length; c++) {
       if (!used[c] && test(cat[c])) return c;
@@ -774,7 +813,8 @@ class CatalogBarcodeFill {
   /// tried on the whole catalog. TAG-167 (AIR-97): only when those give none
   /// either, [gluedWordsMatch] is tried on the whole catalog. TAG-170 (AIR-98):
   /// last of all [cutWithVowelSlip], kept only when it gives a single
-  /// candidate. That is counted here, on the returned keys: two rows with the
+  /// candidate. TAG-202 (AIR-101): then [splitWordWithCut], under the same
+  /// single-candidate condition. That is counted here, on the returned keys: two rows with the
   /// same barcode are one candidate, a product with no barcode counts as its
   /// own. So a caller that asks for [extended] without [includeNoBarcode]
   /// would not see the no-barcode products in that count.
@@ -818,7 +858,10 @@ class CatalogBarcodeFill {
     if (glued.isNotEmpty) return glued;
     // TAG-170 (AIR-98): a cut word with a vowel slip, for one product only.
     final cut = pass((name) => cutWithVowelSlip(lineName, name));
-    return cut.length == 1 ? cut : const [];
+    if (cut.isNotEmpty) return cut.length == 1 ? cut : const [];
+    // TAG-202 (AIR-101): a split word with a cut word, for one product only.
+    final split = pass((name) => splitWordWithCut(lineName, name));
+    return split.length == 1 ? split : const [];
   }
 
   /// TAG-158: the catalog name in a no-barcode [candidates] key, or null for a

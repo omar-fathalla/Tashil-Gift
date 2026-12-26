@@ -2043,6 +2043,26 @@ class AiDirectivesSeedData {
           tags: ['barcode', 'extra-digit', 'misread', 'tag-171', 'air-100'],
           lastUpdated: '2026-12-23',
         ),
+        const AiDirectiveModel(
+          id: 'AIR-101',
+          code: 'CATALOG_FILL_SPLIT_WORD_WITH_CUT',
+          orderIndex: 101,
+          category: AiDirectiveCategory.promotionalRules,
+          titleAr: 'كلمة مقسومة بمسافة مع آخر كلمة مقصوصة لحرفين',
+          titleEn: 'A Split Word Together With a Two-Letter Cut',
+          descriptionAr:
+              'في الفاتورة 118/4/248 السطر «هو هوز كينج غير مغ» (3,300 ج.م) ما اتحسبش مع إن «هوهوز كينج غير مغطى شوكولاته» في الحملة: الكاشير قسم أول كلمة وقص آخر كلمة لحرفين، وكل حالة لوحدها كانت مسموحة والاتنين مع بعض لأ (TAG-202). القاعدة بتشتغل بس للسطر اللي ما طابقش ولا صنف بقواعد AIR-91 لـ AIR-98.',
+          descriptionEn:
+              'On receipt 118/4/248 the line «هو هوز كينج غير مغ» (3,300 EGP) did not count although «هوهوز كينج غير مغطى شوكولاته» is in the campaign: the till split the first word and cut the last one to two letters. Each was allowed alone, not both (TAG-202). The rule runs only for a line that names no product by the AIR-91 to AIR-98 rules.',
+          logicAr:
+              '1. كلمتين جنب بعض من غير أرقام، واحدة منهم حرفين أو أقل، بيتلزقوا لو الناتج كلمة في اسم الصنف 4 حروف أو أكتر بالظبط. الكلمة المقصوصة ما بتدخلش في اللزق.\n2. السطر بعد اللزق 17 حرف أو أكتر، و3 كلمات أو أكتر، منهم كلمتين بحروف قبل المقصوصة.\n3. آخر كلمة حرفين بالظبط ومن غير أرقام، وبداية كلمة أطول في اسم الصنف. حرف واحد مرفوض.\n4. باقي الكلمات بالظبط، من غير أي فرق حرف.\n5. لازم مرشح واحد بس في الكتالوج كله (بباركود أو من غير)، غير كده السطر ما بيتكمّلش. مش مستخدمة في تصحيح رقم الباركود.',
+          logicEn:
+              '1. Two neighbouring words with no digit, one of them two letters or fewer, are joined when the result equals a product word of 4 letters or more exactly. The cut word is never joined.\n2. After the join the line is 17 characters or more, with 3 words or more, two of them with letters before the cut.\n3. The last word is exactly two letters with no digit and starts a longer word of the product name. One letter is refused.\n4. All other words match exactly, with no letter slip.\n5. There must be a single candidate in the whole catalog (with or without a barcode), or nothing is filled. Not used by the barcode digit fix.',
+          exampleInput: 'سطر «هو هوز كينج غير مغ» من غير باركود، وفي الحملة «هوهوز كينج غير مغطى شوكولاته».',
+          exampleOutput: 'السطر بياخد باركود الصنف (catalog_fill) ويتحسب، و«هو هوز كيك غير مغ» ما بيتحسبش.',
+          tags: ['catalog', 'barcode-fill', 'truncated-line', 'split-word', 'tag-202', 'air-101'],
+          lastUpdated: '2026-12-26',
+        ),
       ];
 }
 
