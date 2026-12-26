@@ -809,14 +809,26 @@ class CatalogBarcodeFill {
     return null;
   }
 
+  static final RegExp _bareNumber = RegExp(r'^\d+$');
+
+  /// «2ق+»: a count with an offer cut after it.
+  static final RegExp _countWithOffer = RegExp(r'\d\s*ق\s*\+');
+
   /// [words] with every piece count of one kind ([_pieceCount]) as one word,
-  /// «2#», which no other word can equal.
+  /// «2#», which no other word can equal. A bare number right before the count
+  /// is part of an offer («8+2 قطع»), so it stays in the word: «8+2#» is not
+  /// «2#».
   static List<String> _withPieceCounts(List<String> words, {required bool full}) {
     final out = <String>[];
     for (int i = 0; i < words.length; i++) {
       final count = _pieceCount(words, i, full: full);
-      out.add(count == null ? words[i] : '${count.$1}#');
-      if (count != null) i += count.$2 - 1;
+      if (count == null) {
+        out.add(words[i]);
+        continue;
+      }
+      final offer = i > 0 && _bareNumber.hasMatch(words[i - 1]);
+      out.add(offer ? '${out.removeLast()}+${count.$1}#' : '${count.$1}#');
+      i += count.$2 - 1;
     }
     return out;
   }
@@ -827,6 +839,9 @@ class CatalogBarcodeFill {
   /// * the line has a number followed by «ق» («2 ق» or «2ق»), and the catalog
   ///   name has the SAME number followed by «قطعة» or «قطع»; a «ق» with no
   ///   number before it, or any other cut word, is not touched;
+  /// * no «+» follows the count on the line: «اوريو بسكويت 2ق+» is an offer
+  ///   pack («2ق+1 مجانا»), another product; and a count that ends an offer
+  ///   («8+2 قطع») equals only the same offer;
   /// * every other word of the line matches a catalog word exactly, with no
   ///   cut and no letter slip, and two of them are words of 3 letters or more
   ///   with no digit (a brand alone names no product).
@@ -835,6 +850,7 @@ class CatalogBarcodeFill {
   /// then asks that all of them are listed in the same rules. Used only by the
   /// last pass of [candidates].
   static bool pieceCountMatches(String lineName, String catalogName) {
+    if (_countWithOffer.hasMatch(_englishDigits(lineName))) return false;
     final line = _withPieceCounts(_words(lineName), full: false);
     if (!line.any((w) => w.endsWith('#'))) return false;
     if (line.where((w) => w.length >= 3 && !_digits.hasMatch(w)).length < 2) return false;
