@@ -1,0 +1,41 @@
+import '../services/receipt_deduplication_helper.dart';
+
+/// `trans/pos/store/ddmmyy`: the store and the day are part of the number.
+final RegExp _fullNumber = RegExp(r'^\d+/\d+/\d+/\d{6}$');
+
+bool _isAccepted(Map<String, dynamic> r) =>
+    r['status'] == 'accepted' || r['is_valid'] == true;
+
+bool _isRefused(Map<String, dynamic> r) =>
+    !_isAccepted(r) && (r['status'] == 'rejected' || r['is_valid'] == false);
+
+/// What makes two attempts the same paper, or null when that is not certain:
+/// campaign, branch and number, plus the date unless the number holds it.
+String? _paperKey(Map<String, dynamic> r) {
+  final campaign = (r['campaignId'] ?? '').toString().trim();
+  final branch = (r['branch_id'] ?? '').toString().trim();
+  final number = ReceiptDeduplicationHelper.normalizeReceiptNumber(
+    r['receipt_number']?.toString(),
+  );
+  if (campaign.isEmpty || branch.isEmpty || number.isEmpty) return null;
+  if (_fullNumber.hasMatch(number)) return '$campaign|$branch|$number';
+  final date = (r['receipt_date'] ?? '').toString().trim();
+  return date.isEmpty ? null : '$campaign|$branch|$number|$date';
+}
+
+/// [receipts] without the refused attempts of a paper that was accepted, so it
+/// shows as accepted only (TAG-206). The records themselves are not touched,
+/// and an uncertain match stays visible.
+List<Map<String, dynamic>> withoutSupersededRefusals(
+  List<Map<String, dynamic>> receipts,
+) {
+  final accepted = {
+    for (final r in receipts)
+      if (_isAccepted(r)) ?_paperKey(r),
+  };
+  if (accepted.isEmpty) return receipts;
+  return [
+    for (final r in receipts)
+      if (!_isRefused(r) || !accepted.contains(_paperKey(r))) r,
+  ];
+}

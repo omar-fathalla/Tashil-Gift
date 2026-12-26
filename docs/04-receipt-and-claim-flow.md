@@ -10,7 +10,7 @@
 4. **الـ AI (`ai`)**: `AiReceiptService.analyzeReceiptImage` ← `GeminiCloudModel` ← callable `geminiGenerate`. بيرجّع رقم الفاتورة، التاريخ، الفرع، السطور (سعر الوحدة)، الإجمالي، و`isValid`. لو سطر سعره بعيد عن الكتالوج بيتعمل re-read مركّز مرة واحدة.
 5. **قواعد العروض**: `PromotionalRuleMatcher.matchAllWithMultipliers` (في `ai_receipt_service.dart`) بيحسب الهدايا النهائية. لو الحملة ليها قواعد ومفيش قاعدة اتحققت، الفاتورة **بتترفض** بسبب واضح (`getUnfulfilledPromotionReasons`) ومفيش هدية بديلة. الفاتورة المرفوضة بتتسجّل للمراجعة (`_recordRejectedReceipt`).
 6. **منع التكرار (`dupCheck`)**: `ReceiptDeduplicationHelper.checkReceiptDuplicate` ← callable `checkReceiptDuplicate` (السيرفر بس يقدر يشوف فواتير مستخدمين تانيين). الـ ID ثابت: `rcpt_{campaignId}_{receiptNo}`. الفاتورة المعتمدة مقفولة لغير الأدمن؛ إعادة الرفع بتعدي على `replaceReceipt`.
-7. **الرفع (`storage`)**: الصورة على `receipts/{companySlug}/...` (create-only).
+7. **الرفع (`storage`)**: الصورة على `receipts/{companySlug}/...` (create-only)، وكل محاولة ليها ملف باسم لوحده (`_u{uploadId}`، TAG-206) فمسح محاولة مرفوضة ما يمسحش صورة المقبولة.
 8. **الحفظ**: مستند في `receipts_transactions` بشروط `validAnonymousReceipt`. لو فشل الحفظ بيتسجّل عن طريق `logReceiptSaveFailure`.
 9. **أعمال جانبية async**: تجميع منتجات جديدة لـ `discovered_products_inbox`، تحديث أسعار السلاسل، تجهيز بيانات فروع جديدة للمراجعة.
 10. **تحديد الفرع**: `SmartBranchMatcherService` و `canonical_branch_resolver` و `store_code_branch_resolver` (كود الفرع من رقم الفاتورة). ممنوع نخمّن «أول فرع».

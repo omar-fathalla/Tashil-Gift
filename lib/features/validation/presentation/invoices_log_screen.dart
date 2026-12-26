@@ -1,6 +1,7 @@
 import 'package:al_mraay/core/services/catalog_barcode_fill.dart';
 import 'package:al_mraay/core/widgets/slow_load_placeholder.dart';
 import 'package:al_mraay/core/config/ai_config.dart';
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
@@ -9,7 +10,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:intl/intl.dart' hide TextDirection;
-import 'package:url_launcher/url_launcher.dart';
 import 'package:csv/csv.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:fl_chart/fl_chart.dart';
@@ -35,10 +35,13 @@ import '../../admin/data/campaign_content_repository.dart';
 import '../../admin/domain/event_model.dart';
 import '../../../core/utils/arabic_numbers_utils.dart';
 import '../../../core/utils/file_download_helper.dart';
+import '../../../core/utils/receipt_image_download.dart';
+import '../../../core/utils/receipt_image_storage.dart';
 import '../../../core/widgets/portal_screen_header_card.dart';
 import '../../../core/widgets/interactive_receipt_viewer_dialog.dart';
 import '../../../core/services/multi_campaign_receipt_evaluator.dart';
 import '../../../core/utils/responsive.dart';
+import '../../../core/utils/superseded_refusals.dart';
 import '../../../core/widgets/m3_adaptive_scaffold.dart';
 import '../../../core/widgets/m3_date_range_picker_dialog.dart';
 import '../../../core/widgets/m3_list_tile.dart';
@@ -902,12 +905,14 @@ class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> {
 
     try {
       final firestore = ref.read(firestoreProvider);
+      var imagePaths = <String>{};
 
       // 1. Fetch document data to replenish campaign stock if prizes were claimed
       try {
         final docSnap = await firestore.collection('receipts_transactions').doc(docId).get();
         if (docSnap.exists) {
           final data = docSnap.data()!;
+          imagePaths = ReceiptImageStorage.pathsOf(data);
           final eventId = (data['event_id'] ?? data['eventId'] ?? '').toString().trim();
           final branchId = (data['branch_id'] ?? data['branchId'] ?? '').toString().trim();
           final claimedGiftsRaw = data['claimed_gifts'] as List<dynamic>?;
@@ -965,18 +970,25 @@ class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> {
       // 2. Delete document from Firestore
       await firestore.collection('receipts_transactions').doc(docId).delete();
 
-      // 3. Delete file from Storage if applicable
-      try {
-        final storage = ref.read(firebaseStorageProvider);
-        if (storagePath != null && storagePath.isNotEmpty) {
-          await storage.ref().child(storagePath).delete();
-        } else if (imageUrl.isNotEmpty &&
-            imageUrl.startsWith('http') &&
-            imageUrl.contains('firebasestorage.googleapis.com')) {
-          await storage.refFromURL(imageUrl).delete();
+      // 3. Delete its image files, but only those no other receipt uses.
+      if (imagePaths.isEmpty) {
+        imagePaths = ReceiptImageStorage.pathsOf({
+          'storage_path': storagePath,
+          'image_url': imageUrl,
+        });
+      }
+      final storage = ref.read(firebaseStorageProvider);
+      final unused = await ReceiptImageStorage.unusedPaths(
+        firestore,
+        imagePaths,
+        deletedDocId: docId,
+      );
+      for (final path in unused) {
+        try {
+          await storage.ref().child(path).delete();
+        } catch (e) {
+          debugPrint('Notice: Storage image deletion ignored or already removed: $e');
         }
-      } catch (e) {
-        debugPrint('Notice: Storage image deletion ignored or already removed: $e');
       }
 
       if (!mounted) return;
@@ -2937,7 +2949,8 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
     if (_lastAllInvoicesCacheKey == allInvoicesCacheKey && _cachedAllInvoices != null) {
       allInvoices = _cachedAllInvoices!;
     } else {
-      allInvoices = rawDocs.map((doc) {
+      // A paper that was accepted shows as accepted only (TAG-206).
+      allInvoices = withoutSupersededRefusals(rawDocs.map((doc) {
         final data = doc.data() as Map<String, dynamic>;
         final campaignId = data['campaignId']?.toString() ?? '';
         final event = eventsMap[campaignId];
@@ -2996,7 +3009,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
           'canonical_branch': canonicalBranch,
           'branch_detected': canonicalBranch,
         };
-      }).toList()
+      }).toList())
         ..sort((a, b) {
           final tsA = a['date'] as DateTime?;
           final tsB = b['date'] as DateTime?;
@@ -6887,7 +6900,14 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                 enabled: imageUrl.isNotEmpty,
                 onPressed: () {
                   if (imageUrl.isNotEmpty) {
-                    launchUrl(Uri.parse(imageUrl), mode: LaunchMode.externalApplication);
+                    unawaited(
+                      downloadReceiptImage(
+                        context,
+                        url: imageUrl,
+                        receiptNumber: receiptNumber,
+                        isAr: isAr,
+                      ),
+                    );
                   }
                 },
               ),
@@ -7979,7 +7999,14 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                           enabled: imageUrl.isNotEmpty,
                           onPressed: () {
                             if (imageUrl.isNotEmpty) {
-                              launchUrl(Uri.parse(imageUrl), mode: LaunchMode.externalApplication);
+                              unawaited(
+                      downloadReceiptImage(
+                        context,
+                        url: imageUrl,
+                        receiptNumber: receiptNumber,
+                        isAr: isAr,
+                      ),
+                    );
                             }
                           },
                         ),
