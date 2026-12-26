@@ -187,7 +187,10 @@ void main() {
       expect(find.byType(M3ListDetailLayout), findsNothing);
       expect(find.text('AIR-01'), findsAtLeastNWidgets(1));
 
-      // Tapping a directive card opens the modal dialog on mobile
+      // Tapping a directive card opens the modal dialog on mobile. The card may
+      // start under the floating «add» button, so scroll it clear first.
+      await tester.drag(find.byType(CustomScrollView).first, const Offset(0, -200));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('AIR-01').first);
       await tester.pumpAndSettle();
 
