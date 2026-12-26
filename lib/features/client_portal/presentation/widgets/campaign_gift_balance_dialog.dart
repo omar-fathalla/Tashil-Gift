@@ -7,6 +7,7 @@ import '../../../../core/design/m3_scope.dart';
 import '../../../../core/design/tokens.dart';
 import '../../../../core/design/widgets/button_group.dart';
 import '../../../../core/design/widgets/dialogs.dart';
+import '../../../../core/design/widgets/loading_indicator.dart';
 import '../../../../core/design/widgets/pos_widgets.dart' show EmptyState;
 import '../../../../core/design/widgets/summary_card.dart';
 import '../../../../core/services/firebase_service.dart';
@@ -14,6 +15,7 @@ import '../../../../core/localization/app_strings.dart';
 import '../../../../core/constants/country_currency_config.dart';
 import '../../../admin/domain/event_model.dart';
 import '../../../company_portal/domain/portal_branch_filter.dart';
+import '../../domain/branch_spend.dart';
 import '../../domain/rep_branch_store.dart';
 
 /// Gift stock for the delegate: the daily disbursal log (date navigation)
@@ -35,10 +37,10 @@ import '../../domain/rep_branch_store.dart';
 ///   stock colours, and a C-32 progress bar.
 /// * Nothing allocated: P-06 [EmptyState].
 ///
-/// All the counting (branch matching, disbursals per gift, the
-/// `claimed_gifts` and `prizes_won` paths) is unchanged and still runs where
-/// it ran before; no new work was added to `build`. Texts the Maestro and
-/// Patrol journeys look for stay as they were.
+/// The gifts given come from the server ([BranchSpend], TAG-220): while they
+/// load there is a loading indicator, and when they fail a message with a
+/// retry button, never a zero. The remaining stock comes from the campaign.
+/// Texts the Maestro and Patrol journeys look for stay as they were.
 class CampaignGiftBalanceDialog extends ConsumerStatefulWidget {
   final EventModel event;
 
@@ -83,6 +85,9 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
   /// The portal's picked branch is not in this campaign, until the user picks
   /// one here by hand.
   bool _portalBranchMissing = false;
+
+  /// The saved branch was looked up, so the log is asked for once.
+  bool _branchReady = false;
   String? _pinnedBranchKey;
 
   // View Tabs: 0 = Daily Disbursals / Handover, 1 = Remaining Stock Balance
@@ -95,7 +100,6 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
   FirebaseFirestore? _lastFirestore;
   String? _lastEventId;
   Stream<DocumentSnapshot<Map<String, dynamic>>>? _eventDocStream;
-  Stream<QuerySnapshot<Map<String, dynamic>>>? _transactionsStream;
 
   void _ensureStreams(FirebaseFirestore firestore) {
     if (_lastFirestore == firestore && _lastEventId == widget.event.id && _eventDocStream != null) {
@@ -105,18 +109,6 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
     _lastEventId = widget.event.id;
     if (widget.event.id.isNotEmpty) {
       _eventDocStream = firestore.collection('events').doc(widget.event.id).snapshots();
-      final slug = widget.event.companySlug.trim();
-      if (slug.isNotEmpty) {
-        _transactionsStream = firestore
-            .collection('receipts_transactions')
-            .where('companySlug', isEqualTo: slug)
-            .snapshots();
-      } else {
-        _transactionsStream = firestore
-            .collection('receipts_transactions')
-            .where('event_id', isEqualTo: widget.event.id)
-            .snapshots();
-      }
     }
   }
 
@@ -132,6 +124,7 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
         _portalBranchMissing = name == null;
         _selectedBranchKey = name ?? 'all';
       }
+      _branchReady = true;
     } else {
       _loadSavedBranch();
     }
@@ -149,9 +142,10 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
   Future<void> _loadSavedBranch() async {
     final saved = await _branchStore.load(_branchIndex, [widget.event]);
     final name = saved?.nameIn(widget.event);
-    if (!mounted || name == null) return;
-    if (!widget.event.branchNames.any((b) => b.trim() == name)) return;
+    if (!mounted) return;
     setState(() {
+      _branchReady = true;
+      if (name == null || !widget.event.branchNames.any((b) => b.trim() == name)) return;
       _selectedBranchKey = name;
       _pinnedBranchKey = name;
     });
@@ -306,30 +300,6 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
     return canonicalBranches.first;
   }
 
-  static DateTime? _parseDate(dynamic val1, [dynamic val2, dynamic val3, dynamic val4]) {
-    for (final val in [val1, val2, val3, val4]) {
-      if (val == null) continue;
-      if (val is Timestamp) return val.toDate();
-      if (val is DateTime) return val;
-      if (val is String && val.trim().isNotEmpty) {
-        final raw = val.trim();
-        final dt = DateTime.tryParse(raw);
-        if (dt != null) return dt;
-        final parts = raw.split(RegExp(r'[/.-]'));
-        if (parts.length == 3) {
-          final p0 = int.tryParse(parts[0]) ?? 1;
-          final p1 = int.tryParse(parts[1]) ?? 1;
-          final p2 = int.tryParse(parts[2]) ?? 2026;
-          if (p2 > 1000) {
-            if (p0 > 1000) return DateTime(p0, p1, p2);
-            return DateTime(p2, p1, p0);
-          }
-        }
-      }
-    }
-    return null;
-  }
-
   static List<AllocatedPrize> _aggregatePrizes(List<AllocatedPrize> prizes) {
     final Map<String, AllocatedPrize> aggMap = {};
     for (final p in prizes) {
@@ -360,66 +330,6 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
       }
     }
     return aggMap.values.toList();
-  }
-
-  static String _normalizeKey(String text) {
-    return text
-        .toLowerCase()
-        .replaceAll(RegExp(r'[\u064B-\u065F\u0670]'), '')
-        .replaceAll('أ', 'ا')
-        .replaceAll('إ', 'ا')
-        .replaceAll('آ', 'ا')
-        .replaceAll('ة', 'ه')
-        .replaceAll('ى', 'ي')
-        .replaceAll('٠', '0')
-        .replaceAll('١', '1')
-        .replaceAll('٢', '2')
-        .replaceAll('٣', '3')
-        .replaceAll('٤', '4')
-        .replaceAll('٥', '5')
-        .replaceAll('٦', '6')
-        .replaceAll('٧', '7')
-        .replaceAll('٨', '8')
-        .replaceAll('٩', '9')
-        .replaceAll(RegExp(r'[^\u0600-\u06FFa-zA-Z0-9\s]'), ' ')
-        .replaceAll(RegExp(r'\s+'), ' ')
-        .trim();
-  }
-
-  static bool _matchesPrize(AllocatedPrize prize, Map<String, dynamic> cg) {
-    final gId = (cg['giftId'] ?? cg['gift_id'] ?? '').toString().trim();
-    if (gId.isNotEmpty && prize.giftId.isNotEmpty && gId == prize.giftId) {
-      return true;
-    }
-
-    final gName = (cg['giftName'] ?? cg['gift_name'] ?? cg['name'] ?? '').toString().trim();
-    final normG = _normalizeKey(gName);
-    final normP = _normalizeKey(prize.name);
-
-    if (normG.isNotEmpty && normG == normP) {
-      return true;
-    }
-
-    final cgVal = (cg['unitValue'] ?? cg['unit_value'] as num?)?.toDouble() ?? 0.0;
-    final cgIsVoucher = cg['isVoucher'] == true || cg['is_voucher'] == true;
-
-    // Strict voucher denomination matching
-    if (prize.isVoucher && cgIsVoucher && prize.unitValue > 0 && cgVal > 0) {
-      if (prize.unitValue.toInt() == cgVal.toInt()) {
-        return true;
-      }
-    }
-
-    // Brand specific match
-    final isClearP = normP.contains('كلير') || normP.contains('clear');
-    final isClearG = normG.contains('كلير') || normG.contains('clear');
-    if (isClearP && isClearG) return true;
-
-    final isTresemmeP = normP.contains('تريزيمي') || normP.contains('تريزمي') || normP.contains('tresemme');
-    final isTresemmeG = normG.contains('تريزيمي') || normG.contains('تريزمي') || normG.contains('tresemme');
-    if (isTresemmeP && isTresemmeG) return true;
-
-    return false;
   }
 
   bool _isToday(DateTime dt) {
@@ -460,12 +370,10 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
     final currencySymbol = ref.watch(activeCountryProvider).currencySymbolFor(strings.languageCode);
 
     Stream<DocumentSnapshot<Map<String, dynamic>>>? eventDocStream;
-    Stream<QuerySnapshot<Map<String, dynamic>>>? transactionsStream;
     try {
       final firestore = ref.watch(firestoreProvider);
       _ensureStreams(firestore);
       eventDocStream = _eventDocStream;
-      transactionsStream = _transactionsStream;
     } catch (_) {}
 
     return M3Scope(
@@ -481,262 +389,163 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
                 } catch (_) {}
               }
 
-              return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-                stream: transactionsStream,
-                builder: (context, txSnap) {
-                  final txDocs = txSnap.data?.docs ?? [];
+              // 1. Strictly Canonical Branches from Event definition
+              final List<String> canonicalBranches = liveEvent.branchNames
+                  .map((b) => b.trim())
+                  .where((b) => b.isNotEmpty)
+                  .toList();
 
-                  // 1. Strictly Canonical Branches from Event definition
-                  final List<String> canonicalBranches = liveEvent.branchNames
-                      .map((b) => b.trim())
-                      .where((b) => b.isNotEmpty)
-                      .toList();
+              final allPrizes = liveEvent.allocatedPrizes;
+              final Map<String, List<AllocatedPrize>> branchPrizesMap = {};
+              final Map<String, String> branchDisplayNames = {};
 
-                  final allPrizes = liveEvent.allocatedPrizes;
-                  final Map<String, List<AllocatedPrize>> branchPrizesMap = {};
-                  final Map<String, String> branchDisplayNames = {};
+              // A. Add "All Branches" Scope
+              branchDisplayNames['all'] = strings.allBranchesScope;
+              branchPrizesMap['all'] = allPrizes;
 
-                  // A. Add "All Branches" Scope
-                  branchDisplayNames['all'] = strings.allBranchesScope;
-                  branchPrizesMap['all'] = allPrizes;
+              // B. Initialize entry for each canonical branch
+              for (final b in canonicalBranches) {
+                branchDisplayNames[b] = b;
+                branchPrizesMap[b] = [];
+              }
 
-                  // B. Initialize entry for each canonical branch
-                  for (final b in canonicalBranches) {
-                    branchDisplayNames[b] = b;
-                    branchPrizesMap[b] = [];
-                  }
+              // C. Map allocated prizes to their canonical branch
+              for (final prize in allPrizes) {
+                final rawPrizeBranch = (prize.branchName.isNotEmpty ? prize.branchName : prize.branchId).trim();
+                if (rawPrizeBranch.isEmpty) continue;
+                final canonBranch = _normalizeBranchName(rawPrizeBranch, canonicalBranches, isAr);
+                branchPrizesMap.putIfAbsent(canonBranch, () => []).add(prize);
+              }
 
-                  // C. Map allocated prizes to their canonical branch
-                  for (final prize in allPrizes) {
-                    final rawPrizeBranch = (prize.branchName.isNotEmpty ? prize.branchName : prize.branchId).trim();
-                    if (rawPrizeBranch.isEmpty) continue;
-                    final canonBranch = _normalizeBranchName(rawPrizeBranch, canonicalBranches, isAr);
-                    branchPrizesMap.putIfAbsent(canonBranch, () => []).add(prize);
-                  }
+              // D. Branch Keys: Strictly 'all' + canonicalBranches ONLY (Zero Rogue Branches)
+              final List<String> branchKeys = ['all', ...canonicalBranches];
 
-                  // D. Branch Keys: Strictly 'all' + canonicalBranches ONLY (Zero Rogue Branches)
-                  final List<String> branchKeys = ['all', ...canonicalBranches];
+              // Auto-select pinned branch or fallback
+              if (_selectedBranchKey == null || !branchKeys.contains(_selectedBranchKey)) {
+                if (_pinnedBranchKey != null && branchKeys.contains(_pinnedBranchKey)) {
+                  _selectedBranchKey = _pinnedBranchKey;
+                } else if (branchKeys.length > 1) {
+                  _selectedBranchKey = branchKeys.firstWhere((k) => k != 'all', orElse: () => 'all');
+                } else {
+                  _selectedBranchKey = 'all';
+                }
+              }
 
-                  // Auto-select pinned branch or fallback
-                  if (_selectedBranchKey == null || !branchKeys.contains(_selectedBranchKey)) {
-                    if (_pinnedBranchKey != null && branchKeys.contains(_pinnedBranchKey)) {
-                      _selectedBranchKey = _pinnedBranchKey;
-                    } else if (branchKeys.length > 1) {
-                      _selectedBranchKey = branchKeys.firstWhere((k) => k != 'all', orElse: () => 'all');
-                    } else {
-                      _selectedBranchKey = 'all';
-                    }
-                  }
+              final currentBranchKey = _selectedBranchKey ?? 'all';
 
-                  final currentBranchKey = _selectedBranchKey ?? 'all';
-                  final currentBranchName = branchDisplayNames[currentBranchKey] ?? currentBranchKey;
+              // TAG-198: where stock is split by branch, a branch without
+              // rows has none; it never shows every branch's total.
+              final ownPrizes = branchPrizesMap[currentBranchKey] ?? const <AllocatedPrize>[];
+              final activeBranchPrizes =
+                  currentBranchKey != 'all' && (ownPrizes.isNotEmpty || liveEvent.strictBranchStock)
+                      ? ownPrizes
+                      : _aggregatePrizes(allPrizes);
 
-                  // TAG-198: where stock is split by branch, a branch without
-                  // rows has none; it never shows every branch's total.
-                  final ownPrizes = branchPrizesMap[currentBranchKey] ?? const <AllocatedPrize>[];
-                  final activeBranchPrizes =
-                      currentBranchKey != 'all' && (ownPrizes.isNotEmpty || liveEvent.strictBranchStock)
-                          ? ownPrizes
-                          : _aggregatePrizes(allPrizes);
+              // Stock calculations
+              int totalAllocatedInBranch = 0;
+              int totalRemainingInBranch = 0;
+              for (final p in activeBranchPrizes) {
+                totalAllocatedInBranch += p.allocatedQuantity;
+                totalRemainingInBranch += p.remainingQuantity;
+              }
 
-                  // Stock calculations
-                  int totalAllocatedInBranch = 0;
-                  int totalRemainingInBranch = 0;
-                  for (final p in activeBranchPrizes) {
-                    totalAllocatedInBranch += p.allocatedQuantity;
-                    totalRemainingInBranch += p.remainingQuantity;
-                  }
-
-                  // -----------------------------------------------------------
-                  // Daily / Date-Filtered Disbursal & Handover Aggregation
-                  // -----------------------------------------------------------
-                  final Map<String, int> disbursedPerPrizeId = {};
-                  final Map<String, double> disbursedValuePerPrizeId = {};
-                  int totalGiftsDisbursedOnDate = 0;
-                  double totalVouchersValueOnDate = 0.0;
-                  int totalInvoicesOnDate = 0;
-
-                  for (final doc in txDocs) {
-                    final data = doc.data();
-                    final eventId = (data['event_id'] ?? data['campaignId'] ?? data['campaign_id'] ?? '').toString();
-                    final companySlug = (data['companySlug'] ?? data['company_slug'] ?? '').toString().toLowerCase();
-                    final targetCompany = (data['targetCompany'] ?? data['target_company'] ?? '').toString().toLowerCase();
-
-                    final eventTarget = liveEvent.targetCompany.toLowerCase();
-                    final eventSlug = liveEvent.companySlug.toLowerCase();
-
-                    final bool matchesEvent = (eventId.isNotEmpty && eventId == liveEvent.id) ||
-                        (eventSlug.isNotEmpty && companySlug == eventSlug) ||
-                        (eventTarget.isNotEmpty && targetCompany.contains(eventTarget));
-
-                    if (!matchesEvent) {
-                      continue;
-                    }
-
-                    final bool isExplicitlyValid = data['is_valid'] == true || data['status'] == 'accepted' || data['isValid'] == true;
-                    final bool isExplicitlyRejected = data['is_valid'] == false || data['status'] == 'rejected' || data['isValid'] == false || ((data['unfulfilled_conditions'] as List?)?.isNotEmpty ?? false);
-                    final bool isValid = isExplicitlyValid || (!isExplicitlyRejected && ((data['unfulfilled_conditions'] as List?)?.isEmpty ?? true));
-
-                    if (!isValid) {
-                      continue; // Strictly exclude rejected invoices
-                    }
-
-                    // Date parsing across all possible timestamp & date fields
-                    final docDate = _parseDate(
-                      data['claimed_at'],
-                      data['created_at'],
-                      data['timestamp'],
-                      data['receipt_date'] ?? data['date'],
-                    );
-
-                    if (!_isAllTime) {
-                      if (docDate == null) continue;
-                      final isSameDay = docDate.year == _selectedDate.year &&
-                          docDate.month == _selectedDate.month &&
-                          docDate.day == _selectedDate.day;
-                      if (!isSameDay) continue;
-                    }
-
-                    // Strict Branch Filtering
-                    if (currentBranchKey != 'all') {
-                      final rawBranch = (data['branch_detected'] ?? data['branch_name'] ?? data['branch'] ?? data['branchName'] ?? '').toString().trim();
-                      final txCanonBranch = _normalizeBranchName(rawBranch, canonicalBranches, isAr);
-                      final normSel = _cleanBranchForComparison(currentBranchName);
-                      final normTx = _cleanBranchForComparison(txCanonBranch);
-
-                      if (txCanonBranch != currentBranchName && normTx != normSel && !normTx.contains(normSel) && !normSel.contains(normTx)) {
-                        continue;
-                      }
-                    }
-
-                    totalInvoicesOnDate++;
-
-                    // Extract claimed gifts
-                    final claimedGifts = (data['claimed_gifts'] as List?) ?? [];
-                    if (claimedGifts.isNotEmpty) {
-                      for (final cg in claimedGifts) {
-                        if (cg is Map) {
-                          final cgMap = Map<String, dynamic>.from(cg);
-                          final qty = (cgMap['quantity'] as num?)?.toInt() ?? 1;
-                          final uVal = (cgMap['unitValue'] ?? cgMap['unit_value'] as num?)?.toDouble() ?? 0.0;
-                          final isVoucher = cgMap['isVoucher'] == true || cgMap['is_voucher'] == true;
-
-                          totalGiftsDisbursedOnDate += qty;
-                          if (isVoucher && uVal > 0) {
-                            totalVouchersValueOnDate += (uVal * qty);
-                          }
-
-                          // Match with configured prizes
-                          for (final prize in activeBranchPrizes) {
-                            if (_matchesPrize(prize, cgMap)) {
-                              final pKey = prize.giftId.isNotEmpty ? prize.giftId : prize.name;
-                              disbursedPerPrizeId[pKey] = (disbursedPerPrizeId[pKey] ?? 0) + qty;
-                              if (isVoucher && uVal > 0) {
-                                disbursedValuePerPrizeId[pKey] = (disbursedValuePerPrizeId[pKey] ?? 0.0) + (uVal * qty);
-                              }
-                            }
-                          }
-                        }
-                      }
-                    } else {
-                      final prizesWon = (data['prizes_won'] as List?)?.map((p) => p.toString()).toList() ??
-                          [(data['prize_won'] ?? data['prizeWon'] ?? data['prize'] ?? '').toString()];
-                      for (final p in prizesWon) {
-                        if (p.trim().isNotEmpty) {
-                          totalGiftsDisbursedOnDate += 1;
-                          for (final prize in activeBranchPrizes) {
-                            if (_matchesPrize(prize, {'giftName': p})) {
-                              final pKey = prize.giftId.isNotEmpty ? prize.giftId : prize.name;
-                              disbursedPerPrizeId[pKey] = (disbursedPerPrizeId[pKey] ?? 0) + 1;
-                            }
-                          }
-                        }
-                      }
-                    }
-                  }
-
-                  final body = SingleChildScrollView(
-                    padding: const EdgeInsets.all(TashilSpacing.lg),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        if (_portalBranchMissing) ...[
-                          ReportScopeLine(text: strings.portalBranchNotInCampaign(widget.portalBranch!.name)),
-                          const SizedBox(height: TashilSpacing.lg),
-                        ],
-                        if (branchKeys.length > 1) ...[
-                          _buildBranchSelector(
-                            context: context,
-                            strings: strings,
-                            branchKeys: branchKeys,
-                            branchNames: branchDisplayNames,
-                            branchPrizesMap: branchPrizesMap,
+              final body = SingleChildScrollView(
+                padding: const EdgeInsets.all(TashilSpacing.lg),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (_portalBranchMissing) ...[
+                      ReportScopeLine(text: strings.portalBranchNotInCampaign(widget.portalBranch!.name)),
+                      const SizedBox(height: TashilSpacing.lg),
+                    ],
+                    if (branchKeys.length > 1) ...[
+                      _buildBranchSelector(
+                        context: context,
+                        strings: strings,
+                        branchKeys: branchKeys,
+                        branchNames: branchDisplayNames,
+                        branchPrizesMap: branchPrizesMap,
+                      ),
+                      const SizedBox(height: TashilSpacing.lg),
+                    ],
+                    if (_selectedTab == 0) ...[
+                      _buildDateFilterBar(context: context, strings: strings),
+                      const SizedBox(height: TashilSpacing.md),
+                      if (!_branchReady)
+                        const _SpendLoading()
+                      else
+                        _SpendLoader(
+                          load: ref.watch(branchSpendLoaderProvider),
+                          query: BranchSpendQuery(
+                            campaignId: widget.event.id,
+                            branchName: currentBranchKey == 'all' ? null : currentBranchKey,
+                            day: _isAllTime ? null : _selectedDate,
                           ),
-                          const SizedBox(height: TashilSpacing.lg),
-                        ],
-                        if (_selectedTab == 0) ...[
-                          _buildDateFilterBar(context: context, strings: strings),
-                          const SizedBox(height: TashilSpacing.md),
-                          _buildDailyKpis(
-                            context: context,
-                            strings: strings,
-                            totalGifts: totalGiftsDisbursedOnDate,
-                            totalVouchers: totalVouchersValueOnDate,
-                            totalInvoices: totalInvoicesOnDate,
-                            currencySymbol: currencySymbol,
-                          ),
-                          const SizedBox(height: TashilSpacing.md),
-                          if (activeBranchPrizes.isEmpty)
-                            EmptyState(
-                              icon: Icons.card_giftcard_outlined,
-                              title: strings.noGiftsAllocatedForBranch,
-                            )
-                          else
-                            for (final prize in activeBranchPrizes)
-                              _buildDailyDisbursedCard(
+                          // A gift given in this branch changes its stock.
+                          // Not for all branches: that is every claim.
+                          refreshOn: currentBranchKey == 'all' ? null : totalRemainingInBranch,
+                          failedText: strings.repBalanceLogFailed,
+                          retryText: strings.wheelTryAgain,
+                          builder: (spend) {
+                            final perRow = spend.perRow(activeBranchPrizes);
+                            return [
+                              _buildDailyKpis(
                                 context: context,
                                 strings: strings,
+                                totalGifts: spend.pieces,
+                                totalVouchers: spend.vouchersValue,
+                                totalInvoices: spend.invoices,
                                 currencySymbol: currencySymbol,
-                                prize: prize,
-                                disbursedCount: disbursedPerPrizeId[
-                                        prize.giftId.isNotEmpty ? prize.giftId : prize.name] ??
-                                    0,
-                                disbursedValue: disbursedValuePerPrizeId[
-                                        prize.giftId.isNotEmpty ? prize.giftId : prize.name] ??
-                                    0.0,
                               ),
-                        ] else ...[
-                          _buildBranchSummaryCard(
+                              const SizedBox(height: TashilSpacing.md),
+                              if (activeBranchPrizes.isEmpty)
+                                EmptyState(
+                                  icon: Icons.card_giftcard_outlined,
+                                  title: strings.noGiftsAllocatedForBranch,
+                                )
+                              else
+                                for (final (i, prize) in activeBranchPrizes.indexed)
+                                  _buildDailyDisbursedCard(
+                                    context: context,
+                                    strings: strings,
+                                    currencySymbol: currencySymbol,
+                                    prize: prize,
+                                    disbursedCount: perRow[i].pieces,
+                                    disbursedValue: perRow[i].value,
+                                  ),
+                            ];
+                          },
+                        ),
+                    ] else ...[
+                      _buildBranchSummaryCard(
+                        context: context,
+                        strings: strings,
+                        remaining: totalRemainingInBranch,
+                        total: totalAllocatedInBranch,
+                      ),
+                      const SizedBox(height: TashilSpacing.md),
+                      if (activeBranchPrizes.isEmpty)
+                        EmptyState(
+                          icon: Icons.card_giftcard_outlined,
+                          title: strings.noGiftsAllocatedForBranch,
+                        )
+                      else
+                        for (final prize in activeBranchPrizes)
+                          _buildPrizeInventoryCard(
                             context: context,
                             strings: strings,
-                            remaining: totalRemainingInBranch,
-                            total: totalAllocatedInBranch,
+                            prize: prize,
                           ),
-                          const SizedBox(height: TashilSpacing.md),
-                          if (activeBranchPrizes.isEmpty)
-                            EmptyState(
-                              icon: Icons.card_giftcard_outlined,
-                              title: strings.noGiftsAllocatedForBranch,
-                            )
-                          else
-                            for (final prize in activeBranchPrizes)
-                              _buildPrizeInventoryCard(
-                                context: context,
-                                strings: strings,
-                                prize: prize,
-                              ),
-                        ],
-                      ],
-                    ),
-                  );
+                    ],
+                  ],
+                ),
+              );
 
-                  return _buildFrame(
-                    context: context,
-                    strings: strings,
-                    event: liveEvent,
-                    body: body,
-                  );
-                },
+              return _buildFrame(
+                context: context,
+                strings: strings,
+                event: liveEvent,
+                body: body,
               );
             },
           ),
@@ -1267,4 +1076,101 @@ bool _firstStrongIsRtl(String text) {
     }
   }
   return false;
+}
+
+/// Asks the server for one view of the log and shows it (TAG-220). The old
+/// numbers stay on screen only while the same view is asked for again.
+class _SpendLoader extends StatefulWidget {
+  const _SpendLoader({
+    required this.load,
+    required this.query,
+    required this.refreshOn,
+    required this.failedText,
+    required this.retryText,
+    required this.builder,
+  });
+
+  final BranchSpendLoader load;
+  final BranchSpendQuery query;
+
+  /// Asks again when it changes.
+  final Object? refreshOn;
+  final String failedText;
+  final String retryText;
+  final List<Widget> Function(BranchSpend spend) builder;
+
+  @override
+  State<_SpendLoader> createState() => _SpendLoaderState();
+}
+
+class _SpendLoaderState extends State<_SpendLoader> {
+  BranchSpend? _spend;
+  bool _failed = false;
+
+  /// Only the last request may change the screen.
+  int _request = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(_SpendLoader old) {
+    super.didUpdateWidget(old);
+    if (old.query != widget.query) {
+      _spend = null;
+      _load();
+    } else if (old.refreshOn != widget.refreshOn) {
+      _load();
+    }
+  }
+
+  Future<void> _load() async {
+    final request = ++_request;
+    _failed = false;
+    BranchSpend? spend;
+    try {
+      spend = await widget.load(widget.query);
+    } catch (e) {
+      debugPrint('branchGiftSpend failed: $e');
+    }
+    if (!mounted || request != _request) return;
+    setState(() {
+      _spend = spend;
+      _failed = spend == null;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final spend = _spend;
+    if (_failed) {
+      return EmptyState(
+        icon: Icons.cloud_off_rounded,
+        title: widget.failedText,
+        action: FilledButton.tonalIcon(
+          onPressed: () {
+            _load();
+            setState(() {});
+          },
+          icon: const Icon(Icons.refresh_rounded),
+          label: Text(widget.retryText),
+        ),
+      );
+    }
+    if (spend == null) return const _SpendLoading();
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: widget.builder(spend));
+  }
+}
+
+class _SpendLoading extends StatelessWidget {
+  const _SpendLoading();
+
+  @override
+  Widget build(BuildContext context) => const Padding(
+        padding: EdgeInsets.all(TashilSpacing.xl),
+        child: Center(child: DelayedLoadingIndicator()),
+      );
 }

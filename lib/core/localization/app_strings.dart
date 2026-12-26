@@ -4465,6 +4465,11 @@ class AppStrings {
     en: 'Back to today',
     hi: 'आज पर वापस जाएँ',
   );
+  String get repBalanceLogFailed => _t(
+    ar: 'مش قادرين نجيب سجل الصرف دلوقتي',
+    en: 'Could not load the gifts given out',
+    hi: 'वितरित उपहारों की सूची लोड नहीं हो सकी',
+  );
   String repBalancePieces(int n) => _t(ar: '$n قطعة', en: '$n pcs', hi: '$n पीस');
   String repBalanceInvoices(int n) => _t(ar: '$n فاتورة', en: '$n invoices', hi: '$n बिल');
   String get repBalanceDisbursedToday => _t(ar: 'منصرف اليوم', en: 'Given out today', hi: 'आज वितरित');

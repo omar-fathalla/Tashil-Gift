@@ -39,7 +39,8 @@ void main() {
       // 2. Gift stock before the upload: 5 of 5 for each gift.
       await $('الرصيد').tap();
       await waitOrDump($, $('رصيد ومخزون الهدايا'));
-      expect($(RegExp('5 من إجمالي 5')), findsWidgets);
+      // TAG-220: the log comes from the server after the dialog opens.
+      await waitOrDump($, $(RegExp('5 من إجمالي 5')));
       await $('إغلاق نافذة الرصيد').tap();
 
       // 3. Customer details, then upload the receipt through the real file
