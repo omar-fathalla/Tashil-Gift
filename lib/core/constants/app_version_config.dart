@@ -15,7 +15,7 @@ class AppVersionConfig {
   static const int patch = 229;
 
   /// Global sequential build counter (Increments on every deployment)
-  static const int buildNumber = 289;
+  static const int buildNumber = 290;
 
   /// Release date of the current build
   static const String releaseDate = '2026-12-26';
