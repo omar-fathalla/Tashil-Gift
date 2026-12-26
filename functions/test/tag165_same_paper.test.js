@@ -199,12 +199,12 @@ test("«كل العروض»: checked on the company's active campaigns", async (
   assert.strictEqual((await check(db, SHORT, { campaignId: null, isMultiScan: true })).duplicate, true);
 });
 
-test("staff override is not refused but is recorded in the lock", async () => {
+test("staff are refused too (TAG-207), and nothing is deducted or locked", async () => {
   const db = setup([receipt(FULL), receipt(SHORT)]);
   await claim(db, FULL);
-  await claim(db, SHORT, { actor: { staff: true, uid: "admin" } });
-  assert.strictEqual(stock(db), 8);
-  assert.deepStrictEqual(Object.keys(db.store.get("receipt_claim_locks/E_chain_201_20261221_7366").receipts).sort(), [idOf(FULL), idOf(SHORT)].sort());
+  await assert.rejects(claim(db, SHORT, { actor: { staff: true, uid: "admin" } }), refused);
+  assert.strictEqual(stock(db), 9);
+  assert.deepStrictEqual(Object.keys(db.store.get("receipt_claim_locks/E_chain_201_20261221_7366").receipts), [idOf(FULL)]);
 });
 
 test("a lock whose receipt was deleted does not refuse", async () => {

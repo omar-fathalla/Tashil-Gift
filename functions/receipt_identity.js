@@ -41,6 +41,8 @@ const MAX_POS = 60;
 /** Most receipt documents one lookup reads, whatever the upload holds. */
 const MAX_SIBLING_READS = 300;
 const MAX_LINES = 80;
+/** Documents read by each exact-number query of a staff lookup. */
+const MAX_SAME_NUMBER = 50;
 
 const trimZeros = (s) => s.replace(/^0+(?=\d)/, "");
 
@@ -186,6 +188,29 @@ function siblingDocIds(campaignId, id) {
   return numbers.map((n) => deterministicDocId(campaignId, n));
 }
 
+/**
+ * TAG-207: whether two receipts of one campaign that carry the very same
+ * number are one paper. A refused attempt has its own random document id, so
+ * it can share the number of the accepted one. A full number names the paper;
+ * a short or partial one needs the same day (and branch, when the number has
+ * no store) known on both sides; any other shape is refused only by a
+ * day or branch that differs.
+ */
+function sameNumberPaper(event, a, b) {
+  const clean = (n) => westernDigits(n).replace(/\s+/g, "");
+  const theirs = storedComponents(b).map(clean);
+  const shared = storedComponents(a).map(clean).filter((n) => /\d/.test(n) && theirs.includes(n));
+  if (!shared.length) return null;
+  const parsed = shared.map(parseReceiptNumber);
+  if (parsed.some((p) => p && p.kind === "full")) return { certain: true };
+  const same = (x, y) => (x && y ? x === y : null);
+  const day = same(dayOfPrintedDate(a.receipt_date, event), dayOfPrintedDate(b.receipt_date, event));
+  const branch = same(String(a.branch_id || "").trim(), String(b.branch_id || "").trim());
+  if (day === false || branch === false || clearlyDifferent(a, b)) return null;
+  const enough = parsed.some((p) => !p || (day && (p.store || branch)));
+  return enough ? { certain: false } : null;
+}
+
 /** At most `max` ids, taken in turn from each list so no number is starved. */
 function takeInTurn(lists, max) {
   const out = new Set();
@@ -210,7 +235,7 @@ function takeInTurn(lists, max) {
 async function findSamePaper({
   db, getAll, event, campaignId, receiptId, receipt, identities, accept, maxReads = MAX_SIBLING_READS,
 }) {
-  if (!identities.length) return { locks: [], hit: null };
+  if (!identities.length) return { locks: [], hit: null, hits: [] };
   const receipts = db.collection("receipts_transactions");
   const lockIds = [...new Set(identities.map((i) => i.lockId))];
   const lockSnaps = await getAll(lockIds.map((id) => db.collection(LOCKS).doc(id)));
@@ -220,8 +245,9 @@ async function findSamePaper({
   const ids = new Set(locks.flatMap((lock) => Object.keys(lock.receipts)));
   takeInTurn(identities.map((i) => siblingDocIds(campaignId, i)), maxReads).forEach((id) => ids.add(id));
   ids.delete(receiptId);
-  if (!ids.size) return { locks, hit: null };
+  if (!ids.size) return { locks, hit: null, hits: [] };
   const snaps = await getAll([...ids].map((id) => receipts.doc(id)));
+  const hits = [];
   for (const snap of snaps) {
     if (!snap.exists) continue;
     const d = snap.data() || {};
@@ -232,26 +258,58 @@ async function findSamePaper({
     // Same till on both numbers is certain; a missing till is not.
     const certain = pairs.some(([a, b]) => a.pos && b.pos);
     if (!certain && clearlyDifferent(receipt, d)) continue;
-    return { locks, hit: { id: snap.id, data: d, certain } };
+    hits.push({ id: snap.id, data: d, certain });
   }
-  return { locks, hit: null };
+  return { locks, hit: hits[0] || null, hits };
+}
+
+/**
+ * TAG-207: findSamePaper plus every document that carries the very same
+ * number. For staff only: a rep's own save already meets the exact number
+ * through its fixed document id and checkReceiptDuplicate.
+ * `getQuery(q)` runs a query (plain or inside a transaction).
+ */
+async function findPaperCopies({ getQuery, ...lookup }) {
+  const { db, event, campaignId, receiptId, receipt, accept } = lookup;
+  const { locks, hits } = await findSamePaper(lookup);
+  const numbers = storedComponents(receipt);
+  if (!numbers.length) return { locks, hits };
+  const receipts = db.collection("receipts_transactions");
+  const queries = [...new Set([String(receipt.receipt_number || ""), ...numbers])].filter(Boolean)
+    .map((n) => receipts.where("campaignId", "==", campaignId).where("receipt_number", "==", n).limit(MAX_SAME_NUMBER));
+  queries.push(receipts.where("component_receipt_numbers", "array-contains-any", numbers).limit(MAX_SAME_NUMBER));
+  const seen = new Set([receiptId, ...hits.map((h) => h.id)]);
+  for (const snap of (await Promise.all(queries.map((q) => getQuery(q)))).flatMap((r) => r.docs)) {
+    if (seen.has(snap.id)) continue;
+    seen.add(snap.id);
+    const d = snap.data() || {};
+    if (String(d.campaignId || d.event_id || "") !== campaignId || !accept(d)) continue;
+    const same = sameNumberPaper(event, receipt, d);
+    if (same) hits.push({ id: snap.id, data: d, certain: same.certain });
+  }
+  return { locks, hits };
 }
 
 /**
  * Claim-side guard, called inside the claim transaction before any write.
  * Returns the lock writes to make with the claim. A receipt that already
- * started its own claim keeps its remaining rounds. Staff are recorded but
- * not refused, like the already-claimed check.
+ * started its own claim keeps its remaining rounds. TAG-207: staff are refused
+ * too. An admin who rechecks a refused photo of a paper that was accepted and
+ * played under another document would pay it twice; what is left of the paper's
+ * chances belongs to the document that started the claim.
  */
 async function guardClaim({ db, tx, event, eventId, receiptId, receipt, staff, claimed }) {
   const identities = identitiesOfDoc(event, eventId, receipt);
-  if (!identities.length) return [];
-  const { locks, hit } = await findSamePaper({
+  if (!identities.length && !staff) return [];
+  const lookup = {
     db, event, campaignId: eventId, receiptId, receipt, identities, accept: claimed,
     getAll: (refs) => (tx.getAll ? tx.getAll(...refs) : Promise.all(refs.map((r) => tx.get(r)))),
-  });
-  if (hit && !staff) {
-    throw new HttpsError("failed-precondition", DUPLICATE_RECEIPT_MESSAGE, { reason: DUPLICATE_RECEIPT, certain: hit.certain });
+  };
+  const { locks, hits } = staff
+    ? await findPaperCopies({ ...lookup, getQuery: (q) => tx.get(q) })
+    : await findSamePaper(lookup);
+  if (hits.length) {
+    throw new HttpsError("failed-precondition", DUPLICATE_RECEIPT_MESSAGE, { reason: DUPLICATE_RECEIPT, certain: hits[0].certain });
   }
   return locks.map((lock) => {
     const own = identities.find((i) => i.lockId === lock.id);
@@ -283,5 +341,5 @@ async function findAcceptedTwin({
 module.exports = {
   LOCKS, DUPLICATE_RECEIPT, DUPLICATE_RECEIPT_MESSAGE,
   parseReceiptNumber, receiptIdentities, clearlyDifferent,
-  guardClaim, findAcceptedTwin,
+  identitiesOfDoc, findPaperCopies, guardClaim, findAcceptedTwin,
 };
