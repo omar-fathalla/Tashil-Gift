@@ -23,6 +23,7 @@ import '../../../core/widgets/portal_screen_header_card.dart';
 import '../../../core/widgets/report_scope_line.dart';
 import '../domain/portal_branch_filter.dart';
 import '../domain/receipt_gift.dart';
+import '../domain/removed_branches.dart';
 import '../domain/unique_branch_names.dart';
 import '../domain/voucher_text.dart';
 import 'widgets/portal_branch_scope.dart';
@@ -2007,6 +2008,10 @@ class _CompanyPrizesStockReportScreenState
     // TAG-195: the branch comes from the shared index, never from part of a name.
     final branchIndex = _indexFor(companyEvents);
     if (_portalBranch == null) companyEvents = withUniqueBranchNames(companyEvents);
+    companyEvents = withoutEmptyRemovedBranches(
+      companyEvents,
+      transactionDocs.map((d) => d.data() as Map<String, dynamic>),
+    );
     // 1. Filter events if specific event selected
     List<EventModel> filteredEvents = companyEvents;
     if (_selectedEventId != null && _selectedEventId!.isNotEmpty) {

@@ -1208,6 +1208,24 @@ class EventModel {
   /// all general (the "all branches" pool) keep that pool.
   bool get strictBranchStock => allocatedPrizes.any((p) => !p.isGeneral);
 
+  /// TAG-210: a stock row of a branch that was taken out of the campaign's
+  /// branch list. Saving a campaign never touches its stock rows (TAG-155), so
+  /// they stay after the branch is gone. Always false without an own list.
+  bool isRemovedBranchRow(AllocatedPrize p) {
+    if (isAllBranches || p.isGeneral || branchNames.every((n) => n.trim().isEmpty)) return false;
+    for (var i = 0; i < branchNames.length; i++) {
+      if (CompanyGiftsService.isSameBranch(
+        rowBranchId: p.branchId,
+        rowBranchName: p.branchName,
+        branchId: i < branchIds.length ? branchIds[i] : '',
+        branchName: branchNames[i],
+      )) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   List<AllocatedPrize> availablePrizesForBranch([String? branch]) {
     if (allocatedPrizes.isEmpty) return const [];
 

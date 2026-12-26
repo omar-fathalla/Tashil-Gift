@@ -28,6 +28,7 @@ import '../domain/branch_columns.dart';
 import '../domain/portal_branch_filter.dart';
 import '../domain/portal_scope.dart';
 import '../domain/receipt_gift.dart';
+import '../domain/removed_branches.dart';
 import 'widgets/portal_branch_scope.dart';
 
 /// Branch Stock Balances Screen (شاشة تغذية وإدارة أرصدة الفروع)
@@ -1102,6 +1103,16 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
     List<CampaignStockSettlementModel> settlements = const [],
   }) {
     final portalBranch = _portalBranch;
+    _selectedSettlement = settlements.where((s) => s.id == _selectedSettlementId).firstOrNull;
+    // TAG-210: a branch taken out of the campaign leaves with its empty rows.
+    events = withoutEmptyRemovedBranches(
+      events,
+      txDocs.map((d) => d.data() as Map<String, dynamic>),
+      keepNames: {
+        for (final s in (_selectedSettlement?.branchSnapshots ?? const {}).entries)
+          if (s.value case {'totalAllocated': final num allocated} when allocated > 0) s.key,
+      },
+    );
     final bool branchMissing = PortalBranchMissing.applies(portalBranch, events);
     final bool sharedStock = portalBranch != null && events.any(PortalBranchFilter.sharesStock);
     // The gift columns stay the campaign's, also where this branch has none.
@@ -1109,7 +1120,6 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
     var unknownBranch = 0, unknownBranchAccepted = 0;
     if (portalBranch != null) events = [for (final e in events) if (portalBranch.hasBranch(e)) portalBranch.narrow(e)];
     _isCombined = portalBranch != null || events.length > 1;
-    _selectedSettlement = settlements.where((s) => s.id == _selectedSettlementId).firstOrNull;
 
     // 1. Gather all unique canonical branches, each with its branch id
     // (TAG-156: rows and receipts are matched to a branch by id).
