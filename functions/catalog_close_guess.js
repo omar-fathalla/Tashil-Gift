@@ -11,8 +11,10 @@
 const BUDGET = 2.25;
 const CUT_WIDTH = 17;
 const CUT_NUMBER_WIDTH = 16;
+const SHORT_CUT_WIDTH = 16;
 const INITIALS_LENGTH = 6;
 const PIECE_WORDS = new Set(["ق", "قطع", "قطعه"]);
+const SIZE_WORDS = new Set(["ميني", "مينيز"]);
 const UNITS = new Set(["جم", "جرام", "جرامات", "جرا", "جر", "ج", "g", "gm", "gr", "grm", "مل", "ml", "لتر", "l"]);
 const VOWELS = new Set("اويه");
 const SHAPE = new Map(["بتثني", "جحخ", "دذ", "رز", "سش", "صض", "طظ", "عغ", "فق"].flatMap((g, i) => [...g].map((c) => [c, i])));
@@ -77,9 +79,17 @@ function wordCost(read, name, cut = false) {
   return best;
 }
 
+const consonants = (w) => [...w].filter((c) => !VOWELS.has(c)).join("");
+/** The same word but for long vowels («جلكسي» / «جلاكسي»). */
+const vowelsApart = (a, b) => a === b || consonants(a) === consonants(b);
+
 const wordLimit = (n) => (n <= 3 ? 0 : n === 4 ? 0.5 : n <= 7 ? 1 : n <= 9 ? 1.5 : 2);
 const cutLimit = (n) => (n >= 6 ? 1 : n === 5 ? 0.5 : 0);
 const withoutArticle = (w) => (w.length > 4 && w.startsWith("ال") ? w.slice(2) : w);
+
+/** Same as withoutStrayDigit in catalog_close_guess.dart. */
+const STRAY_DIGIT = /([0-9٠-٩]\s*(?:ق|قطع|قطعة|قطعه))\s+[1-9١-٩]\s*$/;
+const withoutStrayDigit = (line) => line.replace(STRAY_DIGIT, "$1");
 
 /** closeGuessCost: the cost of reading [name] as [line], or null. */
 function closeGuessCost(line, name, { printedLength, common }) {
@@ -89,7 +99,9 @@ function closeGuessCost(line, name, { printedLength, common }) {
   const ownNeeded = genericHead ? 2 : 1;
   const used = new Array(cat.length).fill(false);
   let best = null;
-  const go = (k, cost, own, matched) => {
+  // Every word of the name before [c] is on the line, so [c] is the next one.
+  const follows = (c) => used.every((u, i) => u === (i < c));
+  const go = (k, cost, own, matched, vowelsOnly) => {
     if (cost > BUDGET || (best !== null && cost >= best)) return;
     if (k === words.length) {
       if (own >= ownNeeded && matched >= 2) best = cost;
@@ -97,19 +109,19 @@ function closeGuessCost(line, name, { printedLength, common }) {
     }
     const w = words[k];
     const last = k === words.length - 1;
-    const take = (c, extra, { isOwn = false, nameWords = 1, lineWords = 1 } = {}) => {
+    const take = (c, extra, { isOwn = false, nameWords = 1, lineWords = 1, sameButVowels = false } = {}) => {
       used.fill(true, c, c + nameWords);
-      go(k + lineWords, cost + extra, own + (isOwn ? 1 : 0), matched + nameWords);
+      go(k + lineWords, cost + extra, own + (isOwn ? 1 : 0), matched + nameWords, vowelsOnly && sameButVowels);
       used.fill(false, c, c + nameWords);
     };
     if (k === 0 && words.length > 3) {
       const slip = initialsSlip(words, cat);
-      if (slip !== null) take(0, slip + 0.25, { isOwn: true, nameWords: 3, lineWords: 3 });
+      if (slip !== null) take(0, slip === 0 ? 0 : slip + 0.25, { isOwn: true, nameWords: 3, lineWords: 3, sameButVowels: slip === 0 });
     }
     if (hasDigit(w)) {
       for (let c = 0; c < cat.length; c++) {
         if (used[c]) continue;
-        if (cat[c] === w || cat[c] === `${w}#`) take(c, 0);
+        if (cat[c] === w || cat[c] === `${w}#`) take(c, 0, { sameButVowels: true });
         else if (last && line.endsWithBareNumber && k >= 2 && w.length >= 2 && printedLength >= CUT_NUMBER_WIDTH &&
           cat[c].length === w.length + 1 && !cat[c].endsWith("#") && cat[c].startsWith(w)) take(c, 0.5);
       }
@@ -121,11 +133,15 @@ function closeGuessCost(line, name, { printedLength, common }) {
       if (k === 0 && c !== 0 && !(genericHead && c === 1)) continue;
       const t = cat[c];
       const isOwn = t.length >= 3 && !common.has(t);
-      if (w === t) take(c, 0, { isOwn });
+      if (w === t) take(c, 0, { isOwn, sameButVowels: true });
       else {
         const read = withoutArticle(w), full = withoutArticle(t);
         const whole = wordCost(read, full);
-        if (whole <= wordLimit(Math.min(read.length, full.length))) take(c, whole, { isOwn });
+        if (whole <= wordLimit(Math.min(read.length, full.length))) take(c, whole, { isOwn, sameButVowels: vowelsApart(read, full) });
+        if (last && own >= 1 && matched >= 2 && printedLength >= SHORT_CUT_WIDTH && t.length > 3 && follows(c)) {
+          if (w.length === 1 && vowelsOnly && !SIZE_WORDS.has(t) && t.startsWith(w) && !VOWELS.has(w)) take(c, 0.5);
+          if (w.length === 3 && w[0] !== t[0] && !VOWELS.has(w[0]) && t.slice(1, 3) === w.slice(1)) take(c, 1);
+        }
         if (last && own >= 2 && (read.length === 2 || read.length === 3) && printedLength >= CUT_WIDTH &&
           full.length > read.length && full.startsWith(read.slice(0, -1)) && !full.startsWith(read)) take(c, 1);
         if (k > 0 && read.length < full.length) {
@@ -154,7 +170,7 @@ function closeGuessCost(line, name, { printedLength, common }) {
       }
     }
   };
-  go(0, 0, 0, 0);
+  go(0, 0, 0, 0, true);
   return best;
 }
 
@@ -167,10 +183,10 @@ function initials(words) {
   return joined.length >= INITIALS_LENGTH ? joined : null;
 }
 
-/** Cost of the one wrong letter in the brand's initials, or null. */
+/** Cost of the brand's initials, 0 or one wrong letter, or null. */
 function initialsSlip(line, cat) {
   const read = initials(line), full = initials(cat);
-  if (read === null || full === null || read.length !== full.length || read === full) return null;
+  if (read === null || full === null || read.length !== full.length) return null;
   const slip = wordCost(read, full);
   return slip <= 1 ? slip : null;
 }
@@ -192,4 +208,4 @@ function canStart(line, name, common) {
   return false;
 }
 
-module.exports = { canStart, closeGuessCost, guessWords };
+module.exports = { canStart, closeGuessCost, guessWords, withoutStrayDigit };
