@@ -152,7 +152,9 @@ async function branchGiftSpendHandler(db, request) {
   assertCanRead(request.auth, campaignId, ev);
 
   const base = db.collection("receipts_transactions").where("campaignId", "==", campaignId);
-  let queries = [base];
+  // Every branch on one day: (campaignId, status, timestamp) is live on
+  // production, (campaignId, timestamp) alone is not.
+  let queries = [range ? base.where("status", "==", "accepted") : base];
   let branch = null;
   if (branchName) {
     branch = resolveEventBranch(ev, branchName, "");
