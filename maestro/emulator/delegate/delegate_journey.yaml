@@ -43,8 +43,11 @@ tags:
 - extendedWaitUntil:
     visible: "رصيد ومخزون الهدايا"
     timeout: 15000
+# TAG-220: the log comes from the server after the dialog opens.
+- extendedWaitUntil:
+    visible: "0 فاتورة"
+    timeout: 20000
 - assertVisible: "قسيمة شراء 150 جنيه.*5 من إجمالي 5.*"
-- assertVisible: "0 فاتورة"
 - tapOn: "إغلاق نافذة الرصيد"
 
 # 3. Customer details and the receipt.
