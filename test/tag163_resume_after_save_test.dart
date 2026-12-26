@@ -200,7 +200,7 @@ void main() {
         ),
         isTrue,
       );
-      expect(src.contains('final int totalChances = playCap.granted;'), isTrue);
+      expect(src.contains('final int totalChances = giftsWon.length + playCap.granted;'), isTrue);
     });
   });
 }

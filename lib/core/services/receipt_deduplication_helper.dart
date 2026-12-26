@@ -47,6 +47,14 @@ class ReceiptDuplicateCheckResult {
   final String? resumeBranchId;
   final String? resumeBranchName;
 
+  /// TAG-211: gifts this receipt already gave, in the order they were won.
+  /// Not empty = it was played in part, and [resumeChances] is what is left.
+  final List<String> resumeGiftsWon;
+
+  /// Last digits of the phone saved on that receipt, so the rep can tell it
+  /// is the same customer.
+  final String? resumePhoneTail;
+
   const ReceiptDuplicateCheckResult({
     required this.isDuplicate,
     required this.receiptNumber,
@@ -70,6 +78,8 @@ class ReceiptDuplicateCheckResult {
     this.resumeChances = 0,
     this.resumeBranchId,
     this.resumeBranchName,
+    this.resumeGiftsWon = const [],
+    this.resumePhoneTail,
   });
 
   static const ReceiptDuplicateCheckResult notDuplicate = ReceiptDuplicateCheckResult(
@@ -276,6 +286,8 @@ class ReceiptDeduplicationHelper {
         resumeChances: resume?.chances ?? 0,
         resumeBranchId: resume?.branchId,
         resumeBranchName: resume?.branchName,
+        resumeGiftsWon: resume?.giftsWon ?? const [],
+        resumePhoneTail: resume?.phoneTail,
       );
     } catch (e) {
       if (rethrowErrors) rethrow;
@@ -286,13 +298,30 @@ class ReceiptDeduplicationHelper {
 
   /// TAG-163: the server's resume block, or null when not resumable.
   @visibleForTesting
-  static ({String receiptId, int chances, String? branchId, String? branchName})?
+  /// TAG-211: or its partialResume block (played in part): then the chances
+  /// are what is left, and the gifts already won come with it.
+  static ({
+    String receiptId,
+    int chances,
+    String? branchId,
+    String? branchName,
+    List<String> giftsWon,
+    String? phoneTail,
+  })?
       parseResume(Object? data) {
-    if (data is! Map || data['resumable'] != true) return null;
+    if (data is! Map) return null;
+    final partial = data['partialResume'];
+    if (data['resumable'] != true && partial is! Map) return null;
     final id = data['receiptId']?.toString().trim() ?? '';
-    final r = data['resume'];
+    final r = partial is Map ? partial : data['resume'];
     if (id.isEmpty || r is! Map) return null;
-    final c = r['chancesEarned'];
+    final won = [
+      if (partial is Map && partial['giftsWon'] is List)
+        for (final g in partial['giftsWon'] as List) '$g'.trim(),
+    ];
+    // Without the won list the wheel would replay the first gift.
+    if (partial is Map && (won.isEmpty || won.contains(''))) return null;
+    final c = r[partial is Map ? 'chancesLeft' : 'chancesEarned'];
     final chances = c is num ? c.floor() : int.tryParse('$c') ?? 0;
     if (chances <= 0) return null;
     String? t(Object? v) {
@@ -304,6 +333,8 @@ class ReceiptDeduplicationHelper {
       chances: chances,
       branchId: t(r['branchId']),
       branchName: t(r['branchName']),
+      giftsWon: won,
+      phoneTail: t(r['phoneTail']),
     );
   }
 

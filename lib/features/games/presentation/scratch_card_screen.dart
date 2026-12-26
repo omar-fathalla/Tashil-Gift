@@ -17,12 +17,18 @@ import '../../company_portal/domain/whatsapp_gateway_service.dart';
 import '../../company_portal/domain/whatsapp_winner_notification_service.dart';
 import 'winner_celebration_dialog.dart';
 import 'game_demo_banner.dart';
+import '../../../core/localization/app_strings.dart';
+import '../../../core/localization/locale_provider.dart';
+import 'widgets/leave_with_chances_dialog.dart';
 
 class ScratchCardScreen extends ConsumerStatefulWidget {
   final String transactionId;
   final String eventId;
   final List<String> prizes;
   final int totalChances;
+  /// TAG-211: gifts this receipt already gave (a resumed receipt). They are
+  /// counted in [totalChances].
+  final List<String> wonPrizes;
   final bool isDemo;
   final String? branchId;
   final String? customerPhone;
@@ -35,6 +41,7 @@ class ScratchCardScreen extends ConsumerStatefulWidget {
     this.eventId = '',
     this.prizes = const [],
     this.totalChances = 1,
+    this.wonPrizes = const [],
     this.isDemo = false,
     this.branchId,
     this.customerPhone,
@@ -71,7 +78,9 @@ class _ScratchCardScreenState extends ConsumerState<ScratchCardScreen> {
     _enableWhatsAppWinnerNotification = widget.enableWhatsAppWinnerNotification;
     _loadPrizeImages();
     _preloadMetadataForWhatsApp();
-    _remainingChances = widget.totalChances > 0 ? widget.totalChances : 1;
+    _wonPrizes.addAll(widget.wonPrizes);
+    _remainingChances = ((widget.totalChances > 0 ? widget.totalChances : 1) - _wonPrizes.length).clamp(0, 999);
+    _currentRound = _wonPrizes.length + 1;
     final rawList = widget.prizes.isNotEmpty
         ? widget.prizes
         : ['قسيمة شراء 200 ج.م', 'طقم أواني فاخر', 'ماكينة قهوة', 'خلاط كهربائي', 'شاشة ذكية'];
@@ -205,13 +214,7 @@ class _ScratchCardScreenState extends ConsumerState<ScratchCardScreen> {
           });
           _scratcherKey.currentState?.reset();
         },
-        onNextCustomer: () {
-          if (!widget.isDemo && !_whatsappSent && _wonPrizes.isNotEmpty) {
-            _whatsappSent = true;
-            unawaited(_dispatchWhatsAppWinnerNotification());
-          }
-          Navigator.of(context).pop();
-        },
+        onNextCustomer: _leaveGame,
       );
     } catch (e) {
       if (!mounted) return;
@@ -267,197 +270,221 @@ class _ScratchCardScreenState extends ConsumerState<ScratchCardScreen> {
         .toLowerCase();
   }
 
+  /// TAG-211: the system back button asks first while chances are left.
+  Future<void> _onBack() async {
+    final leave = await confirmLeaveWithChances(
+      context,
+      strings: AppStrings.fromLocale(ref.read(localeProvider).languageCode),
+      chances: _remainingChances,
+    );
+    if (leave && mounted) _leaveGame();
+  }
+
+  void _leaveGame() {
+    if (!widget.isDemo && !_whatsappSent && _wonPrizes.isNotEmpty) {
+      _whatsappSent = true;
+      unawaited(_dispatchWhatsAppWinnerNotification());
+    }
+    Navigator.of(context).pop();
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
 
-    return Scaffold(
-      backgroundColor: colorScheme.surface,
-      appBar: const SwitchPointHeader(
-        subtitle: 'بطاقة الخدش والمكافآت الفورية',
-        customActions: [
-          GameSoundToggleButton(),
-        ],
-      ),
-      body: Directionality(
-        textDirection: TextDirection.rtl,
-        child: Column(
-          children: [
-            if (widget.isDemo)
-              GameDemoBanner(
-                onReset: _resetDemo,
-                onExit: () => Navigator.of(context).pop(),
-              ),
-            Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-                child: Center(
-                  child: Container(
-                    constraints: const BoxConstraints(maxWidth: 520),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        // Header Card
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              colors: [
-                                colorScheme.primaryContainer.withValues(alpha: 0.8),
-                                colorScheme.surfaceContainerHighest,
-                              ],
+    return PopScope(
+      canPop: widget.isDemo || _remainingChances <= 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) unawaited(_onBack());
+      },
+      child: Scaffold(
+        backgroundColor: colorScheme.surface,
+        appBar: const SwitchPointHeader(
+          subtitle: 'بطاقة الخدش والمكافآت الفورية',
+          customActions: [
+            GameSoundToggleButton(),
+          ],
+        ),
+        body: Directionality(
+          textDirection: TextDirection.rtl,
+          child: Column(
+            children: [
+              if (widget.isDemo)
+                GameDemoBanner(
+                  onReset: _resetDemo,
+                  onExit: () => Navigator.of(context).pop(),
+                ),
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+                  child: Center(
+                    child: Container(
+                      constraints: const BoxConstraints(maxWidth: 520),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          // Header Card
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                colors: [
+                                  colorScheme.primaryContainer.withValues(alpha: 0.8),
+                                  colorScheme.surfaceContainerHighest,
+                                ],
+                              ),
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(
+                                color: colorScheme.primary.withValues(alpha: 0.2),
+                              ),
                             ),
-                            borderRadius: BorderRadius.circular(20),
-                            border: Border.all(
-                              color: colorScheme.primary.withValues(alpha: 0.2),
-                            ),
-                          ),
-                          child: Column(
-                            children: [
-                              Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Icon(Icons.workspace_premium_rounded, color: colorScheme.primary, size: 28),
-                                  const SizedBox(width: 8),
-                                  Flexible(
+                            child: Column(
+                              children: [
+                                Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Icon(Icons.workspace_premium_rounded, color: colorScheme.primary, size: 28),
+                                    const SizedBox(width: 8),
+                                    Flexible(
+                                      child: Text(
+                                        'أنت عميل مميز! بطاقة الكشط الذهبية',
+                                        textAlign: TextAlign.center,
+                                        style: GoogleFonts.cairo(
+                                          fontSize: 18,
+                                          fontWeight: FontWeight.bold,
+                                          color: colorScheme.onSurface,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                if (widget.totalChances > 1) ...[
+                                  const SizedBox(height: 8),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                                    decoration: BoxDecoration(
+                                      color: colorScheme.primary,
+                                      borderRadius: BorderRadius.circular(20),
+                                    ),
                                     child: Text(
-                                      'أنت عميل مميز! بطاقة الكشط الذهبية',
-                                      textAlign: TextAlign.center,
+                                      '✨ الفرصة $_currentRound من إجمالي ${widget.totalChances} فرص (متبقي: $_remainingChances)',
                                       style: GoogleFonts.cairo(
-                                        fontSize: 18,
+                                        fontSize: 12.5,
                                         fontWeight: FontWeight.bold,
-                                        color: colorScheme.onSurface,
+                                        color: colorScheme.onPrimary,
                                       ),
                                     ),
                                   ),
                                 ],
-                              ),
-                              if (widget.totalChances > 1) ...[
-                                const SizedBox(height: 8),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                                  decoration: BoxDecoration(
-                                    color: colorScheme.primary,
-                                    borderRadius: BorderRadius.circular(20),
-                                  ),
-                                  child: Text(
-                                    '✨ الفرصة $_currentRound من إجمالي ${widget.totalChances} فرص (متبقي: $_remainingChances)',
-                                    style: GoogleFonts.cairo(
-                                      fontSize: 12.5,
-                                      fontWeight: FontWeight.bold,
-                                      color: colorScheme.onPrimary,
-                                    ),
+                                const SizedBox(height: 6),
+                                Text(
+                                  widget.totalChances > 1
+                                      ? 'قم بحك البطاقة الفضية لاستخدام الفرصة رقم ($_currentRound)'
+                                      : 'قم بحك البطاقة الفضية بيدك لاكتشاف هديتك الفورية',
+                                  textAlign: TextAlign.center,
+                                  style: GoogleFonts.cairo(
+                                    fontSize: 13,
+                                    color: colorScheme.onSurfaceVariant,
+                                    fontWeight: FontWeight.w600,
                                   ),
                                 ),
                               ],
-                              const SizedBox(height: 6),
-                              Text(
-                                widget.totalChances > 1
-                                    ? 'قم بحك البطاقة الفضية لاستخدام الفرصة رقم ($_currentRound)'
-                                    : 'قم بحك البطاقة الفضية بيدك لاكتشاف هديتك الفورية',
-                                textAlign: TextAlign.center,
-                                style: GoogleFonts.cairo(
-                                  fontSize: 13,
-                                  color: colorScheme.onSurfaceVariant,
-                                  fontWeight: FontWeight.w600,
+                            ),
+                          ),
+  
+                          const SizedBox(height: 36),
+  
+                          // Scratch Card Frame
+                          Container(
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(24),
+                              border: Border.all(color: colorScheme.primary, width: 3),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: colorScheme.primary.withValues(alpha: 0.2),
+                                  blurRadius: 24,
+                                  spreadRadius: 2,
+                                  offset: const Offset(0, 8),
                                 ),
-                              ),
-                            ],
-                          ),
-                        ),
-
-                        const SizedBox(height: 36),
-
-                        // Scratch Card Frame
-                        Container(
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(24),
-                            border: Border.all(color: colorScheme.primary, width: 3),
-                            boxShadow: [
-                              BoxShadow(
-                                color: colorScheme.primary.withValues(alpha: 0.2),
-                                blurRadius: 24,
-                                spreadRadius: 2,
-                                offset: const Offset(0, 8),
-                              ),
-                            ],
-                          ),
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(21),
-                            child: SelectionContainer.disabled(
-                              child: Scratcher(
-                                key: _scratcherKey,
-                                brushSize: 48,
-                                threshold: 45,
-                                color: colorScheme.secondary,
-                                onThreshold: () => _onThresholdReached(),
-                                onChange: (value) {
-                                  setState(() {
-                                    _progress = value;
-                                  });
-                                },
-                                child: Container(
-                                height: 280,
-                                width: 280,
-                                decoration: BoxDecoration(
-                                  gradient: LinearGradient(
-                                    colors: [
-                                      colorScheme.primaryContainer,
-                                      colorScheme.surfaceContainerHighest,
+                              ],
+                            ),
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(21),
+                              child: SelectionContainer.disabled(
+                                child: Scratcher(
+                                  key: _scratcherKey,
+                                  brushSize: 48,
+                                  threshold: 45,
+                                  color: colorScheme.secondary,
+                                  onThreshold: () => _onThresholdReached(),
+                                  onChange: (value) {
+                                    setState(() {
+                                      _progress = value;
+                                    });
+                                  },
+                                  child: Container(
+                                  height: 280,
+                                  width: 280,
+                                  decoration: BoxDecoration(
+                                    gradient: LinearGradient(
+                                      colors: [
+                                        colorScheme.primaryContainer,
+                                        colorScheme.surfaceContainerHighest,
+                                      ],
+                                      begin: Alignment.topLeft,
+                                      end: Alignment.bottomRight,
+                                    ),
+                                  ),
+                                  alignment: Alignment.center,
+                                  padding: const EdgeInsets.all(20),
+                                  child: Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      Icon(
+                                        Icons.card_giftcard_rounded,
+                                        size: 52,
+                                        color: colorScheme.primary,
+                                      ),
+                                      const SizedBox(height: 12),
+                                      Text(
+                                        _prize,
+                                        style: GoogleFonts.cairo(
+                                          fontSize: 22,
+                                          fontWeight: FontWeight.w900,
+                                          color: colorScheme.primary,
+                                          height: 1.3,
+                                        ),
+                                        textAlign: TextAlign.center,
+                                      ),
                                     ],
-                                    begin: Alignment.topLeft,
-                                    end: Alignment.bottomRight,
                                   ),
                                 ),
-                                alignment: Alignment.center,
-                                padding: const EdgeInsets.all(20),
-                                child: Column(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    Icon(
-                                      Icons.card_giftcard_rounded,
-                                      size: 52,
-                                      color: colorScheme.primary,
-                                    ),
-                                    const SizedBox(height: 12),
-                                    Text(
-                                      _prize,
-                                      style: GoogleFonts.cairo(
-                                        fontSize: 22,
-                                        fontWeight: FontWeight.w900,
-                                        color: colorScheme.primary,
-                                        height: 1.3,
-                                      ),
-                                      textAlign: TextAlign.center,
-                                    ),
-                                  ],
-                                ),
                               ),
                             ),
                           ),
                         ),
-                      ),
-
-                        const SizedBox(height: 24),
-
-                        if (_progress > 0 && !_gamePlayed)
-                          Text(
-                            'تم كشط ${_progress.toInt()}% من البطاقة...',
-                            style: GoogleFonts.cairo(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                              color: colorScheme.primary,
+  
+                          const SizedBox(height: 24),
+  
+                          if (_progress > 0 && !_gamePlayed)
+                            Text(
+                              'تم كشط ${_progress.toInt()}% من البطاقة...',
+                              style: GoogleFonts.cairo(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: colorScheme.primary,
+                              ),
                             ),
-                          ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
-            const SwitchPointFooter(),
-          ],
+              const SwitchPointFooter(),
+            ],
+          ),
         ),
       ),
     );

@@ -28,12 +28,16 @@ import 'game_demo_banner.dart';
 import 'widgets/prize_wheel.dart';
 import 'widgets/wheel_logo_strip.dart';
 import '../domain/wheel_palette.dart';
+import 'widgets/leave_with_chances_dialog.dart';
 
 class SpinTheWheelScreen extends ConsumerStatefulWidget {
   final String transactionId;
   final String eventId;
   final List<String> prizes;
   final int totalChances;
+  /// TAG-211: gifts this receipt already gave (a resumed receipt). They are
+  /// counted in [totalChances].
+  final List<String> wonPrizes;
   final bool isDemo;
   final String? branchId;
   final String? branchName;
@@ -56,6 +60,7 @@ class SpinTheWheelScreen extends ConsumerStatefulWidget {
     this.eventId = '',
     this.prizes = const [],
     this.totalChances = 1,
+    this.wonPrizes = const [],
     this.isDemo = false,
     this.branchId,
     this.branchName,
@@ -137,7 +142,9 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
     _enableWhatsAppWinnerNotification = widget.enableWhatsAppWinnerNotification;
     _loadPrizeImages();
     _preloadMetadataForWhatsApp();
-    _remainingChances = widget.totalChances > 0 ? widget.totalChances : 1;
+    _wonPrizes.addAll(widget.wonPrizes);
+    _remainingChances = ((widget.totalChances > 0 ? widget.totalChances : 1) - _wonPrizes.length).clamp(0, 999);
+    _currentRound = _wonPrizes.length + 1;
     final rawList = widget.prizes.isNotEmpty
         ? widget.prizes
         : ['قسيمة شراء 100 ج.م', 'خلاط كهربائي', 'شاشة ذكية', 'طقم حافظات طعام', 'ساعة يد فاخرة', 'كوب حراري'];
@@ -225,7 +232,8 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
 
       // TAG-185: no gift of its tiers is left, so the wheel doesn't open on
       // old names. After the first spin the server closes the chances itself.
-      if (mounted && byRule && cleaned.isEmpty && !_isSpinning && _wonPrizes.isEmpty) {
+      if (mounted && byRule && cleaned.isEmpty && !_isSpinning &&
+          _wonPrizes.length == widget.wonPrizes.length) {
         setState(() {
           _items = [];
           _extraItems = const [];
@@ -576,14 +584,7 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
             });
           }
         },
-        onNextCustomer: () {
-          if (!widget.isDemo && !_whatsappSent && _wonPrizes.isNotEmpty) {
-            _whatsappSent = true;
-            unawaited(_dispatchWhatsAppWinnerNotification());
-          }
-          // Navigate back to the receipt upload / cashier screen
-          Navigator.of(context).pop();
-        },
+        onNextCustomer: _leaveGame,
       );
     } catch (e) {
       if (!mounted) return;
@@ -690,6 +691,24 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
     });
   }
 
+  /// TAG-211: the system back button asks first while chances are left.
+  Future<void> _onBack() async {
+    final leave = await confirmLeaveWithChances(
+      context,
+      strings: AppStrings.fromLocale(ref.read(localeProvider).languageCode),
+      chances: _remainingChances,
+    );
+    if (leave && mounted) _leaveGame();
+  }
+
+  void _leaveGame() {
+    if (!widget.isDemo && !_whatsappSent && _wonPrizes.isNotEmpty) {
+      _whatsappSent = true;
+      unawaited(_dispatchWhatsAppWinnerNotification());
+    }
+    Navigator.of(context).pop();
+  }
+
   @override
   Widget build(BuildContext context) {
     final appTheme = Theme.of(context);
@@ -701,47 +720,53 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
     final screen = MediaQuery.sizeOf(context);
     final hideHeader = screen.height < 400 && screen.width >= 560;
 
-    return Scaffold(
-      backgroundColor: appTheme.colorScheme.surface,
-      appBar: hideHeader
-          ? null
-          : const SwitchPointHeader(
-              subtitle: 'عجلة الحظ التفاعلية — السحب الفوري',
-              customActions: [
-                GameSoundToggleButton(),
-              ],
-            ),
-      body: Directionality(
-        textDirection: TextDirection.rtl,
-        // The header's own SafeArea is gone with it.
-        child: SafeArea(
-          top: hideHeader,
-          left: hideHeader,
-          right: hideHeader,
-          bottom: false,
-          child: Column(
-            children: [
-              if (widget.isDemo)
-                GameDemoBanner(
-                  onReset: _resetDemo,
-                  onExit: () => Navigator.of(context).pop(),
-                ),
-              Expanded(
-                child: Theme(
-                  data: brand == null ? appTheme : palette.applyTo(appTheme, brand),
-                  child: Builder(
-                    builder: (context) => _displayItems.isEmpty
-                        ? _buildNoGifts(context)
-                        : LayoutBuilder(
-                            builder: (context, constraints) =>
-                                _buildGame(context, constraints.biggest, palette, soundButton: hideHeader),
-                          ),
+    return PopScope(
+      canPop: widget.isDemo || _remainingChances <= 0 || _tierOutOfStock,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) unawaited(_onBack());
+      },
+      child: Scaffold(
+        backgroundColor: appTheme.colorScheme.surface,
+        appBar: hideHeader
+            ? null
+            : const SwitchPointHeader(
+                subtitle: 'عجلة الحظ التفاعلية — السحب الفوري',
+                customActions: [
+                  GameSoundToggleButton(),
+                ],
+              ),
+        body: Directionality(
+          textDirection: TextDirection.rtl,
+          // The header's own SafeArea is gone with it.
+          child: SafeArea(
+            top: hideHeader,
+            left: hideHeader,
+            right: hideHeader,
+            bottom: false,
+            child: Column(
+              children: [
+                if (widget.isDemo)
+                  GameDemoBanner(
+                    onReset: _resetDemo,
+                    onExit: () => Navigator.of(context).pop(),
+                  ),
+                Expanded(
+                  child: Theme(
+                    data: brand == null ? appTheme : palette.applyTo(appTheme, brand),
+                    child: Builder(
+                      builder: (context) => _displayItems.isEmpty
+                          ? _buildNoGifts(context)
+                          : LayoutBuilder(
+                              builder: (context, constraints) =>
+                                  _buildGame(context, constraints.biggest, palette, soundButton: hideHeader),
+                            ),
+                    ),
                   ),
                 ),
-              ),
-              // On a phone held sideways the wheel needs that height.
-              if (MediaQuery.sizeOf(context).height >= 600) const SwitchPointFooter(),
-            ],
+                // On a phone held sideways the wheel needs that height.
+                if (MediaQuery.sizeOf(context).height >= 600) const SwitchPointFooter(),
+              ],
+            ),
           ),
         ),
       ),
