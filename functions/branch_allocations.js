@@ -13,6 +13,7 @@
 const { HttpsError } = require("firebase-functions/v2/https");
 const { FieldValue, Timestamp } = require("firebase-admin/firestore");
 const { consumeRateLimit, clientKey, RateLimitError } = require("./rate_limit");
+const { normBranch, readUsed, takeUsedOff, clearUsed } = require("./stock_used");
 
 const MAX_QTY = 10000000;
 const MAX_PRIZES = 1000;
@@ -69,9 +70,6 @@ function cleanPrizes(list) {
   return list.map(cleanPrize);
 }
 
-const normBranch = (v) => s(v).toLowerCase()
-  .replace(/[\u064B-\u065F\u0670\u0640]/g, "").replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي")
-  .replace(/\s*\([^)]*\)|\s*\[[^\]]*\]/g, " ").replace(/^\s*فرع\s+/, "").replace(/\s+/g, " ").trim();
 
 /** TAG-156: a row's branch is its id; rows saved without one use the name. */
 const branchKeyOf = (p) => (s(p.branchId) ? `id:${s(p.branchId).toLowerCase()}` : `name:${normBranch(p.branchName)}`);
@@ -487,16 +485,25 @@ async function bulk(db, data, slug, performedBy, locked = "") {
   const warnings = [];
   const adjusted = [];
   await db.runTransaction(async (tx) => {
+    warnings.length = 0;
+    adjusted.length = 0;
     const refs = items.map((it) => db.collection("events").doc(it.eventId));
     const snaps = await Promise.all(refs.map((r) => tx.get(r)));
+    // TAG-218: gifts handed out that are not on the campaign yet. The screen
+    // computed its numbers from the campaign, so they come off both sides.
+    const pending = await Promise.all(items.map((it) => readUsed(db, tx, it.eventId)));
+    const nextRows = items.map((it, i) =>
+      takeUsedOff(it.prizes, pending[i]).rows.map((p) => Object.assign({}, p)));
     snaps.forEach((snap, i) => {
       if (!snap.exists) throw new HttpsError("not-found", "الحملة غير موجودة.");
       if (s(snap.get("companySlug")).toLowerCase() !== slug) {
         throw new HttpsError("permission-denied", "الحملة لا تتبع هذه الشركة.");
       }
-      assertBranchRowsDistinct(snap.get("allocatedPrizes"), items[i].prizes, snap.get("branchNames"), snap.get("branchIds"));
-      warnings.push(...assertConsumedKept(snap.get("allocatedPrizes"), items[i].prizes, loaded[i].handed));
-      adjusted.push(...capRemainingToClaimed(snap.get("allocatedPrizes"), items[i].prizes, loaded[i].claimed));
+      const current = pending[i].length
+        ? takeUsedOff(snap.get("allocatedPrizes"), pending[i]).rows : snap.get("allocatedPrizes");
+      assertBranchRowsDistinct(current, nextRows[i], snap.get("branchNames"), snap.get("branchIds"));
+      warnings.push(...assertConsumedKept(current, nextRows[i], loaded[i].handed));
+      adjusted.push(...capRemainingToClaimed(current, nextRows[i], loaded[i].claimed));
     });
     if (locked) {
       // TAG-135 review a3f11a77 note 1: a campaign user logs stock movements
@@ -511,9 +518,10 @@ async function bulk(db, data, slug, performedBy, locked = "") {
     }
     items.forEach((it, i) => {
       // TAG-38: a stock re-allocation; an open campaign edit must not overwrite it.
-      const patch = { allocatedPrizes: it.prizes, stockRev: FieldValue.increment(1) };
+      const patch = { allocatedPrizes: nextRows[i], stockRev: FieldValue.increment(1) };
       if (it.branchNames && it.branchNames.length && !hasOwnBranchList(snaps[i])) patch.branchNames = it.branchNames;
       tx.update(refs[i], patch);
+      clearUsed(tx, it.eventId, pending[i]);
     });
     for (const m of cleanMoves) tx.set(db.collection("gift_stock_movements").doc(), m);
   });
@@ -550,6 +558,8 @@ async function settlement(db, data, slug, performedBy, locked = "") {
     if (s(snap.get("companySlug")).toLowerCase() !== slug) {
       throw new HttpsError("permission-denied", "الحملة لا تتبع هذه الشركة.");
     }
+    // TAG-218: what was handed out before the settlement belongs to the old wave.
+    const pending = await readUsed(db, tx, eventId);
     tx.set(settlementRef, {
       campaignId: eventId,
       campaignName: str(st.campaignName, 300, "campaignName") || s(snap.get("eventName")),
@@ -569,6 +579,7 @@ async function settlement(db, data, slug, performedBy, locked = "") {
       lastSettlementId: settlementRef.id,
       lastSettledAt: FieldValue.serverTimestamp(),
     });
+    clearUsed(tx, eventId, pending);
     tx.set(db.collection("gift_stock_movements").doc(), movement);
   });
   return { ok: true, settlementId: settlementRef.id };
@@ -597,5 +608,5 @@ module.exports = {
   updateBranchAllocationsHandler,
   loadClaimed,
   claimedFor,
-  _test: { cleanPrize, assertConsumedKept, authorize, buildHandedOut, buildClaimed, claimedFor, capRemainingToClaimed, assertBranchRowsDistinct, branchMatches, lockedEventOf, giftKeysOf, bulk },
+  _test: { cleanPrize, assertConsumedKept, authorize, buildHandedOut, buildClaimed, claimedFor, capRemainingToClaimed, assertBranchRowsDistinct, branchMatches, lockedEventOf, giftKeysOf, bulk, settlement },
 };

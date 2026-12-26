@@ -13,6 +13,7 @@ const { evaluateClaimEligibility, metRules, ELIGIBILITY_REASONS, REASONS } = req
 const { withCampaignContent, CampaignContentUnavailable } = require("./campaign_content");
 const { hydrateEventProductSets, ProductSetUnavailable } = require("./product_set");
 const { guardClaim } = require("./receipt_identity");
+const { ClaimStock, stockQueueOn } = require("./stock_used");
 const admin = require("./admin_sdk");
 const crypto = require("crypto");
 
@@ -107,6 +108,9 @@ function extractNumbers(text) {
   return matches.map((n) => parseInt(n, 10)).filter((n) => n > 0);
 }
 
+/** What stock left adds to the score of a matching row. */
+const STOCK_SCORE = 15;
+
 function findBestPrizeMatchIndex(prizes, prizeIdentifier, options) {
   const branchId = options.branchId || "";
   const unitValue = options.unitValue;
@@ -121,6 +125,7 @@ function findBestPrizeMatchIndex(prizes, prizeIdentifier, options) {
     : (extractNumbers(prizeIdentifier)[0] || 0);
   let bestIndex = -1;
   let highestScore = -1;
+  const scored = [];
   // TAG-48: the requested gift id, when some row carries it, pins the gift.
   const targetId = String(prizeIdentifier).trim();
   const giftIdKnown = prizes.some((p) => String((p && p.giftId) || "").trim() === targetId);
@@ -136,7 +141,6 @@ function findBestPrizeMatchIndex(prizes, prizeIdentifier, options) {
     const nameLower = pName.toLowerCase();
     const pIsVoucher = pType === "voucher" ||
       (pType !== "product" && pUnitVal > 0 && /فواتشر|فوتشر|قسيمة|قسائم|voucher|coupon/i.test(nameLower));
-    const pRemaining = Number(p.remainingQuantity || 0);
     let score = 0;
 
     const branchTok = branchToken(branchId);
@@ -173,13 +177,21 @@ function findBestPrizeMatchIndex(prizes, prizeIdentifier, options) {
     const pNums = extractNumbers(pName);
     if (targetNums.length && pNums.some((n) => targetNums.includes(n))) giftScore += 50;
     score += giftScore;
-    if (pRemaining > 0) score += 15;
+    scored.push([i, score]);
+  });
 
+  // TAG-218: stock only adds STOCK_SCORE, so it is looked at just for the rows
+  // it can still make the best one. Same result, and a claim does not depend
+  // on the stock of branches that cannot win.
+  const top = scored.reduce((best, [, score]) => Math.max(best, score), -Infinity);
+  for (const [i, base] of scored) {
+    if (base + STOCK_SCORE < top || base + STOCK_SCORE <= 30) continue;
+    const score = base + (Number(prizes[i].remainingQuantity || 0) > 0 ? STOCK_SCORE : 0);
     if (score > highestScore && score > 30) {
       highestScore = score;
       bestIndex = i;
     }
-  });
+  }
 
   return bestIndex;
 }
@@ -1282,7 +1294,15 @@ async function applyCampaignPrizeClaim(db, input) {
   const eventRef = db.collection("events").doc(eventId);
   const receiptRef = receiptId ? db.collection("receipts_transactions").doc(receiptId) : null;
 
+  // TAG-218: with the queue on, the stock goes to the branch's own doc.
+  const queue = decrements.length > 0 && await stockQueueOn(db);
+  const startedMs = Date.now();
+  let attempts = 0;
+  // The transaction fills in and trims the list, so a retry starts from the request.
+  const asked = decrements;
   const result = await db.runTransaction(async (tx) => {
+    attempts++;
+    decrements = asked.map((d) => Object.assign({}, d));
     const eventSnap = await tx.get(eventRef);
     if (!eventSnap.exists) {
       throw new HttpsError("not-found", "Campaign not found.");
@@ -1501,156 +1521,164 @@ async function applyCampaignPrizeClaim(db, input) {
       }
     }
 
-    const prizes = Array.isArray(event.allocatedPrizes)
-      ? event.allocatedPrizes.map((p) => Object.assign({}, p))
-      : [];
-    // Other campaigns whose rows were drawn from (shared company pool).
-    const pooled = new Map();
-    let siblings = null;
-    const loadSiblings = async () => {
-      if (siblings) return siblings;
-      siblings = [];
+    const eventRows = Array.isArray(event.allocatedPrizes) ? event.allocatedPrizes : [];
+    const stock = new ClaimStock(db, tx, { queue, nowMs });
+    // Other active campaigns of the company (shared company pool), read once.
+    let siblingDocs = null;
+    const readSiblings = async () => {
+      if (siblingDocs) return siblingDocs;
+      siblingDocs = [];
       const slug = String(event.companySlug || "").trim();
-      if (!slug) return siblings;
+      if (!slug) return siblingDocs;
       const snap = await tx.get(db.collection("events")
         .where("companySlug", "==", event.companySlug)
         .where("isActive", "==", true));
-      snap.docs.forEach((doc) => {
-        if (doc.id === eventId) return;
-        const data = doc.data() || {};
-        if (!sharedPoolEnabled(data)) return;
-        siblings.push({
-          eventId: doc.id,
-          ref: doc.ref,
-          prizes: Array.isArray(data.allocatedPrizes)
-            ? data.allocatedPrizes.map((p) => Object.assign({}, p))
-            : [],
-        });
-      });
-      return siblings;
+      siblingDocs = snap.docs.filter((doc) => doc.id !== eventId && sharedPoolEnabled(doc.data() || {}));
+      return siblingDocs;
     };
     // 2.0.153: the store code in the receipt number decides the branch id the
     // client writes (only when the client already writes branch_id).
     if (typeof patch.branch_id === "string") {
-      const codeBranch = branchIdFromStoreCode(prizes, Object.assign({}, receipt || {}, patch),
+      const codeBranch = branchIdFromStoreCode(eventRows, Object.assign({}, receipt || {}, patch),
         Array.isArray(event.branchIds) ? event.branchIds : []);
       if (codeBranch) patch.branch_id = codeBranch;
     }
-    const applied = [];
-    const stockRows = [];
-    let wheelResult = null;
-    let wheelRule = null;
-    let wheelSource = null;
-    for (const decrement of decrements) {
-      const hint = Object.assign({}, receipt || {});
-      for (const k of ["branch_id", "branch_detected"]) {
-        if (typeof patch[k] === "string" && patch[k].trim()) hint[k] = patch[k];
+    // One throw per number of choices: running the draw again keeps the gift.
+    const thrown = new Map();
+    const pickOnce = (n) => {
+      if (!thrown.has(n)) {
+        thrown.set(n, input && typeof input.randomIndex === "function" ? input.randomIndex(n) : crypto.randomInt(n));
       }
-      if (decrement.wheelPick === true) {
-        const source = {
-          prizes, decrement: Object.assign({}, decrement), hint, event, loadSiblings,
-          randomIndex: input && typeof input.randomIndex === "function" ? input.randomIndex : null,
-        };
-        let pick;
-        if (ruleSlots) {
-          // The first open chance whose gifts have stock in this branch.
-          for (const rule of new Set(ruleSlots)) {
-            pick = await pickWheelPrize(Object.assign({ holdsRow: (row) => book.holds(rule, row) }, source));
-            if (!pick.option) continue;
-            wheelRule = rule;
-            wheelSource = source;
-            break;
-          }
-        } else if (ruleChoices) {
-          pick = await pickWheelPrize(Object.assign(
-            { holdsRow: (row) => ruleChoices.some((rule) => book.holds(rule, row)) }, source));
-        } else {
-          pick = await pickWheelPrize(source);
+      return thrown.get(n);
+    };
+    // Picks the rows and takes the units. Runs again once the branches it
+    // looked at are read (ClaimStock.resolve), so it starts from clean copies.
+    const draw = async () => {
+      const round = decrements.map((d) => Object.assign({}, d));
+      const prizes = stock.rowsOf(eventId, eventRef, eventRows);
+      let siblings = null;
+      const loadSiblings = async () => {
+        if (!siblings) {
+          siblings = (await readSiblings()).map((doc) => {
+            const rows = (doc.data() || {}).allocatedPrizes;
+            return { eventId: doc.id, prizes: stock.rowsOf(doc.id, doc.ref, Array.isArray(rows) ? rows : []) };
+          });
         }
-        if (!pick || !pick.option) {
-          if (pick && pick.noBranchStock) {
-            throw new HttpsError("failed-precondition", NO_BRANCH_STOCK_MESSAGE, { reason: "no_branch_stock" });
-          }
-          throw new HttpsError("failed-precondition", "مفيش هدايا ليها رصيد في الحملة دي حاليًا.", { reason: "no_wheel_stock" });
+        return siblings;
+      };
+      const applied = [];
+      const stockRows = [];
+      let wheelResult = null;
+      let wheelRule = null;
+      let wheelSource = null;
+      for (const decrement of round) {
+        const hint = Object.assign({}, receipt || {});
+        for (const k of ["branch_id", "branch_detected"]) {
+          if (typeof patch[k] === "string" && patch[k].trim()) hint[k] = patch[k];
         }
-        decrement.prizeIdentifier = pick.option.identifier;
-        decrement.wheelLabel = pick.option.label;
-        delete decrement.candidates;
-        wheelResult = {
-          label: pick.option.label,
-          giftName: String(pick.option.row.name || pick.option.label),
-          giftId: String(pick.option.row.giftId || ""),
-        };
-      }
-      const resolved = decrement.ladder === true
-        ? resolveLadderStockRow(prizes, decrement, hint)
-        : resolvePrizeIndexForDecrement(prizes, decrement, hint);
-      let index = resolved.index;
-      let rows = prizes;
-      let sourceEventId = eventId;
-      if ((!decrement.branchId || resolved.fromStoreCode) && resolved.branchId) decrement.branchId = resolved.branchId;
-      if (index === -1 && sharedPoolEnabled(event)) {
-        const sibs = await loadSiblings();
-        const hit = findSharedPoolRow(sibs, decrement, resolved.branchId, { strict: strictBranchStock(prizes) });
-        if (hit) {
-          const sib = sibs.find((x) => x.eventId === hit.eventId);
-          if (decrement.ladder === true && ladderRowConflicts(sib.prizes[hit.index], decrement)) {
-            throw misconfiguredError(sib.prizes[hit.index], decrement, resolved.branchId);
+        if (decrement.wheelPick === true) {
+          const source = {
+            prizes, decrement: Object.assign({}, decrement), hint, event, loadSiblings,
+            randomIndex: pickOnce,
+          };
+          let pick;
+          if (ruleSlots) {
+            // The first open chance whose gifts have stock in this branch.
+            for (const rule of new Set(ruleSlots)) {
+              pick = await pickWheelPrize(Object.assign({ holdsRow: (row) => book.holds(rule, row) }, source));
+              if (!pick.option) continue;
+              wheelRule = rule;
+              wheelSource = source;
+              break;
+            }
+          } else if (ruleChoices) {
+            pick = await pickWheelPrize(Object.assign(
+              { holdsRow: (row) => ruleChoices.some((rule) => book.holds(rule, row)) }, source));
+          } else {
+            pick = await pickWheelPrize(source);
           }
-          rows = sib.prizes;
-          index = hit.index;
-          sourceEventId = sib.eventId;
-          pooled.set(sib.eventId, sib);
+          if (!pick || !pick.option) {
+            if (pick && pick.noBranchStock) {
+              throw new HttpsError("failed-precondition", NO_BRANCH_STOCK_MESSAGE, { reason: "no_branch_stock" });
+            }
+            throw new HttpsError("failed-precondition", "مفيش هدايا ليها رصيد في الحملة دي حاليًا.", { reason: "no_wheel_stock" });
+          }
+          decrement.prizeIdentifier = pick.option.identifier;
+          decrement.wheelLabel = pick.option.label;
+          delete decrement.candidates;
+          wheelResult = {
+            label: pick.option.label,
+            giftName: String(pick.option.row.name || pick.option.label),
+            giftId: String(pick.option.row.giftId || ""),
+          };
         }
+        const resolved = decrement.ladder === true
+          ? resolveLadderStockRow(prizes, decrement, hint)
+          : resolvePrizeIndexForDecrement(prizes, decrement, hint);
+        let index = resolved.index;
+        let rows = prizes;
+        let sourceEventId = eventId;
+        if ((!decrement.branchId || resolved.fromStoreCode) && resolved.branchId) decrement.branchId = resolved.branchId;
+        if (index === -1 && sharedPoolEnabled(event)) {
+          const sibs = await loadSiblings();
+          const hit = findSharedPoolRow(sibs, decrement, resolved.branchId, { strict: strictBranchStock(prizes) });
+          if (hit) {
+            const sib = sibs.find((x) => x.eventId === hit.eventId);
+            if (decrement.ladder === true && ladderRowConflicts(sib.prizes[hit.index], decrement)) {
+              throw misconfiguredError(sib.prizes[hit.index], decrement, resolved.branchId);
+            }
+            rows = sib.prizes;
+            index = hit.index;
+            sourceEventId = sib.eventId;
+          }
+        }
+        if (index === -1 && resolved.noBranchStock) {
+          throw new HttpsError("failed-precondition", NO_BRANCH_STOCK_MESSAGE, { reason: "no_branch_stock" });
+        }
+        if (index === -1) {
+          // failed-precondition (not not-found): the campaign exists but has no
+          // stock row for this gift, so the client must not treat it as a
+          // missing function / missing document.
+          throw new HttpsError(
+            "failed-precondition",
+            `لا يوجد رصيد مخصص لهدية (${decrement.prizeIdentifier}) في هذه الحملة/الفرع. يرجى تغذية أرصدة الفروع من شاشة الأرصدة ثم إعادة المحاولة.`,
+          );
+        }
+        const remaining = Number(rows[index].remainingQuantity || 0);
+        if (remaining < decrement.count) {
+          throw insufficientStockError(rows[index], decrement, resolved.branchId, remaining);
+        }
+        rows[index].remainingQuantity = remaining - decrement.count;
+        stockRows.push(rows[index]);
+        applied.push({
+          prizeIdentifier: decrement.prizeIdentifier,
+          count: decrement.count,
+          remainingQuantity: rows[index].remainingQuantity,
+          stockEventId: sourceEventId,
+        });
       }
-      if (index === -1 && resolved.noBranchStock) {
-        throw new HttpsError("failed-precondition", NO_BRANCH_STOCK_MESSAGE, { reason: "no_branch_stock" });
-      }
-      if (index === -1) {
-        // failed-precondition (not not-found): the campaign exists but has no
-        // stock row for this gift, so the client must not treat it as a
-        // missing function / missing document.
-        throw new HttpsError(
-          "failed-precondition",
-          `لا يوجد رصيد مخصص لهدية (${decrement.prizeIdentifier}) في هذه الحملة/الفرع. يرجى تغذية أرصدة الفروع من شاشة الأرصدة ثم إعادة المحاولة.`,
-        );
-      }
-      const remaining = Number(rows[index].remainingQuantity || 0);
-      if (remaining < decrement.count) {
-        throw insufficientStockError(rows[index], decrement, resolved.branchId, remaining);
-      }
-      rows[index].remainingQuantity = remaining - decrement.count;
-      stockRows.push(rows[index]);
-      applied.push({
-        prizeIdentifier: decrement.prizeIdentifier,
-        count: decrement.count,
-        remainingQuantity: rows[index].remainingQuantity,
-        stockEventId: sourceEventId,
-      });
-    }
 
-    // TAG-183: chances whose gifts are all out of stock in this branch are
-    // closed with this spin. Read before the writes (shared pool reads).
-    let playableSlots = Infinity;
-    if (wheelRule) {
-      const left = ruleSlots.slice();
-      left.splice(left.indexOf(wheelRule), 1);
-      const rowsOf = new Map();
-      const units = new Map();
-      for (const rule of new Set(left)) {
-        const { options } = await wheelOptions(Object.assign({ holdsRow: (row) => book.holds(rule, row) }, wheelSource));
-        rowsOf.set(rule, options.map((o) => o.key));
-        for (const o of options) units.set(o.key, Number(o.row.remainingQuantity || 0));
+      // TAG-183: chances whose gifts are all out of stock in this branch are
+      // closed with this spin.
+      let playableSlots = Infinity;
+      if (wheelRule) {
+        const left = ruleSlots.slice();
+        left.splice(left.indexOf(wheelRule), 1);
+        const rowsOf = new Map();
+        const units = new Map();
+        for (const rule of new Set(left)) {
+          const { options } = await wheelOptions(Object.assign({ holdsRow: (row) => book.holds(rule, row) }, wheelSource));
+          rowsOf.set(rule, options.map((o) => o.key));
+          for (const o of options) units.set(o.key, Number(o.row.remainingQuantity || 0));
+        }
+        playableSlots = playableChances(left.map((rule) => rowsOf.get(rule)), units);
       }
-      playableSlots = playableChances(left.map((rule) => rowsOf.get(rule)), units);
-    }
+      return { round, applied, stockRows, wheelResult, wheelRule, playableSlots };
+    };
+    const { round, applied, stockRows, wheelResult, wheelRule, playableSlots } = await stock.resolve(draw);
+    decrements = round;
 
-    if (decrements.length > 0 && applied.some((a) => a.stockEventId === eventId)) {
-      tx.update(eventRef, { allocatedPrizes: prizes });
-    }
-    for (const sib of pooled.values()) {
-      tx.update(sib.ref, { allocatedPrizes: sib.prizes });
-    }
+    stock.write();
     for (const lock of paperLocks) {
       tx.set(lock.ref, Object.assign({ updatedAt: admin.firestore.FieldValue.serverTimestamp() }, lock.data));
     }
@@ -1701,7 +1729,7 @@ async function applyCampaignPrizeClaim(db, input) {
     }
     return {
       applied, hadReceipt: !!receipt, trim, wheel: wheelResult,
-      legacyWheel: legacyWheel && tracksStock ? { strictBranchStock: strictBranchStock(prizes) } : null,
+      legacyWheel: legacyWheel && tracksStock ? { strictBranchStock: strictBranchStock(eventRows) } : null,
     };
   });
 
@@ -1717,6 +1745,14 @@ async function applyCampaignPrizeClaim(db, input) {
       gameType: legacyWheel.gameType,
       strictBranchStock: result.legacyWheel.strictBranchStock,
       role: actor.role || (staff ? "staff" : partner ? "partner" : system ? "system" : "anonymous"),
+    }));
+  }
+
+  if (decrements.length > 0 && !result.replayed) {
+    // TAG-218: how long claims wait on each other at rush hour. No customer data.
+    console.log(JSON.stringify({
+      severity: "INFO", fn: "decrementCampaignPrize", event: "claim_tx", eventId,
+      ms: Date.now() - startedMs, attempts, stockQueue: queue,
     }));
   }
 
