@@ -23,6 +23,7 @@ import '../../../core/widgets/m3_button_groups.dart';
 import '../domain/portal_branch_filter.dart';
 import '../domain/portal_scope.dart';
 import '../domain/receipt_gift.dart';
+import '../domain/removed_branches.dart';
 import '../domain/unique_branch_names.dart';
 import '../domain/voucher_text.dart';
 import 'widgets/portal_branch_scope.dart';
@@ -631,6 +632,10 @@ class _CompanyVouchersReportScreenState extends ConsumerState<CompanyVouchersRep
     final branchIndex = _indexFor(companyEvents);
     // Before the campaign filter, so a branch keeps its name in every campaign.
     if (portalBranch == null) companyEvents = withUniqueBranchNames(companyEvents);
+    companyEvents = withoutEmptyRemovedBranches(
+      companyEvents,
+      txDocs.map((d) => d.data() as Map<String, dynamic>),
+    );
     var filteredEvents = companyEvents.where((e) {
       if (_selectedEventId == null || _selectedEventId!.isEmpty) return true;
       return e.id == _selectedEventId;

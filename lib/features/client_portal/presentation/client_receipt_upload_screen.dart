@@ -80,6 +80,7 @@ import '../domain/campaign_min_spend.dart';
 import '../domain/rep_branch_store.dart';
 import '../domain/wheel_chances.dart';
 import '../../../core/utils/receipt_image_calibrator.dart';
+import '../../../core/utils/receipt_image_storage.dart';
 import '../../../core/utils/rep_customer_draft.dart';
 import '../../../core/widgets/optimistic_receipt_scanner_card.dart';
 import '../../../core/services/branch_stock_gate.dart';
@@ -2015,14 +2016,21 @@ class _ClientReceiptUploadScreenState
 
           final List<String> uploadedImageUrls = [];
           final List<String> uploadedStoragePaths = [];
+          // TAG-206: a file per attempt, never shared with another receipt.
+          final uploadId = ReceiptImageStorage.newUploadId();
 
           run.step = ReceiptSaveStep.storage;
           await Future.wait(
             List.generate(allBytesList.length, (index) async {
               final partNum = index + 1;
-              final sPath = allBytesList.length == 1
-                  ? 'receipts/${primaryTargetEvent.companySlug}/multi_bundles/$cleanReceiptNumber.jpg'
-                  : 'receipts/${primaryTargetEvent.companySlug}/multi_bundles/${cleanReceiptNumber}_part$partNum.jpg';
+              final sPath = ReceiptImageStorage.path(
+                companySlug: primaryTargetEvent.companySlug,
+                folder: 'multi_bundles',
+                cleanReceiptNumber: cleanReceiptNumber,
+                uploadId: uploadId,
+                part: partNum,
+                totalParts: allBytesList.length,
+              );
               try {
                 final storage = ref.read(firebaseStorageProvider);
                 final storageRef = storage.ref().child(sPath);
@@ -2470,24 +2478,26 @@ class _ClientReceiptUploadScreenState
           (receiptNumber.isNotEmpty
                   ? receiptNumber
                   : "INV_${DateTime.now().millisecondsSinceEpoch}")
-              .replaceAll(RegExp(r'[/\\?%*:|"<>]'), '_') +
-          // Storage is create-only: a re-upload gets its own image file so the
-          // previous version's image stays intact for the audit history.
-          (existingExact != null
-              ? '_r${DateTime.now().millisecondsSinceEpoch}'
-              : '');
+              .replaceAll(RegExp(r'[/\\?%*:|"<>]'), '_');
 
       final List<String> uploadedImageUrls = [];
       final List<String> uploadedStoragePaths = [];
+      // TAG-206: a file per attempt, never shared with another receipt.
+      final uploadId = ReceiptImageStorage.newUploadId();
       run.step = ReceiptSaveStep.storage;
 
       await Future.wait(
         // TAG-163: a resumed receipt already has its image; nothing to upload.
         List.generate(resumeFrom == null ? allBytesList.length : 0, (index) async {
           final partNum = index + 1;
-          final sPath = allBytesList.length == 1
-              ? 'receipts/${_activeEvent!.companySlug}/${_activeEvent!.id}/$cleanReceiptNumber.jpg'
-              : 'receipts/${_activeEvent!.companySlug}/${_activeEvent!.id}/${cleanReceiptNumber}_part$partNum.jpg';
+          final sPath = ReceiptImageStorage.path(
+            companySlug: _activeEvent!.companySlug,
+            folder: _activeEvent!.id,
+            cleanReceiptNumber: cleanReceiptNumber,
+            uploadId: uploadId,
+            part: partNum,
+            totalParts: allBytesList.length,
+          );
           try {
             final storage = ref.read(firebaseStorageProvider);
             final storageRef = storage.ref().child(sPath);
@@ -4040,13 +4050,20 @@ class _ClientReceiptUploadScreenState
 
       final List<String> uploadedImageUrls = [];
       final List<String> uploadedStoragePaths = [];
+      // TAG-206: a file per attempt, never shared with another receipt.
+      final uploadId = ReceiptImageStorage.newUploadId();
 
       await Future.wait(
         List.generate(allBytesList.length, (index) async {
           final partNum = index + 1;
-          final sPath = allBytesList.length == 1
-              ? 'receipts/${activeEvent.companySlug}/${activeEvent.id}/$cleanReceiptNumber.jpg'
-              : 'receipts/${activeEvent.companySlug}/${activeEvent.id}/${cleanReceiptNumber}_part$partNum.jpg';
+          final sPath = ReceiptImageStorage.path(
+            companySlug: activeEvent.companySlug,
+            folder: activeEvent.id,
+            cleanReceiptNumber: cleanReceiptNumber,
+            uploadId: uploadId,
+            part: partNum,
+            totalParts: allBytesList.length,
+          );
           try {
             final storage = ref.read(firebaseStorageProvider);
             final storageRef = storage.ref().child(sPath);
