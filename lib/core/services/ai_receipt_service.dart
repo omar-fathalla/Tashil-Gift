@@ -54,7 +54,8 @@ class ExtractedProductItem {
   final String barcodeSource;
 
   /// TAG-149 (AIR-92 ج): the barcode as printed/read, kept when [barcode] was
-  /// corrected (`catalog_digit_fix`) so the receipt can be reviewed.
+  /// corrected (`catalog_digit_fix`) or was the cut size and the price
+  /// (TAG-212) so the receipt can be reviewed.
   final String barcodeRead;
 
   /// TAG-158 (AIR-95 أ): the name as read, kept when [name] was replaced by
@@ -76,6 +77,27 @@ class ExtractedProductItem {
   });
 
   double get totalPrice => price * quantity;
+
+  static final RegExp _priceCode = RegExp(r'^(\d+)[.,](\d{2})$');
+
+  /// TAG-212 (AIR-105): the till cut the size off the name and glued what was
+  /// left of it to the price («كيت كات مينتشرز 9» + 160.00 = 9160.00), and that
+  /// number was read as the barcode. The digits before the price (empty when
+  /// the number is just the price), or null when the number does not end with
+  /// this line's own printed price: then it is left as read.
+  String? get sizeGluedToPrice {
+    final code = _priceCode.firstMatch(barcode.trim());
+    if (code == null) return null;
+    final whole = code.group(1)!;
+    for (final printed in {originalPrice ?? price, price}) {
+      if (printed <= 0) continue;
+      final parts = printed.toStringAsFixed(2).split('.');
+      if (code.group(2) == parts[1] && whole.endsWith(parts[0])) {
+        return whole.substring(0, whole.length - parts[0].length);
+      }
+    }
+    return null;
+  }
 
   /// Line figures for a saved product map. [primary] is the net. [grossNote]
   /// is set only when the printed gross is different, so the two are not
@@ -5431,14 +5453,22 @@ class PromotionalRuleMatcher {
     final digitFix = <int>{};
     // TAG-204 (AIR-103): lines whose candidates are a close guess.
     final guessed = <int>{};
+    // TAG-212 (AIR-105): lines whose «barcode» is the cut size and the price.
+    final sizeFromPrice = <int>{};
+    final catalogNameOf = <String, String>{};
+    for (final c in catalog) {
+      if (c.barcode.trim().isNotEmpty) catalogNameOf.putIfAbsent(c.barcode.trim(), () => c.name);
+    }
     final catalogBarcodes = {
       for (final c in catalog)
         if (c.barcode.trim().isNotEmpty) c.barcode.trim(),
     };
     for (int i = 0; i < products.length; i++) {
       final p = products[i];
+      final gluedSize = p.sizeGluedToPrice;
+      if (gluedSize != null) sizeFromPrice.add(i);
       if (p.name.trim().isEmpty) continue;
-      final printed = p.barcode.trim();
+      final printed = gluedSize != null ? '' : p.barcode.trim();
       if (printed.isNotEmpty) {
         if (catalogBarcodes.contains(printed)) continue;
         // TAG-153: no extra leading brand words when correcting a printed code.
@@ -5478,6 +5508,18 @@ class PromotionalRuleMatcher {
         found = CatalogBarcodeFill.guesses(p.name, catalog, vocabulary: vocabulary);
         if (found.isNotEmpty) guessed.add(i);
       }
+      // TAG-212 (AIR-105): never a product of another size («بابلى شوكولاتة
+      // 12», the 120 g bag, is not the 156 g one).
+      if (gluedSize != null && gluedSize.isNotEmpty) {
+        found = [
+          for (final c in found)
+            if (CatalogBarcodeFill.hasNumberStarting(
+              gluedSize,
+              CatalogBarcodeFill.noBarcodeName(c) ?? catalogNameOf[c] ?? '',
+            ))
+              c,
+        ];
+      }
       final withBarcode = [
         for (final c in found)
           if (CatalogBarcodeFill.noBarcodeName(c) == null) c,
@@ -5488,15 +5530,10 @@ class PromotionalRuleMatcher {
       }
     }
     if (perLine.isEmpty && perLineAll.isEmpty) return products;
-    final nameOf = <String, String>{};
-    for (final item in catalog) {
-      final code = item.barcode.trim();
-      if (code.isNotEmpty) nameOf.putIfAbsent(code, () => item.name);
-    }
     ExtractedProductItem probeOf(String key) {
       final noBarcode = CatalogBarcodeFill.noBarcodeName(key);
       return ExtractedProductItem(
-        name: noBarcode ?? nameOf[key] ?? '',
+        name: noBarcode ?? catalogNameOf[key] ?? '',
         price: 0,
         quantity: 1,
         isTargetCompany: true,
@@ -5596,6 +5633,7 @@ class PromotionalRuleMatcher {
       final filled = noBarcodeName != null
           ? out[i].copyWith(
               name: noBarcodeName,
+              barcode: sizeFromPrice.contains(i) ? '' : null,
               isTargetCompany: true,
               barcodeSource: guessed.contains(i) ? kBarcodeSourceCatalogGuess : kBarcodeSourceCatalogNameFill,
               nameRead: out[i].name,
@@ -5608,7 +5646,7 @@ class PromotionalRuleMatcher {
                   : guessed.contains(i)
                       ? kBarcodeSourceCatalogGuess
                       : kBarcodeSourceCatalogFill,
-              barcodeRead: isDigitFix ? out[i].barcode.trim() : null,
+              barcodeRead: isDigitFix || sizeFromPrice.contains(i) ? out[i].barcode.trim() : null,
             );
       if (losesARule(out[i], filled)) continue;
       out[i] = filled;
