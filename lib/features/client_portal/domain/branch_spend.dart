@@ -1,6 +1,8 @@
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/services/emulator_callable.dart';
+import '../../../core/services/firebase_emulator_config.dart';
 import '../../../core/services/firebase_scope.dart';
 import '../../admin/domain/event_model.dart';
 import '../../admin/domain/linked_gift_cleanup.dart';
@@ -89,8 +91,12 @@ class BranchSpend {
 typedef BranchSpendLoader = Future<BranchSpend> Function(BranchSpendQuery query);
 
 final branchSpendLoaderProvider = Provider<BranchSpendLoader>((ref) => (query) async {
-      final res = await scopedFunctions()
-          .httpsCallable('branchGiftSpend', options: HttpsCallableOptions(timeout: const Duration(seconds: 20)))
-          .call<dynamic>(query.toMap());
-      return BranchSpend.fromMap(res.data as Map);
+      const name = 'branchGiftSpend';
+      final data = kFirebaseEmulator
+          ? await callEmulatorCallable(name, query.toMap())
+          : (await scopedFunctions()
+                  .httpsCallable(name, options: HttpsCallableOptions(timeout: const Duration(seconds: 20)))
+                  .call<dynamic>(query.toMap()))
+              .data;
+      return BranchSpend.fromMap(data as Map);
     });
