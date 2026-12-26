@@ -2083,6 +2083,26 @@ class AiDirectivesSeedData {
           tags: ['catalog', 'barcode-fill', 'piece-count', 'tag-203', 'air-102'],
           lastUpdated: '2026-12-26',
         ),
+        const AiDirectiveModel(
+          id: 'AIR-103',
+          code: 'CATALOG_FILL_CLOSE_GUESS',
+          orderIndex: 103,
+          category: AiDirectiveCategory.promotionalRules,
+          titleAr: 'تخمين الصنف القريب',
+          titleEn: 'Close Guess of the Product',
+          descriptionAr:
+              'فواتير مستحقة يوم 26/12/2026 اترفضت لأن السطر فيه كلمة مقصوصة وحرف غلط مع بعض («توفيكس اكليرز توك»، «ابو عوف بسكويت مع»، «كيت كاك شوكولات»، «سنيكرز منتشيرز 15»، «مي دى ام شوكولاته»)، وكل قاعدة قديمة بتسمح بغلطة من نوع واحد بس (TAG-204). القاعدة دي آخر خطوة، للسطر اللي ما طابقش ولا صنف بقواعد AIR-91 لـ AIR-102.',
+          descriptionEn:
+              'Deserving receipts of 26/12/2026 were refused because one line had both a cut word and a wrong letter («توفيكس اكليرز توك», «ابو عوف بسكويت مع», «كيت كاك شوكولات», «سنيكرز منتشيرز 15», «مي دى ام شوكولاته»), while each older rule allows one kind of slip only (TAG-204). This is the last step, for a line that names no product by the AIR-91 to AIR-102 rules.',
+          logicAr:
+              '1. كل كلمة في السطر لازم يبقى ليها كلمة في اسم الصنف، وأول كلمة هي أول كلمة في الصنف (البراند). كلمة زيادة («كراميل»، «ديلايت») = رفض.\n2. كل غلطة ليها تكلفة: حرف = 1، حرف علة (ا و ي ه) أو حرف بنفس الشكل ونقط مختلفة = 0.5، حرفين متبدلين = 0.75، والمجموع بحد أقصى 2.25.\n3. الأرقام بالظبط، إلا رقم من غير وحدة في آخر سطر 16 حرف أو أكتر ممكن ينقصه آخر رقم. و«2ق» مش «8+2 قطع».\n4. آخر حرف في كلمة مقصوصة لحرفين أو تلاتة ممكن يكون غلط، بعد كلمتين من كلمات الصنف نفسه وفي سطر 17 حرف أو أكتر.\n5. حرف واحد غلط في براند من 3 كلمات قصيرة («سي دي ام») لو معاه كلمة تانية مظبوطة.\n6. كل الأصناف القريبة من أحسن تخمين (فرق 1 أو أقل) لازم تكون متليستة في نفس القواعد، غير كده السطر ما بيتكمّلش. والسطر بيتعلّم barcodeSource: catalog_guess.',
+          logicEn:
+              '1. Every word of the line must be explained by a word of the product name, and the line starts with its first word (the brand). An extra word («كراميل», «ديلايت») refuses the product.\n2. Slips add up: a letter 1, a long vowel (ا و ي ه) or a letter of the same shape with other dots 0.5, two neighbours swapped 0.75; the total is at most 2.25.\n3. Numbers match exactly, except that a bare number at the end of a line of 16 characters or more may miss its last digit. «2ق» is not «8+2 قطع».\n4. The last letter of a last word cut to two or three letters may be wrong, after two of the product\'s own words and on a line of 17 characters or more.\n5. One wrong letter in a brand of three short words («سي دي ام»), when another word of the line matches.\n6. Every product within 1 of the best guess must be listed in the same rules, or nothing is filled. The line is marked barcodeSource: catalog_guess.',
+          exampleInput: 'سطر «توفيكس اكليرز توك» من غير باركود، وفي الحملة «توفيكس اكليرز توفى محشوة بطعم الكاكاو 200جم».',
+          exampleOutput: 'السطر بياخد باركود الصنف (catalog_guess) ويتحسب، و«كادبورى شوكو ديلايت» ما بيتحسبش.',
+          tags: ['catalog', 'barcode-fill', 'close-guess', 'tag-204', 'air-103'],
+          lastUpdated: '2026-12-26',
+        ),
       ];
 }
 
