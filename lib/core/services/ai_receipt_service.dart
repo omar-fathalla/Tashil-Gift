@@ -5396,6 +5396,8 @@ class PromotionalRuleMatcher {
     // product and whose name names exactly one product whose barcode is one
     // digit away from the printed one.
     final digitFix = <int>{};
+    // TAG-204 (AIR-103): lines whose candidates are a close guess.
+    final guessed = <int>{};
     final catalogBarcodes = {
       for (final c in catalog)
         if (c.barcode.trim().isNotEmpty) c.barcode.trim(),
@@ -5430,7 +5432,7 @@ class PromotionalRuleMatcher {
         }
         continue;
       }
-      final found = CatalogBarcodeFill.candidates(
+      var found = CatalogBarcodeFill.candidates(
         p.name,
         catalog,
         vocabulary: vocabulary,
@@ -5438,6 +5440,11 @@ class PromotionalRuleMatcher {
         // TAG-158 (AIR-95 ب/ج): only for a line with no candidate otherwise.
         extended: true,
       );
+      // TAG-204 (AIR-103): the close guess, only when nothing else names it.
+      if (found.isEmpty) {
+        found = CatalogBarcodeFill.guesses(p.name, catalog, vocabulary: vocabulary);
+        if (found.isNotEmpty) guessed.add(i);
+      }
       final withBarcode = [
         for (final c in found)
           if (CatalogBarcodeFill.noBarcodeName(c) == null) c,
@@ -5557,13 +5564,17 @@ class PromotionalRuleMatcher {
           ? out[i].copyWith(
               name: noBarcodeName,
               isTargetCompany: true,
-              barcodeSource: kBarcodeSourceCatalogNameFill,
+              barcodeSource: guessed.contains(i) ? kBarcodeSourceCatalogGuess : kBarcodeSourceCatalogNameFill,
               nameRead: out[i].name,
             )
           : out[i].copyWith(
               barcode: chosen,
               isTargetCompany: true,
-              barcodeSource: isDigitFix ? kBarcodeSourceCatalogDigitFix : kBarcodeSourceCatalogFill,
+              barcodeSource: isDigitFix
+                  ? kBarcodeSourceCatalogDigitFix
+                  : guessed.contains(i)
+                      ? kBarcodeSourceCatalogGuess
+                      : kBarcodeSourceCatalogFill,
               barcodeRead: isDigitFix ? out[i].barcode.trim() : null,
             );
       if (losesARule(out[i], filled)) continue;

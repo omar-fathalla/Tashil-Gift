@@ -134,9 +134,12 @@ void main() {
       expect(line.name, 'توينكز شوكولاتة سو');
     });
 
-    test('two products in the same rule still fill nothing', () async {
-      expect((await fill([_twinkies, _p('توينكز شكولاتة سوفت 10ج', '6223000557037')])).barcode, isEmpty);
-      expect((await fill([_twinkies, _p('توينكز شكولاتة سوفت 10ج', '')])).barcode, isEmpty);
+    // TAG-204 (AIR-103): this rule still names neither, but the close guess that
+    // runs after it does when both are in the same rules.
+    test('two products in the same rule are a close guess', () async {
+      final soft = _p('توينكز شكولاتة سوفت 10ج', '6223000557037');
+      expect((await fill([_twinkies, soft])).barcodeSource, kBarcodeSourceCatalogGuess);
+      expect((await fill([_twinkies, _p('توينكز شكولاتة سوفت 10ج', '')])).barcodeSource, kBarcodeSourceCatalogGuess);
     });
   });
 }
