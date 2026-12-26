@@ -81,7 +81,7 @@ class RecheckStop {
     }
     if (receipt.claimed && receipt.chancesLeft > 0) {
       return isAr
-          ? 'العميل أخد هدية$gift على الفاتورة دي$number ولسه ليه ${receipt.chancesLeft} على السجل المقبول. إعادة الفحص مش هتصرف هدية تانية.$hidden'
+          ? 'العميل أخد هدية$gift على الفاتورة دي$number ولسه ليه ${receipt.chancesLeft} فرصة على السجل المقبول. إعادة الفحص مش هتصرف هدية تانية.$hidden'
           : 'A gift$gift was given on this receipt$number and ${receipt.chancesLeft} is left on the accepted record. A recheck gives no other gift.$hidden';
     }
     return isAr
