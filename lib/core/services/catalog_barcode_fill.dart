@@ -72,6 +72,14 @@
 ///   letters AND one other word may be one ا/و/ي apart («توينكز شوكولاتة سو»
 ///   for «توينكز شكولاتة سوبر 10ج»), see [cutWithVowelSlip]. The line must
 ///   name exactly ONE product of the whole catalog, or nothing is filled.
+/// * TAG-202 (AIR-101), only for a line that names no product by EVERY rule
+///   above: the till split one word in two AND cut the last word to exactly
+///   two letters («هو هوز كينج غير مغ» for «هوهوز كينج غير مغطى شوكولاته»),
+///   see [splitWordWithCut]. Again exactly ONE product of the whole catalog.
+/// * TAG-203 (AIR-102), only for a line that names no product by EVERY rule
+///   above: «ق» after a number is the till's short form of «قطعة» / «قطع»
+///   («اونيرو كوكيز 2 ق» for «اونيرو كوكيز 2 قطعة - شوكولاتة»), never of
+///   another word, and the number must be the same, see [pieceCountMatches].
 library;
 
 /// Most candidates one line may have and still be filled (all in the same
@@ -630,7 +638,8 @@ class CatalogBarcodeFill {
   /// letters or more exactly, and the joined line keeps two words with
   /// letters (so «170 ج.م» never becomes «170 جم»). The joined line is then judged by the usual rules with no
   /// letter or vowel slip left (the join is the line's one allowance), and
-  /// with no one/two-letter cut (rule أ is never used with a join).
+  /// with no one/two-letter cut (rule أ is used with a join only in the last pass
+  /// of [candidates], [splitWordWithCut]).
   static bool _mergedSplitWord(List<String> line, List<String> cat) {
     for (int i = 0; i + 1 < line.length; i++) {
       final a = line[i];
@@ -753,6 +762,92 @@ class CatalogBarcodeFill {
     return false;
   }
 
+  /// TAG-202 (AIR-101): one word split in two by the till together with a last
+  /// word cut to two letters («هو هوز كينج غير مغ» for «هوهوز كينج غير مغطى
+  /// شوكولاته»). Each of the two is accepted alone by the TAG-151 rules, never
+  /// both. Allowed only when:
+  /// * two neighbouring words, one of them two letters or fewer and neither
+  ///   with a digit, joined equal a catalog word of 4 letters or more exactly
+  ///   (as [_mergedSplitWord]); the cut word is never part of the join;
+  /// * the last word is exactly two letters with no digit (one letter starts
+  ///   too many words);
+  /// * the joined line passes [_shortCutLastWord] with none of the TAG-158
+  ///   relaxation: [kTruncatedLineMinLength] long after the join, 3 words or
+  ///   more, two of them with letters before the cut, and every word before
+  ///   the cut matches a catalog word exactly.
+  ///
+  /// Used only by the last pass of [candidates], which also asks for a single
+  /// product.
+  static bool splitWordWithCut(String lineName, String catalogName) {
+    final line = _words(lineName);
+    final cat = _words(catalogName);
+    if (line.length < 4 || line.last.length != 2) return false;
+    // i + 1 stops before the last word: the cut word is never joined.
+    for (int i = 0; i + 2 < line.length; i++) {
+      final a = line[i];
+      final b = line[i + 1];
+      if (a.length > 2 && b.length > 2) continue;
+      if (_digits.hasMatch(a) || _digits.hasMatch(b)) continue;
+      final joined = '$a$b';
+      if (joined.length < 4 || !cat.contains(joined)) continue;
+      final merged = _joinAt(line, i);
+      if (_shortCutLastWord(merged, cat, 0, false)) return true;
+    }
+    return false;
+  }
+
+  /// TAG-203 (AIR-102): a number and «ق», glued or apart, at [i] of [words]:
+  /// the number and how many words it takes, or null. With [full] the piece
+  /// word must be «قطعه» or «قطع» (the catalog side), else «ق» (the line).
+  static (String, int)? _pieceCount(List<String> words, int i, {required bool full}) {
+    bool isPiece(String w) => full ? (w == 'قطعه' || w == 'قطع') : w == 'ق';
+    final m = RegExp(r'^(\d+)(.*)$').firstMatch(words[i]);
+    if (m == null) return null;
+    final unit = m.group(2)!;
+    if (isPiece(unit)) return (m.group(1)!, 1);
+    if (unit.isEmpty && i + 1 < words.length && isPiece(words[i + 1])) return (m.group(1)!, 2);
+    return null;
+  }
+
+  /// [words] with every piece count of one kind ([_pieceCount]) as one word,
+  /// «2#», which no other word can equal.
+  static List<String> _withPieceCounts(List<String> words, {required bool full}) {
+    final out = <String>[];
+    for (int i = 0; i < words.length; i++) {
+      final count = _pieceCount(words, i, full: full);
+      out.add(count == null ? words[i] : '${count.$1}#');
+      if (count != null) i += count.$2 - 1;
+    }
+    return out;
+  }
+
+  /// TAG-203 (AIR-102): the till wrote «قطعة» as «ق» after its number
+  /// («اونيرو كوكيز 2 ق» for «اونيرو كوكيز 2 قطعة - شوكولاتة»). Allowed only
+  /// when:
+  /// * the line has a number followed by «ق» («2 ق» or «2ق»), and the catalog
+  ///   name has the SAME number followed by «قطعة» or «قطع»; a «ق» with no
+  ///   number before it, or any other cut word, is not touched;
+  /// * every other word of the line matches a catalog word exactly, with no
+  ///   cut and no letter slip, and two of them are words of 3 letters or more
+  ///   with no digit (a brand alone names no product).
+  ///
+  /// The line often has no flavour, so several products may match; [choose]
+  /// then asks that all of them are listed in the same rules. Used only by the
+  /// last pass of [candidates].
+  static bool pieceCountMatches(String lineName, String catalogName) {
+    final line = _withPieceCounts(_words(lineName), full: false);
+    if (!line.any((w) => w.endsWith('#'))) return false;
+    if (line.where((w) => w.length >= 3 && !_digits.hasMatch(w)).length < 2) return false;
+    final cat = _withPieceCounts(_words(catalogName), full: true);
+    final used = List<bool>.filled(cat.length, false);
+    for (final w in line) {
+      final c = _firstUnused(cat, used, (x) => x == w);
+      if (c < 0) return false;
+      used[c] = true;
+    }
+    return true;
+  }
+
   static int _firstUnused(List<String> cat, List<bool> used, bool Function(String) test) {
     for (int c = 0; c < cat.length; c++) {
       if (!used[c] && test(cat[c])) return c;
@@ -774,7 +869,10 @@ class CatalogBarcodeFill {
   /// tried on the whole catalog. TAG-167 (AIR-97): only when those give none
   /// either, [gluedWordsMatch] is tried on the whole catalog. TAG-170 (AIR-98):
   /// last of all [cutWithVowelSlip], kept only when it gives a single
-  /// candidate. That is counted here, on the returned keys: two rows with the
+  /// candidate. TAG-202 (AIR-101): then [splitWordWithCut], under the same
+  /// single-candidate condition, and last TAG-203 (AIR-102):
+  /// [pieceCountMatches], which may give several (flavours of one item). The
+  /// single-candidate condition is counted here, on the returned keys: two rows with the
   /// same barcode are one candidate, a product with no barcode counts as its
   /// own. So a caller that asks for [extended] without [includeNoBarcode]
   /// would not see the no-barcode products in that count.
@@ -818,7 +916,12 @@ class CatalogBarcodeFill {
     if (glued.isNotEmpty) return glued;
     // TAG-170 (AIR-98): a cut word with a vowel slip, for one product only.
     final cut = pass((name) => cutWithVowelSlip(lineName, name));
-    return cut.length == 1 ? cut : const [];
+    if (cut.isNotEmpty) return cut.length == 1 ? cut : const [];
+    // TAG-202 (AIR-101): a split word with a cut word, for one product only.
+    final split = pass((name) => splitWordWithCut(lineName, name));
+    if (split.isNotEmpty) return split.length == 1 ? split : const [];
+    // TAG-203 (AIR-102): «2 ق» for «2 قطعة».
+    return pass((name) => pieceCountMatches(lineName, name));
   }
 
   /// TAG-158: the catalog name in a no-barcode [candidates] key, or null for a
