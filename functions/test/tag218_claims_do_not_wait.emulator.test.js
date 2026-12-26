@@ -122,10 +122,33 @@ test("claims, folds and balance saves together, the switch flipped midway: nothi
   await Promise.all([claims(16, 20), foldStockUsed(db, id)]);
   queue(true);
   await claims(20, 24);
-  await addTen();
+  // The counts may reach the campaign between the read and the save. The save
+  // is then refused, as for any out-of-date screen, and the user saves again.
+  for (let left = 5; ; left--) {
+    try {
+      await addTen();
+      break;
+    } catch (e) {
+      if (e.code !== "failed-precondition" || !left) throw e;
+    }
+  }
   assert.deepStrictEqual([await cups(id, 0), await cups(id, 1), await cups(id, 2), await cups(id, 3)], [44, 44, 44, 54]);
   const waiting = await usedCollection(db, id).where("units", ">", 0).get();
   assert.strictEqual(waiting.size, 0);
+});
+
+test("a balances screen read before the counts moved: the save is refused and no stock comes back", opts, async () => {
+  const id = "T218_old_screen";
+  await seed(id, { branches: 2, stock: 50, receipts: 1 });
+  queue(true);
+  const rows = (await db.doc(`events/${id}`).get()).data().allocatedPrizes;
+  await claim(id, 0, 0);
+  await foldStockUsed(db, id);
+  rows.find((p) => p.giftId === "cup" && p.branchId === "b1").remainingQuantity -= 1;
+  await assert.rejects(
+    bulk(db, { events: [{ eventId: id, allocatedPrizes: rows }], movements: [] }, `co-${id}`.toLowerCase(), "t"),
+    { code: "failed-precondition" });
+  assert.deepStrictEqual([await cups(id, 0), await cups(id, 1)], [49, 50]);
 });
 
 test("the trigger brings the campaign up to date by itself", { skip: !process.env.FIREBASE_AUTH_EMULATOR_HOST && "needs the functions emulator" }, async () => {
