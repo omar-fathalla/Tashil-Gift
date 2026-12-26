@@ -30,6 +30,7 @@ enum ReceiptIssueKind {
   multiNoMatch,
   alreadyRedeemed,
   resumeClaim,
+  resumePartial,
   permission,
   timeout,
   network,
@@ -40,7 +41,7 @@ enum ReceiptIssueKind {
   generic,
 }
 
-enum ReceiptIssueAction { retake, tryAgain, close, resume }
+enum ReceiptIssueAction { retake, tryAgain, close, resume, playRemaining }
 
 class ReceiptIssueSpec {
   final IconData icon;
@@ -99,6 +100,9 @@ const Map<ReceiptIssueKind, ReceiptIssueSpec> receiptIssueSpecs = {
   // TAG-163: this rep's own accepted receipt was saved but never played.
   ReceiptIssueKind.resumeClaim: ReceiptIssueSpec(Icons.play_circle_rounded, 'الفاتورة دي اتقبلت قبل كده والعميل لسه ما لعبش', 'Receipt already accepted, not played yet',
       'الحفظ وصل قبل كده بس الرد اتأخر. دوس "كمّل اللعب" علشان العميل ياخد فرصه.', 'It was saved earlier but the reply was lost. Tap "Continue" so the customer gets their chances.', ReceiptIssueAction.resume),
+  // TAG-211: this device's own receipt, played in part.
+  ReceiptIssueKind.resumePartial: ReceiptIssueSpec(Icons.redeem_rounded, 'الفاتورة دي كسبت قبل كده، ولسه ليها فرصة تانية', 'This receipt already won, and still has a chance left',
+      'دوس "العب الفرصة الباقية" علشان العميل ياخد باقي حقه. الهدية اللي فاتت مش هتتكرر.', 'Tap "Play the remaining chance". The earlier gift is not given again.', ReceiptIssueAction.playRemaining),
   ReceiptIssueKind.permission: ReceiptIssueSpec(Icons.lock_outline_rounded, 'تعذّر حفظ الفاتورة', 'Could not save the receipt',
       'أعد فتح رابط الحملة ثم حاول مرة أخرى.', 'Reopen the campaign link and try again.', ReceiptIssueAction.tryAgain),
   ReceiptIssueKind.timeout: ReceiptIssueSpec(Icons.hourglass_bottom_rounded, 'الفحص اتأخر، دوس حاول مرة أخرى', 'The scan took too long',
@@ -357,7 +361,9 @@ class ReceiptIssueDialog extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     final spec = receiptIssueSpecs[kind]!;
     final ar = isArabic;
-    final isDup = kind == ReceiptIssueKind.alreadyRedeemed || kind == ReceiptIssueKind.resumeClaim;
+    final isDup = kind == ReceiptIssueKind.alreadyRedeemed ||
+        kind == ReceiptIssueKind.resumeClaim ||
+        kind == ReceiptIssueKind.resumePartial;
     final accent = isDup ? cs.tertiary : cs.error;
     final accentBg = isDup ? cs.tertiaryContainer : cs.errorContainer;
     final font = GoogleFonts.cairo;
@@ -367,12 +373,14 @@ class ReceiptIssueDialog extends StatelessWidget {
       ReceiptIssueAction.tryAgain => ar ? 'حاول مرة أخرى' : 'Try again',
       ReceiptIssueAction.close => ar ? 'فهمت' : 'Got it',
       ReceiptIssueAction.resume => ar ? 'كمّل اللعب' : 'Continue',
+      ReceiptIssueAction.playRemaining => ar ? 'العب الفرصة الباقية' : 'Play the remaining chance',
     };
     final actionIcon = switch (spec.action) {
       ReceiptIssueAction.retake => Icons.photo_camera_rounded,
       ReceiptIssueAction.tryAgain => Icons.refresh_rounded,
       ReceiptIssueAction.close => Icons.check_rounded,
       ReceiptIssueAction.resume => Icons.play_arrow_rounded,
+      ReceiptIssueAction.playRemaining => Icons.play_arrow_rounded,
     };
 
     return Directionality(

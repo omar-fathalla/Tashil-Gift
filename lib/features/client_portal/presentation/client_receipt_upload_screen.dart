@@ -2786,7 +2786,10 @@ class _ClientReceiptUploadScreenState
         resumeFrom?.resumeChances ?? bundleChances,
         branchUnitsLeft,
       );
-      final int totalChances = playCap.granted;
+      // TAG-211: gifts already given count as played rounds, so the game opens
+      // on the next one and the server never repeats an earlier gift.
+      final giftsWon = resumeFrom?.resumeGiftsWon ?? const <String>[];
+      final int totalChances = giftsWon.length + playCap.granted;
       if (playCap.cancelled > 0) {
         // TAG-186: a dialog before the game, not a SnackBar over its button.
         // The receipt is saved, so the game opens however this closes.
@@ -3015,6 +3018,7 @@ class _ClientReceiptUploadScreenState
               eventId: currentEventId,
               prizes: candidateGifts.isNotEmpty ? candidateGifts : prizeNames,
               totalChances: totalChances,
+              wonPrizes: giftsWon,
               branchId: resolvedBranchId,
               customerPhone: enteredPhone,
               customerName: enteredName,
@@ -3111,6 +3115,7 @@ class _ClientReceiptUploadScreenState
               eventId: currentEventId,
               prizes: finalWheelPrizes,
               totalChances: totalChances,
+              wonPrizes: giftsWon,
               branchId: resolvedBranchId ?? branchIdentifier,
               branchName: resolvedCanonicalBranchName.isNotEmpty
                   ? resolvedCanonicalBranchName
@@ -3306,13 +3311,17 @@ class _ClientReceiptUploadScreenState
 
   /// TAG-163: ask the rep to go on to the game for their own saved,
   /// never-played receipt. True when they tap «كمّل اللعب»; the form is kept
-  /// until they choose.
+  /// until they choose. TAG-211: or for the chances left on a receipt that
+  /// was played in part.
   Future<bool> _askResumeClaim(ReceiptDuplicateCheckResult dup) async {
     if (!mounted) return false;
+    final partial = dup.resumeGiftsWon.isNotEmpty;
     var go = false;
     await showReceiptIssueDialog(
       context: context,
-      kind: ReceiptIssueKind.resumeClaim,
+      kind: partial
+          ? ReceiptIssueKind.resumePartial
+          : ReceiptIssueKind.resumeClaim,
       isArabic: _isAr,
       details: [
         if (dup.receiptNumber.isNotEmpty)
@@ -3324,10 +3333,24 @@ class _ClientReceiptUploadScreenState
           ),
         ReceiptIssueDetail(
           Icons.casino_rounded,
-          'الفرص',
-          'Chances',
+          partial ? 'الفرص الباقية' : 'الفرص',
+          partial ? 'Chances left' : 'Chances',
           '${dup.resumeChances}',
         ),
+        if (partial)
+          ReceiptIssueDetail(
+            Icons.card_giftcard_rounded,
+            'كسبت قبل كده',
+            'Already won',
+            dup.resumeGiftsWon.join(' + '),
+          ),
+        if ((dup.resumePhoneTail ?? '').isNotEmpty)
+          ReceiptIssueDetail(
+            Icons.phone_rounded,
+            'آخر أرقام تليفون العميل',
+            'Customer phone ends with',
+            dup.resumePhoneTail!,
+          ),
         if ((dup.resumeBranchName ?? '').isNotEmpty)
           ReceiptIssueDetail(
             Icons.storefront_rounded,
@@ -3362,7 +3385,8 @@ class _ClientReceiptUploadScreenState
           exactDocId: true,
           rethrowErrors: true,
         );
-        if (dup.resumable) return dup;
+        // TAG-211: a save that just landed was never played.
+        if (dup.resumable && dup.resumeGiftsWon.isEmpty) return dup;
         // There, but not this rep's unplayed receipt: nothing to resume.
         if (dup.isDuplicate) return null;
       } catch (e) {
