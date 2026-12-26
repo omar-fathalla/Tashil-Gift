@@ -37,6 +37,7 @@ import '../../admin/domain/event_model.dart';
 import '../../../core/utils/arabic_numbers_utils.dart';
 import '../../../core/utils/file_download_helper.dart';
 import '../../../core/utils/receipt_image_download.dart';
+import '../../../core/utils/receipt_photo_upload.dart';
 import '../../../core/utils/receipt_image_storage.dart';
 import '../../../core/widgets/portal_screen_header_card.dart';
 import '../../../core/widgets/interactive_receipt_viewer_dialog.dart';
@@ -971,6 +972,12 @@ class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> {
       // 2. Delete document from Firestore
       await firestore.collection('receipts_transactions').doc(docId).delete();
 
+      try {
+        await PendingReceiptPhotos.deleteAll(firestore, docId);
+      } catch (e) {
+        debugPrint('Notice: pending photos not deleted: $e');
+      }
+
       // TAG-207: refused attempts hidden behind this record show again.
       try {
         final hidden = await firestore
@@ -1369,13 +1376,13 @@ class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> {
     );
   }
 
-  void _openAiBrainCoPilotForInvoice({
+  Future<void> _openAiBrainCoPilotForInvoice({
     required BuildContext context,
     required Map<String, dynamic> inv,
     required EventModel? event,
     required AppStrings strings,
     required bool isAr,
-  }) {
+  }) async {
     final receiptNumber = inv['receipt_number']?.toString() ?? 'N/A';
     final storeChain = (inv['store_chain_detected'] ?? inv['retail_chain_name'] ?? '').toString();
     final branch = (inv['branch_detected'] ?? '').toString();
@@ -1388,14 +1395,8 @@ class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> {
       }
       return p.toString();
     }).join('\n- ');
-    final imageUrl = inv['image_url']?.toString();
-    final List<String> imageUrls = [];
-    if (inv['image_urls'] is List && (inv['image_urls'] as List).isNotEmpty) {
-      imageUrls.addAll((inv['image_urls'] as List).map((e) => e.toString()).where((e) => e.isNotEmpty));
-    }
-    if (imageUrls.isEmpty && imageUrl != null && imageUrl.isNotEmpty) {
-      imageUrls.add(imageUrl);
-    }
+    final imageUrls = await _readablePhotoUrls((inv['id'] ?? '').toString(), inv);
+    if (!context.mounted) return;
 
     final invoiceContext = '''
 رقم الفاتورة: #$receiptNumber
@@ -1412,7 +1413,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
         builder: (_) => AiBrainRulesScreen(
           initialTabIndex: 1, // Open AI Brain Co-Pilot Studio Tab directly
           initialInvoiceContext: invoiceContext,
-          initialInvoiceImageUrl: imageUrl,
+          initialInvoiceImageUrl: imageUrls.firstOrNull,
           initialInvoiceImageUrls: imageUrls.isNotEmpty ? imageUrls : null,
         ),
       ),
@@ -1959,20 +1960,21 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
     final retailChainsService = ref.read(retailChainsServiceProvider);
 
     // Collect all image URLs & storage paths (supporting multi-part receipts)
+    final photoInv = await PendingReceiptPhotos.resolve(firestore, docId, inv);
     final List<String> rawUrls = [];
-    if (inv['image_urls'] is List && (inv['image_urls'] as List).isNotEmpty) {
-      rawUrls.addAll((inv['image_urls'] as List).map((e) => e.toString()).where((e) => e.isNotEmpty));
+    if (photoInv['image_urls'] is List && (photoInv['image_urls'] as List).isNotEmpty) {
+      rawUrls.addAll((photoInv['image_urls'] as List).map((e) => e.toString()).where((e) => e.isNotEmpty));
     }
-    if (rawUrls.isEmpty && (inv['image_url'] ?? '').toString().isNotEmpty) {
-      rawUrls.add(inv['image_url'].toString());
+    if (rawUrls.isEmpty && (photoInv['image_url'] ?? '').toString().isNotEmpty) {
+      rawUrls.add(photoInv['image_url'].toString());
     }
 
     final List<String> rawPaths = [];
-    if (inv['storage_paths'] is List && (inv['storage_paths'] as List).isNotEmpty) {
-      rawPaths.addAll((inv['storage_paths'] as List).map((e) => e.toString()).where((e) => e.isNotEmpty));
+    if (photoInv['storage_paths'] is List && (photoInv['storage_paths'] as List).isNotEmpty) {
+      rawPaths.addAll((photoInv['storage_paths'] as List).map((e) => e.toString()).where((e) => e.isNotEmpty));
     }
-    if (rawPaths.isEmpty && (inv['storage_path'] ?? '').toString().isNotEmpty) {
-      rawPaths.add(inv['storage_path'].toString());
+    if (rawPaths.isEmpty && (photoInv['storage_path'] ?? '').toString().isNotEmpty) {
+      rawPaths.add(photoInv['storage_path'].toString());
     }
 
     if (rawUrls.isEmpty && rawPaths.isEmpty) {
@@ -2287,6 +2289,25 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
         );
       }
     }
+  }
+
+  /// The photo links of [inv]; a part still on its way to Storage is read
+  /// from its own document (TAG-221).
+  Future<List<String>> _readablePhotoUrls(String docId, Map<String, dynamic> inv) async =>
+      PendingReceiptPhotos.urlsOf(
+        await PendingReceiptPhotos.resolve(ref.read(firestoreProvider), docId, inv),
+      );
+
+  Future<void> _downloadReceiptPhoto(
+    String docId,
+    Map<String, dynamic> inv,
+    String receiptNumber,
+    bool isAr,
+  ) async {
+    final saved = (inv['image_url'] ?? '').toString();
+    final url = saved.isNotEmpty ? saved : (await _readablePhotoUrls(docId, inv)).firstOrNull ?? '';
+    if (!mounted) return;
+    await downloadReceiptImage(context, url: url, receiptNumber: receiptNumber, isAr: isAr);
   }
 
   Future<Uint8List?> _downloadReceiptImageBytes(String imageUrl, String? storagePath) async {
@@ -2894,11 +2915,15 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
     String? docId,
     String? storagePath,
     bool canDelete = false,
+    Map<String, dynamic>? inv,
   }) {
     InteractiveReceiptViewerDialog.show(
       context,
       imageUrl: imageUrl,
       imageUrls: imageUrls,
+      loadImageUrls: inv != null && docId != null && PendingReceiptPhotos.isPending(inv)
+          ? () => _readablePhotoUrls(docId, inv)
+          : null,
       receiptNumber: receiptNumber,
       storeName: store,
       totalValue: totalValue,
@@ -7043,6 +7068,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                       docId: docId,
                       storagePath: inv['storage_path']?.toString(),
                       canDelete: isAdmin,
+                      inv: inv,
                     );
                   }
                 },
@@ -7051,19 +7077,8 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                 context: context,
                 label: isAr ? 'تحميل صورة الفاتورة' : 'Download Receipt Image',
                 icon: Icons.download_rounded,
-                enabled: imageUrl.isNotEmpty,
-                onPressed: () {
-                  if (imageUrl.isNotEmpty) {
-                    unawaited(
-                      downloadReceiptImage(
-                        context,
-                        url: imageUrl,
-                        receiptNumber: receiptNumber,
-                        isAr: isAr,
-                      ),
-                    );
-                  }
-                },
+                enabled: imageUrl.isNotEmpty || PendingReceiptPhotos.isPending(inv),
+                onPressed: () => _downloadReceiptPhoto(docId, inv, receiptNumber, isAr),
               ),
               if (isAdmin) ...[
                 M3ActionMenu.item(
@@ -7537,13 +7552,16 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                     docId: docId,
                     storagePath: inv['storage_path']?.toString(),
                     canDelete: isAdmin,
+                    inv: inv,
                   ),
                   child: Tooltip(
                     message: (imageUrl.isNotEmpty || allReceiptUrls.isNotEmpty)
                         ? (partsCount > 1
                             ? (isAr ? 'فاتورة متعددة الأجزاء ($partsCount أجزاء) - انقر للمعاينة والتقليب' : 'Multi-part receipt ($partsCount parts) - Click to inspect')
                             : (isAr ? 'انقر لمعاينة وتكبير صورة الفاتورة' : 'Click to preview'))
-                        : (isAr ? 'لا توجد صورة مسجلة' : 'No image recorded'),
+                        : PendingReceiptPhotos.isPending(inv)
+                            ? (isAr ? 'الصورة لسه بتترفع، دوس لعرضها' : 'The photo is still uploading, click to view it')
+                            : (isAr ? 'لا توجد صورة مسجلة' : 'No image recorded'),
                     child: MouseRegion(
                       cursor: SystemMouseCursors.click,
                       child: ClipRRect(
@@ -8142,6 +8160,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                                 docId: docId,
                                 storagePath: inv['storage_path']?.toString(),
                                 canDelete: isAdmin,
+                                inv: inv,
                               );
                             }
                           },
@@ -8150,19 +8169,8 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                           context: context,
                           label: isAr ? 'تحميل صورة الفاتورة' : 'Download Receipt Image',
                           icon: Icons.download_rounded,
-                          enabled: imageUrl.isNotEmpty,
-                          onPressed: () {
-                            if (imageUrl.isNotEmpty) {
-                              unawaited(
-                      downloadReceiptImage(
-                        context,
-                        url: imageUrl,
-                        receiptNumber: receiptNumber,
-                        isAr: isAr,
-                      ),
-                    );
-                            }
-                          },
+                          enabled: imageUrl.isNotEmpty || PendingReceiptPhotos.isPending(inv),
+                          onPressed: () => _downloadReceiptPhoto(docId, inv, receiptNumber, isAr),
                         ),
                         if (isAdmin) ...[
                           M3ActionMenu.item(

@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../../../../core/utils/receipt_photo_upload.dart';
 import '../../../../core/services/firebase_service.dart';
 import '../../../../core/services/company_gifts_service.dart';
 import '../../../../core/services/game_audio_service.dart';
@@ -65,7 +66,9 @@ class UnifiedMultiCampaignClaimScreen extends ConsumerStatefulWidget {
   final String customerPhone;
   final String customerName;
   final List<CampaignQualificationResult> qualifiedCampaigns;
-  final List<String> imageUrls;
+
+  /// The receipt's photo parts, shared by the receipt of every campaign.
+  final ReceiptPhotoUpload? photos;
   final Map<String, dynamic>? initialAiMetadata;
   final VoidCallback? onDisbursalCompleted;
 
@@ -80,7 +83,7 @@ class UnifiedMultiCampaignClaimScreen extends ConsumerStatefulWidget {
     required this.customerPhone,
     required this.customerName,
     required this.qualifiedCampaigns,
-    this.imageUrls = const [],
+    this.photos,
     this.initialAiMetadata,
     this.onDisbursalCompleted,
     @visibleForTesting this.debugClaimOps,
@@ -385,8 +388,7 @@ class _UnifiedMultiCampaignClaimScreenState
       'bundle_campaign_count': widget.qualifiedCampaigns.length,
       'timestamp': FieldValue.serverTimestamp(),
       'extracted_products': extractedRaw ?? const [],
-      if (widget.imageUrls.isNotEmpty) 'image_url': widget.imageUrls.first,
-      if (widget.imageUrls.length > 1) 'image_urls': widget.imageUrls,
+      ...?widget.photos?.receiptFields,
       if (widget.initialAiMetadata != null) ...widget.initialAiMetadata!,
       // After AI metadata so a short sibling name cannot overwrite the id
       // or replace the consuming totals with the analysis gross.
@@ -442,11 +444,14 @@ class _UnifiedMultiCampaignClaimScreenState
               );
               return dupCheck.isDuplicate ? dupCheck.rejectionMessage : null;
             },
-            createReceipt: (entry) => ref
-                .read(firestoreProvider)
-                .collection('receipts_transactions')
-                .doc(entry.receiptId)
-                .set(_receiptDataFor(_qualificationFor(entry))),
+            createReceipt: (entry) {
+              final receipt = ref
+                  .read(firestoreProvider)
+                  .collection('receipts_transactions')
+                  .doc(entry.receiptId);
+              final data = _receiptDataFor(_qualificationFor(entry));
+              return widget.photos?.saveReceipt(receipt, data) ?? receipt.set(data);
+            },
             claim: (entry) {
               final q = _qualificationFor(entry);
               return runClaimWithSingleRetry(() => ref.read(companyGiftsServiceProvider).claimCampaignPrizes(

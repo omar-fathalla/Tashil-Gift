@@ -155,7 +155,7 @@ exports.resolveReceiptCatalog = onCall({ ...callableOptions, memory: "512MiB" },
   resolveReceiptCatalogHandler(db, request));
 
 // TAG-99 (1A): catalog version for the receipt page's catalog cache.
-const { onDocumentWritten } = require("firebase-functions/v2/firestore");
+const { onDocumentCreated, onDocumentWritten } = require("firebase-functions/v2/firestore");
 const { changedSlugs, bumpCatalogVersions } = require("./catalog_meta");
 exports.onCompanyProductWritten = onDocumentWritten(
   // No platform retry policy: deploying one needs `firebase deploy --force`,
@@ -511,3 +511,24 @@ exports.autoCloseExpiredCampaigns = onSchedule(
 
 exports.updateWhatsappWebhookConfig = updateWhatsappWebhookConfig;
 exports.manageWhatsappSenderLink = manageWhatsappSenderLink;
+
+// TAG-221: a receipt photo whose Storage upload failed on the phone waits in
+// receipts_transactions/{id}/pending_photos; the server moves it to Storage.
+const { storePendingPhotosWithRetry, sweepPendingPhotos } = require("./receipt_photo_store");
+exports.onReceiptPhotoPending = onDocumentCreated(
+  { document: "receipts_transactions/{receiptId}/pending_photos/{photoId}", region: "us-central1", memory: "512MiB" },
+  async (event) => {
+    // All photos of a receipt are written in one batch: one run moves them all.
+    const chunk = event.data && event.data.data();
+    if (!chunk || chunk.chunk !== 0) return;
+    await storePendingPhotosWithRetry({ db, bucket: admin.storage().bucket(), receiptId: event.params.receiptId });
+  },
+);
+
+exports.sweepPendingReceiptPhotos = onSchedule(
+  { region: "us-central1", schedule: "every 30 minutes", memory: "512MiB", timeoutSeconds: 300 },
+  async () => {
+    const totals = await sweepPendingPhotos({ db, bucket: admin.storage().bucket() });
+    if (totals.receipts) console.log(JSON.stringify({ fn: "sweepPendingReceiptPhotos", ...totals }));
+  },
+);

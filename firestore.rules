@@ -210,6 +210,35 @@ service cloud.firestore {
             && request.resource.data.keys().size() <= 80);
       allow update: if isAdmin() || partnerReceiptUpdate();
       allow delete: if isAdmin();
+
+      // TAG-221: bytes of a photo whose Storage upload failed, until the
+      // server moves it to Storage. Only the receipt's own uploader adds one,
+      // in the receipt's batch, and only while the receipt waits for a photo.
+      match /pending_photos/{photoId} {
+        function receiptPath() {
+          return /databases/$(database)/documents/receipts_transactions/$(txId);
+        }
+        function receiptReadable(receipt) {
+          return (isAnonymous() && receipt.submittedByUid == request.auth.uid)
+            || (sameCompany(receipt.companySlug) && eventAllowed(receipt.get('campaignId', '')));
+        }
+        function waitsForMyPhoto(receipt) {
+          return receipt.submittedByUid == request.auth.uid
+            && receipt.photo_upload.pending == true
+            && receipt.photo_upload.id == request.resource.data.uploadId;
+        }
+        allow read: if isAdmin() || (isSignedIn() && receiptReadable(get(receiptPath()).data));
+        allow create: if isSignedIn()
+          && request.resource.data.keys().hasOnly(['uploadId', 'part', 'chunk', 'chunks', 'size', 'bytes'])
+          && request.resource.data.bytes is bytes
+          && request.resource.data.part is int
+          && request.resource.data.chunk is int
+          && request.resource.data.chunks is int
+          && request.resource.data.size is int
+          && waitsForMyPhoto(getAfter(receiptPath()).data);
+        allow update: if false;
+        allow delete: if isAdmin();
+      }
     }
 
     match /company_gifts/{giftId} {

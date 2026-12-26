@@ -9,6 +9,7 @@ import 'package:intl/intl.dart' hide TextDirection;
 import 'package:material_ui/material_ui.dart';
 import 'package:http/http.dart' as http;
 
+import '../../../../core/utils/receipt_photo_upload.dart';
 import '../../../../core/widgets/report_scope_line.dart';
 import '../../../../core/design/m3_scope.dart';
 import '../../../../core/design/tokens.dart';
@@ -1624,7 +1625,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
                     );
                   }),
                 ],
-                if (imageUrl.isNotEmpty)
+                if (imageUrl.isNotEmpty || PendingReceiptPhotos.isPending(data))
                   Padding(
                     padding: const EdgeInsets.fromLTRB(
                       TashilSpacing.lg,
@@ -1640,6 +1641,11 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
                           allReceiptUrls.isNotEmpty ? allReceiptUrls.first : imageUrl,
                           receiptNumber,
                           imageUrls: allReceiptUrls.length > 1 ? allReceiptUrls : null,
+                          loadImageUrls: PendingReceiptPhotos.isPending(data)
+                              ? () async => PendingReceiptPhotos.urlsOf(
+                                  await PendingReceiptPhotos.resolve(ref.read(firestoreProvider), docId, data),
+                                )
+                              : null,
                         ),
                         icon: const Icon(Icons.zoom_in_rounded),
                         label: Text(strings.receiptZoomImage),
@@ -2268,20 +2274,21 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
     final retailChainsService = ref.read(retailChainsServiceProvider);
 
     // Collect all image URLs & storage paths (supporting multi-part receipts)
+    final photoInv = await PendingReceiptPhotos.resolve(firestore, docId, inv);
     final List<String> rawUrls = [];
-    if (inv['image_urls'] is List && (inv['image_urls'] as List).isNotEmpty) {
-      rawUrls.addAll((inv['image_urls'] as List).map((e) => e.toString()).where((e) => e.isNotEmpty));
+    if (photoInv['image_urls'] is List && (photoInv['image_urls'] as List).isNotEmpty) {
+      rawUrls.addAll((photoInv['image_urls'] as List).map((e) => e.toString()).where((e) => e.isNotEmpty));
     }
-    if (rawUrls.isEmpty && (inv['image_url'] ?? '').toString().isNotEmpty) {
-      rawUrls.add(inv['image_url'].toString());
+    if (rawUrls.isEmpty && (photoInv['image_url'] ?? '').toString().isNotEmpty) {
+      rawUrls.add(photoInv['image_url'].toString());
     }
 
     final List<String> rawPaths = [];
-    if (inv['storage_paths'] is List && (inv['storage_paths'] as List).isNotEmpty) {
-      rawPaths.addAll((inv['storage_paths'] as List).map((e) => e.toString()).where((e) => e.isNotEmpty));
+    if (photoInv['storage_paths'] is List && (photoInv['storage_paths'] as List).isNotEmpty) {
+      rawPaths.addAll((photoInv['storage_paths'] as List).map((e) => e.toString()).where((e) => e.isNotEmpty));
     }
-    if (rawPaths.isEmpty && (inv['storage_path'] ?? '').toString().isNotEmpty) {
-      rawPaths.add(inv['storage_path'].toString());
+    if (rawPaths.isEmpty && (photoInv['storage_path'] ?? '').toString().isNotEmpty) {
+      rawPaths.add(photoInv['storage_path'].toString());
     }
 
     if (rawUrls.isEmpty && rawPaths.isEmpty) {
@@ -2951,11 +2958,15 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
     );
   }
 
-  void _showReceiptImageZoomDialog(BuildContext context, String imageUrl, String receiptNumber, {List<String>? imageUrls}) {
+  void _showReceiptImageZoomDialog(BuildContext context, String imageUrl, String receiptNumber, {
+    List<String>? imageUrls,
+    Future<List<String>> Function()? loadImageUrls,
+  }) {
     InteractiveReceiptViewerDialog.show(
       context,
       imageUrl: imageUrl,
       imageUrls: imageUrls,
+      loadImageUrls: loadImageUrls,
       receiptNumber: receiptNumber,
     );
   }
