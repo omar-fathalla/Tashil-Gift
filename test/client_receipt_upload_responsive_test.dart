@@ -4,12 +4,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 // TAG-105: the page body is built from the M3 kit (package:material_ui).
 import 'package:material_ui/material_ui.dart' as kit;
+import 'package:al_mraay/features/client_portal/domain/branch_spend.dart';
 import 'package:al_mraay/features/client_portal/presentation/client_receipt_upload_screen.dart';
 import 'package:al_mraay/features/admin/domain/event_model.dart';
 import 'package:al_mraay/core/widgets/m3_adaptive_scaffold.dart';
 import 'package:al_mraay/core/localization/locale_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
   TestWidgetsFlutterBinding.ensureInitialized();
 
   final testEvent = EventModel(
@@ -29,6 +33,7 @@ void main() {
   Widget createTestWidget({required Size screenSize, Locale locale = const Locale('ar')}) {
     return ProviderScope(
       overrides: [
+        branchSpendLoaderProvider.overrideWithValue((_) async => const BranchSpend(invoices: 0, gifts: [])),
         localeProvider.overrideWith((ref) => locale),
       ],
       child: Consumer(
