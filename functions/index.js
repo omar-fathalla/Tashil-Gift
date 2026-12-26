@@ -229,6 +229,31 @@ exports.onEventWrittenBranchStockAlerts = onDocumentWritten(
     }
   },
 );
+
+const { foldSoon, addedUnits } = require("./stock_used");
+/**
+ * TAG-218: moves the gifts a claim counted on its branch's stock_used doc onto
+ * events.allocatedPrizes a few seconds later, all branches in one write. No
+ * platform retry policy (see onCompanyProductWritten); what a failed run
+ * leaves is moved by the next claim's run.
+ */
+exports.onStockUsedWritten = onDocumentWritten(
+  { document: "events/{eventId}/stock_used/{bucket}", region: "us-central1", memory: "256MiB", timeoutSeconds: 120 },
+  async (event) => {
+    const before = event.data && event.data.before && event.data.before.exists ? event.data.before.data() : null;
+    const after = event.data && event.data.after && event.data.after.exists ? event.data.after.data() : null;
+    if (!addedUnits(before, after)) return;
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await foldSoon(db, event.params.eventId);
+        return;
+      } catch (e) {
+        if (attempt >= 4) throw e;
+      }
+    }
+  },
+);
+
 /** TAG-71: branches of a running campaign with no branchIds/chain (anonymous reps). */
 exports.listCampaignBranches = onCall(callableOptions, (request) =>
   listCampaignBranchesHandler(db, request));

@@ -12,13 +12,13 @@ const REMOVED = row("b1", "فرع نيس", 0);
 
 async function save(event) {
   const doc = Object.assign({ companySlug: "co", allocatedPrizes: [KEPT, REMOVED] }, event);
-  const query = { where: () => query, select: () => query, get: async () => ({ docs: [] }), doc: (id) => ({ id }) };
+  const query = { where: () => query, select: () => query, get: async () => ({ docs: [] }), doc: (id) => ({ id }), isQuery: true };
   let written = null;
   const db = {
     collection: () => query,
     batch: () => ({ update() {}, commit: async () => {} }),
     runTransaction: (fn) => fn({
-      get: async () => ({ exists: true, get: (k) => doc[k] }),
+      get: async (ref) => (ref.isQuery ? ref.get() : { exists: true, get: (k) => doc[k] }),
       update: (_ref, patch) => { written = patch; },
       set() {},
     }),
