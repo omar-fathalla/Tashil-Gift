@@ -10,6 +10,10 @@ import '../utils/receipt_image_download.dart';
 class InteractiveReceiptViewerDialog extends StatefulWidget {
   final String imageUrl;
   final List<String>? imageUrls;
+
+  /// Reads the photo when part of it is not in Storage yet (TAG-221). The
+  /// dialog shows its loader until it answers.
+  final Future<List<String>> Function()? loadImageUrls;
   final int initialIndex;
   final String? receiptNumber;
   final String? storeName;
@@ -26,6 +30,7 @@ class InteractiveReceiptViewerDialog extends StatefulWidget {
     super.key,
     required this.imageUrl,
     this.imageUrls,
+    this.loadImageUrls,
     this.initialIndex = 0,
     this.receiptNumber,
     this.storeName,
@@ -44,6 +49,7 @@ class InteractiveReceiptViewerDialog extends StatefulWidget {
     BuildContext context, {
     required String imageUrl,
     List<String>? imageUrls,
+    Future<List<String>> Function()? loadImageUrls,
     int initialIndex = 0,
     String? receiptNumber,
     String? storeName,
@@ -62,6 +68,7 @@ class InteractiveReceiptViewerDialog extends StatefulWidget {
       builder: (ctx) => InteractiveReceiptViewerDialog(
         imageUrl: imageUrl,
         imageUrls: imageUrls,
+        loadImageUrls: loadImageUrls,
         initialIndex: initialIndex,
         receiptNumber: receiptNumber,
         storeName: storeName,
@@ -90,8 +97,12 @@ class _InteractiveReceiptViewerDialogState
   TapDownDetails? _doubleTapDetails;
   late int _currentPartIndex;
   bool _isDownloading = false;
+  late bool _isLoadingUrls = widget.loadImageUrls != null;
+  List<String>? _loadedUrls;
 
   List<String> get _activeUrls {
+    final loaded = _loadedUrls;
+    if (loaded != null && loaded.isNotEmpty) return loaded;
     if (widget.imageUrls != null && widget.imageUrls!.isNotEmpty) {
       return widget.imageUrls!;
     }
@@ -115,6 +126,21 @@ class _InteractiveReceiptViewerDialogState
     );
     _transformationController = TransformationController();
     _transformationController.addListener(_onTransformationChanged);
+    if (widget.loadImageUrls != null) _loadUrls();
+  }
+
+  Future<void> _loadUrls() async {
+    List<String>? urls;
+    try {
+      urls = await widget.loadImageUrls!();
+    } catch (e) {
+      debugPrint('Receipt photo not loaded: $e');
+    }
+    if (!mounted) return;
+    setState(() {
+      _loadedUrls = urls;
+      _isLoadingUrls = false;
+    });
   }
 
   @override
@@ -210,7 +236,7 @@ class _InteractiveReceiptViewerDialogState
 
   /// Downloads and saves the receipt image to the user's device or computer
   Future<void> _downloadImage(BuildContext context, bool isAr) async {
-    if (_isDownloading) return;
+    if (_isDownloading || _isLoadingUrls) return;
     setState(() {
       _isDownloading = true;
     });
@@ -753,6 +779,7 @@ class _InteractiveReceiptViewerDialogState
   /// Builds image with Base64, URL, Loading Progress, and Error Fallback support
   Widget _buildReceiptImage(ThemeData theme, bool isAr) {
     final colorScheme = theme.colorScheme;
+    if (_isLoadingUrls) return _buildLoader(colorScheme, isAr);
     if (_currentImageUrl.isEmpty) {
       return _buildErrorState(colorScheme, isAr, 'لا توجد صورة مسجلة لهذه الفاتورة');
     }
@@ -779,36 +806,40 @@ class _InteractiveReceiptViewerDialogState
         final loaded = loadingProgress.cumulativeBytesLoaded;
         final value = total != null && total > 0 ? loaded / total : null;
 
-        return Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SizedBox(
-                width: 48,
-                height: 48,
-                child: CircularProgressIndicator(
-                  value: value,
-                  strokeWidth: 3,
-                  color: colorScheme.primary,
-                ),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                isAr ? 'جاري تحميل صورة الفاتورة...' : 'Loading receipt image...',
-                style: GoogleFonts.cairo(
-                  fontSize: 13,
-                  color: colorScheme.onSurfaceVariant,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ],
-          ),
-        );
+        return _buildLoader(colorScheme, isAr, value);
       },
       errorBuilder: (context, error, stackTrace) => _buildErrorState(
         colorScheme,
         isAr,
         'تعذر تحميل صورة الفاتورة الأصلية',
+      ),
+    );
+  }
+
+  Widget _buildLoader(ColorScheme colorScheme, bool isAr, [double? value]) {
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox(
+            width: 48,
+            height: 48,
+            child: CircularProgressIndicator(
+              value: value,
+              strokeWidth: 3,
+              color: colorScheme.primary,
+            ),
+          ),
+          const SizedBox(height: 16),
+          Text(
+            isAr ? 'جاري تحميل صورة الفاتورة...' : 'Loading receipt image...',
+            style: GoogleFonts.cairo(
+              fontSize: 13,
+              color: colorScheme.onSurfaceVariant,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ],
       ),
     );
   }
