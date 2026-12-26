@@ -196,7 +196,7 @@ void main() {
       refused: true,
     )!;
     expect(partly.canPlay, isFalse);
-    expect(partly.message(true), contains('ولسه ليه 1'));
+    expect(partly.message(true), contains('ولسه ليه 1 فرصة'));
     final own = RecheckStop.of(result(claimed: true, left: 0), refused: false)!;
     expect([own.canPlay, own.onCopy], [false, false]);
     expect(own.message(true), isNot(contains('المرفوضة')));
