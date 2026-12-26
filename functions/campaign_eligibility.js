@@ -606,4 +606,6 @@ module.exports = {
   purchaseDateVerdict,
   westernDigits,
   toMillis,
+  nextDayParts,
+  dayKey,
 };

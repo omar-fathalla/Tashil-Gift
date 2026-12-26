@@ -6,8 +6,9 @@ import 'package:al_mraay/core/localization/app_strings.dart';
 import 'package:al_mraay/core/localization/locale_provider.dart';
 import 'package:al_mraay/core/services/firebase_service.dart';
 import 'package:al_mraay/features/admin/domain/event_model.dart';
+import 'package:al_mraay/features/client_portal/domain/branch_spend.dart';
 import 'package:al_mraay/features/client_portal/presentation/widgets/campaign_gift_balance_dialog.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:al_mraay/features/company_portal/domain/receipt_gift.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter/material.dart' as legacy;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -49,46 +50,23 @@ EventModel _event() => EventModel(
       ],
     );
 
-Future<FakeFirebaseFirestore> _db({bool withReceipts = true}) async {
-  final db = FakeFirebaseFirestore();
-  if (!withReceipts) return db;
-  final now = Timestamp.fromDate(DateTime.now());
-  // New path: claimed_gifts with quantities and voucher values.
-  await db.collection('receipts_transactions').doc('r1').set({
-    'companySlug': 'unilever',
-    'event_id': 'ev_tag109',
-    'is_valid': true,
-    'created_at': now,
-    'branch_detected': _branch,
-    'claimed_gifts': [
-      {'giftId': 'v150', 'giftName': 'قسيمة شراء 150 جنيه', 'quantity': 2, 'unitValue': 150, 'isVoucher': true},
-    ],
-  });
-  // Old path: no claimed_gifts, only prizes_won.
-  await db.collection('receipts_transactions').doc('r2').set({
-    'companySlug': 'unilever',
-    'event_id': 'ev_tag109',
-    'is_valid': true,
-    'created_at': now,
-    'branch_detected': _branch,
-    'prizes_won': ['كلير 90 مل'],
-  });
-  // Rejected: never counted.
-  await db.collection('receipts_transactions').doc('r3').set({
-    'companySlug': 'unilever',
-    'event_id': 'ev_tag109',
-    'is_valid': false,
-    'created_at': now,
-    'branch_detected': _branch,
-    'prizes_won': ['كلير 90 مل'],
-  });
-  return db;
+/// What the server answers: the numbers of 2 accepted receipts today.
+Future<BranchSpend> _spend(BranchSpendQuery q, {bool withReceipts = true}) async {
+  final now = DateTime.now();
+  final today = q.day == null || q.day == DateTime(now.year, now.month, now.day);
+  if (!withReceipts || !today) return const BranchSpend(invoices: 0, gifts: []);
+  return const BranchSpend(invoices: 2, gifts: [
+    ReceiptGift(id: 'v150', name: 'قسيمة شراء 150 جنيه', quantity: 2, unitValue: 150, isVoucher: true),
+    // Old receipts hold the gift's name only.
+    ReceiptGift(name: 'كلير 90 مل'),
+  ]);
 }
 
-Widget _host(Widget child, FakeFirebaseFirestore db, {bool dark = false, String lang = 'ar'}) =>
+Widget _host(Widget child, BranchSpendLoader load, {bool dark = false, String lang = 'ar'}) =>
     ProviderScope(
       overrides: [
-        firestoreProvider.overrideWithValue(db),
+        firestoreProvider.overrideWithValue(FakeFirebaseFirestore()),
+        branchSpendLoaderProvider.overrideWithValue(load),
         localeProvider.overrideWith((ref) => Locale(lang)),
       ],
       child: legacy.MaterialApp(
@@ -114,8 +92,7 @@ void main() {
     testWidgets('360dp ${dark ? 'dark' : 'light'}: daily view keeps the journey texts and numbers',
         (tester) async {
       await _size(tester, const Size(360, 780));
-      final db = await _db();
-      await tester.pumpWidget(_host(CampaignGiftBalanceDialog(event: _event()), db, dark: dark));
+      await tester.pumpWidget(_host(CampaignGiftBalanceDialog(event: _event()), _spend, dark: dark));
       await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull);
@@ -149,8 +126,8 @@ void main() {
 
   testWidgets('no receipts: «0 فاتورة» is one text', (tester) async {
     await _size(tester, const Size(360, 780));
-    final db = await _db(withReceipts: false);
-    await tester.pumpWidget(_host(CampaignGiftBalanceDialog(event: _event()), db));
+    Future<BranchSpend> load(BranchSpendQuery q) => _spend(q, withReceipts: false);
+    await tester.pumpWidget(_host(CampaignGiftBalanceDialog(event: _event()), load));
     await tester.pumpAndSettle();
     expect(find.text('0 فاتورة'), findsOneWidget);
     expect(find.text('0 قطعة'), findsNWidgets(3)); // total + each gift
@@ -160,8 +137,8 @@ void main() {
       (tester) async {
     final handle = tester.ensureSemantics();
     await _size(tester, const Size(360, 780));
-    final db = await _db(withReceipts: false);
-    await tester.pumpWidget(_host(CampaignGiftBalanceDialog(event: _event()), db));
+    Future<BranchSpend> load(BranchSpendQuery q) => _spend(q, withReceipts: false);
+    await tester.pumpWidget(_host(CampaignGiftBalanceDialog(event: _event()), load));
     await tester.pumpAndSettle();
 
     expect(find.bySemanticsLabel('0 فاتورة'), findsOneWidget);
@@ -176,8 +153,7 @@ void main() {
 
   testWidgets('stock view: remaining in the gift row, status label, kit theme', (tester) async {
     await _size(tester, const Size(360, 780));
-    final db = await _db();
-    await tester.pumpWidget(_host(CampaignGiftBalanceDialog(event: _event()), db));
+    await tester.pumpWidget(_host(CampaignGiftBalanceDialog(event: _event()), _spend));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('رصيد ومخزون الهدايا'));
@@ -201,8 +177,7 @@ void main() {
 
   testWidgets('date navigation: previous day has nothing, all time counts again', (tester) async {
     await _size(tester, const Size(360, 780));
-    final db = await _db();
-    await tester.pumpWidget(_host(CampaignGiftBalanceDialog(event: _event()), db));
+    await tester.pumpWidget(_host(CampaignGiftBalanceDialog(event: _event()), _spend));
     await tester.pumpAndSettle();
 
     await tester.tap(find.byTooltip('اليوم السابق'));
@@ -220,8 +195,7 @@ void main() {
 
   testWidgets('wide (>= 600dp): a basic dialog, not full screen', (tester) async {
     await _size(tester, const Size(1000, 900));
-    final db = await _db();
-    await tester.pumpWidget(_host(CampaignGiftBalanceDialog(event: _event()), db));
+    await tester.pumpWidget(_host(CampaignGiftBalanceDialog(event: _event()), _spend));
     await tester.pumpAndSettle();
     expect(find.byType(AppBar), findsNothing);
     expect(find.byType(Dialog), findsOneWidget);
@@ -230,8 +204,7 @@ void main() {
 
   testWidgets('English is left to right', (tester) async {
     await _size(tester, const Size(360, 780));
-    final db = await _db();
-    await tester.pumpWidget(_host(CampaignGiftBalanceDialog(event: _event()), db, lang: 'en'));
+    await tester.pumpWidget(_host(CampaignGiftBalanceDialog(event: _event()), _spend, lang: 'en'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     final ctx = tester.element(find.text('قسيمة شراء 150 جنيه'));
@@ -241,15 +214,13 @@ void main() {
   testWidgets('a pinned branch from SharedPreferences is selected', (tester) async {
     SharedPreferences.setMockInitialValues({'pinned_branch_global': _branch});
     await _size(tester, const Size(360, 780));
-    final db = await _db();
-    await tester.pumpWidget(_host(CampaignGiftBalanceDialog(event: _event()), db));
+    await tester.pumpWidget(_host(CampaignGiftBalanceDialog(event: _event()), _spend));
     await tester.pumpAndSettle();
     expect(find.text('إلغاء التثبيت'), findsOneWidget);
   });
 
   testWidgets('show() opens it and «إغلاق نافذة الرصيد» closes it', (tester) async {
     await _size(tester, const Size(360, 780));
-    final db = await _db();
     await tester.pumpWidget(_host(
       Builder(
         builder: (context) => Center(
@@ -259,7 +230,7 @@ void main() {
           ),
         ),
       ),
-      db,
+      _spend,
     ));
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
@@ -276,8 +247,7 @@ void main() {
   for (final lang in ['en', 'hi']) {
     testWidgets('$lang: same numbers, no fixed Arabic text', (tester) async {
       await _size(tester, const Size(360, 1200));
-      final db = await _db();
-      await tester.pumpWidget(_host(CampaignGiftBalanceDialog(event: _event()), db, lang: lang));
+      await tester.pumpWidget(_host(CampaignGiftBalanceDialog(event: _event()), _spend, lang: lang));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
 

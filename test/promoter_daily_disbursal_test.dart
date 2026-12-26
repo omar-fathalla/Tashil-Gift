@@ -2,10 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:al_mraay/features/admin/domain/event_model.dart';
+import 'package:al_mraay/features/client_portal/domain/branch_spend.dart';
 import 'package:al_mraay/features/client_portal/presentation/widgets/campaign_gift_balance_dialog.dart';
 import 'package:al_mraay/core/localization/app_strings.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
   group('Promoter Daily Disbursal & Stock Balance System Tests', () {
     final sampleEvent = EventModel(
       id: 'event_test_1',
@@ -53,6 +57,9 @@ void main() {
     testWidgets('CampaignGiftBalanceDialog renders with M3 tabs and daily disbursal header', (tester) async {
       await tester.pumpWidget(
         ProviderScope(
+          overrides: [
+            branchSpendLoaderProvider.overrideWithValue((_) async => const BranchSpend(invoices: 0, gifts: [])),
+          ],
           child: MaterialApp(
             home: Scaffold(
               body: Builder(
@@ -93,6 +100,9 @@ void main() {
     testWidgets('Switching between Daily Disbursals tab and Stock Balance tab works smoothly', (tester) async {
       await tester.pumpWidget(
         ProviderScope(
+          overrides: [
+            branchSpendLoaderProvider.overrideWithValue((_) async => const BranchSpend(invoices: 0, gifts: [])),
+          ],
           child: MaterialApp(
             home: Scaffold(
               body: Builder(

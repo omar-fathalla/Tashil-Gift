@@ -36,6 +36,11 @@ const LIMITS = {
     { name: "min", windowMs: MINUTE, max: 30 },
     { name: "day", windowMs: DAY, max: 1500 },
   ],
+  // TAG-220: gifts handed out per branch and day (branchGiftSpend callable).
+  branchSpend: [
+    { name: "min", windowMs: MINUTE, max: 30 },
+    { name: "day", windowMs: DAY, max: 1500 },
+  ],
   // TAG-71: campaign branches for all-branches campaigns (listCampaignBranches).
   campaignBranches: [
     { name: "min", windowMs: MINUTE, max: 20 },
