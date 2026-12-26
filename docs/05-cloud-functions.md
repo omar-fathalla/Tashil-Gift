@@ -18,6 +18,7 @@
 | `decrementCampaignPrize` | callable | `security_functions.js` | صرف الهدية: أهلية + شرائح + خصم مخزون في transaction |
 | `setUserRole` | callable | `security_functions.js` | تعيين custom claims للأدوار |
 | `dryRunCampaignEligibility` | callable | `campaign_dry_run.js` | «جرّب على فاتورة» للـ staff، من غير كتابة |
+| `findAcceptedCopy` | callable | `receipt_accepted_copy.js` | TAG-207: للـ staff، قبل إعادة الفحص: السجل المقبول أو الملعوب لنفس الورقة (`copy`) وحالة الفاتورة نفسها (`own`)، بعدد الفرص الباقية. من غير كتابة |
 | `updateBranchAllocations` | callable | `branch_allocations.js` | حفظ أرصدة الفروع وتسوية نهاية الأسبوع |
 | `sendWinnerWhatsApp` | callable | `winner_whatsapp.js` | رسالة WhatsApp للفائز |
 | `partnerPortalInfo` | callable | `partner_portal.js` | اسم ولوجو الشركة وإصدارات بيانات الدخول |

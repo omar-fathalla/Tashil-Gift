@@ -51,19 +51,27 @@ function fakeDb(initial = {}) {
     };
   }
   function collection(name) {
+    const matches = (x, op, value) => {
+      if (op === "==") return x === value;
+      if (op === "array-contains-any") return Array.isArray(x) && x.some((y) => value.includes(y));
+      return false;
+    };
+    const query = (filters, max = Infinity) => ({
+      where: (field, op, value) => query(filters.concat([[field, op, value]]), max),
+      limit: (n) => query(filters, n),
+      get: async () => {
+        const docs = [];
+        for (const [path, data] of store) {
+          const rest = path.slice(name.length + 1);
+          if (!path.startsWith(name + "/") || rest.includes("/") || docs.length >= max) continue;
+          if (filters.every(([field, op, value]) => matches(data[field], op, value))) docs.push(snap(path));
+        }
+        return { docs, empty: docs.length === 0, size: docs.length };
+      },
+    });
     return {
       doc: (id) => ref(`${name}/${id === undefined ? `auto${++autoId}` : id}`),
-      where: (field, op, value) => ({
-        get: async () => {
-          const docs = [];
-          for (const [path, data] of store) {
-            const rest = path.slice(name.length + 1);
-            if (!path.startsWith(name + "/") || rest.includes("/")) continue;
-            if (op === "==" && data[field] === value) docs.push(snap(path));
-          }
-          return { docs, empty: docs.length === 0, size: docs.length };
-        },
-      }),
+      where: (field, op, value) => query([[field, op, value]]),
       get: async () => {
         const docs = [...store.keys()]
           .filter((p) => p.startsWith(name + "/") && !p.slice(name.length + 1).includes("/"))
@@ -80,7 +88,7 @@ function fakeDb(initial = {}) {
     runTransaction: async (fn) => {
       const writes = [];
       const tx = {
-        get: async (r) => snap(r.path),
+        get: async (r) => (r.path ? snap(r.path) : r.get()),
         set: (r, data, opts) => writes.push(() => apply(r.path, data, opts && opts.merge)),
         update: (r, data) => writes.push(() => {
           if (!store.has(r.path)) throw new Error(`NOT_FOUND ${r.path}`);
