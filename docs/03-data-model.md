@@ -7,7 +7,7 @@
 | `events/{eventId}` | الحملة (`EventModel`) | الأدمن، الـ anonymous لو الحملة `isActive`، الشريك لنفس الشركة | الأدمن |
 | `events/{id}/content/{docId}` | منتجات الحملة والبرومبت (`products`, `products_N`, `prompt`) — TAG-62 | زي الحملة | الأدمن |
 | `events/{id}/sharded_counters/.../shards` | عدادات موزّعة للحملة | الأدمن والشريك | الأدمن |
-| `receipts_transactions/{txId}` | كل فاتورة اترفعت ونتيجة الـ AI والهدايا المصروفة | الأدمن، صاحب الرفع، الشريك لنفس الشركة | anonymous بشروط `validAnonymousReceipt`، الشريك ops، الأدمن. صرف الهدايا من السيرفر |
+| `receipts_transactions/{txId}` | كل فاتورة اترفعت ونتيجة الـ AI والهدايا المصروفة | الأدمن، صاحب الرفع، الشريك لنفس الشركة | anonymous بشروط `validAnonymousReceipt`، الشريك ops، الأدمن. صرف الهدايا من السيرفر. `superseded_by` = محاولة مرفوضة مخفية ورا السجل المقبول لنفس الورقة (TAG-207) |
 | `companies/{id}` | الشركات (فيها بيانات دخول البوابات) | الأدمن | الأدمن |
 | `company_products_meta/{slug}` | `version` و`updatedAt` لكتالوج الشركة (TAG-99) | الأدمن، والشريك لشركته، والمجهول لو الشركة في `public_company_slugs` (TAG-71) | السيرفر بس (trigger) |
 | `public_company_slugs/{slug}` | الشركات اللي ليها حملة شغالة (`slug`, `eventIds`, `updatedAt`)، مستند لكل slug كتالوج (يونيليفر: `512` و`unilever`). الشرط: `(isActive ?? true) && (isPromoterActive ?? isActive ?? true)` (TAG-71). المستند `_ready` مش شركة: ده مفتاح تشغيل القيود الجديدة في الـ rules (من غيره قراية المجهول زي قبل TAG-71) | الأدمن | السيرفر بس (trigger `onEventWrittenPublicSlugs` وسكربت `reconcile_public_company_slugs.js`) |

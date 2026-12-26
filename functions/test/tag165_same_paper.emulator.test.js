@@ -39,3 +39,35 @@ test("race: full and short claimed together", { skip: !RUN }, async () => {
     assert.strictEqual(e.allocatedPrizes[0].remainingQuantity, 4);
   }
 });
+
+test("TAG-207: staff claims of two records with one number, together: stock taken once", { skip: !RUN }, async () => {
+  const db = admin.firestore();
+  const { findAcceptedCopyHandler } = require("../receipt_accepted_copy");
+  const staff = { uid: "admin", token: { role: "admin", firebase: { sign_in_provider: "password" } } };
+  for (const number of ["113/3/201/211226", "0042000117735"]) {
+    const E = `tag207_${Date.now()}`;
+    await db.collection("events").doc(E).set({
+      companySlug: "tag207", isActive: true, balanceMode: "campaign_only", allowMultipleChances: false,
+      maxChancesPerReceipt: 1, branchIds: ["chain_201"],
+      allocatedPrizes: [{ giftId: "g", name: "هدية", giftType: "voucher", unitValue: 50, branchId: "chain_201", remainingQuantity: 5 }],
+    });
+    const ids = [deterministicDocId(E, number), `${E}_attempt`];
+    for (const id of ids) {
+      await db.collection("receipts_transactions").doc(id).set({
+        campaignId: E, companySlug: "tag207", submittedByUid: "rep", status: "accepted", receipt_number: number,
+        component_receipt_numbers: [number], branch_id: "chain_201", receipt_date: "21/12/2026", chances_earned: 1, game_played: false,
+        extracted_products: [{ name: "أ", barcode: "111", price: 200, quantity: 1, isTargetCompany: true }],
+      });
+    }
+    const results = await Promise.allSettled(ids.map((id) => applyCampaignPrizeClaim(db, {
+      eventId: E, receiptId: id, actor: { staff: true, uid: "admin" },
+      decrements: [{ prizeIdentifier: "g", branchId: "chain_201", count: 1 }], receiptPatch: { game_played: true },
+    })));
+    const paid = results.findIndex((r) => r.status === "fulfilled");
+    assert.strictEqual(results.filter((r) => r.status === "rejected").length, 1, JSON.stringify(results));
+    assert.strictEqual(results[1 - paid].reason.details && results[1 - paid].reason.details.reason, "duplicate_receipt");
+    assert.strictEqual((await db.collection("events").doc(E).get()).data().allocatedPrizes[0].remainingQuantity, 4);
+    const { copy } = await findAcceptedCopyHandler(db, { auth: staff, data: { receiptId: ids[1 - paid] } });
+    assert.deepStrictEqual([copy.receiptId, copy.claimed, copy.chancesLeft], [ids[paid], true, 0]);
+  }
+});

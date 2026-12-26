@@ -131,6 +131,11 @@ const { dryRunCampaignEligibilityHandler } = require("./campaign_dry_run");
 exports.dryRunCampaignEligibility = onCall(callableOptions, (request) =>
   dryRunCampaignEligibilityHandler(db, request));
 
+const { findAcceptedCopyHandler } = require("./receipt_accepted_copy");
+/** TAG-207: staff-only, read-only: the accepted record of the same paper, before a recheck. */
+exports.findAcceptedCopy = onCall(callableOptions, (request) =>
+  findAcceptedCopyHandler(db, request));
+
 const { saveCampaignEditHandler } = require("./campaign_edit_save");
 /** TAG-38: campaign edit save (admins). Stock merged from the stored rows; stockRev guards re-allocations. */
 exports.saveCampaignEdit = onCall(callableOptions, (request) =>
