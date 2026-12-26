@@ -172,6 +172,25 @@ class AppErrorHandler {
     return 'حدث خطأ أثناء معالجة بيانات الفاتورة. يرجى التأكد من وضوح الصورة وإعادة المحاولة.';
   }
 
+  /// TAG-215: a failed save on the balances screen. The server's own Arabic
+  /// reason is shown as it is; anything else never talks about a receipt or a
+  /// photo, and never says nothing was saved, because a lost answer looks the same.
+  static String stockSaveMessage(Object error, {bool isAr = true}) {
+    final raw = error.toString().replaceFirst('Exception: ', '').trim();
+    if (error is Exception && error is! FirebaseException && RegExp(r'^[^a-zA-Z]*[\u0600-\u06FF]').hasMatch(raw)) {
+      return raw;
+    }
+    final lower = raw.toLowerCase();
+    if (lower.contains('rate limit') || lower.contains('resource-exhausted')) {
+      return isAr
+          ? 'حاولت تحفظ كذا مرة ورا بعض. استنى دقيقة وحاول تاني.'
+          : 'Too many saves in a row. Wait a minute and try again.';
+    }
+    return isAr
+        ? 'السيرفر ما أكّدش حفظ الأرصدة. صوّر الأرقام اللي كتبتها، وحدّث الصفحة وراجع الأرصدة قبل ما تحفظ تاني.'
+        : 'The server did not confirm the save. Note your numbers, then reload and check the balances before saving again.';
+  }
+
   /// TAG-50: the friendly message plus the raw Firebase code and message, so
   /// the real cause of a failed save is visible (and can be reported).
   static String getMessageWithCode(dynamic error, {String? defaultMessage}) {

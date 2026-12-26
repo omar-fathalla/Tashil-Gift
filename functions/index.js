@@ -230,7 +230,8 @@ exports.listCampaignBranches = onCall(callableOptions, (request) =>
 
 const { updateBranchAllocationsHandler } = require("./branch_allocations");
 /** Branch balances save + weekend settlement (company portal ops users and staff). */
-exports.updateBranchAllocations = onCall(callableOptions, (request) =>
+// TAG-215: it reads every receipt of the campaign (only the fields it needs).
+exports.updateBranchAllocations = onCall({ ...callableOptions, memory: "1GiB" }, (request) =>
   updateBranchAllocationsHandler(db, request));
 
 // prod: tashil-gift hosts + gift.sw-point.com (unchanged); dev: the
