@@ -36,6 +36,7 @@ function setup(receipts, events = { E: event() }) {
     const query = (filters) => ({
       where: (f, op, v) => query(filters.concat([[f, op, v]])),
       limit: () => query(filters),
+      select: () => query(filters),
       get: async () => {
         const all = await c.get();
         const docs2 = all.docs.filter((d) => filters.every(([f, op, v]) => {

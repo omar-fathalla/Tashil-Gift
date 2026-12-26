@@ -59,6 +59,7 @@ function fakeDb(initial = {}) {
     const query = (filters, max = Infinity) => ({
       where: (field, op, value) => query(filters.concat([[field, op, value]]), max),
       limit: (n) => query(filters, n),
+      select: () => query(filters, max),
       get: async () => {
         const docs = [];
         for (const [path, data] of store) {

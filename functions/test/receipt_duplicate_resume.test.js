@@ -5,7 +5,7 @@ const { checkReceiptDuplicateHandler, deterministicDocId, giftLabel, resumeInfo 
 function db(existing) {
   const id = deterministicDocId("E", "123");
   const docs = { [id]: existing };
-  const q = { where: () => q, limit: () => q, get: async () => ({ docs: [] }) };
+  const q = { where: () => q, limit: () => q, select: () => q, get: async () => ({ docs: [] }) };
   return {
     collection: (n) => n === "events"
       ? { doc: () => ({ get: async () => ({ exists: true, data: () => ({ companySlug: "469", branchNames: [], eventName: "مهرجان" }) }) }) }

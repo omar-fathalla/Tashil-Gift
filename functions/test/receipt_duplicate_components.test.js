@@ -19,6 +19,7 @@ function fakeDb(receipts, event = { companySlug: "583", allowComplementaryReceip
   const query = (filters) => ({
     where: (f, op, v) => query(filters.concat([[f, op, v]])),
     limit: () => query(filters),
+    select: () => query(filters),
     get: async () => ({
       docs: Object.entries(receipts)
         .filter(([, d]) => filters.every((f) => match(d, f)))
@@ -30,7 +31,7 @@ function fakeDb(receipts, event = { companySlug: "583", allowComplementaryReceip
       if (name === "events") return { doc: () => ({ get: async () => ({ exists: true, data: () => event }) }) };
       if (name === "rateLimits") return { doc: () => ({}) };
       return {
-        doc: (id) => ({ get: async () => ({ exists: !!receipts[id], data: () => receipts[id] }) }),
+        doc: (id) => ({ get: async () => ({ id, exists: !!receipts[id], data: () => receipts[id] }) }),
         ...query([]),
       };
     },

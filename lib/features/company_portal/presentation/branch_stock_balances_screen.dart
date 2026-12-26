@@ -361,7 +361,7 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              '${isAr ? 'خطأ أثناء الحفظ:' : 'Error saving:'} ${AppErrorHandler.getFriendlyMessage(e)}',
+              '${isAr ? 'خطأ أثناء الحفظ:' : 'Error saving:'} ${AppErrorHandler.stockSaveMessage(e, isAr: isAr)}',
               style: GoogleFonts.cairo(),
             ),
             backgroundColor: colorScheme.error,
@@ -896,7 +896,7 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
         messenger.showSnackBar(
           SnackBar(
             content: Text(
-              '${isAr ? '⚠️ خطأ أثناء إجراء التسوية:' : '⚠️ Error executing settlement:'} ${AppErrorHandler.getFriendlyMessage(e)}',
+              '${isAr ? '⚠️ خطأ أثناء إجراء التسوية:' : '⚠️ Error executing settlement:'} ${AppErrorHandler.stockSaveMessage(e, isAr: isAr)}',
               style: GoogleFonts.cairo(),
             ),
             backgroundColor: Theme.of(context).colorScheme.error,
