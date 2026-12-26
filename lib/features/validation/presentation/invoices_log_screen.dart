@@ -25,6 +25,7 @@ import '../../../core/services/firebase_service.dart';
 import '../../../core/services/company_gifts_service.dart';
 import '../../../core/services/ai_receipt_service.dart';
 import '../../../core/services/receipt_deduplication_helper.dart';
+import '../../../core/services/accepted_copy_lookup.dart';
 import '../../../core/services/company_products_service.dart';
 import '../../../core/services/retail_chains_service.dart';
 import '../../admin/domain/retail_chain_model.dart';
@@ -970,6 +971,19 @@ class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> {
       // 2. Delete document from Firestore
       await firestore.collection('receipts_transactions').doc(docId).delete();
 
+      // TAG-207: refused attempts hidden behind this record show again.
+      try {
+        final hidden = await firestore
+            .collection('receipts_transactions')
+            .where('superseded_by', isEqualTo: docId)
+            .get();
+        for (final d in hidden.docs) {
+          await d.reference.update({'superseded_by': FieldValue.delete(), 'superseded_at': FieldValue.delete()});
+        }
+      } catch (e) {
+        debugPrint('Notice: hidden refused attempts not restored: $e');
+      }
+
       // 3. Delete its image files, but only those no other receipt uses.
       if (imagePaths.isEmpty) {
         imagePaths = ReceiptImageStorage.pathsOf({
@@ -1419,6 +1433,11 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
     setState(() => _recheckingDocIds.add(docId));
 
     try {
+      if (await _stopRecheck(
+        docId: docId, inv: inv, activeCountry: activeCountry, strings: strings, colorScheme: colorScheme, isAr: isAr,
+      )) {
+        return;
+      }
       EventModel? activeEvent = event;
       final firestore = ref.read(firestoreProvider);
 
@@ -1533,6 +1552,104 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
     }
   }
 
+  /// Test hook (TAG-207): the quick recheck of [inv].
+  @visibleForTesting
+  Future<void> debugRecheck(Map<String, dynamic> inv, EventModel event) => _executeRecheck(
+        inv: inv,
+        event: event,
+        eventsMap: {event.id: event},
+        isFullAiScan: false,
+        strings: AppStrings.of(ref),
+        colorScheme: Theme.of(context).colorScheme,
+        activeCountry: ref.read(activeCountryProvider),
+        isAr: true,
+      );
+
+  /// TAG-207: true when the recheck must stop, because this paper is already
+  /// accepted (another record of it, or this one with its game played). It
+  /// throws when the server does not answer, so nothing is accepted blindly.
+  Future<bool> _stopRecheck({
+    required String docId,
+    required Map<String, dynamic> inv,
+    required CountryCurrency activeCountry,
+    required AppStrings strings,
+    required ColorScheme colorScheme,
+    required bool isAr,
+    String campaignId = '',
+    AiReceiptAnalysisResult? read,
+    String? branchId,
+  }) async {
+    final found = await ref.read(acceptedCopyLookupProvider).find(
+          docId,
+          campaignId: campaignId,
+          read: read,
+          branchId: branchId,
+        );
+    final refused = inv['status'] == 'rejected' || inv['is_valid'] == false;
+    final stop = RecheckStop.of(found, refused: refused);
+    if (stop == null) return false;
+
+    final firestore = ref.read(firestoreProvider);
+    final receipts = firestore.collection('receipts_transactions');
+    if (refused && stop.onCopy) {
+      await AcceptedCopyLookup.markSuperseded(firestore, docId, stop.receipt.receiptId);
+    } else if (refused) {
+      await AcceptedCopyLookup.restorePlayed(firestore, docId);
+    }
+    if (mounted) {
+      setState(() {
+        _invoicesRevisionCounter++;
+        _cachedAllInvoices = null;
+        _lastAllInvoicesCacheKey = null;
+      });
+    }
+    if (!mounted) return true;
+    if (!stop.canPlay) {
+      _showRecheckStopDialog(stop, isAr);
+      return true;
+    }
+
+    final accepted = (await receipts.doc(stop.receipt.receiptId).get()).data();
+    final event = accepted == null
+        ? null
+        : await firestore.collection('events').doc((accepted['campaignId'] ?? '').toString()).get();
+    if (!mounted) return true;
+    if (accepted == null || event == null || !event.exists) {
+      _showRecheckStopDialog(stop, isAr, gameUnavailable: true);
+      return true;
+    }
+    final campaign = EventModel.fromFirestore(event);
+    await _runQuickRuleRecheck(
+      docId: stop.receipt.receiptId,
+      inv: {...accepted, 'id': stop.receipt.receiptId},
+      activeEvent: campaign,
+      companyEvents: [campaign],
+      eventsMap: {campaign.id: campaign},
+      activeCountry: activeCountry,
+      strings: strings,
+      colorScheme: colorScheme,
+      isAr: isAr,
+      playOnly: stop,
+    );
+    return true;
+  }
+
+  void _showRecheckStopDialog(RecheckStop stop, bool isAr, {bool gameUnavailable = false}) {
+    final text = gameUnavailable ? stop.gameUnavailableMessage(isAr) : stop.message(isAr);
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        key: const ValueKey('recheck_stop_dialog'),
+        icon: Icon(Icons.info_outline_rounded, color: Theme.of(ctx).colorScheme.primary),
+        title: Text(stop.title(isAr), textAlign: TextAlign.center),
+        content: Text(text, textAlign: TextAlign.center),
+        actions: [
+          FilledButton(onPressed: () => Navigator.pop(ctx), child: Text(isAr ? 'تمام' : 'OK')),
+        ],
+      ),
+    );
+  }
+
   Future<void> _runQuickRuleRecheck({
     required String docId,
     required Map<String, dynamic> inv,
@@ -1543,6 +1660,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
     required AppStrings strings,
     required ColorScheme colorScheme,
     required bool isAr,
+    RecheckStop? playOnly,
   }) async {
     final firestore = ref.read(firestoreProvider);
     final currentUser = ref.read(firebaseAuthProvider).currentUser;
@@ -1554,7 +1672,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
 
     // If zero products are saved in the rejected record and an image exists,
     // quick rule matching on an empty list is impossible. Auto-fallback to Full AI Recheck!
-    if (rawProducts.isEmpty && hasImage) {
+    if (playOnly == null && rawProducts.isEmpty && hasImage) {
       await _runFullAiRecheck(
         docId: docId,
         inv: inv,
@@ -1628,6 +1746,11 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
       campaigns: orderedCampaigns,
     );
 
+    if (playOnly != null && summary.qualifiedCampaigns.isEmpty) {
+      _showRecheckStopDialog(playOnly, isAr, gameUnavailable: true);
+      return;
+    }
+
     if (summary.qualifiedCampaigns.isNotEmpty) {
       final winningEval = summary.qualifiedCampaigns.firstWhere(
         (e) => e.campaign.id == activeEvent.id,
@@ -1637,26 +1760,42 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
 
       final int chances = winningEval.totalChances > 0 ? winningEval.totalChances : 1;
 
-      final bool isInteractiveReward = (winningCampaign.gameType.trim().toLowerCase() == 'choosegift') ||
-          (winningCampaign.gameType.trim().toLowerCase() == 'wheel') ||
-          (winningCampaign.gameType.trim().toLowerCase() == 'scratch') ||
-          (winningCampaign.gameType.trim().toLowerCase() == 'scratchcard') ||
-          (winningEval.resolvedLinkedGifts.length > 1 && winningCampaign.gameType.trim().toLowerCase() != 'directgift');
-
-      final claimedGifts = <Map<String, dynamic>>[];
-      if (!isInteractiveReward) {
-        for (final g in winningEval.resolvedLinkedGifts) {
-          claimedGifts.add({
-            'giftId': g.giftId,
-            'giftName': g.giftName,
-            'quantity': g.quantity,
-            'unitValue': g.unitValue,
-            'isVoucher': g.isVoucher,
-          });
-        }
-      }
-
       final canonical = winningEval.resolvedBranchName ?? _normalizeBranchName(rawBranch, winningCampaign.branchNames, isAr);
+
+      // TAG-207: the accepted record of this paper is only opened for its game.
+      if (playOnly != null) {
+        if (!mounted) return;
+        _showRecheckSuccessDialog(
+          context: context,
+          isAr: isAr,
+          strings: strings,
+          winningCampaign: winningCampaign,
+          isReassignedToSisterCampaign: winningCampaign.id != activeEvent.id,
+          prizeTitle: winningEval.designatedPrize,
+          docId: docId,
+          totalChances: (inv['chances_earned'] as num?)?.toInt() ?? playOnly.receipt.chancesLeft,
+          acceptedNotice: playOnly.message(isAr),
+          resolvedBranchId: winningEval.resolvedBranchId,
+          resolvedBranchName: canonical,
+          resolvedLinkedGifts: winningEval.resolvedLinkedGifts,
+          appliedRules: [for (final m in winningEval.matchedRules) m.rule],
+          awardRounds: winningCampaign.spendLadderMode == 'consuming'
+              ? SpendAwardRound.expand(winningEval.matchedRules)
+              : const [],
+          resolvedUnitValue: winningEval.resolvedUnitValue,
+          resolvedIsVoucher: winningEval.resolvedIsVoucher,
+          onViewAccepted: () {
+            setState(() {
+              _invoicesRevisionCounter++;
+              _cachedAllInvoices = null;
+              _lastAllInvoicesCacheKey = null;
+              _statusFilter = 'accepted';
+              _selectedCampaignId = winningCampaign.id;
+            });
+          },
+        );
+          return;
+      }
       final spend = PromotionalRuleMatcher.spendTotals(
         products: products,
         rules: winningCampaign.promotionalRules,
@@ -1667,21 +1806,15 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
           : (winningEval.qualifyingSpend > 0 ? winningEval.qualifyingSpend : targetTotal);
       final double invoiceSpend = winningCampaign.spendLadderMode == 'consuming' ? spend.invoiceNet : promoSpend;
 
-      inv['is_valid'] = true;
-      inv['status'] = 'accepted';
-      inv['unfulfilled_conditions'] = <String>[];
-      inv['rejection_reason'] = null;
-      inv['target_company_total'] = promoSpend;
-      inv['total_value'] = invoiceSpend;
-      inv['campaignId'] = winningCampaign.id;
-      inv['campaign_name'] = winningCampaign.eventName;
-      inv['eventName'] = winningCampaign.eventName;
-      inv['chances_earned'] = chances;
-      inv['canonical_branch'] = canonical;
-      inv['branch_detected'] = canonical;
-      if (claimedGifts.isNotEmpty) inv['claimed_gifts'] = claimedGifts;
+      if (winningCampaign.id != (inv['campaignId'] ?? '').toString() &&
+          await _stopRecheck(
+            docId: docId, inv: inv, campaignId: winningCampaign.id,
+            activeCountry: activeCountry, strings: strings, colorScheme: colorScheme, isAr: isAr,
+          )) {
+        return;
+      }
 
-      await firestore.collection('receipts_transactions').doc(docId).update({
+      final accepted = await AcceptedCopyLookup.acceptUnlessPlayed(firestore, docId, {
         'is_valid': true,
         'status': 'accepted',
         'campaignId': winningCampaign.id,
@@ -1698,9 +1831,25 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
         'chances_earned': chances,
         'canonical_branch': canonical,
         'branch_detected': canonical,
-        if (claimedGifts.isNotEmpty) 'claimed_gifts': claimedGifts,
-        if (isInteractiveReward) 'game_played': false,
+        if ((inv['branch_id'] ?? '').toString().trim().isEmpty && (winningEval.resolvedBranchId ?? '').isNotEmpty)
+          'branch_id': winningEval.resolvedBranchId,
       });
+      if (!accepted) {
+        await _stopRecheck(docId: docId, inv: inv, activeCountry: activeCountry, strings: strings, colorScheme: colorScheme, isAr: isAr);
+        return;
+      }
+      inv['is_valid'] = true;
+      inv['status'] = 'accepted';
+      inv['unfulfilled_conditions'] = <String>[];
+      inv['rejection_reason'] = null;
+      inv['target_company_total'] = promoSpend;
+      inv['total_value'] = invoiceSpend;
+      inv['campaignId'] = winningCampaign.id;
+      inv['campaign_name'] = winningCampaign.eventName;
+      inv['eventName'] = winningCampaign.eventName;
+      inv['chances_earned'] = chances;
+      inv['canonical_branch'] = canonical;
+      inv['branch_detected'] = canonical;
 
       if (mounted) {
         setState(() {
@@ -1968,6 +2117,24 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
       campaigns: orderedCampaigns,
     );
 
+    // TAG-207: the new read may show a number, date or branch the refused
+    // photo did not, so the accepted record is looked up again with them.
+    if (result.receiptNumber.trim().isNotEmpty) {
+      final best = summary.qualifiedCampaigns.isEmpty
+          ? null
+          : summary.qualifiedCampaigns.firstWhere(
+              (e) => e.campaign.id == activeEvent.id,
+              orElse: () => summary.qualifiedCampaigns.first,
+            );
+      if (await _stopRecheck(
+        docId: docId, inv: inv, campaignId: best?.campaign.id ?? activeEvent.id,
+        read: result, branchId: best?.resolvedBranchId,
+        activeCountry: activeCountry, strings: strings, colorScheme: colorScheme, isAr: isAr,
+      )) {
+        return;
+      }
+    }
+
     if (summary.qualifiedCampaigns.isNotEmpty) {
       final winningEval = summary.qualifiedCampaigns.firstWhere(
         (e) => e.campaign.id == activeEvent.id,
@@ -1975,25 +2142,6 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
       );
       final winningCampaign = winningEval.campaign;
       final int chances = winningEval.totalChances > 0 ? winningEval.totalChances : 1;
-
-      final bool isInteractiveReward = (winningCampaign.gameType.trim().toLowerCase() == 'choosegift') ||
-          (winningCampaign.gameType.trim().toLowerCase() == 'wheel') ||
-          (winningCampaign.gameType.trim().toLowerCase() == 'scratch') ||
-          (winningCampaign.gameType.trim().toLowerCase() == 'scratchcard') ||
-          (winningEval.resolvedLinkedGifts.length > 1 && winningCampaign.gameType.trim().toLowerCase() != 'directgift');
-
-      final claimedGifts = <Map<String, dynamic>>[];
-      if (!isInteractiveReward) {
-        for (final g in winningEval.resolvedLinkedGifts) {
-          claimedGifts.add({
-            'giftId': g.giftId,
-            'giftName': g.giftName,
-            'quantity': g.quantity,
-            'unitValue': g.unitValue,
-            'isVoucher': g.isVoucher,
-          });
-        }
-      }
 
       final fullTotals = PromotionalRuleMatcher.spendTotals(
         products: result.extractedProducts,
@@ -2009,24 +2157,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
           : (winningEval.qualifyingSpend > 0 ? winningEval.qualifyingSpend : result.targetCompanyTotal);
       final canonical = winningEval.resolvedBranchName ?? _normalizeBranchName(result.branchDetected, winningCampaign.branchNames, isAr);
 
-      inv['is_valid'] = true;
-      inv['status'] = 'accepted';
-      inv['unfulfilled_conditions'] = <String>[];
-      inv['rejection_reason'] = null;
-      inv['target_company_total'] = eligibleSpend;
-      inv['total_value'] = totalSpend;
-      inv['campaignId'] = winningCampaign.id;
-      inv['campaign_name'] = winningCampaign.eventName;
-      inv['eventName'] = winningCampaign.eventName;
-      inv['chances_earned'] = chances;
-      inv['canonical_branch'] = canonical;
-      inv['branch_detected'] = canonical;
-      if (result.extractedProducts.isNotEmpty) {
-        inv['extracted_products'] = result.extractedProducts.map((p) => p.toJson()).toList();
-      }
-      if (claimedGifts.isNotEmpty) inv['claimed_gifts'] = claimedGifts;
-
-      await firestore.collection('receipts_transactions').doc(docId).update({
+      final accepted = await AcceptedCopyLookup.acceptUnlessPlayed(firestore, docId, {
         'is_valid': true,
         'status': 'accepted',
         'campaignId': winningCampaign.id,
@@ -2043,15 +2174,34 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
         'total_value': totalSpend,
         if (result.receiptNumber.isNotEmpty) 'receipt_number': result.receiptNumber,
         ...ReceiptDeduplicationHelper.componentFields(result.receiptNumber),
+        if (result.receiptDate.trim().isNotEmpty) 'receipt_date': result.receiptDate,
+        if ((winningEval.resolvedBranchId ?? '').isNotEmpty) 'branch_id': winningEval.resolvedBranchId,
         if (result.storeChainDetected.isNotEmpty) 'store_chain_detected': result.storeChainDetected,
         if (canonical.trim().isNotEmpty) 'branch_detected': canonical,
         'canonical_branch': canonical,
         'analysis_duration_seconds': result.durationSeconds,
         'ai_kpi_rating': result.kpiRating,
         'chances_earned': chances,
-        if (claimedGifts.isNotEmpty) 'claimed_gifts': claimedGifts,
-        if (isInteractiveReward) 'game_played': false,
       });
+      if (!accepted) {
+        await _stopRecheck(docId: docId, inv: inv, activeCountry: activeCountry, strings: strings, colorScheme: colorScheme, isAr: isAr);
+        return;
+      }
+      inv['is_valid'] = true;
+      inv['status'] = 'accepted';
+      inv['unfulfilled_conditions'] = <String>[];
+      inv['rejection_reason'] = null;
+      inv['target_company_total'] = eligibleSpend;
+      inv['total_value'] = totalSpend;
+      inv['campaignId'] = winningCampaign.id;
+      inv['campaign_name'] = winningCampaign.eventName;
+      inv['eventName'] = winningCampaign.eventName;
+      inv['chances_earned'] = chances;
+      inv['canonical_branch'] = canonical;
+      inv['branch_detected'] = canonical;
+      if (result.extractedProducts.isNotEmpty) {
+        inv['extracted_products'] = result.extractedProducts.map((p) => p.toJson()).toList();
+      }
 
       if (mounted) {
         setState(() {
@@ -2206,6 +2356,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
     double? resolvedUnitValue,
     bool resolvedIsVoucher = false,
     VoidCallback? onViewAccepted,
+    String? acceptedNotice,
   }) {
     final gameType = winningCampaign?.gameType.trim().toLowerCase() ?? '';
     final isChooseGift = gameType == 'choosegift' || (resolvedLinkedGifts.length > 1 && gameType != 'directgift');
@@ -2279,7 +2430,9 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
         title: Text(
           isReassignedToSisterCampaign
               ? (isAr ? 'تم استيفاء الشروط وتأهيل الفاتورة!' : 'Receipt Qualified for Campaign!')
-              : strings.recheckSuccessTitle,
+              : acceptedNotice != null
+                  ? (isAr ? 'الفاتورة دي مقبولة قبل كده' : 'This receipt is already accepted')
+                  : strings.recheckSuccessTitle,
           textAlign: TextAlign.center,
           style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 18),
         ),
@@ -2292,7 +2445,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                     ? (isAr
                         ? 'تبيّن بعد التدقيق أن الفاتورة مطابقة ومستوفاة لشروط حملة (${winningCampaign?.eventName ?? ""}) وتم اعتمادها بنجاح!'
                         : 'Receipt matches campaign (${winningCampaign?.eventName ?? ""}) and has been successfully approved!')
-                    : strings.recheckSuccessMessage,
+                    : acceptedNotice ?? strings.recheckSuccessMessage,
                 textAlign: TextAlign.center,
                 style: GoogleFonts.cairo(color: colorScheme.onSurfaceVariant, fontSize: 13.5),
               ),
@@ -2452,7 +2605,8 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
               ],
 
               const SizedBox(height: 10),
-              Text(
+              if (acceptedNotice == null)
+                Text(
                 isAr
                     ? 'تم تحديث حالة الفاتورة ونقلها تلقائياً إلى قسم "الفواتير المقبولة" وحذف سبب الرفض.'
                     : 'Status updated: Moved automatically to "Accepted Invoices" and rejection reason cleared.',

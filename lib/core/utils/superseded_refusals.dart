@@ -23,6 +23,11 @@ String? _paperKey(Map<String, dynamic> r) {
   return date.isEmpty ? null : '$campaign|$branch|$number|$date';
 }
 
+/// A refused attempt that a recheck found already accepted under another
+/// record (`superseded_by`, TAG-207). Deleting that record clears the field.
+bool isSupersededRefusal(Map<String, dynamic> r) =>
+    _isRefused(r) && (r['superseded_by'] ?? '').toString().isNotEmpty;
+
 /// [receipts] without the refused attempts of a paper that was accepted, so it
 /// shows as accepted only (TAG-206). The records themselves are not touched,
 /// and an uncertain match stays visible.
@@ -33,9 +38,10 @@ List<Map<String, dynamic>> withoutSupersededRefusals(
     for (final r in receipts)
       if (_isAccepted(r)) ?_paperKey(r),
   };
-  if (accepted.isEmpty) return receipts;
   return [
     for (final r in receipts)
-      if (!_isRefused(r) || !accepted.contains(_paperKey(r))) r,
+      if (!isSupersededRefusal(r) &&
+          (!_isRefused(r) || !accepted.contains(_paperKey(r))))
+        r,
   ];
 }
