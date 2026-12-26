@@ -111,7 +111,8 @@ test("the switch counts as off when it is false, has another value or cannot be 
     const db = fakeDb(docs({ on }));
     await claim(db);
     assert.strictEqual(goldLeft(db), 4);
-    assert.deepStrictEqual(db.reads, [SWITCH]);
+    // Its own read, and the one of the stock queue switch (TAG-218).
+    assert.deepStrictEqual(db.reads, [SWITCH, SWITCH]);
   }
 });
 
@@ -125,7 +126,7 @@ test("other claims in a wheel campaign work with the switch on, unlogged and wit
     const lines = await logged(t, () => claim(db, other));
     assert.strictEqual(goldLeft(db), 4, JSON.stringify(other));
     assert.strictEqual(lines.length, 0);
-    assert.deepStrictEqual(db.reads, []);
+    assert.deepStrictEqual(db.reads, [SWITCH]); // the stock queue switch (TAG-218)
   }
 });
 
