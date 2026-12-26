@@ -5,9 +5,10 @@ import 'package:al_mraay/core/localization/app_strings.dart';
 import 'package:al_mraay/core/localization/locale_provider.dart';
 import 'package:al_mraay/core/services/firebase_service.dart';
 import 'package:al_mraay/features/admin/domain/event_model.dart';
+import 'package:al_mraay/features/client_portal/domain/branch_spend.dart';
 import 'package:al_mraay/features/client_portal/presentation/widgets/campaign_gift_balance_dialog.dart';
 import 'package:al_mraay/features/client_portal/presentation/widgets/rep_receipt_capture_view.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:al_mraay/features/company_portal/domain/receipt_gift.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter/material.dart' as legacy;
 import 'package:flutter_localizations/flutter_localizations.dart' as legacy_l10n;
@@ -40,24 +41,15 @@ EventModel _event() => EventModel(
       ],
     );
 
-Future<FakeFirebaseFirestore> _db() async {
-  final db = FakeFirebaseFirestore();
-  await db.collection('receipts_transactions').doc('r1').set({
-    'companySlug': 'unilever',
-    'event_id': 'ev_tag134',
-    'is_valid': true,
-    'created_at': Timestamp.fromDate(DateTime.now()),
-    'branch_detected': _branch,
-    'claimed_gifts': [
-      {'giftId': 'v150', 'giftName': 'قسيمة شراء 150 جنيه', 'quantity': 2, 'unitValue': 150, 'isVoucher': true},
-    ],
-  });
-  return db;
-}
+/// What the server answers (TAG-220).
+Future<BranchSpend> _spend(BranchSpendQuery q) async => const BranchSpend(invoices: 1, gifts: [
+      ReceiptGift(id: 'v150', name: 'قسيمة شراء 150 جنيه', quantity: 2, unitValue: 150, isVoucher: true),
+    ]);
 
-Widget _balanceHost(FakeFirebaseFirestore db, String lang) => ProviderScope(
+Widget _balanceHost(String lang) => ProviderScope(
       overrides: [
-        firestoreProvider.overrideWithValue(db),
+        firestoreProvider.overrideWithValue(FakeFirebaseFirestore()),
+        branchSpendLoaderProvider.overrideWithValue(_spend),
         localeProvider.overrideWith((ref) => Locale(lang)),
       ],
       child: legacy.MaterialApp(
@@ -137,7 +129,7 @@ void main() {
     for (final (lang, rtl) in [('ar', true), ('en', false), ('hi', false)]) {
       testWidgets('$lang: previous-day arrow sits at the line start and points to it', (tester) async {
         await _size(tester);
-        await tester.pumpWidget(_balanceHost(await _db(), lang));
+        await tester.pumpWidget(_balanceHost(lang));
         await tester.pumpAndSettle();
 
         final prev = find.byKey(const ValueKey('rep-balance-prev-day'));
@@ -161,7 +153,7 @@ void main() {
 
     testWidgets('label follows the period: today, a past day, all time', (tester) async {
       await _size(tester);
-      await tester.pumpWidget(_balanceHost(await _db(), 'ar'));
+      await tester.pumpWidget(_balanceHost('ar'));
       await tester.pumpAndSettle();
       expect(find.text('منصرف اليوم'), findsOneWidget);
 
@@ -177,7 +169,7 @@ void main() {
 
     testWidgets('subtitle isolates a Latin company name', (tester) async {
       await _size(tester);
-      await tester.pumpWidget(_balanceHost(await _db(), 'ar'));
+      await tester.pumpWidget(_balanceHost('ar'));
       await tester.pumpAndSettle();
       expect(find.text('\u2068حملة الشتاء\u2069 (\u2068Unilever\u2069)'), findsOneWidget);
     });
@@ -185,7 +177,7 @@ void main() {
     for (final lang in ['en', 'hi']) {
       testWidgets('$lang: an Arabic campaign name keeps an RTL subtitle line', (tester) async {
         await _size(tester);
-        await tester.pumpWidget(_balanceHost(await _db(), lang));
+        await tester.pumpWidget(_balanceHost(lang));
         await tester.pumpAndSettle();
         final t = tester.widget<Text>(find.byKey(const ValueKey('rep-balance-subtitle')));
         expect(t.textDirection, TextDirection.rtl);
@@ -194,7 +186,7 @@ void main() {
 
     testWidgets('en: currency code, not the Arabic symbol', (tester) async {
       await _size(tester);
-      await tester.pumpWidget(_balanceHost(await _db(), 'en'));
+      await tester.pumpWidget(_balanceHost('en'));
       await tester.pumpAndSettle();
       expect(find.textContaining('ج.م'), findsNothing);
       expect(find.textContaining('300 EGP'), findsWidgets);

@@ -120,6 +120,11 @@ const { listBranchReceiptsHandler } = require("./list_branch_receipts");
 exports.listBranchReceipts = onCall(callableOptions, (request) =>
   listBranchReceiptsHandler(db, request));
 
+const { branchGiftSpendHandler } = require("./branch_gift_spend");
+/** TAG-220: gifts handed out per branch and day, for the rep's balance window. Read only. */
+exports.branchGiftSpend = onCall(callableOptions, (request) =>
+  branchGiftSpendHandler(db, request));
+
 const { sendWinnerWhatsAppHandler } = require("./winner_whatsapp");
 exports.sendWinnerWhatsApp = onCall(
   { ...callableOptions, secrets: [wahaApiKey] },
