@@ -636,6 +636,12 @@ class _ChooseGiftScreenState extends ConsumerState<ChooseGiftScreen>
 
   Future<void> _handleBackNavigation() async {
     if (_isConfirming) return;
+    // TAG-211: until the stored gifts are read nobody knows whether this
+    // receipt was played, so leaving must not treat it as unplayed and delete it.
+    if (!_ledgerReady) {
+      Navigator.of(context).pop();
+      return;
+    }
 
     final isAr = ref.read(localeProvider).languageCode == 'ar';
     final totalChances = widget.totalChances > 0 ? widget.totalChances : 1;

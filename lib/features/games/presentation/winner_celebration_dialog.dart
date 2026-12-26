@@ -8,6 +8,8 @@ import '../../../core/services/game_audio_service.dart';
 import '../../admin/domain/event_model.dart';
 import '../../company_portal/domain/whatsapp_gateway_service.dart';
 import '../../../core/localization/locale_provider.dart';
+import '../../../core/localization/app_strings.dart';
+import 'widgets/leave_with_chances_dialog.dart';
 
 /// Shows a world-class, celebratory M3 Winner Dialog with Confetti and Spring Motion
 Future<void> showWinnerCelebrationDialog({
@@ -713,12 +715,19 @@ class _WinnerCelebrationDialogState extends ConsumerState<WinnerCelebrationDialo
                           ),
                           const SizedBox(height: 8),
                           TextButton(
-                            onPressed: () {
+                            key: const ValueKey('leave_chances'),
+                            onPressed: () async {
+                              final leave = await confirmLeaveWithChances(
+                                context,
+                                strings: AppStrings.fromLocale(ref.read(localeProvider).languageCode),
+                                chances: widget.remainingChances,
+                              );
+                              if (!leave || !context.mounted) return;
                               Navigator.of(context).pop();
                               widget.onNextCustomer();
                             },
                             child: Text(
-                              'إنهاء واستلام الجوائز',
+                              AppStrings.fromLocale(ref.read(localeProvider).languageCode).leaveChancesButton,
                               style: GoogleFonts.cairo(
                                 fontSize: 13,
                                 fontWeight: FontWeight.w600,
