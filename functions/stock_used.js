@@ -24,8 +24,12 @@ const crypto = require("crypto");
 const { FieldValue } = require("firebase-admin/firestore");
 
 const SUBCOLLECTION = "stock_used";
-/** How long a claim waits before its count is moved onto the campaign. */
-const FOLD_DELAY_MS = 5000;
+/**
+ * How long a claim waits before its count is moved onto the campaign. The
+ * functions emulator runs events one after the other, so there the wait would
+ * hold up every other trigger.
+ */
+const FOLD_DELAY_MS = process.env.FUNCTIONS_EMULATOR === "true" ? 50 : 5000;
 /** Counts older than this mean the fold is not running: the claim folds itself. */
 const STALE_MS = 2 * 60 * 1000;
 
