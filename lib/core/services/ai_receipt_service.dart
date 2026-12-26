@@ -1616,6 +1616,48 @@ class AiReceiptService {
     );
   }
 
+  /// Whether a refusal reason of the reading says that the spend is below the
+  /// minimum. The caller drops such a reason only once a rule matched and the
+  /// final total reached the minimum.
+  ///
+  /// TAG-208: Arabic joins the preposition to the word («للحد الأدنى» has no
+  /// alef), so looking for «الحد الأدنى» alone kept a wrong reason and refused
+  /// a deserving receipt. The joined and indefinite forms count only when the
+  /// reason names nothing else, so a photo, date or branch reason stays.
+  @visibleForTesting
+  static bool isBelowMinimumComplaint(String reason) {
+    if (reason.contains('الحد الأدنى') || reason.contains('أقل من')) return true;
+    final text = reason.replaceAll(RegExp('[أإآ]'), 'ا').replaceAll('ى', 'ي');
+    if (!RegExp(r'(^|[^\u0621-\u064A])[وف]?(الحد|للحد|بالحد|لحد|بحد|حد)\s+(ال)?ادني').hasMatch(text)) {
+      return false;
+    }
+    const otherReasons = [
+      'صور', 'شاش', 'واضح', 'مقلوب', 'تاريخ', 'فرع', 'فروع', 'سلسل',
+      'تلاعب', 'شطب', 'خط اليد', 'يدوي', 'بون', 'مكرر', 'كمي', 'قطع',
+    ];
+    return !otherReasons.any(text.contains);
+  }
+
+  /// The refusal reasons that stay after a promotional rule matched: the ones
+  /// about the offer's own conditions go, and the ones about the spend go when
+  /// the final total [reachedMinimum]. Photo, fraud and date reasons stay.
+  @visibleForTesting
+  static List<String> reasonsAfterRuleMatch(
+    List<String> reasons, {
+    required bool reachedMinimum,
+  }) {
+    return reasons.where((c) {
+      final isPromoRuleComplaint = c.contains('شرط عرض') ||
+          c.contains('الكمية المشتراة') ||
+          c.contains('غير مستوفى') ||
+          c.contains('قطعة فقط') ||
+          c.contains('قطعتين') ||
+          c.contains('شراء 2') ||
+          c.contains('غير مشمول');
+      return !isPromoRuleComplaint && !(reachedMinimum && isBelowMinimumComplaint(c));
+    }).toList();
+  }
+
   /// The company total that agrees with the company lines (outside a
   /// consuming ladder). A sum above [readTotal] always wins (AIR-58). A sum
   /// below it wins only when there are company lines and each has a price and
@@ -3025,19 +3067,10 @@ isValid (boolean), receiptNumber (string), targetCompanyTotal (number), receiptD
                 .map((r) => r.effectiveMinSpend)
                 .fold<double>(minimumSpend, (min, s) => s > 0 && (min <= 0 || s < min) ? s : min);
 
-            final cleanedUnfulfilled = result.unfulfilledConditions.where((c) {
-              final lower = c.toLowerCase();
-              final isPromoRuleComplaint = lower.contains('شرط عرض') ||
-                  lower.contains('الكمية المشتراة') ||
-                  lower.contains('غير مستوفى') ||
-                  lower.contains('قطعة فقط') ||
-                  lower.contains('قطعتين') ||
-                  lower.contains('شراء 2') ||
-                  lower.contains('غير مشمول');
-              final isSpendComplaint = (promoMinSpendThreshold <= 0 || result.targetCompanyTotal >= promoMinSpendThreshold) &&
-                  (lower.contains('الحد الأدنى') || lower.contains('أقل من'));
-              return !isPromoRuleComplaint && !isSpendComplaint;
-            }).toList();
+            final cleanedUnfulfilled = reasonsAfterRuleMatch(
+              result.unfulfilledConditions,
+              reachedMinimum: promoMinSpendThreshold <= 0 || result.targetCompanyTotal >= promoMinSpendThreshold,
+            );
 
             final isStillFailed = cleanedUnfulfilled.isNotEmpty ||
                 (promoMinSpendThreshold > 0 && result.targetCompanyTotal < promoMinSpendThreshold) ||
