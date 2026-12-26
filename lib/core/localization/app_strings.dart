@@ -4284,6 +4284,24 @@ class AppStrings {
   );
   String get wheelTryAgain => _t(ar: 'حاول تاني', en: 'Try again', hi: 'फिर कोशिश करें');
   String get wheelSpinAgain => _t(ar: 'لف تاني', en: 'Spin again', hi: 'फिर घुमाएँ');
+  /// TAG-211: leaving a game before its chances are played.
+  String leaveChancesTitle(int chances) => _t(
+    ar: 'لسه ليك ${_arabicChances(chances)}',
+    en: chances == 1 ? 'You still have 1 chance' : 'You still have $chances chances',
+    hi: 'आपके पास अभी $chances मौके बाकी हैं',
+  );
+  String get leaveChancesBody => _t(
+    ar: 'لو خرجت دلوقتي العميل مش هياخد باقي هداياه. تقدر تكمّل بعدين لو رفعت نفس الفاتورة من نفس الجهاز.',
+    en: 'If you leave now, the customer misses the rest of their gifts. You can continue later by uploading the same receipt from this device.',
+    hi: 'अभी बाहर निकलने पर ग्राहक को बाकी उपहार नहीं मिलेंगे। बाद में इसी डिवाइस से वही बिल अपलोड करके जारी रख सकते हैं।',
+  );
+  String get leaveChancesStay => _t(ar: 'كمّل اللعب', en: 'Keep playing', hi: 'खेलना जारी रखें');
+  String get leaveChancesLeave => _t(ar: 'اخرج', en: 'Leave', hi: 'बाहर निकलें');
+  String get leaveChancesButton => _t(
+    ar: 'خروج من غير لعب الفرصة الباقية',
+    en: 'Leave without playing the remaining chance',
+    hi: 'बाकी मौका खेले बिना बाहर निकलें',
+  );
   String get repChancesCancelledOk => _t(ar: 'تمام', en: 'OK', hi: 'ठीक है');
 
   /// The out-of-stock line with the branch name. Many branch names already
