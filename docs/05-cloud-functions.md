@@ -15,6 +15,7 @@
 | `replaceReceipt` | callable | `receipt_replace.js` | إعادة رفع فاتورة موجودة (الفاتورة المعتمدة مقفولة لغير الـ staff) |
 | `logReceiptSaveFailure` | callable | `receipt_save_failure_log.js` | تسجيل فشل حفظ الفاتورة للتشخيص |
 | `listBranchReceipts` | callable | `list_branch_receipts.js` | فواتير الفرع للمندوب |
+| `branchGiftSpend` | callable (rate limit `branchSpend`) | `branch_gift_spend.js` | TAG-220: سجل الصرف في نافذة «الرصيد»: `{campaignId, branchName?, day?}` (من غير فرع = كل الفروع، من غير يوم = من أول الحملة) ← `{invoices, gifts}`. المندوب للحملة الشغالة بس، والبوابة لشركتها وحملتها المقفولة، والأدمن لأي حملة. اليوم بتوقيت القاهرة وبيتحسب بـ `claimedAt` ولو مش موجود `timestamp`. فاتورة فرعها مش مؤكد مش بتتحسب على أي فرع. أكتر من 20,000 فاتورة = خطأ مش رقم ناقص. حدود معروفة: لفة تانية في يوم تاني بتتحسب على يوم الصرف الأول، وفاتورة اتصرفت بعد أكتر من 3 أيام من رفعها مش بتظهر في عرض اليوم (بتظهر في «من أول الحملة») |
 | `decrementCampaignPrize` | callable | `security_functions.js` | صرف الهدية: أهلية + شرائح + خصم مخزون في transaction |
 | `setUserRole` | callable | `security_functions.js` | تعيين custom claims للأدوار |
 | `dryRunCampaignEligibility` | callable | `campaign_dry_run.js` | «جرّب على فاتورة» للـ staff، من غير كتابة |

@@ -10,9 +10,13 @@ import 'package:al_mraay/core/localization/app_strings.dart';
 import 'package:al_mraay/core/localization/locale_provider.dart';
 import 'package:al_mraay/core/constants/country_currency_config.dart';
 import 'package:al_mraay/features/admin/domain/event_model.dart';
+import 'package:al_mraay/features/client_portal/domain/branch_spend.dart';
 import 'package:al_mraay/features/client_portal/presentation/widgets/campaign_brief_dialog.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
   group('Campaign Brief & Offer Rules Dialog Tests', () {
     test('Trilingual localization strings for Campaign Brief are present and complete', () {
       final stringsAr = AppStrings.fromLocale('ar');
@@ -256,6 +260,7 @@ void main() {
 
 Widget _host(Widget child, {bool dark = false, String lang = 'ar'}) => ProviderScope(
       overrides: [
+        branchSpendLoaderProvider.overrideWithValue((_) async => const BranchSpend(invoices: 0, gifts: [])),
         firestoreProvider.overrideWithValue(FakeFirebaseFirestore()),
         firebaseAuthProvider.overrideWithValue(MockFirebaseAuth()),
         localeProvider.overrideWith((ref) => Locale(lang)),
