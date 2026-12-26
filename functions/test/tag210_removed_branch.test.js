@@ -12,7 +12,7 @@ const REMOVED = row("b1", "فرع نيس", 0);
 
 async function save(event) {
   const doc = Object.assign({ companySlug: "co", allocatedPrizes: [KEPT, REMOVED] }, event);
-  const query = { where: () => query, get: async () => ({ docs: [] }), doc: (id) => ({ id }) };
+  const query = { where: () => query, select: () => query, get: async () => ({ docs: [] }), doc: (id) => ({ id }) };
   let written = null;
   const db = {
     collection: () => query,

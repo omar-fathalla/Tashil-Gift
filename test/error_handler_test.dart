@@ -63,6 +63,17 @@ void main() {
       expect(message, contains('حدث خطأ أثناء معالجة بيانات الفاتورة'));
     });
 
+    test('TAG-215: a failed balance save never talks about a receipt photo', () {
+      for (final e in [Exception('INTERNAL'), Exception('internal'), Exception('Rate limit exceeded (branchAlloc/min).'), StateError('x')]) {
+        final m = AppErrorHandler.stockSaveMessage(e);
+        expect(m, isNot(contains('الفاتورة')));
+        expect(m, isNot(contains('الصورة')));
+        expect(m, isNot(contains('ذكاء')));
+      }
+      const reason = 'لا يمكن تعيين رصيد فرع (نيس2) لصنف (lunch box) أقل من المنصرف (3 قطعة)';
+      expect(AppErrorHandler.stockSaveMessage(Exception(reason)), reason);
+    });
+
     test('Preserves clean Arabic business error messages', () {
       final customArabic = Exception('قيمة مشتريات منتجات العرض لم تصل إلى الحد الأدنى المطلوب');
       final message = AppErrorHandler.getFriendlyMessage(customArabic);

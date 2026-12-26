@@ -374,12 +374,15 @@ async function checkReceiptDuplicateHandler(db, request) {
     const legacy = await receipts
       .where("companySlug", "==", companySlug)
       .where("parts_count", ">", 1)
-      .limit(LEGACY_COMBINED_SCAN_LIMIT).get();
-    const legacyDocs = legacy.docs.filter((doc) => {
+      .limit(LEGACY_COMBINED_SCAN_LIMIT)
+      .select("receipt_number", "component_receipt_numbers").get();
+    const legacyIds = legacy.docs.filter((doc) => {
       const d = doc.data() || {};
       const hasArray = Array.isArray(d.component_receipt_numbers) && d.component_receipt_numbers.length > 0;
-      return !hasArray && String(d.receipt_number || "").includes("+");
-    });
+      return !hasArray && String(d.receipt_number || "").includes("+") && sharedComponent(components, d);
+    }).map((doc) => doc.id);
+    // TAG-215: whole receipts can hold their photo; only the matching ones are read in full.
+    const legacyDocs = await Promise.all(legacyIds.map((id) => receipts.doc(id).get()));
     const legacyHit = await firstHit(legacyDocs, components);
     if (legacyHit) return legacyHit;
   }

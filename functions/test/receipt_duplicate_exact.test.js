@@ -4,7 +4,7 @@ const { checkReceiptDuplicateHandler, deterministicDocId } = require("../receipt
 
 function db(existing) {
   const docs = { [deterministicDocId("E", "123")]: existing };
-  const q = { where: () => q, limit: () => q, get: async () => ({ docs: [] }) };
+  const q = { where: () => q, limit: () => q, select: () => q, get: async () => ({ docs: [] }) };
   return {
     collection: (n) => n === "events"
       ? { doc: () => ({ get: async () => ({ exists: true, data: () => ({ companySlug: "469", branchNames: [] }) }) }) }
