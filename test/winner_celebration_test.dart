@@ -69,7 +69,7 @@ void main() {
 
       // Verify next chance button
       expect(find.text('سحب الفرصة التالية (متبقي 2)'), findsOneWidget);
-      expect(find.text('إنهاء واستلام الجوائز'), findsOneWidget);
+      expect(find.text('خروج من غير لعب الفرصة الباقية'), findsOneWidget);
 
       // Tap next chance button
       await tester.ensureVisible(find.text('سحب الفرصة التالية (متبقي 2)'));

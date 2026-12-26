@@ -124,6 +124,38 @@ function resumeInfo(d, { uid, isMultiScan, nowMs }) {
   };
 }
 
+/**
+ * TAG-211: an accepted receipt the same device played only in part (it earned
+ * two gifts and the customer left after the first). Open until the campaign
+ * closes. The claim transaction still decides every gift; this only reports
+ * what is left, never more than earned minus given.
+ */
+function partialResumeInfo(d, { uid, isMultiScan, event }) {
+  if (!d || isMultiScan || !uid || !event) return null;
+  if (event.isActive !== true || event.isPromoterActive === false) return null;
+  if (d.status !== "accepted" || d.is_valid === false) return null;
+  if (String(d.submittedByUid || "") !== String(uid)) return null;
+  if (d.game_played !== true || String(d.claim_status || "").trim() !== "") return null;
+  // A direct gift hands out its whole award at once.
+  if (!["wheel", "scratch", "chooseGift"].includes(String(d.game_type || ""))) return null;
+  const gifts = Array.isArray(d.claimed_gifts) ? d.claimed_gifts : [];
+  const given = gifts.reduce((sum, g) => sum + Math.max(1, Number(g && g.quantity) || 1), 0);
+  const left = Math.min(Number(d.remaining_chances), Number(d.chances_earned) - given);
+  if (given <= 0 || !Number.isFinite(left) || left < 1) return null;
+  // The wheel counts its spins from prizes_won (TAG-190), so the page must
+  // start from exactly that list.
+  const won = (Array.isArray(d.prizes_won) ? d.prizes_won : []).map((x) => str(x, 200)).filter(Boolean);
+  if (won.length !== given) return null;
+  const phone = String(d.customerPhone || "").replace(/\D/g, "");
+  return {
+    chancesLeft: Math.floor(left),
+    giftsWon: won,
+    branchId: str(d.branch_id, 128),
+    branchName: str(d.canonical_branch, 120) || str(d.branch_detected, 120),
+    phoneTail: phone.length >= 8 ? phone.slice(-3) : null,
+  };
+}
+
 /** Gift/voucher label for a redeemed receipt (no personal data). */
 function giftLabel(d, ev) {
   const direct = str(d.prize_won, 120);
@@ -295,6 +327,9 @@ async function checkReceiptDuplicateHandler(db, request) {
         const resume = resumeInfo(d, { uid: request.auth.uid, isMultiScan, nowMs: Date.now() });
         // `locked` stays true so older app versions keep today's message.
         if (resume) Object.assign(out, { resumable: true, receiptId: direct.id, resume });
+        // A separate key: an older page would start the wheel from spin 0.
+        const partial = partialResumeInfo(d, { uid: request.auth.uid, isMultiScan, event: eventData });
+        if (partial) Object.assign(out, { receiptId: direct.id, partialResume: partial });
         return out;
       }
     }
@@ -373,6 +408,8 @@ async function checkReceiptDuplicateHandler(db, request) {
     // to its game under the number it was saved with.
     const resume = resumeInfo(twin.data, { uid: request.auth.uid, isMultiScan, nowMs: Date.now() });
     if (resume) Object.assign(out, { resumable: true, receiptId: twin.id, resume });
+    const partial = partialResumeInfo(twin.data, { uid: request.auth.uid, isMultiScan, event: eventData });
+    if (partial) Object.assign(out, { receiptId: twin.id, partialResume: partial });
     return out;
   }
   return { duplicate: false, existingStatus };
@@ -385,6 +422,7 @@ module.exports = {
   isRedeemed,
   giftLabel,
   resumeInfo,
+  partialResumeInfo,
   normalizeReceiptNumber,
   componentReceiptNumbers,
   storedComponents,
