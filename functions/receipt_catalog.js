@@ -37,7 +37,7 @@
  * what it could read before (TAG-71: catalogs of companies with an active
  * campaign).
  */
-const { canStart, closeGuessCost, guessWords } = require("./catalog_close_guess");
+const { canStart, closeGuessCost, guessWords, withoutStrayDigit } = require("./catalog_close_guess");
 const { HttpsError } = require("firebase-functions/v2/https");
 
 const MAX_LINES = 120;
@@ -418,7 +418,8 @@ function printedLength(name) {
 }
 
 /** TAG-204 (AIR-103): products the app's close guess can pick for [name]. */
-function productsForGuess(ix, name) {
+function productsForGuess(ix, lineName) {
+  const name = withoutStrayDigit(lineName);
   const line = guessWords(splitGluedNumbers(words(name)));
   const options = { printedLength: printedLength(name), common: ix.vocabulary.common };
   const out = [];

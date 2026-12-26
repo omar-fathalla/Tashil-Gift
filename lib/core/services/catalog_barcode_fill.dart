@@ -965,8 +965,9 @@ class CatalogBarcodeFill {
   }) {
     // An offer pack («3ق +») is another product, as in [pieceCountMatches].
     if (_countWithOffer.hasMatch(_englishDigits(lineName))) return const [];
-    final line = CloseGuessWords.of(splitGluedNumbers(_words(lineName)));
-    final printed = printedLength(lineName);
+    final read = withoutStrayDigit(lineName);
+    final line = CloseGuessWords.of(splitGluedNumbers(_words(read)));
+    final printed = printedLength(read);
     final costs = <String, double>{};
     var best = double.infinity;
     for (final item in catalog) {

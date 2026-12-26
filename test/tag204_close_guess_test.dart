@@ -46,7 +46,7 @@ void main() {
 
     // The two receipts of 26/12/2026 (42/2/231 and 120/4/231) and the third
     // misread of that day (53/2/231).
-    for (final (line, item) in [('توفيكس اكليرز توك', 6), ('ابو عوف بسكويت مع', 4), ('سنيكرز منتشيرز 15', 2), ('مي دى ام شوكولاته', 20)]) {
+    for (final (line, item) in [('توفيكس اكليرز توك', 6), ('ابو عوف بسكويت مع', 4), ('سنيكرز منتشيرز 15', 2), ('مي دى ام شوكولاته', 20), ('اونيرو كوكيز 2 ق 2', 17), ('سي دي ام شوكو لاته', 20)]) {
       test('«$line» takes the barcode, keeps its name and is marked', () async {
         final out = await fill(line, catalog);
         expect(out.barcode, catalog[item].barcode);
