@@ -25,7 +25,10 @@ test("a rep reads each branch's gifts of the day, complete past one page", { ski
     submittedByUid: "another-phone", customerPhone: "01000000123", game_played: true,
     claimed_gifts: [{ giftId: "g1", giftName: "كوب", quantity: 1 }], ...over,
   });
-  const w = db.bulkWriter();
+  // Batches, not bulkWriter: its waits do not keep the process alive, and the
+  // test runner then sometimes ended before the writes did.
+  const writes = [];
+  const w = { set: (...args) => writes.push(args) };
   const col = db.collection("receipts_transactions");
   for (let i = 0; i < 1005; i++) w.set(col.doc(`${E}_${i}`), receipt());
   w.set(col.doc(`${E}_mini`), receipt({ branch_id: "chain_202", branch_detected: MINI }));
@@ -33,7 +36,11 @@ test("a rep reads each branch's gifts of the day, complete past one page", { ski
   w.set(col.doc(`${E}_eve`), receipt({ branch_id: "chain_202", branch_detected: MINI, timestamp: eve }));
   w.set(col.doc(`${E}_bad`), receipt({ branch_id: "chain_202", branch_detected: MINI, status: "rejected", is_valid: false }));
   w.set(col.doc(`${E}_other`), receipt({ campaignId: `${E}_other` }));
-  await w.close();
+  for (let i = 0; i < writes.length; i += 400) {
+    const batch = db.batch();
+    for (const args of writes.slice(i, i + 400)) batch.set(...args);
+    await batch.commit();
+  }
 
   const count = async (data) => {
     const r = await branchGiftSpendHandler(db, {

@@ -11,7 +11,7 @@ const assert = require("node:assert");
 const admin = require("../admin_sdk");
 const { applyCampaignPrizeClaim } = require("../security_functions")._testing;
 const { bulk } = require("../branch_allocations")._test;
-const { foldStockUsed, usedCollection, _test: { forgetSwitch } } = require("../stock_used");
+const { foldStockUsed, usedCollection, _test: { fixSwitch } } = require("../stock_used");
 
 const PROJECT = process.env.GCLOUD_PROJECT || "";
 const RUN = !!process.env.FIRESTORE_EMULATOR_HOST && PROJECT.startsWith("demo-");
@@ -23,14 +23,8 @@ test.before(() => {
   admin.initializeApp({ projectId: PROJECT });
   db = admin.firestore();
 });
-test.after(async () => {
-  if (RUN) await db.doc("system_settings/claims").set({ branchStockQueue: false }, { merge: true });
-});
 
-async function queue(on) {
-  await db.doc("system_settings/claims").set({ branchStockQueue: on }, { merge: true });
-  forgetSwitch(db);
-}
+const queue = (on) => fixSwitch(db, on);
 
 /** 35 branches, like the real campaign, with a receipt per claim. */
 async function seed(id, { branches = 35, stock = 100, receipts = 0 } = {}) {
@@ -77,7 +71,7 @@ async function cups(id, branch) {
 
 test("claims of different branches at the same moment: all go through, timings", opts, async () => {
   for (const on of [false, true]) {
-    await queue(on);
+    queue(on);
     // Without the queue, more at once can run into the emulator's lock timeout:
     // that is the wait this ticket removes.
     for (const n of on ? [1, 5, 10, 20] : [1, 3]) {
@@ -97,7 +91,7 @@ test("claims of different branches at the same moment: all go through, timings",
 
 test("claims of one branch never hand out more than its stock", opts, async () => {
   for (const on of [false, true]) {
-    await queue(on);
+    queue(on);
     const id = `T218_last_${on ? "on" : "off"}`;
     await seed(id, { branches: 3, stock: 3, receipts: 5 });
     const t = Date.now();
@@ -112,7 +106,7 @@ test("claims of one branch never hand out more than its stock", opts, async () =
 test("claims, folds and balance saves together, the switch flipped midway: nothing is lost", opts, async () => {
   const id = "T218_mix";
   await seed(id, { branches: 4, stock: 50, receipts: 24 });
-  await queue(true);
+  queue(true);
   const claims = async (from, to) => Promise.all(Array.from({ length: to - from }, (_, k) => claim(id, from + k, (from + k) % 4)));
   // As the screen does it: read the campaign, add 10 to one branch, save.
   const addTen = async () => {
@@ -124,9 +118,9 @@ test("claims, folds and balance saves together, the switch flipped midway: nothi
   };
   await claims(0, 8);
   await Promise.all([claims(8, 16), foldStockUsed(db, id), foldStockUsed(db, id)]);
-  await queue(false);
+  queue(false);
   await Promise.all([claims(16, 20), foldStockUsed(db, id)]);
-  await queue(true);
+  queue(true);
   await claims(20, 24);
   await addTen();
   assert.deepStrictEqual([await cups(id, 0), await cups(id, 1), await cups(id, 2), await cups(id, 3)], [44, 44, 44, 54]);
@@ -137,7 +131,7 @@ test("claims, folds and balance saves together, the switch flipped midway: nothi
 test("the trigger brings the campaign up to date by itself", { skip: !process.env.FIREBASE_AUTH_EMULATOR_HOST && "needs the functions emulator" }, async () => {
   const id = "T218_trigger";
   await seed(id, { branches: 2, receipts: 2 });
-  await queue(true);
+  queue(true);
   await Promise.all([claim(id, 0, 0), claim(id, 1, 1)]);
   let rows;
   for (let i = 0; i < 40; i++) {
