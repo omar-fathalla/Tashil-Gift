@@ -7,13 +7,13 @@
  *   # report only
  *   node scripts/move_embedded_receipt_photos.js --project <id> [--campaign <eventId>]
  *   # write; every receipt is first saved to <dir>/<receiptId>.json
- *   node scripts/move_embedded_receipt_photos.js --project <id> --apply --backup <dir> [--approved-by "<name>"]
+ *   node scripts/move_embedded_receipt_photos.js --project <id> --apply --backup <dir>
  *   # put the photos of a backup back inside the receipts
- *   node scripts/move_embedded_receipt_photos.js --project <id> --restore <dir> [--approved-by "<name>"]
+ *   node scripts/move_embedded_receipt_photos.js --project <id> --restore <dir>
  *
- * Only the dev, production and demo-* projects are accepted. A production
- * write needs --approved-by and Mohamed's own approval for that step. The
- * backup holds customer photos: keep it off the repo and off shared folders.
+ * Runs on tashil-gift-dev and demo-* projects only. Production is refused,
+ * reads included, until Mohamed approves that step and it is added here. The
+ * backup holds receipt photos: keep it off the repo and off shared folders.
  *
  * Per receipt: back it up, store the photo, download it again and compare it
  * byte for byte, then replace the embedded copy with the link. The receipt is
@@ -25,11 +25,18 @@ const path = require("path");
 const admin = require("../admin_sdk");
 const { FieldPath, FieldValue } = require("firebase-admin/firestore");
 const { RECEIPTS, storePhoto, receiptPatch } = require("../receipt_photo_store");
-const { checkProject } = require("./migrate_campaign_content");
 
 const PHOTO_FIELDS = ["image_url", "image_urls", "storage_path", "storage_paths"];
 const PAGE = 25;
+const ALLOWED_PROJECT = /^(tashil-gift-dev|demo-[a-z0-9-]+)$/;
 const EMBEDDED = /^data:(image\/[a-z0-9.+-]+);base64,/i;
+
+function checkProject(project) {
+  if (!ALLOWED_PROJECT.test(project || "")) {
+    throw new Error("--project must be tashil-gift-dev or a demo-* project");
+  }
+  return project;
+}
 
 function decode(value) {
   const text = typeof value === "string" ? value : "";
@@ -125,10 +132,6 @@ async function main() {
   const project = checkProject(arg("project"));
   const apply = process.argv.includes("--apply");
   const restoreDir = arg("restore");
-  const writes = apply || process.argv.includes("--restore");
-  if (writes && project === "tashil-gift" && !arg("approved-by")) {
-    throw new Error("a production write needs --approved-by \"<name>\"");
-  }
   admin.initializeApp({ projectId: project, storageBucket: `${project}.firebasestorage.app` });
   const db = admin.firestore();
   if (process.argv.includes("--restore")) {
@@ -146,7 +149,7 @@ async function main() {
   if (totals.failed) process.exitCode = 1;
 }
 
-module.exports = { embeddedPhotos, moveOne, run, restore };
+module.exports = { checkProject, embeddedPhotos, moveOne, run, restore };
 
 if (require.main === module) {
   main().catch((e) => {

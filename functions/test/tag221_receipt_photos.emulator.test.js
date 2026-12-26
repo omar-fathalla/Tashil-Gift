@@ -215,3 +215,8 @@ test("old embedded photos: dry-run writes nothing, apply moves them, restore und
   assert.deepEqual((await receiptRef("old2").get()).data(), two);
   fs.rmSync(dir, { recursive: true });
 });
+
+test("the script for old photos refuses every project but dev and demo", () => {
+  assert.equal(script.checkProject("tashil-gift-dev"), "tashil-gift-dev");
+  for (const p of ["tashil-gift", "tashil-gift-dev-2", "", undefined]) assert.throws(() => script.checkProject(p));
+});
