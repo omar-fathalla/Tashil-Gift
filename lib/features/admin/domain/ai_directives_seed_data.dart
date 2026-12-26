@@ -2103,6 +2103,26 @@ class AiDirectivesSeedData {
           tags: ['catalog', 'barcode-fill', 'close-guess', 'tag-204', 'air-103'],
           lastUpdated: '2026-12-26',
         ),
+        AiDirectiveModel(
+          id: 'AIR-104',
+          code: 'CATALOG_FILL_CLOSE_GUESS_2',
+          orderIndex: 104,
+          category: AiDirectiveCategory.promotionalRules,
+          titleAr: 'تخمين الصنف القريب: رقم زيادة، كلمة مقسومة، وآخر كلمة مقصوصة',
+          titleEn: 'Close Guess: Stray Digit, Split Word, Short Last Word',
+          descriptionAr:
+              'توسيع AIR-103 (TAG-209). فاتورة 64/8/241 اترفضت على 283 بدل 379 لأن «اونيرو كوكيز 2 ق» اتقرت «اونيرو كوكيز 2 ق 2»، و«سي دي ام شوكو لاته» و«جلكسي شوكولاته ب» و«توفيكس اكليرز شوف» ما كانوش بيتحسبوا.',
+          descriptionEn:
+              'Extends AIR-103 (TAG-209). Receipt 64/8/241 was refused at 283 instead of 379 because «اونيرو كوكيز 2 ق» was read «اونيرو كوكيز 2 ق 2»; «سي دي ام شوكو لاته», «جلكسي شوكولاته ب» and «توفيكس اكليرز شوف» were not counted either.',
+          logicAr:
+              '1. رقم واحد (1 لـ 9) بعد عدد القطع في آخر السطر بيتشال قبل التخمين. «2ق*2» و«2 ق + 1» ما بيتلمسوش.\n2. براند من 3 كلمات قصيرة مكتوب صح بيتحسب براند، وباقي كلمات السطر لازم تتطابق.\n3. في سطر 16 حرف أو أكتر، الكلمة اللي عليها الدور في اسم الصنف ممكن تبقى مقصوصة لحرف واحد (لو باقي السطر مختلف في حروف العلة بس)، أو لـ 3 حروف أولهم غلط.\n4. حرف واحد عمره ما يتحسب «مينى» أو «مينيز»: «جلاكسي شيكولاته م» غالبًا ميلك.',
+          logicEn:
+              '1. One digit (1 to 9) after the piece count at the end of the line is dropped before the guess. «2ق*2» and «2 ق + 1» are left alone.\n2. A brand of three short words read right counts as the brand; the other words of the line must still match.\n3. On a line of 16 characters or more, the next word of the name may be cut to one letter (when nothing but long vowels differs before it) or to three letters with the first one wrong.\n4. One letter never stands for «مينى» or «مينيز»: «جلاكسي شيكولاته م» is mostly «ميلك».',
+          exampleInput: 'سطر «اونيرو كوكيز 2 ق 2» من غير باركود، وفي الحملة «اونيرو كوكيز 2 قطعة - شوكولاتة».',
+          exampleOutput: 'السطر بيتحسب (catalog_guess)، و«اونيرو كوكيز 9 ق 2» ما بيتحسبش.',
+          tags: ['catalog', 'barcode-fill', 'close-guess', 'tag-209', 'air-104'],
+          lastUpdated: '2026-12-26',
+        ),
       ];
 }
 

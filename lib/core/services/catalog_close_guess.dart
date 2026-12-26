@@ -16,11 +16,13 @@
 /// * numbers match exactly. Only a bare number that the till cut at the end of
 ///   a full-width line may miss its last digit («سنيكرز منتشيرز 15» for
 ///   150جم), and a piece count («2 ق») never matches the second half of
-///   «8+2 قطع»;
+///   «8+2 قطع». One more digit read after the count («2 ق 2») is
+///   dropped first ([withoutStrayDigit]);
 /// * short words (3 letters or fewer) match exactly, except one letter of a
 ///   brand written as three or more initials, with one more word of the line
-///   («مي دي ام شوكولاته» for «سي دي ام شوكولاته»). And a last word cut to one
-///   letter is never enough («جلاكسي شيكولاته س» can be any of ten items). Only
+///   («مي دي ام شوكولاته» for «سي دي ام شوكولاته»). A last word cut to one
+///   letter counts only when the rest of the line is the product's words but
+///   for long vowels («جلكسي شوكولاته ب» for «جلاكسي شيكولاتة بالحليب»). Only
 ///   the last letter of a last word the till cut to two or three may be wrong,
 ///   after two of the product's own words.
 ///
@@ -44,6 +46,11 @@ const int kCloseGuessCutWidth = 17;
 /// Shortest printed line whose last number may miss its last digit.
 const int kCloseGuessCutNumberWidth = 16;
 
+/// Shortest printed line whose last word may be cut to one letter, or to three
+/// with the first one misread: a full-width line (17) that lost one letter in
+/// the reading.
+const int kCloseGuessShortCutWidth = 16;
+
 /// Fewest letters of a brand written as initials («سي دي ام») that may have one
 /// wrong letter.
 const int kCloseGuessInitialsLength = 6;
@@ -53,6 +60,10 @@ const Set<String> _units = {
   'جم', 'جرام', 'جرامات', 'جرا', 'جر', 'ج', 'g', 'gm', 'gr', 'grm', //
   'مل', 'ml', 'لتر', 'l',
 };
+/// One letter never stands for these: «جلاكسي شيكولاته م» is almost always
+/// «ميلك», not «مينى».
+const Set<String> _sizeWords = {'ميني', 'مينيز'};
+
 const String _vowels = 'اويه';
 
 /// Letters that differ in their dots only.
@@ -179,6 +190,19 @@ double _wordCost(String read, String name, {bool cut = false}) {
   return best;
 }
 
+String _consonants(String w) =>
+    String.fromCharCodes(w.codeUnits.where((c) => !_vowelCodes.contains(c)));
+
+/// The same word but for long vowels («جلكسي» / «جلاكسي»).
+bool _vowelsApart(String a, String b) => a == b || _consonants(a) == _consonants(b);
+
+final RegExp _strayDigit = RegExp(r'([0-9٠-٩]\s*(?:ق|قطع|قطعة|قطعه))\s+[1-9١-٩]\s*$');
+
+/// [line] without one more digit read after its piece count: «كوكيز 2 ق 2» is
+/// «كوكيز 2 ق» (the next column of the receipt, or a digit the reading made
+/// up). «2ق*5» and «2ق +1» are other packs and stay as they are.
+String withoutStrayDigit(String line) => line.replaceFirstMapped(_strayDigit, (m) => m.group(1)!);
+
 /// The most one word may cost, by the length of the shorter word.
 double _wordLimit(int length) => length <= 3
     ? 0
@@ -231,7 +255,15 @@ double? closeGuessCost(
   final used = List<bool>.filled(cat.length, false);
   double? best;
 
-  void go(int k, double cost, int own, int matched) {
+  // Every word of the name before [c] is on the line, so [c] is the next one.
+  bool follows(int c) {
+    for (int i = 0; i < used.length; i++) {
+      if (used[i] != (i < c)) return false;
+    }
+    return true;
+  }
+
+  void go(int k, double cost, int own, int matched, bool vowelsOnly) {
     if (cost > kCloseGuessBudget || (best != null && cost >= best!)) return;
     if (k == words.length) {
       if (own >= ownNeeded && matched >= 2) best = cost;
@@ -239,19 +271,22 @@ double? closeGuessCost(
     }
     final w = words[k];
     final last = k == words.length - 1;
-    void take(int c, double extra, {bool isOwn = false, int nameWords = 1, int lineWords = 1}) {
+    void take(int c, double extra,
+        {bool isOwn = false, int nameWords = 1, int lineWords = 1, bool sameButVowels = false}) {
       used.fillRange(c, c + nameWords, true);
-      go(k + lineWords, cost + extra, own + (isOwn ? 1 : 0), matched + nameWords);
+      go(k + lineWords, cost + extra, own + (isOwn ? 1 : 0), matched + nameWords, vowelsOnly && sameButVowels);
       used.fillRange(c, c + nameWords, false);
     }
 
-    // One letter of a brand's initials is wrong. Every other word still has to
-    // match, so the initials alone name nothing.
+    // A brand written as initials, exact or with one wrong letter. Every other
+    // word still has to match, so the initials alone name nothing.
     if (k == 0 && words.length > 3) {
       final read = _initials(words), full = _initials(cat);
-      if (read != null && full != null && read.length == full.length && read != full) {
+      if (read != null && full != null && read.length == full.length) {
         final slip = _wordCost(read, full);
-        if (slip <= 1) take(0, slip + 0.25, isOwn: true, nameWords: 3, lineWords: 3);
+        if (slip <= 1) {
+          take(0, slip == 0 ? 0 : slip + 0.25, isOwn: true, nameWords: 3, lineWords: 3, sameButVowels: slip == 0);
+        }
       }
     }
 
@@ -260,7 +295,7 @@ double? closeGuessCost(
         if (used[c]) continue;
         // «2» may leave out the «قطعة» of «2 قطعة», never the other way.
         if (cat[c] == w || cat[c] == '$w#') {
-          take(c, 0);
+          take(c, 0, sameButVowels: true);
         } else if (last &&
             line.endsWithBareNumber &&
             k >= 2 &&
@@ -281,13 +316,37 @@ double? closeGuessCost(
       final t = cat[c];
       final isOwn = t.length >= 3 && !common.contains(t);
       if (w == t) {
-        take(c, 0, isOwn: isOwn);
+        take(c, 0, isOwn: isOwn, sameButVowels: true);
       } else {
         final read = _withoutArticle(w);
         final full = _withoutArticle(t);
         final cost1 = _wordCost(read, full);
         if (cost1 <= _wordLimit(read.length < full.length ? read.length : full.length)) {
-          take(c, cost1, isOwn: isOwn);
+          take(c, cost1, isOwn: isOwn, sameButVowels: _vowelsApart(read, full));
+        }
+        // The next word of the name, cut to one letter («جلكسي شوكولاته ب»;
+        // only when nothing but long vowels differs before it) or to three with
+        // the first one misread («توفيكس اكليرز شوف» for «توفى»).
+        if (last &&
+            own >= 1 &&
+            matched >= 2 &&
+            printedLength >= kCloseGuessShortCutWidth &&
+            t.length > 3 &&
+            follows(c)) {
+          final head = w.codeUnitAt(0);
+          if (w.length == 1 &&
+              vowelsOnly &&
+              !_sizeWords.contains(t) &&
+              t.startsWith(w) &&
+              !_vowelCodes.contains(head)) {
+            take(c, 0.5);
+          }
+          if (w.length == 3 &&
+              head != t.codeUnitAt(0) &&
+              !_vowelCodes.contains(head) &&
+              t.substring(1, 3) == w.substring(1)) {
+            take(c, 1);
+          }
         }
         // The till cut the last word to two or three letters and its last letter
         // was misread («مع» for «محشو», «توك» for «توفى»). Only after two of the
@@ -339,6 +398,6 @@ double? closeGuessCost(
     }
   }
 
-  go(0, 0, 0, 0);
+  go(0, 0, 0, 0, true);
   return best;
 }
