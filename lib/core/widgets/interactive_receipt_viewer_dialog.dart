@@ -2,9 +2,8 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
-import '../utils/file_download_helper.dart';
+import '../utils/receipt_image_download.dart';
 
 /// A high-performance, interactive dialog for previewing, inspecting, zooming,
 /// and rotating receipt images across all desktop and mobile screens.
@@ -217,132 +216,15 @@ class _InteractiveReceiptViewerDialogState
     });
 
     try {
-      final rawNumber = widget.receiptNumber?.trim() ?? '';
-      final safeReceiptNo = rawNumber.isNotEmpty
-          ? rawNumber.replaceAll(RegExp(r'[^\w\-]'), '_')
-          : 'receipt_${DateTime.now().millisecondsSinceEpoch}';
-      final partSuffix = _activeUrls.length > 1 ? '_part${_currentPartIndex + 1}' : '';
-
-      List<int>? imageBytes;
-      String ext = 'jpg';
-      String mimeType = 'image/jpeg';
-
-      if (_currentImageUrl.startsWith('data:image')) {
-        final parts = _currentImageUrl.split(',');
-        final header = parts.first;
-        final data = parts.last;
-        imageBytes = base64Decode(data);
-        if (header.contains('png')) {
-          ext = 'png';
-          mimeType = 'image/png';
-        } else if (header.contains('webp')) {
-          ext = 'webp';
-          mimeType = 'image/webp';
-        } else {
-          ext = 'jpg';
-          mimeType = 'image/jpeg';
-        }
-      } else if (_currentImageUrl.startsWith('http')) {
-        try {
-          final response = await http.get(Uri.parse(_currentImageUrl));
-          if (response.statusCode == 200) {
-            imageBytes = response.bodyBytes;
-            final ct = (response.headers['content-type'] ?? '').toLowerCase();
-            if (ct.contains('png')) {
-              ext = 'png';
-              mimeType = 'image/png';
-            } else if (ct.contains('webp')) {
-              ext = 'webp';
-              mimeType = 'image/webp';
-            } else {
-              final uriPath = Uri.parse(_currentImageUrl).path.toLowerCase();
-              if (uriPath.endsWith('.png')) {
-                ext = 'png';
-                mimeType = 'image/png';
-              } else if (uriPath.endsWith('.webp')) {
-                ext = 'webp';
-                mimeType = 'image/webp';
-              }
-            }
-          }
-        } catch (_) {
-          // Fall through to fallback
-        }
-      }
-
-      final fileName = '$safeReceiptNo$partSuffix.$ext';
-
-      if (imageBytes != null && imageBytes.isNotEmpty) {
-        downloadFileBytes(
-          bytes: imageBytes,
-          fileName: fileName,
-          mimeType: mimeType,
-        );
-
-        if (context.mounted) {
-          final cs = Theme.of(context).colorScheme;
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              backgroundColor: cs.primary,
-              behavior: SnackBarBehavior.floating,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-              content: Row(
-                children: [
-                  Icon(Icons.check_circle_rounded, color: cs.onPrimary, size: 20),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      isAr ? 'تم تحميل الفاتورة بنجاح: $fileName' : 'Invoice downloaded successfully: $fileName',
-                      style: GoogleFonts.cairo(fontWeight: FontWeight.bold, color: cs.onPrimary),
-                    ),
-                  ),
-                ],
-              ),
-              duration: const Duration(seconds: 3),
-            ),
-          );
-        }
-      } else {
-        await _openImageInBrowser();
-        if (context.mounted) {
-          final cs = Theme.of(context).colorScheme;
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              backgroundColor: cs.secondary,
-              behavior: SnackBarBehavior.floating,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-              content: Row(
-                children: [
-                  Icon(Icons.open_in_new_rounded, color: cs.onSecondary, size: 20),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      isAr ? 'تم فتح صورة الفاتورة في نافذة جديدة لحفظها' : 'Receipt opened in a new tab to save',
-                      style: GoogleFonts.cairo(fontWeight: FontWeight.bold, color: cs.onSecondary),
-                    ),
-                  ),
-                ],
-              ),
-              duration: const Duration(seconds: 3),
-            ),
-          );
-        }
-      }
-    } catch (e) {
-      if (context.mounted) {
-        final cs = Theme.of(context).colorScheme;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            backgroundColor: cs.error,
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-            content: Text(
-              isAr ? 'تعذر تحميل الفاتورة، يرجى المحاولة مرة أخرى' : 'Failed to download receipt, please try again',
-              style: GoogleFonts.cairo(color: cs.onError),
-            ),
-          ),
-        );
-      }
+      await downloadReceiptImage(
+        context,
+        url: _currentImageUrl,
+        receiptNumber: widget.receiptNumber ?? '',
+        isAr: isAr,
+        partSuffix: _activeUrls.length > 1
+            ? '_part${_currentPartIndex + 1}'
+            : '',
+      );
     } finally {
       if (mounted) {
         setState(() {
