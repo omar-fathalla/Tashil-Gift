@@ -11,7 +11,7 @@
 |---|---|---|---|
 | `geminiGenerate` | callable | `gemini_generate.js`, `gemini_gateway.js` | بوابة كل طلبات Gemini من العميل (cache + rate limit + fallback) |
 | `analyzeReceipt` | callable | `receipt_verification.js` | تحليل فاتورة على السيرفر (WhatsApp / قديم، مش في مسار الويب) |
-| `checkReceiptDuplicate` | callable | `receipt_duplicate_check.js` | فحص التكرار عبر كل المستخدمين، ومعاه نفس البون برقمه التاني (`receipt_identity.js`، TAG-165)، بيرجّع `{duplicate, existingStatus}` بس |
+| `checkReceiptDuplicate` | callable | `receipt_duplicate_check.js` | فحص التكرار عبر كل المستخدمين، ومعاه نفس البون برقمه التاني أو على فرع متخمّن غلط (`receipt_identity.js`، TAG-165/TAG-225)، بيرجّع `{duplicate, existingStatus}` بس |
 | `replaceReceipt` | callable | `receipt_replace.js` | إعادة رفع فاتورة موجودة (الفاتورة المعتمدة مقفولة لغير الـ staff) |
 | `logReceiptSaveFailure` | callable | `receipt_save_failure_log.js` | تسجيل فشل حفظ الفاتورة للتشخيص |
 | `listBranchReceipts` | callable | `list_branch_receipts.js` | فواتير الفرع للمندوب، الأحدث الأول. `limit` (لحد 300) و`before` (صفحة أقدم) و`since` (الجديد بس)، وبيرجّع `hasMore`. الاستعلام بالاسم بيفلتر بـ `status` علشان يستعمل index `campaignId + branch_detected + status + timestamp`، ولو الـ index ناقص بيرجع للقراية القديمة من غير ترتيب ويسجّل خطأ في اللوج (TAG-219) |
@@ -21,7 +21,7 @@
 | `setUserRole` | callable | `security_functions.js` | تعيين custom claims للأدوار |
 | `dryRunCampaignEligibility` | callable | `campaign_dry_run.js` | «جرّب على فاتورة» للـ staff، من غير كتابة |
 | `findAcceptedCopy` | callable | `receipt_accepted_copy.js` | TAG-207: للـ staff، قبل إعادة الفحص: السجل المقبول أو الملعوب لنفس الورقة (`copy`) وحالة الفاتورة نفسها (`own`)، بعدد الفرص الباقية. من غير كتابة |
-| `updateBranchAllocations` | callable | `branch_allocations.js` | حفظ أرصدة الفروع وتسوية نهاية الأسبوع |
+| `updateBranchAllocations` | callable | `branch_allocations.js` | حفظ أرصدة الفروع وتسوية نهاية الأسبوع. `bulk` بياخد `edits` (الخانات اللي اتعدلت بس، `from`/`to`) والمتبقي بيتحسب من المحفوظ لحظة الحفظ (TAG-216) |
 | `sendWinnerWhatsApp` | callable | `winner_whatsapp.js` | رسالة WhatsApp للفائز |
 | `partnerPortalInfo` | callable | `partner_portal.js` | اسم ولوجو الشركة وإصدارات بيانات الدخول |
 | `partnerPortalLogin` | callable | `partner_portal.js` | التحقق من يوزر/باسورد البوابة (hash من `portal_secrets`، والرجوع للحقل/الافتراضي بس للـ entity اللي مالهاش hash وطول ما `PORTAL_PASSWORD_FALLBACK` مش `off`) وإصدار custom token (مع `login_throttle.js`) |

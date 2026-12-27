@@ -16,6 +16,14 @@
  * never when both name a till and the tills differ. With no certain branch
  * or day there is no link: a real customer is never refused on a guess.
  *
+ * TAG-225: one exception. The same trans and day on another branch, when one
+ * number prints no store (its branch was only guessed), is the same paper if
+ * the company total and every line are the same too, and there are at least two
+ * (findMisreadTwin). Another till is always another paper, even with the same
+ * lines: of 19 stored pairs whose photos were compared, 16 were two customers.
+ *
+ * TAG-230: a number read from right to left is turned round first (asPrinted).
+ *
  * Known limits of the lookup by document id (siblingDocIds). They matter only
  * for a receipt with no claim lock: accepted and not played yet, or claimed
  * before the locks existed. The lock itself uses the parsed number, so it
@@ -104,14 +112,29 @@ function dayOfPrintedDate(raw, event) {
 }
 
 /**
+ * TAG-230: a number read from right to left (212/2/90 for 90/2/212). Only
+ * when the campaign has no store 90 and 212 is the store of the receipt's own
+ * branch. Read as printed, it met the real receipt 212/2/212 of that branch
+ * and day under one key, and that customer was refused.
+ */
+function asPrinted(event, p, branchId) {
+  const own = String(branchId || "").trim();
+  // A campaign that lists no branches proves nothing about the store.
+  if (!p.store || p.store === p.trans || !own || branchIdOfStore(event, p.trans) !== own) return p;
+  if (campaignBranchIds(event).some((id) => storeOfBranchId(id) === p.store)) return p;
+  return { ...p, trans: p.store, store: p.trans, reversed: true };
+}
+
+/**
  * Identity of every physical number in an upload. `branchId` and
  * `receiptDate` are the receipt's own; what the number itself says wins.
  */
 function receiptIdentities({ event, campaignId, numbers, branchId, receiptDate }) {
   const out = [];
   for (const n of numbers) {
-    const p = parseReceiptNumber(n);
-    if (!p) continue;
+    const parsed = parseReceiptNumber(n);
+    if (!parsed) continue;
+    const p = asPrinted(event, parsed, branchId);
     const branch = (p.store && branchIdOfStore(event, p.store)) || String(branchId || "").trim();
     const day = p.day || dayOfPrintedDate(receiptDate, event);
     if (!branch || !day) continue;
@@ -159,6 +182,12 @@ function sharedLines(few, many) {
   return shared;
 }
 
+function companyTotal(d) {
+  const v = d && (d.target_company_total != null ? d.target_company_total : d.total_value);
+  const n = v == null || v === "" ? NaN : Number(v);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
 /**
  * True only when the two reads cannot be one paper: a different company
  * total AND fewer than half of the lines in common (same barcode or same
@@ -166,13 +195,8 @@ function sharedLines(few, many) {
  * till 1 and trans 18 of till 13 meet here. Missing data is never "different".
  */
 function clearlyDifferent(a, b) {
-  const total = (d) => {
-    const v = d && (d.target_company_total != null ? d.target_company_total : d.total_value);
-    const n = v == null || v === "" ? NaN : Number(v);
-    return Number.isFinite(n) && n > 0 ? n : null;
-  };
-  const ta = total(a);
-  const tb = total(b);
+  const ta = companyTotal(a);
+  const tb = companyTotal(b);
   if (ta == null || tb == null || Math.abs(ta - tb) <= 1) return false;
   const la = linesOf(a);
   const lb = linesOf(b);
@@ -181,14 +205,61 @@ function clearlyDifferent(a, b) {
   return sharedLines(few, many) * 2 < few.length;
 }
 
+/** Fewest lines that can tell one paper from another customer's (TAG-225). */
+const MIN_SAME_LINES = 2;
+/** Receipts with one company total read by the content lookup (TAG-225). */
+const MAX_SAME_TOTAL = 300;
+
+/**
+ * TAG-225: every line of one read is in the other, with the same quantity and
+ * unit price, and no barcode that disagrees (a barcode missing on one side is
+ * the same line). One line is not enough: two customers buy the same single
+ * item on one day.
+ */
+function sameLines(a, b) {
+  const lines = (d) => (Array.isArray(d && d.extracted_products) ? d.extracted_products : []).slice(0, MAX_LINES)
+    .map((l) => ({
+      barcode: String((l && l.barcode) || "").trim(),
+      price: Math.round((Number(l && l.price) || 0) * 100),
+      quantity: Number(l && l.quantity) || 1,
+    }));
+  const la = lines(a);
+  const left = lines(b);
+  if (la.length < MIN_SAME_LINES || la.length !== left.length) return false;
+  const matches = (l, m) => l.price > 0 && l.price === m.price && l.quantity === m.quantity;
+  // Equal barcodes first, so a line without one does not take their place.
+  const rest = la.filter((l) => {
+    const i = left.findIndex((m) => l.barcode && l.barcode === m.barcode && matches(l, m));
+    if (i !== -1) left.splice(i, 1);
+    return i === -1;
+  });
+  return rest.every((l) => {
+    const i = left.findIndex((m) => (!l.barcode || !m.barcode) && matches(l, m));
+    if (i !== -1) left.splice(i, 1);
+    return i !== -1;
+  });
+}
+
+/**
+ * TAG-225: two numbers of one day and trans on different branches, where one
+ * prints no store, so its branch was picked by name and may be wrong. Two
+ * printed stores, or two tills, are two papers. Only asked together with
+ * sameLines and equal totals.
+ */
+function mayBeMisread(a, b) {
+  return a.day === b.day && a.trans === b.trans && a.branch !== b.branch && !a.store !== !b.store;
+}
+
 /** Document ids where the other forms of this number would be stored, lowest till first. */
 function siblingDocIds(campaignId, id) {
   const store = id.store || storeOfBranchId(id.branch);
   const two = (n) => String(n).padStart(2, "0");
   const date = two(id.day % 100) + two(Math.floor(id.day / 100) % 100) + two(Math.floor(id.day / 10000) % 100);
   const full = (pos) => `${id.trans}/${pos}/${store}/${date}`;
+  // TAG-230: the same paper saved under its number read backwards.
+  const backwards = `${store}/${id.pos}/${id.trans}/${date}`;
   let numbers = [];
-  if (id.pos) numbers = [id.trans, ...(store ? [full(id.pos), `${id.trans}/${id.pos}/${store}`] : [])];
+  if (id.pos) numbers = [id.trans, ...(store ? [full(id.pos), `${id.trans}/${id.pos}/${store}`, backwards] : [])];
   else if (store) numbers = Array.from({ length: MAX_POS }, (_, i) => full(i + 1));
   return numbers.map((n) => deterministicDocId(campaignId, n));
 }
@@ -260,12 +331,38 @@ async function findSamePaper({
     const others = identitiesOfDoc(event, campaignId, d);
     const pairs = identities.flatMap((a) => others.filter((b) => linked(a, b)).map((b) => [a, b]));
     if (!pairs.length) continue;
-    // Same till on both numbers is certain; a missing till is not.
-    const certain = pairs.some(([a, b]) => a.pos && b.pos);
+    // Same till on both numbers is certain; a missing till, or a store read
+    // differently (TAG-230), is not.
+    const certain = pairs.some(([a, b]) => a.pos && b.pos && (!a.store || !b.store || a.store === b.store));
     if (!certain && clearlyDifferent(receipt, d)) continue;
     hits.push({ id: snap.id, data: d, certain });
   }
   return { locks, hit: hits[0] || null, hits };
+}
+
+/**
+ * TAG-225: a stored receipt that is this paper saved on a wrong branch, found
+ * by content: the document ids and the lock both hold the branch, so they
+ * cannot find it. One query on the campaign and the company total (only the
+ * compared fields: a receipt can hold a photo, TAG-215). Never certain.
+ */
+async function findMisreadTwin({ db, getQuery, event, campaignId, receiptId, receipt, identities, accept }) {
+  const total = companyTotal(receipt);
+  // Without two lines on this side nothing can match; no read is spent.
+  if (total == null || !identities.length || !sameLines(receipt, receipt)) return null;
+  const found = await getQuery(db.collection("receipts_transactions")
+    .where("campaignId", "==", campaignId).where("target_company_total", "==", total)
+    .select("receipt_number", "component_receipt_numbers", "branch_id", "receipt_date", "extracted_products")
+    .limit(MAX_SAME_TOTAL));
+  for (const { id } of found.docs.filter((snap) => {
+    if (snap.id === receiptId || !sameLines(receipt, snap.data())) return false;
+    const others = identitiesOfDoc(event, campaignId, snap.data());
+    return identities.some((a) => others.some((b) => mayBeMisread(a, b)));
+  })) {
+    const data = (await db.collection("receipts_transactions").doc(id).get()).data() || {};
+    if (accept(data)) return { id, data, certain: false };
+  }
+  return null;
 }
 
 /**
@@ -309,10 +406,13 @@ async function guardClaim({ db, tx, event, eventId, receiptId, receipt, staff, c
   const lookup = {
     db, event, campaignId: eventId, receiptId, receipt, identities, accept: claimed,
     getAll: (refs) => (tx.getAll ? tx.getAll(...refs) : Promise.all(refs.map((r) => tx.get(r)))),
+    getQuery: (q) => tx.get(q),
   };
-  const { locks, hits } = staff
-    ? await findPaperCopies({ ...lookup, getQuery: (q) => tx.get(q) })
-    : await findSamePaper(lookup);
+  const { locks, hits } = staff ? await findPaperCopies(lookup) : await findSamePaper(lookup);
+  // Read outside the transaction: many receipts share one total, and locking
+  // them would make the claims of other branches wait (TAG-218).
+  const misread = hits.length ? null : await findMisreadTwin({ ...lookup, getQuery: (q) => q.get() });
+  if (misread) hits.push(misread);
   if (hits.length) {
     throw new HttpsError("failed-precondition", DUPLICATE_RECEIPT_MESSAGE, { reason: DUPLICATE_RECEIPT, certain: hits[0].certain });
   }
@@ -335,12 +435,14 @@ async function findAcceptedTwin({
   const identities = receiptIdentities({
     event, campaignId, numbers: componentReceiptNumbers(receiptNumber), branchId, receiptDate,
   }).filter((i) => campaignMayUseBranch(event, i.branch));
-  const { hit } = await findSamePaper({
+  const lookup = {
     db, event, campaignId, receiptId: deterministicDocId(campaignId, receiptNumber),
     receipt: { extracted_products: lines, target_company_total: total },
-    identities, accept: isRedeemed, maxReads, getAll: (refs) => db.getAll(...refs),
-  });
-  return hit;
+    identities, accept: isRedeemed, maxReads,
+    getAll: (refs) => db.getAll(...refs), getQuery: (q) => q.get(),
+  };
+  const { hit } = await findSamePaper(lookup);
+  return hit || findMisreadTwin(lookup);
 }
 
 module.exports = {

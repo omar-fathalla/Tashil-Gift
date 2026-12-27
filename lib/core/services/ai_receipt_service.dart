@@ -2891,12 +2891,25 @@ isValid (boolean), receiptNumber (string), targetCompanyTotal (number), receiptD
         // 2.0.153: branch from the store code printed in the receipt number.
         // Overrides the AI branch (e.g. footer ads "تم افتتاح فرع ..."); no
         // match keeps the AI's branch.
+        //
+        // TAG-225: a number with no store code («116») leaves the one printed
+        // on its own line («Store:245») to name the branch, before the branch
+        // name: «كفر الدوار» is also the start of «كفر الدوار مول».
+        final storeLine =
+            StoreCodeBranchResolver.defaultStoreCode(result.receiptNumber).isEmpty ? result.storeId : '';
+        String? campaignBranchByCode() => campaignBranchIds.isEmpty
+            ? null
+            : StoreCodeBranchResolver.campaignBranchName(
+                    result.receiptNumber, campaignBranchIds, campaignBranchNames) ??
+                StoreCodeBranchResolver.campaignBranchNameOfStoreId(
+                    storeLine, campaignBranchIds, campaignBranchNames);
         BranchModel? storeCodeBranch;
         if (registeredBranches.isNotEmpty) {
           final byCode = storeCodeBranch = StoreCodeBranchResolver.resolve(
-            result.receiptNumber,
-            registeredBranches,
-          );
+                result.receiptNumber,
+                registeredBranches,
+              ) ??
+              StoreCodeBranchResolver.resolveStoreId(storeLine, registeredBranches);
           if (byCode != null && byCode.branchName.trim().isNotEmpty) {
             final prev = result.branchDetected;
             result = result.copyWith(
@@ -3037,13 +3050,7 @@ isValid (boolean), receiptNumber (string), targetCompanyTotal (number), receiptD
           final detectedRaw = result.branchDetected.trim();
           final detectedClean = CompanyGiftsService.normalizeBranchToken(detectedRaw);
           final picked = CanonicalBranchResolver.pickCampaignName(detectedRaw, allowedBranches);
-          final codeName = campaignBranchIds.isNotEmpty
-              ? StoreCodeBranchResolver.campaignBranchName(
-                  result.receiptNumber,
-                  campaignBranchIds,
-                  campaignBranchNames,
-                )
-              : null;
+          final codeName = campaignBranchByCode();
           if (codeName != null) {
             result = result.copyWith(
               isBranchMatched: true,
@@ -3082,11 +3089,7 @@ isValid (boolean), receiptNumber (string), targetCompanyTotal (number), receiptD
 
         // Store code again after parenthesis cleanup, still ahead of any name.
         if (campaignBranchIds.isNotEmpty) {
-          final codeName = StoreCodeBranchResolver.campaignBranchName(
-            result.receiptNumber,
-            campaignBranchIds,
-            campaignBranchNames,
-          );
+          final codeName = campaignBranchByCode();
           if (codeName != null && result.branchDetected != codeName) {
             result = result.copyWith(
               isBranchMatched: true,
@@ -5635,6 +5638,20 @@ class PromotionalRuleMatcher {
             ))
               c,
         ];
+      }
+      // TAG-214 (AIR-108): a line that lost its size and never names the brand
+      // is unclear. Only when that is so for every product it may be, so a
+      // line that names one of them properly keeps all its candidates. A close
+      // guess is not asked: it already starts with the brand, however it is
+      // spelled («ماكفيتيز بسكويت» for «مكفتيز مينى بسكويت قمح 60جم»).
+      if (!guessed.contains(i) &&
+          found.every(
+            (c) => CatalogBarcodeFill.sizeLostAndBrandMissing(
+              unglued?.name ?? p.name,
+              CatalogBarcodeFill.noBarcodeName(c) ?? catalogNameOf[c] ?? '',
+            ),
+          )) {
+        continue;
       }
       final withBarcode = [
         for (final c in found)
