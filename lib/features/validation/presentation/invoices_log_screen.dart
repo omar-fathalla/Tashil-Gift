@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_storage/firebase_storage.dart' show FirebaseStorage;
 import 'package:intl/intl.dart' hide TextDirection;
 import 'package:csv/csv.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -144,9 +145,9 @@ class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> {
   List<QueryDocumentSnapshot> _openedDocs = const [];
   StreamSubscription<QuerySnapshot>? _openedSubscription;
 
-  // The large live query is closed while a receipt number is looked up, so the
-  // answer does not wait behind it on the shared connection.
-  int _numberLookups = 0;
+  // The large live query is closed while a receipt is looked up by number or
+  // deleted, so those reads do not wait behind it on the shared connection.
+  int _smallTasks = 0;
 
   bool get _isAdminView => (widget.lockedCompanySlug ?? '').trim().isEmpty;
 
@@ -155,31 +156,41 @@ class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> {
   bool get _queriesPeriodOnly =>
       _isAdminView && (widget.lockedEventId ?? '').isEmpty && _serverDateRange() != null;
 
-  Future<List<QueryDocumentSnapshot>> _findByNumber(String trans, String pos) async {
-    final firestore = ref.read(firestoreProvider);
-    final source = ref.read(liveQuerySourceProvider);
+  /// Runs [task] while the period's large download, if it is still running, is
+  /// closed. Otherwise every small read of [task] waits until it is complete.
+  /// The download starts again afterwards.
+  Future<T> _withoutLargeDownload<T>(
+    Future<T> Function(LiveQuerySource source, FirebaseFirestore firestore) task,
+  ) async {
     final loading = _freshness.blocksExport;
-    setState(() => _numberLookups++);
+    final source = ref.read(liveQuerySourceProvider);
+    final firestore = ref.read(firestoreProvider);
+    setState(() => _smallTasks++);
     try {
       if (loading) {
         // The rebuild cancels the period's query, then its queued answer goes.
         await WidgetsBinding.instance.endOfFrame;
         await source.reconnect(firestore);
       }
-      final found = await Future.wait([
-        for (final query in receiptNumberQueries(
-          firestore.collection('receipts_transactions'),
-          trans: trans,
-          pos: pos,
-        ))
-          source.fetchFromServer(query),
-      ]).timeout(const Duration(seconds: 30));
-      return [for (final snapshot in found) ...snapshot.docs];
+      return await task(source, firestore);
     } finally {
-      _numberLookups--;
+      _smallTasks--;
       if (mounted) setState(() {});
     }
   }
+
+  Future<List<QueryDocumentSnapshot>> _findByNumber(String trans, String pos) =>
+      _withoutLargeDownload((source, firestore) async {
+        final found = await Future.wait([
+          for (final query in receiptNumberQueries(
+            firestore.collection('receipts_transactions'),
+            trans: trans,
+            pos: pos,
+          ))
+            source.fetchFromServer(query),
+        ]).timeout(const Duration(seconds: 30));
+        return [for (final snapshot in found) ...snapshot.docs];
+      });
 
   void _openFoundReceipt(QueryDocumentSnapshot doc) {
     _openedSubscription?.cancel();
@@ -212,7 +223,7 @@ class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> {
     final effectiveCampaignId = isCampaignLocked ? widget.lockedEventId! : _selectedCampaignId;
     final periodOnly = _queriesPeriodOnly;
     final effectiveKey = '${widget.lockedCompanySlug ?? 'all'}_${periodOnly ? 'all' : effectiveCampaignId}_${_serverDateKey()}';
-    if (_numberLookups > 0 && _freshness.blocksExport) {
+    if (_smallTasks > 0 && _freshness.blocksExport) {
       _lastStreamsKey = effectiveKey;
       _transactionsStream = null;
       return;
@@ -994,114 +1005,19 @@ class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> {
     );
 
     try {
-      final firestore = ref.read(firestoreProvider);
-      var imagePaths = <String>{};
-
-      // 1. Fetch document data to replenish campaign stock if prizes were claimed
-      try {
-        final docSnap = await firestore.collection('receipts_transactions').doc(docId).get();
-        if (docSnap.exists) {
-          final data = docSnap.data()!;
-          imagePaths = ReceiptImageStorage.pathsOf(data);
-          final eventId = (data['event_id'] ?? data['eventId'] ?? '').toString().trim();
-          final branchId = (data['branch_id'] ?? data['branchId'] ?? '').toString().trim();
-          final claimedGiftsRaw = data['claimed_gifts'] as List<dynamic>?;
-          final giftsService = ref.read(companyGiftsServiceProvider);
-
-          if (eventId.isNotEmpty) {
-            if (claimedGiftsRaw != null && claimedGiftsRaw.isNotEmpty) {
-              for (final raw in claimedGiftsRaw) {
-                if (raw is Map<String, dynamic>) {
-                  final giftId = (raw['giftId'] ?? '').toString().trim();
-                  final giftName = (raw['giftName'] ?? '').toString().trim();
-                  final quantity = (raw['quantity'] as num?)?.toInt() ?? 1;
-                  final unitVal = (raw['unitValue'] as num?)?.toDouble() ?? 0.0;
-                  final isVoucher = raw['isVoucher'] == true || unitVal > 0;
-
-                  await giftsService.replenishCampaignPrize(
-                    eventId,
-                    giftId.isNotEmpty ? giftId : giftName,
-                    branchId: branchId.isNotEmpty ? branchId : null,
-                    count: quantity,
-                    unitValue: unitVal,
-                    isVoucher: isVoucher,
-                  );
-                }
-              }
-            } else {
-              // Legacy fallback for records created without claimed_gifts list
-              final prizesWon = (data['prizes_won'] as List<dynamic>?)?.map((e) => e.toString()).toList() ?? [];
-              final prizeWon = (data['prize_won'] ?? '').toString().trim();
-
-              if (prizesWon.isNotEmpty) {
-                for (final pName in prizesWon) {
-                  await giftsService.replenishCampaignPrize(
-                    eventId,
-                    pName,
-                    branchId: branchId.isNotEmpty ? branchId : null,
-                    count: 1,
-                  );
-                }
-              } else if (prizeWon.isNotEmpty) {
-                await giftsService.replenishCampaignPrize(
-                  eventId,
-                  prizeWon,
-                  branchId: branchId.isNotEmpty ? branchId : null,
-                  count: 1,
-                );
-              }
-            }
-          }
-        }
-      } catch (e) {
-        debugPrint('Notice: Error replenishing stock on invoice delete: $e');
-      }
-
-      // 2. Delete document from Firestore
-      await firestore.collection('receipts_transactions').doc(docId).delete();
-      // The live query drops it too, but it may still be loading (TAG-235).
-      _openedDocs = [for (final d in _openedDocs) if (d.id != docId) d];
-      _persistentInvoicesCache.updateAll((_, docs) => [for (final d in docs) if (d.id != docId) d]);
-
-      try {
-        await PendingReceiptPhotos.deleteAll(firestore, docId);
-      } catch (e) {
-        debugPrint('Notice: pending photos not deleted: $e');
-      }
-
-      // TAG-207: refused attempts hidden behind this record show again.
-      try {
-        final hidden = await firestore
-            .collection('receipts_transactions')
-            .where('superseded_by', isEqualTo: docId)
-            .get();
-        for (final d in hidden.docs) {
-          await d.reference.update({'superseded_by': FieldValue.delete(), 'superseded_at': FieldValue.delete()});
-        }
-      } catch (e) {
-        debugPrint('Notice: hidden refused attempts not restored: $e');
-      }
-
-      // 3. Delete its image files, but only those no other receipt uses.
-      if (imagePaths.isEmpty) {
-        imagePaths = ReceiptImageStorage.pathsOf({
-          'storage_path': storagePath,
-          'image_url': imageUrl,
-        });
-      }
+      // Read now: the page may be closed before the receipt is deleted.
+      final giftsService = ref.read(companyGiftsServiceProvider);
       final storage = ref.read(firebaseStorageProvider);
-      final unused = await ReceiptImageStorage.unusedPaths(
-        firestore,
-        imagePaths,
-        deletedDocId: docId,
+      await _withoutLargeDownload(
+        (_, firestore) => _deleteInvoice(
+          firestore: firestore,
+          giftsService: giftsService,
+          storage: storage,
+          docId: docId,
+          storagePath: storagePath,
+          imageUrl: imageUrl,
+        ),
       );
-      for (final path in unused) {
-        try {
-          await storage.ref().child(path).delete();
-        } catch (e) {
-          debugPrint('Notice: Storage image deletion ignored or already removed: $e');
-        }
-      }
 
       if (!mounted) return;
 
@@ -1147,6 +1063,121 @@ class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> {
           behavior: SnackBarBehavior.floating,
         ),
       );
+    }
+  }
+
+  Future<void> _deleteInvoice({
+    required FirebaseFirestore firestore,
+    required CompanyGiftsService giftsService,
+    required FirebaseStorage storage,
+    required String docId,
+    required String? storagePath,
+    required String imageUrl,
+  }) async {
+    var imagePaths = <String>{};
+
+    // 1. Fetch document data to replenish campaign stock if prizes were claimed
+    try {
+      final docSnap = await firestore.collection('receipts_transactions').doc(docId).get();
+      if (docSnap.exists) {
+        final data = docSnap.data()!;
+        imagePaths = ReceiptImageStorage.pathsOf(data);
+        final eventId = (data['event_id'] ?? data['eventId'] ?? '').toString().trim();
+        final branchId = (data['branch_id'] ?? data['branchId'] ?? '').toString().trim();
+        final claimedGiftsRaw = data['claimed_gifts'] as List<dynamic>?;
+
+        if (eventId.isNotEmpty) {
+          if (claimedGiftsRaw != null && claimedGiftsRaw.isNotEmpty) {
+            for (final raw in claimedGiftsRaw) {
+              if (raw is Map<String, dynamic>) {
+                final giftId = (raw['giftId'] ?? '').toString().trim();
+                final giftName = (raw['giftName'] ?? '').toString().trim();
+                final quantity = (raw['quantity'] as num?)?.toInt() ?? 1;
+                final unitVal = (raw['unitValue'] as num?)?.toDouble() ?? 0.0;
+                final isVoucher = raw['isVoucher'] == true || unitVal > 0;
+
+                await giftsService.replenishCampaignPrize(
+                  eventId,
+                  giftId.isNotEmpty ? giftId : giftName,
+                  branchId: branchId.isNotEmpty ? branchId : null,
+                  count: quantity,
+                  unitValue: unitVal,
+                  isVoucher: isVoucher,
+                );
+              }
+            }
+          } else {
+            // Legacy fallback for records created without claimed_gifts list
+            final prizesWon = (data['prizes_won'] as List<dynamic>?)?.map((e) => e.toString()).toList() ?? [];
+            final prizeWon = (data['prize_won'] ?? '').toString().trim();
+
+            if (prizesWon.isNotEmpty) {
+              for (final pName in prizesWon) {
+                await giftsService.replenishCampaignPrize(
+                  eventId,
+                  pName,
+                  branchId: branchId.isNotEmpty ? branchId : null,
+                  count: 1,
+                );
+              }
+            } else if (prizeWon.isNotEmpty) {
+              await giftsService.replenishCampaignPrize(
+                eventId,
+                prizeWon,
+                branchId: branchId.isNotEmpty ? branchId : null,
+                count: 1,
+              );
+            }
+          }
+        }
+      }
+    } catch (e) {
+      debugPrint('Notice: Error replenishing stock on invoice delete: $e');
+    }
+
+    // 2. Delete document from Firestore
+    await firestore.collection('receipts_transactions').doc(docId).delete();
+    // The live query drops it too, but it may still be loading (TAG-235).
+    _openedDocs = [for (final d in _openedDocs) if (d.id != docId) d];
+    _persistentInvoicesCache.updateAll((_, docs) => [for (final d in docs) if (d.id != docId) d]);
+
+    try {
+      await PendingReceiptPhotos.deleteAll(firestore, docId);
+    } catch (e) {
+      debugPrint('Notice: pending photos not deleted: $e');
+    }
+
+    // TAG-207: refused attempts hidden behind this record show again.
+    try {
+      final hidden = await firestore
+          .collection('receipts_transactions')
+          .where('superseded_by', isEqualTo: docId)
+          .get();
+      for (final d in hidden.docs) {
+        await d.reference.update({'superseded_by': FieldValue.delete(), 'superseded_at': FieldValue.delete()});
+      }
+    } catch (e) {
+      debugPrint('Notice: hidden refused attempts not restored: $e');
+    }
+
+    // 3. Delete its image files, but only those no other receipt uses.
+    if (imagePaths.isEmpty) {
+      imagePaths = ReceiptImageStorage.pathsOf({
+        'storage_path': storagePath,
+        'image_url': imageUrl,
+      });
+    }
+    final unused = await ReceiptImageStorage.unusedPaths(
+      firestore,
+      imagePaths,
+      deletedDocId: docId,
+    );
+    for (final path in unused) {
+      try {
+        await storage.ref().child(path).delete();
+      } catch (e) {
+        debugPrint('Notice: Storage image deletion ignored or already removed: $e');
+      }
     }
   }
 

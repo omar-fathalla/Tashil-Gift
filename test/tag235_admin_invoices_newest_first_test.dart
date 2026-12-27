@@ -5,6 +5,7 @@ import 'package:al_mraay/core/services/live_data_freshness.dart';
 import 'package:al_mraay/core/services/newest_first_source.dart';
 import 'package:al_mraay/features/validation/presentation/invoices_log_screen.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_storage/firebase_storage.dart' show FirebaseStorage;
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -63,6 +64,8 @@ class _SlowLine extends LiveQuerySource {
   }
 }
 
+class _NoStorage extends Fake implements FirebaseStorage {}
+
 class _World {
   final firestore = FakeFirebaseFirestore();
   final line = _SlowLine();
@@ -82,7 +85,7 @@ class _World {
         'extracted_products': const [],
       });
 
-  Future<void> open(WidgetTester tester, {String? campaign}) async {
+  Future<void> open(WidgetTester tester, {String? campaign, bool admin = false}) async {
     // The old compact rows overflow with the wide test font.
     final original = FlutterError.onError;
     FlutterError.onError = (details) {
@@ -106,6 +109,10 @@ class _World {
       overrides: [
         firestoreProvider.overrideWithValue(firestore),
         liveQuerySourceProvider.overrideWithValue(line),
+        if (admin) ...[
+          isAdminProvider.overrideWith((ref) => true),
+          firebaseStorageProvider.overrideWithValue(_NoStorage()),
+        ],
       ],
       child: MaterialApp(home: InvoicesLogScreen(initialEventId: campaign)),
     ));
@@ -248,6 +255,28 @@ void main() {
     await world.settle(tester);
     // The search filter chip still names the number, the receipt is gone.
     expect(uploadedAt, findsNothing);
+    await world.close(tester);
+  });
+
+  testWidgets('a delete does not wait behind the download of the day', (tester) async {
+    final world = _World();
+    await world.add('keep', at: today, number: '1/1/268/271226');
+    await world.add('gone', at: today.add(const Duration(minutes: 1)), number: '337/7/268/271226');
+    await world.open(tester, admin: true);
+
+    await tester.tap(find.byIcon(Icons.more_vert_rounded).first);
+    await world.settle(tester);
+    await tester.tap(find.textContaining('حذف الفاتورة').last);
+    await world.settle(tester);
+    await tester.tap(find.widgetWithText(FilledButton, 'حذف الفاتورة'));
+    await world.settle(tester);
+
+    expect(world.line.cancelledAtReconnect, [1]);
+    // The download starts again after it.
+    expect(world.line.opened, hasLength(2));
+    final left = await world.firestore.collection('receipts_transactions').get();
+    expect(left.docs.map((d) => d.id), ['keep']);
+    expect(find.textContaining('337/7/268'), findsNothing);
     await world.close(tester);
   });
 }
