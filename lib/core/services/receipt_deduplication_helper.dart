@@ -8,6 +8,16 @@ import 'emulator_callable.dart';
 import 'firebase_emulator_config.dart';
 import 'firebase_scope.dart';
 
+/// What the rep page needs to go on with a saved receipt.
+typedef ReceiptResume = ({
+  String receiptId,
+  int chances,
+  String? branchId,
+  String? branchName,
+  List<String> giftsWon,
+  String? phoneTail,
+});
+
 /// Result of checking a receipt for duplication in Firestore.
 class ReceiptDuplicateCheckResult {
   final bool isDuplicate;
@@ -80,7 +90,28 @@ class ReceiptDuplicateCheckResult {
     this.resumeBranchName,
     this.resumeGiftsWon = const [],
     this.resumePhoneTail,
+    this.recountFrom = 0,
   });
+
+  /// TAG-227: chances saved on this device's own receipt that the server may
+  /// count again (its first photo may have been misread). 0 = it may not.
+  final int recountFrom;
+
+  /// This duplicate after the server opened more chances on it (TAG-227).
+  ReceiptDuplicateCheckResult resumedBy(ReceiptResume resume) =>
+      ReceiptDuplicateCheckResult(
+        isDuplicate: isDuplicate,
+        receiptNumber: receiptNumber,
+        exactDocExists: exactDocExists,
+        locked: locked,
+        resumable: true,
+        resumeReceiptId: resume.receiptId,
+        resumeChances: resume.chances,
+        resumeBranchId: resume.branchId,
+        resumeBranchName: resume.branchName,
+        resumeGiftsWon: resume.giftsWon,
+        resumePhoneTail: resume.phoneTail,
+      );
 
   static const ReceiptDuplicateCheckResult notDuplicate = ReceiptDuplicateCheckResult(
     isDuplicate: false,
@@ -288,6 +319,7 @@ class ReceiptDeduplicationHelper {
         resumeBranchName: resume?.branchName,
         resumeGiftsWon: resume?.giftsWon ?? const [],
         resumePhoneTail: resume?.phoneTail,
+        recountFrom: parseRecount(data),
       );
     } catch (e) {
       if (rethrowErrors) rethrow;
@@ -296,19 +328,52 @@ class ReceiptDeduplicationHelper {
     }
   }
 
-  /// TAG-163: the server's resume block, or null when not resumable.
+  /// TAG-227: asks the server to count this device's own accepted receipt
+  /// again from the new reading. Null when the server keeps it as it is.
+  /// Throws when there was no answer, so the rep can try again.
+  static Future<ReceiptResume?> recountReceipt({
+    required String campaignId,
+    required String receiptNumber,
+    required AiReceiptAnalysisResult result,
+    required int chances,
+    required List<String> photoPaths,
+    Map<String, Object?> paperHints = const {},
+  }) async {
+    final payload = <String, Object?>{
+      ...paperHints,
+      'campaignId': campaignId,
+      'receiptNumber': normalizeReceiptNumber(receiptNumber),
+      'chances': chances,
+      'photoPaths': photoPaths,
+      'lines': [for (final p in result.extractedProducts.take(80)) p.toJson()],
+    };
+    final data = kFirebaseEmulator
+        ? await callEmulatorCallable('recountReceipt', payload)
+        : (await scopedFunctions()
+                .httpsCallable(
+                  'recountReceipt',
+                  options: HttpsCallableOptions(
+                    timeout: const Duration(seconds: 25),
+                  ),
+                )
+                .call<dynamic>(payload))
+            .data;
+    return data is Map && data['raised'] == true ? parseResume(data) : null;
+  }
+
+  /// TAG-227: the chances the server offers to count again, or 0.
   @visibleForTesting
+  static int parseRecount(Object? data) {
+    final r = data is Map ? data['recount'] : null;
+    final c = r is Map ? r['chancesEarned'] : null;
+    return c is num && c > 0 ? c.floor() : 0;
+  }
+
+  /// TAG-163: the server's resume block, or null when not resumable.
   /// TAG-211: or its partialResume block (played in part): then the chances
   /// are what is left, and the gifts already won come with it.
-  static ({
-    String receiptId,
-    int chances,
-    String? branchId,
-    String? branchName,
-    List<String> giftsWon,
-    String? phoneTail,
-  })?
-      parseResume(Object? data) {
+  @visibleForTesting
+  static ReceiptResume? parseResume(Object? data) {
     if (data is! Map) return null;
     final partial = data['partialResume'];
     if (data['resumable'] != true && partial is! Map) return null;

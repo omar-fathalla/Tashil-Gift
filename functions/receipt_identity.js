@@ -146,6 +146,19 @@ function linesOf(d) {
     .filter((l) => l.barcode || l.net > 0);
 }
 
+/** How many lines of `few` are in `many` (same barcode or same amount), each used once. */
+function sharedLines(few, many) {
+  const left = many.slice();
+  let shared = 0;
+  for (const l of few) {
+    const i = left.findIndex((m) => (l.barcode && l.barcode === m.barcode) || (l.net > 0 && l.net === m.net));
+    if (i === -1) continue;
+    left.splice(i, 1);
+    shared++;
+  }
+  return shared;
+}
+
 /**
  * True only when the two reads cannot be one paper: a different company
  * total AND fewer than half of the lines in common (same barcode or same
@@ -165,15 +178,7 @@ function clearlyDifferent(a, b) {
   const lb = linesOf(b);
   if (!la.length || !lb.length) return false;
   const [few, many] = la.length <= lb.length ? [la, lb] : [lb, la];
-  const left = many.slice();
-  let shared = 0;
-  for (const l of few) {
-    const i = left.findIndex((m) => (l.barcode && l.barcode === m.barcode) || (l.net > 0 && l.net === m.net));
-    if (i === -1) continue;
-    left.splice(i, 1);
-    shared++;
-  }
-  return shared * 2 < few.length;
+  return sharedLines(few, many) * 2 < few.length;
 }
 
 /** Document ids where the other forms of this number would be stored, lowest till first. */
@@ -340,6 +345,6 @@ async function findAcceptedTwin({
 
 module.exports = {
   LOCKS, DUPLICATE_RECEIPT, DUPLICATE_RECEIPT_MESSAGE,
-  parseReceiptNumber, receiptIdentities, clearlyDifferent,
+  parseReceiptNumber, receiptIdentities, clearlyDifferent, dayOfPrintedDate, linesOf, sharedLines,
   identitiesOfDoc, findPaperCopies, guardClaim, findAcceptedTwin,
 };
