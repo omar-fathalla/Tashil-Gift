@@ -15,6 +15,7 @@ library;
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
+import 'package:firebase_app_check/firebase_app_check.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_storage/firebase_storage.dart';
@@ -90,6 +91,8 @@ class FirebaseScope {
 }
 
 FirebaseAuth scopedAuth() => FirebaseAuth.instanceFor(app: FirebaseScope.app);
+FirebaseAppCheck scopedAppCheck() =>
+    FirebaseAppCheck.instanceFor(app: FirebaseScope.app);
 FirebaseFirestore scopedFirestore() =>
     FirebaseFirestore.instanceFor(app: FirebaseScope.app);
 FirebaseStorage scopedStorage() =>

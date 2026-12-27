@@ -10,12 +10,12 @@ library;
 
 import 'dart:async';
 
-import 'package:firebase_app_check/firebase_app_check.dart';
 import 'package:flutter/foundation.dart';
 
 import '../update/page_reload.dart';
 import '../utils/page_session_storage.dart';
 import 'app_check_bootstrap.dart';
+import 'firebase_scope.dart';
 
 /// Why the page has no device-check token. Never holds a token.
 @immutable
@@ -88,7 +88,7 @@ class AppCheckGuard {
   /// The page's own guard, or null where no token is expected (not the web,
   /// or a build without a site key).
   static AppCheckGuard? forPage() => kIsWeb && kAppCheckRecaptchaSiteKey.isNotEmpty
-      ? AppCheckGuard(getToken: FirebaseAppCheck.instance.getToken)
+      ? AppCheckGuard(getToken: scopedAppCheck().getToken)
       : null;
 
   /// Null when a token is ready (a stored one answers at once). Otherwise one
