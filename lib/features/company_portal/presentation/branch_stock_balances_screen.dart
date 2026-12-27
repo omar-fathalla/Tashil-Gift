@@ -159,6 +159,9 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
   /// still this number was not touched, so it follows the server; any other
   /// text (0 too) is the user's edit and stays.
   final Map<String, int> _savedCellValues = {};
+
+  /// TAG-216: what this screen saved, until the server's copy shows it.
+  final Map<String, int> _sentCellValues = {};
   final Map<String, int> _claimedCache = {};
 
   /// TAG-156: branch id of every branch shown on the screen, by its name.
@@ -235,6 +238,7 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
         _selectedSettlementId = null;
         _controllers.clear();
         _savedCellValues.clear();
+        _sentCellValues.clear();
       });
     }
   }
@@ -252,6 +256,9 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
   }
 
   /// The cell's controller, following [savedValue] until the user edits it.
+  ///
+  /// TAG-216: an edited cell keeps the balance it was edited from, so the save
+  /// can tell the server what the user saw.
   TextEditingController _cellController(String key, int savedValue) {
     final existing = _controllers[key];
     if (existing == null) {
@@ -259,9 +266,12 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
       return _controllers[key] = TextEditingController(text: '$savedValue');
     }
     final followed = _savedCellValues[key];
-    if (!_isSaving && followed != savedValue) {
-      if (existing.text == '$followed') existing.text = '$savedValue';
+    if (_isSaving || followed == savedValue) return existing;
+    final untouched = existing.text == '$followed';
+    if (untouched) existing.text = '$savedValue';
+    if (untouched || followed == null || existing.text == '$savedValue' || _sentCellValues[key] == savedValue) {
       _savedCellValues[key] = savedValue;
+      _sentCellValues.remove(key);
     }
     return existing;
   }
@@ -307,7 +317,9 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
           for (final gift in masterGifts) {
             final giftKey = gift.id.isNotEmpty ? gift.id : gift.giftName;
             final cellKey = '${event.id}_${branchName}_$giftKey';
-            cellAllocations[cellKey] = _controllers[cellKey]?.text.trim().toIntOrNull() ?? 0;
+            // TAG-216: a cell that was never shown is not an edit to 0.
+            final controller = _controllers[cellKey];
+            if (controller != null) cellAllocations[cellKey] = controller.text.trim().toIntOrNull() ?? 0;
           }
         }
       }
@@ -318,17 +330,24 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
         }
       }
 
+      // The user's own last save counts as seen, also before it comes back.
+      final shown = {..._savedCellValues, ..._sentCellValues};
       final updatedCount = await giftsService.bulkUpdateBranchPrizeAllocations(
         companySlug: effectiveSlug,
         events: events,
         masterGifts: masterGifts,
         cellAllocations: cellAllocations,
+        shownAllocations: shown,
         claimedCache: _claimedCache,
         branches: branches,
         branchIdsByName: _branchIdByName,
         notes: isAr ? 'تغذية وتثبيت الرصيد من شاشة الأرصدة' : 'Stock quota sync from Branch Balances',
         performedBy: 'مشرف شركة الدعاية / العمليات',
       );
+
+      cellAllocations.forEach((key, value) {
+        if (shown.containsKey(key) && shown[key] != value) _sentCellValues[key] = value;
+      });
 
       HapticFeedback.mediumImpact();
 
@@ -357,6 +376,11 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
         );
       }
     } catch (e) {
+      if (e is StockBalanceChangedException) {
+        // The user was told the new balance: the next save starts from it.
+        _savedCellValues.removeWhere((key, value) => _controllers[key]?.text != '$value');
+        _sentCellValues.clear();
+      }
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
