@@ -12,7 +12,7 @@ class AppVersionConfig {
   static const int minor = 0;
 
   /// Patch / Iteration version (Feature additions, enhancements, bugfixes)
-  static const int patch = 243;
+  static const int patch = 247;
 
   /// Global sequential build counter (Increments on every deployment)
   static const int buildNumber = 307;
