@@ -107,6 +107,15 @@ const { replaceReceiptHandler } = require("./receipt_replace");
 exports.replaceReceipt = onCall(callableOptions, (request) =>
   replaceReceiptHandler(db, request));
 
+const { recountReceiptHandler } = require("./receipt_recount");
+/**
+ * TAG-227: counts an accepted receipt again when the same device re-uploads it
+ * and reads more (the first photo was misread). Off unless
+ * system_settings/claims.recountMisreadReceipts is true.
+ */
+exports.recountReceipt = onCall(callableOptions, (request) =>
+  recountReceiptHandler(db, request, { bucket: admin.storage().bucket() }));
+
 const { logReceiptSaveFailureHandler } = require("./receipt_save_failure_log");
 /**
  * 2.0.155: log-only report of a failed rep receipt save (step + error code).
