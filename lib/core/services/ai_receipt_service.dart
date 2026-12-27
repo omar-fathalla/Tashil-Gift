@@ -5636,6 +5636,17 @@ class PromotionalRuleMatcher {
               c,
         ];
       }
+      // TAG-214 (AIR-108): a line that lost its size and never names the brand
+      // is unclear. Only when that is so for every product it may be, so a
+      // line that names one of them properly keeps all its candidates.
+      if (found.every(
+        (c) => CatalogBarcodeFill.sizeLostAndBrandMissing(
+          unglued?.name ?? p.name,
+          CatalogBarcodeFill.noBarcodeName(c) ?? catalogNameOf[c] ?? '',
+        ),
+      )) {
+        continue;
+      }
       final withBarcode = [
         for (final c in found)
           if (CatalogBarcodeFill.noBarcodeName(c) == null) c,
