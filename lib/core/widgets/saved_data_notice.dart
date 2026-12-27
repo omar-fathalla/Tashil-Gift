@@ -14,12 +14,16 @@ class SavedDataNotice extends StatelessWidget {
     required this.freshness,
     required this.isAr,
     required this.onRefresh,
+    this.newestOnly = false,
     this.padding = const EdgeInsets.only(bottom: 16),
   });
 
   final DataFreshnessView freshness;
   final bool isAr;
   final VoidCallback onRefresh;
+
+  /// Only the newest receipts are listed so far; the totals are not (TAG-235).
+  final bool newestOnly;
   final EdgeInsetsGeometry padding;
 
   static String exportBlockedText(bool isAr) => isAr
@@ -88,7 +92,11 @@ class SavedDataNotice extends StatelessWidget {
     final background = loading ? cs.secondaryContainer : cs.errorContainer;
     final foreground = loading ? cs.onSecondaryContainer : cs.onErrorContainer;
     final String text;
-    if (waiting) {
+    if (loading && newestOnly) {
+      text = isAr
+          ? 'دي أحدث الفواتير بس. الباقي لسه بيتحمّل، والإجماليات هتظهر لما يكمل.'
+          : 'Newest receipts only. The rest is still loading; totals appear when it is done.';
+    } else if (waiting) {
       text = isAr
           ? 'أرقام محفوظة على الجهاز، بنحدّثها…'
           : 'Numbers saved on this device, updating…';
