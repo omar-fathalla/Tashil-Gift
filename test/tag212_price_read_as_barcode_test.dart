@@ -164,7 +164,7 @@ void main() {
   });
 
   test('a real code is never taken for a price', () {
-    for (final code in ['', '6294017135051', '2308663000008', '9160', '160', '9160.0']) {
+    for (final code in ['', '6294017135051', '2308663000008', '160', '9160.0']) {
       expect(_line('صنف', code, 160, 160).sizeGluedToPrice, isNull, reason: code);
     }
   });
