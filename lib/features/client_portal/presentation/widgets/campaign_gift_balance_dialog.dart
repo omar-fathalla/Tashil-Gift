@@ -163,143 +163,6 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
     if (mounted) setState(() => _pinnedBranchKey = null);
   }
 
-  static String _cleanBranchForComparison(String branch) {
-    var s = branch.trim().toLowerCase();
-    s = s.replaceAll(RegExp(r'[\u064B-\u065F\u0670]'), '');
-    s = s.replaceAll(RegExp(r'[أإآ]'), 'ا');
-    s = s.replaceAll('ة', 'ه').replaceAll('ى', 'ي');
-    s = s.replaceAll(RegExp(r'[\u0660-\u0669]'), '');
-    s = s.replaceAll(RegExp(r'\((القاهرة|الإسكندرية|الاسكندرية|الجيزة|الغربية|الدقهلية|المنوفية|الشرقية|البحيرة|كفر الشيخ|دمياط|بورسعيد|السويس|الإسماعيلية|الفيوم|بني سويف|المنيا|أسيوط|سوهاج|قنا|الأقصر|أسوان|مطروح|cairo|alexandria|giza)\)', caseSensitive: false), ' ');
-    s = s.replaceAll(RegExp(r'[\(\)\[\]\{\}\-\_\,\.\:\/]'), ' ');
-    s = s.replaceAll(RegExp(r'\b(فرع|سلسلة|store|branch|مفرع|pos|كود|محافظة|مدينة)\b', caseSensitive: false), ' ');
-    s = s.replaceAll(RegExp(r'\s+'), ' ').trim();
-    return s;
-  }
-
-  static String _normalizeBranchName(
-    String rawBranch,
-    List<String> canonicalBranches,
-    bool isAr,
-  ) {
-    final clean = rawBranch.trim();
-    if (clean.isEmpty) return isAr ? 'فرع غير محدد' : 'Unspecified Branch';
-    if (canonicalBranches.isEmpty) return clean;
-
-    // 1. Direct case-insensitive match
-    for (final canonical in canonicalBranches) {
-      if (canonical.trim().toLowerCase() == clean.toLowerCase()) {
-        return canonical;
-      }
-    }
-
-    // 2. Cleaned exact match
-    final cleanComp = _cleanBranchForComparison(clean);
-    for (final canonical in canonicalBranches) {
-      final canonComp = _cleanBranchForComparison(canonical);
-      if (cleanComp == canonComp && cleanComp.isNotEmpty) {
-        return canonical;
-      }
-    }
-
-    // 3. Precision Area matching
-    if (clean.contains('418') || cleanComp.contains('منتزه') || cleanComp.contains('montazah')) {
-      for (final canonical in canonicalBranches) {
-        final c = _cleanBranchForComparison(canonical);
-        if (c.contains('منتزه') || c.contains('montazah') || canonical.contains('418')) return canonical;
-      }
-    }
-    if (cleanComp.contains('سموح') || cleanComp.contains('smouha')) {
-      for (final canonical in canonicalBranches) {
-        if (_cleanBranchForComparison(canonical).contains('سموح')) return canonical;
-      }
-    }
-    if (cleanComp.contains('سيوف') || cleanComp.contains('siouf') || cleanComp.contains('seyouf')) {
-      for (final canonical in canonicalBranches) {
-        if (_cleanBranchForComparison(canonical).contains('سيوف')) return canonical;
-      }
-    }
-    if (cleanComp.contains('ميام') || cleanComp.contains('miami')) {
-      for (final canonical in canonicalBranches) {
-        if (_cleanBranchForComparison(canonical).contains('ميام')) return canonical;
-      }
-    }
-    if (cleanComp.contains('عجم') || cleanComp.contains('agamy') || cleanComp.contains('agami')) {
-      for (final canonical in canonicalBranches) {
-        if (_cleanBranchForComparison(canonical).contains('عجم')) return canonical;
-      }
-    }
-    if (cleanComp.contains('جناكليس') || cleanComp.contains('janaklis')) {
-      for (final canonical in canonicalBranches) {
-        if (_cleanBranchForComparison(canonical).contains('جناكليس')) return canonical;
-      }
-    }
-    if (cleanComp.contains('لوران') || cleanComp.contains('loran')) {
-      for (final canonical in canonicalBranches) {
-        if (_cleanBranchForComparison(canonical).contains('لوران')) return canonical;
-      }
-    }
-    if (cleanComp.contains('تجمع') || cleanComp.contains('tagmoo') || cleanComp.contains('park mall') || cleanComp.contains('fifth')) {
-      for (final canonical in canonicalBranches) {
-        final c = _cleanBranchForComparison(canonical);
-        if (c.contains('تجمع') || c.contains('tagmoo')) return canonical;
-      }
-    }
-    if (cleanComp.contains('اكتوبر') || cleanComp.contains('أكتوبر') || cleanComp.contains('october') || cleanComp.contains('سادس')) {
-      for (final canonical in canonicalBranches) {
-        final c = _cleanBranchForComparison(canonical);
-        if (c.contains('اكتوبر') || c.contains('أكتوبر') || c.contains('october')) return canonical;
-      }
-    }
-    if (cleanComp.contains('صلاح سالم') || cleanComp.contains('عبور') || cleanComp.contains('obour')) {
-      for (final canonical in canonicalBranches) {
-        final c = _cleanBranchForComparison(canonical);
-        if (c.contains('صلاح سالم') || c.contains('عبور')) return canonical;
-      }
-    }
-    if (cleanComp.contains('منصور') || cleanComp.contains('mansoura')) {
-      for (final canonical in canonicalBranches) {
-        if (_cleanBranchForComparison(canonical).contains('منصور')) return canonical;
-      }
-    }
-    if (cleanComp.contains('شين') || cleanComp.contains('شبين') || cleanComp.contains('shebin')) {
-      for (final canonical in canonicalBranches) {
-        final c = _cleanBranchForComparison(canonical);
-        if (c.contains('شبين') || c.contains('شين')) return canonical;
-      }
-    }
-    if (cleanComp.contains('محله') || cleanComp.contains('mahalla')) {
-      for (final canonical in canonicalBranches) {
-        if (_cleanBranchForComparison(canonical).contains('محله')) return canonical;
-      }
-    }
-    if (cleanComp.contains('جاردينيا') || cleanComp.contains('gardenia')) {
-      for (final canonical in canonicalBranches) {
-        if (_cleanBranchForComparison(canonical).contains('جاردينيا')) return canonical;
-      }
-    }
-
-    // 4. Store Code Match (e.g. "Store: 418" / "418")
-    final rawDigits = RegExp(r'\b\d+\b').allMatches(clean).map((m) => m.group(0)!).toSet();
-    if (rawDigits.isNotEmpty) {
-      for (final canonical in canonicalBranches) {
-        final canonDigits = RegExp(r'\b\d+\b').allMatches(canonical).map((m) => m.group(0)!).toSet();
-        if (rawDigits.intersection(canonDigits).isNotEmpty) {
-          return canonical;
-        }
-      }
-    }
-
-    // 5. Containment match
-    for (final canonical in canonicalBranches) {
-      final canonComp = _cleanBranchForComparison(canonical);
-      if (canonComp.isNotEmpty && (cleanComp.contains(canonComp) || canonComp.contains(cleanComp))) {
-        return canonical;
-      }
-    }
-
-    return canonicalBranches.first;
-  }
-
   static List<AllocatedPrize> _aggregatePrizes(List<AllocatedPrize> prizes) {
     final Map<String, AllocatedPrize> aggMap = {};
     for (final p in prizes) {
@@ -395,7 +258,13 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
                   .where((b) => b.isNotEmpty)
                   .toList();
 
-              final allPrizes = liveEvent.allocatedPrizes;
+              // TAG-222: rows left behind by a branch that was taken out of
+              // the campaign belong to no branch here, so "all branches" is
+              // the sum of the branches the delegate can pick.
+              final allPrizes = [
+                for (final p in liveEvent.allocatedPrizes)
+                  if (!liveEvent.isRemovedBranchRow(p)) p,
+              ];
               final Map<String, List<AllocatedPrize>> branchPrizesMap = {};
               final Map<String, String> branchDisplayNames = {};
 
@@ -406,15 +275,15 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
               // B. Initialize entry for each canonical branch
               for (final b in canonicalBranches) {
                 branchDisplayNames[b] = b;
-                branchPrizesMap[b] = [];
               }
 
-              // C. Map allocated prizes to their canonical branch
-              for (final prize in allPrizes) {
-                final rawPrizeBranch = (prize.branchName.isNotEmpty ? prize.branchName : prize.branchId).trim();
-                if (rawPrizeBranch.isEmpty) continue;
-                final canonBranch = _normalizeBranchName(rawPrizeBranch, canonicalBranches, isAr);
-                branchPrizesMap.putIfAbsent(canonBranch, () => []).add(prize);
+              // C. Every stock row on its own branch: the branch id first, then
+              // the full name, never a similar name (TAG-156, TAG-222).
+              for (final b in canonicalBranches) {
+                branchPrizesMap[b] = [
+                  for (final p in allPrizes)
+                    if (!p.isGeneral && liveEvent.rowIsBranch(p, b)) p,
+                ];
               }
 
               // D. Branch Keys: Strictly 'all' + canonicalBranches ONLY (Zero Rogue Branches)
