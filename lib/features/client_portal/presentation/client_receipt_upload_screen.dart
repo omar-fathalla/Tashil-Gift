@@ -12,6 +12,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../core/utils/in_app_browser_detect.dart';
 import '../../../core/utils/leave_page_guard.dart' show browserUserAgent;
 import '../../../core/utils/receipt_scan_checks.dart';
+import '../../../core/utils/second_read.dart';
 import '../../../core/utils/screen_wake_lock.dart';
 import '../../../core/services/receipt_scan_scope.dart';
 import '../../../core/utils/receipt_branch_resolver.dart';
@@ -226,6 +227,9 @@ class _ClientReceiptUploadScreenState
   final CatalogRetryBudget _catalogRetry = CatalogRetryBudget();
   // 2.0.171: price sanity check (A) and spend near-miss (B), logged on receipts.
   Map<String, dynamic> _lastPriceCheck = const {};
+
+  /// TAG-205: what the automatic second read did, saved as `second_read`.
+  Map<String, dynamic> _lastSecondRead = const {};
   Map<String, dynamic> _lastNearMiss = const {};
   bool _isLoadingEvent = true;
   // TAG-81: replaces the free-text _errorMessage (see campaign_load_state.dart).
@@ -1670,6 +1674,7 @@ class _ClientReceiptUploadScreenState
 
       _lastNearMiss = const {};
       _lastPriceCheck = const {};
+      _lastSecondRead = const {};
       final firstScanWatch = Stopwatch()..start();
       var result = await analyze();
       firstScanWatch.stop();
@@ -1748,11 +1753,12 @@ class _ClientReceiptUploadScreenState
       // server call per campaign, shared with the scan), so every matcher
       // below reads the same members as the claim.
       var receiptCompanyEvents = _availableCompanyEvents;
-      if (result.extractedProducts.isNotEmpty) {
+      Future<void> hydrateRulesFor(List<ExtractedProductItem> products) async {
+        if (products.isEmpty) return;
         if (_activeEvent != null) {
           _activeEvent = await ProductSetMembership.hydrateEvent(
             _activeEvent!,
-            result.extractedProducts,
+            products,
           );
         }
         if (isMultiScan &&
@@ -1761,10 +1767,7 @@ class _ClientReceiptUploadScreenState
             )) {
           receiptCompanyEvents = [
             for (final e in _availableCompanyEvents)
-              await ProductSetMembership.hydrateEvent(
-                e,
-                result.extractedProducts,
-              ),
+              await ProductSetMembership.hydrateEvent(e, products),
           ];
         }
         // TAG-160: the hydrated rules (set-backed members of these lines,
@@ -1776,6 +1779,48 @@ class _ClientReceiptUploadScreenState
                   if (_activeEvent != null) _activeEvent!.promotionalRules,
                 ];
         }
+      }
+
+      await hydrateRulesFor(result.extractedProducts);
+
+      // TAG-205 (AIR-107): only the amount fails, so read the photo once more
+      // before refusing. The second read is used whole or not at all.
+      List<EventModel> offersOfScan() => isMultiScan
+          ? receiptCompanyEvents
+          : [if (_activeEvent != null) _activeEvent!];
+      final secondReadReason = SecondRead.reasonFor(
+        result: result,
+        campaigns: offersOfScan(),
+        otherConditionsMet:
+            _chainMet(result) != false &&
+            _dateMet(result) != false &&
+            (result.isValid || onlySpendReasons(result.unfulfilledConditions)),
+        catalogFailed: _lastCatalogFailed,
+        alreadyReadTwice: priceFlags.isNotEmpty,
+        firstRead: firstScanWatch.elapsed,
+      );
+      if (secondReadReason != null) {
+        if (mounted) {
+          setState(
+            () => _aiPhaseText = '2/3 جاري مراجعة الفاتورة مرة تانية للتأكد...',
+          );
+        }
+        final (kept, log) = await SecondRead.run(
+          reason: secondReadReason,
+          first: result,
+          read: () => PageVisibility.visibleTimeout(
+            analyzeRaw(extraPrompt: SecondRead.prompt),
+            SecondRead.ceiling,
+            onTimeout: () =>
+                throw TimeoutException('second read', SecondRead.ceiling),
+          ),
+          hydrate: hydrateRulesFor,
+          hasPriceFlags: (products) async =>
+              (await priceFlagsOf(products)).isNotEmpty,
+          campaigns: offersOfScan,
+        );
+        result = kept;
+        _lastSecondRead = log;
       }
 
       final previewImgUrl = 'data:$mimeType;base64,${base64Encode(bytes)}';
@@ -2096,6 +2141,7 @@ class _ClientReceiptUploadScreenState
                     'catalog_load': _lastCatalogLoad,
                   if (_lastPriceCheck.isNotEmpty)
                     'price_check': _lastPriceCheck,
+                  if (_lastSecondRead.isNotEmpty) 'second_read': _lastSecondRead,
                   if (_lastNearMiss.isNotEmpty) 'near_miss': _lastNearMiss,
                   'receipt_date': result.receiptDate,
                   'analysis_duration_seconds': result.durationSeconds,
@@ -2508,6 +2554,7 @@ class _ClientReceiptUploadScreenState
         if (_lastBranchLoad.isNotEmpty) 'branch_load': _lastBranchLoad,
         if (_lastCatalogLoad.isNotEmpty) 'catalog_load': _lastCatalogLoad,
         if (_lastPriceCheck.isNotEmpty) 'price_check': _lastPriceCheck,
+        if (_lastSecondRead.isNotEmpty) 'second_read': _lastSecondRead,
         if (_lastNearMiss.isNotEmpty) 'near_miss': _lastNearMiss,
         ...photos.receiptFields,
         'parts_count': allBytesList.length,
@@ -4169,6 +4216,7 @@ class _ClientReceiptUploadScreenState
         if (_lastBranchLoad.isNotEmpty) 'branch_load': _lastBranchLoad,
         if (_lastCatalogLoad.isNotEmpty) 'catalog_load': _lastCatalogLoad,
         if (_lastPriceCheck.isNotEmpty) 'price_check': _lastPriceCheck,
+        if (_lastSecondRead.isNotEmpty) 'second_read': _lastSecondRead,
         if (_lastNearMiss.isNotEmpty) 'near_miss': _lastNearMiss,
         'is_handwritten': result.isHandwritten,
         'is_thermal_pos_receipt': result.isThermalPosReceipt,
