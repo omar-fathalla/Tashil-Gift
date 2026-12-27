@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../services/live_data_freshness.dart';
+import '../utils/browser_online.dart';
 import 'portal_data_error_view.dart';
 
 /// Says that the numbers below come from the copy saved on the device and not
@@ -46,14 +47,19 @@ class SavedDataNotice extends StatelessWidget {
     return true;
   }
 
-  String _failedText() {
+  String _failedText({required bool online}) {
     final error = freshness.error;
     if (PortalDataErrorView.isPermissionDenied(error)) {
       return isAr
           ? 'التحديث فشل والأرقام دي قديمة: مفيش صلاحية. سجّل خروج وادخل تاني.'
           : 'Update failed and these numbers are old: no permission. Sign out and in again.';
     }
-    if (error is TimeoutException || '$error'.contains('unavailable')) {
+    if (error is TimeoutException && online) {
+      return isAr
+          ? 'التحديث ما كملش والأرقام دي قديمة: السيرفر اتأخر في الرد.'
+          : 'The update did not finish and these numbers are old: the server is taking too long.';
+    }
+    if (!online || error is TimeoutException || '$error'.contains('unavailable')) {
       return isAr
           ? 'التحديث فشل والأرقام دي قديمة: السيرفر مش بيرد. راجع النت.'
           : 'Update failed and these numbers are old: the server is not answering. Check your internet.';
@@ -64,7 +70,12 @@ class SavedDataNotice extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ValueListenableBuilder(
+        valueListenable: browserOnline,
+        builder: (context, online, _) => _build(context, online: online),
+      );
+
+  Widget _build(BuildContext context, {required bool online}) {
     final state = freshness.state;
     if (state == DataFreshness.idle || state == DataFreshness.confirmed) {
       return const SizedBox.shrink();
@@ -72,19 +83,25 @@ class SavedDataNotice extends StatelessWidget {
 
     final cs = Theme.of(context).colorScheme;
     final waiting = state == DataFreshness.saved || freshness.isRefreshing;
-    final background = waiting ? cs.secondaryContainer : cs.errorContainer;
-    final foreground = waiting ? cs.onSecondaryContainer : cs.onErrorContainer;
+    // TAG-228: a large campaign on a working connection only needs time.
+    final loading = waiting || (state == DataFreshness.slow && online);
+    final background = loading ? cs.secondaryContainer : cs.errorContainer;
+    final foreground = loading ? cs.onSecondaryContainer : cs.onErrorContainer;
     final String text;
     if (waiting) {
       text = isAr
           ? 'أرقام محفوظة على الجهاز، بنحدّثها…'
           : 'Numbers saved on this device, updating…';
+    } else if (loading) {
+      text = isAr
+          ? 'الأرقام الجديدة لسه بتتحمّل من السيرفر…'
+          : 'The new numbers are still loading from the server…';
     } else if (state == DataFreshness.slow) {
       text = isAr
           ? 'الأرقام دي ممكن تكون قديمة، راجع النت.'
           : 'These numbers may be old. Check your internet.';
     } else {
-      text = _failedText();
+      text = _failedText(online: online);
     }
 
     return Padding(
@@ -98,7 +115,7 @@ class SavedDataNotice extends StatelessWidget {
             padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 8, 8),
             child: Row(
               children: [
-                if (waiting)
+                if (loading)
                   SizedBox.square(
                     dimension: 16,
                     child: CircularProgressIndicator(
