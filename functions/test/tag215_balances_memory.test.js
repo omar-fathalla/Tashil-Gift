@@ -16,7 +16,8 @@ const RECEIPT = {
 /** Firestore stand-in that applies select() like the server does. */
 function fakeDb(event, seen) {
   const query = (name, filters = [], fields = null) => ({
-    where: (f, _op, v) => query(name, [...filters, [f, v]], fields),
+    where: (f, op, v) => query(name, op === "==" ? [...filters, [f, v]] : filters, fields),
+    orderBy: () => query(name, filters, fields),
     limit: () => query(name, filters, fields),
     select: (...f) => query(name, filters, f),
     doc: (id) => ({ id, get: async () => ({ exists: true, data: () => event, get: (k) => event[k] }) }),

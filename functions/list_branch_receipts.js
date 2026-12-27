@@ -12,7 +12,8 @@ const { consumeRateLimit, clientKey, RateLimitError } = require("./rate_limit");
  * promoters, and the branch must be one of the campaign's branches.
  */
 const MAX_RESULTS = 300;
-const QUERY_LIMIT = 500;
+/** Unordered reads, only while an index is missing. */
+const FALLBACK_LIMIT = 500;
 /** TAG-215: what projectReceipt reads; never the photo saved in some receipts. */
 const RECEIPT_FIELDS = [
   "campaignId", "companySlug", "receipt_number", "receipt_date", "timestamp", "branch_detected", "branch_id",
@@ -92,6 +93,18 @@ function projectReceipt(id, d, callerUid) {
   };
 }
 
+/** A page cursor: an ISO date, or null. */
+function dateOf(v) {
+  if (typeof v !== "string" || v.length > 40) return null;
+  const d = new Date(v);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+/** Firestore's FAILED_PRECONDITION: the query has no index (yet). */
+function isMissingIndex(e) {
+  return !!e && (e.code === 9 || e.code === "failed-precondition");
+}
+
 async function listBranchReceiptsHandler(db, request) {
   if (!request.app) {
     throw new HttpsError("failed-precondition", "App Check token is required.");
@@ -128,30 +141,57 @@ async function listBranchReceiptsHandler(db, request) {
   const branch = resolveEventBranch(ev, branchName, branchId);
   if (!branch) throw new HttpsError("permission-denied", "Branch is not part of this campaign.");
 
+  // TAG-219: newest first before the limit; without the order a busy branch
+  // lost its newest receipts. A page is [before] (older ones, for «المزيد»)
+  // or [since] (the refresh); older app versions send neither.
+  const limit = Math.min(MAX_RESULTS, Math.max(1, Math.floor(Number(data.limit)) || MAX_RESULTS));
+  const before = dateOf(data.before);
+  const since = dateOf(data.since);
+  const newest = (query) => {
+    let q = query;
+    if (since) q = q.where("timestamp", ">=", since);
+    // The page's cursor has lost the microseconds: that receipt is sent again.
+    if (before) q = q.where("timestamp", "<", new Date(before.getTime() + 1));
+    return q.orderBy("timestamp", "desc").limit(limit + 1).select(...RECEIPT_FIELDS).get();
+  };
   const col = db.collection("receipts_transactions");
   const queries = [];
   if (branch.branchId) {
-    queries.push(col.where("campaignId", "==", campaignId)
-      .where("branch_id", "==", branch.branchId).limit(QUERY_LIMIT).select(...RECEIPT_FIELDS).get());
+    const q = col.where("campaignId", "==", campaignId).where("branch_id", "==", branch.branchId);
+    queries.push([q, q]);
   }
   if (branch.branchName) {
-    queries.push(col.where("campaignId", "==", campaignId)
-      .where("branch_detected", "==", branch.branchName).limit(QUERY_LIMIT).select(...RECEIPT_FIELDS).get());
+    // Every stored receipt has one of these statuses, and the index is
+    // (campaignId, branch_detected, status, timestamp).
+    const q = col.where("campaignId", "==", campaignId).where("branch_detected", "==", branch.branchName);
+    queries.push([q.where("status", "in", ["accepted", "rejected"]), q]);
   }
-  const snaps = await Promise.all(queries);
+  let complete = true;
+  const snaps = await Promise.all(queries.map(async ([ordered, plain]) => {
+    try {
+      return await newest(ordered);
+    } catch (e) {
+      if (!isMissingIndex(e)) throw e;
+      console.error("listBranchReceipts: index missing, unordered read", e.message);
+      complete = false;
+      return plain.limit(FALLBACK_LIMIT).select(...RECEIPT_FIELDS).get();
+    }
+  }));
   const byId = new Map();
   for (const s of snaps) {
     for (const doc of s.docs) {
       if (!byId.has(doc.id)) byId.set(doc.id, projectReceipt(doc.id, doc.data() || {}, request.auth.uid));
     }
   }
-  const receipts = [...byId.values()]
-    .sort((a, b) => String(b.timestamp || "").localeCompare(String(a.timestamp || "")))
-    .slice(0, MAX_RESULTS);
+  const sorted = [...byId.values()]
+    .sort((a, b) => String(b.timestamp || "").localeCompare(String(a.timestamp || "")));
+  const receipts = sorted.slice(0, complete ? limit : MAX_RESULTS);
   return {
     branchName: branch.branchName,
     branchId: branch.branchId,
     receipts,
+    // Left out after an unordered read: the page then keeps this list as it is.
+    ...(complete ? { hasMore: sorted.length > limit } : {}),
     otherSessionCount: receipts.filter((r) => !r.same_session).length,
   };
 }
