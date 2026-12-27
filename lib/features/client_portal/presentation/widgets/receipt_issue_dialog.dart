@@ -390,168 +390,186 @@ class ReceiptIssueDialog extends StatelessWidget {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 460),
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(24, 28, 24, 20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Center(
-                  child: Container(
-                    width: 72,
-                    height: 72,
-                    decoration: BoxDecoration(color: accentBg, shape: BoxShape.circle),
-                    child: Icon(spec.icon, size: 36, color: accent),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  titleOverride ?? (ar ? spec.titleAr : spec.titleEn),
-                  textAlign: TextAlign.center,
-                  style: font(fontSize: 20, fontWeight: FontWeight.w800, color: cs.onSurface, height: 1.3),
-                ),
-                const SizedBox(height: 12),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                  decoration: BoxDecoration(color: cs.surfaceContainerHigh, borderRadius: BorderRadius.circular(16)),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+          // The buttons stay on screen whatever the length of the message: on a
+          // phone the rep must not have to scroll to find them (TAG-226).
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Flexible(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(24, 28, 24, 4),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Icon(Icons.lightbulb_outline_rounded, size: 20, color: cs.primary),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          subtitleOverride ?? (ar ? spec.hintAr : spec.hintEn),
-                          style: font(fontSize: 14, color: cs.onSurfaceVariant, height: 1.5),
+                      Center(
+                        child: Container(
+                          width: 72,
+                          height: 72,
+                          decoration: BoxDecoration(color: accentBg, shape: BoxShape.circle),
+                          child: Icon(spec.icon, size: 36, color: accent),
                         ),
                       ),
-                    ],
-                  ),
-                ),
-                if (errorCode != null && errorCode!.trim().isNotEmpty) ...[
-                  const SizedBox(height: 6),
-                  Text(
-                    '${ar ? 'رمز الخطأ' : 'Error code'}: ${errorCode!.trim()}',
-                    key: const Key('receipt_issue_error_code'),
-                    textAlign: TextAlign.center,
-                    style: font(fontSize: 11, color: cs.outline),
-                  ),
-                ],
-                if (details.isNotEmpty) ...[
-                  const SizedBox(height: 14),
-                  Container(
-                    decoration: BoxDecoration(
-                      border: Border.all(color: cs.outlineVariant),
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    child: Column(
-                      children: [
-                        for (var i = 0; i < details.length; i++) ...[
-                          if (i > 0) Divider(height: 1, color: cs.outlineVariant),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                            child: Row(
-                              children: [
-                                Icon(details[i].icon, size: 18, color: cs.primary),
-                                const SizedBox(width: 10),
-                                ConstrainedBox(
-                                  constraints: const BoxConstraints(maxWidth: 160),
-                                  child: Text(ar ? details[i].labelAr : details[i].labelEn,
-                                      style: font(fontSize: 13, color: cs.onSurfaceVariant)),
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Text(
-                                    details[i].value,
-                                    textAlign: TextAlign.end,
-                                    style: font(fontSize: 14, fontWeight: FontWeight.w700, color: cs.onSurface),
+                      const SizedBox(height: 16),
+                      Text(
+                        titleOverride ?? (ar ? spec.titleAr : spec.titleEn),
+                        textAlign: TextAlign.center,
+                        style: font(fontSize: 20, fontWeight: FontWeight.w800, color: cs.onSurface, height: 1.3),
+                      ),
+                      const SizedBox(height: 12),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                        decoration: BoxDecoration(color: cs.surfaceContainerHigh, borderRadius: BorderRadius.circular(16)),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(Icons.lightbulb_outline_rounded, size: 20, color: cs.primary),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                subtitleOverride ?? (ar ? spec.hintAr : spec.hintEn),
+                                style: font(fontSize: 14, color: cs.onSurfaceVariant, height: 1.5),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (errorCode != null && errorCode!.trim().isNotEmpty) ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          '${ar ? 'رمز الخطأ' : 'Error code'}: ${errorCode!.trim()}',
+                          key: const Key('receipt_issue_error_code'),
+                          textAlign: TextAlign.center,
+                          style: font(fontSize: 11, color: cs.outline),
+                        ),
+                      ],
+                      if (details.isNotEmpty) ...[
+                        const SizedBox(height: 14),
+                        Container(
+                          decoration: BoxDecoration(
+                            border: Border.all(color: cs.outlineVariant),
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                          child: Column(
+                            children: [
+                              for (var i = 0; i < details.length; i++) ...[
+                                if (i > 0) Divider(height: 1, color: cs.outlineVariant),
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                                  child: Row(
+                                    children: [
+                                      Icon(details[i].icon, size: 18, color: cs.primary),
+                                      const SizedBox(width: 10),
+                                      ConstrainedBox(
+                                        constraints: const BoxConstraints(maxWidth: 160),
+                                        child: Text(ar ? details[i].labelAr : details[i].labelEn,
+                                            style: font(fontSize: 13, color: cs.onSurfaceVariant)),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: Text(
+                                          details[i].value,
+                                          textAlign: TextAlign.end,
+                                          style: font(fontSize: 14, fontWeight: FontWeight.w700, color: cs.onSurface),
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
                               ],
-                            ),
+                            ],
                           ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ],
-                if (chips.isNotEmpty) ...[
-                  const SizedBox(height: 14),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    alignment: WrapAlignment.center,
-                    children: [
-                      for (final c in chips)
-                        Chip(
-                          avatar: Icon(c.met ? Icons.check_circle_rounded : Icons.cancel_rounded,
-                              size: 18, color: c.met ? cs.primary : cs.error),
-                          label: Text(
-                            c.value == null ? (ar ? c.labelAr : c.labelEn) : '${ar ? c.labelAr : c.labelEn}: ${c.value}',
-                            style: font(fontSize: 12.5, fontWeight: FontWeight.w600,
-                                color: c.met ? cs.onSecondaryContainer : cs.onErrorContainer),
-                          ),
-                          backgroundColor: c.met ? cs.secondaryContainer : cs.errorContainer,
-                          side: BorderSide.none,
-                          shape: const StadiumBorder(),
-                          visualDensity: VisualDensity.compact,
                         ),
+                      ],
+                      if (chips.isNotEmpty) ...[
+                        const SizedBox(height: 14),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          alignment: WrapAlignment.center,
+                          children: [
+                            for (final c in chips)
+                              Chip(
+                                avatar: Icon(c.met ? Icons.check_circle_rounded : Icons.cancel_rounded,
+                                    size: 18, color: c.met ? cs.primary : cs.error),
+                                label: Text(
+                                  c.value == null ? (ar ? c.labelAr : c.labelEn) : '${ar ? c.labelAr : c.labelEn}: ${c.value}',
+                                  style: font(fontSize: 12.5, fontWeight: FontWeight.w600,
+                                      color: c.met ? cs.onSecondaryContainer : cs.onErrorContainer),
+                                ),
+                                backgroundColor: c.met ? cs.secondaryContainer : cs.errorContainer,
+                                side: BorderSide.none,
+                                shape: const StadiumBorder(),
+                                visualDensity: VisualDensity.compact,
+                              ),
+                          ],
+                        ),
+                      ],
+                      if (uncounted != null) ...[
+                        const SizedBox(height: 16),
+                        _UncountedItemsBlock(items: uncounted!, isArabic: ar, currency: currency),
+                      ],
+                      if (extraReasons.isNotEmpty || moreUncounted.isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        Theme(
+                          data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+                          child: ExpansionTile(
+                            tilePadding: const EdgeInsets.symmetric(horizontal: 4),
+                            childrenPadding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+                            title: Text(ar ? 'التفاصيل' : 'Details',
+                                style: font(fontSize: 13, fontWeight: FontWeight.w600, color: cs.onSurfaceVariant)),
+                            children: [
+                              for (final r in extraReasons.take(5))
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: 6),
+                                  child: Row(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text('•  ', style: font(color: cs.onSurfaceVariant)),
+                                      Expanded(child: Text(r, style: font(fontSize: 12.5, color: cs.onSurfaceVariant, height: 1.5))),
+                                    ],
+                                  ),
+                                ),
+                              if (moreUncounted.isNotEmpty)
+                                _MoreUncountedItems(items: uncounted!, isArabic: ar, currency: currency),
+                            ],
+                          ),
+                        ),
+                      ],
                     ],
                   ),
-                ],
-                if (uncounted != null) ...[
-                  const SizedBox(height: 16),
-                  _UncountedItemsBlock(items: uncounted!, isArabic: ar, currency: currency),
-                ],
-                if (extraReasons.isNotEmpty || moreUncounted.isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  Theme(
-                    data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-                    child: ExpansionTile(
-                      tilePadding: const EdgeInsets.symmetric(horizontal: 4),
-                      childrenPadding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-                      title: Text(ar ? 'التفاصيل' : 'Details',
-                          style: font(fontSize: 13, fontWeight: FontWeight.w600, color: cs.onSurfaceVariant)),
-                      children: [
-                        for (final r in extraReasons.take(5))
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 6),
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text('•  ', style: font(color: cs.onSurfaceVariant)),
-                                Expanded(child: Text(r, style: font(fontSize: 12.5, color: cs.onSurfaceVariant, height: 1.5))),
-                              ],
-                            ),
-                          ),
-                        if (moreUncounted.isNotEmpty)
-                          _MoreUncountedItems(items: uncounted!, isArabic: ar, currency: currency),
-                      ],
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 20),
-                FilledButton.icon(
-                  style: FilledButton.styleFrom(
-                    minimumSize: const Size.fromHeight(52),
-                    shape: const StadiumBorder(),
-                  ),
-                  onPressed: () {
-                    Navigator.of(context).pop();
-                    if (spec.action != ReceiptIssueAction.close) onPrimary?.call();
-                  },
-                  icon: Icon(actionIcon),
-                  label: Text(actionLabel, style: font(fontSize: 16, fontWeight: FontWeight.w700)),
                 ),
-                if (spec.action != ReceiptIssueAction.close) ...[
-                  const SizedBox(height: 6),
-                  TextButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    child: Text(ar ? 'إغلاق' : 'Close', style: font(fontWeight: FontWeight.w600)),
-                  ),
-                ],
-              ],
-            ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 16, 24, 20),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size.fromHeight(52),
+                        shape: const StadiumBorder(),
+                      ),
+                      onPressed: () {
+                        Navigator.of(context).pop();
+                        if (spec.action != ReceiptIssueAction.close) onPrimary?.call();
+                      },
+                      icon: Icon(actionIcon),
+                      label: Text(actionLabel, style: font(fontSize: 16, fontWeight: FontWeight.w700)),
+                    ),
+                    if (spec.action != ReceiptIssueAction.close) ...[
+                      const SizedBox(height: 6),
+                      TextButton(
+                        onPressed: () => Navigator.of(context).pop(),
+                        child: Text(ar ? 'إغلاق' : 'Close', style: font(fontWeight: FontWeight.w600)),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
           ),
         ),
       ),
