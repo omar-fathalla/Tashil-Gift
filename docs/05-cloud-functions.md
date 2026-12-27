@@ -21,7 +21,7 @@
 | `setUserRole` | callable | `security_functions.js` | تعيين custom claims للأدوار |
 | `dryRunCampaignEligibility` | callable | `campaign_dry_run.js` | «جرّب على فاتورة» للـ staff، من غير كتابة |
 | `findAcceptedCopy` | callable | `receipt_accepted_copy.js` | TAG-207: للـ staff، قبل إعادة الفحص: السجل المقبول أو الملعوب لنفس الورقة (`copy`) وحالة الفاتورة نفسها (`own`)، بعدد الفرص الباقية. من غير كتابة |
-| `updateBranchAllocations` | callable | `branch_allocations.js` | حفظ أرصدة الفروع وتسوية نهاية الأسبوع |
+| `updateBranchAllocations` | callable | `branch_allocations.js` | حفظ أرصدة الفروع وتسوية نهاية الأسبوع. `bulk` بياخد `edits` (الخانات اللي اتعدلت بس، `from`/`to`) والمتبقي بيتحسب من المحفوظ لحظة الحفظ (TAG-216) |
 | `sendWinnerWhatsApp` | callable | `winner_whatsapp.js` | رسالة WhatsApp للفائز |
 | `partnerPortalInfo` | callable | `partner_portal.js` | اسم ولوجو الشركة وإصدارات بيانات الدخول |
 | `partnerPortalLogin` | callable | `partner_portal.js` | التحقق من يوزر/باسورد البوابة (hash من `portal_secrets`، والرجوع للحقل/الافتراضي بس للـ entity اللي مالهاش hash وطول ما `PORTAL_PASSWORD_FALLBACK` مش `off`) وإصدار custom token (مع `login_throttle.js`) |
