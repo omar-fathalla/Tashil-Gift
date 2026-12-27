@@ -4,7 +4,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:cloud_functions/cloud_functions.dart';
 import 'package:intl/intl.dart' hide TextDirection;
 import 'package:material_ui/material_ui.dart';
 import 'package:http/http.dart' as http;
@@ -35,6 +34,7 @@ import '../../../../core/services/multi_campaign_receipt_evaluator.dart';
 import '../../../admin/data/campaign_content_repository.dart';
 import '../../../admin/domain/event_model.dart';
 import '../../../company_portal/domain/portal_branch_filter.dart';
+import '../../domain/branch_history.dart';
 import '../../domain/rep_branch_store.dart';
 import '../../../admin/domain/retail_chain_model.dart';
 import '../../../games/presentation/choose_gift_screen.dart';
@@ -42,7 +42,6 @@ import '../../../games/presentation/spin_the_wheel_screen.dart';
 import '../../../games/presentation/scratch_card_screen.dart';
 import '../../../games/presentation/direct_gift_claim_screen.dart';
 import '../../../../core/services/branch_stock_gate.dart';
-import '../../../../core/services/firebase_scope.dart';
 
 enum PromoterDateFilter { today, custom, all }
 enum PromoterStatusFilter { all, accepted, rejected }
@@ -137,10 +136,8 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
   // The rep's anonymous uid changes with a new device / private tab / cleared
   // storage, so the uid-scoped stream alone can show 0 for a branch that has
   // receipts; these rows fill that gap (read-only projection).
-  List<Map<String, dynamic>> _branchRemoteInvoices = const [];
-  String? _branchRemoteKey;
-  String? _branchRemoteLoadingKey;
-  int _otherSessionCount = 0;
+  BranchHistory? _history;
+  bool _olderFailed = false;
   Timer? _branchRefreshTimer;
 
   bool get _isAnonymousRep {
@@ -148,47 +145,77 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
     return user != null && user.isAnonymous;
   }
 
-  Future<void> _fetchBranchReceipts(String branchName, {bool force = false}) async {
-    if (!_isAnonymousRep || widget.event.id.isEmpty || branchName.isEmpty) return;
-    if (!force && (_branchRemoteKey == branchName || _branchRemoteLoadingKey == branchName)) return;
-    _branchRemoteLoadingKey = branchName;
+  /// The history of the picked branch, or null (all branches, staff, or not
+  /// answered yet).
+  BranchHistory? get _shownHistory {
+    final h = _history;
+    return h != null && h.isLoaded && h.branchName == _selectedBranch ? h : null;
+  }
+
+  Future<void> _readHistory(BranchHistory history, Future<void> Function() read, {bool older = false}) async {
+    var failed = false;
     try {
-      final res = await scopedFunctions()
-          .httpsCallable('listBranchReceipts',
-              options: HttpsCallableOptions(timeout: const Duration(seconds: 20)))
-          .call<dynamic>({'campaignId': widget.event.id, 'branchName': branchName});
-      final data = res.data;
-      final list = <Map<String, dynamic>>[];
-      if (data is Map && data['receipts'] is List) {
-        for (final r in data['receipts'] as List) {
-          if (r is! Map) continue;
-          final m = Map<String, dynamic>.from(r.map((k, v) => MapEntry(k.toString(), v)));
-          final ts = DateTime.tryParse((m['timestamp'] ?? '').toString());
-          m['timestamp'] = ts?.toLocal();
-          m['from_branch_history'] = true;
-          list.add(m);
-        }
-      }
-      if (!mounted || _selectedBranch != branchName) return;
-      setState(() {
-        _branchRemoteInvoices = list;
-        _branchRemoteKey = branchName;
-        _otherSessionCount = list.where((m) => m['same_session'] != true).length;
-      });
+      await read();
     } catch (e) {
       debugPrint('listBranchReceipts unavailable: $e');
-    } finally {
-      if (_branchRemoteLoadingKey == branchName) _branchRemoteLoadingKey = null;
+      failed = true;
     }
+    // A refresh that worked lets the older page be tried again.
+    if (identical(history, _history) && (older || !failed)) _olderFailed = failed;
+    if (mounted && identical(history, _history)) setState(() {});
+  }
+
+  void _loadOlder(BranchHistory history) {
+    if (history.isLoading) return;
+    final read = _readHistory(history, history.loadOlder, older: true);
+    setState(() => _olderFailed = false); // shows the progress
+    unawaited(read);
+  }
+
+  /// The first day the picked date filter needs, or null when it needs none
+  /// («الكل» loads older receipts only when the rep asks).
+  DateTime? get _oldestDayNeeded {
+    switch (_dateFilter) {
+      case PromoterDateFilter.all:
+        return null;
+      case PromoterDateFilter.today:
+        final now = DateTime.now();
+        return DateTime(now.year, now.month, now.day);
+      case PromoterDateFilter.custom:
+        final d = _customSelectedDate ?? _customSelectedRange?.start;
+        return d == null ? null : DateTime(d.year, d.month, d.day);
+    }
+  }
+
+  /// The picked days may have receipts that are not listed yet.
+  bool _needsOlder(BranchHistory history) {
+    final need = _oldestDayNeeded;
+    final oldest = history.oldest;
+    return history.hasMore && (need == null || (oldest != null && !oldest.isBefore(need)));
   }
 
   void _ensureBranchHistory() {
     final b = _selectedBranch;
-    if (b == null || b.isEmpty || !_isAnonymousRep) return;
-    if (_branchRemoteKey == b || _branchRemoteLoadingKey == b) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _fetchBranchReceipts(b);
-    });
+    if (b == null || b.isEmpty || !_isAnonymousRep || widget.event.id.isEmpty) return;
+    var history = _history;
+    if (history == null || history.branchName != b || history.campaignId != widget.event.id) {
+      history = _history = BranchHistory(
+        campaignId: widget.event.id,
+        branchName: b,
+        call: ref.read(branchReceiptsCallProvider),
+      );
+      _olderFailed = false;
+      final h = history;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _readHistory(h, h.refresh));
+      return;
+    }
+    // A picked day older than the listed receipts: read back to it.
+    if (_oldestDayNeeded != null && _needsOlder(history) && !history.isLoading && !_olderFailed) {
+      final h = history;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && identical(h, _history)) _loadOlder(h);
+      });
+    }
   }
 
   @override
@@ -203,8 +230,8 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
     _scrollController.addListener(_onScroll);
     _initStream();
     _branchRefreshTimer = Timer.periodic(const Duration(seconds: 60), (_) {
-      final b = _selectedBranch;
-      if (mounted && b != null && b.isNotEmpty) _fetchBranchReceipts(b, force: true);
+      final h = _history;
+      if (mounted && h != null && h.branchName == _selectedBranch && !h.isLoading) _readHistory(h, h.refresh);
     });
   }
 
@@ -600,10 +627,11 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
               if (snapshot.hasData && snapshot.data != null) {
                 final allDocs = snapshot.data!.docs;
                 final List<Map<String, dynamic>> parsedInvoices = [];
+                final history = _shownHistory;
                 final ownIds = allDocs.map((d) => d.id).toSet();
                 final rows = <MapEntry<String, Map<String, dynamic>>>[
                   for (final doc in allDocs) MapEntry(doc.id, doc.data()),
-                  for (final r in _branchRemoteInvoices)
+                  for (final r in history?.rows ?? const <Map<String, dynamic>>[])
                     if (!ownIds.contains((r['id'] ?? '').toString()))
                       MapEntry((r['id'] ?? '').toString(), r),
                 ];
@@ -789,11 +817,11 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
                   isAr: isAr,
                 ),
                 slivers: [
-                  if (_otherSessionCount > 0 &&
-                      _branchRemoteKey != null &&
-                      _branchRemoteKey == _selectedBranch)
-                    SliverToBoxAdapter(child: _buildOtherSessionsNote(context, isAr)),
+                  if (_shownHistory case final h? when h.otherSessionCount > 0)
+                    SliverToBoxAdapter(child: _buildOtherSessionsNote(context, isAr, h.otherSessionCount)),
                   list,
+                  if (_shownHistory case final h? when _needsOlder(h))
+                    SliverToBoxAdapter(child: _buildOlderFooter(context, isAr, h)),
                 ],
               );
             },
@@ -996,6 +1024,8 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
     final textTheme = Theme.of(context).textTheme;
     final hasBranch = _selectedBranch != null && _selectedBranch!.isNotEmpty;
     final isPinned = hasBranch && _pinnedBranch == _selectedBranch;
+    // The branch has receipts older than the counted ones.
+    final more = (_shownHistory?.hasMore ?? false) ? '+' : '';
 
     Widget chipRow(List<Widget> chips) => SingleChildScrollView(
           scrollDirection: Axis.horizontal,
@@ -1052,7 +1082,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
             for (final branchName in availableBranches)
               ChoiceChip(
                 avatar: _pinnedBranch == branchName ? const Icon(Icons.push_pin_rounded) : null,
-                label: Text('$branchName (${branchCounts[branchName] ?? 0})'),
+                label: Text('$branchName (${branchCounts[branchName] ?? 0}${_selectedBranch == branchName ? more : ''})'),
                 selected: _selectedBranch == branchName,
                 onSelected: (selected) {
                   setState(() {
@@ -1075,7 +1105,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
           // 3. Date and status (C-11)
           chipRow(_buildDateFilterChips(context, strings, isAr)),
           const SizedBox(height: TashilSpacing.sm),
-          chipRow(_buildStatusFilterChips(strings, acceptedCount, rejectedCount, isAr)),
+          chipRow(_buildStatusFilterChips(strings, acceptedCount, rejectedCount, more, isAr)),
         ],
       ),
     );
@@ -1260,6 +1290,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
     AppStrings strings,
     int acceptedCount,
     int rejectedCount,
+    String more,
     bool isAr,
   ) {
     return [
@@ -1267,13 +1298,13 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
       _buildStatusChip(
         label: isAr ? 'المعتمدة' : 'Accepted',
         filter: PromoterStatusFilter.accepted,
-        count: acceptedCount,
+        count: '$acceptedCount$more',
         icon: Icons.check_circle_rounded,
       ),
       _buildStatusChip(
         label: isAr ? 'المرفوضة' : 'Rejected',
         filter: PromoterStatusFilter.rejected,
-        count: rejectedCount,
+        count: '$rejectedCount$more',
         icon: Icons.cancel_rounded,
       ),
     ];
@@ -1282,7 +1313,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
   Widget _buildStatusChip({
     required String label,
     required PromoterStatusFilter filter,
-    required int? count,
+    required String? count,
     IconData? icon,
   }) {
     return FilterChip(
@@ -2971,7 +3002,38 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
     );
   }
 
-  Widget _buildOtherSessionsNote(BuildContext context, bool isAr) {
+  /// TAG-219: the list holds the newest receipts of the branch only.
+  Widget _buildOlderFooter(BuildContext context, bool isAr, BranchHistory history) {
+    final theme = Theme.of(context);
+    final count = history.rows.length;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(TashilSpacing.lg, 0, TashilSpacing.lg, TashilSpacing.lg),
+      child: Column(
+        children: [
+          Text(
+            _olderFailed
+                ? (isAr ? 'الفواتير الأقدم ما اتحمّلتش. جرّب تاني.' : 'Older receipts did not load. Try again.')
+                : (isAr
+                    ? 'الأرقام من أحدث $count فاتورة في الفرع، وفيه أقدم.'
+                    : 'Counted from the newest $count receipts of the branch. There are older ones.'),
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+          ),
+          const SizedBox(height: TashilSpacing.sm),
+          FilledButton.tonalIcon(
+            key: const Key('promoter_invoices_older'),
+            onPressed: history.isLoading ? null : () => _loadOlder(history),
+            icon: history.isLoading
+                ? const SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                : const Icon(Icons.history_rounded),
+            label: Text(isAr ? 'فواتير أقدم' : 'Older receipts'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildOtherSessionsNote(BuildContext context, bool isAr, int count) {
     final scheme = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.fromLTRB(TashilSpacing.lg, TashilSpacing.sm, TashilSpacing.lg, 0),
@@ -2982,8 +3044,8 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
           leading: Icon(Icons.devices_other_rounded, color: scheme.onSecondaryContainer),
           title: Text(
             isAr
-                ? 'يتضمن السجل $_otherSessionCount فاتورة لهذا الفرع مسجلة من جلسة/جهاز آخر.'
-                : 'Includes $_otherSessionCount receipt(s) for this branch from another session/device.',
+                ? 'يتضمن السجل $count فاتورة لهذا الفرع مسجلة من جلسة/جهاز آخر.'
+                : 'Includes $count receipt(s) for this branch from another session/device.',
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: scheme.onSecondaryContainer),
           ),
         ),
