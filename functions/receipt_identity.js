@@ -118,7 +118,9 @@ function dayOfPrintedDate(raw, event) {
  * and day under one key, and that customer was refused.
  */
 function asPrinted(event, p, branchId) {
-  if (!p.store || p.store === p.trans || storeOfBranchId(branchId) !== p.trans) return p;
+  const own = String(branchId || "").trim();
+  // A campaign that lists no branches proves nothing about the store.
+  if (!p.store || p.store === p.trans || !own || branchIdOfStore(event, p.trans) !== own) return p;
   if (campaignBranchIds(event).some((id) => storeOfBranchId(id) === p.store)) return p;
   return { ...p, trans: p.store, store: p.trans, reversed: true };
 }

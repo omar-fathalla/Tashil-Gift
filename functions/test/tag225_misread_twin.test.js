@@ -163,8 +163,8 @@ for (const [first, second] of [[PRINTED, BACKWARDS], [BACKWARDS, PRINTED]]) {
 }
 
 test("TAG-230: only a number that cannot be right is turned round", () => {
-  const of = (number, branchId = "chain_305") => {
-    const [i] = receiptIdentities({ event: event(), campaignId: "E", numbers: [number], branchId, receiptDate: "21/12/2026" });
+  const of = (number, branchId = "chain_305", e = event()) => {
+    const [i] = receiptIdentities({ event: e, campaignId: "E", numbers: [number], branchId, receiptDate: "21/12/2026" });
     return [i.trans, i.store, i.branch];
   };
   assert.deepStrictEqual(of(BACKWARDS), ["90", "305", "chain_305"]);
@@ -173,4 +173,8 @@ test("TAG-230: only a number that cannot be right is turned round", () => {
   assert.deepStrictEqual(of("305/2/201/211226"), ["305", "201", "chain_201"], "a store of the campaign");
   assert.deepStrictEqual(of("90/2/77/211226"), ["90", "77", "chain_305"], "the trans is not this branch");
   assert.deepStrictEqual(of(BACKWARDS, "chain_201"), ["305", "90", "chain_201"], "another branch");
+  const open = event({ isAllBranches: true, branchIds: [], allocatedPrizes: [] });
+  assert.deepStrictEqual(of(BACKWARDS, "chain_305", open), ["305", "90", "chain_305"], "no branch list");
+  const twins = event({ branchIds: ["chain_305", "other_305"], allocatedPrizes: [] });
+  assert.deepStrictEqual(of(BACKWARDS, "chain_305", twins), ["305", "90", "chain_305"], "two branches with one code");
 });
