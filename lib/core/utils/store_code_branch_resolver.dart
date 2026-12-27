@@ -94,8 +94,10 @@ class StoreCodeBranchResolver {
 
   /// Campaign-level match: a campaign branch id equal to the code or ending
   /// with `_<code>` (branch docs are `<chainId>_<code>`). Unique match only.
-  static int? campaignBranchIndex(String receiptNumber, List<String> branchIds) {
-    final code = defaultStoreCode(receiptNumber);
+  static int? campaignBranchIndex(String receiptNumber, List<String> branchIds) =>
+      _campaignIndexOfCode(defaultStoreCode(receiptNumber), branchIds);
+
+  static int? _campaignIndexOfCode(String code, List<String> branchIds) {
     if (code.isEmpty) return null;
     final idx = <int>[];
     for (int i = 0; i < branchIds.length; i++) {
@@ -118,6 +120,32 @@ class StoreCodeBranchResolver {
     List<String> branchNames,
   ) {
     final i = campaignBranchIndex(receiptNumber, branchIds);
+    return _nameAt(i, branchNames);
+  }
+
+  /// TAG-225: the store code printed on its own line («Store:245»), for a
+  /// receipt number that names no branch (only `Trans` was read). Three digits
+  /// or more: a shorter one is too easily the till or another small number.
+  static String printedStoreCode(String storeId) =>
+      RegExp(r'^\D*0*([1-9]\d{2,5})$').firstMatch(storeId.toEnglishDigits().trim())?.group(1) ?? '';
+
+  /// TAG-225: the single branch that owns the printed store code, or null.
+  static BranchModel? resolveStoreId(String storeId, List<BranchModel> branches) {
+    final code = printedStoreCode(storeId);
+    if (code.isEmpty) return null;
+    final hits = {for (final b in branches) if (codes(b).contains(code)) b.id: b};
+    return hits.length == 1 ? hits.values.first : null;
+  }
+
+  /// TAG-225: [campaignBranchName] from the printed store code.
+  static String? campaignBranchNameOfStoreId(
+    String storeId,
+    List<String> branchIds,
+    List<String> branchNames,
+  ) =>
+      _nameAt(_campaignIndexOfCode(printedStoreCode(storeId), branchIds), branchNames);
+
+  static String? _nameAt(int? i, List<String> branchNames) {
     if (i == null || i >= branchNames.length) return null;
     final n = branchNames[i].trim();
     return n.isEmpty ? null : n;

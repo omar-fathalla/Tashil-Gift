@@ -105,7 +105,7 @@ function fakeDb(docs) {
   const writes = [];
   const collection = (name) => {
     const q = {
-      doc: (id) => ref(`${name}/${id}`), where: () => q, limit: () => q, _query: true,
+      doc: (id) => ref(`${name}/${id}`), where: () => q, select: () => q, limit: () => q, _query: true,
       get: async () => ({ docs: [], empty: true }),
     };
     return q;
