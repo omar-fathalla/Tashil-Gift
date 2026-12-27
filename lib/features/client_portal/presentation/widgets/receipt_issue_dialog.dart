@@ -454,8 +454,11 @@ class ReceiptIssueDialog extends StatelessWidget {
                               children: [
                                 Icon(details[i].icon, size: 18, color: cs.primary),
                                 const SizedBox(width: 10),
-                                Text(ar ? details[i].labelAr : details[i].labelEn,
-                                    style: font(fontSize: 13, color: cs.onSurfaceVariant)),
+                                ConstrainedBox(
+                                  constraints: const BoxConstraints(maxWidth: 160),
+                                  child: Text(ar ? details[i].labelAr : details[i].labelEn,
+                                      style: font(fontSize: 13, color: cs.onSurfaceVariant)),
+                                ),
                                 const SizedBox(width: 8),
                                 Expanded(
                                   child: Text(

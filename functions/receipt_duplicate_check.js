@@ -205,7 +205,60 @@ async function redeemedSummary(db, d, cache) {
     status: statusOf(d),
     approvedAt: toIso(d.approved_at) || toIso(d.timestamp),
     total: totalOf(d),
+    ...await giftFigures(db, d, ev),
   };
+}
+
+/** Gifts already handed out, or null when the receipt does not say. */
+function giftsGivenOf(d) {
+  const listed = (Array.isArray(d.claimed_gifts) ? d.claimed_gifts : [])
+    .reduce((sum, g) => sum + Math.max(1, Number(g && g.quantity) || 1), 0);
+  if (listed > 0) return listed;
+  const claimed = isTransactionClaimed(d);
+  if (d.chances_earned == null || d.remaining_chances == null) return claimed ? null : 0;
+  const used = Number(d.chances_earned) - Number(d.remaining_chances);
+  if (!Number.isInteger(used) || used < 0) return claimed ? null : 0;
+  return claimed && used === 0 ? null : used;
+}
+
+/**
+ * TAG-226: what the message needs to explain the result: the amount the
+ * campaign counted, the gifts earned and the gifts given. Display only, and
+ * only what is certain: a missing figure is left out, and an error here
+ * never stops the duplicate check.
+ */
+async function giftFigures(db, d, ev) {
+  const out = {};
+  try {
+    if (statusOf(d) === "rejected") return out;
+    const earned = Number(d.chances_earned);
+    if (d.chances_earned == null || !Number.isInteger(earned) || earned <= 0) return out;
+    const given = giftsGivenOf(d);
+    if (given != null) Object.assign(out, { giftsEarned: earned, giftsGiven: given });
+    if (!ev || !d.campaignId) return out;
+    const { withCampaignContent } = require("./campaign_content");
+    const { countedAmount } = require("./campaign_eligibility");
+    const event = await withCampaignContent(db, String(d.campaignId), ev, { prompt: false });
+    const counted = countedAmount({ event, receipt: d });
+    if (counted != null) out.countedTotal = counted;
+  } catch (e) {
+    console.warn("duplicate summary figures unavailable", e && e.message);
+  }
+  return out;
+}
+
+/**
+ * TAG-226: chances another device still holds on this receipt. Only the
+ * device that uploaded it can go on (TAG-163 / TAG-211), so the page tells
+ * the rep to use that one. Null when that device could not go on either.
+ */
+function otherDeviceInfo(d, { uid, isMultiScan, event, nowMs }) {
+  const owner = String((d && d.submittedByUid) || "");
+  if (!owner || !uid || owner === String(uid)) return null;
+  if (!event || event.isActive !== true || event.isPromoterActive === false) return null;
+  if (resumeInfo(d, { uid: owner, isMultiScan, nowMs })) return { started: false };
+  if (partialResumeInfo(d, { uid: owner, isMultiScan, event })) return { started: true };
+  return null;
 }
 
 function totalOf(d) {
@@ -330,6 +383,8 @@ async function checkReceiptDuplicateHandler(db, request) {
         // A separate key: an older page would start the wheel from spin 0.
         const partial = partialResumeInfo(d, { uid: request.auth.uid, isMultiScan, event: eventData });
         if (partial) Object.assign(out, { receiptId: direct.id, partialResume: partial });
+        const other = otherDeviceInfo(d, { uid: request.auth.uid, isMultiScan, event: eventData, nowMs: Date.now() });
+        if (other) out.otherDevice = other;
         // TAG-227: this device may ask to count the receipt again (recountReceipt)
         // when its new reading earns more than this.
         if (!isMultiScan) {
@@ -420,6 +475,8 @@ async function checkReceiptDuplicateHandler(db, request) {
     if (resume) Object.assign(out, { resumable: true, receiptId: twin.id, resume });
     const partial = partialResumeInfo(twin.data, { uid: request.auth.uid, isMultiScan, event: eventData });
     if (partial) Object.assign(out, { receiptId: twin.id, partialResume: partial });
+    const other = otherDeviceInfo(twin.data, { uid: request.auth.uid, isMultiScan, event: eventData, nowMs: Date.now() });
+    if (other) out.otherDevice = other;
     return out;
   }
   return { duplicate: false, existingStatus };
@@ -433,6 +490,7 @@ module.exports = {
   giftLabel,
   resumeInfo,
   partialResumeInfo,
+  otherDeviceInfo,
   normalizeReceiptNumber,
   componentReceiptNumbers,
   storedComponents,

@@ -25,7 +25,7 @@
  * so the caller throws before it writes anything.
  */
 const { explicitMember, listOnlyMatching, netLine, norm } = require("./consuming_spend_ladder");
-const { exclusiveLadderSlots, grossLine, reaches, withinMax } = require("./exclusive_spend_ladder");
+const { exclusiveLadderSlots, grossLine, ladderPools, reaches, withinMax } = require("./exclusive_spend_ladder");
 const { namesBrandOutsideCampaign } = require("./known_brands");
 const { isSetBacked } = require("./product_set");
 const {
@@ -497,6 +497,29 @@ function metRules({ event, receipt }) {
 }
 
 /**
+ * TAG-226: the amount this receipt's gifts were counted on, for the «already
+ * uploaded» message. Display only. Null unless it is one amount and it still
+ * explains the chances saved on the receipt: a consuming or set-backed
+ * campaign, rules the server can't recompute, more than one ladder, or
+ * campaign items changed since the upload give no amount.
+ * [event] must carry its requiredProducts (withCampaignContent).
+ */
+function countedAmount({ event, receipt }) {
+  if (!event || !receipt || event.spendLadderMode === "consuming") return null;
+  const scope = scopeOf(event);
+  if (scope.rules.length === 0 || scope.rules.some(isSetBacked)) return null;
+  const { strictReceipt } = countedLines(event, receipt, scope);
+  const pools = ladderPools(event, strictReceipt, scope.outsideBrand);
+  if (!pools || pools.length !== 1) return null;
+  let units = exclusiveLadderSlots(event, strictReceipt, scope.outsideBrand).length;
+  const cap = Math.floor(Number(event.maxChancesPerReceipt) || 0);
+  if (cap > 1) units = Math.min(units, cap);
+  const saved = Number(receipt.chances_earned) + (Number(receipt.chances_cancelled_no_stock) || 0);
+  if (units <= 0 || units !== saved) return null;
+  return Math.round(pools[0].spend * 100) / 100;
+}
+
+/**
  * @param {object} args
  * @param {object} args.event     campaign document data
  * @param {object} args.receipt   stored receipt (or the receipt being created)
@@ -597,6 +620,7 @@ module.exports = {
   REASONS,
   ELIGIBILITY_REASONS,
   evaluateClaimEligibility,
+  countedAmount,
   metRules,
   campaignWindow,
   isCampaignEnded,
