@@ -1,16 +1,22 @@
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/services/emulator_callable.dart';
+import '../../../core/services/firebase_emulator_config.dart';
 import '../../../core/services/firebase_scope.dart';
 
 typedef BranchReceiptsCall = Future<Object?> Function(Map<String, Object?> payload);
 
 /// The `listBranchReceipts` callable.
-final branchReceiptsCallProvider = Provider<BranchReceiptsCall>((ref) => (payload) async =>
-    (await scopedFunctions()
-            .httpsCallable('listBranchReceipts', options: HttpsCallableOptions(timeout: const Duration(seconds: 20)))
-            .call<dynamic>(payload))
-        .data);
+final branchReceiptsCallProvider = Provider<BranchReceiptsCall>((ref) => (payload) async {
+      const name = 'listBranchReceipts';
+      return kFirebaseEmulator
+          ? await callEmulatorCallable(name, payload)
+          : (await scopedFunctions()
+                  .httpsCallable(name, options: HttpsCallableOptions(timeout: const Duration(seconds: 20)))
+                  .call<dynamic>(payload))
+              .data;
+    });
 
 /// The receipts of one branch as the server lists them, newest first (TAG-219):
 /// the newest page, older pages on request, and refreshes that read only what

@@ -14,6 +14,8 @@ const { consumeRateLimit, clientKey, RateLimitError } = require("./rate_limit");
 const MAX_RESULTS = 300;
 /** Unordered reads, only while an index is missing. */
 const FALLBACK_LIMIT = 500;
+/** Every status a receipt is saved with (the WhatsApp webhook adds the last). */
+const RECEIPT_STATUSES = ["accepted", "rejected", "pending_review"];
 /** TAG-215: what projectReceipt reads; never the photo saved in some receipts. */
 const RECEIPT_FIELDS = [
   "campaignId", "companySlug", "receipt_number", "receipt_date", "timestamp", "branch_detected", "branch_id",
@@ -164,7 +166,7 @@ async function listBranchReceiptsHandler(db, request) {
     // Every stored receipt has one of these statuses, and the index is
     // (campaignId, branch_detected, status, timestamp).
     const q = col.where("campaignId", "==", campaignId).where("branch_detected", "==", branch.branchName);
-    queries.push([q.where("status", "in", ["accepted", "rejected"]), q]);
+    queries.push([q.where("status", "in", RECEIPT_STATUSES), q]);
   }
   let complete = true;
   const snaps = await Promise.all(queries.map(async ([ordered, plain]) => {

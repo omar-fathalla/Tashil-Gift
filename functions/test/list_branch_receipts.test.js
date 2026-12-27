@@ -124,6 +124,12 @@ test("a missing index falls back to the old read; another error does not", async
   assert.deepStrictEqual(page.receipts.map((r) => r.id), idsByDate(docs));
   assert.strictEqual("hasMore" in page, false);
 });
+test("a receipt waiting for review, saved without a branch id, is listed too", async () => {
+  const page = await ask(fakeDb([
+    { id: "w", data: { campaignId: "E", branch_detected: BRANCH, status: "pending_review", timestamp: new Date(T0) } },
+  ]));
+  assert.deepStrictEqual(page.receipts.map((r) => r.id), ["w"]);
+});
 test("a bad cursor or limit is ignored", async () => {
   const page = await ask(fakeDb(busy(5)), { limit: -3, before: "x", since: 5 });
   assert.strictEqual(page.receipts.length, 1);

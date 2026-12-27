@@ -152,20 +152,22 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
     return h != null && h.isLoaded && h.branchName == _selectedBranch ? h : null;
   }
 
-  Future<void> _readHistory(BranchHistory history, Future<void> Function() read) async {
+  Future<void> _readHistory(BranchHistory history, Future<void> Function() read, {bool older = false}) async {
+    var failed = false;
     try {
       await read();
-      _olderFailed = false;
     } catch (e) {
       debugPrint('listBranchReceipts unavailable: $e');
-      _olderFailed = true;
+      failed = true;
     }
+    // A refresh that worked lets the older page be tried again.
+    if (identical(history, _history) && (older || !failed)) _olderFailed = failed;
     if (mounted && identical(history, _history)) setState(() {});
   }
 
   void _loadOlder(BranchHistory history) {
     if (history.isLoading) return;
-    final read = _readHistory(history, history.loadOlder);
+    final read = _readHistory(history, history.loadOlder, older: true);
     setState(() => _olderFailed = false); // shows the progress
     unawaited(read);
   }
@@ -185,6 +187,13 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
     }
   }
 
+  /// The picked days may have receipts that are not listed yet.
+  bool _needsOlder(BranchHistory history) {
+    final need = _oldestDayNeeded;
+    final oldest = history.oldest;
+    return history.hasMore && (need == null || (oldest != null && !oldest.isBefore(need)));
+  }
+
   void _ensureBranchHistory() {
     final b = _selectedBranch;
     if (b == null || b.isEmpty || !_isAnonymousRep || widget.event.id.isEmpty) return;
@@ -201,10 +210,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
       return;
     }
     // A picked day older than the listed receipts: read back to it.
-    final need = _oldestDayNeeded;
-    final oldest = history.oldest;
-    if (need != null && oldest != null && !oldest.isBefore(need) &&
-        history.hasMore && !history.isLoading && !_olderFailed) {
+    if (_oldestDayNeeded != null && _needsOlder(history) && !history.isLoading && !_olderFailed) {
       final h = history;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && identical(h, _history)) _loadOlder(h);
@@ -224,13 +230,8 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
     _scrollController.addListener(_onScroll);
     _initStream();
     _branchRefreshTimer = Timer.periodic(const Duration(seconds: 60), (_) {
-      final h = _shownHistory;
-      if (mounted && h != null) {
-        _readHistory(h, h.refresh);
-      } else if (mounted && _history != null && !_history!.isLoading) {
-        final first = _history!;
-        _readHistory(first, first.refresh);
-      }
+      final h = _history;
+      if (mounted && h != null && h.branchName == _selectedBranch && !h.isLoading) _readHistory(h, h.refresh);
     });
   }
 
@@ -819,7 +820,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
                   if (_shownHistory case final h? when h.otherSessionCount > 0)
                     SliverToBoxAdapter(child: _buildOtherSessionsNote(context, isAr, h.otherSessionCount)),
                   list,
-                  if (_shownHistory case final h? when h.hasMore)
+                  if (_shownHistory case final h? when _needsOlder(h))
                     SliverToBoxAdapter(child: _buildOlderFooter(context, isAr, h)),
                 ],
               );
@@ -1023,6 +1024,8 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
     final textTheme = Theme.of(context).textTheme;
     final hasBranch = _selectedBranch != null && _selectedBranch!.isNotEmpty;
     final isPinned = hasBranch && _pinnedBranch == _selectedBranch;
+    // The branch has receipts older than the counted ones.
+    final more = (_shownHistory?.hasMore ?? false) ? '+' : '';
 
     Widget chipRow(List<Widget> chips) => SingleChildScrollView(
           scrollDirection: Axis.horizontal,
@@ -1079,7 +1082,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
             for (final branchName in availableBranches)
               ChoiceChip(
                 avatar: _pinnedBranch == branchName ? const Icon(Icons.push_pin_rounded) : null,
-                label: Text('$branchName (${branchCounts[branchName] ?? 0})'),
+                label: Text('$branchName (${branchCounts[branchName] ?? 0}${_selectedBranch == branchName ? more : ''})'),
                 selected: _selectedBranch == branchName,
                 onSelected: (selected) {
                   setState(() {
@@ -1102,7 +1105,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
           // 3. Date and status (C-11)
           chipRow(_buildDateFilterChips(context, strings, isAr)),
           const SizedBox(height: TashilSpacing.sm),
-          chipRow(_buildStatusFilterChips(strings, acceptedCount, rejectedCount, isAr)),
+          chipRow(_buildStatusFilterChips(strings, acceptedCount, rejectedCount, more, isAr)),
         ],
       ),
     );
@@ -1287,6 +1290,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
     AppStrings strings,
     int acceptedCount,
     int rejectedCount,
+    String more,
     bool isAr,
   ) {
     return [
@@ -1294,13 +1298,13 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
       _buildStatusChip(
         label: isAr ? 'المعتمدة' : 'Accepted',
         filter: PromoterStatusFilter.accepted,
-        count: acceptedCount,
+        count: '$acceptedCount$more',
         icon: Icons.check_circle_rounded,
       ),
       _buildStatusChip(
         label: isAr ? 'المرفوضة' : 'Rejected',
         filter: PromoterStatusFilter.rejected,
-        count: rejectedCount,
+        count: '$rejectedCount$more',
         icon: Icons.cancel_rounded,
       ),
     ];
@@ -1309,7 +1313,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
   Widget _buildStatusChip({
     required String label,
     required PromoterStatusFilter filter,
-    required int? count,
+    required String? count,
     IconData? icon,
   }) {
     return FilterChip(
