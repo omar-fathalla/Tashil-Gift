@@ -84,6 +84,9 @@
 ///   above: the close guess of `catalog_close_guess.dart`, which adds up
 ///   several slips in one line ([guesses]). A guessed line is marked
 ///   [kBarcodeSourceCatalogGuess].
+/// * TAG-223 (AIR-106), only for a line that names no product by EVERY step
+///   above: the same steps on the name without the price the till glued to it
+///   (`ExtractedProductItem.nameWithoutPrice`).
 library;
 
 import 'catalog_close_guess.dart';
@@ -191,7 +194,7 @@ class CatalogBarcodeFill {
 
   /// Letter unification only, as `norm` in functions/consuming_spend_ladder.js.
   /// Arabic-Indic digits become English digits first, so «١٢٥جم» is a number.
-  static String normalize(String value) => _englishDigits(value)
+  static String normalize(String value) => englishDigits(value)
       .replaceAll(RegExp('[أإآ]'), 'ا')
       .replaceAll('ة', 'ه')
       .replaceAll('ى', 'ي')
@@ -202,7 +205,8 @@ class CatalogBarcodeFill {
       .trim()
       .toLowerCase();
 
-  static String _englishDigits(String value) {
+  /// [value] with Arabic-Indic digits as English digits.
+  static String englishDigits(String value) {
     final b = StringBuffer();
     for (final unit in value.runes) {
       if (unit >= 0x0660 && unit <= 0x0669) {
@@ -331,7 +335,7 @@ class CatalogBarcodeFill {
   /// TAG-212 (AIR-105): whether [name] has a number that starts with the
   /// digits [cut] («94.5 جم» for «9»).
   static bool hasNumberStarting(String cut, String name) =>
-      _anyNumber.allMatches(_englishDigits(name)).any((m) => m.group(0)!.startsWith(cut));
+      _anyNumber.allMatches(englishDigits(name)).any((m) => m.group(0)!.startsWith(cut));
 
   /// Whether the receipt line [lineName] names the catalog product
   /// [catalogName] (rules in the library doc).
@@ -390,7 +394,7 @@ class CatalogBarcodeFill {
   /// and «+» kept, since they took room on the paper. Never shorter than the
   /// normalized line.
   static int printedLength(String lineName) {
-    final printed = _englishDigits(lineName)
+    final printed = englishDigits(lineName)
         .replaceAll(RegExp('[ً-ٰٟـ]'), '')
         .replaceAll(RegExp(r'\s+'), ' ')
         .trim()
@@ -868,7 +872,7 @@ class CatalogBarcodeFill {
   /// then asks that all of them are listed in the same rules. Used only by the
   /// last pass of [candidates].
   static bool pieceCountMatches(String lineName, String catalogName) {
-    if (_countWithOffer.hasMatch(_englishDigits(lineName))) return false;
+    if (_countWithOffer.hasMatch(englishDigits(lineName))) return false;
     final line = _withPieceCounts(_words(lineName), full: false);
     if (!line.any((w) => w.endsWith('#'))) return false;
     if (line.where((w) => w.length >= 3 && !_digits.hasMatch(w)).length < 2) return false;
@@ -971,7 +975,7 @@ class CatalogBarcodeFill {
     required CatalogVocabulary vocabulary,
   }) {
     // An offer pack («3ق +») is another product, as in [pieceCountMatches].
-    if (_countWithOffer.hasMatch(_englishDigits(lineName))) return const [];
+    if (_countWithOffer.hasMatch(englishDigits(lineName))) return const [];
     final read = withoutStrayDigit(lineName);
     final line = CloseGuessWords.of(splitGluedNumbers(_words(read)));
     final printed = printedLength(read);

@@ -2143,6 +2143,26 @@ class AiDirectivesSeedData {
           tags: ['catalog', 'barcode-fill', 'tag-212', 'air-105'],
           lastUpdated: '2026-12-26',
         ),
+        AiDirectiveModel(
+          id: 'AIR-106',
+          code: 'PRICE_GLUED_TO_NAME',
+          orderIndex: 106,
+          category: AiDirectiveCategory.promotionalRules,
+          titleAr: 'السعر اللازق في آخر الاسم مش من الاسم',
+          titleEn: 'A Price Glued to the End of a Name Is Not the Name',
+          descriptionAr:
+              'فاتورة 58/4/247 اترفضت مرتين وهي مستحقة (TAG-223): القراية نقلت عمود السعر في آخر الاسم («سنيكرز منتشيرز 15225»، «كيت كات مينتشرز 9160»)، فالسطر ما طابقش ولا صنف.',
+          descriptionEn:
+              'Receipt 58/4/247 was refused twice while it qualified (TAG-223): the reading copied the price column to the end of the name («سنيكرز منتشيرز 15225», «كيت كات مينتشرز 9160»), so the line named no product.',
+          logicAr:
+              '1. السطر زي ما اتقرا بيتجرّب الأول بكل القواعد، ولو ما طابقش بس بيتجرّب من غير السعر. الاسم المحفوظ ما بيتغيرش.\n2. السعر ما بيختارش الصنف: بيقول بس أنهي أرقام مش من الاسم. الصنف بالاسم أو الباركود أو التخمين.\n3. الكاشير بيقص الاسم عند 17 حرف: لو الاسم مالي العرض ده، الرقم اللي بعده سعر. لو أقصر، لازم أرقام المقاس تبقى قبل السعر وتوافق مقاس الصنف.\n4. «بابلى شوكولاتة 120» ما بيتشالش منها حاجة: دي 120 جم مش 156 جم.\n5. الباركود من غير كسور (15225) سعر بس لو من 4 لـ 7 أرقام وقبل السعر أرقام مقاس ومش موجود في الكتالوج.',
+          logicEn:
+              '1. The line as read is tried first with every rule; only when it names nothing is it tried without the price. The saved name never changes.\n2. The price never chooses the product: it only tells which digits are not the name. The product comes from the name, the barcode or the close guess.\n3. The till cuts names at 17 characters: after a name that fills them the number is the price. After a shorter one, size digits must stand before the price and agree with the size of the product.\n4. Nothing is taken off «بابلى شوكولاتة 120»: it is the 120 g bag, not the 156 g one.\n5. A code without decimals (15225) is a price only with 4 to 7 digits, size digits before the price, and no such code in the catalog.',
+          exampleInput: 'سطر «سنيكرز منتشيرز 152»، السعر المطبوع 225، ومن غير باركود.',
+          exampleOutput: 'السطر بياخد باركود «سنيكرز منتشيرز 150جم» ويتحسب، واسمه بيفضل زي ما اتقرا.',
+          tags: ['catalog', 'barcode-fill', 'tag-223', 'air-106'],
+          lastUpdated: '2026-12-27',
+        ),
       ];
 }
 

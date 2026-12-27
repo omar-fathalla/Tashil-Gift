@@ -80,20 +80,105 @@ class ExtractedProductItem {
 
   static final RegExp _priceCode = RegExp(r'^(\d+)[.,](\d{2})$');
 
+  /// TAG-223 (AIR-106): the same number read without its «.00». Shorter than
+  /// any real barcode (8 digits).
+  static final RegExp _wholePriceCode = RegExp(r'^\d{4,7}$');
+
+  /// The unit prices printed for this line: before the discount, then after.
+  Iterable<(String, String)> get _printedPrices sync* {
+    for (final printed in {originalPrice ?? price, price}) {
+      if (printed <= 0) continue;
+      final parts = printed.toStringAsFixed(2).split('.');
+      yield (parts[0], parts[1]);
+    }
+  }
+
   /// TAG-212 (AIR-105): the till cut the size off the name and glued what was
   /// left of it to the price («كيت كات مينتشرز 9» + 160.00 = 9160.00), and that
   /// number was read as the barcode. The digits before the price (empty when
   /// the number is just the price), or null when the number does not end with
   /// this line's own printed price: then it is left as read.
+  ///
+  /// TAG-223 (AIR-106): also without the «.00» (15225), only with digits
+  /// before a price that has no piastres.
   String? get sizeGluedToPrice {
-    final code = _priceCode.firstMatch(barcode.trim());
-    if (code == null) return null;
+    final read = barcode.trim();
+    final code = _priceCode.firstMatch(read);
+    if (code == null) {
+      return _wholePriceCode.hasMatch(read) ? _sizeBeforeWholePrice(read) : null;
+    }
     final whole = code.group(1)!;
-    for (final printed in {originalPrice ?? price, price}) {
-      if (printed <= 0) continue;
-      final parts = printed.toStringAsFixed(2).split('.');
-      if (code.group(2) == parts[1] && whole.endsWith(parts[0])) {
-        return whole.substring(0, whole.length - parts[0].length);
+    for (final (pounds, piastres) in _printedPrices) {
+      if (code.group(2) == piastres && whole.endsWith(pounds)) {
+        return whole.substring(0, whole.length - pounds.length);
+      }
+    }
+    return null;
+  }
+
+  /// The digits before the price in a number read without «.00», or null.
+  String? _sizeBeforeWholePrice(String digits) {
+    for (final (pounds, piastres) in _printedPrices) {
+      if (piastres == '00' && digits.length > pounds.length && digits.endsWith(pounds)) {
+        return digits.substring(0, digits.length - pounds.length);
+      }
+    }
+    return null;
+  }
+
+  static final RegExp _numberAtEnd = RegExp(r'^(.*[^\d.,\s])\s*?(\d+)(?:[.,](\d{2}))?$');
+
+  /// TAG-223 (AIR-106): the name without the till's price column, when the
+  /// reading copied it to the end of the name, and the digits of the cut size
+  /// before it («سنيكرز منتشيرز 15225.00» = «سنيكرز منتشيرز», «15»). Null
+  /// when the number may belong to the name; the saved name never changes.
+  ///
+  /// The price only tells which digits are not the name. It never chooses the
+  /// product: that stays with the name, the barcode or the close guess, and
+  /// the size digits must still agree.
+  ///
+  /// The till cuts names at [kTruncatedLineMinLength] characters, so:
+  /// * a name that already fills it has no room for a size: a number with two
+  ///   decimals after it («.00»), or the line's own price, is the price;
+  /// * a shorter name had room for a size. Its number is taken apart only
+  ///   when size digits stand before the full price (9160, 15225.00), or when
+  ///   the name with two size digits or more is exactly the cut width and what
+  ///   follows starts the price («سنيكرز منتشيرز 15» + the 2 of 225).
+  ///   «بابلى شوكولاتة 120» is left as read: it is the 120 g bag.
+  ({String name, String size})? get nameWithoutPrice {
+    final m = _numberAtEnd.firstMatch(CatalogBarcodeFill.englishDigits(name).trim());
+    if (m == null) return null;
+    final base = m.group(1)!;
+    final digits = m.group(2)!;
+    final decimals = m.group(3);
+    final width = CatalogBarcodeFill.printedLength(base);
+    // A size needs a space and a digit at least.
+    final noRoomForSize = width + 2 > kTruncatedLineMinLength;
+    if (decimals != null) {
+      if (noRoomForSize) {
+        // «.00» is never a size («2.25» may be one), so it goes even when the
+        // price of the line itself was misread.
+        return decimals == '00' || _printedPrices.contains((digits, decimals)) ? (name: base, size: '') : null;
+      }
+      for (final (pounds, piastres) in _printedPrices) {
+        if (decimals == piastres && digits.length > pounds.length && digits.endsWith(pounds)) {
+          return (name: base, size: digits.substring(0, digits.length - pounds.length));
+        }
+      }
+      return null;
+    }
+    if (noRoomForSize) {
+      return _printedPrices.contains((digits, '00')) ? (name: base, size: '') : null;
+    }
+    if (digits.length >= 4) {
+      final size = _sizeBeforeWholePrice(digits);
+      if (size != null) return (name: base, size: size);
+    }
+    final sizeLength = kTruncatedLineMinLength - width - 1;
+    if (sizeLength >= 2 && digits.length > sizeLength) {
+      final rest = digits.substring(sizeLength);
+      if (_printedPrices.any((p) => p.$1.startsWith(rest))) {
+        return (name: base, size: digits.substring(0, sizeLength));
       }
     }
     return null;
@@ -5465,7 +5550,8 @@ class PromotionalRuleMatcher {
     };
     for (int i = 0; i < products.length; i++) {
       final p = products[i];
-      final gluedSize = p.sizeGluedToPrice;
+      // TAG-223: a code the catalog holds is a real one, however short.
+      final gluedSize = catalogBarcodes.contains(p.barcode.trim()) ? null : p.sizeGluedToPrice;
       if (gluedSize != null) sizeFromPrice.add(i);
       if (p.name.trim().isEmpty) continue;
       final printed = gluedSize != null ? '' : p.barcode.trim();
@@ -5508,13 +5594,30 @@ class PromotionalRuleMatcher {
         found = CatalogBarcodeFill.guesses(p.name, catalog, vocabulary: vocabulary);
         if (found.isNotEmpty) guessed.add(i);
       }
+      // TAG-223 (AIR-106): the same steps on the name without the price the
+      // till glued to it, only when the name as read names nothing.
+      final unglued = found.isEmpty ? p.nameWithoutPrice : null;
+      if (unglued != null) {
+        found = CatalogBarcodeFill.candidates(
+          unglued.name,
+          catalog,
+          vocabulary: vocabulary,
+          includeNoBarcode: true,
+          extended: true,
+        );
+        if (found.isEmpty) {
+          found = CatalogBarcodeFill.guesses(unglued.name, catalog, vocabulary: vocabulary);
+          if (found.isNotEmpty) guessed.add(i);
+        }
+      }
       // TAG-212 (AIR-105): never a product of another size («بابلى شوكولاتة
       // 12», the 120 g bag, is not the 156 g one).
-      if (gluedSize != null && gluedSize.isNotEmpty) {
+      for (final size in {gluedSize ?? '', unglued?.size ?? ''}) {
+        if (size.isEmpty) continue;
         found = [
           for (final c in found)
             if (CatalogBarcodeFill.hasNumberStarting(
-              gluedSize,
+              size,
               CatalogBarcodeFill.noBarcodeName(c) ?? catalogNameOf[c] ?? '',
             ))
               c,
