@@ -117,6 +117,16 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
   /// ones whose gifts ran out in this branch.
   int? _serverRemaining;
   Timer? _spinEndTimer;
+
+  /// TAG-217: no wait before the spin may hold the button for ever. A claim
+  /// that passes its limit may still be recorded on the server; the next press
+  /// sends the same `spinIndex` and gets that same gift (TAG-190).
+  static const _campaignReadLimit = Duration(seconds: 8);
+  static const _claimLimit = Duration(seconds: 20);
+  static const _receiptReadLimit = Duration(seconds: 5);
+  static const _slowHintAfter = Duration(seconds: 6);
+  Timer? _slowTimer;
+  bool _slowConnection = false;
   bool _whatsappSent = false;
   bool? _enableWhatsAppWinnerNotification;
   String? _resolvedCustomerPhone;
@@ -266,6 +276,7 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
   void dispose() {
     _tickTimer?.cancel();
     _spinEndTimer?.cancel();
+    _slowTimer?.cancel();
     selected.close();
     _pulseController.dispose();
     super.dispose();
@@ -278,17 +289,22 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
 
     setState(() {
       _isSpinning = true;
+      _slowConnection = false;
+    });
+    _slowTimer?.cancel();
+    _slowTimer = Timer(_slowHintAfter, () {
+      if (mounted) setState(() => _slowConnection = true);
     });
 
     _serverPrize = null;
     _serverRemaining = null;
     try {
-      await _liveLoad;
+      await _liveLoad?.timeout(_campaignReadLimit);
     } catch (_) {}
     if (!mounted) return;
 
     if (_needsCampaign && !_campaignRead) {
-      await _loadLiveBranchStockPrizes();
+      await _loadLiveBranchStockPrizes().timeout(_campaignReadLimit, onTimeout: () {});
       if (!mounted) return;
       if (!_campaignRead) {
         final strings = AppStrings.fromLocale(ref.read(localeProvider).languageCode);
@@ -317,6 +333,8 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
       // Demo and legacy campaigns without tracked stock.
       _prizeIndex = Random().nextInt(_displayItems.length);
     }
+
+    _endSlowHint();
 
     // Start periodic wheel tick audio effects
     _tickTimer?.cancel();
@@ -347,7 +365,15 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
             : SnackBarAction(label: retryLabel, textColor: colors.onError, onPressed: _spin),
       ),
     );
-    setState(() => _isSpinning = false);
+    setState(() {
+      _isSpinning = false;
+      _endSlowHint();
+    });
+  }
+
+  void _endSlowHint() {
+    _slowTimer?.cancel();
+    if (_slowConnection) setState(() => _slowConnection = false);
   }
 
   /// The wheel stopped. Holds 600ms on the winning slice, then celebrates.
@@ -365,6 +391,7 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
   /// recorded. The next press returns that same gift, so the rep is told to
   /// press again. The web SDK reports a dropped connection as `internal`.
   bool _isConnectionLost(Object e) =>
+      e is TimeoutException ||
       e is FirebaseFunctionsException && const {'internal', 'unavailable', 'deadline-exceeded'}.contains(e.code);
 
   /// TAG-154: the server picks the gift among the ones with stock in the
@@ -388,7 +415,7 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
           'remaining_chances': remainingAfter,
           'event_id': widget.eventId,
         },
-      );
+      ).timeout(_claimLimit);
       _serverRemaining = result.remainingChances;
       return result.label;
     }
@@ -398,6 +425,8 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
     } catch (e) {
       final recovered = await _prizeRecordedAfter(wonBefore);
       if (recovered != null) return recovered;
+      // The rep already waited the whole limit: give the button back.
+      if (e is TimeoutException) rethrow;
       if (remainingAfter > 0 || AppErrorHandler.isAlreadyClaimedError(e)) rethrow;
       await Future<void>.delayed(const Duration(milliseconds: 1200));
       try {
@@ -418,7 +447,8 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
           .read(firestoreProvider)
           .collection('receipts_transactions')
           .doc(widget.transactionId)
-          .get(const GetOptions(source: Source.server));
+          .get(const GetOptions(source: Source.server))
+          .timeout(_receiptReadLimit);
       final data = doc.data();
       final won = data?['prizes_won'];
       if (won is List && won.length > wonBefore) {
@@ -929,7 +959,11 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
                     : 'اضغط على زر "لف العجلة" لتدوير العجلة وربح هديتك فوراً',
                 visible: !_isSpinning,
               ),
-              hint('العجلة تدور الآن... ترقّب هديتك القيمة!', visible: _isSpinning),
+              hint('العجلة تدور الآن... ترقّب هديتك القيمة!', visible: _isSpinning && !_slowConnection),
+              hint(
+                AppStrings.fromLocale(ref.watch(localeProvider).languageCode).wheelSlowConnection,
+                visible: _isSpinning && _slowConnection,
+              ),
             ],
           ),
         ],

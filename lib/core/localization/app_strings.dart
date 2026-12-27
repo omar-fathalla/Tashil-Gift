@@ -4273,6 +4273,13 @@ class AppStrings {
     hi: 'स्पिन के दौरान कनेक्शन टूट गया। फिर से घुमाएँ, कोई उपहार नहीं खोएगा।',
   );
   /// TAG-175: the campaign could not be read, so no gift can be given yet.
+  /// TAG-217: the spin still waits for the server.
+  String get wheelSlowConnection => _t(
+    ar: 'النت بطيء. استنى ثواني وما تقفلش الصفحة.',
+    en: 'The connection is slow. Wait a moment and keep this page open.',
+    hi: 'कनेक्शन धीमा है। कुछ क्षण रुकें और यह पेज खुला रखें।',
+  );
+
   String get wheelCampaignNotLoaded => _t(
     ar: 'بيانات الحملة ما اتحمّلتش. اتأكد من النت وجرّب تاني.',
     en: 'The campaign did not load. Check the connection and try again.',
