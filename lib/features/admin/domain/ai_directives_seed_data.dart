@@ -2163,6 +2163,26 @@ class AiDirectivesSeedData {
           tags: ['catalog', 'barcode-fill', 'tag-223', 'air-106'],
           lastUpdated: '2026-12-27',
         ),
+        AiDirectiveModel(
+          id: 'AIR-107',
+          code: 'SECOND_READ_BEFORE_SPEND_REFUSAL',
+          orderIndex: 107,
+          category: AiDirectiveCategory.promotionalRules,
+          titleAr: 'قراية تانية تلقائية قبل الرفض بسبب المبلغ',
+          titleEn: 'One Automatic Second Read Before a Spend Refusal',
+          descriptionAr:
+              'فواتير مستحقة اترفضت لأن القراية سقّطت سطر كامل، ونفس الصورة لما اتقرت تاني رجّعت السطر (324/3/232: 160 ثم 540، TAG-205).',
+          descriptionEn:
+              'Deserving receipts were refused because the read dropped a whole line, and the same photo gave the line on another read (324/3/232: 160, then 540, TAG-205).',
+          logicAr:
+              '1. لو المبلغ هو السبب الوحيد للرفض، الصورة بتتقري مرة تانية واحدة بس، ومن غير أي تلميح للموديل عن العرض أو المبلغ أو الأصناف.\n2. القراية التانية بتتاخد كلها أو تتساب كلها، ولازم تحقق العرض لوحدها وتكون نفس الرقم والتاريخ وفيها تلتين سطور الأولى.\n3. لو أسعارها بعيدة عن الكتالوج، أو نسيت الخصم اللي القراية الأولى شافته، بتتساب.\n4. الصنف بيتحدد بالاسم أو الباركود أو التخمين القريب زي ما هو، والسعر مش بيحدد الصنف.\n5. مفيش قراية تانية لو الأولى أخدت 25 ثانية أو أكتر، أو الأسعار اتراجعت بقراية تانية بالفعل، أو الكتالوج ما اتحمّلش.',
+          logicEn:
+              '1. When the amount is the only reason to refuse, the photo is read once more, one time only, with no hint to the model about the offer, the amount or the items.\n2. The second read is used whole or not at all: it must meet the offer by itself, with the same number and date and two thirds of the first read lines.\n3. It is dropped when its prices are far from the catalog, or when it lost the discounts the first read saw.\n4. Products are still decided by name, barcode or close guess; the price never decides which product a line is.\n5. No second read when the first took 25 seconds or more, when the prices were already read again, or when the catalog did not load.',
+          exampleInput: 'القراية الأولى: «اوريو بسكويت شوكو» 80×2 بس = 160 من 345.',
+          exampleOutput: 'القراية التانية رجّعت كمان «هوهوز كينج غير مغطى» 95×4 = 540، والفاتورة اتقبلت.',
+          tags: ['receipt-reading', 'second-read', 'tag-205', 'air-107'],
+          lastUpdated: '2026-12-27',
+        ),
       ];
 }
 
