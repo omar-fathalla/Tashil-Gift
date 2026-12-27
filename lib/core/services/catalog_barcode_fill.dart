@@ -372,6 +372,7 @@ class CatalogBarcodeFill {
   ///   the reading only dropped the brand: «شوكولاتة سوبر» for «توينكز
   ///   شكولاتة سوبر 10ج» stays a match.
   /// «سنيكرز منتشيرز» lost its size too, but it names its brand: still a match.
+  /// Not for a line matched by [guesses]: a guess starts with the brand already.
   static bool sizeLostAndBrandMissing(String lineName, String catalogName) {
     if (_digits.hasMatch(englishDigits(lineName))) return false;
     if (!_digits.hasMatch(englishDigits(catalogName))) return false;
