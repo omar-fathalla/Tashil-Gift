@@ -25,6 +25,15 @@ class _SlowLine extends LiveQuerySource {
   Duration delay = Duration.zero;
   StreamController<QuerySnapshot>? _live;
 
+  /// How many whole queries were closed each time the connection was dropped.
+  final List<int> cancelledAtReconnect = [];
+
+  @override
+  Future<void> reconnect(FirebaseFirestore firestore) async {
+    calls.add('reconnect');
+    cancelledAtReconnect.add(cancelled);
+  }
+
   Future<void> release() async {
     _released = true;
     _live!.add(await opened.last.get());
@@ -223,6 +232,11 @@ void main() {
     // The large query was closed for the lookup and opened again after it.
     expect(world.line.cancelled, 1);
     expect(world.line.opened, hasLength(2));
+    // Its answer was still on the way, so the connection was dropped after the
+    // query closed and before the number was asked for.
+    expect(world.line.cancelledAtReconnect, [1]);
+    final dropped = world.line.calls.indexOf('reconnect');
+    expect(world.line.calls.sublist(dropped + 1, dropped + 3), ['server', 'server']);
 
     await tester.tap(find.textContaining('فتح وفحص الفاتورة'));
     await world.settle(tester);

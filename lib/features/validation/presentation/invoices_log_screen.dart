@@ -158,8 +158,14 @@ class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> {
   Future<List<QueryDocumentSnapshot>> _findByNumber(String trans, String pos) async {
     final firestore = ref.read(firestoreProvider);
     final source = ref.read(liveQuerySourceProvider);
+    final loading = _freshness.blocksExport;
     setState(() => _numberLookups++);
     try {
+      if (loading) {
+        // The rebuild cancels the period's query, then its queued answer goes.
+        await WidgetsBinding.instance.endOfFrame;
+        await source.reconnect(firestore);
+      }
       final found = await Future.wait([
         for (final query in receiptNumberQueries(
           firestore.collection('receipts_transactions'),
