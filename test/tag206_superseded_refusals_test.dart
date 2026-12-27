@@ -63,4 +63,30 @@ void main() {
       ['ok', 'otherDay', 'noDate'],
     );
   });
+
+  // TAG-213: two receipts accepted in one photo are saved as «a + b».
+  test('a refused paper accepted together with another one leaves the list', () {
+    const both = '191/5/247/261226 + 26/7/247/261226';
+    expect(
+      _ids([
+        _r('ok', 'accepted', number: both),
+        _r('first', 'rejected', number: '191/5/247/261226'),
+        _r('second', 'rejected', number: '26/7/247/261226'),
+        _r('both', 'rejected', number: both),
+        _r('other', 'rejected', number: '19/5/247/261226'),
+        _r('branch', 'rejected', number: '26/7/247/261226', branch: 'x'),
+      ]),
+      ['ok', 'other', 'branch'],
+    );
+  });
+
+  test('a refused pair stays when only one of its papers was accepted', () {
+    expect(
+      _ids([
+        _r('ok', 'accepted'),
+        _r('pair', 'rejected', number: '82/1/235/261226 + 5/1/235/261226'),
+      ]),
+      ['ok', 'pair'],
+    );
+  });
 }
