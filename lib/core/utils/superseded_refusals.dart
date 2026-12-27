@@ -11,16 +11,30 @@ bool _isRefused(Map<String, dynamic> r) =>
 
 /// What makes two attempts the same paper, or null when that is not certain:
 /// campaign, branch and number, plus the date unless the number holds it.
-String? _paperKey(Map<String, dynamic> r) {
+String? _paperKey(Map<String, dynamic> r, String number) {
   final campaign = (r['campaignId'] ?? '').toString().trim();
   final branch = (r['branch_id'] ?? '').toString().trim();
-  final number = ReceiptDeduplicationHelper.normalizeReceiptNumber(
-    r['receipt_number']?.toString(),
-  );
   if (campaign.isEmpty || branch.isEmpty || number.isEmpty) return null;
   if (_fullNumber.hasMatch(number)) return '$campaign|$branch|$number';
   final date = (r['receipt_date'] ?? '').toString().trim();
   return date.isEmpty ? null : '$campaign|$branch|$number|$date';
+}
+
+String _numberOf(Map<String, dynamic> r) =>
+    ReceiptDeduplicationHelper.normalizeReceiptNumber(
+      r['receipt_number']?.toString(),
+    );
+
+/// The papers of an accepted record: two receipts in one photo are saved as
+/// «a + b» and each of them was accepted (TAG-213).
+Iterable<String> _acceptedPaperKeys(Map<String, dynamic> r) sync* {
+  for (final number in {
+    _numberOf(r),
+    ...ReceiptDeduplicationHelper.storedComponents(r),
+  }) {
+    final key = _paperKey(r, number);
+    if (key != null) yield key;
+  }
 }
 
 /// A refused attempt that a recheck found already accepted under another
@@ -36,12 +50,12 @@ List<Map<String, dynamic>> withoutSupersededRefusals(
 ) {
   final accepted = {
     for (final r in receipts)
-      if (_isAccepted(r)) ?_paperKey(r),
+      if (_isAccepted(r)) ..._acceptedPaperKeys(r),
   };
   return [
     for (final r in receipts)
       if (!isSupersededRefusal(r) &&
-          (!_isRefused(r) || !accepted.contains(_paperKey(r))))
+          (!_isRefused(r) || !accepted.contains(_paperKey(r, _numberOf(r)))))
         r,
   ];
 }
