@@ -82,6 +82,7 @@ import '../domain/rep_branch_store.dart';
 import '../domain/wheel_chances.dart';
 import '../../../core/utils/receipt_image_calibrator.dart';
 import '../../../core/utils/receipt_image_storage.dart';
+import '../../../core/utils/receipt_photo_upload.dart';
 import '../../../core/utils/rep_customer_draft.dart';
 import '../../../core/widgets/optimistic_receipt_scanner_card.dart';
 import '../../../core/services/branch_stock_gate.dart';
@@ -1823,10 +1824,6 @@ class _ClientReceiptUploadScreenState
       }
 
       final previewImgUrl = 'data:$mimeType;base64,${base64Encode(bytes)}';
-      // 2.0.148+208: built lazily, only when the multi-bundle upload failed.
-      List<String> previewUrls() => allBytesList
-          .map((b) => 'data:image/jpeg;base64,${base64Encode(b)}')
-          .toList();
 
       // Asynchronously stage any newly harvested branch metadata for admin review & merge
       if (_canHarvestCatalog) {
@@ -2069,63 +2066,15 @@ class _ClientReceiptUploadScreenState
                       : "INV_${DateTime.now().millisecondsSinceEpoch}")
                   .replaceAll(RegExp(r'[/\\?%*:|"<>]'), '_');
 
-          final List<String> uploadedImageUrls = [];
-          final List<String> uploadedStoragePaths = [];
-          // TAG-206: a file per attempt, never shared with another receipt.
-          final uploadId = ReceiptImageStorage.newUploadId();
-
           run.step = ReceiptSaveStep.storage;
-          await Future.wait(
-            List.generate(allBytesList.length, (index) async {
-              final partNum = index + 1;
-              final sPath = ReceiptImageStorage.path(
-                companySlug: primaryTargetEvent.companySlug,
-                folder: 'multi_bundles',
-                cleanReceiptNumber: cleanReceiptNumber,
-                uploadId: uploadId,
-                part: partNum,
-                totalParts: allBytesList.length,
-              );
-              try {
-                final storage = ref.read(firebaseStorageProvider);
-                final storageRef = storage.ref().child(sPath);
-                final metadata = SettableMetadata(
-                  contentType: 'image/jpeg',
-                  customMetadata: {
-                    'receiptNumber': receiptNumber,
-                    'companySlug': primaryTargetEvent.companySlug,
-                    'targetCompany': primaryTargetEvent.targetCompany,
-                    'totalValue': result.targetCompanyTotal.toString(),
-                    'partIndex': '$partNum',
-                    'totalParts': '${allBytesList.length}',
-                    'uploadedAt': DateTime.now().toIso8601String(),
-                    'uploaderUid':
-                        ref.read(firebaseAuthProvider).currentUser?.uid ?? '',
-                  },
-                );
-
-                await storageRef
-                    .putData(allBytesList[index], metadata)
-                    .timeout(const Duration(seconds: 15));
-                final url = await storageRef.getDownloadURL().timeout(
-                  const Duration(seconds: 10),
-                );
-                uploadedImageUrls.add(url);
-                uploadedStoragePaths.add(sPath);
-              } catch (e) {
-                debugPrint(
-                  'Firebase Storage upload notice for part $partNum: $e',
-                );
-                if (allBytesList[index].lengthInBytes <= 400 * 1024) {
-                  uploadedImageUrls.add(
-                    'data:image/jpeg;base64,${base64Encode(allBytesList[index])}',
-                  );
-                } else {
-                  uploadedImageUrls.add('');
-                }
-                uploadedStoragePaths.add(sPath);
-              }
-            }),
+          final photos = await _uploadReceiptPhotos(
+            photos: allBytesList,
+            event: primaryTargetEvent,
+            folder: 'multi_bundles',
+            receiptNumber: receiptNumber,
+            cleanReceiptNumber: cleanReceiptNumber,
+            totalValue: result.targetCompanyTotal,
+            extraMetadata: const {},
           );
 
           // Harvest discovered products asynchronously
@@ -2178,9 +2127,7 @@ class _ClientReceiptUploadScreenState
                     .trim(),
                 customerName: _customerNameController.text.trim(),
                 qualifiedCampaigns: summary.qualifiedCampaigns,
-                imageUrls: uploadedImageUrls.isNotEmpty
-                    ? uploadedImageUrls
-                    : previewUrls(),
+                photos: photos,
                 initialAiMetadata: {
                   'store_chain_detected': result.storeChainDetected,
                   ...ReceiptBranchResolver.firestoreFields(
@@ -2544,71 +2491,19 @@ class _ClientReceiptUploadScreenState
                   : "INV_${DateTime.now().millisecondsSinceEpoch}")
               .replaceAll(RegExp(r'[/\\?%*:|"<>]'), '_');
 
-      final List<String> uploadedImageUrls = [];
-      final List<String> uploadedStoragePaths = [];
-      // TAG-206: a file per attempt, never shared with another receipt.
-      final uploadId = ReceiptImageStorage.newUploadId();
       run.step = ReceiptSaveStep.storage;
-
-      await Future.wait(
-        // TAG-163: a resumed receipt already has its image; nothing to upload.
-        List.generate(resumeFrom == null ? allBytesList.length : 0, (index) async {
-          final partNum = index + 1;
-          final sPath = ReceiptImageStorage.path(
-            companySlug: _activeEvent!.companySlug,
-            folder: _activeEvent!.id,
-            cleanReceiptNumber: cleanReceiptNumber,
-            uploadId: uploadId,
-            part: partNum,
-            totalParts: allBytesList.length,
-          );
-          try {
-            final storage = ref.read(firebaseStorageProvider);
-            final storageRef = storage.ref().child(sPath);
-            final metadata = SettableMetadata(
-              contentType: 'image/jpeg',
-              customMetadata: {
-                'receiptNumber': receiptNumber,
-                'campaignId': _activeEvent!.id,
-                'companySlug': _activeEvent!.companySlug,
-                'targetCompany': _activeEvent!.targetCompany,
-                'totalValue': totalValue.toString(),
-                'partIndex': '$partNum',
-                'totalParts': '${allBytesList.length}',
-                'uploadedAt': DateTime.now().toIso8601String(),
-                'uploaderUid':
-                    ref.read(firebaseAuthProvider).currentUser?.uid ?? '',
-              },
-            );
-
-            await storageRef
-                .putData(allBytesList[index], metadata)
-                .timeout(const Duration(seconds: 15));
-            final url = await storageRef.getDownloadURL().timeout(
-              const Duration(seconds: 10),
-            );
-            uploadedImageUrls.add(url);
-            uploadedStoragePaths.add(sPath);
-          } catch (e) {
-            debugPrint('Firebase Storage upload notice for part $partNum: $e');
-            if (allBytesList[index].lengthInBytes <= 400 * 1024) {
-              uploadedImageUrls.add(
-                'data:image/jpeg;base64,${base64Encode(allBytesList[index])}',
-              );
-            } else {
-              uploadedImageUrls.add('');
-            }
-            uploadedStoragePaths.add(sPath);
-          }
-        }),
-      );
-
-      final String primaryImageUrl = uploadedImageUrls.isNotEmpty
-          ? uploadedImageUrls.first
-          : '';
-      final String primaryStoragePath = uploadedStoragePaths.isNotEmpty
-          ? uploadedStoragePaths.first
-          : '';
+      final photos = resumeFrom == null
+          ? await _uploadReceiptPhotos(
+              photos: allBytesList,
+              event: _activeEvent!,
+              folder: _activeEvent!.id,
+              receiptNumber: receiptNumber,
+              cleanReceiptNumber: cleanReceiptNumber,
+              totalValue: totalValue,
+              extraMetadata: {'campaignId': _activeEvent!.id},
+            )
+          // TAG-163: a resumed receipt already has its image; nothing to upload.
+          : ReceiptPhotoUpload.none();
 
       // 3. Store transaction in Firestore with Duration & KPI metrics (Upsert)
       setState(() {
@@ -2661,11 +2556,7 @@ class _ClientReceiptUploadScreenState
         if (_lastPriceCheck.isNotEmpty) 'price_check': _lastPriceCheck,
         if (_lastSecondRead.isNotEmpty) 'second_read': _lastSecondRead,
         if (_lastNearMiss.isNotEmpty) 'near_miss': _lastNearMiss,
-        if (primaryImageUrl.isNotEmpty) 'image_url': primaryImageUrl,
-        if (primaryStoragePath.isNotEmpty) 'storage_path': primaryStoragePath,
-        if (uploadedImageUrls.length > 1) 'image_urls': uploadedImageUrls,
-        if (uploadedStoragePaths.length > 1)
-          'storage_paths': uploadedStoragePaths,
+        ...photos.receiptFields,
         'parts_count': allBytesList.length,
         if (stockCap.cancelled > 0)
           'chances_cancelled_no_stock': stockCap.cancelled,
@@ -2715,9 +2606,11 @@ class _ClientReceiptUploadScreenState
         run.step = ReceiptSaveStep.save;
         if (replaceMode != 'reupload' && resumeFrom == null) {
           // TAG-163: a write with no reply never hangs the rep forever.
-          await transactionRef
-              .set(transactionData)
+          await photos
+              .saveReceipt(transactionRef, transactionData)
               .timeout(const Duration(seconds: 30));
+        } else if (replaceMode == 'reupload') {
+          await _savePendingPhotos(photos, transactionRef, receiptNumber);
         }
         run.step = ReceiptSaveStep.after;
       } catch (e) {
@@ -3399,53 +3292,27 @@ class _ClientReceiptUploadScreenState
     if (chances <= dup.recountFrom) return dup;
     try {
       final receiptNumber = result.receiptNumber.trim();
-      final uid = ref.read(firebaseAuthProvider).currentUser?.uid ?? '';
-      final uploadId = ReceiptImageStorage.newUploadId();
-      final paths = [
-        for (var part = 1; part <= photos.length; part++)
-          ReceiptImageStorage.path(
-            companySlug: event.companySlug,
-            folder: event.id,
-            cleanReceiptNumber: receiptNumber.replaceAll(
-              RegExp(r'[/\\?%*:|"<>]'),
-              '_',
-            ),
-            uploadId: uploadId,
-            part: part,
-            totalParts: photos.length,
-          ),
-      ];
-      final storage = ref.read(firebaseStorageProvider);
-      await Future.wait([
-        for (var i = 0; i < photos.length; i++)
-          storage
-              .ref()
-              .child(paths[i])
-              .putData(
-                photos[i],
-                SettableMetadata(
-                  contentType: 'image/jpeg',
-                  customMetadata: {
-                    'receiptNumber': receiptNumber,
-                    'campaignId': event.id,
-                    'companySlug': event.companySlug,
-                    'targetCompany': event.targetCompany,
-                    'totalValue': result.targetCompanyTotal.toString(),
-                    'partIndex': '${i + 1}',
-                    'totalParts': '${photos.length}',
-                    'uploadedAt': DateTime.now().toIso8601String(),
-                    'uploaderUid': uid,
-                  },
-                ),
-              )
-              .timeout(const Duration(seconds: 15)),
-      ]);
+      final uploaded = await _uploadReceiptPhotos(
+        photos: photos,
+        event: event,
+        folder: event.id,
+        receiptNumber: receiptNumber,
+        cleanReceiptNumber: receiptNumber.replaceAll(
+          RegExp(r'[/\\?%*:|"<>]'),
+          '_',
+        ),
+        totalValue: result.targetCompanyTotal,
+        extraMetadata: {'campaignId': event.id},
+      );
+      if (uploaded.failed.any((p) => p.stage == 'put')) {
+        throw TimeoutException('recount photo not uploaded');
+      }
       final resume = await ReceiptDeduplicationHelper.recountReceipt(
         campaignId: event.id,
         receiptNumber: receiptNumber,
         result: result,
         chances: chances,
-        photoPaths: paths,
+        photoPaths: uploaded.paths,
         paperHints: paperHints,
       );
       return resume == null ? dup : dup.resumedBy(resume);
@@ -4200,6 +4067,80 @@ class _ClientReceiptUploadScreenState
     }
   }
 
+  /// Uploads the photo parts of one receipt. A part that fails is not lost:
+  /// it is saved with the receipt and the server uploads it (TAG-221).
+  Future<ReceiptPhotoUpload> _uploadReceiptPhotos({
+    required List<Uint8List> photos,
+    required EventModel event,
+    required String folder,
+    required String receiptNumber,
+    required String cleanReceiptNumber,
+    required double totalValue,
+    required Map<String, String> extraMetadata,
+    UploadTask Function(Reference file, int part, SettableMetadata metadata)?
+    put,
+    Duration putTimeout = const Duration(seconds: 15),
+    Duration urlTimeout = const Duration(seconds: 10),
+  }) {
+    // TAG-206: a file per attempt, never shared with another receipt.
+    final uploadId = ReceiptImageStorage.newUploadId();
+    return ReceiptPhotoUpload.run(
+      storage: ref.read(firebaseStorageProvider),
+      uploadId: uploadId,
+      photos: photos,
+      pathOf: (part) => ReceiptImageStorage.path(
+        companySlug: event.companySlug,
+        folder: folder,
+        cleanReceiptNumber: cleanReceiptNumber,
+        uploadId: uploadId,
+        part: part,
+        totalParts: photos.length,
+      ),
+      metadataOf: (part) => SettableMetadata(
+        contentType: 'image/jpeg',
+        customMetadata: {
+          'receiptNumber': receiptNumber,
+          'companySlug': event.companySlug,
+          'targetCompany': event.targetCompany,
+          'totalValue': totalValue.toString(),
+          'partIndex': '$part',
+          'totalParts': '${photos.length}',
+          'uploadedAt': DateTime.now().toIso8601String(),
+          'uploaderUid': ref.read(firebaseAuthProvider).currentUser?.uid ?? '',
+          ...extraMetadata,
+        },
+      ),
+      put: put,
+      putTimeout: putTimeout,
+      urlTimeout: urlTimeout,
+    );
+  }
+
+  /// A re-uploaded receipt is written by the server, so its pending photos
+  /// follow in their own write. The receipt counts either way.
+  Future<void> _savePendingPhotos(
+    ReceiptPhotoUpload photos,
+    DocumentReference<Map<String, dynamic>> receipt,
+    String receiptNumber,
+  ) async {
+    try {
+      await photos.savePending(receipt).timeout(const Duration(seconds: 30));
+    } catch (e) {
+      debugPrint('Pending receipt photos not saved: $e');
+      unawaited(
+        reportReceiptSaveFailure(
+          step: 'pending_photos',
+          code: repErrorCode(e),
+          error: '$e',
+          uid: ref.read(firebaseAuthProvider).currentUser?.uid,
+          receiptNumber: receiptNumber,
+          campaignId: _activeEvent?.id,
+          companySlug: _activeEvent?.companySlug,
+        ),
+      );
+    }
+  }
+
   Future<void> _recordRejectedReceipt({
     required AiReceiptAnalysisResult result,
     required List<Uint8List> allBytesList,
@@ -4219,74 +4160,21 @@ class _ClientReceiptUploadScreenState
                   : "REJ_${DateTime.now().millisecondsSinceEpoch}")
               .replaceAll(RegExp(r'[/\\?%*:|"<>]'), '_');
 
-      final List<String> uploadedImageUrls = [];
-      final List<String> uploadedStoragePaths = [];
-      // TAG-206: a file per attempt, never shared with another receipt.
-      final uploadId = ReceiptImageStorage.newUploadId();
-
-      await Future.wait(
-        List.generate(allBytesList.length, (index) async {
-          final partNum = index + 1;
-          final sPath = ReceiptImageStorage.path(
-            companySlug: activeEvent.companySlug,
-            folder: activeEvent.id,
-            cleanReceiptNumber: cleanReceiptNumber,
-            uploadId: uploadId,
-            part: partNum,
-            totalParts: allBytesList.length,
-          );
-          try {
-            final storage = ref.read(firebaseStorageProvider);
-            final storageRef = storage.ref().child(sPath);
-            final metadata = SettableMetadata(
-              contentType: 'image/jpeg',
-              customMetadata: {
-                'receiptNumber': receiptNumber,
-                'campaignId': activeEvent.id,
-                'companySlug': activeEvent.companySlug,
-                'targetCompany': activeEvent.targetCompany,
-                'totalValue': totalValue.toString(),
-                'status': 'rejected',
-                'partIndex': '$partNum',
-                'totalParts': '${allBytesList.length}',
-                'uploadedAt': DateTime.now().toIso8601String(),
-                'uploaderUid':
-                    ref.read(firebaseAuthProvider).currentUser?.uid ?? '',
-              },
-            );
-
-            if (kIsWeb) {
-              await storageRef
-                  .putData(allBytesList[index], metadata)
-                  .timeout(const Duration(seconds: 10));
-            } else if (index < allImagesList.length) {
-              await storageRef
-                  .putFile(File(allImagesList[index].path), metadata)
-                  .timeout(const Duration(seconds: 10));
-            }
-            final url = await storageRef.getDownloadURL().timeout(
-              const Duration(seconds: 8),
-            );
-            uploadedImageUrls.add(url);
-            uploadedStoragePaths.add(sPath);
-          } catch (e) {
-            debugPrint(
-              'Storage upload for rejected receipt part $partNum skipped or timed out: $e',
-            );
-            final fallbackUrl =
-                'data:image/jpeg;base64,${base64Encode(allBytesList[index])}';
-            uploadedImageUrls.add(fallbackUrl);
-            uploadedStoragePaths.add(sPath);
-          }
-        }),
+      final photos = await _uploadReceiptPhotos(
+        photos: allBytesList,
+        event: activeEvent,
+        folder: activeEvent.id,
+        receiptNumber: receiptNumber,
+        cleanReceiptNumber: cleanReceiptNumber,
+        totalValue: totalValue,
+        extraMetadata: {'campaignId': activeEvent.id, 'status': 'rejected'},
+        put: kIsWeb
+            ? null
+            : (file, part, metadata) =>
+                  file.putFile(File(allImagesList[part - 1].path), metadata),
+        putTimeout: const Duration(seconds: 10),
+        urlTimeout: const Duration(seconds: 8),
       );
-
-      final String primaryImageUrl = uploadedImageUrls.isNotEmpty
-          ? uploadedImageUrls.first
-          : '';
-      final String primaryStoragePath = uploadedStoragePaths.isNotEmpty
-          ? uploadedStoragePaths.first
-          : '';
       final rejectedSpend = PromotionalRuleMatcher.spendTotals(
         products: result.extractedProducts,
         rules: activeEvent.promotionalRules,
@@ -4337,11 +4225,7 @@ class _ClientReceiptUploadScreenState
         'fraud_risk_score': result.fraudRiskScore,
         'fraud_reasons': result.fraudReasons,
         'retail_chain_name': activeEvent.retailChainName,
-        if (primaryImageUrl.isNotEmpty) 'image_url': primaryImageUrl,
-        if (primaryStoragePath.isNotEmpty) 'storage_path': primaryStoragePath,
-        if (uploadedImageUrls.length > 1) 'image_urls': uploadedImageUrls,
-        if (uploadedStoragePaths.length > 1)
-          'storage_paths': uploadedStoragePaths,
+        ...photos.receiptFields,
         'parts_count': allBytesList.length,
         'customerPhone': _customerPhoneController.text.toEnglishDigits().trim(),
         'customerName': _customerNameController.text.trim(),
@@ -4358,7 +4242,7 @@ class _ClientReceiptUploadScreenState
       };
 
       transactionData['timestamp'] = FieldValue.serverTimestamp();
-      await docRef.set(transactionData);
+      await photos.saveReceipt(docRef, transactionData);
 
       // Harvest discovered products asynchronously even if receipt didn't meet spend threshold
       if (_canHarvestCatalog) {

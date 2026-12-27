@@ -31,15 +31,7 @@ const { evaluateClaimEligibility } = require("./campaign_eligibility");
 const { exclusiveLadderUnits } = require("./exclusive_spend_ladder");
 const { withCampaignContent } = require("./campaign_content");
 const { hydrateEventProductSets } = require("./product_set");
-
-/** A photo path under the company's own receipts folder. */
-function pathAllowed(path, companySlug) {
-  const slug = String(companySlug || "").trim();
-  return Boolean(slug) && !slug.includes("/")
-    && path.startsWith(`receipts/${slug}/`)
-    && path.length <= 700
-    && !path.split("/").includes("..");
-}
+const { pathAllowed } = require("./receipt_photo_store");
 
 const SWITCH = "recountMisreadReceipts";
 const SWITCH_TTL_MS = 30000;
