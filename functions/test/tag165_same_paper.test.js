@@ -114,8 +114,9 @@ for (const [first, second] of [[FULL, SHORT], [SHORT, FULL], [FULL, "7366/2/201"
 }
 
 for (const [name, first, second, hints] of [
-  ["another till, both full", receipt("18/1/201/211226"), receipt("18/13/201/211226"), {}],
-  ["another branch", receipt("7366/2/305/211226", { branch_id: "chain_305" }), receipt(SHORT), {}],
+  // With the same lines too they are one paper: tag225_misread_twin.test.js.
+  ["another till, both full", receipt("18/1/201/211226", { extracted_products: OTHER }), receipt("18/13/201/211226"), {}],
+  ["another branch", receipt("7366/2/305/211226", { branch_id: "chain_305", extracted_products: OTHER }), receipt(SHORT), {}],
   ["another day", receipt("7366/2/201/201226", { receipt_date: "20/12/2026" }), receipt(SHORT), {}],
   ["short, another day", receipt(SHORT, { receipt_date: "20/12/2026" }), receipt(FULL), {}],
   ["another trans", receipt("736/2/201/211226"), receipt(SHORT), {}],
@@ -268,7 +269,7 @@ async function readsOf(db, fn) {
 const COMBINED = Array.from({ length: 10 }, (_, i) => String(7001 + i)).join(" + ");
 
 test("reads: one receipt", async () => {
-  assert.strictEqual(await readsOf2(FULL), 1 + 2, "full: lock, short, partial");
+  assert.strictEqual(await readsOf2(FULL), 1 + 3, "full: lock, short, partial, read backwards");
   assert.strictEqual(await readsOf2(SHORT), 1 + 60, "short: lock and one id per till");
   assert.strictEqual(await readsOf2(SHORT, { exactDocId: true }), 0, "the second look does not search again");
   const db = setup([receipt(SHORT)]);
