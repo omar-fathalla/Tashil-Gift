@@ -217,6 +217,18 @@ void main() {
     expect(_line('15225', '', 125, 225).nameWithoutPrice, isNull);
   });
 
+  test('a name that starts with another word is not the product', () async {
+    // Chocolate bars, not the listed «بسكويت كادبورى فينجرز شوكولاتة».
+    expect(await barcodeOf('كادبوري شوكولاته 148', 148, 148), '');
+    expect(await barcodeOf('كادبوري شوكولاته 148.00', 148, 148), '');
+    expect(await barcodeOf('شيكولاته كادبوري 90.00', 54, 90), '');
+    expect(await barcodeOf('بسكويت كادبوري في 90.00', 65, 90), isNotEmpty);
+  });
+
+  test('a number below the price paid is not the price', () {
+    expect(_line('الضحى ارز مصرى ك 5.00', '', 175, 175).nameWithoutPrice, isNull);
+  });
+
   test('the price never chooses the product', () async {
     for (final price in [60.0, 125.0, 990.0]) {
       final whole = price.toStringAsFixed(0);

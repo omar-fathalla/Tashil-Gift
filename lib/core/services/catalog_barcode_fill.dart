@@ -337,6 +337,21 @@ class CatalogBarcodeFill {
   static bool hasNumberStarting(String cut, String name) =>
       _anyNumber.allMatches(englishDigits(name)).any((m) => m.group(0)!.startsWith(cut));
 
+  /// TAG-223 (AIR-106): whether both names start with the same word: equal,
+  /// one letter or a typo apart, or printed glued to / split from the next.
+  static bool sameFirstWord(String lineName, String catalogName) {
+    final line = _words(lineName);
+    final cat = _words(catalogName);
+    if (line.isEmpty || cat.isEmpty) return false;
+    final a = line.first;
+    final b = cat.first;
+    return a == b ||
+        oneLetterApart(a, b) ||
+        typoApart(a, b) ||
+        (line.length > 1 && a + line[1] == b) ||
+        (cat.length > 1 && b + cat[1] == a);
+  }
+
   /// Whether the receipt line [lineName] names the catalog product
   /// [catalogName] (rules in the library doc).
   ///

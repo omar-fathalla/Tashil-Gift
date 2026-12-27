@@ -157,8 +157,11 @@ class ExtractedProductItem {
     if (decimals != null) {
       if (noRoomForSize) {
         // «.00» is never a size («2.25» may be one), so it goes even when the
-        // price of the line itself was misread.
-        return decimals == '00' || _printedPrices.contains((digits, decimals)) ? (name: base, size: '') : null;
+        // price of the line itself was misread as less. A number below what
+        // was paid is no price of this line («ارز مصرى ك 5.00» at 175).
+        final isPrice = _printedPrices.contains((digits, decimals)) ||
+            decimals == '00' && double.parse(digits) >= price;
+        return isPrice ? (name: base, size: '') : null;
       }
       for (final (pounds, piastres) in _printedPrices) {
         if (decimals == piastres && digits.length > pounds.length && digits.endsWith(pounds)) {
@@ -5609,6 +5612,16 @@ class PromotionalRuleMatcher {
           found = CatalogBarcodeFill.guesses(unglued.name, catalog, vocabulary: vocabulary);
           if (found.isNotEmpty) guessed.add(i);
         }
+        // Such a short name must start like the product: «كادبوري شوكولاته»
+        // is not «بسكويت كادبورى فينجرز شوكولاتة».
+        found = [
+          for (final c in found)
+            if (CatalogBarcodeFill.sameFirstWord(
+              unglued.name,
+              CatalogBarcodeFill.noBarcodeName(c) ?? catalogNameOf[c] ?? '',
+            ))
+              c,
+        ];
       }
       // TAG-212 (AIR-105): never a product of another size («بابلى شوكولاتة
       // 12», the 120 g bag, is not the 156 g one).
