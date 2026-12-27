@@ -87,6 +87,9 @@
 /// * TAG-223 (AIR-106), only for a line that names no product by EVERY step
 ///   above: the same steps on the name without the price the till glued to it
 ///   (`ExtractedProductItem.nameWithoutPrice`).
+/// * TAG-214 (AIR-108), the only step that takes a match away: a short line
+///   with no size that never names the product's brand is unclear, see
+///   [sizeLostAndBrandMissing].
 library;
 
 import 'catalog_close_guess.dart';
@@ -350,6 +353,52 @@ class CatalogBarcodeFill {
         typoApart(a, b) ||
         (line.length > 1 && a + line[1] == b) ||
         (cat.length > 1 && b + cat[1] == a);
+  }
+
+  /// TAG-214 (AIR-108): the line may be another size of the product, and
+  /// nothing on it says which: «بابلى شوكولاتة» is what is left of «بابلى
+  /// شوكولاتة 12» + 110.00, the 120 g bag, when the reading drops the size,
+  /// and it is not enough for «سي دي ام شوكولاتة اكياس بابلى 156جم». True when
+  /// all of these hold:
+  /// * the line has no digit, the catalog name has a size;
+  /// * the line is short enough that the till had room for a size (a space and
+  ///   a digit at least, see [kTruncatedLineMinLength]), so the size was
+  ///   printed and lost, not cut;
+  /// * no word of the line is the catalog name's first word (its brand),
+  ///   exactly, one slip apart, or split / glued. The till prints the start of
+  ///   the name, so the product's own line begins with it («سي دي ام
+  ///   شوكولاتة»);
+  /// * the words do not stand in the catalog name's order either. When they do,
+  ///   the reading only dropped the brand: «شوكولاتة سوبر» for «توينكز
+  ///   شكولاتة سوبر 10ج» stays a match.
+  /// «سنيكرز منتشيرز» lost its size too, but it names its brand: still a match.
+  static bool sizeLostAndBrandMissing(String lineName, String catalogName) {
+    if (_digits.hasMatch(englishDigits(lineName))) return false;
+    if (!_digits.hasMatch(englishDigits(catalogName))) return false;
+    if (printedLength(lineName) + 2 > kTruncatedLineMinLength) return false;
+    final words = _words(lineName);
+    for (int i = 0; i < words.length; i++) {
+      if (sameFirstWord(words.sublist(i).join(' '), catalogName)) return false;
+    }
+    return !_inCatalogOrder(words, _words(catalogName));
+  }
+
+  /// Every word of [line] matches a later word of [cat] than the one before it
+  /// (exactly, as a cut word, or one slip apart).
+  static bool _inCatalogOrder(List<String> line, List<String> cat) {
+    int at = 0;
+    for (final w in line) {
+      while (at < cat.length &&
+          !(cat[at] == w ||
+              (w.length >= 3 && cat[at].startsWith(w)) ||
+              oneLetterApart(w, cat[at]) ||
+              vowelApart(w, cat[at]) ||
+              typoApart(w, cat[at]))) {
+        at++;
+      }
+      if (at++ >= cat.length) return false;
+    }
+    return true;
   }
 
   /// Whether the receipt line [lineName] names the catalog product

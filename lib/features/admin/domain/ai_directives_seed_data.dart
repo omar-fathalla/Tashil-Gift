@@ -2183,6 +2183,26 @@ class AiDirectivesSeedData {
           tags: ['receipt-reading', 'second-read', 'tag-205', 'air-107'],
           lastUpdated: '2026-12-27',
         ),
+        AiDirectiveModel(
+          id: 'AIR-108',
+          code: 'SIZE_LOST_AND_BRAND_MISSING',
+          orderIndex: 108,
+          category: AiDirectiveCategory.promotionalRules,
+          titleAr: 'اسم ضاع منه المقاس والبراند مش كفاية لتحديد الصنف',
+          titleEn: 'A Name That Lost Its Size and Never Names the Brand Is Unclear',
+          descriptionAr:
+              'فاتورة 193/1/212 عليها «بابلى شوكولاتة 12110.00» (كيس 120 جم، مش في الحملة). لو القراية سقّطت المقاس، «بابلى شوكولاتة» كانت بتتحسب «سي دي ام شوكولاتة اكياس بابلى 156جم» (TAG-214).',
+          descriptionEn:
+              'Receipt 193/1/212 has «بابلى شوكولاتة 12110.00» (the 120 g bag, not in the campaign). When the reading dropped the size, «بابلى شوكولاتة» counted as «سي دي ام شوكولاتة اكياس بابلى 156جم» (TAG-214).',
+          logicAr:
+              '1. السطر ما بيتحسبش لما كل ده يحصل مع بعض: مفيهوش أي رقم والصنف ليه مقاس، وكان لسه فيه مكان للمقاس قبل الـ 17 حرف، والبراند (أول كلمة في الصنف) مش مكتوب، والكلمات مش بترتيب اسم الصنف.\n2. «سنيكرز منتشيرز» ضاع منها المقاس بس البراند موجود، فبتتحسب.\n3. «شوكولاتة سوبر» ضاع منها البراند بس الكلمات بترتيب «توينكز شكولاتة سوبر»، فبتتحسب.\n4. الباركود المطبوع بيحكم زي ما هو، والسعر ما بيختارش الصنف.\n5. لو السطر ممكن يبقى صنف تاني اسمه مكتوب صح، بيتعامل زي الأول.',
+          logicEn:
+              '1. The line does not count when all of these hold: it has no digit while the product has a size, the till still had room for a size within its 17 characters, the brand (the first word of the product) is not on the line, and the words are not in the order of the product name.\n2. «سنيكرز منتشيرز» lost its size but names its brand, so it counts.\n3. «شوكولاتة سوبر» lost its brand but keeps the order of «توينكز شكولاتة سوبر», so it counts.\n4. A printed barcode decides as before, and the price never chooses the product.\n5. When the line may also be a product it names properly, nothing changes.',
+          exampleInput: 'سطر «بابلى شوكولاتة» بـ 110 من غير باركود.',
+          exampleOutput: 'السطر ما بيتحسبش ضمن أصناف الحملة، وبيظهر للمندوب في الأصناف اللي ما اتحسبتش.',
+          tags: ['catalog', 'barcode-fill', 'tag-214', 'air-108'],
+          lastUpdated: '2026-12-27',
+        ),
       ];
 }
 
