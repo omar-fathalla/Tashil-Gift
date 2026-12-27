@@ -76,6 +76,14 @@ void main() {
     expect(await _fill('مارس مينتشرز'), '5000159558556');
   });
 
+  test('225/7/211: a brand spelled further off, matched by the close guess, still counts', () async {
+    const wheat = CatalogProductRef(name: 'مكفتيز مينى بسكويت قمح 60جم', barcode: '6222024104876');
+    const listed = [..._listed, wheat];
+    expect(CatalogBarcodeFill.sameFirstWord('ماكفيتيز بسكويت', wheat.name), isFalse);
+    expect(await _fill('ماكفيتيز بسكويت', price: 72, listed: listed), wheat.barcode);
+    expect(await _fill('بابلى شوكولاتة', listed: listed), '');
+  });
+
   test('a line that only lost its brand still counts', () async {
     expect(await _fill('شوكولاتة سوبر'), '6223000557013');
     expect(await _fill('شوكولاته سوبر'), '6223000557013');
