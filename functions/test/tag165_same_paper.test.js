@@ -114,8 +114,7 @@ for (const [first, second] of [[FULL, SHORT], [SHORT, FULL], [FULL, "7366/2/201"
 }
 
 for (const [name, first, second, hints] of [
-  // With the same lines too they are one paper: tag225_misread_twin.test.js.
-  ["another till, both full", receipt("18/1/201/211226", { extracted_products: OTHER }), receipt("18/13/201/211226"), {}],
+  ["another till, both full", receipt("18/1/201/211226"), receipt("18/13/201/211226"), {}],
   ["another branch", receipt("7366/2/305/211226", { branch_id: "chain_305", extracted_products: OTHER }), receipt(SHORT), {}],
   ["another day", receipt("7366/2/201/201226", { receipt_date: "20/12/2026" }), receipt(SHORT), {}],
   ["short, another day", receipt(SHORT, { receipt_date: "20/12/2026" }), receipt(FULL), {}],

@@ -16,9 +16,11 @@
  * never when both name a till and the tills differ. With no certain branch
  * or day there is no link: a real customer is never refused on a guess.
  *
- * TAG-225: one exception. The same trans and day with another till, or with a
- * branch that was only guessed, is the same paper when the company total and
- * every line are the same too, and there are at least two (findMisreadTwin).
+ * TAG-225: one exception. The same trans and day on another branch, when one
+ * number prints no store (its branch was only guessed), is the same paper if
+ * the company total and every line are the same too, and there are at least two
+ * (findMisreadTwin). Another till is always another paper, even with the same
+ * lines: of 19 stored pairs whose photos were compared, 16 were two customers.
  *
  * TAG-230: a number read from right to left is turned round first (asPrinted).
  *
@@ -237,15 +239,13 @@ function sameLines(a, b) {
 }
 
 /**
- * TAG-225: two numbers of one day and trans that `linked` keeps apart, where
- * one digit read wrong explains it: the till of one store, or the branch of a
- * number that prints no store (it was picked by name). Two different printed
- * stores are two papers. Only asked together with sameLines and equal totals.
+ * TAG-225: two numbers of one day and trans on different branches, where one
+ * prints no store, so its branch was picked by name and may be wrong. Two
+ * printed stores, or two tills, are two papers. Only asked together with
+ * sameLines and equal totals.
  */
 function mayBeMisread(a, b) {
-  if (a.day !== b.day || a.trans !== b.trans) return false;
-  if (a.store && b.store) return a.store === b.store && a.pos !== b.pos;
-  return !!(a.store || b.store) && a.branch !== b.branch;
+  return a.day === b.day && a.trans === b.trans && a.branch !== b.branch && !a.store !== !b.store;
 }
 
 /** Document ids where the other forms of this number would be stored, lowest till first. */
@@ -339,22 +339,26 @@ async function findSamePaper({
 }
 
 /**
- * TAG-225: a stored receipt that is this paper with its till or its branch
- * read differently, found by content. The document ids and the lock both hold
- * the till and the branch, so they cannot find it. One query on the campaign
- * and the company total, never certain: only the numbers and the lines say so.
+ * TAG-225: a stored receipt that is this paper saved on a wrong branch, found
+ * by content: the document ids and the lock both hold the branch, so they
+ * cannot find it. One query on the campaign and the company total (only the
+ * compared fields: a receipt can hold a photo, TAG-215). Never certain.
  */
 async function findMisreadTwin({ db, getQuery, event, campaignId, receiptId, receipt, identities, accept }) {
   const total = companyTotal(receipt);
   // Without two lines on this side nothing can match; no read is spent.
   if (total == null || !identities.length || !sameLines(receipt, receipt)) return null;
   const found = await getQuery(db.collection("receipts_transactions")
-    .where("campaignId", "==", campaignId).where("target_company_total", "==", total).limit(MAX_SAME_TOTAL));
-  for (const snap of found.docs) {
-    const d = snap.data() || {};
-    if (snap.id === receiptId || !accept(d) || !sameLines(receipt, d)) continue;
-    const others = identitiesOfDoc(event, campaignId, d);
-    if (identities.some((a) => others.some((b) => mayBeMisread(a, b)))) return { id: snap.id, data: d, certain: false };
+    .where("campaignId", "==", campaignId).where("target_company_total", "==", total)
+    .select("receipt_number", "component_receipt_numbers", "branch_id", "receipt_date", "extracted_products")
+    .limit(MAX_SAME_TOTAL));
+  for (const { id } of found.docs.filter((snap) => {
+    if (snap.id === receiptId || !sameLines(receipt, snap.data())) return false;
+    const others = identitiesOfDoc(event, campaignId, snap.data());
+    return identities.some((a) => others.some((b) => mayBeMisread(a, b)));
+  })) {
+    const data = (await db.collection("receipts_transactions").doc(id).get()).data() || {};
+    if (accept(data)) return { id, data, certain: false };
   }
   return null;
 }
