@@ -2,6 +2,8 @@ import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../../../../core/services/emulator_callable.dart';
+import '../../../../core/services/firebase_emulator_config.dart';
 import '../../../../core/services/firebase_scope.dart';
 import '../../domain/campaign_dry_run.dart';
 import '../../domain/event_model.dart';
@@ -83,10 +85,16 @@ class _CampaignTryReceiptDialogState extends State<CampaignTryReceiptDialog> {
         receiptId: _useStored ? _receiptId.text : null,
         receipt: _useStored ? null : CampaignDryRun.receiptPayload(receiptDate: _date.text, lines: lines),
       );
-      final res = await scopedFunctions()
-          .httpsCallable(CampaignDryRun.callableName, options: HttpsCallableOptions(timeout: const Duration(seconds: 30)))
-          .call<dynamic>(payload);
-      final data = res.data;
+      // Emulator builds have no App Check (TAG-90).
+      final Object? data;
+      if (kFirebaseEmulator) {
+        data = await callEmulatorCallable(CampaignDryRun.callableName, payload);
+      } else {
+        final res = await scopedFunctions()
+            .httpsCallable(CampaignDryRun.callableName, options: HttpsCallableOptions(timeout: const Duration(seconds: 30)))
+            .call<dynamic>(payload);
+        data = res.data;
+      }
       if (!mounted) return;
       setState(() => _result = data is Map ? DryRunResult.fromMap(data) : null);
     } on DryRunTooLarge catch (e) {
