@@ -104,14 +104,27 @@ function dayOfPrintedDate(raw, event) {
 }
 
 /**
+ * TAG-230: a number read from right to left (212/2/90 for 90/2/212). Only
+ * when the campaign has no store 90 and 212 is the store of the receipt's own
+ * branch. Read as printed, it met the real receipt 212/2/212 of that branch
+ * and day under one key, and that customer was refused.
+ */
+function asPrinted(event, p, branchId) {
+  if (!p.store || p.store === p.trans || storeOfBranchId(branchId) !== p.trans) return p;
+  if (campaignBranchIds(event).some((id) => storeOfBranchId(id) === p.store)) return p;
+  return { ...p, trans: p.store, store: p.trans, reversed: true };
+}
+
+/**
  * Identity of every physical number in an upload. `branchId` and
  * `receiptDate` are the receipt's own; what the number itself says wins.
  */
 function receiptIdentities({ event, campaignId, numbers, branchId, receiptDate }) {
   const out = [];
   for (const n of numbers) {
-    const p = parseReceiptNumber(n);
-    if (!p) continue;
+    const parsed = parseReceiptNumber(n);
+    if (!parsed) continue;
+    const p = asPrinted(event, parsed, branchId);
     const branch = (p.store && branchIdOfStore(event, p.store)) || String(branchId || "").trim();
     const day = p.day || dayOfPrintedDate(receiptDate, event);
     if (!branch || !day) continue;
@@ -181,14 +194,63 @@ function clearlyDifferent(a, b) {
   return sharedLines(few, many) * 2 < few.length;
 }
 
+/** Fewest lines that can tell one paper from another customer's (TAG-225). */
+const MIN_SAME_LINES = 2;
+/** Receipts with one company total read by the content lookup (TAG-225). */
+const MAX_SAME_TOTAL = 300;
+
+/**
+ * TAG-225: every line of one read is in the other, with the same quantity and
+ * unit price, and no barcode that disagrees (a barcode missing on one side is
+ * the same line). One line is not enough: two customers buy the same single
+ * item on one day.
+ */
+function sameLines(a, b) {
+  const lines = (d) => (Array.isArray(d && d.extracted_products) ? d.extracted_products : []).slice(0, MAX_LINES)
+    .map((l) => ({
+      barcode: String((l && l.barcode) || "").trim(),
+      price: Math.round((Number(l && l.price) || 0) * 100),
+      quantity: Number(l && l.quantity) || 1,
+    }));
+  const la = lines(a);
+  const left = lines(b);
+  if (la.length < MIN_SAME_LINES || la.length !== left.length) return false;
+  const matches = (l, m) => l.price > 0 && l.price === m.price && l.quantity === m.quantity;
+  // Equal barcodes first, so a line without one does not take their place.
+  const rest = la.filter((l) => {
+    const i = left.findIndex((m) => l.barcode && l.barcode === m.barcode && matches(l, m));
+    if (i !== -1) left.splice(i, 1);
+    return i === -1;
+  });
+  return rest.every((l) => {
+    const i = left.findIndex((m) => (!l.barcode || !m.barcode) && matches(l, m));
+    if (i !== -1) left.splice(i, 1);
+    return i !== -1;
+  });
+}
+
+/**
+ * TAG-225: two numbers of one day and trans that `linked` keeps apart, where
+ * one digit read wrong explains it: the till of one store, or the branch of a
+ * number that prints no store (it was picked by name). Two different printed
+ * stores are two papers. Only asked together with sameLines and equal totals.
+ */
+function mayBeMisread(a, b) {
+  if (a.day !== b.day || a.trans !== b.trans) return false;
+  if (a.store && b.store) return a.store === b.store && a.pos !== b.pos;
+  return !!(a.store || b.store) && a.branch !== b.branch;
+}
+
 /** Document ids where the other forms of this number would be stored, lowest till first. */
 function siblingDocIds(campaignId, id) {
   const store = id.store || storeOfBranchId(id.branch);
   const two = (n) => String(n).padStart(2, "0");
   const date = two(id.day % 100) + two(Math.floor(id.day / 100) % 100) + two(Math.floor(id.day / 10000) % 100);
   const full = (pos) => `${id.trans}/${pos}/${store}/${date}`;
+  // TAG-230: the same paper saved under its number read backwards.
+  const backwards = `${store}/${id.pos}/${id.trans}/${date}`;
   let numbers = [];
-  if (id.pos) numbers = [id.trans, ...(store ? [full(id.pos), `${id.trans}/${id.pos}/${store}`] : [])];
+  if (id.pos) numbers = [id.trans, ...(store ? [full(id.pos), `${id.trans}/${id.pos}/${store}`, backwards] : [])];
   else if (store) numbers = Array.from({ length: MAX_POS }, (_, i) => full(i + 1));
   return numbers.map((n) => deterministicDocId(campaignId, n));
 }
@@ -260,8 +322,9 @@ async function findSamePaper({
     const others = identitiesOfDoc(event, campaignId, d);
     const pairs = identities.flatMap((a) => others.filter((b) => linked(a, b)).map((b) => [a, b]));
     if (!pairs.length) continue;
-    // Same till on both numbers is certain; a missing till is not.
-    const certain = pairs.some(([a, b]) => a.pos && b.pos);
+    // Same till on both numbers is certain; a missing till, or a store read
+    // differently (TAG-230), is not.
+    const certain = pairs.some(([a, b]) => a.pos && b.pos && (!a.store || !b.store || a.store === b.store));
     if (!certain && clearlyDifferent(receipt, d)) continue;
     hits.push({ id: snap.id, data: d, certain });
   }
