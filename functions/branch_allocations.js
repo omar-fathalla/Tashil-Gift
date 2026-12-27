@@ -3,22 +3,26 @@
  * updateBranchAllocations callable: server-side write path for the branch
  * balances screen (company portal and admin). Company users (role partner)
  * cannot write events / gift_stock_movements / company_gifts under
- * firestore.rules, so the client computes the new allocatedPrizes exactly as
- * before and this function validates and writes them with the Admin SDK.
+ * firestore.rules, so this function validates and writes them with the Admin SDK.
  *
  * actions:
- *  - "bulk":       { companySlug, events:[{eventId, allocatedPrizes, branchNames?}], movements:[...] }
+ *  - "bulk":       { companySlug, notes?, performedBy?, events:[{eventId, edits:[{giftId, name, branchId,
+ *                    branchName, giftType, unitValue, from, to}], branchNames?}] }
+ *                  TAG-216: only the cells the user changed, `from` = the allocation the user saw. The server
+ *                  computes the rest from the balance stored at save time and logs the movements itself.
+ *                  Pages opened before TAG-216 send allocatedPrizes (every row) and movements instead.
  *  - "settlement": { companySlug, eventId, allocatedPrizes, settlement:{...}, movement:{...} }
  */
 const { HttpsError } = require("firebase-functions/v2/https");
 const { FieldValue, Timestamp } = require("firebase-admin/firestore");
 const { consumeRateLimit, clientKey, RateLimitError } = require("./rate_limit");
-const { normBranch, readUsed, takeUsedOff, clearUsed } = require("./stock_used");
+const { normBranch, readUsed, takeUsedOff, clearUsed, usedCollection } = require("./stock_used");
 
 const MAX_QTY = 10000000;
 const MAX_PRIZES = 1000;
 const MAX_EVENTS = 50;
 const MAX_MOVEMENTS = 2000;
+const MAX_EDITS = 1000;
 const BULK_TYPES = new Set(["branch_allocation_increase", "branch_allocation_decrease"]);
 
 const s = (v) => (v === undefined || v === null ? "" : String(v)).trim();
@@ -70,6 +74,19 @@ function cleanPrizes(list) {
   return list.map(cleanPrize);
 }
 
+/** TAG-216: one cell the user changed. */
+function cleanEdit(e, i) {
+  if (!e || typeof e !== "object" || Array.isArray(e)) throw bad(`edits[${i}] is invalid.`);
+  const to = int(e.to, "to", { min: 0 });
+  const row = cleanPrize(Object.assign({}, e, { allocatedQuantity: to, remainingQuantity: to }), i);
+  if (!s(row.giftId) && !s(row.name)) throw bad(`edits[${i}] has no gift.`);
+  return { row, from: int(e.from, "from", { min: 0 }), to };
+}
+
+function cleanEdits(list) {
+  if (!Array.isArray(list) || list.length > MAX_EDITS) throw bad("edits is invalid.");
+  return list.map(cleanEdit);
+}
 
 /** TAG-156: a row's branch is its id; rows saved without one use the name. */
 const branchKeyOf = (p) => (s(p.branchId) ? `id:${s(p.branchId).toLowerCase()}` : `name:${normBranch(p.branchName)}`);
@@ -153,6 +170,104 @@ function handedOutFor(handed, p) {
   return total;
 }
 
+const isGeneral = (p) => !s(p.branchId) && !s(p.branchName);
+const allocatedOf = (p) => Number(p && p.allocatedQuantity) || 0;
+const remainingOf = (p) => Number(p && p.remainingQuantity) || 0;
+
+function sameGift(a, b) {
+  const x = s(a.giftId).toLowerCase(), y = s(b.giftId).toLowerCase();
+  if (x && y) return x === y;
+  return !!s(a.name) && s(a.name).toLowerCase() === s(b.name).toLowerCase();
+}
+
+/** Index of the stored row [p] stands for, or -1. A row saved without a branch id is found by name. */
+function indexOfRow(rows, p, taken = new Set()) {
+  const free = (o, i) => o && !taken.has(i);
+  const exact = rows.findIndex((o, i) => free(o, i) && prizeKey(o) === prizeKey(p));
+  if (exact !== -1) return exact;
+  return rows.findIndex((o, i) => free(o, i) && sameGift(o, p) &&
+    (isGeneral(p) ? isGeneral(o) : !isGeneral(o) && bucketIsRow({ branch: o.branchName, branchId: o.branchId }, p)));
+}
+
+/** TAG-216: a new allocation moves what the row has left right now by the same amount. */
+function reallocate(stored, to) {
+  return {
+    allocatedQuantity: to,
+    remainingQuantity: Math.min(Math.max(remainingOf(stored) + to - allocatedOf(stored), 0), to),
+  };
+}
+
+/**
+ * TAG-216: the rows of a page that sends the whole list, put on the stock
+ * stored now. Only the allocations are taken from the page: what is left
+ * always comes from the stored row, so a gift given since the page read the
+ * campaign stays off. A branch row the page does not know yet is kept.
+ */
+function mergeSentRows(stored, sent) {
+  const current = Array.isArray(stored) ? stored : [];
+  const taken = new Set();
+  const out = sent.map((p) => {
+    const i = indexOfRow(current, p, taken);
+    if (i === -1) return Object.assign({}, p);
+    taken.add(i);
+    const o = current[i];
+    if (allocatedOf(o) === p.allocatedQuantity) return Object.assign({}, o);
+    return Object.assign({}, o, p, reallocate(o, p.allocatedQuantity));
+  });
+  current.forEach((o, i) => {
+    if (o && !taken.has(i) && !isGeneral(o)) out.push(Object.assign({}, o));
+  });
+  return out;
+}
+
+/** TAG-216: [edits] put on the stock stored now. Refused when a cell is no longer what the user saw. */
+function applyEdits(stored, edits) {
+  let rows = (Array.isArray(stored) ? stored : []).map((p) => Object.assign({}, p));
+  const changed = [];
+  for (const { row, from, to } of edits) {
+    const i = indexOfRow(rows, row);
+    const now = i === -1 ? 0 : allocatedOf(rows[i]);
+    if (now === to) continue; // Saved already (an answer that got lost), or nothing to add.
+    if (now !== from) {
+      throw new HttpsError("failed-precondition",
+        `رصيد (${row.name}) في فرع (${row.branchName || "كل الفروع"}) اتغيّر من ${from} لـ ${now} من مكان تاني بعد ما كتبت الرقم. ` +
+        "ما اتحفظش أي تعديل. راجع الرقم واحفظ تاني.", { reason: "balance_changed" });
+    }
+    const before = i === -1 ? null : rows[i];
+    const after = Object.assign({}, before || row, reallocate(before, to));
+    if (!s(after.branchId) && row.branchId) after.branchId = row.branchId;
+    if (i === -1) rows.push(after);
+    else rows[i] = after;
+    changed.push({ before, after });
+  }
+  // The shared row of a gift ends when the gift gets branch stock.
+  const branchGifts = changed.map((c) => c.after).filter((p) => !isGeneral(p));
+  rows = rows.filter((p) => !isGeneral(p) || !branchGifts.some((g) => sameGift(g, p)));
+  return { rows, changed };
+}
+
+/** The stock log of what applyEdits changed, with the numbers really written. */
+function movementsOf(changed, { slug, eventName, notes, performedBy }) {
+  return changed.map(({ before, after }) => {
+    const delta = after.allocatedQuantity - allocatedOf(before);
+    const branch = s(after.branchName) || "كل الفروع";
+    const totals = `(المخصص: ${after.allocatedQuantity}، المتبقي: ${after.remainingQuantity})`;
+    return cleanMovement({
+      giftId: s(after.giftId),
+      giftName: s(after.name),
+      movementType: delta > 0 ? "branch_allocation_increase" : "branch_allocation_decrease",
+      quantityChange: delta,
+      previousTotal: allocatedOf(before),
+      newTotal: after.allocatedQuantity,
+      previousAvailable: remainingOf(before),
+      newAvailable: after.remainingQuantity,
+      reference: `تعديل حصة ${branch} في ${s(eventName)}`.slice(0, 500),
+      notes: notes || (delta > 0 ? `تزويد إضافي (+ ${delta}) لـ ${branch} ${totals}` : `تخفيض حصة (${delta}) لـ ${branch} ${totals}`),
+      performedBy,
+    }, slug, BULK_TYPES, performedBy);
+  });
+}
+
 /**
  * Only rows the caller actually changed are validated. A changed row is
  * rejected only when its new allocation is below the quantity really handed
@@ -160,8 +275,10 @@ function handedOutFor(handed, p) {
  * (allocated - remaining below what is provably handed out). Untouched rows
  * with old inconsistent data are returned as warnings instead of blocking.
  * `handed` null = no receipt data: fall back to the stored consumed amount.
+ * `earlier` = the rows as they were before the receipts were read (TAG-216):
+ * gifts given since then are not in `handed` and are added to it.
  */
-function assertConsumedKept(oldPrizes, newPrizes, handed = null) {
+function assertConsumedKept(oldPrizes, newPrizes, handed = null, earlier = null) {
   const old = new Map();
   for (const p of oldPrizes || []) {
     if (!p || !s(p.branchName)) continue;
@@ -174,11 +291,15 @@ function assertConsumedKept(oldPrizes, newPrizes, handed = null) {
     const oAlloc = o ? Number(o.allocatedQuantity) || 0 : 0;
     const oRem = o ? Number(o.remainingQuantity) || 0 : 0;
     const stored = Math.max(oAlloc - oRem, 0);
-    const real = handed ? handedOutFor(handed, p) : stored;
+    let real = handed ? handedOutFor(handed, p) : stored;
     const unchanged = o && oAlloc === p.allocatedQuantity && oRem === p.remainingQuantity;
     if (unchanged) {
       if (p.allocatedQuantity < real) warnings.push({ branchName: p.branchName, name: p.name, allocated: p.allocatedQuantity, handedOut: real });
       continue;
+    }
+    if (handed && earlier && p.allocatedQuantity < stored) {
+      const e = earlier[indexOfRow(earlier, p)];
+      real += Math.max(stored - Math.max(allocatedOf(e) - remainingOf(e), 0), 0);
     }
     if (p.allocatedQuantity < real) {
       throw new HttpsError("failed-precondition",
@@ -462,55 +583,68 @@ function hasOwnBranchList(event) {
   return event.get("isAllBranches") !== true && (event.get("branchNames") || []).some((n) => s(n));
 }
 
+/** The stock rows as they are now, outside a transaction (see assertConsumedKept). */
+async function readRows(db, eventId) {
+  // The campaign first: a fold in between then only makes the check stricter.
+  const event = await db.collection("events").doc(eventId).get();
+  const pending = await usedCollection(db, eventId).where("units", ">", 0).get();
+  return takeUsedOff(event.exists ? event.get("allocatedPrizes") : [], pending.docs).rows;
+}
+
 async function bulk(db, data, slug, performedBy, locked = "") {
   const events = data.events;
   if (!Array.isArray(events) || events.length === 0 || events.length > MAX_EVENTS) throw bad("events is invalid.");
   const movements = Array.isArray(data.movements) ? data.movements : [];
   if (movements.length > MAX_MOVEMENTS) throw bad("too many movements.");
-  const cleanMoves = movements.map((m) => cleanMovement(m, slug, BULK_TYPES, performedBy));
+  const sentMoves = movements.map((m) => cleanMovement(m, slug, BULK_TYPES, performedBy));
+  const notes = str(data.notes, 1000, "notes").trim();
+  const editor = str(data.performedBy, 200, "performedBy").trim() || performedBy;
   const items = events.map((e, i) => {
     const eventId = str(e && e.eventId, 128, `events[${i}].eventId`);
     if (!eventId || eventId.includes("/")) throw bad("eventId is invalid.");
-    const prizes = cleanPrizes(e.allocatedPrizes);
+    const edits = e.edits === undefined ? null : cleanEdits(e.edits);
+    const prizes = edits ? null : cleanPrizes(e.allocatedPrizes);
     let branchNames = null;
     if (e.branchNames !== undefined && e.branchNames !== null) {
       if (!Array.isArray(e.branchNames) || e.branchNames.length > 1000) throw bad("branchNames is invalid.");
       branchNames = e.branchNames.map((b) => str(b, 300, "branchNames"));
     }
     assertLockedEvent(locked, eventId);
-    return { eventId, prizes, branchNames };
+    return { eventId, edits, prizes, branchNames };
   });
 
+  const earlier = await Promise.all(items.map((it) => readRows(db, it.eventId)));
   const loaded = await Promise.all(items.map((it) => loadHandedAndClaimed(db, it.eventId)));
-  const warnings = [];
-  const adjusted = [];
+  let result;
   await db.runTransaction(async (tx) => {
-    warnings.length = 0;
-    adjusted.length = 0;
+    const warnings = [];
+    const adjusted = [];
+    const moves = sentMoves.slice();
     const refs = items.map((it) => db.collection("events").doc(it.eventId));
     const snaps = await Promise.all(refs.map((r) => tx.get(r)));
-    // TAG-218: gifts handed out that are not on the campaign yet. The screen
-    // computed its numbers from the campaign, so they come off both sides.
+    // TAG-218: gifts handed out that are not on the campaign yet.
     const pending = await Promise.all(items.map((it) => readUsed(db, tx, it.eventId)));
-    const nextRows = items.map((it, i) =>
-      takeUsedOff(it.prizes, pending[i]).rows.map((p) => Object.assign({}, p)));
-    snaps.forEach((snap, i) => {
+    const nextRows = snaps.map((snap, i) => {
       if (!snap.exists) throw new HttpsError("not-found", "الحملة غير موجودة.");
       if (s(snap.get("companySlug")).toLowerCase() !== slug) {
         throw new HttpsError("permission-denied", "الحملة لا تتبع هذه الشركة.");
       }
-      const current = pending[i].length
-        ? takeUsedOff(snap.get("allocatedPrizes"), pending[i]).rows : snap.get("allocatedPrizes");
-      assertBranchRowsDistinct(current, nextRows[i], snap.get("branchNames"), snap.get("branchIds"));
-      warnings.push(...assertConsumedKept(current, nextRows[i], loaded[i].handed));
-      adjusted.push(...capRemainingToClaimed(current, nextRows[i], loaded[i].claimed));
+      const { edits, prizes } = items[i];
+      const current = takeUsedOff(snap.get("allocatedPrizes"), pending[i]).rows;
+      const { rows, changed } = edits ? applyEdits(current, edits) : { rows: mergeSentRows(current, prizes), changed: [] };
+      if (rows.length > MAX_PRIZES) throw bad("allocatedPrizes is invalid.");
+      assertBranchRowsDistinct(current, rows, snap.get("branchNames"), snap.get("branchIds"));
+      warnings.push(...assertConsumedKept(current, rows, loaded[i].handed, earlier[i]));
+      adjusted.push(...capRemainingToClaimed(current, rows, loaded[i].claimed));
+      moves.push(...movementsOf(changed, { slug, eventName: snap.get("eventName"), notes, performedBy: editor }));
+      return rows;
     });
     if (locked) {
       // TAG-135 review a3f11a77 note 1: a campaign user logs stock movements
       // only for gifts of its own campaign, tagged with that campaign.
-      const keys = giftKeysOf(snaps[0].get("allocatedPrizes"), items[0].prizes);
-      for (const m of cleanMoves) {
-        if (!keys.has(m.giftId.toLowerCase())) {
+      const keys = giftKeysOf(snaps[0].get("allocatedPrizes"), nextRows[0]);
+      for (const m of moves) {
+        if (!keys.has((m.giftId || m.giftName).toLowerCase())) {
           throw new HttpsError("permission-denied", "الحركة لهدية مش في الحملة دي.");
         }
         m.eventId = locked;
@@ -523,13 +657,13 @@ async function bulk(db, data, slug, performedBy, locked = "") {
       tx.update(refs[i], patch);
       clearUsed(tx, it.eventId, pending[i]);
     });
-    for (const m of cleanMoves) tx.set(db.collection("gift_stock_movements").doc(), m);
+    for (const m of moves) tx.set(db.collection("gift_stock_movements").doc(), m);
+    result = {
+      movements: moves.length, warnings: warnings.slice(0, 100), adjustedRemaining: adjusted.slice(0, 100),
+    };
   });
   await syncAvailable(db, slug).catch(() => {});
-  return {
-    ok: true, updatedEvents: items.length, movements: cleanMoves.length,
-    warnings: warnings.slice(0, 100), adjustedRemaining: adjusted.slice(0, 100),
-  };
+  return { ok: true, updatedEvents: items.length, ...result };
 }
 
 async function settlement(db, data, slug, performedBy, locked = "") {
@@ -609,5 +743,5 @@ module.exports = {
   normBranch,
   loadClaimed,
   claimedFor,
-  _test: { cleanPrize, assertConsumedKept, authorize, buildHandedOut, buildClaimed, claimedFor, capRemainingToClaimed, assertBranchRowsDistinct, branchMatches, lockedEventOf, giftKeysOf, bulk, settlement },
+  _test: { cleanPrize, assertConsumedKept, authorize, buildHandedOut, buildClaimed, claimedFor, capRemainingToClaimed, assertBranchRowsDistinct, branchMatches, lockedEventOf, giftKeysOf, bulk, settlement, applyEdits, mergeSentRows },
 };

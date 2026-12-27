@@ -35,8 +35,12 @@ class CompanyGiftsService {
   final FirebaseFirestore _firestore;
   final DistributedCounterService? _counterService;
 
-  CompanyGiftsService(this._firestore, {DistributedCounterService? counterService})
-      : _counterService = counterService ?? DistributedCounterService(_firestore);
+  /// Replaces the callables of the current app in tests.
+  final FirebaseFunctions? _functions;
+
+  CompanyGiftsService(this._firestore, {DistributedCounterService? counterService, FirebaseFunctions? functions})
+      : _functions = functions,
+        _counterService = counterService ?? DistributedCounterService(_firestore);
 
   /// Returns a real-time stream of all gifts for a specific company.
   Stream<List<CompanyGiftModel>> giftsStream(String companySlug) {
@@ -672,13 +676,19 @@ class CompanyGiftsService {
     return matchesBranchName(rowBranchName, branchName);
   }
 
-  /// High-performance bulk synchronization for multiple branch prize allocations across campaigns.
-  /// Executes atomically with single read & batch write operations in < 500ms.
+  /// Saves the balance cells the user changed and returns how many were sent.
+  ///
+  /// TAG-216: only a changed cell goes to the server, with the allocation the
+  /// user saw in it ([shownAllocations]). The server works out what the branch
+  /// has left from the stock stored at that moment, so a gift given meanwhile
+  /// stays off, and it refuses the whole save ([StockBalanceChangedException])
+  /// when somebody else changed one of these cells.
   Future<int> bulkUpdateBranchPrizeAllocations({
     required String companySlug,
     required List<EventModel> events,
     required List<CompanyGiftModel> masterGifts,
     required Map<String, int> cellAllocations,
+    required Map<String, int> shownAllocations,
     required Map<String, int> claimedCache,
     List<String> branches = const [],
     // TAG-156: ids of branches that are not in the campaign's own branch list
@@ -690,262 +700,89 @@ class CompanyGiftsService {
     final slug = companySlug.toLowerCase().trim();
     if (slug.isEmpty || events.isEmpty) return 0;
 
-    int totalUpdated = 0;
-    // Writes go through the updateBranchAllocations callable (Admin SDK):
-    // company users cannot write events / gift_stock_movements directly.
+    var count = 0;
     final eventPayloads = <Map<String, dynamic>>[];
-    final movementPayloads = <Map<String, dynamic>>[];
-
     for (final event in events) {
-      final eventRef = _firestore.collection('events').doc(event.id);
-      final eventSnap = await eventRef.get();
-      if (!eventSnap.exists) continue;
-
-      final eventData = eventSnap.data() ?? {};
-      final eventName = eventData['eventName'] as String? ?? event.eventName;
-      final rawPrizes = (eventData['allocatedPrizes'] as List<dynamic>?) ?? [];
-
-      List<AllocatedPrize> prizes = rawPrizes
-          .map((p) => AllocatedPrize.fromMap(Map<String, dynamic>.from(p as Map)))
-          .toList();
-
-      bool eventModified = false;
-
-      // Resiliently gather all target branch names across all sources
-      final Set<String> targetBranches = {};
-      targetBranches.addAll(branches.map((b) => b.trim()).where((b) => b.isNotEmpty));
-      targetBranches.addAll(event.branchNames.map((b) => b.trim()).where((b) => b.isNotEmpty));
-      for (final p in prizes) {
-        if (p.branchName.trim().isNotEmpty) targetBranches.add(p.branchName.trim());
-      }
-      for (final key in cellAllocations.keys) {
-        if (key.startsWith('${event.id}_')) {
-          final rest = key.substring('${event.id}_'.length);
-          final lastUnderscore = rest.lastIndexOf('_');
-          if (lastUnderscore > 0) {
-            final bName = rest.substring(0, lastUnderscore).trim();
-            if (bName.isNotEmpty) targetBranches.add(bName);
-          }
-        }
-      }
-      if (targetBranches.isEmpty) {
-        targetBranches.add('الفرع الرئيسي');
-      }
-
+      final branchNames = {
+        for (final b in [...branches, ...event.branchNames, for (final p in event.allocatedPrizes) p.branchName])
+          if (b.trim().isNotEmpty) b.trim(),
+      };
+      final edits = <Map<String, dynamic>>[];
       for (final gift in masterGifts) {
         final giftKey = gift.id.isNotEmpty ? gift.id : gift.giftName;
-        final targetGiftKeyNorm = giftKey.trim().toLowerCase();
-
-        for (final branchName in targetBranches) {
+        for (final branchName in branchNames) {
           final cellKey = '${event.id}_${branchName}_$giftKey';
-          int? newAllocatedQuantity = cellAllocations[cellKey];
-          if (newAllocatedQuantity == null) {
-            final altKey = '${event.id}_${branchName}_${gift.giftName}';
-            newAllocatedQuantity = cellAllocations[altKey];
-            if (newAllocatedQuantity == null && gift.id.isNotEmpty) {
-              final altKey2 = '${event.id}_${branchName}_${gift.id}';
-              newAllocatedQuantity = cellAllocations[altKey2];
-            }
-          }
+          final to = cellAllocations[cellKey];
+          if (to == null) continue;
 
-          if (newAllocatedQuantity == null) continue;
+          final isShared = sharedStockBranchNames.contains(branchName);
+          final branchId = isShared ? '' : _branchIdOf(branchName, event, branchIdsByName);
+          final row = event.allocatedPrizes.where((p) {
+            final sameGift = p.name.trim().toLowerCase() == gift.giftName.trim().toLowerCase() ||
+                (gift.id.isNotEmpty && p.giftId.trim().toLowerCase() == gift.id.trim().toLowerCase());
+            if (!sameGift) return false;
+            if (p.isGeneral) return isShared;
+            return isSameBranch(
+              rowBranchId: p.branchId,
+              rowBranchName: p.branchName,
+              branchId: branchId,
+              branchName: branchName,
+            );
+          }).firstOrNull;
+          final from = shownAllocations[cellKey] ?? row?.allocatedQuantity ?? 0;
+          if (to == from) continue;
 
-          final claimed = claimedCache[cellKey] ?? claimedCache['${event.id}_${branchName}_${gift.giftName}'] ?? 0;
-
-          // TAG-156: the cell's branch is resolved to its branch id first, and
-          // only a row of that same id (or, for rows saved without an id, the
-          // same name) is updated. A partial name match wrote سموحة ميني's
-          // stock on سموحة's row.
-          final targetBranchId = _branchIdOf(branchName, event, branchIdsByName);
-
-          // Find existing prize in event
-          int matchedIndex = -1;
-          for (int i = 0; i < prizes.length; i++) {
-            final p = prizes[i];
-            final pGiftIdNorm = p.giftId.trim().toLowerCase();
-            final pNameNorm = p.name.trim().toLowerCase();
-
-            final branchMatches = p.branchName.trim().isNotEmpty || p.branchId.trim().isNotEmpty
-                ? isSameBranch(
-                    rowBranchId: p.branchId,
-                    rowBranchName: p.branchName,
-                    branchId: targetBranchId,
-                    branchName: branchName,
-                  )
-                : false;
-            final giftMatches = pGiftIdNorm == targetGiftKeyNorm ||
-                pNameNorm == targetGiftKeyNorm ||
-                pGiftIdNorm == gift.id.toLowerCase() ||
-                pNameNorm == gift.giftName.trim().toLowerCase();
-
-            if (branchMatches && giftMatches) {
-              matchedIndex = i;
-              break;
-            }
-          }
-
-          if (newAllocatedQuantity == 0 && matchedIndex == -1) {
-            // Do not pollute campaign with empty unallocated branch prize entries
-            continue;
-          }
-
-          int oldAllocated = 0;
-          int oldRemaining = 0;
-          String finalGiftId = gift.id.isNotEmpty ? gift.id : giftKey;
-          String finalGiftName = gift.giftName.isNotEmpty ? gift.giftName : giftKey;
-          String finalGiftType = gift.giftType;
-          double finalUnitValue = gift.unitValue;
-
-          if (matchedIndex != -1) {
-            final p = prizes[matchedIndex];
-            oldAllocated = p.allocatedQuantity;
-            oldRemaining = p.remainingQuantity;
-            finalGiftId = p.giftId.isNotEmpty ? p.giftId : finalGiftId;
-            finalGiftName = p.name.isNotEmpty ? p.name : finalGiftName;
-            finalGiftType = p.giftType;
-            finalUnitValue = p.unitValue;
-          }
-
-          if (oldAllocated == newAllocatedQuantity && matchedIndex != -1) {
-            // No change needed
-            continue;
-          }
-
-          // Only rows the user changed are checked; untouched rows with old
-          // inconsistent data must not block saving the others.
-          if (newAllocatedQuantity < claimed) {
+          final claimed = claimedCache[cellKey] ?? 0;
+          if (to < claimed) {
             throw Exception('لا يمكن تعيين رصيد فرع ($branchName) لصنف (${gift.giftName}) أقل من المنصرف ($claimed قطعة)');
           }
-
-          final delta = newAllocatedQuantity - oldAllocated;
-          final newRemaining = (oldRemaining + delta).clamp(0, newAllocatedQuantity);
-
-          String resolvedBranchId = matchedIndex != -1 ? prizes[matchedIndex].branchId : '';
-          if (resolvedBranchId.isEmpty) resolvedBranchId = targetBranchId;
-
-          final updatedPrize = AllocatedPrize(
-            giftId: finalGiftId,
-            name: finalGiftName,
-            allocatedQuantity: newAllocatedQuantity,
-            remainingQuantity: newRemaining,
-            branchId: resolvedBranchId,
-            branchName: branchName,
-            giftType: finalGiftType,
-            unitValue: finalUnitValue,
-          );
-
-          if (matchedIndex != -1) {
-            prizes[matchedIndex] = updatedPrize;
-          } else {
-            prizes.add(updatedPrize);
-          }
-
-          eventModified = true;
-          totalUpdated++;
-
-          if (delta != 0) {
-            final isIncrease = delta > 0;
-            final movement = GiftStockMovement(
-              id: '',
-              companySlug: slug,
-              giftId: finalGiftId,
-              giftName: finalGiftName,
-              movementType: isIncrease ? 'branch_allocation_increase' : 'branch_allocation_decrease',
-              quantityChange: delta,
-              previousTotal: oldAllocated,
-              newTotal: newAllocatedQuantity,
-              previousAvailable: oldRemaining,
-              newAvailable: newRemaining,
-              reference: 'تعديل حصة $branchName في $eventName',
-              notes: notes.trim().isNotEmpty
-                  ? notes.trim()
-                  : (isIncrease
-                      ? 'تزويد إضافي (+ $delta) لـ $branchName (المخصص: $newAllocatedQuantity، المتبقي: $newRemaining)'
-                      : 'تخفيض حصة ($delta) لـ $branchName (المخصص: $newAllocatedQuantity، المتبقي: $newRemaining)'),
-              performedBy: performedBy.trim().isNotEmpty ? performedBy.trim() : 'مدير الشركة',
-              timestamp: DateTime.now(),
-            );
-            movementPayloads.add(Map<String, dynamic>.from(movement.toFirestore())..remove('timestamp'));
-          }
-        }
-
-        // If active branch-specific allocations exist for this gift, clean up unbranched ghost prizes
-        // to prevent phantom quotas and total discrepancies.
-        final hasActiveBranchAllocations = prizes.any((bp) =>
-            (bp.branchName.trim().isNotEmpty || bp.branchId.trim().isNotEmpty) &&
-            (bp.giftId.trim().toLowerCase() == targetGiftKeyNorm ||
-                bp.name.trim().toLowerCase() == targetGiftKeyNorm ||
-                bp.giftId.trim().toLowerCase() == gift.id.toLowerCase() ||
-                bp.name.trim().toLowerCase() == gift.giftName.trim().toLowerCase()));
-
-        if (hasActiveBranchAllocations) {
-          final beforeLen = prizes.length;
-          prizes.removeWhere((p) =>
-              p.branchName.trim().isEmpty &&
-              p.branchId.trim().isEmpty &&
-              (p.giftId.trim().toLowerCase() == targetGiftKeyNorm ||
-                  p.name.trim().toLowerCase() == targetGiftKeyNorm ||
-                  p.giftId.trim().toLowerCase() == gift.id.toLowerCase() ||
-                  p.name.trim().toLowerCase() == gift.giftName.trim().toLowerCase()));
-          if (prizes.length != beforeLen) {
-            eventModified = true;
-          }
-        } else {
-          // If no branch-specific allocations exist, maintain general pool remaining
-          for (int i = 0; i < prizes.length; i++) {
-            final p = prizes[i];
-            if (p.branchName.trim().isEmpty && p.branchId.trim().isEmpty) {
-              final pGiftIdNorm = p.giftId.trim().toLowerCase();
-              final pNameNorm = p.name.trim().toLowerCase();
-              if (pGiftIdNorm == targetGiftKeyNorm ||
-                  pNameNorm == targetGiftKeyNorm ||
-                  pGiftIdNorm == gift.id.toLowerCase() ||
-                  pNameNorm == gift.giftName.trim().toLowerCase()) {
-                final totalBranchRemaining = prizes
-                    .where((bp) =>
-                        bp.branchName.trim().isNotEmpty &&
-                        (bp.giftId.trim().toLowerCase() == targetGiftKeyNorm ||
-                            bp.name.trim().toLowerCase() == pNameNorm ||
-                            bp.giftId.trim().toLowerCase() == gift.id.toLowerCase() ||
-                            bp.name.trim().toLowerCase() == gift.giftName.trim().toLowerCase()))
-                    .fold<int>(0, (acc, bp) => acc + bp.remainingQuantity);
-                if (totalBranchRemaining > 0 && p.remainingQuantity < totalBranchRemaining) {
-                  prizes[i] = p.copyWith(remainingQuantity: totalBranchRemaining);
-                  eventModified = true;
-                }
-              }
-            }
-          }
+          final target = row ??
+              AllocatedPrize(
+                giftId: giftKey,
+                name: gift.giftName,
+                allocatedQuantity: to,
+                remainingQuantity: to,
+                branchId: branchId,
+                branchName: isShared ? '' : branchName,
+                giftType: gift.giftType,
+                unitValue: gift.unitValue,
+              );
+          edits.add({
+            'giftId': target.giftId.isNotEmpty ? target.giftId : giftKey,
+            'name': target.name.isNotEmpty ? target.name : gift.giftName,
+            'branchId': target.branchId.isNotEmpty ? target.branchId : branchId,
+            'branchName': target.branchName.isNotEmpty || isShared ? target.branchName : branchName,
+            'giftType': target.giftType,
+            'unitValue': target.unitValue,
+            'from': from,
+            'to': to,
+          });
         }
       }
-
-      if (eventModified) {
-        final updatedBranches = <String>{};
-        updatedBranches.addAll(event.branchNames);
-        for (final b in targetBranches) {
-          if (b != 'كافة الفروع / عام' && b != 'All Branches' && b != 'الفرع الرئيسي') {
-            updatedBranches.add(b);
-          }
-        }
-        eventPayloads.add({
-          'eventId': event.id,
-          'allocatedPrizes': prizes.map((p) => p.toMap()).toList(),
-          if (updatedBranches.isNotEmpty) 'branchNames': updatedBranches.toList(),
-        });
-      }
-    }
-
-    if (totalUpdated > 0 && eventPayloads.isNotEmpty) {
-      await _callUpdateBranchAllocations({
-        'action': 'bulk',
-        'companySlug': slug,
-        'events': eventPayloads,
-        'movements': movementPayloads,
+      if (edits.isEmpty) continue;
+      count += edits.length;
+      final listed = [for (final b in branchNames) if (!sharedStockBranchNames.contains(b)) b];
+      eventPayloads.add({
+        'eventId': event.id,
+        'edits': edits,
+        if (listed.isNotEmpty) 'branchNames': listed,
       });
     }
 
-    return totalUpdated;
+    if (eventPayloads.isEmpty) return 0;
+    await _callUpdateBranchAllocations({
+      'action': 'bulk',
+      'companySlug': slug,
+      'events': eventPayloads,
+      'notes': notes.trim(),
+      'performedBy': performedBy.trim(),
+    });
+    return count;
   }
+
+  /// The balances screen's one line for a campaign without branches: its cells
+  /// are the campaign's shared stock, not a branch.
+  static const Set<String> sharedStockBranchNames = {'كافة الفروع / عام', 'All Branches'};
 
   /// Adds a new gift to a company's master inventory with initial batch creation.
   Future<void> addGift({
@@ -2241,7 +2078,7 @@ class CompanyGiftsService {
       if (kFirebaseEmulator) {
         data = await callEmulatorCallable('updateBranchAllocations', payload);
       } else {
-        final res = await scopedFunctions()
+        final res = await (_functions ?? scopedFunctions())
             .httpsCallable('updateBranchAllocations')
             .call(payload);
         data = res.data;
@@ -2249,9 +2086,20 @@ class CompanyGiftsService {
       return data is Map ? Map<String, dynamic>.from(data) : <String, dynamic>{};
     } on FirebaseFunctionsException catch (e) {
       final msg = (e.message ?? '').trim();
+      if (e.details case {'reason': 'balance_changed'}) throw StockBalanceChangedException(msg);
       throw Exception(msg.isNotEmpty ? msg : e.code);
     }
   }
+}
+
+/// TAG-216: a cell of the balances screen was changed by someone else after
+/// the user saw it. Nothing was saved.
+class StockBalanceChangedException implements Exception {
+  const StockBalanceChangedException(this.message);
+  final String message;
+
+  @override
+  String toString() => message;
 }
 
 /// The gift the server picked for one wheel spin (TAG-154).
