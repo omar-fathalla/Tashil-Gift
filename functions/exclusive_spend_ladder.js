@@ -106,8 +106,11 @@ function exclusiveLadderUnits(event, receipt, outsideBrand) {
   return slots ? slots.length : null;
 }
 
-/** TAG-183: the rule behind every chance, or null (see exclusiveLadderUnits). */
-function exclusiveLadderSlots(event, receipt, outsideBrand) {
+/**
+ * The ladders of this receipt: the tiers of each one, highest first, and the
+ * spend they are counted on. Null as in exclusiveLadderUnits.
+ */
+function ladderPools(event, receipt, outsideBrand) {
   if (!event || event.spendLadderMode === "consuming") return null;
   const rules = Array.isArray(event.promotionalRules) ? event.promotionalRules : [];
   if (!rules.length) return null;
@@ -121,7 +124,6 @@ function exclusiveLadderSlots(event, receipt, outsideBrand) {
     if (!pools.has(key)) pools.set(key, []);
     pools.get(key).push(rule);
   }
-  const allowMultiple = event.allowMultipleChances === true;
   const companyTotal = Number(receipt.target_company_total);
   // TAG-128/TAG-159: a productScope or brand-fallback rule needs the campaign's brand check; loaded
   // lazily (campaign_eligibility requires this module).
@@ -132,7 +134,7 @@ function exclusiveLadderSlots(event, receipt, outsideBrand) {
     const texts = scopeOf(event).texts;
     brandCheck = (name) => namesBrandOutsideCampaign(name, texts);
   }
-  const slots = [];
+  const out = [];
   for (const tiers of pools.values()) {
     tiers.sort((a, b) => Number(b.minSpend) - Number(a.minSpend));
     let spend = 0;
@@ -147,9 +149,17 @@ function exclusiveLadderSlots(event, receipt, outsideBrand) {
       if (member) spend += grossLine(product);
     }
     if (Number.isFinite(companyTotal) && companyTotal > 0 && spend > companyTotal) spend = companyTotal;
-    slots.push(...poolSlots(tiers, spend, allowMultiple));
+    out.push({ tiers, spend });
   }
-  return slots;
+  return out;
 }
 
-module.exports = { exclusiveLadderUnits, exclusiveLadderSlots, poolUnits, grossLine, reaches, withinMax };
+/** TAG-183: the rule behind every chance, or null (see exclusiveLadderUnits). */
+function exclusiveLadderSlots(event, receipt, outsideBrand) {
+  const pools = ladderPools(event, receipt, outsideBrand);
+  if (!pools) return null;
+  const allowMultiple = event.allowMultipleChances === true;
+  return pools.flatMap(({ tiers, spend }) => poolSlots(tiers, spend, allowMultiple));
+}
+
+module.exports = { ladderPools, exclusiveLadderUnits, exclusiveLadderSlots, poolUnits, grossLine, reaches, withinMax };
