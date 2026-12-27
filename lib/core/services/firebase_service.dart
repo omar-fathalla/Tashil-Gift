@@ -1,5 +1,6 @@
 import 'anonymous_session_policy.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -100,14 +101,22 @@ final isSuperAdminProvider = Provider<bool>((ref) {
 final firestoreProvider = Provider<FirebaseFirestore>((ref) {
   final instance = scopedFirestore();
   try {
-    instance.settings = const Settings(
+    instance.settings = Settings(
       persistenceEnabled: true,
       cacheSizeBytes: Settings.CACHE_SIZE_UNLIMITED,
       // TAG-43: fall back to long polling when a proxy, antivirus or
       // extension blocks or buffers the streaming connection (web only).
       webExperimentalAutoDetectLongPolling: true,
+      // TAG-228: a second portal tab shares the saved copy instead of
+      // downloading every receipt again. Portal app only: the rep page keeps
+      // its single-tab cache.
+      webPersistentTabManager: FirebaseScope.isPartnerPortal
+          ? const WebPersistentMultipleTabManager()
+          : null,
     );
-  } catch (_) {}
+  } catch (e) {
+    debugPrint('Firestore settings not applied: $e');
+  }
   return instance;
 });
 

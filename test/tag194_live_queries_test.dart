@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:al_mraay/core/services/firebase_service.dart';
 import 'package:al_mraay/core/services/live_data_freshness.dart';
+import 'package:al_mraay/core/utils/browser_online.dart';
 import 'package:al_mraay/core/services/live_queries.dart';
 import 'package:al_mraay/core/widgets/live_queries_placeholder.dart';
 import 'package:al_mraay/core/widgets/portal_data_error_view.dart';
@@ -18,7 +19,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const _savedText = 'أرقام محفوظة على الجهاز، بنحدّثها…';
-const _slowText = 'الأرقام دي ممكن تكون قديمة، راجع النت.';
+const _slowText = 'الأرقام الجديدة لسه بتتحمّل من السيرفر…';
 
 class _Metadata implements SnapshotMetadata {
   _Metadata(this.isFromCache);
@@ -373,8 +374,14 @@ void main() {
         expect(find.byType(LiveQueriesPlaceholder), findsOneWidget);
         expect(find.byIcon(s.exportIcon), findsNothing);
         await tester.pump(LiveDataFreshness.slowAfter);
-        expect(find.byType(PortalDataErrorView), findsOneWidget);
+        expect(find.byType(PortalDataErrorView), findsNothing);
+        expect(find.textContaining('لسه بتتحمّل'), findsOneWidget);
         expect(find.text('إعادة المحاولة'), findsOneWidget);
+        addTearDown(() => browserOnline.value = true);
+        browserOnline.value = false;
+        await _settle(tester);
+        expect(find.byType(PortalDataErrorView), findsOneWidget);
+        browserOnline.value = true;
 
         // The connection is back: the same live queries answer.
         await _answerAll(tester, w, s.queries, fromCache: false);
