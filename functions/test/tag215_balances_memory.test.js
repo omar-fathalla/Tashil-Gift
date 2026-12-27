@@ -46,9 +46,9 @@ const row = (allocated, remaining) => ({
 test("a balance save counts handed-out gifts without reading the photos", async () => {
   const seen = [];
   const event = { companySlug: "co", allocatedPrizes: [row(5, 2)], branchNames: ["فرع نيس2"], branchIds: ["b1"] };
-  await bulk(fakeDb(event, seen), { events: [{ eventId: "e1", allocatedPrizes: [row(9, 9)] }], movements: [] }, "co", "t")
-    .then(() => assert.fail("must refuse to erase handed-out gifts"), (e) => assert.match(e.message, /3 قطعة/));
-  await bulk(fakeDb(event, seen), { events: [{ eventId: "e1", allocatedPrizes: [row(9, 6)] }], movements: [] }, "co", "t");
+  await bulk(fakeDb(event, seen), { events: [{ eventId: "e1", allocatedPrizes: [row(2, 2)] }], movements: [] }, "co", "t")
+    .then(() => assert.fail("must refuse less than what was handed out"), (e) => assert.match(e.message, /3 قطعة/));
+  await bulk(fakeDb(event, seen), { events: [{ eventId: "e1", allocatedPrizes: [row(9, 9)] }], movements: [] }, "co", "t");
   assert.equal(event.written.allocatedPrizes[0].remainingQuantity, 6);
   assert.ok(seen.length >= 2);
   for (const d of seen) assert.equal("image_url" in d, false);

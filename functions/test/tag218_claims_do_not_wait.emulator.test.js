@@ -122,33 +122,40 @@ test("claims, folds and balance saves together, the switch flipped midway: nothi
   await Promise.all([claims(16, 20), foldStockUsed(db, id)]);
   queue(true);
   await claims(20, 24);
-  // The counts may reach the campaign between the read and the save. The save
-  // is then refused, as for any out-of-date screen, and the user saves again.
-  for (let left = 5; ; left--) {
-    try {
-      await addTen();
-      break;
-    } catch (e) {
-      if (e.code !== "failed-precondition" || !left) throw e;
-    }
-  }
+  // TAG-216: also when the counts reach the campaign between the read and the save.
+  await addTen();
   assert.deepStrictEqual([await cups(id, 0), await cups(id, 1), await cups(id, 2), await cups(id, 3)], [44, 44, 44, 54]);
   const waiting = await usedCollection(db, id).where("units", ">", 0).get();
   assert.strictEqual(waiting.size, 0);
 });
 
-test("a balances screen read before the counts moved: the save is refused and no stock comes back", opts, async () => {
+test("a balances screen read before the counts moved: the save goes through and no stock comes back", opts, async () => {
   const id = "T218_old_screen";
   await seed(id, { branches: 2, stock: 50, receipts: 1 });
   queue(true);
   const rows = (await db.doc(`events/${id}`).get()).data().allocatedPrizes;
   await claim(id, 0, 0);
   await foldStockUsed(db, id);
-  rows.find((p) => p.giftId === "cup" && p.branchId === "b1").remainingQuantity -= 1;
-  await assert.rejects(
-    bulk(db, { events: [{ eventId: id, allocatedPrizes: rows }], movements: [] }, `co-${id}`.toLowerCase(), "t"),
-    { code: "failed-precondition" });
+  await bulk(db, { events: [{ eventId: id, allocatedPrizes: rows }], movements: [] }, `co-${id}`.toLowerCase(), "t");
   assert.deepStrictEqual([await cups(id, 0), await cups(id, 1)], [49, 50]);
+});
+
+test("TAG-216: claims land while edited cells are saved, queue on and off: nothing is lost", opts, async () => {
+  for (const on of [true, false]) {
+    const id = `T216_mix_${on ? "on" : "off"}`;
+    await seed(id, { branches: 4, stock: 50, receipts: 16 });
+    queue(on);
+    const cell = (await db.doc(`events/${id}`).get()).data().allocatedPrizes.find((p) => p.giftId === "cup" && p.branchId === "b3");
+    const save = async () => {
+      for (let k = 0; k < 4; k++) {
+        const from = cell.allocatedQuantity + k * 10;
+        await bulk(db, { events: [{ eventId: id, edits: [Object.assign({}, cell, { from, to: from + 10 })] }] }, `co-${id}`.toLowerCase(), "t");
+      }
+    };
+    await Promise.all([save(), ...Array.from({ length: 16 }, (_, i) => claim(id, i, i % 4))]);
+    await foldStockUsed(db, id);
+    assert.deepStrictEqual([await cups(id, 0), await cups(id, 1), await cups(id, 2), await cups(id, 3)], [46, 46, 46, 86]);
+  }
 });
 
 test("the trigger brings the campaign up to date by itself", { skip: !process.env.FIREBASE_AUTH_EMULATOR_HOST && "needs the functions emulator" }, async () => {
