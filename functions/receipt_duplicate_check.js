@@ -330,6 +330,13 @@ async function checkReceiptDuplicateHandler(db, request) {
         // A separate key: an older page would start the wheel from spin 0.
         const partial = partialResumeInfo(d, { uid: request.auth.uid, isMultiScan, event: eventData });
         if (partial) Object.assign(out, { receiptId: direct.id, partialResume: partial });
+        // TAG-227: this device may ask to count the receipt again (recountReceipt)
+        // when its new reading earns more than this.
+        if (!isMultiScan) {
+          const { recountableChances, recountOn } = require("./receipt_recount");
+          const chancesEarned = recountableChances(d, { uid: request.auth.uid, event: eventData, nowMs: Date.now() });
+          if (chancesEarned != null && await recountOn(db)) out.recount = { chancesEarned };
+        }
         return out;
       }
     }

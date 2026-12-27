@@ -1942,7 +1942,7 @@ class _ClientReceiptUploadScreenState
             : null,
       );
       {
-        final duplicateCheck =
+        var duplicateCheck =
             await ReceiptDeduplicationHelper.checkReceiptDuplicate(
               firestore: firestore,
               receiptNumber: candidateReceiptNumber,
@@ -1959,6 +1959,16 @@ class _ClientReceiptUploadScreenState
             (duplicateCheck.locked ||
                 !(duplicateCheck.exactDocExists && !isMultiScan))) {
           if (!mounted) return;
+          if (!isMultiScan) {
+            final counted = await _recountMisread(
+              duplicateCheck,
+              result: result,
+              photos: allBytesList,
+              paperHints: paperHints,
+            );
+            if (counted == null || !mounted) return;
+            duplicateCheck = counted;
+          }
 
           // TAG-163: this rep's own accepted receipt that was never played
           // (the save reached the server, the reply did not): offer to go
@@ -2402,7 +2412,7 @@ class _ClientReceiptUploadScreenState
       // so stop here with the existing receipt's time/branch/status.
       ReceiptDuplicateCheckResult? existingExact;
       if (receiptNumber.isNotEmpty && resumeFrom == null) {
-        final exact = await ReceiptDeduplicationHelper.checkReceiptDuplicate(
+        var exact = await ReceiptDeduplicationHelper.checkReceiptDuplicate(
           firestore: firestore,
           receiptNumber: receiptNumber,
           companySlug: _activeEvent!.companySlug,
@@ -2415,6 +2425,14 @@ class _ClientReceiptUploadScreenState
         existingExact = exact.isDuplicate ? exact : null;
         if (exact.isDuplicate && exact.locked) {
           if (!mounted) return;
+          final counted = await _recountMisread(
+            exact,
+            result: result,
+            photos: allBytesList,
+            paperHints: paperHints,
+          );
+          if (counted == null || !mounted) return;
+          exact = counted;
           if (exact.resumable && await _askResumeClaim(exact)) {
             resumeFrom = exact;
             existingExact = null;
@@ -2556,17 +2574,11 @@ class _ClientReceiptUploadScreenState
         0,
         (acc, r) => acc + PromotionalRuleMatcher.matchedRuleUnits(r),
       );
-      final int earnedChances = settleCampaignChances(
+      final int earnedChances = _settleChances(
+        _activeEvent!,
         ruleUnits > 0
             ? ruleUnits
             : (result.chancesEarned > 0 ? result.chancesEarned : 1),
-        allowMultipleChances: _activeEvent!.allowMultipleChances,
-        maxChancesPerReceipt: _activeEvent!.maxChancesPerReceipt,
-        exclusiveLadder:
-            PromotionalRuleMatcher.hasExclusiveSpendLadder(
-              _activeEvent!.promotionalRules,
-            ) &&
-            _activeEvent!.spendLadderMode != 'consuming',
       );
       // TAG-152: chances never exceed the gift units the branch still holds.
       final ChanceCap stockCap = BranchStockGate.capChances(
@@ -2766,17 +2778,11 @@ class _ClientReceiptUploadScreenState
             : (prizeNames.isNotEmpty ? prizeNames.first : 'هدية ترويجية مميزة'),
       );
       // Composite bundle chances govern (AIR-83)
-      final int bundleChances = settleCampaignChances(
+      final int bundleChances = _settleChances(
+        _activeEvent!,
         compositeBundle.matchedRules.isNotEmpty
             ? compositeBundle.totalChances
             : (result.chancesEarned > 0 ? result.chancesEarned : 1),
-        allowMultipleChances: _activeEvent!.allowMultipleChances,
-        maxChancesPerReceipt: _activeEvent!.maxChancesPerReceipt,
-        exclusiveLadder:
-            PromotionalRuleMatcher.hasExclusiveSpendLadder(
-              _activeEvent!.promotionalRules,
-            ) &&
-            _activeEvent!.spendLadderMode != 'consuming',
       );
       // TAG-152: same stock cap as the saved chances; tell the rep what was
       // cancelled because the branch has no more gifts.
@@ -3307,6 +3313,100 @@ class _ClientReceiptUploadScreenState
     if (d == null) return iso ?? '';
     String two(int n) => n.toString().padLeft(2, '0');
     return '${two(d.day)}/${two(d.month)}/${d.year}  ${two(d.hour)}:${two(d.minute)}';
+  }
+
+  int _settleChances(EventModel event, int chances) => settleCampaignChances(
+    chances,
+    allowMultipleChances: event.allowMultipleChances,
+    maxChancesPerReceipt: event.maxChancesPerReceipt,
+    exclusiveLadder:
+        PromotionalRuleMatcher.hasExclusiveSpendLadder(
+          event.promotionalRules,
+        ) &&
+        event.spendLadderMode != 'consuming',
+  );
+
+  /// TAG-227: this device's own receipt was saved with fewer chances than the
+  /// new photo earns (the first one was misread). Uploads the new photo as the
+  /// evidence and asks the server to count again. Returns [dup], resumable when
+  /// the server opened more chances, or null when there was no answer and the
+  /// rep was told to try again.
+  Future<ReceiptDuplicateCheckResult?> _recountMisread(
+    ReceiptDuplicateCheckResult dup, {
+    required AiReceiptAnalysisResult result,
+    required List<Uint8List> photos,
+    required Map<String, Object?> paperHints,
+  }) async {
+    final event = _activeEvent;
+    if (event == null || dup.recountFrom <= 0) return dup;
+    final chances = _settleChances(
+      event,
+      PromotionalRuleMatcher.matchAllWithMultipliers(
+        result: result,
+        promotionalRules: event.promotionalRules,
+        allowCampaignMultipliers: event.allowMultipleChances,
+        maxUnitsPerReceipt: event.maxChancesPerReceipt,
+        spendLadderMode: event.spendLadderMode,
+      ).fold(0, (acc, r) => acc + PromotionalRuleMatcher.matchedRuleUnits(r)),
+    );
+    if (chances <= dup.recountFrom) return dup;
+    try {
+      final receiptNumber = result.receiptNumber.trim();
+      final uid = ref.read(firebaseAuthProvider).currentUser?.uid ?? '';
+      final uploadId = ReceiptImageStorage.newUploadId();
+      final paths = [
+        for (var part = 1; part <= photos.length; part++)
+          ReceiptImageStorage.path(
+            companySlug: event.companySlug,
+            folder: event.id,
+            cleanReceiptNumber: receiptNumber.replaceAll(
+              RegExp(r'[/\\?%*:|"<>]'),
+              '_',
+            ),
+            uploadId: uploadId,
+            part: part,
+            totalParts: photos.length,
+          ),
+      ];
+      final storage = ref.read(firebaseStorageProvider);
+      await Future.wait([
+        for (var i = 0; i < photos.length; i++)
+          storage
+              .ref()
+              .child(paths[i])
+              .putData(
+                photos[i],
+                SettableMetadata(
+                  contentType: 'image/jpeg',
+                  customMetadata: {
+                    'receiptNumber': receiptNumber,
+                    'campaignId': event.id,
+                    'companySlug': event.companySlug,
+                    'targetCompany': event.targetCompany,
+                    'totalValue': result.targetCompanyTotal.toString(),
+                    'partIndex': '${i + 1}',
+                    'totalParts': '${photos.length}',
+                    'uploadedAt': DateTime.now().toIso8601String(),
+                    'uploaderUid': uid,
+                  },
+                ),
+              )
+              .timeout(const Duration(seconds: 15)),
+      ]);
+      final resume = await ReceiptDeduplicationHelper.recountReceipt(
+        campaignId: event.id,
+        receiptNumber: receiptNumber,
+        result: result,
+        chances: chances,
+        photoPaths: paths,
+        paperHints: paperHints,
+      );
+      return resume == null ? dup : dup.resumedBy(resume);
+    } catch (e) {
+      debugPrint('Receipt recount got no answer: $e');
+      _showIssue(ReceiptIssueKind.network, errorCode: repErrorCode(e));
+      return null;
+    }
   }
 
   /// TAG-163: ask the rep to go on to the game for their own saved,
