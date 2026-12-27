@@ -15,3 +15,7 @@ void reloadPage() {
     _reload();
   }
 }
+
+/// TAG-231: a plain reload. Keeps the browser cache, so a slow branch
+/// connection does not download the whole app again.
+void softReloadPage() => _reload();
