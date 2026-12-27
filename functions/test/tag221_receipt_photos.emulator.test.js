@@ -216,7 +216,26 @@ test("old embedded photos: dry-run writes nothing, apply moves them, restore und
   fs.rmSync(dir, { recursive: true });
 });
 
-test("the script for old photos refuses every project but dev and demo", () => {
-  assert.equal(script.checkProject("tashil-gift-dev"), "tashil-gift-dev");
-  for (const p of ["tashil-gift", "tashil-gift-dev-2", "", undefined]) assert.throws(() => script.checkProject(p));
+test("the script for old photos moves only as many receipts as --limit", async () => {
+  const bucket = fakeBucket();
+  for (const id of ["lim1", "lim2", "lim3"]) {
+    await receiptRef(id).set({ companySlug: "acme", submittedByUid: "rep1", campaignId: "lim", storage_path: `receipts/acme/lim/${id}.jpg`, image_url: `data:image/jpeg;base64,${photo(1000).toString("base64")}` });
+  }
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tag221-"));
+  assert.equal((await script.run({ db, bucket, campaign: "lim", apply: true, backupDir: dir, limit: 2 })).moved, 2);
+  assert.equal((await script.run({ db, bucket, campaign: "lim", apply: true, backupDir: dir })).moved, 1);
+  fs.rmSync(dir, { recursive: true });
+});
+
+test("the script for old photos asks for a campaign and an approval on production", () => {
+  for (const p of ["tashil-gift-dev", "tashil-gift", "demo-x"]) assert.equal(script.checkProject(p), p);
+  for (const p of ["tashil-gift-dev-2", "tashil", "", undefined]) assert.throws(() => script.checkProject(p));
+  const prod = { project: "tashil-gift", campaign: "c", writes: true, restoring: false, approvedBy: "M" };
+  script.checkProduction(prod);
+  script.checkProduction({ ...prod, writes: false, approvedBy: undefined });
+  script.checkProduction({ ...prod, campaign: undefined, restoring: true });
+  assert.throws(() => script.checkProduction({ ...prod, campaign: undefined, writes: false }));
+  assert.throws(() => script.checkProduction({ ...prod, approvedBy: undefined }));
+  assert.throws(() => script.checkProduction({ ...prod, restoring: true, approvedBy: undefined }));
+  script.checkProduction({ project: "tashil-gift-dev", writes: true });
 });

@@ -11,9 +11,16 @@
  *   # put the photos of a backup back inside the receipts
  *   node scripts/move_embedded_receipt_photos.js --project <id> --restore <dir>
  *
- * Runs on tashil-gift-dev and demo-* projects only. Production is refused,
- * reads included, until Mohamed approves that step and it is added here. The
- * backup holds receipt photos: keep it off the repo and off shared folders.
+ * --limit <n> stops after n receipts were moved, to check a few first.
+ *
+ * Runs on tashil-gift-dev, demo-* and tashil-gift. On production every run
+ * needs --campaign (except --restore), and a run that writes also needs
+ * --approved-by "<name>": Mohamed approves each campaign. The backup holds
+ * receipt photos: keep it off the repo and off shared folders.
+ *
+ * Node may print MaxListenersExceededWarning for a PassThrough. It comes from
+ * reading each stored photo back (teeny-request adds listeners to that one
+ * file's stream, which is dropped after the read) and changes nothing.
  *
  * Per receipt: back it up, store the photo, download it again and compare it
  * byte for byte, then replace the embedded copy with the link. The receipt is
@@ -28,14 +35,21 @@ const { RECEIPTS, storePhoto, receiptPatch } = require("../receipt_photo_store")
 
 const PHOTO_FIELDS = ["image_url", "image_urls", "storage_path", "storage_paths"];
 const PAGE = 25;
-const ALLOWED_PROJECT = /^(tashil-gift-dev|demo-[a-z0-9-]+)$/;
+const ALLOWED_PROJECTS = ["tashil-gift-dev", "tashil-gift"];
 const EMBEDDED = /^data:(image\/[a-z0-9.+-]+);base64,/i;
 
 function checkProject(project) {
-  if (!ALLOWED_PROJECT.test(project || "")) {
-    throw new Error("--project must be tashil-gift-dev or a demo-* project");
+  if (!ALLOWED_PROJECTS.includes(project) && !/^demo-[a-z0-9-]+$/.test(project || "")) {
+    throw new Error(`--project must be ${ALLOWED_PROJECTS.join(", ")} or a demo-* project`);
   }
   return project;
+}
+
+/** What a production run must name before anything is read (pure). */
+function checkProduction({ project, campaign, writes, restoring, approvedBy }) {
+  if (project.endsWith("-dev") || project.startsWith("demo-")) return;
+  if (!restoring && !campaign) throw new Error("production needs --campaign <eventId>");
+  if (writes && !approvedBy) throw new Error('writing to production needs --approved-by "<name>"');
 }
 
 function decode(value) {
@@ -74,7 +88,7 @@ async function moveOne({ bucket, doc, backupDir }) {
   await doc.ref.update(photoFields(next), { lastUpdateTime: doc.updateTime });
 }
 
-async function run({ db, bucket, campaign, apply, backupDir, log = console.log }) {
+async function run({ db, bucket, campaign, apply, backupDir, limit = Infinity, log = console.log }) {
   const totals = { receipts: 0, withPhoto: 0, photos: 0, photoBytes: 0, moved: 0, failed: 0 };
   let last = null;
   for (;;) {
@@ -100,6 +114,7 @@ async function run({ db, bucket, campaign, apply, backupDir, log = console.log }
         totals.failed++;
         log(`FAILED ${doc.id}: ${(e && e.message) || e}`);
       }
+      if (totals.moved >= limit) return totals;
     }
     last = snap.docs[snap.docs.length - 1].id;
   }
@@ -132,9 +147,14 @@ async function main() {
   const project = checkProject(arg("project"));
   const apply = process.argv.includes("--apply");
   const restoreDir = arg("restore");
+  const restoring = process.argv.includes("--restore");
+  const campaign = arg("campaign");
+  const limit = process.argv.includes("--limit") ? Number(arg("limit")) : Infinity;
+  if (!(limit > 0)) throw new Error("--limit needs a number above 0");
+  checkProduction({ project, campaign, writes: apply || restoring, restoring, approvedBy: arg("approved-by") });
   admin.initializeApp({ projectId: project, storageBucket: `${project}.firebasestorage.app` });
   const db = admin.firestore();
-  if (process.argv.includes("--restore")) {
+  if (restoring) {
     if (!restoreDir) throw new Error("--restore needs the backup folder");
     console.log(JSON.stringify({ project, mode: "restore", ...(await restore({ db, backupDir: restoreDir })) }));
     return;
@@ -144,12 +164,12 @@ async function main() {
     if (!backupDir) throw new Error("--apply needs --backup <dir>");
     fs.mkdirSync(backupDir, { recursive: true, mode: 0o700 });
   }
-  const totals = await run({ db, bucket: admin.storage().bucket(), campaign: arg("campaign"), apply, backupDir });
+  const totals = await run({ db, bucket: admin.storage().bucket(), campaign, apply, backupDir, limit });
   console.log(JSON.stringify({ project, mode: apply ? "apply" : "dry-run", ...totals }));
   if (totals.failed) process.exitCode = 1;
 }
 
-module.exports = { checkProject, embeddedPhotos, moveOne, run, restore };
+module.exports = { checkProject, checkProduction, embeddedPhotos, moveOne, run, restore };
 
 if (require.main === module) {
   main().catch((e) => {
