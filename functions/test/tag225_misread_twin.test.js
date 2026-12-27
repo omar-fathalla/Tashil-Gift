@@ -1,5 +1,5 @@
-// TAG-225: one paper read once with another till, or on another branch because
-// only its short number was read. TAG-230: a number read from right to left.
+// TAG-225: one paper saved on another branch because only its short number was
+// read; another till is always another paper. TAG-230: a number read from right to left.
 const test = require("node:test");
 const assert = require("node:assert");
 const { fakeDb } = require("./support/fake_firestore");
@@ -83,12 +83,10 @@ const WRONG_BRANCH = { branch_id: "chain_201" };
 const without = (key) => LINES.map((l) => ({ ...l, [key]: "" }));
 
 for (const [name, first, second] of [
-  ["another till", receipt(FULL), receipt(OTHER_TILL)],
   ["short number on the wrong branch, then the full one", receipt(SHORT, WRONG_BRANCH), receipt(FULL)],
   ["the full number, then a short one on the wrong branch", receipt(FULL), receipt(SHORT, WRONG_BRANCH)],
-  ["wrong branch, then another till", receipt(SHORT, WRONG_BRANCH), receipt(OTHER_TILL)],
-  ["a barcode missing in one read", receipt(FULL), receipt(OTHER_TILL, { extracted_products: without("barcode") })],
-  ["the lines in another order", receipt(FULL), receipt(OTHER_TILL, { extracted_products: [...LINES].reverse() })],
+  ["a barcode missing in one read", receipt(FULL), receipt(SHORT, { ...WRONG_BRANCH, extracted_products: without("barcode") })],
+  ["the lines in another order", receipt(FULL), receipt(SHORT, { ...WRONG_BRANCH, extracted_products: [...LINES].reverse() })],
 ]) {
   test(`TAG-225 same paper: ${name}`, async () => {
     const hints = { branchId: second.branch_id, lines: second.extracted_products };
@@ -106,19 +104,22 @@ for (const [name, first, second] of [
   });
 }
 
+const GUESSED = receipt(SHORT, WRONG_BRANCH);
 const ONE = { extracted_products: [LINES[0]], target_company_total: 200 };
 for (const [name, first, second] of [
-  ["another till, other lines", receipt(FULL), receipt(OTHER_TILL, { extracted_products: OTHER, target_company_total: 195 })],
-  ["another till, other lines, one total", receipt(FULL), receipt(OTHER_TILL, { extracted_products: OTHER })],
-  ["another till, one line more", receipt(FULL), receipt(OTHER_TILL, { extracted_products: [...LINES, OTHER[0]] })],
-  ["another till, a barcode differs", receipt(FULL), receipt(OTHER_TILL, { extracted_products: [LINES[0], { ...LINES[1], barcode: "999" }] })],
-  ["another till, a quantity differs", receipt(FULL), receipt(OTHER_TILL, { extracted_products: [LINES[0], { ...LINES[1], quantity: 1 }] })],
-  ["another till, the same single line", receipt(FULL, ONE), receipt(OTHER_TILL, ONE)],
+  // 90/10/418 and 90/16/418 of 29/10: same lines and total, printed 2.5 hours apart.
+  ["another till, the same lines and total", receipt(FULL), receipt(OTHER_TILL)],
+  ["guessed branch, other lines", GUESSED, receipt(FULL, { extracted_products: OTHER, target_company_total: 195 })],
+  ["guessed branch, other lines, one total", GUESSED, receipt(FULL, { extracted_products: OTHER })],
+  ["guessed branch, one line more", GUESSED, receipt(FULL, { extracted_products: [...LINES, OTHER[0]] })],
+  ["guessed branch, a barcode differs", GUESSED, receipt(FULL, { extracted_products: [LINES[0], { ...LINES[1], barcode: "999" }] })],
+  ["guessed branch, a quantity differs", GUESSED, receipt(FULL, { extracted_products: [LINES[0], { ...LINES[1], quantity: 1 }] })],
+  ["guessed branch, the same single line", receipt(SHORT, { ...WRONG_BRANCH, ...ONE }), receipt(FULL, ONE)],
   ["two printed stores, the same lines", receipt("116/3/201/211226", WRONG_BRANCH), receipt(FULL)],
-  ["another day, the same lines", receipt("116/3/305/201226", { receipt_date: "20/12/2026" }), receipt(OTHER_TILL)],
-  ["another trans, the same lines", receipt("117/3/305/211226"), receipt(OTHER_TILL)],
-  ["the other one was refused", receipt(FULL, { status: "rejected", is_valid: false }), receipt(OTHER_TILL)],
-  ["no lines read", receipt(FULL, { extracted_products: [] }), receipt(OTHER_TILL, { extracted_products: [] })],
+  ["guessed branch, another day", receipt(SHORT, { ...WRONG_BRANCH, receipt_date: "20/12/2026" }), receipt(FULL)],
+  ["guessed branch, another trans", receipt("117", WRONG_BRANCH), receipt(FULL)],
+  ["the other one was refused", receipt(SHORT, { ...WRONG_BRANCH, status: "rejected", is_valid: false }), receipt(FULL)],
+  ["no lines read", receipt(SHORT, { ...WRONG_BRANCH, extracted_products: [] }), receipt(FULL, { extracted_products: [] })],
 ]) {
   test(`TAG-225 two papers: ${name}`, async () => {
     const hints = { branchId: second.branch_id, lines: second.extracted_products, companyTotal: second.target_company_total };
@@ -131,10 +132,10 @@ for (const [name, first, second] of [
   });
 }
 
-test("TAG-225: the rep's own unplayed receipt resumes when only its till was read differently", async () => {
-  const r = await check(setup([receipt(FULL, { chances_earned: 2 })]), OTHER_TILL, {}, "rep");
+test("TAG-225: the rep's own unplayed receipt resumes when it was saved on a wrong branch", async () => {
+  const r = await check(setup([receipt(SHORT, { ...WRONG_BRANCH, chances_earned: 2 })]), FULL, {}, "rep");
   assert.strictEqual(r.resumable, true);
-  assert.strictEqual(r.receiptId, idOf(FULL));
+  assert.strictEqual(r.receiptId, idOf(SHORT));
 });
 
 // 90/2/305 read backwards is 305/2/90; the campaign has no store 90.
