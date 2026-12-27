@@ -34,6 +34,9 @@ class LiveQuerySource {
 
   Future<QuerySnapshot> fetchFromServer(Query query) =>
       query.get(const GetOptions(source: Source.server));
+
+  Future<QuerySnapshot> fetchFromCache(Query query) =>
+      query.get(const GetOptions(source: Source.cache));
 }
 
 final liveQuerySourceProvider =

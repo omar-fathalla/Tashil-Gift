@@ -18,6 +18,7 @@ import '../../company_portal/domain/portal_branch_filter.dart';
 import '../../company_portal/presentation/widgets/portal_branch_scope.dart';
 import '../../../core/utils/canonical_branch_resolver.dart';
 import '../../../core/services/live_data_freshness.dart';
+import '../../../core/services/newest_first_source.dart';
 import '../../../core/widgets/portal_data_error_view.dart';
 import '../../../core/widgets/report_scope_line.dart';
 import '../../../core/widgets/saved_data_notice.dart';
@@ -134,6 +135,64 @@ class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> {
     }
   }
 
+  // TAG-235 (admin screen only): keys whose list is still incomplete, because
+  // only the saved copy and the newest receipts arrived.
+  final Set<String> _newestOnlyKeys = {};
+
+  // TAG-235: receipts opened from the search by number, which may be outside
+  // the loaded period. A live query, so an edit or a delete shows here too.
+  List<QueryDocumentSnapshot> _openedDocs = const [];
+  StreamSubscription<QuerySnapshot>? _openedSubscription;
+
+  // The large live query is closed while a receipt number is looked up, so the
+  // answer does not wait behind it on the shared connection.
+  int _numberLookups = 0;
+
+  bool get _isAdminView => (widget.lockedCompanySlug ?? '').trim().isEmpty;
+
+  /// The period alone selects the receipts and the campaign is filtered on the
+  /// device, so picking a campaign never loads its whole history.
+  bool get _queriesPeriodOnly =>
+      _isAdminView && (widget.lockedEventId ?? '').isEmpty && _serverDateRange() != null;
+
+  Future<List<QueryDocumentSnapshot>> _findByNumber(String trans, String pos) async {
+    final firestore = ref.read(firestoreProvider);
+    final source = ref.read(liveQuerySourceProvider);
+    setState(() => _numberLookups++);
+    try {
+      final found = await Future.wait([
+        for (final query in receiptNumberQueries(
+          firestore.collection('receipts_transactions'),
+          trans: trans,
+          pos: pos,
+        ))
+          source.fetchFromServer(query),
+      ]).timeout(const Duration(seconds: 30));
+      return [for (final snapshot in found) ...snapshot.docs];
+    } finally {
+      _numberLookups--;
+      if (mounted) setState(() {});
+    }
+  }
+
+  void _openFoundReceipt(QueryDocumentSnapshot doc) {
+    _openedSubscription?.cancel();
+    _openedDocs = [doc];
+    _openedSubscription = ref
+        .read(firestoreProvider)
+        .collection('receipts_transactions')
+        .where(FieldPath.documentId, isEqualTo: doc.id)
+        .snapshots()
+        .listen((snapshot) {
+      // An empty copy from the device does not mean the receipt is gone.
+      if (!mounted || (snapshot.docs.isEmpty && snapshot.metadata.isFromCache)) return;
+      setState(() {
+        _openedDocs = snapshot.docs;
+        _invoicesRevisionCounter++;
+      });
+    }, onError: (Object e) => debugPrint('Opened receipt not followed: $e'));
+  }
+
   // Memoized computation caches
   String? _lastAllInvoicesCacheKey;
   List<Map<String, dynamic>>? _cachedAllInvoices;
@@ -145,7 +204,13 @@ class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> {
     final isLocked = lockedSlug.isNotEmpty;
     final isCampaignLocked = widget.lockedEventId != null && widget.lockedEventId!.isNotEmpty;
     final effectiveCampaignId = isCampaignLocked ? widget.lockedEventId! : _selectedCampaignId;
-    final effectiveKey = '${widget.lockedCompanySlug ?? 'all'}_${effectiveCampaignId}_${_serverDateKey()}';
+    final periodOnly = _queriesPeriodOnly;
+    final effectiveKey = '${widget.lockedCompanySlug ?? 'all'}_${periodOnly ? 'all' : effectiveCampaignId}_${_serverDateKey()}';
+    if (_numberLookups > 0 && _freshness.blocksExport) {
+      _lastStreamsKey = effectiveKey;
+      _transactionsStream = null;
+      return;
+    }
 
     if (_lastStreamsKey != effectiveKey || force || _transactionsStream == null) {
       _lastStreamsKey = effectiveKey;
@@ -169,7 +234,7 @@ class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> {
       if (isLocked) {
         transactionsQuery = transactionsQuery.where('companySlug', isEqualTo: lockedSlug);
       }
-      if (effectiveCampaignId != 'ALL' && effectiveCampaignId != 'all' && effectiveCampaignId.isNotEmpty) {
+      if (!periodOnly && effectiveCampaignId != 'ALL' && effectiveCampaignId != 'all' && effectiveCampaignId.isNotEmpty) {
         transactionsQuery = transactionsQuery.where('campaignId', isEqualTo: effectiveCampaignId);
       }
       // 2.0.172: the unscoped super-admin view used to stream the WHOLE
@@ -178,15 +243,31 @@ class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> {
       // Scoped (company/campaign) queries keep the old shape until the
       // companySlug/campaignId+timestamp indexes are deployed.
       final range = _serverDateRange();
-      if (range != null && !isLocked && (effectiveCampaignId == 'all' || effectiveCampaignId == 'ALL' || effectiveCampaignId.isEmpty)) {
+      if (range != null && periodOnly) {
         transactionsQuery = transactionsQuery
             .where('timestamp', isGreaterThanOrEqualTo: Timestamp.fromDate(range.start))
             .where('timestamp', isLessThanOrEqualTo: Timestamp.fromDate(range.end));
       }
+      final source = ref.read(liveQuerySourceProvider);
       _transactionsStream = _freshness.watch(
-        ref.read(liveQuerySourceProvider),
+        isLocked
+            ? source
+            : NewestFirstSource(
+                source,
+                orderField: 'timestamp',
+                onEarly: (docs) {
+                  _persistentInvoicesCache[effectiveKey] =
+                      mergeDocs(_persistentInvoicesCache[effectiveKey] ?? const [], docs);
+                  if (!mounted) return;
+                  setState(() {
+                    _newestOnlyKeys.add(effectiveKey);
+                    _invoicesRevisionCounter++;
+                  });
+                },
+              ),
         transactionsQuery,
         onData: (snapshot) {
+          if (!snapshot.metadata.isFromCache) _newestOnlyKeys.remove(effectiveKey);
           // Zero-wipe invariant: an empty copy from the device never replaces
           // saved receipts, but an empty answer from the server does.
           if (snapshot.docs.isNotEmpty ||
@@ -233,6 +314,7 @@ class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> {
   @override
   void dispose() {
     _freshness.dispose();
+    _openedSubscription?.cancel();
     _searchController.dispose();
     _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
@@ -971,6 +1053,9 @@ class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> {
 
       // 2. Delete document from Firestore
       await firestore.collection('receipts_transactions').doc(docId).delete();
+      // The live query drops it too, but it may still be loading (TAG-235).
+      _openedDocs = [for (final d in _openedDocs) if (d.id != docId) d];
+      _persistentInvoicesCache.updateAll((_, docs) => [for (final d in docs) if (d.id != docId) d]);
 
       try {
         await PendingReceiptPhotos.deleteAll(firestore, docId);
@@ -3038,6 +3123,10 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                       final data = d.data() as Map<String, dynamic>?;
                       return data?['campaignId']?.toString() == widget.lockedEventId;
                     }).toList()
+                  : _queriesPeriodOnly && _selectedCampaignId != 'all'
+                  ? unFilteredDocs
+                      .where((d) => (d.data() as Map<String, dynamic>)['campaignId']?.toString() == _selectedCampaignId)
+                      .toList()
                   : unFilteredDocs;
               return _buildInvoicesView(
                 context: context,
@@ -3048,7 +3137,10 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                 colorScheme: colorScheme,
                 textTheme: textTheme,
                 eventsMap: eventsMap,
-                rawDocs: rawDocs,
+                rawDocs: _openedDocs.isEmpty || _searchController.text.trim().isEmpty
+                    ? rawDocs
+                    : mergeDocs(_openedDocs, rawDocs),
+                newestOnly: _newestOnlyKeys.contains(txKey) && _freshness.blocksExport,
                 onRefresh: () => _refreshFromServer(activeFirestore),
               );
             },
@@ -3068,6 +3160,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
     required TextTheme textTheme,
     required Map<String, EventModel> eventsMap,
     required List<QueryDocumentSnapshot> rawDocs,
+    bool newestOnly = false,
     VoidCallback? onRefresh,
   }) {
     final portalBranch = _portalBranch;
@@ -3123,7 +3216,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
     }
 
     // Map documents to enriched representations with canonical branch resolution (O(1) memoized cache)
-    final allInvoicesCacheKey = '${rawDocs.length}_${rawDocs.isEmpty ? "" : rawDocs.first.id}_${rawDocs.isEmpty ? "" : rawDocs.last.id}_${eventsMap.length}_${canonicalBranches.length}_${_freshness.revision}_${_invoicesRevisionCounter}_${isAr}_${portalBranch?.cacheKey ?? ''}';
+    final allInvoicesCacheKey = '${rawDocs.length}_${rawDocs.isEmpty ? "" : rawDocs.first.id}_${rawDocs.isEmpty ? "" : rawDocs.last.id}_${eventsMap.length}_${canonicalBranches.length}_${_freshness.revision}_${_invoicesRevisionCounter}_${isAr}_${portalBranch?.cacheKey ?? ''}_$_selectedCampaignId';
     final List<Map<String, dynamic>> allInvoices;
     if (_lastAllInvoicesCacheKey == allInvoicesCacheKey && _cachedAllInvoices != null) {
       allInvoices = _cachedAllInvoices!;
@@ -3240,8 +3333,11 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
         }
       }
 
+      // TAG-235: a receipt opened by its number shows whatever its day or status.
+      final openedByNumber = query.isNotEmpty && _openedDocs.any((d) => d.id == inv['id']);
+
       // 4. Date Filter
-      if (!_passesDateFilter(inv['date'] as DateTime?)) {
+      if (!openedByNumber && !_passesDateFilter(inv['date'] as DateTime?)) {
         return false;
       }
 
@@ -3250,8 +3346,8 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
       final bool isExplicitlyRejected = inv['is_valid'] == false || inv['status'] == 'rejected' || inv['isValid'] == false || ((inv['unfulfilled_conditions'] as List?)?.isNotEmpty ?? false);
       final bool isValid = isExplicitlyValid || (!isExplicitlyRejected && ((inv['unfulfilled_conditions'] as List?)?.isEmpty ?? true));
 
-      if (_statusFilter == 'accepted' && !isValid) return false;
-      if (_statusFilter == 'rejected' && isValid) return false;
+      if (!openedByNumber && _statusFilter == 'accepted' && !isValid) return false;
+      if (!openedByNumber && _statusFilter == 'rejected' && isValid) return false;
 
       // 6. Search Query (Receipt Number, Branch, Store, Customer, Doc ID, Delimiter-Insensitive)
       if (query.isNotEmpty) {
@@ -3427,6 +3523,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                 if (!branchMissing) SavedDataNotice(
                   freshness: _freshness,
                   isAr: isAr,
+                  newestOnly: newestOnly,
                   onRefresh: onRefresh ?? () {},
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
                 ),
@@ -3459,6 +3556,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                   totalPromoSales: totalPromoSales,
                   totalItems: totalExtractedItems,
                   avgSpeed: avgAiSpeed,
+                  pending: newestOnly,
                   onExportCsv: () => _exportInvoicesToCsv(filteredInvoices, strings),
                 ),
               ],
@@ -3527,7 +3625,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
             ),
 
           // 2.5. BRANCH INVOICES DISTRIBUTION & ANALYTICS CHART
-          if (portalBranch == null) SliverToBoxAdapter(
+          if (portalBranch == null && !newestOnly) SliverToBoxAdapter(
             child: _buildBranchInvoicesChartCard(
               allInvoices: allInvoices,
               canonicalBranches: sortedBranches,
@@ -3575,6 +3673,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
     required double totalPromoSales,
     required int totalItems,
     required double avgSpeed,
+    bool pending = false,
     required VoidCallback onExportCsv,
   }) {
     return LayoutBuilder(
@@ -3598,7 +3697,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
         final List<Widget> cards = [
           _buildStatKpiCard(
             title: isAr ? 'إجمالي الفواتير المقبولة' : (isHi ? 'स्वीकृत चालान' : 'Total Accepted Invoices'),
-            value: '$totalAcceptedInvoices',
+            value: pending ? '…' : '$totalAcceptedInvoices',
             subtitle: isAr ? 'الفواتير المستوفية للشروط والمعتمدة' : (isHi ? 'स्वीकृत और वैध रसीदें' : 'Qualified & approved invoices'),
             icon: Icons.task_alt_rounded,
             accentColor: colorScheme.primary,
@@ -3609,7 +3708,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
           ),
           _buildStatKpiCard(
             title: strings.totalPromotionalSales,
-            value: '${totalPromoSales.toStringAsFixed(1)} ${activeCountry.currencySymbol}',
+            value: pending ? '…' : '${totalPromoSales.toStringAsFixed(1)} ${activeCountry.currencySymbol}',
             subtitle: isAr ? 'قيمة مشتريات المنتجات المعتمدة' : (isHi ? 'प्रचार बिक्री' : 'Verified promotional purchases'),
             icon: Icons.payments_rounded,
             accentColor: colorScheme.onTertiaryFixedVariant,
@@ -3620,7 +3719,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
           ),
           _buildStatKpiCard(
             title: strings.totalItemsPurchased,
-            value: '$totalItems',
+            value: pending ? '…' : '$totalItems',
             subtitle: isAr ? 'الكميات المستخرجة من الفواتير' : (isHi ? 'कुल उत्पाद' : 'Total items detected in receipts'),
             icon: Icons.inventory_2_rounded,
             accentColor: colorScheme.primary,
@@ -3631,7 +3730,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
           ),
           _buildStatKpiCard(
             title: strings.avgAiSpeed,
-            value: avgSpeed > 0 ? '${avgSpeed.toStringAsFixed(2)}s' : '⚡ <2.0s',
+            value: pending ? '…' : avgSpeed > 0 ? '${avgSpeed.toStringAsFixed(2)}s' : '⚡ <2.0s',
             subtitle: isAr ? 'زمن تحليل الفاتورة بـ Gemini AI' : (isHi ? 'एआई गति' : 'Gemini AI receipt audit latency'),
             icon: Icons.bolt_rounded,
             accentColor: colorScheme.onSecondaryFixedVariant,
@@ -5309,6 +5408,12 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
 
+    // TAG-235: receipts the server found for the number typed when asked.
+    var foundOnServer = const <QueryDocumentSnapshot>[];
+    var askedFor = '';
+    var asking = false;
+    var askFailed = false;
+
     await showDialog(
       context: context,
       builder: (dialogCtx) {
@@ -5363,6 +5468,46 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
 
                 return transMatches && posMatches;
               }).toList();
+            }
+
+            final number = '$effectiveTrans/$effectivePos';
+            if (askedFor == number) {
+              final listed = matchingInvoices.map((inv) => inv['id']).toSet();
+              for (final doc in foundOnServer) {
+                if (!listed.add(doc.id)) continue;
+                final data = doc.data() as Map<String, dynamic>;
+                final ts = data['timestamp'];
+                final date = ts is Timestamp ? ts.toDate() : null;
+                matchingInvoices.add({
+                  'id': doc.id,
+                  ...data,
+                  'date': date,
+                  'formattedDate': date == null ? 'N/A' : DateFormat('yyyy-MM-dd hh:mm a').format(date),
+                  'eventName': eventsMap[data['campaignId']?.toString()]?.eventName ?? (data['campaignName'] ?? '').toString(),
+                });
+              }
+            }
+
+            Future<void> askServer() async {
+              setDialogState(() {
+                asking = true;
+                askFailed = false;
+              });
+              var docs = const <QueryDocumentSnapshot>[];
+              var failed = false;
+              try {
+                docs = await _findByNumber(effectiveTrans, effectivePos);
+              } catch (e) {
+                debugPrint('Receipt number lookup failed: $e');
+                failed = true;
+              }
+              if (!dialogCtx.mounted) return;
+              setDialogState(() {
+                asking = false;
+                askFailed = failed;
+                foundOnServer = docs;
+                askedFor = failed ? '' : number;
+              });
             }
 
             return Dialog(
@@ -5529,6 +5674,24 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                       ),
                       const SizedBox(height: 14),
 
+                      if (_isAdminView && effectiveTrans.isNotEmpty && askedFor != number) ...[
+                        FilledButton.tonalIcon(
+                          onPressed: asking ? null : askServer,
+                          icon: asking
+                              ? const SizedBox.square(
+                                  dimension: 16,
+                                  child: CircularProgressIndicator(strokeWidth: 2),
+                                )
+                              : const Icon(Icons.travel_explore_rounded),
+                          label: Text(
+                            askFailed
+                                ? (isAr ? 'السيرفر ما ردش، حاول تاني' : 'No answer from the server, try again')
+                                : (isAr ? 'دوّر في كل الأيام' : 'Search all days'),
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                      ],
+
                       // Live Results Section
                       Expanded(
                         child: effectiveTrans.isEmpty && effectivePos.isEmpty
@@ -5694,6 +5857,9 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                                                     }
                                                     _selectedDocId = docId;
                                                     _searchController.text = receiptNum;
+                                                    for (final doc in foundOnServer) {
+                                                      if (doc.id == docId) _openFoundReceipt(doc);
+                                                    }
                                                     _resetPagination();
                                                   });
                                                   ScaffoldMessenger.of(context).showSnackBar(
