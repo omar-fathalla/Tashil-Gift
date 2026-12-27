@@ -62,6 +62,7 @@ import '../../games/presentation/direct_gift_claim_screen.dart';
 import '../../games/presentation/choose_gift_screen.dart';
 import '../../validation/presentation/widgets/receipt_validation_dialog.dart';
 import 'widgets/chances_cancelled_dialog.dart';
+import 'widgets/duplicate_receipt_details.dart';
 import 'widgets/receipt_issue_dialog.dart';
 import 'widgets/campaign_gift_balance_dialog.dart';
 import 'widgets/campaign_brief_dialog.dart';
@@ -3535,91 +3536,19 @@ class _ClientReceiptUploadScreenState
     ReceiptDuplicateCheckResult dup, {
     String? subtitle,
   }) {
-    String fmtDate(String? iso) {
-      final d = iso == null ? null : DateTime.tryParse(iso)?.toLocal();
-      if (d == null) return iso ?? '';
-      String two(int n) => n.toString().padLeft(2, '0');
-      return '${two(d.day)}/${two(d.month)}/${d.year}  ${two(d.hour)}:${two(d.minute)}';
-    }
-
-    final currency = ref.read(activeCountryProvider).currencySymbol;
-    String gift(String v) =>
-        RegExp(r'^\d+(\.\d+)?$').hasMatch(v) ? '$v $currency' : v;
     _showIssue(
       ReceiptIssueKind.alreadyRedeemed,
       subtitle:
+          otherDeviceHint(dup, isAr: _isAr) ??
           subtitle ??
           (dup.locked && _isAr
               ? ReceiptDeduplicationHelper.lockedMessage(dup.receiptNumber)
               : null),
-      details: [
-        if (dup.receiptNumber.isNotEmpty)
-          ReceiptIssueDetail(
-            Icons.tag_rounded,
-            'رقم الفاتورة',
-            'Receipt no.',
-            dup.receiptNumber,
-          ),
-        if ((dup.existingApprovedAt ?? '').isNotEmpty)
-          ReceiptIssueDetail(
-            Icons.verified_user_rounded,
-            'تاريخ الاعتماد',
-            'Approved on',
-            fmtDate(dup.existingApprovedAt),
-          ),
-        if (dup.existingTotal != null)
-          ReceiptIssueDetail(
-            Icons.payments_rounded,
-            'الإجمالي',
-            'Total',
-            '${dup.existingTotal} $currency',
-          ),
-        if ((dup.existingClaimedAt ?? '').isNotEmpty)
-          ReceiptIssueDetail(
-            Icons.event_available_rounded,
-            'تاريخ الصرف',
-            'Redeemed on',
-            fmtDate(dup.existingClaimedAt),
-          ),
-        if ((dup.existingCampaignName ?? '').isNotEmpty)
-          ReceiptIssueDetail(
-            Icons.campaign_rounded,
-            'الحملة',
-            'Campaign',
-            dup.existingCampaignName!,
-          ),
-        if ((dup.existingPrizeWon ?? '').isNotEmpty)
-          ReceiptIssueDetail(
-            Icons.card_giftcard_rounded,
-            'الهدية / القسيمة',
-            'Gift / voucher',
-            gift(dup.existingPrizeWon!),
-          ),
-        if ((dup.existingBranch ?? '').isNotEmpty)
-          ReceiptIssueDetail(
-            Icons.storefront_rounded,
-            'الفرع',
-            'Branch',
-            dup.existingBranch!,
-          ),
-        if ((dup.existingUploadedAt ?? '').isNotEmpty)
-          ReceiptIssueDetail(
-            Icons.schedule_rounded,
-            'وقت الرفع السابق',
-            'Uploaded at',
-            fmtDate(dup.existingUploadedAt),
-          ),
-        if ((dup.existingStatus ?? '').isNotEmpty)
-          ReceiptIssueDetail(
-            Icons.verified_rounded,
-            'حالة الفاتورة',
-            'Status',
-            receiptStatusLabel(
-              dup.existingStatus!,
-              isAr: AppStrings.of(ref).isAr,
-            ),
-          ),
-      ],
+      details: duplicateReceiptDetails(
+        dup,
+        isAr: _isAr,
+        currency: ref.read(activeCountryProvider).currencySymbol,
+      ),
     );
   }
 
