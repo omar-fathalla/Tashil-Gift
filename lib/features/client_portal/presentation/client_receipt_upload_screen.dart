@@ -3292,53 +3292,27 @@ class _ClientReceiptUploadScreenState
     if (chances <= dup.recountFrom) return dup;
     try {
       final receiptNumber = result.receiptNumber.trim();
-      final uid = ref.read(firebaseAuthProvider).currentUser?.uid ?? '';
-      final uploadId = ReceiptImageStorage.newUploadId();
-      final paths = [
-        for (var part = 1; part <= photos.length; part++)
-          ReceiptImageStorage.path(
-            companySlug: event.companySlug,
-            folder: event.id,
-            cleanReceiptNumber: receiptNumber.replaceAll(
-              RegExp(r'[/\\?%*:|"<>]'),
-              '_',
-            ),
-            uploadId: uploadId,
-            part: part,
-            totalParts: photos.length,
-          ),
-      ];
-      final storage = ref.read(firebaseStorageProvider);
-      await Future.wait([
-        for (var i = 0; i < photos.length; i++)
-          storage
-              .ref()
-              .child(paths[i])
-              .putData(
-                photos[i],
-                SettableMetadata(
-                  contentType: 'image/jpeg',
-                  customMetadata: {
-                    'receiptNumber': receiptNumber,
-                    'campaignId': event.id,
-                    'companySlug': event.companySlug,
-                    'targetCompany': event.targetCompany,
-                    'totalValue': result.targetCompanyTotal.toString(),
-                    'partIndex': '${i + 1}',
-                    'totalParts': '${photos.length}',
-                    'uploadedAt': DateTime.now().toIso8601String(),
-                    'uploaderUid': uid,
-                  },
-                ),
-              )
-              .timeout(const Duration(seconds: 15)),
-      ]);
+      final uploaded = await _uploadReceiptPhotos(
+        photos: photos,
+        event: event,
+        folder: event.id,
+        receiptNumber: receiptNumber,
+        cleanReceiptNumber: receiptNumber.replaceAll(
+          RegExp(r'[/\\?%*:|"<>]'),
+          '_',
+        ),
+        totalValue: result.targetCompanyTotal,
+        extraMetadata: {'campaignId': event.id},
+      );
+      if (uploaded.failed.any((p) => p.stage == 'put')) {
+        throw TimeoutException('recount photo not uploaded');
+      }
       final resume = await ReceiptDeduplicationHelper.recountReceipt(
         campaignId: event.id,
         receiptNumber: receiptNumber,
         result: result,
         chances: chances,
-        photoPaths: paths,
+        photoPaths: uploaded.paths,
         paperHints: paperHints,
       );
       return resume == null ? dup : dup.resumedBy(resume);
