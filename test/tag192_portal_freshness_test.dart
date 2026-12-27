@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:al_mraay/core/services/firebase_service.dart';
 import 'package:al_mraay/core/services/live_data_freshness.dart';
+import 'package:al_mraay/core/utils/browser_online.dart';
 import 'package:al_mraay/features/admin/domain/event_model.dart';
 import 'package:al_mraay/features/admin/presentation/campaign_reports_screen.dart';
 import 'package:al_mraay/features/company_portal/domain/portal_branch_filter.dart';
@@ -14,7 +15,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const _savedText = 'أرقام محفوظة على الجهاز، بنحدّثها…';
-const _slowText = 'الأرقام دي ممكن تكون قديمة، راجع النت.';
+const _slowText = 'الأرقام الجديدة لسه بتتحمّل من السيرفر…';
+const _offlineText = 'الأرقام دي ممكن تكون قديمة، راجع النت.';
 
 class _Metadata implements SnapshotMetadata {
   _Metadata(this.isFromCache);
@@ -283,7 +285,12 @@ void main() {
       expect(find.text(_savedText), findsOneWidget);
       await tester.pump(LiveDataFreshness.refreshTimeout);
       await _settle(tester);
-      expect(find.textContaining('السيرفر مش بيرد'), findsOneWidget);
+      expect(find.textContaining('السيرفر اتأخر في الرد'), findsOneWidget);
+      // Offline is a fact the user can act on.
+      browserOnline.value = false;
+      await _settle(tester);
+      expect(find.textContaining('راجع النت'), findsOneWidget);
+      browserOnline.value = true;
       expect(w.source.streams, hasLength(1));
 
       // It answers: new numbers, a new subscription and a new timer.
@@ -297,6 +304,40 @@ void main() {
       await tester.pump(LiveDataFreshness.slowAfter);
       expect(find.text(_slowText), findsOneWidget);
       await _emit(tester, w, fresh);
+      _expectExports(tester, open: true);
+    });
+
+    testWidgets('a refresh that times out while the live query is loading is slow, not failed', (tester) async {
+      addTearDown(() => browserOnline.value = true);
+      final w = await _pump(tester, (w) => w.reports());
+      await _emit(tester, w, await w.receipts(18, 0, fromCache: true));
+      await tester.pump(LiveDataFreshness.slowAfter);
+      w.source.server = () => Completer<QuerySnapshot>().future;
+      await tester.tap(find.text('حدّث'));
+      await tester.pump(LiveDataFreshness.refreshTimeout);
+      await _settle(tester);
+      expect(find.text(_slowText), findsOneWidget);
+      expect(find.textContaining('راجع النت'), findsNothing);
+      expect(find.byIcon(Icons.cloud_off_rounded), findsNothing);
+      expect(find.text('حدّث'), findsOneWidget);
+      _expectExports(tester, open: false);
+
+      browserOnline.value = false;
+      await _settle(tester);
+      expect(find.text(_offlineText), findsOneWidget);
+      _expectExports(tester, open: false);
+
+      // The browser itself knows there is no server.
+      w.source.server = () async => throw FirebaseException(plugin: 'firestore', code: 'unavailable');
+      browserOnline.value = true;
+      await _settle(tester);
+      await tester.tap(find.text('حدّث'));
+      await _settle(tester);
+      expect(find.textContaining('السيرفر مش بيرد. راجع النت'), findsOneWidget);
+
+      // The live query arrives by itself.
+      await _emit(tester, w, await w.receipts(174, 55, fromCache: false));
+      expect(find.textContaining('راجع النت'), findsNothing);
       _expectExports(tester, open: true);
     });
 

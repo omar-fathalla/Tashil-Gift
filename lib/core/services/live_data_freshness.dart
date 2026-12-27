@@ -11,7 +11,8 @@ enum DataFreshness {
   /// Shown from the copy saved on the device; the server has not answered.
   saved,
 
-  /// Still the saved copy after [LiveDataFreshness.slowAfter].
+  /// Still the saved copy after [LiveDataFreshness.slowAfter], or a manual
+  /// refresh got no answer in time while the live query is still loading.
   slow,
 
   /// The live update or a manual refresh failed; the saved copy stays.
@@ -62,6 +63,9 @@ class LiveDataFreshness implements DataFreshnessView {
 
   DataFreshness _state = DataFreshness.idle;
   Object? _error;
+
+  /// The live query itself ended with an error, so nothing more will arrive.
+  bool _liveFailed = false;
   bool _refreshing = false;
   int _revision = 0;
   int _generation = 0;
@@ -99,6 +103,7 @@ class LiveDataFreshness implements DataFreshnessView {
     _refreshing = false;
     _state = DataFreshness.saved;
     _error = null;
+    _liveFailed = false;
     _startSlowTimer();
 
     // A real query emits QuerySnapshot<Map<String, dynamic>>, and transform()
@@ -110,7 +115,10 @@ class LiveDataFreshness implements DataFreshnessView {
               sink.add(snapshot);
             },
             handleError: (error, stackTrace, sink) {
-              if (generation == _generation) _fail(error);
+              if (generation == _generation) {
+                _liveFailed = true;
+                _fail(error);
+              }
               sink.addError(error, stackTrace);
             },
           ),
@@ -139,6 +147,12 @@ class LiveDataFreshness implements DataFreshnessView {
       _refreshing = false;
       // The live query may have delivered while this request was failing.
       if (_state == DataFreshness.confirmed) {
+        onChanged();
+      } else if (error is TimeoutException && !_liveFailed) {
+        // TAG-228: the live query is still downloading a large campaign.
+        // That is slow, not a failed update.
+        _state = DataFreshness.slow;
+        _error = null;
         onChanged();
       } else {
         _fail(error);
