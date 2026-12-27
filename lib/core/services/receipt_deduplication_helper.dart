@@ -42,6 +42,16 @@ class ReceiptDuplicateCheckResult {
   final String? existingApprovedAt;
   final num? existingTotal;
 
+  /// TAG-226: what the campaign counted, and the gifts earned and given.
+  /// Null when the server is not sure (or is older): nothing is shown.
+  final num? existingCountedTotal;
+  final int? existingGiftsEarned;
+  final int? existingGiftsGiven;
+
+  /// TAG-226: another device uploaded it and can still go on: true = one
+  /// gift is out and one is left, false = the customer never played.
+  final bool? startedOnOtherDevice;
+
   /// TAG-163: the existing receipt is this rep's own, accepted, never
   /// played (the save reached the server but its reply was lost). The rep
   /// can go on to the game instead of being blocked. Server-decided.
@@ -83,6 +93,10 @@ class ReceiptDuplicateCheckResult {
     this.locked = false,
     this.existingApprovedAt,
     this.existingTotal,
+    this.existingCountedTotal,
+    this.existingGiftsEarned,
+    this.existingGiftsGiven,
+    this.startedOnOtherDevice,
     this.resumable = false,
     this.resumeReceiptId,
     this.resumeChances = 0,
@@ -286,46 +300,62 @@ class ReceiptDeduplicationHelper {
                   )
                   .call<dynamic>(payload))
               .data;
-      final isDup = data is Map && data['duplicate'] == true;
-      if (!isDup) return ReceiptDuplicateCheckResult.notDuplicate;
-      final summary = (data['summary'] is Map) ? Map<String, dynamic>.from(data['summary'] as Map) : const <String, dynamic>{};
-      String? pick(String k) {
-        final v = summary[k]?.toString().trim();
-        return (v == null || v.isEmpty || v == 'null') ? null : v;
-      }
-      final resume = parseResume(data);
-      return ReceiptDuplicateCheckResult(
-        isDuplicate: true,
-        receiptNumber: cleanNumber,
-        existingCampaignId: campaignId,
-        existingCampaignName: pick('campaignName'),
-        existingPrizeWon: pick('giftValue'),
-        existingClaimedAt: pick('redeemedAt'),
-        existingBranch: pick('branch'),
-        existingReceiptDate: pick('receiptDate'),
-        existingUploadedAt: pick('uploadedAt'),
-        existingStatus: pick('status') ?? data['existingStatus']?.toString(),
-        rejectionMessage: data['locked'] == true
-            ? lockedMessage(cleanNumber)
-            : duplicateMessage(cleanNumber, isMultiScan: isMultiScan),
-        exactDocExists: data['exactDocExists'] == true,
-        locked: data['locked'] == true,
-        existingApprovedAt: pick('approvedAt'),
-        existingTotal: summary['total'] is num ? summary['total'] as num : null,
-        resumable: resume != null,
-        resumeReceiptId: resume?.receiptId,
-        resumeChances: resume?.chances ?? 0,
-        resumeBranchId: resume?.branchId,
-        resumeBranchName: resume?.branchName,
-        resumeGiftsWon: resume?.giftsWon ?? const [],
-        resumePhoneTail: resume?.phoneTail,
-        recountFrom: parseRecount(data),
-      );
+      return parseAnswer(data, receiptNumber: cleanNumber, campaignId: campaignId, isMultiScan: isMultiScan);
     } catch (e) {
       if (rethrowErrors) rethrow;
       debugPrint('Receipt duplicate check unavailable (treated as unknown): $e');
       return ReceiptDuplicateCheckResult.notDuplicate;
     }
+  }
+
+  /// The server's answer to [checkReceiptDuplicate].
+  @visibleForTesting
+  static ReceiptDuplicateCheckResult parseAnswer(
+    Object? data, {
+    required String receiptNumber,
+    String? campaignId,
+    bool isMultiScan = false,
+  }) {
+    if (data is! Map || data['duplicate'] != true) return ReceiptDuplicateCheckResult.notDuplicate;
+    final summary = (data['summary'] is Map) ? Map<String, dynamic>.from(data['summary'] as Map) : const <String, dynamic>{};
+    String? pick(String k) {
+      final v = summary[k]?.toString().trim();
+      return (v == null || v.isEmpty || v == 'null') ? null : v;
+    }
+    num? number(String k) => summary[k] is num ? summary[k] as num : null;
+    final other = data['otherDevice'];
+    final resume = parseResume(data);
+    return ReceiptDuplicateCheckResult(
+      isDuplicate: true,
+      receiptNumber: receiptNumber,
+      existingCampaignId: campaignId,
+      existingCampaignName: pick('campaignName'),
+      existingPrizeWon: pick('giftValue'),
+      existingClaimedAt: pick('redeemedAt'),
+      existingBranch: pick('branch'),
+      existingReceiptDate: pick('receiptDate'),
+      existingUploadedAt: pick('uploadedAt'),
+      existingStatus: pick('status') ?? data['existingStatus']?.toString(),
+      rejectionMessage: data['locked'] == true
+          ? lockedMessage(receiptNumber)
+          : duplicateMessage(receiptNumber, isMultiScan: isMultiScan),
+      exactDocExists: data['exactDocExists'] == true,
+      locked: data['locked'] == true,
+      existingApprovedAt: pick('approvedAt'),
+      existingTotal: summary['total'] is num ? summary['total'] as num : null,
+      existingCountedTotal: number('countedTotal'),
+      existingGiftsEarned: number('giftsEarned')?.toInt(),
+      existingGiftsGiven: number('giftsGiven')?.toInt(),
+      startedOnOtherDevice: other is Map && other['started'] is bool ? other['started'] as bool : null,
+      resumable: resume != null,
+      resumeReceiptId: resume?.receiptId,
+      resumeChances: resume?.chances ?? 0,
+      resumeBranchId: resume?.branchId,
+      resumeBranchName: resume?.branchName,
+      resumeGiftsWon: resume?.giftsWon ?? const [],
+      resumePhoneTail: resume?.phoneTail,
+      recountFrom: parseRecount(data),
+    );
   }
 
   /// TAG-227: asks the server to count this device's own accepted receipt
