@@ -44,6 +44,25 @@ void main() {
     expect(StoreCodeBranchResolver.resolve('145/10/224/ABC', noPattern), isNull);
   });
 
+  // TAG-225: receipt 116/3/245/261226 was read as «116» with Store:245, and
+  // the name put it on the other كفر الدوار branch.
+  test('TAG-225: the printed store code names the branch', () {
+    const ids = ['fathalla_232', 'fathalla_245'];
+    const names = ['فرع كفر الدوار (البحيرة)', 'فرع كفر الدوار مول'];
+    String? name(String store, [List<String> of = ids]) =>
+        StoreCodeBranchResolver.campaignBranchNameOfStoreId(store, of, names);
+    for (final read in ['245', 'Store:245', ' Store: ٢٤٥ ', '0245']) {
+      expect(name(read), 'فرع كفر الدوار مول', reason: read);
+    }
+    for (final read in ['', '3', '45', '999', '245/3', 'Store', '24500000']) {
+      expect(name(read), isNull, reason: read);
+    }
+    expect(name('245', const ['fathalla_245', 'gomla_245']), isNull, reason: 'two branches own the code');
+    final docs = [_b('232', names[0]), _b('245', names[1]), _b('3', 'فرع تلاتة')];
+    expect(StoreCodeBranchResolver.resolveStoreId('Store:245', docs)?.id, 'fathalla_245');
+    expect(StoreCodeBranchResolver.resolveStoreId('3', docs), isNull, reason: 'could be the till');
+  });
+
   test('campaign resolver: store code overrides AI branch name', () {
     final event = EventModel(
       id: 'e1',
