@@ -29,6 +29,7 @@ import '../../../core/services/firebase_service.dart';
 import '../../../core/services/accepted_receipt_core.dart';
 import '../../../core/services/ai_receipt_service.dart';
 import '../../../core/update/app_update_checker.dart';
+import '../../../core/services/app_check_guard.dart';
 import '../../../core/services/receipt_save_failure.dart';
 import '../../../core/utils/receipt_date_window.dart';
 import '../../../core/services/receipt_save_failure_reporter.dart';
@@ -116,6 +117,12 @@ class ClientReceiptUploadScreen extends ConsumerStatefulWidget {
   /// TAG-119: tests set a user agent here; null reads the browser's.
   @visibleForTesting
   static String Function()? debugUserAgent;
+
+  /// TAG-231: tests set the device check and its reloads here.
+  @visibleForTesting
+  static AppCheckGuard? debugAppCheckGuard;
+  @visibleForTesting
+  static DeviceCheckReload? debugDeviceCheckReload;
 
   @override
   ConsumerState<ClientReceiptUploadScreen> createState() =>
@@ -354,6 +361,91 @@ class _ClientReceiptUploadScreenState
     }
     _subscribeToLiveEvent();
     _watchRepSession();
+    _watchDeviceCheck();
+  }
+
+  // TAG-231: the device check (App Check).
+  final AppCheckGuard? _appCheckGuard =
+      ClientReceiptUploadScreen.debugAppCheckGuard ?? AppCheckGuard.forPage();
+  final DeviceCheckReload _deviceCheckReload =
+      ClientReceiptUploadScreen.debugDeviceCheckReload ?? DeviceCheckReload();
+  AppCheckProblem? _appCheckProblem;
+  StreamSubscription<bool>? _deviceCheckVisibility;
+  bool _pickingImage = false;
+
+  Future<AppCheckProblem?> _checkDevice({bool forceRefresh = false}) async =>
+      _appCheckProblem = await _appCheckGuard?.ensureToken(
+        forceRefresh: forceRefresh,
+      );
+
+  /// A page left open can be blocked long before the next customer comes, so
+  /// it is checked when it opens and each time it is shown again.
+  void _watchDeviceCheck() {
+    if (widget.isPortalPreview || _appCheckGuard == null) return;
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _reloadIdlePageIfBlocked(),
+    );
+    _deviceCheckVisibility = ScreenWakeLock.platformBackend
+        .visibilityChanges()
+        .listen((visible) {
+          if (visible) _reloadIdlePageIfBlocked();
+        });
+  }
+
+  /// Nothing on the page would be lost by a reload: no photo (or camera
+  /// open), no scan, no customer typed, and no dialog or game on top.
+  bool get _isPageIdle =>
+      mounted &&
+      !_pickingImage &&
+      !_isAiLoading &&
+      !UpdatePromptGuard.isBusy &&
+      _receiptImages.isEmpty &&
+      _customerNameController.text.trim().isEmpty &&
+      _customerPhoneController.text.trim().isEmpty &&
+      (ModalRoute.of(context)?.isCurrent ?? true);
+
+  Future<void> _reloadIdlePageIfBlocked() async {
+    if (!_isPageIdle || _deviceCheckReload.reloadedRecently) return;
+    final problem = await _checkDevice();
+    if (problem == null || !problem.blockedUntilReload || !_isPageIdle) return;
+    _deviceCheckReload.reloadAutomatically();
+  }
+
+  /// «حدّث الصفحة»: the name and phone come back from the draft.
+  Future<void> _reloadForDeviceCheck() async {
+    _customerDraftSaveTimer?.cancel();
+    final key = _customerDraftKey;
+    if (key != null) {
+      await _customerDraftStore.save(
+        key,
+        name: _customerNameController.text,
+        phone: _customerPhoneController.text,
+      );
+    }
+    _deviceCheckReload.reload();
+  }
+
+  void _showDeviceCheckIssue(
+    ReceiptRunState run, {
+    String code = '',
+    String error = '',
+  }) {
+    final logCode = _appCheckProblem?.logCode;
+    unawaited(
+      reportReceiptSaveFailure(
+        step: 'device_check:${run.step}',
+        code: [code, ?logCode].where((c) => c.isNotEmpty).join(' '),
+        error: error,
+        uid: ref.read(firebaseAuthProvider).currentUser?.uid,
+        receiptNumber: run.receiptNumber,
+        campaignId: _activeEvent?.id,
+        companySlug: _activeEvent?.companySlug,
+      ),
+    );
+    _showIssue(
+      ReceiptIssueKind.appCheck,
+      errorCode: errorCodeWithStep(logCode ?? code, run.step),
+    );
   }
 
   StreamSubscription<User?>? _authSubscription;
@@ -596,6 +688,7 @@ class _ClientReceiptUploadScreenState
   @override
   void dispose() {
     _authSubscription?.cancel();
+    _deviceCheckVisibility?.cancel();
     _eventSubscription?.cancel();
     _customerDraftSaveTimer?.cancel();
     _customerPhoneController.dispose();
@@ -1044,6 +1137,7 @@ class _ClientReceiptUploadScreenState
       );
       return;
     }
+    _pickingImage = true;
     try {
       final pickedFile = await _picker.pickImage(
         source: source,
@@ -1097,6 +1191,8 @@ class _ClientReceiptUploadScreenState
           ),
         );
       }
+    } finally {
+      _pickingImage = false;
     }
   }
 
@@ -1312,6 +1408,15 @@ class _ClientReceiptUploadScreenState
           : <EventModel>[_activeEvent ?? primaryTargetEvent];
       if (BranchStockGate.blocksBeforeScan(stockEvents)) {
         _showNoStock();
+        return;
+      }
+
+      // TAG-231: blocked until a reload means the server would refuse every
+      // step, so say it now. Any other problem still lets the server decide.
+      final deviceProblem = await _checkDevice();
+      if (!mounted) return;
+      if (deviceProblem != null && deviceProblem.blockedUntilReload) {
+        _showDeviceCheckIssue(run);
         return;
       }
 
@@ -3087,11 +3192,18 @@ class _ClientReceiptUploadScreenState
         if (!isSessionRetry &&
             isRepSessionError(e) &&
             _receiptImages.isNotEmpty) {
+          // TAG-231: a callable refused as unauthenticated may lack the
+          // device-check token, which a new login session does not bring.
+          final code = repErrorCode(e);
+          final deviceProblem = code == 'unauthenticated'
+              ? await _checkDevice(forceRefresh: true)
+              : null;
+          if (!mounted) return;
           // 2.0.155: log the first failure too (the retry may hide it).
           unawaited(
             reportReceiptSaveFailure(
               step: 'first_try:${run.step}',
-              code: repErrorCode(e),
+              code: [code, ?deviceProblem?.logCode].join(' '),
               error:
                   '$e | ${stack.toString().split('\n').take(8).join(' <- ')}',
               uid: ref.read(firebaseAuthProvider).currentUser?.uid,
@@ -3111,24 +3223,7 @@ class _ClientReceiptUploadScreenState
               currentUid: ref.read(firebaseAuthProvider).currentUser?.uid,
               afterSessionRefresh: isSessionRetry,
             )) {
-          unawaited(
-            reportReceiptSaveFailure(
-              step: 'device_check:${run.step}',
-              code: repErrorCode(e),
-              error: '$e',
-              uid: ref.read(firebaseAuthProvider).currentUser?.uid,
-              receiptNumber: run.receiptNumber,
-              campaignId: _activeEvent?.id,
-              companySlug: _activeEvent?.companySlug,
-            ),
-          );
-          _showIssue(
-            ReceiptIssueKind.appCheck,
-            errorCode: errorCodeWithStep(repErrorCode(e), run.step),
-            onPrimary: _receiptImages.isNotEmpty
-                ? _submitAndValidateReceipt
-                : null,
-          );
+          _showDeviceCheckIssue(run, code: repErrorCode(e), error: '$e');
           return;
         }
         if (kind == ReceiptIssueKind.permission) {
@@ -3207,6 +3302,13 @@ class _ClientReceiptUploadScreenState
   }) {
     if (!mounted) return;
     final spec = receiptIssueSpecs[kind]!;
+    // TAG-231: scanning again on the same page cannot help here.
+    if (spec.action == ReceiptIssueAction.reloadPage) {
+      onPrimary = _reloadForDeviceCheck;
+      if (_deviceCheckReload.reloadedRecently) {
+        subtitle = deviceCheckRepeatedHint(isArabic: _isAr);
+      }
+    }
     final currency = ref.read(activeCountryProvider).currencySymbol;
     final uncounted = scan != null && _showsUncountedItems(kind)
         ? UncountedItems.of(

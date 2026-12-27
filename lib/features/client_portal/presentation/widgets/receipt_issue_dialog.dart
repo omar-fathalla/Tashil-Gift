@@ -41,7 +41,7 @@ enum ReceiptIssueKind {
   generic,
 }
 
-enum ReceiptIssueAction { retake, tryAgain, close, resume, playRemaining }
+enum ReceiptIssueAction { retake, tryAgain, close, resume, playRemaining, reloadPage }
 
 class ReceiptIssueSpec {
   final IconData icon;
@@ -116,10 +116,15 @@ const Map<ReceiptIssueKind, ReceiptIssueSpec> receiptIssueSpecs = {
   ReceiptIssueKind.rateLimit: ReceiptIssueSpec(Icons.hourglass_top_rounded, 'محاولات كثيرة في وقت قصير', 'Too many attempts',
       'انتظر دقيقة ثم حاول مرة أخرى.', 'Wait a minute, then try again.', ReceiptIssueAction.tryAgain),
   ReceiptIssueKind.appCheck: ReceiptIssueSpec(Icons.shield_outlined, 'تعذّر التحقق من الجهاز', 'Device check failed',
-      'حدّث الصفحة ثم حاول مرة أخرى.', 'Refresh the page and try again.', ReceiptIssueAction.tryAgain),
+      'دوس "حدّث الصفحة"، وبعدها صوّر الفاتورة تاني. اسم العميل ورقمه هيفضلوا مكتوبين.', 'Tap "Refresh page", then take the receipt photo again. The customer name and phone stay filled in.', ReceiptIssueAction.reloadPage),
   ReceiptIssueKind.generic: ReceiptIssueSpec(Icons.error_outline_rounded, 'حدث خطأ غير متوقع', 'Something went wrong',
       'حاول مرة أخرى، وإن تكرر تواصل مع المشرف.', 'Try again; if it repeats, contact your supervisor.', ReceiptIssueAction.tryAgain),
 };
+
+/// TAG-231: the device check failed again after a page reload.
+String deviceCheckRepeatedHint({required bool isArabic}) => isArabic
+    ? 'الصفحة اتحدّثت ولسه التحقق مش بيتم. جرّب نت تاني (باقة الموبايل بدل الواي فاي)، وبعدها دوس "حدّث الصفحة" وصوّر الفاتورة تاني.'
+    : 'The page was refreshed and the check still fails. Try another connection (mobile data instead of Wi-Fi), then tap "Refresh page" and take the photo again.';
 
 /// Maps any exception (Firebase, network, AI) to a rep-friendly kind.
 ReceiptIssueKind classifyReceiptException(Object error) {
@@ -374,6 +379,7 @@ class ReceiptIssueDialog extends StatelessWidget {
       ReceiptIssueAction.close => ar ? 'فهمت' : 'Got it',
       ReceiptIssueAction.resume => ar ? 'كمّل اللعب' : 'Continue',
       ReceiptIssueAction.playRemaining => ar ? 'العب الفرصة الباقية' : 'Play the remaining chance',
+      ReceiptIssueAction.reloadPage => ar ? 'حدّث الصفحة' : 'Refresh page',
     };
     final actionIcon = switch (spec.action) {
       ReceiptIssueAction.retake => Icons.photo_camera_rounded,
@@ -381,6 +387,7 @@ class ReceiptIssueDialog extends StatelessWidget {
       ReceiptIssueAction.close => Icons.check_rounded,
       ReceiptIssueAction.resume => Icons.play_arrow_rounded,
       ReceiptIssueAction.playRemaining => Icons.play_arrow_rounded,
+      ReceiptIssueAction.reloadPage => Icons.refresh_rounded,
     };
 
     return Directionality(
