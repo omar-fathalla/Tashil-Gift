@@ -3,6 +3,8 @@
 // Cloudflare asks Firebase whether a file changed on every request (Firebase sends
 // max-age=0). The zone's Browser Cache TTL rewrites that to 4 hours for the phone,
 // which would keep an old version after a release, so REVALIDATE puts it back.
+// HTTP/3 (UDP) crawls on the Orange line while HTTP/2 is fast. Cloudflare overwrites an
+// Alt-Svc header set here, so HTTP/3 can only be turned off for the whole zone.
 const ORIGIN = "tashil-gift-dev.web.app";
 const REVALIDATE = "public, max-age=0, must-revalidate";
 const BUILD_CONFIG = "_flutter.buildConfig = {";
