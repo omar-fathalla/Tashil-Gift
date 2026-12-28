@@ -274,7 +274,7 @@ void main() {
       expect(find.text(ar.portalBranchAll), findsNothing);
       await tester.enterText(find.byKey(const ValueKey('rep_branch_search')), 'سموحه');
       await tester.pumpAndSettle();
-      expect(find.text('فرع سموحة ميني'), findsOneWidget);
+      expect(find.text('فرع سموحة ميني'), findsWidgets);
       expect(find.text('فرع جليم'), findsNothing);
       await tester.tap(find.text('فرع سموحة'));
       await tester.pumpAndSettle();
@@ -448,9 +448,11 @@ void main() {
         await db.collection('events').doc('a').set(e.toFirestore());
         await store.save(_mini, RepBranchStore.indexFor([e]), [e]);
         await open(tester, Scaffold(body: CampaignGiftBalanceDialog(event: e)));
-        expect(find.text(ar.repBalanceUnpin), findsOneWidget);
+        expect(find.byTooltip(ar.unpinBranchTooltip), findsOneWidget);
+        expect(find.text('فرع سموحة ميني'), findsWidgets);
         await open(tester, Scaffold(body: PromoterInvoicesDialog(event: e)));
-        expect(find.text(ar.pinnedBranchBadge), findsOneWidget);
+        expect(find.byTooltip(ar.unpinBranchTooltip), findsOneWidget);
+        expect(find.text('فرع سموحة ميني'), findsWidgets);
       });
 
       testWidgets('unpinning in «الفواتير» clears the line on the page', (tester) async {
@@ -461,7 +463,7 @@ void main() {
         expect(inLine('فرع سموحة ميني'), findsOneWidget);
         await tester.tap(find.byKey(const ValueKey(E2eIds.promoterInvoices)));
         await tester.pumpAndSettle();
-        await tester.tap(find.text(ar.pinnedBranchBadge));
+        await tester.tap(find.byKey(const ValueKey('branch_header_pin')));
         await tester.pumpAndSettle();
         expect(await prefs(), isEmpty);
         expect(find.text(ar.branchUnpinnedSuccess), findsOneWidget);

@@ -19,6 +19,7 @@ class NewestFirstSource extends LiveQuerySource {
     required this.onEarly,
     this.headCount = 25,
     this.headTimeout = const Duration(seconds: 20),
+    this.isOrdered = false,
   });
 
   final LiveQuerySource base;
@@ -33,12 +34,15 @@ class NewestFirstSource extends LiveQuerySource {
   final int headCount;
   final Duration headTimeout;
 
+  /// The query already lists the newest [orderField] first.
+  final bool isOrdered;
+
   @override
   Stream<QuerySnapshot> watch(Query query) async* {
     await _early(() => base.fetchFromCache(query));
     await _early(
       () => base.fetchFromServer(
-        query.orderBy(orderField, descending: true).limit(headCount),
+        (isOrdered ? query : query.orderBy(orderField, descending: true)).limit(headCount),
       ),
     );
     yield* base.watch(query);
