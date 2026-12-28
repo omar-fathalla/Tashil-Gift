@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:material_ui/material_ui.dart';
@@ -38,8 +40,9 @@ import '../../domain/rep_branch_store.dart';
 /// * Nothing allocated: P-06 [EmptyState].
 ///
 /// The gifts given come from the server ([BranchSpend], TAG-220): while they
-/// load there is a loading indicator, and when they fail a message with a
-/// retry button, never a zero. The remaining stock comes from the campaign.
+/// load there is a loading indicator, or the last numbers of the same view
+/// with their time (TAG-237), and when they fail a message with a retry
+/// button, never a zero. The remaining stock comes from the campaign.
 /// Texts the Maestro and Patrol journeys look for stay as they were.
 class CampaignGiftBalanceDialog extends ConsumerStatefulWidget {
   final EventModel event;
@@ -947,9 +950,10 @@ bool _firstStrongIsRtl(String text) {
   return false;
 }
 
-/// Asks the server for one view of the log and shows it (TAG-220). The old
-/// numbers stay on screen only while the same view is asked for again.
-class _SpendLoader extends StatefulWidget {
+/// Asks the server for one view of the log and shows it (TAG-220). The last
+/// numbers of the same campaign, branch and day show at once, with their time
+/// and whether they are being updated (TAG-237).
+class _SpendLoader extends ConsumerStatefulWidget {
   const _SpendLoader({
     required this.load,
     required this.query,
@@ -962,19 +966,23 @@ class _SpendLoader extends StatefulWidget {
   final BranchSpendLoader load;
   final BranchSpendQuery query;
 
-  /// Asks again when it changes.
+  /// Asks again when it changes; changes close together ask once.
   final Object? refreshOn;
   final String failedText;
   final String retryText;
   final List<Widget> Function(BranchSpend spend) builder;
 
   @override
-  State<_SpendLoader> createState() => _SpendLoaderState();
+  ConsumerState<_SpendLoader> createState() => _SpendLoaderState();
 }
 
-class _SpendLoaderState extends State<_SpendLoader> {
-  BranchSpend? _spend;
+class _SpendLoaderState extends ConsumerState<_SpendLoader> {
+  static const _refreshDelay = Duration(milliseconds: 1500);
+
+  ({BranchSpend spend, DateTime at})? _shown;
+  bool _loading = false;
   bool _failed = false;
+  Timer? _refresh;
 
   /// Only the last request may change the screen.
   int _request = 0;
@@ -989,48 +997,82 @@ class _SpendLoaderState extends State<_SpendLoader> {
   void didUpdateWidget(_SpendLoader old) {
     super.didUpdateWidget(old);
     if (old.query != widget.query) {
-      _spend = null;
       _load();
     } else if (old.refreshOn != widget.refreshOn) {
-      _load();
+      _refresh?.cancel();
+      _refresh = Timer(_refreshDelay, () {
+        setState(() {
+          _load(afterRunning: true);
+        });
+      });
     }
   }
 
-  Future<void> _load() async {
+  @override
+  void dispose() {
+    _refresh?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _load({bool afterRunning = false}) async {
+    _refresh?.cancel();
     final request = ++_request;
-    _failed = false;
-    BranchSpend? spend;
+    final cache = ref.read(branchSpendCacheProvider);
+    final query = widget.query;
+    _shown = cache.last(query);
+    _loading = true;
+    var failed = false;
     try {
-      spend = await widget.load(widget.query);
+      await cache.load(widget.load, query, afterRunning: afterRunning);
     } catch (e) {
+      failed = true;
       debugPrint('branchGiftSpend failed: $e');
     }
     if (!mounted || request != _request) return;
     setState(() {
-      _spend = spend;
-      _failed = spend == null;
+      _failed = failed;
+      _shown = cache.last(query);
+      _loading = false;
     });
   }
 
+  void _retry() => setState(() {
+        _load();
+      });
+
   @override
   Widget build(BuildContext context) {
-    final spend = _spend;
-    if (_failed) {
+    final shown = _shown;
+    if (shown == null) {
+      if (_loading) return const _SpendLoading();
       return EmptyState(
         icon: Icons.cloud_off_rounded,
         title: widget.failedText,
         action: FilledButton.tonalIcon(
-          onPressed: () {
-            _load();
-            setState(() {});
-          },
+          onPressed: _retry,
           icon: const Icon(Icons.refresh_rounded),
           label: Text(widget.retryText),
         ),
       );
     }
-    if (spend == null) return const _SpendLoading();
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: widget.builder(spend));
+    final strings = AppStrings.of(ref);
+    final time = MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(shown.at));
+    final failed = _failed && !_loading;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ReportScopeLine(
+          icon: _loading ? Icons.sync_rounded : (failed ? Icons.cloud_off_rounded : Icons.check_circle_outline_rounded),
+          text: _loading
+              ? strings.repBalanceUpdating(time)
+              : (failed ? strings.repBalanceNotUpdated(time) : strings.repBalanceUpdatedAt(time)),
+          actionLabel: failed ? widget.retryText : null,
+          onAction: failed ? _retry : null,
+        ),
+        const SizedBox(height: TashilSpacing.md),
+        ...widget.builder(shown.spend),
+      ],
+    );
   }
 }
 
