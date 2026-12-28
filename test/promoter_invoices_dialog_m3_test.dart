@@ -46,6 +46,7 @@ Future<FakeFirebaseFirestore> _db() async {
     'timestamp': now,
     'receipt_number': 'R-1001',
     'total_value': 250,
+    'branch_id': 'b1',
     'branch_detected': _branch,
     'prize_won': 'قسيمة شراء 50 جنيه',
   });
@@ -56,6 +57,7 @@ Future<FakeFirebaseFirestore> _db() async {
     'timestamp': now,
     'receipt_number': 'R-2002',
     'total_value': 80,
+    'branch_id': 'b1',
     'branch_detected': _branch,
     'unfulfilled_conditions': ['الفاتورة أقل من الحد الأدنى'],
     // no image_url / storage_path: the full AI scan must be disabled

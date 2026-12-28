@@ -45,7 +45,8 @@ void main() {
   late List<BranchSpendQuery> asked;
 
   setUp(() {
-    SharedPreferences.setMockInitialValues({});
+    // TAG-236: a pinned branch opens at once.
+    SharedPreferences.setMockInitialValues({'pinned_branch_global': _smouha});
     db = FakeFirebaseFirestore();
     asked = [];
   });
