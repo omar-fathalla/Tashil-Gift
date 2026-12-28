@@ -93,9 +93,11 @@
     window.addEventListener('error', function (event) {
       var tag = event.target;
       if (!tag || tag.tagName !== 'SCRIPT' || String(tag.src).indexOf(base + '/') !== 0) return;
-      // A part of the admin or portal pages: DeferredPart reloads the page once.
-      if (tag.src === base + '/main.dart.js') fallBack('script error'); else rememberFailure();
+      if (tag.src === base + '/main.dart.js') fallBack('script error');
     }, true);
+    // A part the page can't open without: DeferredPart calls this and reloads.
+    // Not for every failed part: the game sounds are optional (TAG-251).
+    window.tashilSkipFileCopy = rememberFailure;
     start({ entrypointBaseUrl: base + '/', canvasKitBaseUrl: base + '/canvaskit/' }, 'cdn');
   }).catch(fallBack);
 })();
