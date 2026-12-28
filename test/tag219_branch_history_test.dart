@@ -106,7 +106,6 @@ Future<void> _open(WidgetTester tester, _Server server) async {
     ),
   ));
   await tester.pumpAndSettle();
-  await _tapVisible(tester, find.textContaining('$_branch ('));
 }
 
 Future<void> _tapVisible(WidgetTester tester, Finder f) async {
@@ -189,7 +188,6 @@ void main() {
     expect(find.text('R-0'), findsOneWidget);
     expect(s.calls, hasLength(2));
     expect(older, findsNothing, reason: 'the day is complete');
-    expect(find.textContaining('$_branch (399+)'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -199,7 +197,7 @@ void main() {
     await _tapVisible(tester, find.text('الكل').first);
     final loaded = s.calls.length;
     if (loaded == 1) {
-      expect(find.text('100 فاتورة'), findsOneWidget);
+      expect(find.text('100+ فاتورة'), findsOneWidget);
       s.down = true;
       await _tapVisible(tester, older);
       expect(find.textContaining('ما اتحمّلتش'), findsOneWidget);
@@ -208,7 +206,6 @@ void main() {
     }
     expect(find.text('150 فاتورة'), findsOneWidget);
     expect(older, findsNothing);
-    expect(find.text('$_branch (150)'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 

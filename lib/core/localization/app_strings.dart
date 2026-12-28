@@ -487,6 +487,36 @@ class AppStrings {
   String get repBranchContinue => _t(ar: 'كمّل', en: 'Continue', hi: 'जारी रखें');
   String get repBranchChange => _t(ar: 'غيّر فرعي', en: 'Change my branch', hi: 'मेरी शाखा बदलें');
 
+  // TAG-236: «الفواتير» and «الرصيد» ask for the branch before they load.
+  String get branchFirstTitle => _t(ar: 'اختار الفرع الأول', en: 'Choose the branch first', hi: 'पहले शाखा चुनें');
+  String get branchFirstHint => _t(
+    ar: 'مفيش حاجة بتتحمّل قبل ما تختار',
+    en: 'Nothing loads before you choose',
+    hi: 'चुनने से पहले कुछ लोड नहीं होता',
+  );
+  String get branchFirstAll => _t(ar: 'كل الفروع', en: 'All branches', hi: 'सभी शाखाएं');
+  String get branchFirstAllSlower => _t(ar: 'كل الفروع (أبطأ)', en: 'All branches (slower)', hi: 'सभी शाखाएं (धीमा)');
+  String get branchFirstChange => _t(ar: 'تغيير', en: 'Change', hi: 'बदलें');
+  String branchPinOfferTitle(String name) => _t(
+    ar: 'تثبّت ${_arabicBranch(name)}؟',
+    en: 'Pin $name?',
+    hi: '$name को पिन करें?',
+  );
+  String get branchPinOfferBody => _t(
+    ar: 'المرة الجاية هيفتح عليه على طول',
+    en: 'Next time it opens on this branch',
+    hi: 'अगली बार सीधे यही शाखा खुलेगी',
+  );
+  String get branchPinOfferYes => _t(ar: 'تثبيت', en: 'Pin', hi: 'पिन करें');
+  String get branchPinOfferNo => _t(ar: 'مش دلوقتي', en: 'Not now', hi: 'अभी नहीं');
+  String get receiptWithoutBranch => _t(ar: 'من غير فرع محدد', en: 'No branch set', hi: 'शाखा तय नहीं');
+  String get receiptUnderReview => _t(ar: 'تحت المراجعة', en: 'Under review', hi: 'समीक्षा में');
+  String receiptsNewestOnly(int count) => _t(
+    ar: 'دي أحدث $count فاتورة، والأرقام والبحث عليهم بس. وفيه أقدم.',
+    en: 'These are the newest $count receipts; numbers and search cover them only. There are older ones.',
+    hi: 'ये सबसे नई $count रसीदें हैं; संख्या और खोज केवल इन्हीं पर है। पुरानी भी हैं।',
+  );
+
   String get portalBranchReadOnlyStock => _t(
     ar: 'أرصدة الفرع للعرض بس. للتعديل اعرض كل الفروع.',
     en: 'Branch balances are view only. Show all branches to edit.',
@@ -2446,11 +2476,6 @@ class AppStrings {
     ar: 'إلغاء تثبيت الفرع',
     en: 'Unpin branch',
     hi: 'शाखा अनपिन करें',
-  );
-  String get pinnedBranchBadge => _t(
-    ar: 'فرعي المثبت',
-    en: 'Pinned Branch',
-    hi: 'पिन की गई शाखा',
   );
   String get branchPinnedSuccess => _t(
     ar: 'تم تثبيت هذا الفرع كفرعك الافتراضي بنجاح',
@@ -4504,17 +4529,6 @@ class AppStrings {
   /// TAG-134: label above the per-gift disbursed count, matching the period shown.
   String repBalanceDisbursedLabel({required bool isToday, required bool isAllTime}) =>
       isAllTime ? repBalanceDisbursedAllTime : (isToday ? repBalanceDisbursedToday : repBalanceDisbursedOnDay);
-  String get repBalancePinnedHint => _t(
-    ar: 'تم تثبيت هذا الفرع كافتراضي (يفتح تلقائياً عند فتح النافذة)',
-    en: 'This branch is pinned as your default (it opens automatically with this window)',
-    hi: 'यह शाखा डिफ़ॉल्ट के रूप में पिन है (विंडो खुलते ही अपने-आप खुलती है)',
-  );
-  String get repBalancePinHint => _t(
-    ar: 'انقر لتثبيت هذا الفرع كفرعك الافتراضي الدائم',
-    en: 'Tap to pin this branch as your permanent default',
-    hi: 'इस शाखा को अपनी स्थायी डिफ़ॉल्ट शाखा के रूप में पिन करने के लिए टैप करें',
-  );
-  String get repBalanceUnpin => _t(ar: 'إلغاء التثبيت', en: 'Unpin', hi: 'अनपिन करें');
 
   /// Long date for the rep's gift balance: «الإثنين، 7 ديسمبر 2026».
   String repBalanceLongDate(DateTime dt) {

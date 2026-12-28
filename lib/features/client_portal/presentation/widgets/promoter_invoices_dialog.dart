@@ -10,6 +10,7 @@ import 'package:http/http.dart' as http;
 
 import '../../../../core/utils/receipt_photo_upload.dart';
 import '../../../../core/widgets/report_scope_line.dart';
+import '../../../../core/widgets/saved_data_notice.dart';
 import '../../../../core/design/m3_scope.dart';
 import '../../../../core/design/tokens.dart';
 import '../../../../core/design/widgets/dialogs.dart';
@@ -18,6 +19,7 @@ import '../../../../core/design/widgets/sheets.dart';
 import '../../../../core/design/widgets/snackbars.dart';
 import '../../../../core/design/widgets/summary_card.dart';
 import '../../../../core/services/firebase_service.dart';
+import '../../../../core/services/live_data_freshness.dart';
 import '../../../../core/services/ai_receipt_service.dart';
 import '../../../../core/services/receipt_deduplication_helper.dart';
 import '../../../../core/services/accepted_copy_lookup.dart';
@@ -36,6 +38,8 @@ import '../../../admin/domain/event_model.dart';
 import '../../../company_portal/domain/portal_branch_filter.dart';
 import '../../domain/branch_history.dart';
 import '../../domain/rep_branch_store.dart';
+import '../../domain/staff_receipts.dart';
+import 'branch_first.dart';
 import '../../../admin/domain/retail_chain_model.dart';
 import '../../../games/presentation/choose_gift_screen.dart';
 import '../../../games/presentation/spin_the_wheel_screen.dart';
@@ -54,7 +58,10 @@ enum PromoterStatusFilter { all, accepted, rejected }
 ///   600dp. The close button keeps the tooltip «إغلاق» (Maestro taps it) and
 ///   the key `promoter_invoices_close` (Patrol taps it).
 /// * Numbers: P-07 [SummaryCard] facts (count, rejected, sales).
-/// * Filters: C-11 chips (branch, date, status), C-09 search bar, a C-28
+/// * Branch: with no pinned branch the log opens on [BranchPickView] and
+///   reads nothing until one is picked; then [BranchHeader] (TAG-236). The
+///   brand portal's preview keeps its branch chips.
+/// * Filters: C-11 chips (date, status), C-09 search bar, a C-28
 ///   action sheet for «يوم / فترة» and the C-14 date and date range pickers.
 /// * List: C-22 outlined cards; each invoice is a C-23 row (number, time,
 ///   amount), status and details as `labelMedium` texts in role colours,
@@ -66,9 +73,9 @@ enum PromoterStatusFilter { all, accepted, rejected }
 /// * Messages: C-30 [showTashilSnackBar] inside the dialog's own messenger.
 /// * Empty and error: P-06 [EmptyState].
 ///
-/// The data and the actions (stream, branch history, filters, recheck,
-/// opening the gift screens) are unchanged; the gift screens keep the app's
-/// old theme. The dialog adds its own [M3Scope] because its route is built
+/// Staff read the picked branch and period only ([StaffReceipts], TAG-236). A
+/// rep reads this phone's receipts and the branch history (TAG-219). The gift
+/// screens keep the app's old theme. The dialog adds its own [M3Scope] because its route is built
 /// outside the receipt page's scope.
 class PromoterInvoicesDialog extends ConsumerStatefulWidget {
   final EventModel event;
@@ -127,6 +134,18 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
 
   static const int _pageSize = 25;
   int _displayedCount = _pageSize;
+
+  /// TAG-236: the saved branch was looked up.
+  bool _branchReady = false;
+
+  /// The branch list is on screen, and nothing is read.
+  bool _picking = false;
+
+  /// The branch was picked here and nothing was said about pinning it yet.
+  bool _offersPin = false;
+
+  /// What staff see; null for a rep and in the portal's preview.
+  StaffReceipts? _staff;
 
   // Stale-While-Revalidate Persistent In-Memory Cache (0ms Instant Render)
   static final Map<String, List<Map<String, dynamic>>> _cachedCampaignInvoices = {};
@@ -224,11 +243,11 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
     if (widget.isPortalPreview) {
       _selectedBranch = widget.portalBranch?.nameIn(widget.event);
       _portalBranchMissing = widget.portalBranch != null && _selectedBranch == null;
+      _branchReady = true;
     } else {
       _loadPinnedBranch();
     }
     _scrollController.addListener(_onScroll);
-    _initStream();
     _branchRefreshTimer = Timer.periodic(const Duration(seconds: 60), (_) {
       final h = _history;
       if (mounted && h != null && h.branchName == _selectedBranch && !h.isLoading) _readHistory(h, h.refresh);
@@ -240,12 +259,94 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
     super.didUpdateWidget(oldWidget);
     if (widget.event.id != oldWidget.event.id ||
         widget.event.companySlug != oldWidget.event.companySlug) {
-      _initStream(force: true);
+      _invoicesStream = null; // build opens the new one
     }
   }
 
-  void _initStream({bool force = false}) {
-    if (_invoicesStream != null && !force) return;
+  /// Staff of this campaign's company list. The claims may still be loading.
+  bool get _isStaffLog => !widget.isPortalPreview && widget.event.id.isNotEmpty && ref.watch(isAdminProvider);
+
+  bool get _roleUnknown {
+    final user = ref.read(firebaseAuthProvider).currentUser;
+    return !widget.isPortalPreview &&
+        user != null &&
+        !user.isAnonymous &&
+        !ref.watch(isAdminProvider) &&
+        ref.watch(authClaimsProvider).isLoading;
+  }
+
+  late final List<PortalBranchOption> _pickable =
+      pickableBranches(widget.event.branchNames, widget.event.branchIds);
+
+  /// The ids receipts of the branch [name] are saved with. Empty when the
+  /// campaign was saved without ids: then the name decides, on the device.
+  List<String> _idsOf(String name) => {
+        for (final (i, n) in widget.event.branchNames.indexed)
+          if (n.trim() == name && i < widget.event.branchIds.length && widget.event.branchIds[i].trim().isNotEmpty)
+            widget.event.branchIds[i].trim(),
+      }.toList();
+
+  /// Every branch of the campaign has an id, so a receipt without one is of no
+  /// known branch.
+  late final bool _branchesHaveIds = _pickable.isNotEmpty && _pickable.every((b) => b.id.isNotEmpty);
+
+  StaffReceiptsView get _staffView {
+    final branch = _selectedBranch;
+    DateTime? from, until;
+    DateTime day(DateTime d, [int plus = 0]) => DateTime(d.year, d.month, d.day + plus);
+    switch (_dateFilter) {
+      case PromoterDateFilter.today:
+        final now = DateTime.now();
+        (from, until) = (day(now), day(now, 1));
+      case PromoterDateFilter.custom:
+        final start = _customSelectedDate ?? _customSelectedRange?.start;
+        final end = _customSelectedDate ?? _customSelectedRange?.end;
+        if (start != null && end != null) (from, until) = (day(start), day(end, 1));
+      case PromoterDateFilter.all:
+        break;
+    }
+    return StaffReceiptsView(
+      campaignId: widget.event.id,
+      branchIds: branch == null || branch.isEmpty ? const [] : _idsOf(branch),
+      from: from,
+      until: until,
+    );
+  }
+
+  StaffReceipts _ensureStaff() {
+    final view = _staffView;
+    final current = _staff;
+    if (current != null && current.view == view) return current;
+    current?.close();
+    return _staff = StaffReceipts(
+      firestore: ref.read(firestoreProvider),
+      source: ref.read(liveQuerySourceProvider),
+      view: view,
+      onChanged: () {
+        if (mounted) setState(() {});
+      },
+    );
+  }
+
+  void _pickBranch(String? name) {
+    if (_scrollController.hasClients) _scrollController.jumpTo(0);
+    setState(() {
+      _selectedBranch = name;
+      _picking = false;
+      _offersPin = name != null && _pinnedBranch == null;
+      _displayedCount = _pageSize;
+    });
+  }
+
+  /// A branch chip of the portal's preview.
+  void _pickChip(String? name) => setState(() {
+        _selectedBranch = name;
+        _portalBranchMissing = false;
+        _displayedCount = _pageSize;
+      });
+
+  void _initStream() {
+    if (_invoicesStream != null) return;
     final firestore = ref.read(firestoreProvider);
     Query<Map<String, dynamic>> query = firestore.collection('receipts_transactions');
     if (widget.event.id.isNotEmpty) {
@@ -265,6 +366,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
   @override
   void dispose() {
     _branchRefreshTimer?.cancel();
+    _staff?.close();
     _searchController.dispose();
     _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
@@ -422,10 +524,17 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
   Future<void> _loadPinnedBranch() async {
     final saved = await _branchStore.load(_branchIndex, [widget.event]);
     final name = saved?.nameIn(widget.event);
-    if (!mounted || name == null) return;
+    if (!mounted) return;
     setState(() {
-      _pinnedBranch = name;
-      _selectedBranch = name;
+      _branchReady = true;
+      if (name != null && _pickable.any((b) => b.name == name)) {
+        _pinnedBranch = name;
+        _selectedBranch = name;
+      } else if (_pickable.length == 1) {
+        _selectedBranch = _pickable.single.name;
+      } else {
+        _picking = _pickable.length > 1;
+      }
     });
   }
 
@@ -485,7 +594,10 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
       await _branchStore.save(_branchFor(branchName), _branchIndex, [widget.event]);
     }
     if (!mounted) return;
-    setState(() => _pinnedBranch = unpin ? null : branchName);
+    setState(() {
+      _pinnedBranch = unpin ? null : branchName;
+      _offersPin = false;
+    });
     _snack(unpin ? strings.branchUnpinnedSuccess : '${strings.branchPinnedSuccess}: $branchName');
   }
 
@@ -540,14 +652,15 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
     }
   }
 
-  bool _matchesStatusFilter(bool isValid) {
+  /// [accepted] is null while a receipt is under review: it is only in «الكل».
+  bool _matchesStatusFilter(bool? accepted) {
     switch (_statusFilter) {
       case PromoterStatusFilter.all:
         return true;
       case PromoterStatusFilter.accepted:
-        return isValid;
+        return accepted == true;
       case PromoterStatusFilter.rejected:
-        return !isValid;
+        return accepted == false;
     }
   }
 
@@ -587,246 +700,418 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
     final activeCountry = ref.watch(activeCountryProvider);
     final currencySymbol = activeCountry.currencySymbol;
 
-    _initStream();
-    _ensureBranchHistory();
+    final Widget child;
+    if (!_branchReady || _roleUnknown) {
+      child = _buildFrame(
+        context: context,
+        strings: strings,
+        isAr: isAr,
+        summary: null,
+        filters: null,
+        slivers: const [_loadingSliver],
+      );
+    } else if (_picking) {
+      child = _buildFrame(
+        context: context,
+        strings: strings,
+        isAr: isAr,
+        summary: null,
+        filters: null,
+        showDeviceNote: false,
+        slivers: [
+          SliverPadding(
+            padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.lg),
+            sliver: SliverToBoxAdapter(
+              child: BranchPickView(
+                strings: strings,
+                branches: _pickable,
+                selected: _selectedBranch,
+                // A rep's own receipts are on this phone: not slower.
+                allLabel: _isStaffLog ? strings.branchFirstAllSlower : strings.branchFirstAll,
+                onPicked: _pickBranch,
+              ),
+            ),
+          ),
+        ],
+      );
+    } else if (_isStaffLog) {
+      child = _buildStaffLog(context, strings, isAr, activeCountry, currencySymbol);
+    } else {
+      _initStream();
+      _ensureBranchHistory();
+      child = _buildRepLog(context, strings, isAr, activeCountry, currencySymbol);
+    }
 
     return M3Scope(
       child: Directionality(
         textDirection: isAr ? TextDirection.rtl : TextDirection.ltr,
-        child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-            stream: _invoicesStream,
-            builder: (context, snapshot) {
-              final cacheKey = widget.event.id.isNotEmpty ? widget.event.id : widget.event.companySlug;
-              final cachedInvoices = _cachedCampaignInvoices[cacheKey];
-
-              if (snapshot.hasError && (cachedInvoices == null || cachedInvoices.isEmpty)) {
-                return _buildFrame(
-                  context: context,
-                  strings: strings,
-                  isAr: isAr,
-                  summary: null,
-                  filters: null,
-                  slivers: [
-                    SliverFillRemaining(
-                      hasScrollBody: false,
-                      child: _buildErrorState(context, strings, snapshot.error),
-                    ),
-                  ],
-                );
-              }
-
-              // 1. Strictly Canonical Branches from Event definition
-              final List<String> canonicalBranches = widget.event.branchNames
-                  .map((b) => b.trim())
-                  .where((b) => b.isNotEmpty)
-                  .toList();
-
-              // 2. Filter transactions related to this campaign / company (both valid & rejected)
-              final List<Map<String, dynamic>> campaignInvoices;
-
-              if (snapshot.hasData && snapshot.data != null) {
-                final allDocs = snapshot.data!.docs;
-                final List<Map<String, dynamic>> parsedInvoices = [];
-                final history = _shownHistory;
-                final ownIds = allDocs.map((d) => d.id).toSet();
-                final rows = <MapEntry<String, Map<String, dynamic>>>[
-                  for (final doc in allDocs) MapEntry(doc.id, doc.data()),
-                  for (final r in history?.rows ?? const <Map<String, dynamic>>[])
-                    if (!ownIds.contains((r['id'] ?? '').toString()))
-                      MapEntry((r['id'] ?? '').toString(), r),
-                ];
-                for (final row in rows) {
-                  final doc = (id: row.key);
-                  final data = row.value;
-                  final cId = (data['campaignId'] ?? data['event_id'] ?? data['eventId'] ?? '').toString().trim();
-                  final cSlug = (data['companySlug'] ?? data['company_slug'] ?? '').toString().trim().toLowerCase();
-                  final targetComp = (data['targetCompany'] ?? data['target_company'] ?? '').toString().trim().toLowerCase();
-
-                  final eventSlug = widget.event.companySlug.trim().toLowerCase();
-                  final eventTarget = widget.event.targetCompany.trim().toLowerCase();
-
-                  final bool matchesCampaign = (widget.event.id.isNotEmpty && cId == widget.event.id) ||
-                      (widget.event.id.isEmpty && eventSlug.isNotEmpty && cSlug == eventSlug) ||
-                      (widget.event.id.isEmpty && eventTarget.isNotEmpty && targetComp.contains(eventTarget));
-
-                  if (!matchesCampaign) continue;
-
-                  final bool isExplicitlyValid = data['is_valid'] == true || data['status'] == 'accepted' || data['isValid'] == true;
-                  final bool isExplicitlyRejected = data['is_valid'] == false || data['status'] == 'rejected' || data['isValid'] == false || ((data['unfulfilled_conditions'] as List?)?.isNotEmpty ?? false);
-                  final bool isValid = isExplicitlyValid || (!isExplicitlyRejected && ((data['unfulfilled_conditions'] as List?)?.isEmpty ?? true));
-
-                  final rawBranch = (data['branch_detected'] ?? data['branch_name'] ?? data['branch'] ?? '').toString().trim();
-                  final identity = CanonicalBranchResolver.resolve(
-                    branchIds: widget.event.branchIds,
-                    branchNames: canonicalBranches,
-                    branchId: (data['branch_id'] ?? '').toString(),
-                    detectedName: rawBranch,
-                    receiptNumber: (data['receipt_number'] ?? '').toString(),
-                  );
-                  final canonicalBranch = identity.certain && identity.name.trim().isNotEmpty
-                      ? identity.name.trim()
-                      : rawBranch;
-
-                  if (isSupersededRefusal(data)) continue;
-
-                  parsedInvoices.add({
-                    'docId': doc.id,
-                    'id': doc.id,
-                    ...data,
-                    'is_computed_valid': isValid,
-                    'canonical_branch': canonicalBranch,
-                    'raw_branch': rawBranch,
-                  });
-                }
-                campaignInvoices = parsedInvoices;
-                _cachedCampaignInvoices[cacheKey] = parsedInvoices;
-              } else if (cachedInvoices != null && cachedInvoices.isNotEmpty) {
-                // Stale-While-Revalidate: render immediately in 0ms!
-                campaignInvoices = cachedInvoices;
-              } else {
-                campaignInvoices = [];
-              }
-
-              final int totalCampaignInvoices = campaignInvoices.length;
-              final int totalAcceptedInvoices = campaignInvoices.where((inv) => inv['is_computed_valid'] == true).length;
-              final int totalRejectedInvoices = campaignInvoices.where((inv) => inv['is_computed_valid'] == false).length;
-
-              // 3. Compute Invoice Counts per Canonical Branch
-              final Map<String, int> branchInvoiceCounts = {};
-              for (final b in canonicalBranches) {
-                branchInvoiceCounts[b] = 0;
-              }
-              for (final inv in campaignInvoices) {
-                if (_matchesStatusFilter(inv['is_computed_valid'] == true)) {
-                  final b = inv['canonical_branch'] as String;
-                  if (branchInvoiceCounts.containsKey(b)) {
-                    branchInvoiceCounts[b] = (branchInvoiceCounts[b] ?? 0) + 1;
-                  }
-                }
-              }
-
-              // 4. Apply Search & Filters
-              final searchQuery = _searchController.text.trim().toLowerCase().toEnglishDigits();
-
-              final filteredInvoices = campaignInvoices.where((inv) {
-                final bool isValid = inv['is_computed_valid'] == true;
-
-                // 1. Status Filter
-                if (!_matchesStatusFilter(isValid)) return false;
-
-                // 2. Strict Branch Filter (Exact Canonical Match)
-                final canonicalBranch = (inv['canonical_branch'] ?? '').toString();
-                if (_selectedBranch != null && _selectedBranch!.isNotEmpty) {
-                  if (canonicalBranch != _selectedBranch) {
-                    return false;
-                  }
-                }
-
-                // 3. Date Filter
-                final dt = _parseDateTime(inv['timestamp'], inv['receipt_date']);
-                if (!_matchesDateFilter(dt)) {
-                  return false;
-                }
-
-                // 4. Search Query Filter
-                if (searchQuery.isNotEmpty) {
-                  final rawBranch = (inv['raw_branch'] ?? '').toString();
-                  final storeChain = (inv['store_chain_detected'] ?? inv['retail_chain_name'] ?? '').toString().trim();
-                  final receiptNumber = (inv['receipt_number'] ?? '').toString().trim().toLowerCase();
-                  final customerPhone = (inv['customerPhone'] ?? inv['customer_phone'] ?? '').toString().trim();
-                  final customerName = (inv['customerName'] ?? inv['customer_name'] ?? '').toString().trim().toLowerCase();
-                  final receiptDate = (inv['receipt_date'] ?? '').toString().trim().toLowerCase();
-
-                  final matchesReceipt = receiptNumber.contains(searchQuery);
-                  final matchesPhone = customerPhone.toEnglishDigits().contains(searchQuery);
-                  final matchesName = customerName.contains(searchQuery);
-                  final matchesDate = receiptDate.contains(searchQuery);
-                  final matchesBranch = canonicalBranch.toLowerCase().contains(searchQuery) ||
-                      rawBranch.toLowerCase().contains(searchQuery);
-                  final matchesStore = storeChain.toLowerCase().contains(searchQuery);
-
-                  if (!matchesReceipt &&
-                      !matchesPhone &&
-                      !matchesName &&
-                      !matchesDate &&
-                      !matchesBranch &&
-                      !matchesStore) {
-                    return false;
-                  }
-                }
-
-                return true;
-              }).toList();
-
-              // Sort by timestamp descending (newest first)
-              filteredInvoices.sort((a, b) {
-                final dtA = _parseDateTime(a['timestamp'], a['receipt_date']) ??
-                    DateTime.fromMillisecondsSinceEpoch(0);
-                final dtB = _parseDateTime(b['timestamp'], b['receipt_date']) ??
-                    DateTime.fromMillisecondsSinceEpoch(0);
-                return dtB.compareTo(dtA);
-              });
-
-              // Compute Summary Stats
-              double totalSales = 0.0;
-              for (final inv in filteredInvoices) {
-                final val = (inv['target_company_total'] ?? inv['total_value'] as num?)?.toDouble() ?? 0.0;
-                totalSales += val;
-              }
-
-              final Widget list;
-              if (snapshot.connectionState == ConnectionState.waiting && campaignInvoices.isEmpty) {
-                list = const SliverFillRemaining(
-                  hasScrollBody: false,
-                  child: Center(child: CircularProgressIndicator()),
-                );
-              } else if (filteredInvoices.isEmpty) {
-                list = SliverToBoxAdapter(child: _buildEmptyState(context, strings));
-              } else {
-                list = _buildInvoicesList(
-                  context: context,
-                  strings: strings,
-                  invoices: filteredInvoices,
-                  currencySymbol: currencySymbol,
-                  activeCountry: activeCountry,
-                  isAr: isAr,
-                );
-              }
-
-              return _buildFrame(
-                context: context,
-                strings: strings,
-                isAr: isAr,
-                summary: _buildSummary(
-                  context: context,
-                  strings: strings,
-                  filteredCount: filteredInvoices.length,
-                  totalRejected: totalRejectedInvoices,
-                  totalSales: totalSales,
-                  currencySymbol: currencySymbol,
-                  isAr: isAr,
-                ),
-                filters: _buildFilterControls(
-                  context: context,
-                  strings: strings,
-                  availableBranches: canonicalBranches,
-                  branchCounts: branchInvoiceCounts,
-                  totalCount: totalCampaignInvoices,
-                  acceptedCount: totalAcceptedInvoices,
-                  rejectedCount: totalRejectedInvoices,
-                  isAr: isAr,
-                ),
-                slivers: [
-                  if (_shownHistory case final h? when h.otherSessionCount > 0)
-                    SliverToBoxAdapter(child: _buildOtherSessionsNote(context, isAr, h.otherSessionCount)),
-                  list,
-                  if (_shownHistory case final h? when _needsOlder(h))
-                    SliverToBoxAdapter(child: _buildOlderFooter(context, isAr, h)),
-                ],
-              );
-            },
-          ),
+        child: child,
       ),
+    );
+  }
+
+  static const Widget _loadingSliver = SliverFillRemaining(
+    hasScrollBody: false,
+    child: Center(child: CircularProgressIndicator()),
+  );
+
+  /// TAG-236: staff see the receipts of the picked branch and period, live.
+  Widget _buildStaffLog(
+    BuildContext context,
+    AppStrings strings,
+    bool isAr,
+    CountryCurrency activeCountry,
+    String currencySymbol,
+  ) {
+    final staff = _ensureStaff();
+    final failed = staff.freshness.state == DataFreshness.failed;
+    if (failed && staff.docs.isEmpty) {
+      return _buildFrame(
+        context: context,
+        strings: strings,
+        isAr: isAr,
+        summary: null,
+        filters: null,
+        slivers: [
+          SliverFillRemaining(
+            hasScrollBody: false,
+            child: _buildErrorState(context, strings, staff.freshness.error, onRetry: staff.refresh),
+          ),
+        ],
+      );
+    }
+    final docs = staff.docs;
+    return _buildLog(
+      context: context,
+      strings: strings,
+      isAr: isAr,
+      activeCountry: activeCountry,
+      currencySymbol: currencySymbol,
+      campaignInvoices: _parsed(docs, () => [
+            for (final d in docs) MapEntry(d.id, d.data() as Map<String, dynamic>? ?? const {}),
+          ]),
+      waiting: !staff.isAnswered && !failed,
+      staff: staff,
+    );
+  }
+
+  /// This phone's receipts (or everything the portal's preview may read), with
+  /// the branch history of a rep.
+  Widget _buildRepLog(
+    BuildContext context,
+    AppStrings strings,
+    bool isAr,
+    CountryCurrency activeCountry,
+    String currencySymbol,
+  ) {
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: _invoicesStream,
+      builder: (context, snapshot) {
+        final cacheKey = widget.event.id.isNotEmpty ? widget.event.id : widget.event.companySlug;
+        final cachedInvoices = _cachedCampaignInvoices[cacheKey];
+
+        if (snapshot.hasError && (cachedInvoices == null || cachedInvoices.isEmpty)) {
+          return _buildFrame(
+            context: context,
+            strings: strings,
+            isAr: isAr,
+            summary: null,
+            filters: null,
+            slivers: [
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: _buildErrorState(context, strings, snapshot.error),
+              ),
+            ],
+          );
+        }
+
+        // Stale-While-Revalidate: render immediately in 0ms!
+        var campaignInvoices = cachedInvoices ?? const <Map<String, dynamic>>[];
+        if (snapshot.data case final data?) {
+          final history = _shownHistory?.rows ?? const <Map<String, dynamic>>[];
+          campaignInvoices = _cachedCampaignInvoices[cacheKey] = _parsed((data, history), () {
+            final ownIds = data.docs.map((d) => d.id).toSet();
+            return [
+              for (final doc in data.docs) MapEntry(doc.id, doc.data()),
+              for (final r in history)
+                if (!ownIds.contains((r['id'] ?? '').toString())) MapEntry((r['id'] ?? '').toString(), r),
+            ];
+          });
+        }
+
+        return _buildLog(
+          context: context,
+          strings: strings,
+          isAr: isAr,
+          activeCountry: activeCountry,
+          currencySymbol: currencySymbol,
+          campaignInvoices: campaignInvoices,
+          waiting: snapshot.connectionState == ConnectionState.waiting,
+        );
+      },
+    );
+  }
+
+  /// The campaign's branches as the event writes them.
+  late final List<String> _canonicalBranches =
+      widget.event.branchNames.map((b) => b.trim()).where((b) => b.isNotEmpty).toList();
+
+  Object? _parsedFrom;
+  List<Map<String, dynamic>> _parsedRows = const [];
+
+  /// The receipts with their status and branch, worked out once per answer and
+  /// not again with every letter of a search (TAG-236).
+  List<Map<String, dynamic>> _parsed(
+    Object from,
+    List<MapEntry<String, Map<String, dynamic>>> Function() rows,
+  ) {
+    if (_parsedFrom == from) return _parsedRows;
+    _parsedFrom = from;
+    return _parsedRows = _parse(rows());
+  }
+
+  /// Accepted (true), rejected (false), or still under review (null).
+  static bool? _isAccepted(Map<String, dynamic> data) {
+    if (data['status'] == 'pending_review') return null;
+    if (data['is_valid'] == true || data['status'] == 'accepted' || data['isValid'] == true) return true;
+    final unmet = (data['unfulfilled_conditions'] as List?)?.isNotEmpty ?? false;
+    if (data['is_valid'] == false || data['status'] == 'rejected' || data['isValid'] == false || unmet) return false;
+    return true;
+  }
+
+  List<Map<String, dynamic>> _parse(List<MapEntry<String, Map<String, dynamic>>> rows) {
+    final canonicalBranches = _canonicalBranches;
+    final List<Map<String, dynamic>> parsedInvoices = [];
+    for (final row in rows) {
+      final doc = (id: row.key);
+      final data = row.value;
+      final cId = (data['campaignId'] ?? data['event_id'] ?? data['eventId'] ?? '').toString().trim();
+      final cSlug = (data['companySlug'] ?? data['company_slug'] ?? '').toString().trim().toLowerCase();
+      final targetComp = (data['targetCompany'] ?? data['target_company'] ?? '').toString().trim().toLowerCase();
+
+      final eventSlug = widget.event.companySlug.trim().toLowerCase();
+      final eventTarget = widget.event.targetCompany.trim().toLowerCase();
+
+      final bool matchesCampaign = (widget.event.id.isNotEmpty && cId == widget.event.id) ||
+          (widget.event.id.isEmpty && eventSlug.isNotEmpty && cSlug == eventSlug) ||
+          (widget.event.id.isEmpty && eventTarget.isNotEmpty && targetComp.contains(eventTarget));
+
+      if (!matchesCampaign) continue;
+
+      final rawBranch = (data['branch_detected'] ?? data['branch_name'] ?? data['branch'] ?? '').toString().trim();
+      final identity = CanonicalBranchResolver.resolve(
+        branchIds: widget.event.branchIds,
+        branchNames: canonicalBranches,
+        branchId: (data['branch_id'] ?? '').toString(),
+        detectedName: rawBranch,
+        receiptNumber: (data['receipt_number'] ?? '').toString(),
+      );
+      final canonicalBranch = identity.certain && identity.name.trim().isNotEmpty
+          ? identity.name.trim()
+          : rawBranch;
+
+      if (isSupersededRefusal(data)) continue;
+
+      parsedInvoices.add({
+        'docId': doc.id,
+        'id': doc.id,
+        ...data,
+        'is_computed_valid': _isAccepted(data),
+        'canonical_branch': canonicalBranch,
+        'raw_branch': rawBranch,
+      });
+    }
+    return parsedInvoices;
+  }
+
+  /// [staff] is null for a rep and in the portal's preview.
+  Widget _buildLog({
+    required BuildContext context,
+    required AppStrings strings,
+    required bool isAr,
+    required CountryCurrency activeCountry,
+    required String currencySymbol,
+    required List<Map<String, dynamic>> campaignInvoices,
+    required bool waiting,
+    StaffReceipts? staff,
+  }) {
+    final canonicalBranches = _canonicalBranches;
+
+    // Compute Invoice Counts per Canonical Branch (the preview's chips)
+    final Map<String, int> branchInvoiceCounts = {};
+    for (final b in canonicalBranches) {
+      branchInvoiceCounts[b] = 0;
+    }
+    for (final inv in campaignInvoices) {
+      if (_matchesStatusFilter(inv['is_computed_valid'] as bool?)) {
+        final b = inv['canonical_branch'] as String;
+        if (branchInvoiceCounts.containsKey(b)) {
+          branchInvoiceCounts[b] = (branchInvoiceCounts[b] ?? 0) + 1;
+        }
+      }
+    }
+
+    // 4. Apply Search & Filters
+    final searchQuery = _searchController.text.trim().toLowerCase().toEnglishDigits();
+
+    final branchFromServer = staff != null && staff.view.branchIds.isNotEmpty;
+
+    final inScope = campaignInvoices.where((inv) {
+      // 1. Strict Branch Filter (Exact Canonical Match)
+      final canonicalBranch = (inv['canonical_branch'] ?? '').toString();
+      if (!branchFromServer && _selectedBranch != null && _selectedBranch!.isNotEmpty) {
+        if (canonicalBranch != _selectedBranch) {
+          return false;
+        }
+      }
+
+      // 2. Date Filter
+      final dt = _parseDateTime(inv['timestamp'], inv['receipt_date']);
+      if (!_matchesDateFilter(dt)) {
+        return false;
+      }
+
+      // 3. Search Query Filter
+      if (searchQuery.isNotEmpty) {
+        final rawBranch = (inv['raw_branch'] ?? '').toString();
+        final storeChain = (inv['store_chain_detected'] ?? inv['retail_chain_name'] ?? '').toString().trim();
+        final receiptNumber = (inv['receipt_number'] ?? '').toString().trim().toLowerCase();
+        final customerPhone = (inv['customerPhone'] ?? inv['customer_phone'] ?? '').toString().trim();
+        final customerName = (inv['customerName'] ?? inv['customer_name'] ?? '').toString().trim().toLowerCase();
+        final receiptDate = (inv['receipt_date'] ?? '').toString().trim().toLowerCase();
+
+        final matchesReceipt = receiptNumber.contains(searchQuery);
+        final matchesPhone = customerPhone.toEnglishDigits().contains(searchQuery);
+        final matchesName = customerName.contains(searchQuery);
+        final matchesDate = receiptDate.contains(searchQuery);
+        final matchesBranch = canonicalBranch.toLowerCase().contains(searchQuery) ||
+            rawBranch.toLowerCase().contains(searchQuery);
+        final matchesStore = storeChain.toLowerCase().contains(searchQuery);
+
+        if (!matchesReceipt &&
+            !matchesPhone &&
+            !matchesName &&
+            !matchesDate &&
+            !matchesBranch &&
+            !matchesStore) {
+          return false;
+        }
+      }
+
+      return true;
+    }).toList();
+    final filteredInvoices =
+        inScope.where((inv) => _matchesStatusFilter(inv['is_computed_valid'] as bool?)).toList();
+
+    // TAG-236: the counts are of the listed branch, period and search. The
+    // portal's preview still counts everything it read.
+    final counted = widget.isPortalPreview ? campaignInvoices : inScope;
+    final acceptedCount = counted.where((inv) => inv['is_computed_valid'] == true).length;
+    final rejectedCount = counted.where((inv) => inv['is_computed_valid'] == false).length;
+
+    // Sort by timestamp descending (newest first)
+    filteredInvoices.sort((a, b) {
+      final dtA = _parseDateTime(a['timestamp'], a['receipt_date']) ??
+          DateTime.fromMillisecondsSinceEpoch(0);
+      final dtB = _parseDateTime(b['timestamp'], b['receipt_date']) ??
+          DateTime.fromMillisecondsSinceEpoch(0);
+      return dtB.compareTo(dtA);
+    });
+
+    // Compute Summary Stats
+    double totalSales = 0.0;
+    for (final inv in filteredInvoices) {
+      final val = (inv['target_company_total'] ?? inv['total_value'] as num?)?.toDouble() ?? 0.0;
+      totalSales += val;
+    }
+
+    final Widget list;
+    if (waiting && (campaignInvoices.isEmpty || (staff != null && filteredInvoices.isEmpty))) {
+      list = _loadingSliver;
+    } else if (filteredInvoices.isEmpty) {
+      list = SliverToBoxAdapter(child: _buildEmptyState(context, strings));
+    } else {
+      list = _buildInvoicesList(
+        context: context,
+        strings: strings,
+        invoices: filteredInvoices,
+        currencySymbol: currencySymbol,
+        activeCountry: activeCountry,
+        isAr: isAr,
+      );
+    }
+
+    // A number that is not the whole number never looks like it.
+    final partial = staff != null && !staff.isAnswered;
+    final more = (staff?.hasMore ?? false) || (_shownHistory?.hasMore ?? false) ? '+' : '';
+    String shown(Object n, [String more = '']) => partial ? '…' : '$n$more';
+
+    return _buildFrame(
+      context: context,
+      strings: strings,
+      isAr: isAr,
+      summary: _buildSummary(
+        context: context,
+        strings: strings,
+        filteredCount: shown(filteredInvoices.length, staff == null ? '' : more),
+        rejected: rejectedCount == 0 ? null : shown(rejectedCount, staff == null ? '' : more),
+        sales: shown(
+          totalSales.toStringAsFixed(totalSales == totalSales.roundToDouble() ? 0 : 2),
+          staff == null ? '' : more,
+        ),
+        currencySymbol: currencySymbol,
+        isAr: isAr,
+      ),
+      filters: _buildFilterControls(
+        context: context,
+        strings: strings,
+        availableBranches: canonicalBranches,
+        branchCounts: branchInvoiceCounts,
+        totalCount: campaignInvoices.length,
+        acceptedCount: shown(acceptedCount, more),
+        rejectedCount: shown(rejectedCount, more),
+        isAr: isAr,
+      ),
+      slivers: [
+        if (staff != null && campaignInvoices.isNotEmpty)
+          SliverToBoxAdapter(
+            child: SavedDataNotice(
+              freshness: staff.freshness,
+              isAr: isAr,
+              newestOnly: partial && !staff.view.isPaged,
+              padding: const EdgeInsets.fromLTRB(TashilSpacing.lg, TashilSpacing.sm, TashilSpacing.lg, 0),
+              onRefresh: staff.refresh,
+            ),
+          ),
+        if (_shownHistory case final h? when h.otherSessionCount > 0)
+          SliverToBoxAdapter(child: _buildOtherSessionsNote(context, isAr, h.otherSessionCount)),
+        list,
+        if (_shownHistory case final h? when _needsOlder(h))
+          SliverToBoxAdapter(
+            child: _buildOlderFooter(
+              context,
+              isAr,
+              text: isAr
+                  ? 'الأرقام من أحدث ${h.rows.length} فاتورة في الفرع، وفيه أقدم.'
+                  : 'Counted from the newest ${h.rows.length} receipts of the branch. There are older ones.',
+              loading: h.isLoading,
+              failed: _olderFailed,
+              onPressed: () => _loadOlder(h),
+            ),
+          ),
+        if (staff != null && staff.hasMore)
+          SliverToBoxAdapter(
+            child: _buildOlderFooter(
+              context,
+              isAr,
+              text: strings.receiptsNewestOnly(staff.docs.length),
+              loading: staff.isLoadingOlder,
+              failed: staff.olderFailed,
+              onPressed: staff.loadOlder,
+            ),
+          ),
+      ],
     );
   }
 
@@ -839,6 +1124,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
     required Widget? summary,
     required Widget? filters,
     required List<Widget> slivers,
+    bool showDeviceNote = true,
   }) {
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
@@ -874,7 +1160,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (isAnonymous)
+              if (isAnonymous && showDeviceNote)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(
                     TashilSpacing.lg,
@@ -966,9 +1252,9 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
   Widget _buildSummary({
     required BuildContext context,
     required AppStrings strings,
-    required int filteredCount,
-    required int totalRejected,
-    required double totalSales,
+    required String filteredCount,
+    required String? rejected,
+    required String sales,
     required String currencySymbol,
     required bool isAr,
   }) {
@@ -993,16 +1279,15 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
         ],
         trailingValue: '$filteredCount فاتورة',
         facts: [
-          if (totalRejected > 0)
+          if (rejected != null)
             SummaryFact(
               label: isAr ? 'المرفوضة' : 'Rejected',
-              value: isAr ? '$totalRejected مرفوضة' : '$totalRejected Rejected',
+              value: isAr ? '$rejected مرفوضة' : '$rejected Rejected',
               icon: Icons.cancel_rounded,
             ),
           SummaryFact(
             label: isAr ? 'المبيعات' : 'Sales',
-            value:
-                '${totalSales.toStringAsFixed(totalSales == totalSales.roundToDouble() ? 0 : 2)} $currencySymbol',
+            value: '$sales $currencySymbol',
             icon: Icons.payments_rounded,
           ),
         ],
@@ -1017,15 +1302,12 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
     required List<String> availableBranches,
     required Map<String, int> branchCounts,
     required int totalCount,
-    required int acceptedCount,
-    required int rejectedCount,
+    required String acceptedCount,
+    required String rejectedCount,
     required bool isAr,
   }) {
     final textTheme = Theme.of(context).textTheme;
     final hasBranch = _selectedBranch != null && _selectedBranch!.isNotEmpty;
-    final isPinned = hasBranch && _pinnedBranch == _selectedBranch;
-    // The branch has receipts older than the counted ones.
-    final more = (_shownHistory?.hasMore ?? false) ? '+' : '';
 
     Widget chipRow(List<Widget> chips) => SingleChildScrollView(
           scrollDirection: Axis.horizontal,
@@ -1050,50 +1332,43 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
               padding: const EdgeInsets.fromLTRB(TashilSpacing.lg, 0, TashilSpacing.lg, TashilSpacing.sm),
               child: ReportScopeLine(text: strings.portalBranchNotInCampaign(widget.portalBranch!.name)),
             ),
-          // 1. Branch + pin action
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.lg),
-            child: Row(
-              children: [
-                Expanded(child: Text(strings.branchField, style: textTheme.titleSmall)),
-                if (hasBranch && !widget.isPortalPreview)
-                  TextButton.icon(
-                    onPressed: () => _togglePinBranch(_selectedBranch!),
-                    icon: Icon(isPinned ? Icons.push_pin_rounded : Icons.push_pin_outlined),
-                    label: Text(isPinned ? strings.pinnedBranchBadge : strings.pinMyBranchTooltip),
-                  ),
-              ],
+          // 1. Branch
+          if (widget.isPortalPreview) ...[
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.lg),
+              child: Text(strings.branchField, style: textTheme.titleSmall),
             ),
-          ),
-          const SizedBox(height: TashilSpacing.xs),
-          chipRow([
-            ChoiceChip(
-              avatar: const Icon(Icons.all_inclusive_rounded),
-              label: Text('${strings.promoterAllBranchesOption} ($totalCount)'),
-              selected: !hasBranch,
-              onSelected: (selected) {
-                setState(() {
-                  _selectedBranch = null;
-                  _portalBranchMissing = false;
-                  _displayedCount = _pageSize;
-                });
-              },
-            ),
-            for (final branchName in availableBranches)
+            const SizedBox(height: TashilSpacing.xs),
+            chipRow([
               ChoiceChip(
-                avatar: _pinnedBranch == branchName ? const Icon(Icons.push_pin_rounded) : null,
-                label: Text('$branchName (${branchCounts[branchName] ?? 0}${_selectedBranch == branchName ? more : ''})'),
-                selected: _selectedBranch == branchName,
-                onSelected: (selected) {
-                  setState(() {
-                    _selectedBranch = selected ? branchName : null;
-                    _portalBranchMissing = false;
-                    _displayedCount = _pageSize;
-                  });
-                },
+                avatar: const Icon(Icons.all_inclusive_rounded),
+                label: Text('${strings.promoterAllBranchesOption} ($totalCount)'),
+                selected: !hasBranch,
+                onSelected: (_) => _pickChip(null),
               ),
-          ]),
-          const SizedBox(height: TashilSpacing.md),
+              for (final branchName in availableBranches)
+                ChoiceChip(
+                  label: Text('$branchName (${branchCounts[branchName] ?? 0})'),
+                  selected: _selectedBranch == branchName,
+                  onSelected: (selected) => _pickChip(selected ? branchName : null),
+                ),
+            ]),
+            const SizedBox(height: TashilSpacing.md),
+          ] else if (_pickable.isNotEmpty) ...[
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.lg),
+              child: BranchHeader(
+                strings: strings,
+                branch: hasBranch ? _selectedBranch : null,
+                isPinned: hasBranch && _pinnedBranch == _selectedBranch,
+                offersPin: _offersPin,
+                onTogglePin: () => _togglePinBranch(_selectedBranch!),
+                onDismissOffer: () => setState(() => _offersPin = false),
+                onChange: _pickable.length > 1 ? () => setState(() => _picking = true) : null,
+              ),
+            ),
+            const SizedBox(height: TashilSpacing.md),
+          ],
 
           // 2. Search (C-09)
           Padding(
@@ -1105,7 +1380,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
           // 3. Date and status (C-11)
           chipRow(_buildDateFilterChips(context, strings, isAr)),
           const SizedBox(height: TashilSpacing.sm),
-          chipRow(_buildStatusFilterChips(strings, acceptedCount, rejectedCount, more, isAr)),
+          chipRow(_buildStatusFilterChips(strings, acceptedCount, rejectedCount, isAr)),
         ],
       ),
     );
@@ -1288,9 +1563,8 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
 
   List<Widget> _buildStatusFilterChips(
     AppStrings strings,
-    int acceptedCount,
-    int rejectedCount,
-    String more,
+    String acceptedCount,
+    String rejectedCount,
     bool isAr,
   ) {
     return [
@@ -1298,13 +1572,13 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
       _buildStatusChip(
         label: isAr ? 'المعتمدة' : 'Accepted',
         filter: PromoterStatusFilter.accepted,
-        count: '$acceptedCount$more',
+        count: acceptedCount,
         icon: Icons.check_circle_rounded,
       ),
       _buildStatusChip(
         label: isAr ? 'المرفوضة' : 'Rejected',
         filter: PromoterStatusFilter.rejected,
-        count: '$rejectedCount$more',
+        count: rejectedCount,
         icon: Icons.cancel_rounded,
       ),
     ];
@@ -1438,9 +1712,9 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
     final dt = _parseDateTime(data['timestamp'], receiptDate);
     final formattedTime = dt != null ? DateFormat('yyyy-MM-dd hh:mm a').format(dt) : receiptDate;
 
-    final bool isExplicitlyValid = data['is_valid'] == true || data['status'] == 'accepted' || data['isValid'] == true;
-    final bool isExplicitlyRejected = data['is_valid'] == false || data['status'] == 'rejected' || data['isValid'] == false || ((data['unfulfilled_conditions'] as List?)?.isNotEmpty ?? false);
-    final bool isValid = isExplicitlyValid || (!isExplicitlyRejected && ((data['unfulfilled_conditions'] as List?)?.isEmpty ?? true));
+    final accepted = _isAccepted(data);
+    final isValid = accepted != false;
+    final underReview = accepted == null;
     final rejectionReason = (data['rejection_reason'] ?? '').toString().trim();
 
     final List<String> unfulfilledConditions = [];
@@ -1516,10 +1790,20 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
                     ),
                     _detail(
                       context,
-                      isValid ? Icons.verified_rounded : Icons.cancel_rounded,
-                      isValid ? 'معتمدة ومقبولة' : 'مرفوضة وغير مقبولة',
-                      color: isValid ? scheme.primary : scheme.error,
+                      underReview
+                          ? Icons.hourglass_top_rounded
+                          : isValid
+                              ? Icons.verified_rounded
+                              : Icons.cancel_rounded,
+                      underReview
+                          ? strings.receiptUnderReview
+                          : isValid
+                              ? 'معتمدة ومقبولة'
+                              : 'مرفوضة وغير مقبولة',
+                      color: underReview ? null : (isValid ? scheme.primary : scheme.error),
                     ),
+                    if (_staff != null && _branchesHaveIds && (data['branch_id'] ?? '').toString().trim().isEmpty)
+                      _detail(context, Icons.wrong_location_outlined, strings.receiptWithoutBranch, color: scheme.error),
                     if (branch.isNotEmpty || storeChain.isNotEmpty)
                       _detail(
                         context,
@@ -1934,6 +2218,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
     } finally {
       if (mounted) {
         setState(() => _recheckingDocIds.remove(docId));
+        unawaited(_staff?.reload(docId));
       }
     }
   }
@@ -3003,27 +3288,31 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
   }
 
   /// TAG-219: the list holds the newest receipts of the branch only.
-  Widget _buildOlderFooter(BuildContext context, bool isAr, BranchHistory history) {
+  Widget _buildOlderFooter(
+    BuildContext context,
+    bool isAr, {
+    required String text,
+    required bool loading,
+    required bool failed,
+    required VoidCallback onPressed,
+  }) {
     final theme = Theme.of(context);
-    final count = history.rows.length;
     return Padding(
       padding: const EdgeInsets.fromLTRB(TashilSpacing.lg, 0, TashilSpacing.lg, TashilSpacing.lg),
       child: Column(
         children: [
           Text(
-            _olderFailed
+            failed
                 ? (isAr ? 'الفواتير الأقدم ما اتحمّلتش. جرّب تاني.' : 'Older receipts did not load. Try again.')
-                : (isAr
-                    ? 'الأرقام من أحدث $count فاتورة في الفرع، وفيه أقدم.'
-                    : 'Counted from the newest $count receipts of the branch. There are older ones.'),
+                : text,
             textAlign: TextAlign.center,
             style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
           ),
           const SizedBox(height: TashilSpacing.sm),
           FilledButton.tonalIcon(
             key: const Key('promoter_invoices_older'),
-            onPressed: history.isLoading ? null : () => _loadOlder(history),
-            icon: history.isLoading
+            onPressed: loading ? null : onPressed,
+            icon: loading
                 ? const SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2))
                 : const Icon(Icons.history_rounded),
             label: Text(isAr ? 'فواتير أقدم' : 'Older receipts'),
@@ -3065,13 +3354,13 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
     );
   }
 
-  Widget _buildErrorState(BuildContext context, AppStrings strings, Object? error) {
+  Widget _buildErrorState(BuildContext context, AppStrings strings, Object? error, {VoidCallback? onRetry}) {
     return EmptyState(
       icon: Icons.error_outline_rounded,
       title: AppErrorHandler.getFriendlyMessage(error, defaultMessage: 'حدث خطأ أثناء تحميل الفواتير'),
       action: FilledButton.tonal(
-        onPressed: () => Navigator.of(context).pop(),
-        child: Text(strings.close),
+        onPressed: onRetry ?? () => Navigator.of(context).pop(),
+        child: Text(onRetry == null ? strings.close : strings.wheelTryAgain),
       ),
     );
   }

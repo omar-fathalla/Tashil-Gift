@@ -251,7 +251,6 @@ void main() {
       expect(ar.repBalanceInvoices(0), '0 فاتورة');
       expect(ar.repBalancePieces(3), '3 قطعة');
       expect(ar.repBalanceBackToToday, 'الرجوع لليوم الحالي');
-      expect(ar.repBalanceUnpin, 'إلغاء التثبيت');
       expect(ar.repBalanceLongDate(DateTime(2026, 12, 7)), 'الإثنين، 7 ديسمبر 2026');
       expect(AppStrings.fromLocale('en').repBalanceLongDate(DateTime(2026, 12, 7)), 'Monday, 7 December 2026');
     });
