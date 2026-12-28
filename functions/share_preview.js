@@ -650,14 +650,16 @@ function buildPreviewHtml({ pageTitle, pageDescription, companyLogoUrl }) {
             var files = performance.getEntriesByType('resource');
             for (var i = 0; i < files.length; i++) {
               if (files[i].name.indexOf('main.dart.js') !== -1) {
-                r.jsStart = files[i].startTime;
+                // TAG-249: fetched once, then asked for again from the cache.
+                if (r.jsStart === undefined) r.jsStart = files[i].startTime;
                 r.jsEnd = files[i].responseEnd;
-                r.jsSent = files[i].transferSize;
+                r.jsSent = (r.jsSent || 0) + files[i].transferSize;
                 r.jsSize = files[i].decodedBodySize;
               } else if (files[i].name.indexOf('canvaskit.wasm') !== -1) {
                 r.wasmEnd = files[i].responseEnd;
               }
             }
+            r.files = window.__tashilFiles;
             if (navigator.connection) r.net = navigator.connection.effectiveType;
             navigator.sendBeacon(url, JSON.stringify(r));
           } catch (e) {}
