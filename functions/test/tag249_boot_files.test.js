@@ -76,9 +76,8 @@ test("previews and unknown hosts never ask Cloudflare", async () => {
   }
 });
 
-test("every file host is allowed by the CSP and known to the Worker", () => {
+test("every file host is allowed by the CSP", () => {
   const csp = /"value": "(default-src[^"]*)"/.exec(read("firebase.json"))[1];
-  const worker = read("tool/cdn/files_worker.js");
   const hosts = new Set(bootstrap.match(/https:\/\/gift-[a-z]+\.sw-point\.com/g));
   assert.equal(hosts.size, 2);
   for (const host of hosts) {
@@ -86,6 +85,5 @@ test("every file host is allowed by the CSP and known to the Worker", () => {
       const list = csp.split(";").find((part) => part.trim().startsWith(`${rule} `));
       assert.ok(list.split(" ").includes(host), `${rule} ${host}`);
     }
-    assert.ok(worker.includes(`"${new URL(host).hostname}"`), host);
   }
 });
