@@ -14,6 +14,8 @@ const BOOT_LOG_MAX_INSTANCES = 2;
 
 const PAGES = new Set(["c", "client", "promoter", "submit", "e", "event", "portal", "p", "brand",
   "company", "ops", "agency", "operations", "ep", "event-portal", "admin", "login", "auth", "root"]);
+// Where main.dart.js came from (web/flutter_bootstrap.js).
+const FILE_SOURCES = new Set(["cdn", "fallback", "skipped", "site"]);
 const NETWORKS = new Set(["slow-2g", "2g", "3g", "4g"]);
 
 function int(v, max) {
@@ -59,6 +61,7 @@ function parseBootReport(body, headers = {}) {
     // Same build = same size; it stands for the release number.
     jsSize: int(d.jsSize, MAX_BYTES),
     wasmEndMs: int(d.wasmEnd, MAX_MS),
+    files: FILE_SOURCES.has(d.files) ? d.files : null,
     wasHidden: d.hid === true,
     net: NETWORKS.has(d.net) ? d.net : null,
     host: hostOf(headers.origin),
