@@ -216,7 +216,7 @@ void main() {
     await _size(tester, const Size(360, 780));
     await tester.pumpWidget(_host(CampaignGiftBalanceDialog(event: _event()), _spend));
     await tester.pumpAndSettle();
-    expect(find.text('إلغاء التثبيت'), findsOneWidget);
+    expect(find.byTooltip(AppStrings.fromLocale('ar').unpinBranchTooltip), findsOneWidget);
   });
 
   testWidgets('show() opens it and «إغلاق نافذة الرصيد» closes it', (tester) async {

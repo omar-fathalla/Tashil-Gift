@@ -19,6 +19,7 @@ import '../../../admin/domain/event_model.dart';
 import '../../../company_portal/domain/portal_branch_filter.dart';
 import '../../domain/branch_spend.dart';
 import '../../domain/rep_branch_store.dart';
+import 'branch_first.dart';
 
 /// Gift stock for the delegate: the daily disbursal log (date navigation)
 /// and each branch's remaining stock (TAG-109, M3 kit; `docs/m3-catalog.md`).
@@ -29,7 +30,10 @@ import '../../domain/rep_branch_store.dart';
 ///   680dp wide on medium and up (the brand portal previews it on desktop).
 /// * Mode: C-06 connected button group («حركة السحب…» / «رصيد ومخزون
 ///   الهدايا»).
-/// * Branch: C-10 select menu (`DropdownMenu`) and a pin/unpin text button.
+/// * Branch: with no pinned branch the dialog opens on [BranchPickView] and
+///   asks the server for nothing until one is picked (TAG-236); then
+///   [BranchHeader] with the pin and «تغيير». The brand portal's preview
+///   keeps the C-10 select menu (`DropdownMenu`).
 /// * Date: C-02 previous/next icon buttons, the date as a C-01 tonal button
 ///   opening the date picker (C-14), C-11 chips for today and all time.
 /// * Numbers: P-07 [SummaryCard] (gifts given as the prominent value;
@@ -92,6 +96,12 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
   /// The saved branch was looked up, so the log is asked for once.
   bool _branchReady = false;
   String? _pinnedBranchKey;
+
+  /// TAG-236: the branch list is on screen, not a branch.
+  bool _picking = false;
+
+  /// The branch was picked here and nothing was said about pinning it yet.
+  bool _offersPin = false;
 
   // View Tabs: 0 = Daily Disbursals / Handover, 1 = Remaining Stock Balance
   int _selectedTab = 0;
@@ -156,7 +166,12 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
 
   Future<void> _savePinnedBranch(String branchKey) async {
     await _branchStore.save(_branchFor(branchKey), _branchIndex, [widget.event]);
-    if (mounted) setState(() => _pinnedBranchKey = branchKey);
+    if (mounted) {
+      setState(() {
+        _pinnedBranchKey = branchKey;
+        _offersPin = false;
+      });
+    }
   }
 
   Future<void> _clearPinnedBranch() async {
@@ -292,8 +307,41 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
               // D. Branch Keys: Strictly 'all' + canonicalBranches ONLY (Zero Rogue Branches)
               final List<String> branchKeys = ['all', ...canonicalBranches];
 
-              // Auto-select pinned branch or fallback
-              if (_selectedBranchKey == null || !branchKeys.contains(_selectedBranchKey)) {
+              final pickable = pickableBranches(liveEvent.branchNames, liveEvent.branchIds);
+              final known = _selectedBranchKey != null && branchKeys.contains(_selectedBranchKey);
+
+              // TAG-236: with several branches the delegate picks one first.
+              if (!widget.isPortalPreview && _branchReady && pickable.length > 1 && (_picking || !known)) {
+                return _buildFrame(
+                  context: context,
+                  strings: strings,
+                  event: liveEvent,
+                  showMode: false,
+                  body: SingleChildScrollView(
+                    key: const ValueKey('rep-balance-pick'),
+                    padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.lg),
+                    child: BranchPickView(
+                      strings: strings,
+                      branches: pickable,
+                      selected: known ? _selectedBranchKey : null,
+                      allLabel: strings.branchFirstAllSlower,
+                      detailOf: (b) {
+                        final rows = branchPrizesMap[b.name] ?? const <AllocatedPrize>[];
+                        if (rows.isEmpty) return null;
+                        return strings.repBranchLeft(rows.fold(0, (left, p) => left + p.remainingQuantity));
+                      },
+                      onPicked: (name) => setState(() {
+                        _selectedBranchKey = name ?? 'all';
+                        _picking = false;
+                        _offersPin = name != null && _pinnedBranchKey == null;
+                      }),
+                    ),
+                  ),
+                );
+              }
+
+              // The only branch, or the portal's fallback.
+              if (_branchReady && !known) {
                 if (_pinnedBranchKey != null && branchKeys.contains(_pinnedBranchKey)) {
                   _selectedBranchKey = _pinnedBranchKey;
                 } else if (branchKeys.length > 1) {
@@ -330,7 +378,20 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
                       ReportScopeLine(text: strings.portalBranchNotInCampaign(widget.portalBranch!.name)),
                       const SizedBox(height: TashilSpacing.lg),
                     ],
-                    if (branchKeys.length > 1) ...[
+                    if (!widget.isPortalPreview && _branchReady && pickable.isNotEmpty) ...[
+                      BranchHeader(
+                        strings: strings,
+                        branch: currentBranchKey == 'all' ? null : currentBranchKey,
+                        isPinned: _pinnedBranchKey == currentBranchKey,
+                        offersPin: _offersPin,
+                        onTogglePin: () => _pinnedBranchKey == currentBranchKey
+                            ? _clearPinnedBranch()
+                            : _savePinnedBranch(currentBranchKey),
+                        onDismissOffer: () => setState(() => _offersPin = false),
+                        onChange: pickable.length > 1 ? () => setState(() => _picking = true) : null,
+                      ),
+                      const SizedBox(height: TashilSpacing.lg),
+                    ] else if (widget.isPortalPreview && branchKeys.length > 1) ...[
                       _buildBranchSelector(
                         context: context,
                         strings: strings,
@@ -431,6 +492,7 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
     required AppStrings strings,
     required EventModel event,
     required Widget body,
+    bool showMode = true,
   }) {
     final textTheme = Theme.of(context).textTheme;
     final scheme = Theme.of(context).colorScheme;
@@ -510,7 +572,7 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
           body: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              mode,
+              if (showMode) mode,
               const Divider(height: 1),
               Expanded(child: body),
             ],
@@ -549,7 +611,7 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
                 ],
               ),
             ),
-            mode,
+            if (showMode) mode,
             const Divider(height: 1),
             Flexible(child: body),
             const Divider(height: 1),
@@ -763,7 +825,7 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
     );
   }
 
-  /// Branch picker (C-10 select menu) and the pin/unpin action.
+  /// Branch picker of the brand portal's preview (C-10 select menu).
   Widget _buildBranchSelector({
     required BuildContext context,
     required AppStrings strings,
@@ -774,10 +836,7 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
     final effectiveValue = (branchKeys.contains(_selectedBranchKey))
         ? _selectedBranchKey
         : (branchKeys.isNotEmpty ? branchKeys.first : null);
-
-    final isPinned = _pinnedBranchKey != null && _pinnedBranchKey == effectiveValue && effectiveValue != 'all';
     final textTheme = Theme.of(context).textTheme;
-    final scheme = Theme.of(context).colorScheme;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -795,11 +854,9 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
                 for (final p in branchPrizesMap[key] ?? const <AllocatedPrize>[]) {
                   remainingInBranch += p.remainingQuantity;
                 }
-                final isItemPinned = _pinnedBranchKey == key && key != 'all';
                 return DropdownMenuEntry<String>(
                   value: key,
                   label: branchNames[key] ?? key,
-                  leadingIcon: isItemPinned ? const Icon(Icons.push_pin_rounded) : null,
                   trailingIcon: remainingInBranch > 0
                       ? Text(strings.remainingInBranchShort(remainingInBranch), style: textTheme.labelMedium)
                       : null,
@@ -808,8 +865,6 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
           ],
           onSelected: (newKey) {
             if (newKey != null) {
-              // Looking at another branch does not change the rep's own
-              // branch (TAG-198); the pin button does.
               setState(() {
                 _selectedBranchKey = newKey;
                 _portalBranchMissing = false;
@@ -817,36 +872,6 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
             }
           },
         ),
-        if (effectiveValue != null && effectiveValue != 'all' && !widget.isPortalPreview)
-          Padding(
-            padding: const EdgeInsets.only(top: TashilSpacing.xs),
-            child: Row(
-              children: [
-                Icon(
-                  isPinned ? Icons.push_pin_rounded : Icons.push_pin_outlined,
-                  size: 18,
-                  color: isPinned ? scheme.primary : scheme.onSurfaceVariant,
-                ),
-                const SizedBox(width: TashilSpacing.sm),
-                Expanded(
-                  child: Text(
-                    isPinned ? strings.repBalancePinnedHint : strings.repBalancePinHint,
-                    style: textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-                  ),
-                ),
-                TextButton(
-                  onPressed: () {
-                    if (isPinned) {
-                      _clearPinnedBranch();
-                    } else {
-                      _savePinnedBranch(effectiveValue);
-                    }
-                  },
-                  child: Text(isPinned ? strings.repBalanceUnpin : strings.pinBranchAction),
-                ),
-              ],
-            ),
-          ),
       ],
     );
   }
