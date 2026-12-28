@@ -26,7 +26,7 @@ async function open(hostname, answer, saved = {}) {
     _flutter: { loader: { load: (options) => loads.push(options) } },
   });
   await new Promise((r) => setTimeout(r, 80));
-  return { loads, asked, saved, fail: (src) => errors.forEach((fn) => fn({ target: { tagName: "SCRIPT", src } })), source: window.__tashilFiles };
+  return { loads, asked, saved, fail: (src) => errors.forEach((fn) => fn({ target: { tagName: "SCRIPT", src } })), source: window.__tashilFiles, skipFileCopy: window.tashilSkipFileCopy };
 }
 
 test("no answer, an error or a stall opens from Firebase once, and the next open skips Cloudflare", async () => {
@@ -48,7 +48,7 @@ test("no answer, an error or a stall opens from Firebase once, and the next open
   }
 });
 
-test("all files arrived: Flutter starts from Cloudflare; a part that fails later sends the reload to Firebase", async () => {
+test("all files arrived: Flutter starts from Cloudflare; a part the page needs sends the reload to Firebase, a failed sound does not", async () => {
   const ok = () => Promise.resolve(new Response("x"));
   const files = "https://gift-files.sw-point.com";
   const page = await open("gift.sw-point.com", ok);
@@ -59,6 +59,8 @@ test("all files arrived: Flutter starts from Cloudflare; a part that fails later
   page.fail("https://www.gstatic.com/other.js");
   assert.deepEqual(page.saved, {});
   page.fail(`${files}/main.dart.js_1.part.js`);
+  assert.deepEqual(page.saved, {});
+  page.skipFileCopy();
   assert.equal(page.loads.length, 1);
   assert.equal((await open("gift.sw-point.com", ok, page.saved)).source, "skipped");
 
