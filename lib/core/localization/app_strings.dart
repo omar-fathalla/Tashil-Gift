@@ -4476,6 +4476,21 @@ class AppStrings {
     en: 'Back to today',
     hi: 'आज पर वापस जाएँ',
   );
+  String repBalanceUpdating(String time) => _t(
+    ar: 'أرقام الساعة $time، بتتحدّث…',
+    en: 'Numbers from $time, updating…',
+    hi: '$time के आंकड़े, अपडेट हो रहे हैं…',
+  );
+  String repBalanceUpdatedAt(String time) => _t(
+    ar: 'آخر تحديث الساعة $time',
+    en: 'Updated at $time',
+    hi: '$time पर अपडेट किया गया',
+  );
+  String repBalanceNotUpdated(String time) => _t(
+    ar: 'ما اتحدّثتش، دي أرقام الساعة $time',
+    en: 'Not updated, these are the numbers from $time',
+    hi: 'अपडेट नहीं हुआ, ये $time के आंकड़े हैं',
+  );
   String get repBalanceLogFailed => _t(
     ar: 'مش قادرين نجيب سجل الصرف دلوقتي',
     en: 'Could not load the gifts given out',

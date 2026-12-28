@@ -126,6 +126,8 @@ void main() {
     expect(asked, hasLength(1));
     n = 2;
     await db.collection('events').doc('e1').set(_event(left: 4).toFirestore());
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 2)); // changes close together ask once (TAG-237)
     await tester.pumpAndSettle();
     expect(asked, hasLength(2));
     expect(find.text(ar.repBalanceInvoices(2)), findsOneWidget);

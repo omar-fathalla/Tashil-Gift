@@ -5,14 +5,19 @@
  * start. The rep's «الرصيد» window shows it. Reps can only read their own
  * receipts under firestore.rules, so the server counts and returns totals per
  * gift: no receipt numbers, no customer data.
+ *
+ * TAG-237: production Firestore is in me-central1 and this function in
+ * us-central1, so every round trip costs far more than the query itself.
+ * A call makes two: the counters with the campaign, then the receipts.
  */
 const { FieldPath, Timestamp } = require("firebase-admin/firestore");
 const { HttpsError } = require("firebase-functions/v2/https");
-const { consumeRateLimit, clientKey, RateLimitError } = require("./rate_limit");
+const { softRateLimit, clientKey, RateLimitError } = require("./rate_limit");
 const { resolveEventBranch } = require("./list_branch_receipts");
 const { cairoMidnightMs, nextDayParts, dayKey, toMillis } = require("./campaign_eligibility");
 
-const PAGE_SIZE = 1000;
+/** One page is one round trip: a busy day of all branches fits in one. */
+const PAGE_SIZE = 5000;
 /** Past this the call fails: a partial count must never look like a total. */
 const MAX_RECEIPTS = 20000;
 /**
@@ -26,6 +31,9 @@ const DAY_MS = 24 * 3600 * 1000;
 const RECEIPT_FIELDS = [
   "status", "is_valid", "timestamp", "claimedAt", "branch_id", "game_played", "claimed_gifts", "prizes_won", "prize_won",
 ];
+
+/** All that is read of the campaign: the whole document is hundreds of KB. */
+const EVENT_FIELDS = ["isActive", "isPromoterActive", "companySlug", "branchNames", "branchIds", "isAllBranches"];
 
 const s = (v) => (v === undefined || v === null ? "" : String(v)).trim();
 
@@ -109,20 +117,33 @@ class SpendCounter {
   }
 }
 
-async function readAll(query, counter) {
-  let page = query.limit(PAGE_SIZE);
+async function readAll(query, counter, pageSize) {
+  let page = query.limit(pageSize);
   for (;;) {
     const snap = await page.get();
     for (const doc of snap.docs) counter.add(doc.id, doc.data() || {});
     if (counter.seen.size > MAX_RECEIPTS) {
       throw new HttpsError("out-of-range", "Too many receipts to count.");
     }
-    if (snap.docs.length < PAGE_SIZE) return;
-    page = query.startAfter(snap.docs[snap.docs.length - 1]).limit(PAGE_SIZE);
+    if (snap.docs.length < pageSize) return;
+    page = query.startAfter(snap.docs[snap.docs.length - 1]).limit(pageSize);
   }
 }
 
-async function branchGiftSpendHandler(db, request) {
+/** Calls being answered now, by caller and question. */
+const running = new Map();
+
+/** The same question from the same caller while it is being answered is not asked again. */
+function once(key, run) {
+  let answer = running.get(key);
+  if (!answer) {
+    answer = run().finally(() => running.delete(key));
+    running.set(key, answer);
+  }
+  return answer;
+}
+
+async function branchGiftSpendHandler(db, request, { pageSize = PAGE_SIZE, log = console } = {}) {
   if (!request.app) throw new HttpsError("failed-precondition", "App Check token is required.");
   if (!request.auth || !request.auth.uid) throw new HttpsError("unauthenticated", "Sign-in is required.");
   const data = request.data || {};
@@ -135,22 +156,60 @@ async function branchGiftSpendHandler(db, request) {
     throw new HttpsError("invalid-argument", "campaignId, branchName or day is invalid.");
   }
 
+  const t = request.auth.token || {};
+  const key = JSON.stringify([
+    request.auth.uid, s(t.role), s(t.companySlug), s(t.lockedEventId), campaignId, branchName, day,
+  ]);
+  return once(key, () => countSpend({ db, request, campaignId, branchName, range, pageSize, log }));
+}
+
+async function countSpend({ db, request, campaignId, branchName, range, pageSize, log }) {
+  const startedMs = Date.now();
+  const limit = softRateLimit({
+    db,
+    scope: "branchSpend",
+    key: clientKey({ uid: request.auth.uid, rawRequest: request.rawRequest }),
+  });
+  let snaps;
   try {
-    await consumeRateLimit({
-      db,
-      scope: "branchSpend",
-      key: clientKey({ uid: request.auth.uid, rawRequest: request.rawRequest }),
-    });
+    snaps = await db.getAll(
+      db.collection("events").doc(campaignId), ...limit.refs, { fieldMask: [...EVENT_FIELDS, "count"] },
+    );
+  } catch (err) {
+    log.error("branch_gift_spend_failed", JSON.stringify({ step: "campaign", code: err.code, message: err.message }));
+    throw new HttpsError("unavailable", "Campaign could not be read.");
+  }
+  const campaignMs = Date.now() - startedMs;
+  const [evSnap, ...counters] = snaps;
+  try {
+    limit.check(counters);
   } catch (err) {
     if (err instanceof RateLimitError) throw new HttpsError("resource-exhausted", err.message);
-    throw new HttpsError("unavailable", "Rate limit check unavailable.");
+    throw err;
   }
+  // Counted next to the receipts, not before them. A refused call counts too.
+  const counted = limit.add().catch((err) =>
+    log.error("branch_gift_spend_failed", JSON.stringify({ step: "count", code: err.code, message: err.message })));
+  try {
+    if (!evSnap.exists) throw new HttpsError("not-found", "Campaign not found.");
+    const ev = evSnap.data() || {};
+    assertCanRead(request.auth, campaignId, ev);
+    const counter = await readSpend({ db, ev, campaignId, branchName, range, pageSize });
+    log.info("branch_gift_spend_timing", JSON.stringify({
+      campaignMs,
+      receiptsMs: Date.now() - startedMs - campaignMs,
+      receipts: counter.seen.size,
+      allBranches: !branchName,
+      oneDay: !!range,
+    }));
+    return counter.result();
+  } finally {
+    await counted;
+  }
+}
 
-  const evSnap = await db.collection("events").doc(campaignId).get();
-  if (!evSnap.exists) throw new HttpsError("not-found", "Campaign not found.");
-  const ev = evSnap.data() || {};
-  assertCanRead(request.auth, campaignId, ev);
-
+/** The caller may read [ev]: checked before this. */
+async function readSpend({ db, ev, campaignId, branchName, range, pageSize }) {
   const base = db.collection("receipts_transactions").where("campaignId", "==", campaignId);
   // Every branch on one day: (campaignId, status, timestamp) is live on
   // production, (campaignId, timestamp) alone is not.
@@ -172,9 +231,9 @@ async function branchGiftSpendHandler(db, request) {
         .where("timestamp", "<", Timestamp.fromMillis(range.toMs))
         .orderBy("timestamp", "desc")
       : q.orderBy(FieldPath.documentId());
-    return readAll(scoped.select(...RECEIPT_FIELDS), counter);
+    return readAll(scoped.select(...RECEIPT_FIELDS), counter, pageSize);
   }));
-  return counter.result();
+  return counter;
 }
 
 module.exports = { branchGiftSpendHandler, _test: { cairoDayRange, SpendCounter, giftsOf } };
