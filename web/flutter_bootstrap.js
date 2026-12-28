@@ -69,13 +69,18 @@
     });
   }
 
+  // The next open goes straight to Firebase.
+  function rememberFailure() {
+    try { localStorage.setItem(SKIP_KEY, String(Date.now())); } catch (e) {}
+  }
+
   var fellBack = false;
   function fallBack(error) {
     if (fellBack) return;
     fellBack = true;
     control.abort();
     console.warn('Boot files: using Firebase instead of Cloudflare.', error);
-    try { localStorage.setItem(SKIP_KEY, String(Date.now())); } catch (e) {}
+    rememberFailure();
     start(null, 'fallback');
   }
 
@@ -87,7 +92,9 @@
   ]).then(function () {
     window.addEventListener('error', function (event) {
       var tag = event.target;
-      if (tag && tag.tagName === 'SCRIPT' && tag.src === base + '/main.dart.js') fallBack('script error');
+      if (!tag || tag.tagName !== 'SCRIPT' || String(tag.src).indexOf(base + '/') !== 0) return;
+      // A part of the admin or portal pages: DeferredPart reloads the page once.
+      if (tag.src === base + '/main.dart.js') fallBack('script error'); else rememberFailure();
     }, true);
     start({ entrypointBaseUrl: base + '/', canvasKitBaseUrl: base + '/canvaskit/' }, 'cdn');
   }).catch(fallBack);

@@ -15,8 +15,9 @@ const bootstrap = read("web/flutter_bootstrap.js")
 async function open(hostname, answer, saved = {}) {
   const loads = [];
   const asked = [];
-  const window = { location: { hostname }, AbortController, ReadableStream, addEventListener() {} };
-  vm.runInNewContext(bootstrap, {
+  const errors = [];
+  const window = { location: { hostname }, AbortController, ReadableStream, addEventListener: (_, fn) => errors.push(fn) };
+  vm.runInNewContext(bootstrap.replaceAll("import(kit + 'canvaskit.js')", "null"), {
     window, AbortController, Intl, Promise, Date, console: { warn() {} },
     navigator: { vendor: "Apple", userAgent: "Safari" },
     localStorage: { getItem: (k) => saved[k] ?? null, setItem: (k, v) => { saved[k] = v; } },
@@ -25,7 +26,7 @@ async function open(hostname, answer, saved = {}) {
     _flutter: { loader: { load: (options) => loads.push(options) } },
   });
   await new Promise((r) => setTimeout(r, 80));
-  return { loads, asked, saved, source: window.__tashilFiles };
+  return { loads, asked, saved, fail: (src) => errors.forEach((fn) => fn({ target: { tagName: "SCRIPT", src } })), source: window.__tashilFiles };
 }
 
 test("no answer, an error or a stall opens from Firebase once, and the next open skips Cloudflare", async () => {
@@ -45,6 +46,26 @@ test("no answer, an error or a stall opens from Firebase once, and the next open
     assert.equal(second.asked.length, 0);
     assert.equal(second.loads.length, 1);
   }
+});
+
+test("all files arrived: Flutter starts from Cloudflare; a part that fails later sends the reload to Firebase", async () => {
+  const ok = () => Promise.resolve(new Response("x"));
+  const files = "https://gift-files.sw-point.com";
+  const page = await open("gift.sw-point.com", ok);
+  assert.equal(page.source, "cdn");
+  assert.equal(page.loads.length, 1);
+  assert.equal(page.loads[0].config.entrypointBaseUrl, `${files}/`);
+  assert.equal(page.loads[0].config.canvasKitBaseUrl, `${files}/canvaskit/`);
+  page.fail("https://www.gstatic.com/other.js");
+  assert.deepEqual(page.saved, {});
+  page.fail(`${files}/main.dart.js_1.part.js`);
+  assert.equal(page.loads.length, 1);
+  assert.equal((await open("gift.sw-point.com", ok, page.saved)).source, "skipped");
+
+  const broken = await open("gift.sw-point.com", ok);
+  broken.fail(`${files}/main.dart.js`);
+  assert.equal(broken.loads.length, 2);
+  assert.equal(broken.loads[1].config, undefined);
 });
 
 test("previews and unknown hosts never ask Cloudflare", async () => {
