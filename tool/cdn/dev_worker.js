@@ -5,6 +5,7 @@
 // which would keep an old version after a release, so REVALIDATE puts it back.
 const ORIGIN = "tashil-gift-dev.web.app";
 const REVALIDATE = "public, max-age=0, must-revalidate";
+const BUILD_CONFIG = "_flutter.buildConfig = {";
 const STATIC = /^\/(?:main\.dart\.js(?:_\d+\.part\.js)?|(?:canvaskit|assets|icons|fonts)\/.+)$/;
 
 export default {
@@ -16,7 +17,14 @@ export default {
     const init = { redirect: "manual" };
     if (isStatic) init.cf = { cacheEverything: true };
     const answer = await fetch(new Request(url, request), init);
-    const out = new Response(answer.body, answer);
+    let body = answer.body;
+    // CanvasKit from this address instead of Google's gstatic (about 20 s on the M31).
+    // Only here, not in the build: without the Worker, gstatic is the faster of the two.
+    if (request.method === "GET" && answer.status === 200 && url.pathname === "/flutter_bootstrap.js") {
+      body = (await answer.text()).replace(BUILD_CONFIG, BUILD_CONFIG + '"useLocalCanvasKit":true,');
+    }
+    const out = new Response(body, answer);
+    if (typeof body === "string") out.headers.delete("ETag");
     if (isStatic) out.headers.set("Cache-Control", REVALIDATE);
     out.headers.set("X-Robots-Tag", "noindex");
     return out;
