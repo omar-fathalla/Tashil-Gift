@@ -77,6 +77,9 @@ void main() {
 
       await tester.tap(find.text('Open Dialog'));
       await tester.pumpAndSettle();
+      // TAG-236: the branch comes first.
+      await tester.tap(find.byKey(const ValueKey('branch_first_جناكليس (الإسكندرية)')));
+      await tester.pumpAndSettle();
 
       // Check header title & company subtitle
       expect(find.text('سجل السحب والتوزيع اليومي للهدايا'), findsOneWidget);
@@ -119,6 +122,9 @@ void main() {
       );
 
       await tester.tap(find.text('Open Dialog'));
+      await tester.pumpAndSettle();
+      // TAG-236: the branch comes first.
+      await tester.tap(find.byKey(const ValueKey('branch_first_جناكليس (الإسكندرية)')));
       await tester.pumpAndSettle();
 
       // Tap Stock Balance tab

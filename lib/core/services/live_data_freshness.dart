@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// How far the numbers on screen can be trusted (TAG-192).
@@ -34,6 +35,26 @@ class LiveQuerySource {
 
   Future<QuerySnapshot> fetchFromServer(Query query) =>
       query.get(const GetOptions(source: Source.server));
+
+  Future<QuerySnapshot> fetchFromCache(Query query) =>
+      query.get(const GetOptions(source: Source.cache));
+
+  /// Drops the shared connection with everything still queued on it, then opens
+  /// it again. Cancelling a large live query does not stop the answer that is
+  /// already on its way, and the next small query waits behind it (TAG-235).
+  Future<void> reconnect(FirebaseFirestore firestore) async {
+    try {
+      await firestore.disableNetwork();
+    } catch (e) {
+      debugPrint('Connection not dropped: $e');
+    } finally {
+      try {
+        await firestore.enableNetwork();
+      } catch (e) {
+        debugPrint('Connection not reopened: $e');
+      }
+    }
+  }
 }
 
 final liveQuerySourceProvider =
