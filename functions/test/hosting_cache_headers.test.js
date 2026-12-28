@@ -34,6 +34,8 @@ const ORIGINAL_SOURCES = [
   "/",
   "**/!(*.*)",
   "main.dart.js",
+  // TAG-250: admin and portal code.
+  "main.dart.js_*.part.js",
   "canvaskit/**",
   "assets/**",
   "icons/**",
@@ -113,6 +115,7 @@ function expectedCacheControl(rawPath) {
   if (pathname === "/") value = NO_CACHE;
   if (minimatch(pathname, "/**/!(*.*)")) value = NO_CACHE;
   if (pathname === "/main.dart.js") value = REVALIDATE;
+  if (minimatch(pathname, "/main.dart.js_*.part.js")) value = REVALIDATE;
   if (minimatch(pathname, "/canvaskit/**")) value = REVALIDATE;
   if (minimatch(pathname, "/assets/**")) value = REVALIDATE;
   if (minimatch(pathname, "/icons/**")) value = REVALIDATE;
@@ -321,6 +324,7 @@ for (const sample of unchangedExtensionSamples) {
 
 const assetSamples = [
   ["/main.dart.js", "main.dart.js"],
+  ["/main.dart.js_1.part.js", "main.dart.js_*.part.js"],
   ["/canvaskit/canvaskit.js", "canvaskit/**"],
   ["/canvaskit/chromium/canvaskit.wasm", "canvaskit/**"],
   ["/canvaskit/pkg", "canvaskit/**"],

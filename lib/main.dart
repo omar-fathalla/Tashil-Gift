@@ -2,6 +2,7 @@ import 'package:al_mraay/core/services/rep_device_id.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'core/services/anonymous_session_policy.dart';
+import 'core/deferred/entry_preload.dart';
 import 'core/design/app_localizations.dart'
     show WesternDigitsMaterialLocalizations;
 import 'package:firebase_core/firebase_core.dart';
@@ -27,14 +28,17 @@ import 'core/widgets/campaign_suspended_screen.dart';
 import 'features/auth/presentation/auth_screen.dart';
 import 'features/games/presentation/emulator_fixture_gift_claim_screen.dart';
 import 'features/games/presentation/emulator_missing_ledger_probe_screen.dart';
-import 'features/admin/presentation/admin_dashboard_screen.dart';
+import 'features/admin/presentation/admin_dashboard_page.dart';
 import 'features/client_portal/presentation/client_receipt_upload_screen.dart';
-import 'features/company_portal/presentation/company_manager_portal_screen.dart';
+import 'features/company_portal/presentation/company_portal_page.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   // TAG-133: fetch Cairo while Firebase starts; awaited before runApp.
   startCairoPreload();
+  // TAG-250: admin and portal code is not in main.dart.js. Fetch it while
+  // Firebase starts, never on a rep link.
+  preloadEntryPart(Uri.base);
   // Only with --dart-define=E2E_SEMANTICS=true (Maestro web, TAG-82 PR 3).
   enableE2eSemanticsIfRequested();
   configureAppPathUrlStrategy();
@@ -258,7 +262,7 @@ class MyApp extends ConsumerWidget {
         );
       }
       return MaterialPageRoute(
-        builder: (context) => CompanyManagerPortalScreen(
+        builder: (context) => CompanyPortalPage(
           companySlug: '',
           initialEventId: eventId,
           isAgencyOpsMode: true,
@@ -309,7 +313,7 @@ class MyApp extends ConsumerWidget {
         );
       }
       return MaterialPageRoute(
-        builder: (context) => CompanyManagerPortalScreen(
+        builder: (context) => CompanyPortalPage(
           companySlug: slug,
           initialEventId: eventId,
           isAgencyOpsMode: true,
@@ -336,7 +340,7 @@ class MyApp extends ConsumerWidget {
         );
       }
       return MaterialPageRoute(
-        builder: (context) => CompanyManagerPortalScreen(
+        builder: (context) => CompanyPortalPage(
           companySlug: slug,
           initialEventId: eventId,
           isAgencyOpsMode: false,
@@ -371,7 +375,7 @@ class MyApp extends ConsumerWidget {
           );
         }
         return MaterialPageRoute(
-          builder: (context) => CompanyManagerPortalScreen(
+          builder: (context) => CompanyPortalPage(
             companySlug: slug,
             initialEventId: eventId,
             requirePortalAuth: true,
@@ -395,7 +399,7 @@ class MyApp extends ConsumerWidget {
           );
         }
         return MaterialPageRoute(
-          builder: (context) => CompanyManagerPortalScreen(
+          builder: (context) => CompanyPortalPage(
             companySlug: slug,
             initialEventId: eventId,
             isAgencyOpsMode: true,
@@ -510,7 +514,7 @@ class AdminAuthGuard extends ConsumerWidget {
     try {
       final isAdmin = ref.watch(isAdminProvider);
       if (isAdmin) {
-        return const AdminDashboardScreen();
+        return const AdminDashboardPage();
       }
 
       final authState = ref.watch(authStateStreamProvider);

@@ -8,7 +8,7 @@ import '../../../core/localization/app_strings.dart';
 import '../../../core/services/e2e_semantics.dart';
 import '../../../core/widgets/switch_point_branding.dart';
 import '../../../core/widgets/tashil_gift_logo.dart';
-import '../../admin/presentation/admin_dashboard_screen.dart';
+import '../../admin/presentation/admin_dashboard_page.dart';
 
 class AuthScreen extends ConsumerStatefulWidget {
   const AuthScreen({super.key});
@@ -92,7 +92,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
       // On success, navigate to the Admin Dashboard
       if (mounted) {
         Navigator.of(context).pushReplacement(
-          MaterialPageRoute(builder: (_) => const AdminDashboardScreen()),
+          MaterialPageRoute(builder: (_) => const AdminDashboardPage()),
         );
       }
     } catch (e) {

@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:al_mraay/core/localization/app_strings.dart';
 import 'package:al_mraay/core/services/firebase_service.dart';
 import 'package:al_mraay/features/auth/presentation/auth_screen.dart';
+import 'package:al_mraay/features/admin/presentation/admin_dashboard_page.dart';
 import 'package:al_mraay/features/admin/presentation/admin_dashboard_screen.dart';
 import 'package:al_mraay/main.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
@@ -124,6 +125,8 @@ void main() {
       tester.view.devicePixelRatio = 1.0;
       addTearDown(() => tester.view.resetPhysicalSize());
 
+      // TAG-250: the dashboard is a deferred library.
+      await tester.runAsync(adminDashboardPart.load);
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
