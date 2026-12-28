@@ -142,7 +142,6 @@ void main() {
       expect(find.text('بطاقة الخدش'), findsOneWidget);
       expect(find.text('هدية فورية'), findsOneWidget);
       expect(find.text('احتفال الفوز'), findsOneWidget);
-      await tester.pump(const Duration(milliseconds: 1)); // sound download timer (TAG-251)
     });
 
     test('GameAudioData contains valid base64 and decodes valid WAV headers', () {

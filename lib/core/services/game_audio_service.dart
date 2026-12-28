@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:audioplayers/audioplayers.dart';
+import '../deferred/deferred_part.dart';
 import 'game_audio_data.dart' deferred as audio_data;
 
 /// Provider for enabling/disabling game sound effects globally.
@@ -27,6 +28,10 @@ enum GameSoundEffect {
   countdown,
 }
 
+/// The embedded sounds, one download for the whole page (TAG-251).
+final DeferredPart gameSoundsPart =
+    DeferredPart('sounds', audio_data.loadLibrary);
+
 /// Centralized Audio & Sound System for Material Design 3 and Interactive Games.
 /// Fully freeze-proof and optimized for Web, Mobile, and Desktop.
 ///
@@ -40,42 +45,30 @@ class GameAudioService {
 
   GameAudioService(
     this._ref, {
-    @visibleForTesting Future<void> Function()? loadSounds,
+    @visibleForTesting DeferredPart? sounds,
     @visibleForTesting this.clock = DateTime.now,
-  }) : _loadSounds = loadSounds ?? audio_data.loadLibrary {
+  }) : _sounds = sounds ?? gameSoundsPart {
     unawaited(_load());
   }
 
-  final Future<void> Function() _loadSounds;
+  final DeferredPart _sounds;
   final DateTime Function() clock;
-  Future<void>? _loading;
-  bool _soundsReady = false;
   DateTime? _failedAt;
 
   /// The wheel plays a tick every 150 ms: without a gap, a phone that lost its
   /// connection would ask for the file on every tick.
   static const Duration _retryGap = Duration(seconds: 10);
 
-  @visibleForTesting
-  bool get soundsReady => _soundsReady;
-
-  /// One shared download. After a failure a later [play] starts it again.
-  Future<void> _load() {
+  /// After a failure a later [play] starts the download again.
+  Future<void> _load() async {
+    if (_sounds.isLoaded) return;
     final failedAt = _failedAt;
-    if (failedAt != null && clock().difference(failedAt) < _retryGap) {
-      return Future.value();
-    }
-    return _loading ??= _loadOnce();
-  }
-
-  Future<void> _loadOnce() async {
+    if (failedAt != null && clock().difference(failedAt) < _retryGap) return;
     try {
-      await _loadSounds();
-      _soundsReady = true;
+      await _sounds.load();
     } catch (e) {
       debugPrint('Game sounds not downloaded: $e');
       _failedAt = clock();
-      _loading = null;
     }
   }
 
@@ -153,7 +146,7 @@ class GameAudioService {
       } catch (_) {}
     }
 
-    if (!_soundsReady) {
+    if (!_sounds.isLoaded) {
       unawaited(_load());
       return;
     }

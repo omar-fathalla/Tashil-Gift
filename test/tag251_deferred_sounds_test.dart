@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:al_mraay/core/deferred/deferred_part.dart';
 import 'package:al_mraay/core/services/game_audio_service.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -23,14 +24,16 @@ void main() {
     );
   });
 
+  late DeferredPart part;
   GameAudioService service(
     Future<void> Function() load, {
     DateTime Function()? clock,
   }) {
+    part = DeferredPart('sounds_test', load);
     final provider = Provider(
       (ref) => GameAudioService(
         ref,
-        loadSounds: load,
+        sounds: part,
         clock: clock ?? DateTime.now,
       ),
     );
@@ -51,10 +54,10 @@ void main() {
       await audio.playWheelTick();
     }
     expect(loads, 1);
-    expect(audio.soundsReady, isFalse);
+    expect(part.isLoaded, isFalse);
     done.complete();
     await pumpEventQueue();
-    expect(audio.soundsReady, isTrue);
+    expect(part.isLoaded, isTrue);
   });
 
   test('playing before the sounds arrive is silent and makes no player',
@@ -73,7 +76,7 @@ void main() {
       if (loads == 1) throw StateError('offline');
     }, clock: () => now);
     await pumpEventQueue();
-    expect(audio.soundsReady, isFalse);
+    expect(part.isLoaded, isFalse);
 
     for (var i = 0; i < 30; i++) {
       await audio.playWheelTick();
@@ -85,7 +88,7 @@ void main() {
     await audio.playWheelTick();
     await pumpEventQueue();
     expect(loads, 2);
-    expect(audio.soundsReady, isTrue);
+    expect(part.isLoaded, isTrue);
   });
 
   test('nothing imports the sound data normally', () {

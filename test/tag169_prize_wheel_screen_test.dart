@@ -241,7 +241,6 @@ void main() {
     expect(find.byKey(const ValueKey('wheel_logo_https://logos.test/1.png')), findsOneWidget);
     expect(find.byKey(const ValueKey('wheel_logo_https://logos.test/broken.png')), findsNothing);
     expect(tester.takeException(), isNull);
-    await tester.pump(const Duration(milliseconds: 1)); // sound download timer (TAG-251)
   });
 
   testScreen('colour and logos come from the campaign, also without tracked stock', (tester) async {
