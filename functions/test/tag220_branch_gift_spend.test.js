@@ -42,10 +42,9 @@ test("the claim decides the day, refused receipts and other branches are left ou
 function fakeDb(event) {
   const query = { where: () => query, orderBy: () => query, select: () => query, limit: () => query, get: async () => ({ docs: [] }) };
   return {
-    collection: (name) => (name === "events"
-      ? { doc: () => ({ get: async () => ({ exists: !!event, data: () => event }) }) }
-      : name === "rateLimits" ? { doc: () => ({}) } : query),
-    runTransaction: (fn) => fn({ get: async () => ({ exists: false }), set() {} }),
+    collection: (name) => (name === "events" || name === "rateLimits" ? { doc: () => ({}) } : query),
+    getAll: async (ev, ...counters) => [{ exists: !!event, data: () => event }, ...counters.slice(0, -1).map(() => ({ exists: false }))],
+    batch: () => ({ set() {}, commit: async () => {} }),
   };
 }
 
