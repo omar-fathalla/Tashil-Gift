@@ -32,13 +32,15 @@ function page({ host = "gift.sw-point.com", pathname = "/c/2027", noBeacon = fal
   const add = (type, fn) => { (on[type] ||= []).push(fn); };
   const document = { visibilityState: "visible", addEventListener: add };
   vm.runInNewContext(script, {
-    window: { location: { hostname: host, pathname }, performance: {}, addEventListener: add },
+    window: { location: { hostname: host, pathname }, performance: {}, addEventListener: add, __tashilFiles: "cdn" },
     document,
     navigator: { sendBeacon: noBeacon ? undefined : (url, body) => sent.push({ url, ...JSON.parse(body) }) },
     performance: {
       now: () => now,
       getEntriesByType: (t) => (t === "navigation" ? [{ responseEnd: 300 }] : [
-        { name: "https://x/main.dart.js", startTime: 500, responseEnd: 9000, transferSize: 2335375, decodedBodySize: 11498812 },
+        { name: "https://x/main.dart.js", startTime: 500, responseEnd: 8900, transferSize: 2335075, decodedBodySize: 11498812 },
+        // TAG-249: Flutter asks for it again, answered from the browser cache.
+        { name: "https://x/main.dart.js", startTime: 8950, responseEnd: 9000, transferSize: 300, decodedBodySize: 11498812 },
         { name: "https://x/canvaskit.wasm", responseEnd: 9900 },
       ]),
     },
@@ -69,6 +71,9 @@ test("first frame sends one finished report, without the slug", () => {
   assert.equal(logged.ms, 11000);
   assert.equal(logged.jsEndMs, 9000);
   assert.equal(logged.jsSize, 11498812);
+  assert.equal(logged.jsStartMs, 500);
+  assert.equal(logged.jsSentBytes, 2335375);
+  assert.equal(logged.files, "cdn");
   assert.equal(logged.wasmEndMs, 9900);
 });
 
