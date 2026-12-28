@@ -700,9 +700,39 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
     final activeCountry = ref.watch(activeCountryProvider);
     final currencySymbol = activeCountry.currencySymbol;
 
-    final Widget child;
-    if (!_branchReady || _roleUnknown) {
-      child = _buildFrame(
+    final roleUnknown = _roleUnknown;
+    final isStaff = _isStaffLog;
+
+    return M3Scope(
+      child: Directionality(
+        textDirection: isAr ? TextDirection.rtl : TextDirection.ltr,
+        // The kit's theme is read from a context inside the scope.
+        child: Builder(
+          builder: (context) => _buildBody(
+            context,
+            strings,
+            isAr,
+            activeCountry,
+            currencySymbol,
+            roleUnknown: roleUnknown,
+            isStaff: isStaff,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBody(
+    BuildContext context,
+    AppStrings strings,
+    bool isAr,
+    CountryCurrency activeCountry,
+    String currencySymbol, {
+    required bool roleUnknown,
+    required bool isStaff,
+  }) {
+    if (!_branchReady || roleUnknown) {
+      return _buildFrame(
         context: context,
         strings: strings,
         isAr: isAr,
@@ -710,8 +740,9 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
         filters: null,
         slivers: const [_loadingSliver],
       );
-    } else if (_picking) {
-      child = _buildFrame(
+    }
+    if (_picking) {
+      return _buildFrame(
         context: context,
         strings: strings,
         isAr: isAr,
@@ -727,27 +758,20 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
                 branches: _pickable,
                 selected: _selectedBranch,
                 // A rep's own receipts are on this phone: not slower.
-                allLabel: _isStaffLog ? strings.branchFirstAllSlower : strings.branchFirstAll,
+                allLabel: isStaff ? strings.branchFirstAllSlower : strings.branchFirstAll,
                 onPicked: _pickBranch,
               ),
             ),
           ),
         ],
       );
-    } else if (_isStaffLog) {
-      child = _buildStaffLog(context, strings, isAr, activeCountry, currencySymbol);
-    } else {
-      _initStream();
-      _ensureBranchHistory();
-      child = _buildRepLog(context, strings, isAr, activeCountry, currencySymbol);
     }
-
-    return M3Scope(
-      child: Directionality(
-        textDirection: isAr ? TextDirection.rtl : TextDirection.ltr,
-        child: child,
-      ),
-    );
+    if (isStaff) {
+      return _buildStaffLog(context, strings, isAr, activeCountry, currencySymbol);
+    }
+    _initStream();
+    _ensureBranchHistory();
+    return _buildRepLog(context, strings, isAr, activeCountry, currencySymbol);
   }
 
   static const Widget _loadingSliver = SliverFillRemaining(

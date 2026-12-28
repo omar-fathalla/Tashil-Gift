@@ -17,6 +17,7 @@ import 'package:firebase_auth_mocks/firebase_auth_mocks.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart' as kit;
 import 'package:shared_preferences/shared_preferences.dart';
 
 const _smouha = 'فرع سموحة';
@@ -119,8 +120,9 @@ void main() {
     bool admin = true,
     MockFirebaseAuth? auth,
     double height = 3000,
+    double width = 500,
   }) async {
-    tester.view.physicalSize = Size(500, height);
+    tester.view.physicalSize = Size(width, height);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(ProviderScope(
@@ -177,6 +179,22 @@ void main() {
       expect(find.text('R1'), findsNothing);
       expect(line.watched, hasLength(1));
       expect((await line.watched.single.get()).docs.map((d) => d.id), ['R2']);
+      await close(tester);
+    });
+
+    testWidgets('every step is drawn in the app\'s colours', (tester) async {
+      await add('R1');
+      void themed(Finder inside) {
+        final context = tester.element(inside);
+        final scheme = kit.Theme.of(context).colorScheme;
+        final frame = find.ancestor(of: inside, matching: find.byType(kit.Scaffold));
+        expect(tester.widget<kit.Scaffold>(frame.first).backgroundColor, scheme.surfaceContainerHigh);
+      }
+
+      await open(tester, dialog(), width: 1000);
+      themed(row(_smouha));
+      await tap(tester, row(_smouha));
+      themed(find.text('R1'));
       await close(tester);
     });
 
