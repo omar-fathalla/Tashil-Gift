@@ -45,7 +45,7 @@ test("a rep reads each branch's gifts of the day, complete past one page", { ski
   const count = async (data) => {
     const r = await branchGiftSpendHandler(db, {
       app: {}, auth: { uid: "rep", token: {} }, rawRequest: { headers: {} }, data: { campaignId: E, ...data },
-    });
+    }, { pageSize: 1000 });
     assert.equal(JSON.stringify(r).includes("0100"), false);
     return [r.invoices, r.gifts.reduce((n, g) => n + g.quantity, 0)];
   };

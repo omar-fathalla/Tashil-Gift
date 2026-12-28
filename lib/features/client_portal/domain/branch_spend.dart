@@ -100,3 +100,39 @@ final branchSpendLoaderProvider = Provider<BranchSpendLoader>((ref) => (query) a
               .data;
       return BranchSpend.fromMap(data as Map);
     });
+
+/// TAG-237: the last answer of every view asked for in this page, so it shows
+/// at once when the rep comes back to it, and one call at a time per view.
+class BranchSpendCache {
+  final _last = <BranchSpendQuery, ({BranchSpend spend, DateTime at})>{};
+  final _running = <BranchSpendQuery, Future<BranchSpend>>{};
+
+  /// The last answer for exactly this campaign, branch and day.
+  ({BranchSpend spend, DateTime at})? last(BranchSpendQuery query) => _last[query];
+
+  /// Joins the call already running for [query]. [afterRunning] waits for it
+  /// and then asks again: something changed after that call was sent.
+  Future<BranchSpend> load(BranchSpendLoader ask, BranchSpendQuery query, {bool afterRunning = false}) async {
+    if (_running[query] case final running?) {
+      if (!afterRunning) return running;
+      try {
+        await running;
+      } catch (_) {
+        // The new call below has its own answer.
+      }
+    }
+    return _running[query] ??= _ask(ask, query);
+  }
+
+  Future<BranchSpend> _ask(BranchSpendLoader ask, BranchSpendQuery query) async {
+    try {
+      final spend = await ask(query);
+      _last[query] = (spend: spend, at: DateTime.now());
+      return spend;
+    } finally {
+      _running.remove(query)?.ignore();
+    }
+  }
+}
+
+final branchSpendCacheProvider = Provider<BranchSpendCache>((ref) => BranchSpendCache());

@@ -1,4 +1,5 @@
 const crypto = require("node:crypto");
+const { FieldValue } = require("firebase-admin/firestore");
 
 /**
  * Per-client fixed-window rate limiting backed by Firestore (M3).
@@ -99,15 +100,9 @@ function clientKey({ uid, rawRequest }) {
   return "ip:" + hash(ip || "unknown");
 }
 
-/**
- * Atomically increments every window counter for `key`; throws RateLimitError
- * if any window is already at its max (no increment happens then).
- */
-async function consumeRateLimit({ db, scope, key, now = Date.now(), limits }) {
-  const windows = limits || LIMITS[scope];
-  if (!db || !windows) throw new Error("consumeRateLimit: missing db or scope");
+function windowRefs({ db, scope, key, now, windows }) {
   const keyHash = hash(key);
-  const refs = windows.map((w) => {
+  return windows.map((w) => {
     const bucket = Math.floor(now / w.windowMs);
     return {
       w,
@@ -115,26 +110,65 @@ async function consumeRateLimit({ db, scope, key, now = Date.now(), limits }) {
       ref: db.collection(COLLECTION).doc(`${scope}_${keyHash}_${w.name}_${bucket}`),
     };
   });
+}
+
+const countOf = (snap) => (snap.exists ? Number((snap.data() || {}).count) || 0 : 0);
+
+/** Throws RateLimitError when any window is already at its max. */
+function assertBelowMax(scope, refs, counts, now) {
+  for (let i = 0; i < refs.length; i++) {
+    if (counts[i] >= refs[i].w.max) {
+      const resetAt = (refs[i].bucket + 1) * refs[i].w.windowMs;
+      throw new RateLimitError(scope, refs[i].w.name, Math.max(1, Math.ceil((resetAt - now) / 1000)));
+    }
+  }
+}
+
+const counterDoc = (scope, r, count) => ({
+  scope,
+  window: r.w.name,
+  count,
+  expireAt: new Date((r.bucket + 1) * r.w.windowMs + r.w.windowMs),
+});
+
+/**
+ * The same counters without a transaction (TAG-237), for read-only calls: the
+ * caller reads [refs] together with its own documents, checks them, then adds
+ * one. Calls at the same moment never fail each other as they do in
+ * consumeRateLimit, so a burst can pass the max by the calls already running.
+ * Not for anything that writes, sends or costs money.
+ */
+function softRateLimit({ db, scope, key, now = Date.now() }) {
+  const windows = LIMITS[scope];
+  if (!db || !windows) throw new Error("softRateLimit: missing db or scope");
+  const refs = windowRefs({ db, scope, key, now, windows });
+  return {
+    refs: refs.map((r) => r.ref),
+    check: (snaps) => assertBelowMax(scope, refs, snaps.map(countOf), now),
+    add: () => {
+      const batch = db.batch();
+      for (const r of refs) batch.set(r.ref, counterDoc(scope, r, FieldValue.increment(1)), { merge: true });
+      return batch.commit();
+    },
+  };
+}
+
+/**
+ * Atomically increments every window counter for `key`; throws RateLimitError
+ * if any window is already at its max (no increment happens then).
+ */
+async function consumeRateLimit({ db, scope, key, now = Date.now(), limits }) {
+  const windows = limits || LIMITS[scope];
+  if (!db || !windows) throw new Error("consumeRateLimit: missing db or scope");
+  const refs = windowRefs({ db, scope, key, now, windows });
 
   return db.runTransaction(async (tx) => {
     const snaps = await Promise.all(refs.map((r) => tx.get(r.ref)));
-    const counts = snaps.map((s) => (s.exists ? Number((s.data() || {}).count) || 0 : 0));
-    for (let i = 0; i < refs.length; i++) {
-      if (counts[i] >= refs[i].w.max) {
-        const resetAt = (refs[i].bucket + 1) * refs[i].w.windowMs;
-        throw new RateLimitError(scope, refs[i].w.name, Math.max(1, Math.ceil((resetAt - now) / 1000)));
-      }
-    }
-    refs.forEach((r, i) => {
-      tx.set(r.ref, {
-        scope,
-        window: r.w.name,
-        count: counts[i] + 1,
-        expireAt: new Date((r.bucket + 1) * r.w.windowMs + r.w.windowMs),
-      });
-    });
+    const counts = snaps.map(countOf);
+    assertBelowMax(scope, refs, counts, now);
+    refs.forEach((r, i) => tx.set(r.ref, counterDoc(scope, r, counts[i] + 1)));
     return refs.map((r, i) => ({ window: r.w.name, remaining: r.w.max - counts[i] - 1 }));
   });
 }
 
-module.exports = { LIMITS, COLLECTION, RateLimitError, clientKey, clientIp, consumeRateLimit, hash };
+module.exports = { LIMITS, COLLECTION, RateLimitError, clientKey, clientIp, consumeRateLimit, softRateLimit, hash };
