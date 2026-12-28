@@ -29,6 +29,7 @@
 | `updateWhatsappWebhookConfig` | callable | `whatsapp_webhook_admin.js` | إعدادات webhook الـ WhatsApp |
 | `manageWhatsappSenderLink` | callable | `whatsapp_webhook_admin.js` | ربط رقم مرسل بحملة |
 | `sharePreview` | HTTP | `share_preview.js` | صفحات OpenGraph لروابط المشاركة (بتيجي من rewrites الـ hosting). من TAG-123 بيرجّع `index.html` المنشور وبيبدّل بلوك `share-meta` بس، ولو ماقدرش يقراه بيرجع للـ template القديم |
+| `logBootTime` | HTTP (public، لوج بس) | `boot_log.js` | TAG-249: زمن فتح الصفحة، سطر `page_boot` في اللوج لكل فتحة (`done=false` لو اتقفلت أو اتخبّت قبل أول رسمة). من غير Firestore ومن غير slug، وأول نص الـ IP بس لمعرفة الشبكة. النداء من `web/index.html` ونفس النص في `share_preview.js` |
 | `wahaProxy` | HTTP | `index.js` | proxy لـ WAHA (`/waha/**`) بـ ID token + origin allowlist |
 | `wahaWebhook` | HTTP (public) | `waha_webhook.js` | استقبال رسائل WhatsApp (HMAC)، تحليل الفاتورة والصرف |
 | `autoCloseExpiredCampaigns` | schedule `10 0 * * *` Africa/Cairo | `auto_close_campaigns.js` | قفل الحملات اللي عدّى يوم نهايتها |
