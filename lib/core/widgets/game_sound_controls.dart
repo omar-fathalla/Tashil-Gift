@@ -18,6 +18,9 @@ class GameSoundToggleButton extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final isSoundEnabled = ref.watch(soundEnabledProvider);
+    // Every game shows this button: creating the service here starts the sound
+    // download when the game opens (TAG-251).
+    final audioService = ref.watch(gameAudioServiceProvider);
     final strings = AppStrings.of(ref);
     final colorScheme = Theme.of(context).colorScheme;
 
@@ -30,7 +33,7 @@ class GameSoundToggleButton extends ConsumerWidget {
       onPressed: () {
         ref.read(soundEnabledProvider.notifier).state = !isSoundEnabled;
         if (!isSoundEnabled) {
-          ref.read(gameAudioServiceProvider).playButtonPop();
+          audioService.playButtonPop();
         }
       },
       onLongPress: showSettingsOnLongPress
