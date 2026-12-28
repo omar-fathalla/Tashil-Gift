@@ -407,6 +407,7 @@ Hosting rewrites (`firebase.json`): `/waha/**` ← `wahaProxy`، روابط ال
 | `sendWinnerWhatsApp` | callable | رسالة الفائز |
 | `updateWhatsappWebhookConfig` / `manageWhatsappSenderLink` | callable | إعدادات الـ webhook وربط الأرقام |
 | `sharePreview` | HTTP | صفحات OpenGraph |
+| `logBootTime` | HTTP | TAG-249: سطر لوج `page_boot` لكل فتحة صفحة (زمن أول رسمة وزمن `main.dart.js`)، من غير Firestore ولا بيانات شخصية. السكريبت `tashil-boot-log` بنفس النص في `web/index.html` و`share_preview.js` (تست بيقارنهم)، ودومين جديد لازم يتضاف فيه |
 | `wahaProxy` | HTTP | proxy لـ WAHA |
 | `wahaWebhook` | HTTP عام (HMAC) | رسائل WhatsApp الواردة |
 | `autoCloseExpiredCampaigns` | schedule `10 0 * * *` Africa/Cairo | قفل الحملات المنتهية |
