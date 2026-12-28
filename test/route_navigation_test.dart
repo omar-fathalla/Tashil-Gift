@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:al_mraay/main.dart';
-import 'package:al_mraay/features/company_portal/presentation/company_manager_portal_screen.dart';
+import 'package:al_mraay/features/company_portal/presentation/company_portal_page.dart';
 import 'package:al_mraay/features/client_portal/presentation/client_receipt_upload_screen.dart';
 
 void main() {
@@ -24,8 +24,8 @@ void main() {
       expect(initialRoutes1.length, 1, reason: 'Must return exactly one route to prevent pushing root admin guard');
       final route1 = initialRoutes1.first as MaterialPageRoute;
       final built1 = route1.builder(element);
-      expect(built1, isA<CompanyManagerPortalScreen>());
-      final portal1 = built1 as CompanyManagerPortalScreen;
+      expect(built1, isA<CompanyPortalPage>());
+      final portal1 = built1 as CompanyPortalPage;
       expect(portal1.companySlug, '1434');
       expect(portal1.initialEventId, 'y5ujNVYJxsYIEgK1xmQL');
       expect(portal1.isAgencyOpsMode, isTrue);
@@ -35,8 +35,8 @@ void main() {
       expect(initialRoutes2.length, 1);
       final route2 = initialRoutes2.first as MaterialPageRoute;
       final built2 = route2.builder(element);
-      expect(built2, isA<CompanyManagerPortalScreen>());
-      final portal2 = built2 as CompanyManagerPortalScreen;
+      expect(built2, isA<CompanyPortalPage>());
+      final portal2 = built2 as CompanyPortalPage;
       expect(portal2.companySlug, '1434');
       expect(portal2.initialEventId, 'y5ujNVYJxsYIEgK1xmQL');
       expect(portal2.isAgencyOpsMode, isFalse);
@@ -56,8 +56,8 @@ void main() {
       expect(initialRoutes4.length, 1);
       final route4 = initialRoutes4.first as MaterialPageRoute;
       final built4 = route4.builder(element);
-      expect(built4, isA<CompanyManagerPortalScreen>());
-      final portal4 = built4 as CompanyManagerPortalScreen;
+      expect(built4, isA<CompanyPortalPage>());
+      final portal4 = built4 as CompanyPortalPage;
       expect(portal4.companySlug, '1434');
       expect(portal4.isAgencyOpsMode, isTrue);
     });
@@ -76,13 +76,13 @@ void main() {
         const RouteSettings(name: '/ops/1434?event=y5ujNVYJxsYIEgK1xmQL'),
       ) as MaterialPageRoute;
       final built1 = route1.builder(element);
-      expect(built1, isA<CompanyManagerPortalScreen>());
+      expect(built1, isA<CompanyPortalPage>());
 
       final route2 = materialApp.onGenerateRoute!(
         const RouteSettings(name: '/portal/1434?event=y5ujNVYJxsYIEgK1xmQL'),
       ) as MaterialPageRoute;
       final built2 = route2.builder(element);
-      expect(built2, isA<CompanyManagerPortalScreen>());
+      expect(built2, isA<CompanyPortalPage>());
 
       final route3 = materialApp.onGenerateRoute!(
         const RouteSettings(name: '/c/1434?event=y5ujNVYJxsYIEgK1xmQL'),

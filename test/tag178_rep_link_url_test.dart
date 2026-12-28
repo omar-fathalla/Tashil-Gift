@@ -1,6 +1,6 @@
 import 'package:al_mraay/core/utils/app_url_paths.dart';
 import 'package:al_mraay/features/client_portal/presentation/client_receipt_upload_screen.dart';
-import 'package:al_mraay/features/company_portal/presentation/company_manager_portal_screen.dart';
+import 'package:al_mraay/features/company_portal/presentation/company_portal_page.dart';
 import 'package:al_mraay/main.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -45,7 +45,7 @@ void main() {
       'AbC',
     );
     expect(
-      (open('/OPS/40') as CompanyManagerPortalScreen).isAgencyOpsMode,
+      (open('/OPS/40') as CompanyPortalPage).isAgencyOpsMode,
       isTrue,
     );
     expect(open('/Admin'), isA<AdminAuthGuard>());

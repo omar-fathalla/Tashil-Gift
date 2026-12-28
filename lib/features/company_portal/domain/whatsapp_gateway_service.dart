@@ -10,7 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/config/app_env.dart';
 import '../../../core/utils/arabic_numbers_utils.dart';
-import '../presentation/widgets/whatsapp_campaign_dispatcher_dialog.dart';
+import 'customer_campaign_contact.dart';
 import 'whatsapp_gateway_config_model.dart';
 import '../../../core/services/firebase_scope.dart';
 
