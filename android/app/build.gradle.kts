@@ -36,6 +36,23 @@ android {
         versionName = flutter.versionName
     }
 
+    // TAG-238: always build with --flavor. dev needs --dart-define=APP_ENV=dev
+    // too; the app refuses to start if the two do not match
+    // (lib/core/config/firebase_env_options.dart).
+    flavorDimensions += "env"
+    productFlavors {
+        create("dev") {
+            dimension = "env"
+            applicationId = "com.tashil.gift.dev"
+            manifestPlaceholders["appLabel"] = "تسهيل جفت DEV"
+        }
+        create("prod") {
+            dimension = "env"
+            applicationId = "com.tashil.gift"
+            manifestPlaceholders["appLabel"] = "تسهيل جفت - Tashil Gift"
+        }
+    }
+
     signingConfigs {
         create("release") {
             keyAlias = keystoreProperties.getProperty("keyAlias")

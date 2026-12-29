@@ -7,7 +7,9 @@
 // Values come from the `tashil-gift-dev-web` web app (Firebase console ->
 // Project settings -> Your apps -> Web app -> SDK setup and configuration ->
 // Config), registered 2026-11-25. Firebase web config is public, not a
-// secret. If a value is ever reset to a `TODO_` placeholder, a dev build
+// secret. The Android values come from the `Tashil Gift Android DEV` app
+// (`com.tashil.gift.dev`, TAG-238), written by hand: `flutterfire configure`
+// would overwrite the production file. If a value is ever reset to a `TODO_` placeholder, a dev build
 // refuses to start (and CI skips the dev deploy) instead of falling back to
 // production.
 // ignore_for_file: type=lint
@@ -20,6 +22,15 @@ class DevFirebaseOptions {
   static const FirebaseOptions web = FirebaseOptions(
     apiKey: 'AIzaSyBvyzS6DuwJ1I5CST1wBta3YTPkA7re5Qc',
     appId: '1:871169518648:web:0ef2437d5b7183e299cacd',
+    messagingSenderId: '871169518648',
+    projectId: 'tashil-gift-dev',
+    authDomain: 'tashil-gift-dev.firebaseapp.com',
+    storageBucket: 'tashil-gift-dev.firebasestorage.app',
+  );
+
+  static const FirebaseOptions android = FirebaseOptions(
+    apiKey: 'AIzaSyDxQnBMZeLq2uh5DVD6RxUWkjaEVm7dk-M',
+    appId: '1:871169518648:android:eec0ed4d2c9a5d6b99cacd',
     messagingSenderId: '871169518648',
     projectId: 'tashil-gift-dev',
     authDomain: 'tashil-gift-dev.firebaseapp.com',
