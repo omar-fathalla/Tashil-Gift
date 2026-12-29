@@ -1,0 +1,111 @@
+/// TAG-256 (AIR-109): which product names the receipt reading is told about.
+///
+/// A rule list holds each product under its correct name, and may hold the
+/// same barcode again under spellings the till or the reading once produced.
+/// Those spellings exist to MATCH a line. Sent to the reading they did harm:
+/// they pushed the list over the old limit of 120 names, so the reading saw
+/// only the first 40 names and none of the others.
+///
+/// The reading now gets one name per barcode (the first in the rule), and the
+/// limit counts those names. Matching still uses every spelling ([all]).
+library;
+
+import '../../features/admin/domain/event_model.dart';
+
+class ReadingProductNames {
+  /// Every name and brand, spellings included: company detection
+  /// (`targetBrands`) and sub brands. Never sent to the reading as is.
+  final List<String> all;
+
+  /// What the reading may see: [all] without the extra spellings.
+  final List<String> forReading;
+
+  const ReadingProductNames._(this.all, this.forReading);
+
+  /// Up to this many names are all written in the instructions; above it only
+  /// the first [examples] and the count.
+  static const int fullListLimit = 300;
+  static const int examples = 40;
+
+  static final RegExp _letter = RegExp(r'\p{L}', unicode: true);
+
+  /// [requiredProducts] comes from the page and already holds the rule names,
+  /// so spellings are taken out of it as well.
+  factory ReadingProductNames.of(
+    Iterable<String> requiredProducts,
+    Iterable<PromotionalRuleItem> rules,
+  ) {
+    final all = <String>{...requiredProducts};
+    final keep = <String>{};
+    final spellings = <String>{};
+    for (final r in rules) {
+      // TAG-101: a set-backed rule (50k products) gives the prompt its brand
+      // words only, never the product list.
+      final names = [
+        for (final n in r.isSetBacked ? r.productSet!.brandHints : r.selectedProductNames)
+          if (n.trim().isNotEmpty) n.trim(),
+      ];
+      all.addAll(names);
+      final brands = [
+        for (final b in r.requiredBrands)
+          if (b.trim().isNotEmpty) b.trim(),
+      ];
+      all.addAll(brands);
+      keep.addAll(brands);
+      final barcodes = [
+        for (final b in r.selectedBarcodes)
+          if (b.trim().isNotEmpty) b.trim(),
+      ];
+      // Names and barcodes that do not line up can't be paired: all are kept.
+      if (r.isSetBacked ||
+          names.length != r.selectedProductNames.length ||
+          barcodes.length != r.selectedBarcodes.length ||
+          names.length != barcodes.length) {
+        keep.addAll(names);
+        continue;
+      }
+      final named = <String>{};
+      for (var i = 0; i < names.length; i++) {
+        // An entry with no letter («15225») is a misread price, not a name.
+        if (_letter.hasMatch(names[i]) && named.add(barcodes[i])) {
+          keep.add(names[i]);
+        } else {
+          spellings.add(names[i]);
+        }
+      }
+    }
+    spellings.removeAll(keep);
+    final forReading = [
+      for (final n in all)
+        if (!spellings.contains(n.trim())) n,
+    ];
+    final list = all.toList();
+    return ReadingProductNames._(list, forReading.isEmpty ? list : forReading);
+  }
+
+  bool get sendsFullList => forReading.length <= fullListLimit;
+
+  /// Names written in the instructions, saved on the receipt.
+  int get sentCount => sendsFullList ? forReading.length : examples;
+
+  /// [requiredProducts] without the extra spellings, for a campaign prompt
+  /// that uses {REQUIRED_PRODUCTS}.
+  List<String> withoutSpellings(Iterable<String> requiredProducts) {
+    final seen = forReading.toSet();
+    return [
+      for (final n in requiredProducts)
+        if (seen.contains(n)) n,
+    ];
+  }
+
+  /// The instruction line about the offer's products.
+  String condition(String targetCompany) {
+    if (forReading.isEmpty) {
+      return 'ابحث عن كافة الأصناف المشتراة، وقم بتصفيتها لتحديد المنتجات التابعة لشركة "$targetCompany" فقط وجمع أسعارها.';
+    }
+    if (sendsFullList) {
+      return 'تنبيه خاص بالمنتجات المشروطة بالعرض: المنتجات المشمولة في هذا العرض هي: [${forReading.join("، ")}]. يجب أن تحتوي الفاتورة على واحد أو أكثر من هذه المنتجات المحددة، ويتم احتساب إجمالي (targetCompanyTotal) بناءً على أسعار منتجات شركة "$targetCompany" المشمولة بالعرض.';
+    }
+    return 'تنبيه خاص بالمنتجات المشروطة بالعرض: العرض يشمل ${forReading.length} صنفاً معتمداً لشركة "$targetCompany" (مثل: ${forReading.take(examples).join("، ")}... إلخ). ابحث عن كافة أصناف وعلامات شركة "$targetCompany" بالفاتورة واحسب إجمالي (targetCompanyTotal) بناءً على المنتجات التابعة للشركة.';
+  }
+}

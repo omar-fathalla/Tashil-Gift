@@ -40,6 +40,7 @@ import '../../../core/services/ai_product_discovery_service.dart';
 import '../../../core/services/chain_products_intelligence_service.dart';
 import '../../../core/services/company_products_service.dart';
 import '../../../core/services/campaign_rule_catalog.dart';
+import '../../../core/services/reading_product_names.dart';
 import '../../../core/services/company_catalog_cache.dart';
 import '../../../core/services/server_receipt_catalog.dart';
 import '../../../core/services/retail_chains_service.dart';
@@ -221,6 +222,13 @@ class _ClientReceiptUploadScreenState
   // TAG-99 (1A): outcome of the last catalog load, logged on receipts as
   // `catalog_load` (used to be swallowed silently).
   Map<String, dynamic> _lastCatalogLoad = const {};
+  // TAG-256: product names the last reading was told about; saved inside
+  // `catalog_load` (a new top-level key would count toward the rules' limit).
+  int _lastReadingNames = 0;
+  Map<String, dynamic> get _catalogLoadLog => {
+    ..._lastCatalogLoad,
+    'reading_names': _lastReadingNames,
+  };
   // TAG-149: the company catalog was needed for this scan and gave nothing
   // (timeout/error/empty, no older copy): a short eligible amount then offers
   // a retry instead of a final rejection.
@@ -1683,6 +1691,11 @@ class _ClientReceiptUploadScreenState
         combinedIsAllBranches = _activeEvent!.isAllBranches;
       }
 
+      _lastReadingNames = ReadingProductNames.of(
+        combinedRequiredProducts,
+        combinedPromotionalRules,
+      ).sentCount;
+
       final double effectiveCampaignMinSpend = isMultiScan
           ? 0.0
           : (combinedPromotionalRules
@@ -2244,7 +2257,7 @@ class _ClientReceiptUploadScreenState
                   if (_lastBranchLoad.isNotEmpty)
                     'branch_load': _lastBranchLoad,
                   if (_lastCatalogLoad.isNotEmpty)
-                    'catalog_load': _lastCatalogLoad,
+                    'catalog_load': _catalogLoadLog,
                   if (_lastPriceCheck.isNotEmpty)
                     'price_check': _lastPriceCheck,
                   if (_lastSecondRead.isNotEmpty) 'second_read': _lastSecondRead,
@@ -2658,7 +2671,7 @@ class _ClientReceiptUploadScreenState
           ),
         ),
         if (_lastBranchLoad.isNotEmpty) 'branch_load': _lastBranchLoad,
-        if (_lastCatalogLoad.isNotEmpty) 'catalog_load': _lastCatalogLoad,
+        if (_lastCatalogLoad.isNotEmpty) 'catalog_load': _catalogLoadLog,
         if (_lastPriceCheck.isNotEmpty) 'price_check': _lastPriceCheck,
         if (_lastSecondRead.isNotEmpty) 'second_read': _lastSecondRead,
         if (_lastNearMiss.isNotEmpty) 'near_miss': _lastNearMiss,
@@ -4245,7 +4258,7 @@ class _ClientReceiptUploadScreenState
         ),
         'is_branch_matched': result.isBranchMatched,
         if (_lastBranchLoad.isNotEmpty) 'branch_load': _lastBranchLoad,
-        if (_lastCatalogLoad.isNotEmpty) 'catalog_load': _lastCatalogLoad,
+        if (_lastCatalogLoad.isNotEmpty) 'catalog_load': _catalogLoadLog,
         if (_lastPriceCheck.isNotEmpty) 'price_check': _lastPriceCheck,
         if (_lastSecondRead.isNotEmpty) 'second_read': _lastSecondRead,
         if (_lastNearMiss.isNotEmpty) 'near_miss': _lastNearMiss,
