@@ -74,6 +74,7 @@ RepReceiptCaptureView _view(
   onCampaignSelected: (id) => calls.log.add('campaign:$id'),
   nameController: name ?? TextEditingController(),
   phoneController: phone ?? TextEditingController(),
+  showWhatsappHint: true,
   phoneFormatters: const [],
   onFieldsChanged: () => calls.log.add('fields'),
   partCount: parts,

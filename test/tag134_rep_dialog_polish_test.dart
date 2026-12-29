@@ -235,6 +235,7 @@ void main() {
                 onCampaignSelected: (_) {},
                 nameController: name,
                 phoneController: phone,
+                showWhatsappHint: true,
                 phoneFormatters: const [],
                 onFieldsChanged: () {},
                 partCount: 0,
