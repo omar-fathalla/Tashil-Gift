@@ -73,6 +73,7 @@ import 'widgets/campaign_brief_dialog.dart';
 import 'widgets/promoter_invoices_dialog.dart';
 import 'widgets/rep_branch_sheet.dart';
 import 'widgets/change_company_dialog.dart';
+import 'widgets/leave_scan_question.dart';
 import 'widgets/rep_receipt_capture_view.dart';
 import 'widgets/receipt_source_sheet.dart';
 import '../../../core/design/m3_scope.dart';
@@ -443,6 +444,8 @@ class _ClientReceiptUploadScreenState
   /// it is checked when it opens and each time it is shown again.
   void _watchDeviceCheck() {
     if (widget.isPortalPreview || _appCheckGuard == null) return;
+    // TAG-243: the app has no page to reload.
+    if (_appCheckGuard.isApp) return;
     WidgetsBinding.instance.addPostFrameCallback(
       (_) => _reloadIdlePageIfBlocked(),
     );
@@ -3428,6 +3431,7 @@ class _ClientReceiptUploadScreenState
       if (mounted) {
         setState(() {
           _isAiLoading = false;
+          _askLeaveScan = false;
           _aiPhase = 0;
           _aiPhaseText = '';
         });
@@ -4134,7 +4138,7 @@ class _ClientReceiptUploadScreenState
 
     // TAG-105: the page body is built only from the M3 kit; see
     // RepReceiptCaptureView for the component-by-component mapping.
-    return Scaffold(
+    final page = Scaffold(
       backgroundColor: colorScheme.surface,
       appBar: SwitchPointHeader(
         // Header shows the platform name only (no subtitle line).
@@ -4278,6 +4282,40 @@ class _ClientReceiptUploadScreenState
         ),
       ),
     );
+    if (widget.appHost == null || kIsWeb) return page;
+    // TAG-243: the back button must not drop a receipt that is being read.
+    return PopScope(
+      canPop: !_isAiLoading,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) setState(() => _askLeaveScan = !_askLeaveScan);
+      },
+      child: Stack(
+        children: [
+          page,
+          if (_isAiLoading && _askLeaveScan)
+            Positioned.fill(
+              child: LeaveScanQuestion(
+                strings: strings,
+                onStay: () => setState(() => _askLeaveScan = false),
+                onLeave: _leaveDuringScan,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  bool _askLeaveScan = false;
+
+  void _leaveDuringScan() {
+    setState(() => _askLeaveScan = false);
+    final navigator = Navigator.of(context);
+    // The rep page is the app's first page: leaving it leaves the app.
+    if (navigator.canPop()) {
+      navigator.pop();
+    } else {
+      SystemNavigator.pop();
+    }
   }
 
   void _onCampaignSelected(String selectedId) {

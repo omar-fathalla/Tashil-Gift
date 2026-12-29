@@ -1711,6 +1711,21 @@ class AppStrings {
     en: 'The receipt photo and customer details on this page will be cleared.',
     hi: 'इस पेज की रसीद की फ़ोटो और ग्राहक का विवरण हट जाएगा।',
   );
+  // TAG-243: the back button while a receipt is being read or saved.
+  String get repLeaveScanTitle => _t(
+    ar: 'الفاتورة لسه بتتفحص',
+    en: 'The receipt is still being checked',
+    hi: 'रसीद की जाँच अभी चल रही है',
+  );
+  String get repLeaveScanBody => _t(
+    ar: 'لو خرجت دلوقتي ممكن الفحص يقف، وهتصوّر الفاتورة تاني.',
+    en: 'If you leave now the check may stop, and you will photograph the receipt again.',
+    hi: 'अभी बाहर जाने पर जाँच रुक सकती है और रसीद की फ़ोटो फिर लेनी होगी।',
+  );
+  String get repLeaveScanLeave =>
+      _t(ar: 'اخرج', en: 'Leave', hi: 'बाहर जाएँ');
+  String get repLeaveScanStay =>
+      _t(ar: 'استنى النتيجة', en: 'Wait for the result', hi: 'नतीजे का इंतज़ार करें');
   // TAG-143: the rep page's auto mode (every company offer is checked).
   String get repAutoAllCampaigns => _t(
     ar: 'كل عروض الشركة',

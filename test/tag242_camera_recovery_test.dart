@@ -7,6 +7,7 @@ import 'package:al_mraay/core/services/camera_recovery.dart';
 import 'package:al_mraay/core/services/firebase_service.dart';
 import 'package:al_mraay/features/client_portal/domain/rep_entry.dart';
 import 'package:al_mraay/features/client_portal/domain/rep_entry_store.dart';
+import 'package:al_mraay/features/client_portal/presentation/widgets/leave_scan_question.dart';
 import 'package:al_mraay/features/client_portal/presentation/widgets/rep_receipt_capture_view.dart';
 import 'package:al_mraay/main_rep.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
@@ -177,6 +178,49 @@ void main() {
     await _openApp(t, await restart());
     await _realIo(t);
     expect(_photos(t), 1);
+  });
+
+  // TAG-243
+  testWidgets('back during a scan asks, and the scan goes on', (t) async {
+    final app = <String>[];
+    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        app.add(call.method);
+        return null;
+      },
+    );
+    await _openApp(t, await restart());
+    await _realIo(t);
+    final view = t.widget<RepReceiptCaptureView>(
+      find.byType(RepReceiptCaptureView),
+    );
+    view.nameController.text = 'Ali';
+    view.phoneController.text = '01000000000';
+    view.onFieldsChanged();
+    await t.pump();
+    t
+        .widget<RepReceiptCaptureView>(find.byType(RepReceiptCaptureView))
+        .onScan();
+    await t.pump();
+    final question = find.byType(LeaveScanQuestion);
+    expect(question, findsNothing);
+    await t.binding.handlePopRoute();
+    await t.pump();
+    expect(question, findsOneWidget);
+    expect(app, isNot(contains('SystemNavigator.pop')));
+    t.widget<LeaveScanQuestion>(question).onStay();
+    await t.pump();
+    expect(question, findsNothing);
+    await t.binding.handlePopRoute();
+    await t.pump();
+    t.widget<LeaveScanQuestion>(question).onLeave();
+    await t.pump();
+    expect(app, contains('SystemNavigator.pop'));
+    // The scan ends (here with an error) and the question is gone.
+    await t.pump(const Duration(minutes: 3));
+    await _realIo(t);
+    expect(question, findsNothing);
   });
 
   testWidgets('a lost photo that is gone from the phone says so', (t) async {

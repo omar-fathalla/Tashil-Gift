@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -140,6 +141,11 @@ ReceiptIssueKind classifyReceiptException(Object error) {
   // 2.0.151+212: a timeout is not a network failure; it gets its own message.
   if (error is TimeoutException || has(['timeoutexception', 'deadline-exceeded', 'deadline_exceeded', 'timeout', 'timed out'])) {
     return ReceiptIssueKind.timeout;
+  }
+  // TAG-243: in the app, a call that never left the phone has this exact text
+  // (the plugin's own; the server's `unavailable` always says why).
+  if (!kIsWeb && RegExp(r'\[firebase_functions/unavailable\] UNAVAILABLE\s*$').hasMatch('$error')) {
+    return ReceiptIssueKind.network;
   }
   if (has(['network', 'failed to fetch', 'xmlhttprequest', 'socket', 'connection', 'offline', 'unavailable'])) {
     return s.contains('unavailable') && !has(['network', 'fetch', 'offline', 'connection']) ? ReceiptIssueKind.aiUnavailable : ReceiptIssueKind.network;
