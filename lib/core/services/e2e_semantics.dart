@@ -40,6 +40,11 @@ abstract final class E2eIds {
   static const promoterScanReceipt = 'e2e-promoter-scan-receipt';
   static const useSyntheticReceipt = 'e2e-use-synthetic-receipt';
 
+  // TAG-239: the rep app's start page.
+  static const repEntryField = 'e2e-rep-entry-field';
+  static const repEntrySubmit = 'e2e-rep-entry-submit';
+  static const repChangeCompany = 'e2e-rep-change-company';
+
   // TAG-91: agency (ops) portal journey. Every editable branch balance cell
   // carries this id; a flow picks one with `index:`.
   static const balanceCell = 'e2e-balance-cell';

@@ -95,6 +95,7 @@ class RepReceiptCaptureView extends StatelessWidget {
     this.previewNotice,
     this.inAppBrowserNotice,
     this.branchLine,
+    this.onChangeCompany,
   });
 
   final AppStrings strings;
@@ -161,6 +162,10 @@ class RepReceiptCaptureView extends StatelessWidget {
 
   /// TAG-198: null hides the line (portal preview, branch list not known).
   final RepBranchLine? branchLine;
+
+  /// TAG-239: null on the web. Off while a receipt is being read, so the
+  /// customer cannot lose a receipt that is about to be accepted.
+  final VoidCallback? onChangeCompany;
 
   bool get _isPreview => previewNotice != null;
 
@@ -256,6 +261,20 @@ class RepReceiptCaptureView extends StatelessWidget {
                         _TermsCard(
                           title: strings.participationTermsTitle,
                           terms: terms,
+                        ),
+                      ],
+                      if (onChangeCompany != null) ...[
+                        const SizedBox(height: TashilSpacing.lg),
+                        Center(
+                          child: Semantics(
+                            identifier: E2eIds.repChangeCompany,
+                            child: TextButton.icon(
+                              key: const ValueKey(E2eIds.repChangeCompany),
+                              onPressed: isScanning ? null : onChangeCompany,
+                              icon: const Icon(Icons.swap_horiz_rounded),
+                              label: Text(strings.repChangeCompany),
+                            ),
+                          ),
                         ),
                       ],
                     ],

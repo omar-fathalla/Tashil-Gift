@@ -1651,6 +1651,60 @@ class AppStrings {
     en: 'Upload your purchase receipts and enter the draw',
     hi: 'अपनी खरीद की रसीदें अपलोड करें और ड्रॉ में शामिल हों',
   );
+  // TAG-239: the rep app's start page.
+  String get repEntryBody => _t(
+    ar: 'اكتب كود الشركة أو الصق لينك المندوب اللي وصلك. هتعمل ده مرة واحدة بس.',
+    en: 'Type the company code, or paste the rep link you received. You do this only once.',
+    hi: 'कंपनी कोड लिखें या मिला हुआ प्रतिनिधि लिंक पेस्ट करें। यह सिर्फ़ एक बार करना है।',
+  );
+  String get repEntryField => _t(
+    ar: 'كود الشركة أو اللينك',
+    en: 'Company code or link',
+    hi: 'कंपनी कोड या लिंक',
+  );
+  String get repEntryPaste => _t(ar: 'لصق', en: 'Paste', hi: 'पेस्ट करें');
+  String get repEntrySubmit => _t(ar: 'دخول', en: 'Enter', hi: 'प्रवेश करें');
+  String get repEntryLanguage => _t(ar: 'اللغة', en: 'Language', hi: 'भाषा');
+  String get repEntryEmpty => _t(
+    ar: 'اكتب الكود أو الصق اللينك الأول',
+    en: 'Type the code or paste the link first',
+    hi: 'पहले कोड लिखें या लिंक पेस्ट करें',
+  );
+  String get repEntryInvalid => _t(
+    ar: 'الكود أو اللينك ده غير صالح',
+    en: 'This code or link is not valid',
+    hi: 'यह कोड या लिंक मान्य नहीं है',
+  );
+  String get repEntryNotRepLink => _t(
+    ar: 'ده مش لينك مندوب',
+    en: 'This is not a rep link',
+    hi: 'यह प्रतिनिधि लिंक नहीं है',
+  );
+  String get repEntryOtherEnvironment => _t(
+    ar: 'اللينك ده مش بتاع النسخة دي',
+    en: 'This link is for another version of the app',
+    hi: 'यह लिंक ऐप के दूसरे संस्करण के लिए है',
+  );
+  String get repEntryNoCampaign => _t(
+    ar: 'مفيش حملة شغالة بالكود ده',
+    en: 'No campaign is running for this code',
+    hi: 'इस कोड के लिए कोई अभियान नहीं चल रहा है',
+  );
+  String get repChangeCompany => _t(
+    ar: 'تغيير الشركة',
+    en: 'Change company',
+    hi: 'कंपनी बदलें',
+  );
+  String get repChangeCompanyTitle => _t(
+    ar: 'تغيّر الشركة؟',
+    en: 'Change company?',
+    hi: 'कंपनी बदलें?',
+  );
+  String get repChangeCompanyBody => _t(
+    ar: 'صورة الفاتورة وبيانات العميل اللي على الشاشة هتتمسح.',
+    en: 'The receipt photo and customer details on this page will be cleared.',
+    hi: 'इस पेज की रसीद की फ़ोटो और ग्राहक का विवरण हट जाएगा।',
+  );
   // TAG-143: the rep page's auto mode (every company offer is checked).
   String get repAutoAllCampaigns => _t(
     ar: 'كل عروض الشركة',

@@ -243,8 +243,10 @@ PR على `dev` ← معاينة على dev ← دمج في `dev` ← تجربة
 
   | | الأمر | الحزمة | المشروع |
   |---|---|---|---|
-  | dev | `flutter build apk --debug --flavor dev --dart-define=APP_ENV=dev` | `com.tashil.gift.dev` («تسهيل جفت DEV») | `tashil-gift-dev` |
+  | dev | `flutter build apk --debug --flavor dev --dart-define=APP_ENV=dev` | `com.tashil.gift.dev` («Tashil Gift DEV») | `tashil-gift-dev` |
   | prod | `flutter build apk --debug --flavor prod` | `com.tashil.gift` | `tashil-gift` |
+
+  أبلكيشن المناديب (TAG-239) بنفس الأوامر ومعاها `-t lib/main_rep.dart`، وكود الشركة للتجربة على dev هو `devco-choco`.
 
   لو الـ flavor و`APP_ENV` مش متطابقين، أو مفيش flavor، التطبيق بيعرض رسالة وما بيكلمش Firebase. الويب ما بيتأثرش بالـ flavor.
 * إعدادات أندرويد dev مكتوبة بالإيد في `lib/firebase_options_dev.dart`. ما تشغّلش `flutterfire configure`، لأنه بيكتب فوق `lib/firebase_options.dart` بتاع الإنتاج.

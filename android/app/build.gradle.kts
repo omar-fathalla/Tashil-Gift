@@ -44,12 +44,12 @@ android {
         create("dev") {
             dimension = "env"
             applicationId = "com.tashil.gift.dev"
-            manifestPlaceholders["appLabel"] = "تسهيل جفت DEV"
+            manifestPlaceholders["appLabel"] = "Tashil Gift DEV"
         }
         create("prod") {
             dimension = "env"
             applicationId = "com.tashil.gift"
-            manifestPlaceholders["appLabel"] = "تسهيل جفت - Tashil Gift"
+            manifestPlaceholders["appLabel"] = "Tashil Gift"
         }
     }
 

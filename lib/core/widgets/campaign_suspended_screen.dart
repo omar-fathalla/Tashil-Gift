@@ -26,6 +26,9 @@ class CampaignSuspendedScreen extends ConsumerStatefulWidget {
   final String? companyName;
   final VoidCallback? onRefresh;
 
+  /// TAG-239: only the rep app offers another company here.
+  final VoidCallback? onChangeCompany;
+
   const CampaignSuspendedScreen({
     super.key,
     required this.portalType,
@@ -33,6 +36,7 @@ class CampaignSuspendedScreen extends ConsumerStatefulWidget {
     this.companySlug,
     this.companyName,
     this.onRefresh,
+    this.onChangeCompany,
   });
 
   @override
@@ -547,6 +551,14 @@ class _CampaignSuspendedScreenState extends ConsumerState<CampaignSuspendedScree
                         ),
                       ],
                     ),
+                    if (widget.onChangeCompany != null) ...[
+                      const SizedBox(height: 8),
+                      TextButton.icon(
+                        onPressed: widget.onChangeCompany,
+                        icon: const Icon(Icons.swap_horiz_rounded),
+                        label: Text(strings.repChangeCompany),
+                      ),
+                    ],
                   ],
                 ),
               ),

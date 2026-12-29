@@ -71,6 +71,7 @@ import 'widgets/campaign_gift_balance_dialog.dart';
 import 'widgets/campaign_brief_dialog.dart';
 import 'widgets/promoter_invoices_dialog.dart';
 import 'widgets/rep_branch_sheet.dart';
+import 'widgets/change_company_dialog.dart';
 import 'widgets/rep_receipt_capture_view.dart';
 import 'widgets/receipt_source_sheet.dart';
 import '../../../core/design/m3_scope.dart';
@@ -82,6 +83,7 @@ import '../../../core/widgets/portal_data_error_view.dart';
 import '../domain/campaign_load_state.dart';
 import '../domain/campaign_picker_mode.dart';
 import '../domain/campaign_min_spend.dart';
+import '../domain/rep_app_host.dart';
 import '../domain/rep_branch_store.dart';
 import '../domain/wheel_chances.dart';
 import '../../../core/utils/receipt_image_calibrator.dart';
@@ -108,12 +110,16 @@ class ClientReceiptUploadScreen extends ConsumerStatefulWidget {
   /// never scans or saves receipts: reps upload from the promoter link.
   final bool isPortalPreview;
 
+  /// TAG-239: set by the rep app only; null on the web.
+  final RepAppHost? appHost;
+
   const ClientReceiptUploadScreen({
     super.key,
     this.companySlug,
     this.event,
     this.initialEventId,
     this.isPortalPreview = false,
+    this.appHost,
   });
 
   /// TAG-119: tests set a user agent here; null reads the browser's.
@@ -835,6 +841,10 @@ class _ClientReceiptUploadScreenState
             .snapshots()
             .listen((snap) {
               if (!mounted) return;
+              if (widget.appHost != null &&
+                  _emptyBecauseOffline(snap.metadata, empty: !snap.exists)) {
+                return;
+              }
               if (!snap.exists) {
                 _setLoadFailure(CampaignLoadState.noCampaign);
                 return;
@@ -857,6 +867,13 @@ class _ClientReceiptUploadScreenState
 
       _eventSubscription = query.snapshots().listen((snapshot) {
         if (!mounted) return;
+        if (widget.appHost != null &&
+            _emptyBecauseOffline(
+              snapshot.metadata,
+              empty: snapshot.docs.isEmpty,
+            )) {
+          return;
+        }
         _applyLiveEventDocs(
           snapshot.docs,
           targetEventId: targetEventId,
@@ -866,6 +883,60 @@ class _ClientReceiptUploadScreenState
     } catch (e) {
       _handleLoadError(e, singleDoc: false);
     }
+  }
+
+  /// TAG-239, the rep app only: with no network the phone answers from its own copy, and an
+  /// empty copy does not mean there is no campaign. The app shows a retry;
+  /// the server's answer still arrives on the same listener.
+  bool _emptyBecauseOffline(SnapshotMetadata metadata, {required bool empty}) {
+    if (!empty || !metadata.isFromCache) return false;
+    _setLoadFailure(
+      CampaignLoadState.loadError,
+      FirebaseException(plugin: 'cloud_firestore', code: 'unavailable'),
+    );
+    return true;
+  }
+
+  CampaignLoadState? _reportedLoadState;
+
+  /// TAG-239: tells the app host how the load ended. From build(), so no path
+  /// that shows a screen can miss it.
+  void _reportLoadState() {
+    final host = widget.appHost;
+    if (host == null) return;
+    final event = _activeEvent;
+    final CampaignLoadState? state;
+    if (_isLoadingEvent) {
+      state = null;
+    } else if (_loadState != CampaignLoadState.ok) {
+      state = _loadState;
+    } else if (event == null) {
+      state = CampaignLoadState.noCampaign;
+    } else {
+      state = event.isActive && event.isPromoterActive
+          ? CampaignLoadState.ok
+          : CampaignLoadState.promoterPaused;
+    }
+    if (state == _reportedLoadState) return;
+    _reportedLoadState = state;
+    if (state == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) host.onLoadState(state!);
+    });
+  }
+
+  Future<void> _changeCompany() async {
+    final started =
+        _receiptImages.isNotEmpty ||
+        _customerNameController.text.trim().isNotEmpty ||
+        _customerPhoneController.text.trim().isNotEmpty;
+    if (started && !await confirmChangeCompany(context, AppStrings.of(ref))) {
+      return;
+    }
+    // A scan may have started from a dialog above this page meanwhile.
+    if (!mounted || _isAiLoading) return;
+    _clearCustomerDraft();
+    widget.appHost?.onChangeCompany();
   }
 
   Future<void> _applyLiveEventDocs(
@@ -3911,6 +3982,8 @@ class _ClientReceiptUploadScreenState
     final activeCountry = ref.watch(activeCountryProvider);
     final strings = AppStrings.of(ref);
     final isMobile = MediaQuery.sizeOf(context).width < 600;
+    _reportLoadState();
+    final onChangeCompany = widget.appHost == null ? null : _changeCompany;
 
     // TAG-105: C-31 loading indicator from the M3 kit.
     if (_isLoadingEvent) {
@@ -3930,6 +4003,7 @@ class _ClientReceiptUploadScreenState
         companySlug: widget.companySlug,
         companyName: _activeEvent?.targetCompany,
         onRefresh: _retryLoad,
+        onChangeCompany: onChangeCompany,
       );
     }
 
@@ -3947,6 +4021,8 @@ class _ClientReceiptUploadScreenState
               ? campaignLoadErrorCode(_loadError)
               : null,
           onRetry: state == CampaignLoadState.noLink ? null : _retryLoad,
+          secondaryLabel: strings.repChangeCompany,
+          onSecondary: onChangeCompany,
         ),
       );
     }
@@ -3981,6 +4057,7 @@ class _ClientReceiptUploadScreenState
         child: RepReceiptCaptureView(
           strings: strings,
           branchLine: _repBranchLine(strings),
+          onChangeCompany: onChangeCompany,
           actions: [
             RepPageAction(
               identifier: E2eIds.promoterBrief,
