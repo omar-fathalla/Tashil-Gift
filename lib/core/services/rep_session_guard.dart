@@ -52,6 +52,22 @@ bool isUnusableReceiptNumber(String? receiptNumber) {
 const String kUnreadableReceiptNumberAr =
     'لم نتمكن من قراءة رقم الفاتورة. صوّر الفاتورة مرة أخرى بوضوح بحيث يظهر رقم الفاتورة كاملًا، ثم اضغط فحص مرة أخرى.';
 
+final Expando<Future<void>> _anonymousSignIns = Expando('anonymousSignIns');
+
+/// TAG-252: the only way to start an anonymous sign-in on a rep link. Callers
+/// that arrive while one is running join it: a second `signInAnonymously`
+/// would create another uid, and the rep's receipts belong to the first one.
+Future<void> signInAnonymouslyOnce(FirebaseAuth auth) {
+  final running = _anonymousSignIns[auth];
+  if (running != null) return running;
+  // Future.sync: an error thrown at once ends in the future like any other.
+  final signIn = Future<void>.sync(() async {
+    await auth.signInAnonymously();
+  }).whenComplete(() => _anonymousSignIns[auth] = null);
+  _anonymousSignIns[auth] = signIn;
+  return signIn;
+}
+
 /// Restores an anonymous session if needed and refreshes the ID token.
 /// Returns true when the session was changed.
 Future<bool> ensureRepAnonymousSession(FirebaseAuth auth, {bool forceRefresh = false}) async {
@@ -72,10 +88,11 @@ Future<bool> ensureRepAnonymousSession(FirebaseAuth auth, {bool forceRefresh = f
     await auth.signOut();
   }
   if (action != RepSessionAction.none) {
-    await auth.signInAnonymously();
+    await signInAnonymouslyOnce(auth);
     changed = true;
   }
-  if (changed || forceRefresh) {
+  // A new session comes with a new token, so a first open needs no refresh.
+  if (forceRefresh || action == RepSessionAction.signOutThenAnonymous) {
     try {
       await auth.currentUser?.getIdToken(true);
     } catch (_) {}
