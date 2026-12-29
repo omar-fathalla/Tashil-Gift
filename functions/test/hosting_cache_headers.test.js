@@ -222,6 +222,33 @@ test("original header rules stay, with one preview rule appended", () => {
   ]);
 });
 
+/**
+ * TAG-253: the game sounds are data:audio/wav URLs. Without media-src they fall
+ * under default-src 'self' and the browser blocks them. One policy covers every
+ * page, including the /c/ and /e/ links that sharePreview answers.
+ */
+const CSP_EXCEPT_MEDIA = {
+  "default-src": "'self'",
+  "script-src": "'self' 'unsafe-inline' 'unsafe-eval' blob: https://www.google.com https://www.gstatic.com https://gift-files.sw-point.com https://gift-dev.sw-point.com",
+  "object-src": "'none'",
+  "base-uri": "'self'",
+  "form-action": "'self'",
+  "frame-ancestors": "'none'",
+};
+
+for (const sample of ["/", "/c/2027", "/e/abc123", "/portal/unilever", "/index.html"]) {
+  test(`${sample} lets the game sounds play and nothing more`, () => {
+    const csp = effectiveHeaders(sample).headers.get("content-security-policy") || "";
+    const directives = Object.fromEntries(
+      csp.split(";").map((part) => part.trim().split(/\s+/)).map(([name, ...values]) => [name, values.join(" ")]),
+    );
+    assert.equal(directives["media-src"], "'self' data:");
+    for (const [name, value] of Object.entries(CSP_EXCEPT_MEDIA)) {
+      assert.equal(directives[name], value, name);
+    }
+  });
+}
+
 test("sharePreview rewrites are unchanged", () => {
   const functionRules = rewrites.filter((rule) => rule.function && rule.function !== "wahaProxy");
   assert.deepEqual(
