@@ -33,6 +33,10 @@ class LiveQuerySource {
   Stream<QuerySnapshot> watch(Query query) =>
       query.snapshots(includeMetadataChanges: true);
 
+  /// The same for the few newest documents, which open before the whole query
+  /// (TAG-264).
+  Stream<QuerySnapshot> watchNewest(Query query) => watch(query);
+
   Future<QuerySnapshot> fetchFromServer(Query query) =>
       query.get(const GetOptions(source: Source.server));
 

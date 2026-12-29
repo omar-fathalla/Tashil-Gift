@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
 
+import '../utils/browser_online.dart';
 import 'live_data_freshness.dart';
 
 /// Opens a large live query in steps, so a slow connection shows something
@@ -57,6 +58,123 @@ class NewestFirstSource extends LiveQuerySource {
     } catch (e) {
       debugPrint('Early documents not available: $e');
     }
+  }
+
+  @override
+  Future<QuerySnapshot> fetchFromServer(Query query) =>
+      base.fetchFromServer(query);
+
+  @override
+  Future<QuerySnapshot> fetchFromCache(Query query) =>
+      base.fetchFromCache(query);
+}
+
+/// The newest documents of a query, kept live, and older ones a step at a time
+/// (TAG-264).
+///
+/// Growing raises the limit of the one live query instead of adding pages after
+/// it, so a new document never pushes another one out between two pages, and a
+/// change or a delete shows in the older ones too.
+class NewestWindow {
+  NewestWindow(this._source, this._newest, {required this.onDocs});
+
+  static const int step = 50;
+
+  /// How long the whole query waits for the window: less when the window
+  /// already shows a saved copy.
+  static const Duration headStart = Duration(seconds: 8);
+  static const Duration savedHeadStart = Duration(seconds: 3);
+  static const Duration growTimeout = Duration(seconds: 30);
+
+  final LiveQuerySource _source;
+
+  /// Ordered, newest first, without a limit.
+  final Query _newest;
+  final void Function(List<QueryDocumentSnapshot> docs) onDocs;
+
+  int _limit = step;
+  List<QueryDocumentSnapshot> _docs = const [];
+  StreamSubscription<QuerySnapshot>? _subscription;
+  final Completer<void> _started = Completer<void>();
+  Timer? _startTimer;
+  bool _closed = false;
+
+  /// There may be older documents than the ones listed.
+  bool get isFull => _docs.length >= _limit;
+
+  int get length => _docs.length;
+
+  /// Completes when the server answered, the query failed or waiting longer
+  /// would hold the whole query back.
+  Future<void> get started => _started.future;
+
+  void open() {
+    if (!browserOnline.value) _start();
+    if (!_started.isCompleted) _startTimer = Timer(headStart, _start);
+    _listen(_limit).then((_) => _start(), onError: (Object e) {
+      debugPrint('Newest documents not available: $e');
+      _start();
+    });
+  }
+
+  /// Lists [step] more. The current list stays when this fails.
+  Future<void> grow() async {
+    await _listen(_limit + step).timeout(growTimeout);
+  }
+
+  void close() {
+    _closed = true;
+    _startTimer?.cancel();
+    _subscription?.cancel();
+    _start();
+  }
+
+  void _start() {
+    _startTimer?.cancel();
+    if (!_started.isCompleted) _started.complete();
+  }
+
+  /// Completes with the first answer from the server.
+  Future<void> _listen(int limit) {
+    final answered = Completer<void>();
+    final before = _subscription;
+    late final StreamSubscription<QuerySnapshot> next;
+    next = _source.watchNewest(_newest.limit(limit)).listen((snapshot) {
+      if (_closed) return;
+      final saved = snapshot.metadata.isFromCache;
+      // An empty or shorter copy from the device says nothing about the server.
+      if (saved && snapshot.docs.length <= _docs.length) return;
+      if (_subscription != next) {
+        before?.cancel();
+        _subscription = next;
+      }
+      _limit = limit;
+      _docs = snapshot.docs;
+      if (saved && !_started.isCompleted) {
+        _startTimer?.cancel();
+        _startTimer = Timer(savedHeadStart, _start);
+      }
+      onDocs(_docs);
+      if (!saved && !answered.isCompleted) answered.complete();
+    }, onError: (Object e, StackTrace s) {
+      if (!answered.isCompleted) answered.completeError(e, s);
+    });
+    _subscription ??= next;
+    return answered.future;
+  }
+}
+
+/// Opens the whole query after the newest documents of [window] arrived.
+class AfterNewestSource extends LiveQuerySource {
+  const AfterNewestSource(this.base, this.window);
+
+  final LiveQuerySource base;
+  final NewestWindow window;
+
+  @override
+  Stream<QuerySnapshot> watch(Query query) async* {
+    await window.started;
+    yield* base.watch(query);
   }
 
   @override

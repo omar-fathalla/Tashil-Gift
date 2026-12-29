@@ -52,6 +52,10 @@ class _FakeSource extends LiveQuerySource {
     return streams.last.stream;
   }
 
+  /// TAG-264: these tests are about the whole list, so it opens at once.
+  @override
+  Stream<QuerySnapshot> watchNewest(Query query) => Stream.error('not used here');
+
   @override
   Future<QuerySnapshot> fetchFromServer(Query query) {
     serverCalls++;

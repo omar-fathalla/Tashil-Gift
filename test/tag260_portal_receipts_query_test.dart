@@ -100,6 +100,10 @@ class _Source extends LiveQuerySource {
     if (query is _Query && query.text.startsWith('receipts')) receipts.add(query.text);
     return super.watch(query);
   }
+
+  /// TAG-264: the few newest receipts are a small query of their own.
+  @override
+  Stream<QuerySnapshot> watchNewest(Query query) => super.watch(query);
 }
 
 void main() {
