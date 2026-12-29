@@ -319,7 +319,7 @@ Future<void> showReceiptIssueDialog({
   String? titleOverride,
   String? subtitleOverride,
   String? errorCode,
-  ({List<String> won, int left})? chances,
+  ({List<String> won, int left, AppStrings strings})? chances,
   VoidCallback? onPrimary,
 }) {
   return showDialog<void>(
@@ -356,7 +356,7 @@ class ReceiptIssueDialog extends StatelessWidget {
   final String? errorCode;
 
   /// TAG-278, the rep app: the chances card of a receipt played in part.
-  final ({List<String> won, int left})? chances;
+  final ({List<String> won, int left, AppStrings strings})? chances;
   final VoidCallback? onPrimary;
 
   const ReceiptIssueDialog({
@@ -440,7 +440,7 @@ class ReceiptIssueDialog extends StatelessWidget {
                       ),
                       if (chances case final c?) ...[
                         const SizedBox(height: 16),
-                        ChancesCard(strings: AppStrings.fromLocale(ar ? 'ar' : 'en'), won: c.won, left: c.left),
+                        ChancesCard(strings: c.strings, won: c.won, left: c.left),
                       ],
                       const SizedBox(height: 12),
                       Container(

@@ -443,6 +443,7 @@ class RepReceiptCaptureView extends StatelessWidget {
           ),
         ),
         if (partCount > 1) _partsStrip(context),
+        _retakeButton(context),
         Row(
           spacing: TashilSpacing.sm,
           children: [
@@ -752,25 +753,25 @@ class RepReceiptCaptureView extends StatelessWidget {
                 onPressed: () => onRemovePart(selectedPart),
               ),
             ),
-            PositionedDirectional(
-              bottom: TashilSpacing.md,
-              start: 0,
-              end: 0,
-              child: Center(
-                child: FilledButton.tonalIcon(
-                  onPressed: () => onRetake(context),
-                  icon: const Icon(Icons.cached_rounded),
-                  label: Text(
-                    _isAr ? 'إعادة التقاط / تغيير' : 'Retake / Change',
-                  ),
-                ),
+            // The app has it under the photo, off the receipt's total.
+            if (!fillScreen)
+              PositionedDirectional(
+                bottom: TashilSpacing.md,
+                start: 0,
+                end: 0,
+                child: Center(child: _retakeButton(context)),
               ),
-            ),
           ],
         ),
       ),
     );
   }
+
+  Widget _retakeButton(BuildContext context) => FilledButton.tonalIcon(
+    onPressed: () => onRetake(context),
+    icon: const Icon(Icons.cached_rounded),
+    label: Text(_isAr ? 'إعادة التقاط / تغيير' : 'Retake / Change'),
+  );
 
   // 6. Parts strip: selectable thumbnails.
   Widget _partsStrip(BuildContext context) {

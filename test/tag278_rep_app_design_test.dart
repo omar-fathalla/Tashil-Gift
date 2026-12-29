@@ -6,6 +6,7 @@ import 'package:al_mraay/core/localization/app_strings.dart';
 import 'package:al_mraay/core/services/e2e_semantics.dart';
 import 'package:al_mraay/core/services/firebase_service.dart';
 import 'package:al_mraay/core/theme/app_theme.dart';
+import 'package:al_mraay/core/utils/firestore_same_data.dart';
 import 'package:al_mraay/core/localization/locale_provider.dart';
 import 'package:al_mraay/core/widgets/rep_app_scope.dart';
 import 'package:al_mraay/features/admin/domain/event_model.dart';
@@ -25,6 +26,7 @@ import 'package:al_mraay/features/games/presentation/spin_the_wheel_screen.dart'
 import 'package:al_mraay/features/games/presentation/widgets/chances_card.dart';
 import 'package:al_mraay/features/games/presentation/winner_celebration_dialog.dart';
 import 'package:al_mraay/main_rep.dart';
+import 'package:cloud_firestore/cloud_firestore.dart' show Timestamp;
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:firebase_auth_mocks/firebase_auth_mocks.dart';
 import 'package:flutter/foundation.dart';
@@ -205,6 +207,24 @@ void main() {
   });
 
   group('menu', () {
+    testWidgets('back closes the menu, not the app', (t) async {
+      final handled = <bool>[];
+      t.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (c) async {
+        if (c.method == 'SystemNavigator.setFrameworkHandlesBack') handled.add(c.arguments as bool);
+        return null;
+      });
+      addTearDown(() => t.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+      await _open(t);
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await _menu(t);
+      expect(handled.last, isTrue, reason: 'Android 13+ asks the app only after this');
+      expect(await t.binding.handlePopRoute(), isTrue);
+      await _settle(t);
+      expect(_key(E2eIds.repChangeCompany), findsNothing);
+      expect(find.byType(ClientReceiptUploadScreen), findsOneWidget);
+      expect(handled.last, isFalse);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
     testWidgets('on the right in Arabic, on the left in English', (t) async {
       await _open(t);
       expect(t.getCenter(_key(E2eIds.repMenu)).dx, greaterThan(300));
@@ -414,18 +434,56 @@ void main() {
       expect(t.takeException(), isNull);
     });
 
-    testWidgets('a receipt played in part shows the card', (t) async {
-      await _open(
-        t,
-        home: const ReceiptIssueDialog(
-          kind: ReceiptIssueKind.resumePartial,
-          isArabic: true,
-          chances: (won: ['مج'], left: 1),
-        ),
-      );
-      expect(find.byType(ChancesCard), findsOneWidget);
-      expect(t.takeException(), isNull);
+    testWidgets('a receipt played in part shows the card, in Hindi too', (t) async {
+      for (final (lang, text) in [
+        ('ar', 'لسه ليك فرصة تانية'),
+        ('en', 'You still have 1 more chance'),
+        ('hi', 'आपके पास 1 मौका और है'),
+      ]) {
+        await _open(
+          t,
+          home: ReceiptIssueDialog(
+            key: UniqueKey(),
+            kind: ReceiptIssueKind.resumePartial,
+            isArabic: lang == 'ar',
+            chances: (won: const ['مج'], left: 1, strings: AppStrings.fromLocale(lang)),
+          ),
+        );
+        expect(find.text(text), findsOneWidget);
+        expect(t.takeException(), isNull);
+      }
     });
+  });
+
+  test('a snapshot is new only when its data changed', () {
+    Map<String, dynamic> doc(int left) => {
+      'at': Timestamp(5, 0),
+      'allocatedPrizes': [
+        {'name': 'مج', 'remainingQuantity': left},
+      ],
+    };
+    expect(sameFirestoreData(doc(3), doc(3)), isTrue);
+    expect(sameFirestoreData(doc(3), doc(2)), isFalse);
+    expect(sameFirestoreData(doc(3), null), isFalse);
+    expect(sameFirestoreData({'a': null}, {'b': null}), isFalse);
+  });
+
+  testWidgets('one campaign link: a changed stock still reaches the page', (t) async {
+    await _open(
+      t,
+      home: ClientReceiptUploadScreen(
+        initialEventId: 'Ev1',
+        appHost: RepAppHost(onLoadState: (_) {}, onChangeCompany: () {}),
+      ),
+    );
+    await _menu(t, E2eIds.promoterGiftBalance);
+    expect(find.text('20'), findsOneWidget);
+    await _fs.collection('events').doc('Ev1').update({
+      'allocatedPrizes': [_row('سموحة ميني', 'b2', 'مج', 13)],
+    });
+    await _settle(t);
+    expect(find.text('20'), findsNothing);
+    expect(find.text('13'), findsOneWidget);
   });
 
   testWidgets('the app marks its pages; nothing else does', (t) async {
