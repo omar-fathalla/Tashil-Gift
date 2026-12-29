@@ -196,6 +196,34 @@ void main() {
     });
   }
 
+  for (final MapEntry(key: name, value: screen) in screens.entries) {
+    testWidgets('$name: a hidden tab shown again has its numbers in the first frame', (tester) async {
+      final shown = ValueNotifier(true);
+      addTearDown(shown.dispose);
+      await _show(
+        tester,
+        (w) {
+          final child = screen(w);
+          return ValueListenableBuilder(
+            valueListenable: shown,
+            builder: (_, on, _) => TickerMode(enabled: on, child: child),
+          );
+        },
+        receipts: false,
+        docs: true,
+        ready: true,
+      );
+      final before = _texts(tester);
+      expect(before.join('|'), contains(RegExp(r'1,?869\.8')));
+      shown.value = false;
+      await _settle(tester);
+      shown.value = true;
+      await tester.pump();
+      expect(_texts(tester), before);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+
   testWidgets('reports: the receipts are downloaded only for an export', (tester) async {
     final w = await _show(tester, (w) => w.reports(), receipts: true, docs: true, ready: true);
     expect(w.source.asked, 0);

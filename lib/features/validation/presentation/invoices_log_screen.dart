@@ -19,6 +19,7 @@ import '../../company_portal/domain/portal_scope.dart';
 import '../../company_portal/presentation/widgets/portal_branch_scope.dart';
 import '../../../core/utils/canonical_branch_resolver.dart';
 import '../../../core/services/live_data_freshness.dart';
+import '../../../core/services/live_pace.dart';
 import '../../../core/services/newest_first_source.dart';
 import '../../../core/widgets/portal_data_error_view.dart';
 import '../../../core/widgets/report_scope_line.dart';
@@ -81,7 +82,7 @@ class InvoicesLogScreen extends ConsumerStatefulWidget {
   ConsumerState<InvoicesLogScreen> createState() => _InvoicesLogScreenState();
 }
 
-class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> {
+class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> with LivePace {
   /// TAG-193: the brand portal's picked branch; null = all branches.
   PortalBranchFilter? _portalBranch;
 
@@ -123,11 +124,21 @@ class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> {
   Stream<QuerySnapshot>? _transactionsStream;
 
   // TAG-192: are the receipts on screen confirmed by the server?
-  late final LiveDataFreshness _freshness = LiveDataFreshness(
-    onChanged: () {
-      if (mounted) setState(() {});
-    },
-  );
+  late final LiveDataFreshness _freshness = LiveDataFreshness(onChanged: liveDataChanged);
+
+  // The admin's own screens act on what they show (refuse, re-check, delete),
+  // so there every update shows at once.
+  @override
+  bool get pacesUpdates => widget.isEmbedded;
+
+  @override
+  Object get liveStatus => (
+        _freshness.state,
+        _freshness.error,
+        _freshness.isRefreshing,
+        // The whole list replaced the newest receipts, or the other way round.
+        _newestOnlyKeys.contains(_lastStreamsKey),
+      );
 
   Future<void> _refreshFromServer(FirebaseFirestore firestore) async {
     final answered = await _freshness.refresh();
@@ -3137,7 +3148,9 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => paced(context, () => _compute(context));
+
+  Widget _compute(BuildContext context) {
     FirebaseFirestore? firestore;
     try {
       firestore = ref.watch(firestoreProvider);
@@ -3181,7 +3194,8 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
     // Clean M3 Scaffold with NO duplicate AppBar & 0ms instant cached rendering
     return Scaffold(
       backgroundColor: colorScheme.surface,
-      body: StreamBuilder<QuerySnapshot>(
+      body: PacedStreamBuilder<QuerySnapshot>(
+        pacesUpdates: pacesUpdates,
         stream: _eventsStream,
         builder: (context, eventsSnapshot) {
           if (eventsSnapshot.hasData && eventsSnapshot.data!.docs.isNotEmpty) {
@@ -3202,7 +3216,8 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                 }
               : rawEventsMap;
 
-          return StreamBuilder<QuerySnapshot>(
+          return PacedStreamBuilder<QuerySnapshot>(
+            pacesUpdates: pacesUpdates,
             stream: _transactionsStream,
             builder: (context, _) {
               // The stream writes the receipts of its own query here, so a
@@ -3601,7 +3616,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                             context: context,
                             label: isAr ? 'تصدير جدول الفواتير (CSV)' : 'Export Invoices Table (CSV)',
                             icon: Icons.table_chart_rounded,
-                            onPressed: () => _exportInvoicesToCsv(filteredInvoices, strings),
+                            onPressed: withLatest('csv', () => _exportInvoicesToCsv(filteredInvoices, strings)),
                           ),
                           M3ActionMenu.submenu(
                             context: context,
@@ -3612,13 +3627,13 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                                 context: context,
                                 label: isAr ? 'ملف إكسيل شامل (Excel / CSV)' : 'Full Excel Data (.csv)',
                                 icon: Icons.description_rounded,
-                                onPressed: () => _exportInvoicesToCsv(filteredInvoices, strings),
+                                onPressed: withLatest('csv', () => _exportInvoicesToCsv(filteredInvoices, strings)),
                               ),
                               M3ActionMenu.item(
                                 context: context,
                                 label: isAr ? 'طباعة / حفظ بتنسيق PDF' : 'Print / Export PDF',
                                 icon: Icons.print_rounded,
-                                onPressed: () => _exportInvoicesToCsv(filteredInvoices, strings),
+                                onPressed: withLatest('csv', () => _exportInvoicesToCsv(filteredInvoices, strings)),
                               ),
                             ],
                           ),
@@ -3663,7 +3678,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                   totalItems: totalExtractedItems,
                   avgSpeed: avgAiSpeed,
                   pending: newestOnly,
-                  onExportCsv: () => _exportInvoicesToCsv(filteredInvoices, strings),
+                  onExportCsv: withLatest('csv', () => _exportInvoicesToCsv(filteredInvoices, strings)),
                 ),
               ],
             ),

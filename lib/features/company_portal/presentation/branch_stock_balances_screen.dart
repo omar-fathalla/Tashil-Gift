@@ -8,7 +8,9 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:excel/excel.dart' as xl;
 import '../../../core/services/firebase_service.dart';
 import '../../../core/services/live_data_freshness.dart';
+import '../../../core/services/live_pace.dart';
 import '../../../core/services/live_queries.dart';
+import '../../../core/utils/memo.dart';
 import '../../../core/widgets/live_queries_placeholder.dart';
 import '../../../core/widgets/saved_data_notice.dart';
 import '../../../core/utils/error_handler.dart';
@@ -56,8 +58,32 @@ class BranchStockBalancesScreen extends ConsumerStatefulWidget {
   ConsumerState<BranchStockBalancesScreen> createState() => _BranchStockBalancesScreenState();
 }
 
+/// One gift in one branch of one campaign; no campaign when receipts were
+/// saved without one.
+typedef _StockCell = ({
+  String eventId,
+  String branchName,
+  String giftKey,
+  int allocated,
+  int claimed,
+  int? storedRemaining,
+});
+
+typedef _BranchStock = ({
+  List<EventModel> events,
+  bool isCombined,
+  bool branchMissing,
+  bool sharedStock,
+  int unknownBranch,
+  int unknownBranchAccepted,
+  List<String> allBranches,
+  Map<String, String> branchIdByName,
+  List<CompanyGiftModel> effectiveGifts,
+  List<_StockCell> cells,
+});
+
 class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesScreen>
-    with AutomaticKeepAliveClientMixin {
+    with AutomaticKeepAliveClientMixin, LivePace {
   @override
   bool get wantKeepAlive => true;
 
@@ -97,11 +123,15 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
 
   /// TAG-194: every live query behind the numbers. Exports, saves and edits stay closed until
   /// the server confirmed all of them.
-  late final LiveQueries _queries = LiveQueries(
-    onChanged: () {
-      if (mounted) setState(() {});
-    },
-  );
+  late final LiveQueries _queries = LiveQueries(onChanged: liveDataChanged);
+
+  @override
+  Object get liveStatus => _queries.status;
+
+  /// TAG-261: balances are typed over here, also by an admin in /portal/, so
+  /// the cells follow every update.
+  @override
+  bool get pacesUpdates => widget.isReadOnly;
 
   /// TAG-194: a balance typed or settled over old numbers would overwrite newer
   /// ones, so editing waits for the server. What was typed stays in its cell.
@@ -996,6 +1026,10 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    return paced(context, () => _compute(context));
+  }
+
+  Widget _compute(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final strings = AppStrings.of(ref);
@@ -1037,17 +1071,20 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
       );
     }
 
-    List<T> parse<T>(String name, T Function(QueryDocumentSnapshot d) read) {
-      final out = <T>[];
-      for (final d in _queries.docs(name) ?? const <QueryDocumentSnapshot>[]) {
-        try {
-          out.add(read(d));
-        } catch (_) {}
-      }
-      return out;
+    List<T> parse<T>(Memo<List<T>> memo, String name, T Function(QueryDocumentSnapshot d) read) {
+      final docs = _queries.docs(name);
+      return memo.of([docs], () {
+        final out = <T>[];
+        for (final d in docs ?? const <QueryDocumentSnapshot>[]) {
+          try {
+            out.add(read(d));
+          } catch (_) {}
+        }
+        return out;
+      });
     }
 
-    final rawAllEvents = parse('events', EventModel.fromFirestore);
+    final rawAllEvents = parse(_events, 'events', EventModel.fromFirestore);
     final isCampaignLocked = widget.lockedEventId != null && widget.lockedEventId!.isNotEmpty;
     final allEvents = isCampaignLocked
         ? rawAllEvents.where((e) => e.id == widget.lockedEventId).toList()
@@ -1058,7 +1095,7 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
         : const <EventModel>[];
     final events = selected.isNotEmpty ? selected : allEvents;
 
-    final rawSettlements = parse('settlements', CampaignStockSettlementModel.fromFirestore)
+    final rawSettlements = [...parse(_settlements, 'settlements', CampaignStockSettlementModel.fromFirestore)]
       ..sort((a, b) => b.settledAt.compareTo(a.settledAt));
     // One campaign on screen: only its own settlements.
     final settlements = events.length == 1
@@ -1084,7 +1121,7 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
           isHi: isHi,
           events: events,
           allEvents: allEvents,
-          masterGifts: parse('gifts', CompanyGiftModel.fromFirestore),
+          masterGifts: parse(_gifts, 'gifts', CompanyGiftModel.fromFirestore),
           txDocs: txDocs,
           settlements: settlements,
         ),
@@ -1128,314 +1165,56 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
   }) {
     final portalBranch = _portalBranch;
     _selectedSettlement = settlements.where((s) => s.id == _selectedSettlementId).firstOrNull;
-    // TAG-210: a branch taken out of the campaign leaves with its empty rows.
-    events = withoutEmptyRemovedBranches(
-      events,
-      txDocs.map((d) => d.data() as Map<String, dynamic>),
-      keepNames: {
-        for (final s in (_selectedSettlement?.branchSnapshots ?? const {}).entries)
-          if (s.value case {'totalAllocated': final num allocated} when allocated > 0) s.key,
-      },
-    );
-    final bool branchMissing = PortalBranchMissing.applies(portalBranch, events);
-    final bool sharedStock = portalBranch != null && events.any(PortalBranchFilter.sharesStock);
-    // The gift columns stay the campaign's, also where this branch has none.
-    final EventModel? singleCampaign = events.length == 1 ? events.first : null;
-    var unknownBranch = 0, unknownBranchAccepted = 0;
-    if (portalBranch != null) events = [for (final e in events) if (portalBranch.hasBranch(e)) portalBranch.narrow(e)];
-    _isCombined = portalBranch != null || events.length > 1;
-
-    // 1. Gather all unique canonical branches, each with its branch id
-    // (TAG-156: rows and receipts are matched to a branch by id).
-    final columns = BranchColumns();
-    for (final event in events) {
-      for (var i = 0; i < event.branchNames.length; i++) {
-        columns.add(event.branchNames[i], i < event.branchIds.length ? event.branchIds[i] : '');
-      }
-      // All-branches campaigns list every branch of their chain, so a branch
-      // that has no row yet can still be given stock.
-      if (event.isAllBranches || event.branchNames.isEmpty) {
-        _loadChainBranches(event.retailChainId);
-        for (final b in _chainBranches[event.retailChainId.trim()] ?? const <MapEntry<String, String>>[]) {
-          columns.add(b.value, b.key);
-        }
-      }
-    }
-    for (final event in events) {
-      for (final prize in event.allocatedPrizes) {
-        columns.add(prize.branchName, prize.branchId);
-      }
-    }
-    final allBranches = columns.names;
-    final branchIdByName = columns.idByName;
-    _branchIdByName = branchIdByName;
-
-    if (allBranches.isEmpty) {
-      allBranches.add(isAr ? 'كافة الفروع / عام' : 'All Branches');
-    }
-
+    final stock = _stock.of([
+      for (final name in const ['events', 'gifts', 'settlements', 'receipts']) _queries.docs(name),
+      events.map((e) => e.id).join(','),
+      _selectedSettlement?.id,
+      portalBranch?.cacheKey,
+      _chainBranches.length,
+      widget.lockedEventId,
+      isAr,
+    ], () => _computeStock(
+          events: events,
+          masterGifts: masterGifts,
+          txDocs: txDocs,
+          settlements: settlements,
+          isAr: isAr,
+        ));
+    events = stock.events;
+    _isCombined = stock.isCombined;
+    final allBranches = stock.allBranches;
+    final effectiveGifts = stock.effectiveGifts;
+    _branchIdByName = stock.branchIdByName;
     // Filter branches by search query
     final filteredBranches = allBranches.where((b) {
       if (_searchQuery.isEmpty || portalBranch != null) return true;
       return b.toLowerCase().contains(_searchQuery);
     }).toList();
 
-    // TAG-187: each campaign's active wave starts at its own latest settlement.
-    final cutoffs = CampaignStockSettlementModel.cutoffsByCampaign(settlements);
-    // A receipt saved without a campaign follows the latest settlement shown.
-    final DateTime? latestCutoff =
-        cutoffs.isEmpty ? null : cutoffs.values.reduce((a, b) => a.isAfter(b) ? a : b);
-
-    // Determine effective gifts for the selected campaign vs all campaigns
-    final List<CompanyGiftModel> effectiveGifts;
-    if (singleCampaign != null) {
-      final singleEvent = singleCampaign;
-      final campaignGiftKeys = <String>{};
-      for (final p in singleEvent.allocatedPrizes) {
-        if (p.giftId.isNotEmpty) campaignGiftKeys.add(p.giftId.toLowerCase().trim());
-        if (p.name.isNotEmpty) campaignGiftKeys.add(p.name.toLowerCase().trim());
-      }
-      for (final r in singleEvent.promotionalRules) {
-        if (r.linkedGiftId != null && r.linkedGiftId!.isNotEmpty) {
-          campaignGiftKeys.add(r.linkedGiftId!.toLowerCase().trim());
-        }
-        for (final lg in r.linkedGifts) {
-          if (lg.giftId.isNotEmpty) campaignGiftKeys.add(lg.giftId.toLowerCase().trim());
-          if (lg.giftName.isNotEmpty) campaignGiftKeys.add(lg.giftName.toLowerCase().trim());
-        }
-        // Tier reward options are what the claim actually draws from.
-        for (final o in r.rewardOptions) {
-          if (o.giftId.isNotEmpty) campaignGiftKeys.add(o.giftId.toLowerCase().trim());
-          if (o.giftName.isNotEmpty) campaignGiftKeys.add(o.giftName.toLowerCase().trim());
-        }
-      }
-
-      if (campaignGiftKeys.isNotEmpty) {
-        final matched = masterGifts.where((g) {
-          final gId = g.id.toLowerCase().trim();
-          final gName = g.giftName.toLowerCase().trim();
-          return campaignGiftKeys.contains(gId) || campaignGiftKeys.contains(gName);
-        }).toList();
-
-        effectiveGifts = matched.isNotEmpty ? matched : masterGifts;
-      } else {
-        effectiveGifts = masterGifts;
-      }
-    } else {
-      effectiveGifts = masterGifts;
-    }
-
-    // Claims per campaign and branch: campaign id -> branchName -> tally. A
-    // receipt saved without a campaign belongs to the campaign shown; in the
-    // combined view it goes under '' and is counted once.
-    final Map<String, Map<String, BranchClaimTally>> claimTallies = {};
-    for (final doc in txDocs) {
-      final data = doc.data() as Map<String, dynamic>;
-      final docCampId = CampaignStockSettlementModel.campaignIdOf(data);
-
-      // Strictly isolate transactions to the active campaign when scoped
-      if (singleCampaign != null) {
-        final targetCampId = singleCampaign.id;
-        if (docCampId.isNotEmpty && docCampId != targetCampId) {
-          continue; // Belongs to another campaign of the same brand
-        }
-      }
-
-      // Filter out transactions created on or before their campaign's settlement
-      final DateTime? activeWaveCutoff = docCampId.isEmpty ? latestCutoff : cutoffs[docCampId];
-      if (activeWaveCutoff != null) {
-        DateTime? docDate;
-        if (data['timestamp'] is Timestamp) {
-          docDate = (data['timestamp'] as Timestamp).toDate();
-        } else if (data['created_at'] is Timestamp) {
-          docDate = (data['created_at'] as Timestamp).toDate();
-        } else if (data['createdAt'] is Timestamp) {
-          docDate = (data['createdAt'] as Timestamp).toDate();
-        } else if (data['timestamp'] is String) {
-          docDate = DateTime.tryParse(data['timestamp']);
-        }
-        if (docDate != null && !docDate.isAfter(activeWaveCutoff)) {
-          // This receipt belongs to an archived previous settlement wave, skip it for the active wave
-          continue;
-        }
-      }
-
-      final String? matchedBranch;
-      if (portalBranch != null) {
-        final receiptBranch = portalBranch.index.branchOf(data);
-        if (receiptBranch == null) {
-          unknownBranch++;
-          if (data['status'] == 'accepted' || data['is_valid'] == true) unknownBranchAccepted++;
-        }
-        if (receiptBranch == null || !receiptBranch.isSame(portalBranch.branch)) continue;
-        matchedBranch = portalBranch.branch.name;
-      } else {
-        final rawBranch = (data['canonical_branch'] ?? data['branch_detected'] ?? data['branch_name'] ?? data['branchName'] ?? data['branch'] ?? '').toString().trim();
-        final rawBranchId = (data['branch_id'] ?? data['branchId'] ?? '').toString().trim();
-        if (rawBranch.isEmpty && rawBranchId.isEmpty) continue;
-
-        // TAG-156: the receipt's branch id first, then the one branch whose
-        // name the receipt names. No partial name match.
-        matchedBranch = columns.shownNameOf(id: rawBranchId, name: rawBranch);
-      }
-      if (matchedBranch == null) continue;
-
-      final branchTally = claimTallies
-          .putIfAbsent(_isCombined ? docCampId : events.firstOrNull?.id ?? '', () => {})
-          .putIfAbsent(matchedBranch, () => BranchClaimTally());
-
-      void addGift(Map<dynamic, dynamic> map) {
-        final gift = ReceiptGift.fromMap(map);
-        branchTally.addEntry(
-          giftId: gift.id,
-          giftName: gift.name,
-          qty: gift.quantity,
-          isVoucher: gift.isVoucher,
-          unitValue: gift.unitValue,
-        );
-      }
-
-      // 1. claimed_gifts
-      final claimedGifts = (data['claimed_gifts'] as List?) ?? [];
-      if (claimedGifts.isNotEmpty) {
-        for (final cg in claimedGifts) {
-          if (cg is Map) {
-            addGift(cg);
-          }
-        }
-      } else {
-        // 2. linkedGifts
-        final linked = (data['linkedGifts'] ?? data['linked_gifts'] as List?) ?? [];
-        if (linked.isNotEmpty) {
-          for (final lg in linked) {
-            if (lg is Map) {
-              addGift(lg);
-            }
-          }
-        }
-
-        // 3. prizes_won (List)
-        final prizesWon = (data['prizes_won'] as List?) ?? [];
-        for (final p in prizesWon) {
-          final pName = p.toString().trim().toLowerCase();
-          if (pName.isNotEmpty) {
-            branchTally.addLegacyKey(pName, 1);
-          }
-        }
-
-        // 4. prize_won (String)
-        final prizeWon = (data['prize_won'] ?? data['prizeName'] ?? '').toString().trim().toLowerCase();
-        if (prizeWon.isNotEmpty && prizeWon != 'null' && prizeWon != 'لم يفز') {
-          branchTally.addLegacyKey(prizeWon, 1);
-        }
-
-        // 5. voucher_value
-        final vVal = (data['voucher_value'] ?? data['voucherValue'] as num?)?.toDouble() ?? 0.0;
-        if (vVal > 0) {
-          final vKey = 'voucher_${vVal.toInt()}';
-          branchTally.addLegacyKey(vKey, 1);
-        }
-      }
-    }
-
-    final knownGiftIds = {for (final g in effectiveGifts) if (g.id.trim().isNotEmpty) g.id};
-    final knownGiftNames = {for (final g in effectiveGifts) if (g.giftName.trim().isNotEmpty) g.giftName};
-
-    final voucherGiftByValue = <double, String>{};
-    for (final g in effectiveGifts) {
-      if (g.isVoucher && g.unitValue > 0) {
-        voucherGiftByValue.putIfAbsent(g.unitValue, () => g.id.trim().isNotEmpty ? g.id : g.giftName);
-      }
-    }
-
-    // Each claimed gift counts once: by giftId, or by name for entries
-    // saved without one (older app versions).
-    int claimedOf(String campaignId, String branchName, CompanyGiftModel gift) =>
-        claimTallies[campaignId]?[branchName]?.claimedFor(
-          giftId: gift.id,
-          giftName: gift.giftName,
-          isVoucher: gift.isVoucher,
-          unitValue: gift.unitValue,
-          knownGiftIds: knownGiftIds,
-          knownGiftNames: knownGiftNames,
-          voucherGiftByValue: voucherGiftByValue,
-        ) ??
-        0;
-
-    // 2. Pre-populate controllers & compute overall live metrics
+    // Pre-populate controllers & compute overall live metrics
     int totalAllocatedStock = 0;
     int totalClaimedStock = 0;
 
     _combinedCells.clear();
-    void addToCombined(String branchName, String giftKey, {int allocated = 0, required int claimed}) {
-      final key = '${branchName}_$giftKey';
-      final sum = _combinedCells[key];
-      _combinedCells[key] = (
-        allocated: (sum?.allocated ?? 0) + allocated,
-        claimed: (sum?.claimed ?? 0) + claimed,
-      );
-    }
-
-    for (final event in events) {
-      for (final branchName in allBranches) {
-        for (final gift in effectiveGifts) {
-          final giftKey = gift.id.isNotEmpty ? gift.id : gift.giftName;
-          final normGiftName = gift.giftName.trim().toLowerCase();
-          final normGiftId = gift.id.trim().toLowerCase();
-          final cellKey = '${event.id}_${branchName}_$giftKey';
-
-          // Find matching prize if already allocated
-          AllocatedPrize? matchedPrize;
-          for (final p in event.allocatedPrizes) {
-            final pName = p.name.trim().toLowerCase();
-            final pId = p.giftId.trim().toLowerCase();
-            final pBranch = p.branchName.trim().toLowerCase();
-            final isGiftMatch = pName == normGiftName || (normGiftId.isNotEmpty && pId == normGiftId);
-            final isBranchMatch = _rowIsBranch(p, branchName, branchIdByName[branchName] ?? '') ||
-                (branchName == (isAr ? 'كافة الفروع / عام' : 'All Branches') && pBranch.isEmpty);
-            if (isGiftMatch && isBranchMatch) {
-              matchedPrize = p;
-              break;
-            }
-          }
-
-          final txClaimed = claimedOf(event.id, branchName, gift);
-          _claimedCache[cellKey] = txClaimed;
-          _storedRemainingCache[cellKey] = CampaignStockIntegrity.storedRemaining(
-            prizes: event.allocatedPrizes,
-            giftId: gift.id,
-            giftName: gift.giftName,
-            branchMatches: (p) {
-              final pBranch = p.branchName.trim().toLowerCase();
-              return _rowIsBranch(p, branchName, branchIdByName[branchName] ?? '') ||
-                  (branchName == (isAr ? 'كافة الفروع / عام' : 'All Branches') && pBranch.isEmpty);
-            },
-          );
-
-          final initialAlloc = matchedPrize?.allocatedQuantity ?? 0;
-          // The combined view sums the saved balances and touches no cell.
-          final int currentAlloc;
-          if (_isCombined) {
-            currentAlloc = initialAlloc;
-            addToCombined(branchName, giftKey, allocated: initialAlloc, claimed: txClaimed);
-          } else {
-            final controller = _cellController(cellKey, initialAlloc);
-            currentAlloc = controller.text.trim().toIntOrNull() ?? initialAlloc;
-          }
-
-          totalAllocatedStock += currentAlloc;
-          totalClaimedStock += txClaimed;
-        }
+    for (final cell in stock.cells) {
+      totalClaimedStock += cell.claimed;
+      if (cell.eventId.isNotEmpty) {
+        final cellKey = '${cell.eventId}_${cell.branchName}_${cell.giftKey}';
+        _claimedCache[cellKey] = cell.claimed;
+        _storedRemainingCache[cellKey] = cell.storedRemaining;
       }
-    }
-    if (_isCombined) {
-      for (final branchName in allBranches) {
-        for (final gift in effectiveGifts) {
-          final unassigned = claimedOf('', branchName, gift);
-          if (unassigned == 0) continue;
-          addToCombined(branchName, gift.id.isNotEmpty ? gift.id : gift.giftName, claimed: unassigned);
-          totalClaimedStock += unassigned;
-        }
+      // The combined view sums the saved balances and touches no cell.
+      if (_isCombined) {
+        final key = '${cell.branchName}_${cell.giftKey}';
+        final sum = _combinedCells[key];
+        _combinedCells[key] = (
+          allocated: (sum?.allocated ?? 0) + cell.allocated,
+          claimed: (sum?.claimed ?? 0) + cell.claimed,
+        );
+        totalAllocatedStock += cell.allocated;
+      } else {
+        final controller = _cellController('${cell.eventId}_${cell.branchName}_${cell.giftKey}', cell.allocated);
+        totalAllocatedStock += controller.text.trim().toIntOrNull() ?? cell.allocated;
       }
     }
 
@@ -1469,7 +1248,7 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
             isAr: isAr,
             onRefresh: _queries.refresh,
           ),
-          if (branchMissing) ...[
+          if (stock.branchMissing) ...[
             _buildWaveAndCampaignSelectorCard(
               colorScheme: colorScheme,
               isAr: isAr,
@@ -1481,9 +1260,9 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
           ] else ...[
           PortalBranchLine(
             strings: strings,
-            unknown: unknownBranch,
-            unknownAccepted: unknownBranchAccepted,
-            sharedStock: sharedStock,
+            unknown: stock.unknownBranch,
+            unknownAccepted: stock.unknownBranchAccepted,
+            sharedStock: stock.sharedStock,
           ),
 
           // 2. 4 Executive KPI Cards (First section at the top! 2x2 on mobile & tablet, 4 on desktop)
@@ -1826,6 +1605,313 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
     );
   }
 
+  final _events = Memo<List<EventModel>>();
+  final _gifts = Memo<List<CompanyGiftModel>>();
+  final _settlements = Memo<List<CampaignStockSettlementModel>>();
+  final _stock = Memo<_BranchStock>();
+
+  /// The numbers of the screen without what the user typed or searched for.
+  /// Everything read here must be an input of [_stock].
+  _BranchStock _computeStock({
+    required List<EventModel> events,
+    required List<CompanyGiftModel> masterGifts,
+    required List<DocumentSnapshot> txDocs,
+    required List<CampaignStockSettlementModel> settlements,
+    required bool isAr,
+  }) {
+    final portalBranch = _portalBranch;
+    // TAG-210: a branch taken out of the campaign leaves with its empty rows.
+    events = withoutEmptyRemovedBranches(
+      events,
+      txDocs.map((d) => d.data() as Map<String, dynamic>),
+      keepNames: {
+        for (final s in (_selectedSettlement?.branchSnapshots ?? const {}).entries)
+          if (s.value case {'totalAllocated': final num allocated} when allocated > 0) s.key,
+      },
+    );
+    final bool branchMissing = PortalBranchMissing.applies(portalBranch, events);
+    final bool sharedStock = portalBranch != null && events.any(PortalBranchFilter.sharesStock);
+    // The gift columns stay the campaign's, also where this branch has none.
+    final EventModel? singleCampaign = events.length == 1 ? events.first : null;
+    var unknownBranch = 0, unknownBranchAccepted = 0;
+    if (portalBranch != null) events = [for (final e in events) if (portalBranch.hasBranch(e)) portalBranch.narrow(e)];
+    final isCombined = portalBranch != null || events.length > 1;
+
+    // 1. Gather all unique canonical branches, each with its branch id
+    // (TAG-156: rows and receipts are matched to a branch by id).
+    final columns = BranchColumns();
+    for (final event in events) {
+      for (var i = 0; i < event.branchNames.length; i++) {
+        columns.add(event.branchNames[i], i < event.branchIds.length ? event.branchIds[i] : '');
+      }
+      // All-branches campaigns list every branch of their chain, so a branch
+      // that has no row yet can still be given stock.
+      if (event.isAllBranches || event.branchNames.isEmpty) {
+        _loadChainBranches(event.retailChainId);
+        for (final b in _chainBranches[event.retailChainId.trim()] ?? const <MapEntry<String, String>>[]) {
+          columns.add(b.value, b.key);
+        }
+      }
+    }
+    for (final event in events) {
+      for (final prize in event.allocatedPrizes) {
+        columns.add(prize.branchName, prize.branchId);
+      }
+    }
+    final allBranches = columns.names;
+    final branchIdByName = columns.idByName;
+
+    if (allBranches.isEmpty) {
+      allBranches.add(isAr ? 'كافة الفروع / عام' : 'All Branches');
+    }
+
+    // TAG-187: each campaign's active wave starts at its own latest settlement.
+    final cutoffs = CampaignStockSettlementModel.cutoffsByCampaign(settlements);
+    // A receipt saved without a campaign follows the latest settlement shown.
+    final DateTime? latestCutoff =
+        cutoffs.isEmpty ? null : cutoffs.values.reduce((a, b) => a.isAfter(b) ? a : b);
+
+    // Determine effective gifts for the selected campaign vs all campaigns
+    final List<CompanyGiftModel> effectiveGifts;
+    if (singleCampaign != null) {
+      final singleEvent = singleCampaign;
+      final campaignGiftKeys = <String>{};
+      for (final p in singleEvent.allocatedPrizes) {
+        if (p.giftId.isNotEmpty) campaignGiftKeys.add(p.giftId.toLowerCase().trim());
+        if (p.name.isNotEmpty) campaignGiftKeys.add(p.name.toLowerCase().trim());
+      }
+      for (final r in singleEvent.promotionalRules) {
+        if (r.linkedGiftId != null && r.linkedGiftId!.isNotEmpty) {
+          campaignGiftKeys.add(r.linkedGiftId!.toLowerCase().trim());
+        }
+        for (final lg in r.linkedGifts) {
+          if (lg.giftId.isNotEmpty) campaignGiftKeys.add(lg.giftId.toLowerCase().trim());
+          if (lg.giftName.isNotEmpty) campaignGiftKeys.add(lg.giftName.toLowerCase().trim());
+        }
+        // Tier reward options are what the claim actually draws from.
+        for (final o in r.rewardOptions) {
+          if (o.giftId.isNotEmpty) campaignGiftKeys.add(o.giftId.toLowerCase().trim());
+          if (o.giftName.isNotEmpty) campaignGiftKeys.add(o.giftName.toLowerCase().trim());
+        }
+      }
+
+      if (campaignGiftKeys.isNotEmpty) {
+        final matched = masterGifts.where((g) {
+          final gId = g.id.toLowerCase().trim();
+          final gName = g.giftName.toLowerCase().trim();
+          return campaignGiftKeys.contains(gId) || campaignGiftKeys.contains(gName);
+        }).toList();
+
+        effectiveGifts = matched.isNotEmpty ? matched : masterGifts;
+      } else {
+        effectiveGifts = masterGifts;
+      }
+    } else {
+      effectiveGifts = masterGifts;
+    }
+
+    // Claims per campaign and branch: campaign id -> branchName -> tally. A
+    // receipt saved without a campaign belongs to the campaign shown; in the
+    // combined view it goes under '' and is counted once.
+    final Map<String, Map<String, BranchClaimTally>> claimTallies = {};
+    for (final doc in txDocs) {
+      final data = doc.data() as Map<String, dynamic>;
+      final docCampId = CampaignStockSettlementModel.campaignIdOf(data);
+
+      // Strictly isolate transactions to the active campaign when scoped
+      if (singleCampaign != null) {
+        final targetCampId = singleCampaign.id;
+        if (docCampId.isNotEmpty && docCampId != targetCampId) {
+          continue; // Belongs to another campaign of the same brand
+        }
+      }
+
+      // Filter out transactions created on or before their campaign's settlement
+      final DateTime? activeWaveCutoff = docCampId.isEmpty ? latestCutoff : cutoffs[docCampId];
+      if (activeWaveCutoff != null) {
+        DateTime? docDate;
+        if (data['timestamp'] is Timestamp) {
+          docDate = (data['timestamp'] as Timestamp).toDate();
+        } else if (data['created_at'] is Timestamp) {
+          docDate = (data['created_at'] as Timestamp).toDate();
+        } else if (data['createdAt'] is Timestamp) {
+          docDate = (data['createdAt'] as Timestamp).toDate();
+        } else if (data['timestamp'] is String) {
+          docDate = DateTime.tryParse(data['timestamp']);
+        }
+        if (docDate != null && !docDate.isAfter(activeWaveCutoff)) {
+          // This receipt belongs to an archived previous settlement wave, skip it for the active wave
+          continue;
+        }
+      }
+
+      final String? matchedBranch;
+      if (portalBranch != null) {
+        final receiptBranch = portalBranch.index.branchOf(data);
+        if (receiptBranch == null) {
+          unknownBranch++;
+          if (data['status'] == 'accepted' || data['is_valid'] == true) unknownBranchAccepted++;
+        }
+        if (receiptBranch == null || !receiptBranch.isSame(portalBranch.branch)) continue;
+        matchedBranch = portalBranch.branch.name;
+      } else {
+        final rawBranch = (data['canonical_branch'] ?? data['branch_detected'] ?? data['branch_name'] ?? data['branchName'] ?? data['branch'] ?? '').toString().trim();
+        final rawBranchId = (data['branch_id'] ?? data['branchId'] ?? '').toString().trim();
+        if (rawBranch.isEmpty && rawBranchId.isEmpty) continue;
+
+        // TAG-156: the receipt's branch id first, then the one branch whose
+        // name the receipt names. No partial name match.
+        matchedBranch = columns.shownNameOf(id: rawBranchId, name: rawBranch);
+      }
+      if (matchedBranch == null) continue;
+
+      final branchTally = claimTallies
+          .putIfAbsent(isCombined ? docCampId : events.firstOrNull?.id ?? '', () => {})
+          .putIfAbsent(matchedBranch, () => BranchClaimTally());
+
+      void addGift(Map<dynamic, dynamic> map) {
+        final gift = ReceiptGift.fromMap(map);
+        branchTally.addEntry(
+          giftId: gift.id,
+          giftName: gift.name,
+          qty: gift.quantity,
+          isVoucher: gift.isVoucher,
+          unitValue: gift.unitValue,
+        );
+      }
+
+      // 1. claimed_gifts
+      final claimedGifts = (data['claimed_gifts'] as List?) ?? [];
+      if (claimedGifts.isNotEmpty) {
+        for (final cg in claimedGifts) {
+          if (cg is Map) {
+            addGift(cg);
+          }
+        }
+      } else {
+        // 2. linkedGifts
+        final linked = (data['linkedGifts'] ?? data['linked_gifts'] as List?) ?? [];
+        if (linked.isNotEmpty) {
+          for (final lg in linked) {
+            if (lg is Map) {
+              addGift(lg);
+            }
+          }
+        }
+
+        // 3. prizes_won (List)
+        final prizesWon = (data['prizes_won'] as List?) ?? [];
+        for (final p in prizesWon) {
+          final pName = p.toString().trim().toLowerCase();
+          if (pName.isNotEmpty) {
+            branchTally.addLegacyKey(pName, 1);
+          }
+        }
+
+        // 4. prize_won (String)
+        final prizeWon = (data['prize_won'] ?? data['prizeName'] ?? '').toString().trim().toLowerCase();
+        if (prizeWon.isNotEmpty && prizeWon != 'null' && prizeWon != 'لم يفز') {
+          branchTally.addLegacyKey(prizeWon, 1);
+        }
+
+        // 5. voucher_value
+        final vVal = (data['voucher_value'] ?? data['voucherValue'] as num?)?.toDouble() ?? 0.0;
+        if (vVal > 0) {
+          final vKey = 'voucher_${vVal.toInt()}';
+          branchTally.addLegacyKey(vKey, 1);
+        }
+      }
+    }
+
+    final knownGiftIds = {for (final g in effectiveGifts) if (g.id.trim().isNotEmpty) g.id};
+    final knownGiftNames = {for (final g in effectiveGifts) if (g.giftName.trim().isNotEmpty) g.giftName};
+
+    final voucherGiftByValue = <double, String>{};
+    for (final g in effectiveGifts) {
+      if (g.isVoucher && g.unitValue > 0) {
+        voucherGiftByValue.putIfAbsent(g.unitValue, () => g.id.trim().isNotEmpty ? g.id : g.giftName);
+      }
+    }
+
+    // Each claimed gift counts once: by giftId, or by name for entries
+    // saved without one (older app versions).
+    int claimedOf(String campaignId, String branchName, CompanyGiftModel gift) =>
+        claimTallies[campaignId]?[branchName]?.claimedFor(
+          giftId: gift.id,
+          giftName: gift.giftName,
+          isVoucher: gift.isVoucher,
+          unitValue: gift.unitValue,
+          knownGiftIds: knownGiftIds,
+          knownGiftNames: knownGiftNames,
+          voucherGiftByValue: voucherGiftByValue,
+        ) ??
+        0;
+
+    final cells = <_StockCell>[];
+    for (final event in events) {
+      for (final branchName in allBranches) {
+        final branchId = branchIdByName[branchName] ?? '';
+        final isGeneral = branchName == (isAr ? 'كافة الفروع / عام' : 'All Branches');
+        // The branch's rows are the same for every gift.
+        final rows = [
+          for (final p in event.allocatedPrizes)
+            if (_rowIsBranch(p, branchName, branchId) || (isGeneral && p.branchName.trim().isEmpty)) p,
+        ];
+        for (final gift in effectiveGifts) {
+          final normGiftName = gift.giftName.trim().toLowerCase();
+          final normGiftId = gift.id.trim().toLowerCase();
+          final matchedPrize = rows
+              .where((p) =>
+                  p.name.trim().toLowerCase() == normGiftName ||
+                  (normGiftId.isNotEmpty && p.giftId.trim().toLowerCase() == normGiftId))
+              .firstOrNull;
+          cells.add((
+            eventId: event.id,
+            branchName: branchName,
+            giftKey: gift.id.isNotEmpty ? gift.id : gift.giftName,
+            allocated: matchedPrize?.allocatedQuantity ?? 0,
+            claimed: claimedOf(event.id, branchName, gift),
+            storedRemaining: CampaignStockIntegrity.storedRemaining(
+              prizes: rows,
+              giftId: gift.id,
+              giftName: gift.giftName,
+              branchMatches: (_) => true,
+            ),
+          ));
+        }
+      }
+    }
+    if (isCombined) {
+      for (final branchName in allBranches) {
+        for (final gift in effectiveGifts) {
+          final unassigned = claimedOf('', branchName, gift);
+          if (unassigned == 0) continue;
+          cells.add((
+            eventId: '',
+            branchName: branchName,
+            giftKey: gift.id.isNotEmpty ? gift.id : gift.giftName,
+            allocated: 0,
+            claimed: unassigned,
+            storedRemaining: null,
+          ));
+        }
+      }
+    }
+
+    return (
+      events: events,
+      isCombined: isCombined,
+      branchMissing: branchMissing,
+      sharedStock: sharedStock,
+      unknownBranch: unknownBranch,
+      unknownBranchAccepted: unknownBranchAccepted,
+      allBranches: allBranches,
+      branchIdByName: branchIdByName,
+      effectiveGifts: effectiveGifts,
+      cells: cells,
+    );
+  }
+
   Widget _buildHeaderTitle(ColorScheme colorScheme, AppStrings strings, bool isAr) {
     return Row(
       children: [
@@ -2051,13 +2137,13 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
                     child: InkWell(
                       onTap: _isExporting || _queries.blocksExport
                           ? null
-                          : () => _exportExcelReport(
+                          : withLatest('excel', () => _exportExcelReport(
                                 events: events,
                                 masterGifts: masterGifts,
                                 branches: branches,
                                 strings: strings,
                                 isAr: isAr,
-                              ),
+                              )),
                       child: Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
                         child: Row(
