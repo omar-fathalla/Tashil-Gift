@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'firebase_scope.dart';
+import 'rep_session_guard.dart' show signInAnonymouslyOnce;
 
 /// Historical inboxes. These addresses are not an authorization allow-list.
 /// Admin access comes only from the ID token `role` claim.
@@ -177,7 +178,7 @@ class FirebaseService {
     if (_auth.currentUser != null) return;
     if (!routeNeedsAnonymousSession(Uri.base)) return;
     try {
-      await _auth.signInAnonymously();
+      await signInAnonymouslyOnce(_auth);
     } catch (_) {}
   }
 
@@ -191,7 +192,7 @@ class FirebaseService {
     try {
       await _auth.signOut();
       if (routeNeedsAnonymousSession(Uri.base)) {
-        await _auth.signInAnonymously();
+        await signInAnonymouslyOnce(_auth);
       }
     } catch (_) {}
   }

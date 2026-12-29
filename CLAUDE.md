@@ -63,6 +63,7 @@
 * الـ claims بتتحط بـ `setUserRole` (super_admin بس) لحسابات الإيميل، وبـ `partnerPortalLogin` لحسابات البوابة (uid شكله `portal_<hash>`، وفيه `credVersion`؛ تغيير الباسورد بيزوّد الـ version فيطرد الجلسات القديمة).
 * البوابات بتشتغل على Firebase app منفصل اسمه `partner-portal` (`lib/core/services/firebase_scope.dart`)، عشان دخول البوابة في تاب ما يمسحش جلسة المندوب الـ anonymous في تاب تاني. في أي كود بيتنادى من البوابة استخدم `scopedFirestore()` / `scopedFunctions()` / الـ providers، مش `FirebaseFirestore.instance`.
 * الجلسة الـ anonymous بتتعمل بس على الروابط العامة (`routeNeedsAnonymousSession`)، مش في زيارات الأدمن.
+* **لينك المندوب بيفتح قبل ما الدخول يخلص (TAG-252):** على روابط المندوب بس (`routeOpensBeforeAnonymousSession`) `main()` بيبدأ الدخول الـ anonymous ويكمّل لـ `runApp` من غير ما يستناه (كان بيستنى لحد 8 ثواني)، والصفحة بتعرض التحميل وما بتقراش حاجة من Firestore قبل ما الجلسة تخلص (`_ensureSessionForLoad`). البوابات لسه بتستنى. أي دخول anonymous على روابط المندوب لازم يعدّي من `signInAnonymouslyOnce` (`rep_session_guard.dart`): اللي ييجي والدخول شغال بينضم ليه، لأن دخول تاني بيعمل uid جديد والفواتير بتبقى على القديم.
 * الأدمن اللي داخل بالفعل بيعدي من `PortalAuthGuard` من غير يوزر البوابة.
 
 ---

@@ -1,4 +1,8 @@
+import 'dart:async';
+
 import 'package:al_mraay/core/services/rep_device_id.dart';
+import 'package:al_mraay/core/services/rep_session_guard.dart'
+    show signInAnonymouslyOnce;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'core/services/anonymous_session_policy.dart';
@@ -134,9 +138,16 @@ void main() async {
   try {
     if (scopedAuth().currentUser == null &&
         routeNeedsAnonymousSession(Uri.base)) {
-      await scopedAuth()
-          .signInAnonymously()
-          .timeout(const Duration(seconds: 8));
+      final signIn = signInAnonymouslyOnce(scopedAuth());
+      if (routeOpensBeforeAnonymousSession(Uri.base)) {
+        // TAG-252: the device check behind this can take 8 s on a phone. Open
+        // the page now; the rep screen joins this sign-in before it reads.
+        unawaited(signIn.catchError((Object e) {
+          debugPrint('[Main] anonymous sign-in failed: $e');
+        }));
+      } else {
+        await signIn.timeout(const Duration(seconds: 8));
+      }
     }
   } catch (e) {
     // TAG-81: was swallowed silently (e.g. anonymous auth disabled), which
