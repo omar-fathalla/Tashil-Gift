@@ -439,6 +439,23 @@ function flatKeys(v, out = {}) {
   return out;
 }
 
+const turns = new WeakMap();
+/**
+ * Runs [work] after the works of the same [key] started before it in this
+ * process. Receipts of one branch write one document: many transactions at
+ * once on it wait for each other's locks until they time out.
+ */
+function inTurn(db, key, work) {
+  if (!turns.has(db)) turns.set(db, new Map());
+  const last = turns.get(db);
+  const mine = (last.get(key) || Promise.resolve()).then(work);
+  const settled = mine.catch(() => {}).then(() => {
+    if (last.get(key) === settled) last.delete(key);
+  });
+  last.set(key, settled);
+  return mine;
+}
+
 /**
  * Brings the summary up to date with receipt [receiptId] as it is now.
  *
@@ -455,7 +472,7 @@ async function applyReceipt(db, receiptId, { campaign } = {}) {
   const home = campaign && campaign.id === campaignId ? campaign : await loadCampaign(db, campaignId);
   const next = data && home && home.companySlug ? contribution(data, home) : null;
 
-  return db.runTransaction(async (tx) => {
+  return inTurn(db, `${campaignId}|${next ? next.branchKey : ""}`, () => db.runTransaction(async (tx) => {
     const partRef = db.collection(PARTS).doc(receiptId);
     const saved = await tx.get(partRef);
     const old = saved.exists ? saved.data() : null;
@@ -483,7 +500,7 @@ async function applyReceipt(db, receiptId, { campaign } = {}) {
     // A receipt that is gone leaves its time, so a late older reading cannot bring it back.
     tx.set(partRef, next ? { ...next, version } : { gone: true, version, campaignId: prev ? prev.campaignId : campaignId });
     return next ? "counted" : "removed";
-  });
+  }));
 }
 
 async function withRetry(work, { attempts = 4, wait = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
@@ -492,7 +509,8 @@ async function withRetry(work, { attempts = 4, wait = (ms) => new Promise((r) =>
       return await work();
     } catch (e) {
       if (attempt >= attempts) throw e;
-      await wait(500 * 2 ** attempt);
+      // Not the same wait for all, or those that met on a lock meet again.
+      await wait(500 * 2 ** attempt * (0.5 + Math.random()));
     }
   }
 }

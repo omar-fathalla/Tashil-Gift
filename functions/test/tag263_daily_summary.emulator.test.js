@@ -6,6 +6,8 @@
  */
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const { initializeApp, deleteApp } = require("firebase-admin/app");
+const { getFirestore } = require("firebase-admin/firestore");
 const admin = require("../admin_sdk");
 const daily = require("../daily_summary");
 const { run } = require("../scripts/daily_summary");
@@ -49,6 +51,23 @@ test("many receipts of one branch at once, each event twice", opts, async () => 
   await Promise.all([...ns, ...ns].map((n) => daily.withRetry(() => daily.applyReceipt(db, c.ref(n).id))));
   const t = await same(c.id);
   assert.deepEqual([t.receipts, t.accepted, t.sales], [25, 25, 2800]);
+});
+
+test("three server instances count one branch at the same time", opts, async () => {
+  const c = await campaign();
+  const ns = Array.from({ length: 24 }, (_, i) => i);
+  await Promise.all(ns.map((n) => c.ref(n).set(c.receipt(n))));
+  // Each has its own queue, as separate instances of the trigger do.
+  const apps = [0, 1, 2].map((i) => initializeApp({ projectId: process.env.GCLOUD_PROJECT }, `tag263_${i}`));
+  const dbs = apps.map((a) => getFirestore(a));
+  assert.equal(new Set([db, ...dbs]).size, 4);
+  try {
+    await Promise.all(ns.map((n) => daily.withRetry(() => daily.applyReceipt(dbs[n % 3], c.ref(n).id))));
+  } finally {
+    await Promise.all(apps.map((a) => deleteApp(a)));
+  }
+  const t = await same(c.id);
+  assert.deepEqual([t.receipts, t.accepted, t.sales], [24, 24, 2676]);
 });
 
 test("refused to accepted, claimed, recounted, moved to another branch, deleted", opts, async () => {
