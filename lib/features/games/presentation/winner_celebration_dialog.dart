@@ -10,6 +10,8 @@ import '../../company_portal/domain/whatsapp_gateway_service.dart';
 import '../../../core/localization/locale_provider.dart';
 import '../../../core/localization/app_strings.dart';
 import 'widgets/leave_with_chances_dialog.dart';
+import 'widgets/chances_card.dart';
+import '../../../core/widgets/rep_app_scope.dart';
 
 /// Shows a world-class, celebratory M3 Winner Dialog with Confetti and Spring Motion
 Future<void> showWinnerCelebrationDialog({
@@ -17,6 +19,7 @@ Future<void> showWinnerCelebrationDialog({
   required String prizeName,
   required VoidCallback onNextCustomer,
   int remainingChances = 0,
+  List<String> wonPrizes = const [],
   VoidCallback? onNextChance,
   String? nextChanceLabel,
   double? unitValue,
@@ -45,6 +48,8 @@ Future<void> showWinnerCelebrationDialog({
         prizeName: prizeName,
         onNextCustomer: onNextCustomer,
         remainingChances: remainingChances,
+        // A copy: the game adds to its own list.
+        wonPrizes: [...wonPrizes],
         onNextChance: onNextChance,
         nextChanceLabel: nextChanceLabel,
         unitValue: unitValue,
@@ -63,6 +68,9 @@ class WinnerCelebrationDialog extends ConsumerStatefulWidget {
   final String prizeName;
   final VoidCallback onNextCustomer;
   final int remainingChances;
+
+  /// Every gift of this receipt so far, for the rep app's chances card.
+  final List<String> wonPrizes;
   final VoidCallback? onNextChance;
   final String? nextChanceLabel;
   final double? unitValue;
@@ -84,6 +92,7 @@ class WinnerCelebrationDialog extends ConsumerStatefulWidget {
     required this.prizeName,
     required this.onNextCustomer,
     this.remainingChances = 0,
+    this.wonPrizes = const [],
     this.onNextChance,
     this.nextChanceLabel,
     this.unitValue,
@@ -184,6 +193,7 @@ class _WinnerCelebrationDialogState extends ConsumerState<WinnerCelebrationDialo
 
   @override
   Widget build(BuildContext context) {
+    final repApp = RepAppScope.of(context);
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
 
@@ -423,7 +433,7 @@ class _WinnerCelebrationDialogState extends ConsumerState<WinnerCelebrationDialo
                                           if (effectiveImageUrl != null && effectiveImageUrl.isNotEmpty) {
                                             return Container(
                                               width: double.infinity,
-                                              height: 175,
+                                              height: repApp ? 88 : 175,
                                               decoration: BoxDecoration(
                                                 color: Colors.white,
                                                 borderRadius: BorderRadius.circular(18),
@@ -463,7 +473,7 @@ class _WinnerCelebrationDialogState extends ConsumerState<WinnerCelebrationDialo
 
                                           return Container(
                                             width: double.infinity,
-                                            height: 140,
+                                            height: repApp ? 72 : 140,
                                             decoration: BoxDecoration(
                                               color: Colors.white,
                                               borderRadius: BorderRadius.circular(18),
@@ -477,7 +487,7 @@ class _WinnerCelebrationDialogState extends ConsumerState<WinnerCelebrationDialo
                                                 resolvedIsVoucher
                                                     ? Icons.confirmation_number_rounded
                                                     : Icons.card_giftcard_rounded,
-                                                size: 54,
+                                                size: repApp ? 40 : 54,
                                                 color: colorScheme.primary,
                                               ),
                                             ),
@@ -671,7 +681,14 @@ class _WinnerCelebrationDialogState extends ConsumerState<WinnerCelebrationDialo
                         // WhatsApp Status Card (Material Design 3)
                         _buildWhatsAppStatusCard(colorScheme),
 
-                        if (widget.remainingChances > 0) ...[
+                        if (widget.remainingChances > 0 && repApp) ...[
+                          const SizedBox(height: 12),
+                          ChancesCard(
+                            strings: AppStrings.fromLocale(ref.watch(localeProvider).languageCode),
+                            won: widget.wonPrizes.isEmpty ? [widget.prizeName] : widget.wonPrizes,
+                            left: widget.remainingChances,
+                          ),
+                        ] else if (widget.remainingChances > 0) ...[
                           const SizedBox(height: 14),
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
@@ -700,7 +717,7 @@ class _WinnerCelebrationDialogState extends ConsumerState<WinnerCelebrationDialo
                           ),
                         ],
 
-                        const SizedBox(height: 20),
+                        SizedBox(height: repApp ? 12 : 20),
 
                         // Action Buttons: Mandatory Multi-Chance Draw Enforcement
                         if (widget.remainingChances > 0) ...[

@@ -17,6 +17,8 @@ import '../../../core/utils/error_handler.dart';
 import '../../../core/localization/locale_provider.dart';
 import '../../../core/localization/app_strings.dart';
 import '../../../core/widgets/switch_point_branding.dart';
+import '../../../core/widgets/rep_app_scope.dart';
+import 'widgets/chances_card.dart';
 import '../../company_portal/domain/whatsapp_gateway_service.dart';
 import '../../company_portal/domain/whatsapp_winner_notification_service.dart';
 import 'winner_celebration_dialog.dart';
@@ -574,6 +576,7 @@ class _ChooseGiftScreenState extends ConsumerState<ChooseGiftScreen>
         context: context,
         prizeName: selectedPrize,
         remainingChances: _remainingChances,
+        wonPrizes: _wonPrizes,
         nextChanceLabel: isAr
             ? 'اختيار الهدية التالية (متبقي $_remainingChances) 🎁'
             : 'Choose Next Gift ($_remainingChances left) 🎁',
@@ -786,6 +789,7 @@ class _ChooseGiftScreenState extends ConsumerState<ChooseGiftScreen>
 
   @override
   Widget build(BuildContext context) {
+    final chancesCard = widget.totalChances > 1 && RepAppScope.of(context);
     final colorScheme = Theme.of(context).colorScheme;
     final isAr = ref.isArabic;
     final strings = AppStrings.of(ref);
@@ -1009,6 +1013,15 @@ class _ChooseGiftScreenState extends ConsumerState<ChooseGiftScreen>
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
+                                if (chancesCard) ...[
+                                  ChancesCard(
+                                    strings: strings,
+                                    won: _wonPrizes,
+                                    left: _remainingChances,
+                                    boxed: false,
+                                  ),
+                                  const SizedBox(height: 12),
+                                ],
                                 // 1. Top Badges Row: Total Qualified Wins & Remaining Counter
                                 Wrap(
                                   alignment: WrapAlignment.spaceBetween,
@@ -1016,6 +1029,7 @@ class _ChooseGiftScreenState extends ConsumerState<ChooseGiftScreen>
                                   spacing: 8,
                                   runSpacing: 8,
                                   children: [
+                                    if (!chancesCard)
                                     Container(
                                       padding: EdgeInsets.symmetric(
                                         horizontal: isMobile ? 10 : 14,
@@ -1061,7 +1075,7 @@ class _ChooseGiftScreenState extends ConsumerState<ChooseGiftScreen>
                                     Row(
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
-                                        if (totalChances > 1) ...[
+                                        if (totalChances > 1 && !chancesCard) ...[
                                           Container(
                                             padding: EdgeInsets.symmetric(
                                               horizontal: isMobile ? 8 : 12,
@@ -1195,7 +1209,7 @@ class _ChooseGiftScreenState extends ConsumerState<ChooseGiftScreen>
                                 ),
 
                                 // 3. Multi-chance Step Indicators
-                                if (totalChances > 1) ...[
+                                if (totalChances > 1 && !chancesCard) ...[
                                   SizedBox(height: isMobile ? 12 : 14),
                                   Wrap(
                                     spacing: 8,
@@ -1261,7 +1275,7 @@ class _ChooseGiftScreenState extends ConsumerState<ChooseGiftScreen>
                                 ],
 
                                 // 4. Claimed gifts history summary
-                                if (_wonPrizes.isNotEmpty) ...[
+                                if (_wonPrizes.isNotEmpty && !chancesCard) ...[
                                   SizedBox(height: isMobile ? 10 : 12),
                                   Container(
                                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),

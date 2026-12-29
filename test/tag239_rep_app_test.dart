@@ -95,7 +95,7 @@ final _field = find.descendant(
   matching: find.byType(TextField),
 );
 final _submit = find.byKey(const ValueKey(E2eIds.repEntrySubmit));
-final _change = find.text('تغيير الشركة');
+final _change = find.text('تغيير الفرع');
 
 Future<void> _settle(WidgetTester tester) async {
   for (var i = 0; i < 12; i++) {
@@ -135,6 +135,12 @@ Future<void> _type(WidgetTester tester, String text) async {
 }
 
 Future<void> _tapChange(WidgetTester tester) async {
+  // TAG-278: on the normal page it is in the menu.
+  final menu = find.byKey(const ValueKey(E2eIds.repMenu));
+  if (menu.evaluate().isNotEmpty) {
+    await tester.tap(menu);
+    await _settle(tester);
+  }
   await tester.ensureVisible(_change);
   await tester.pump();
   await tester.tap(_change);
@@ -213,7 +219,7 @@ void main() {
     await t.enterText(find.byType(TextField).first, 'Mona');
     await t.pump(const Duration(milliseconds: 500));
     await _tapChange(t);
-    expect(find.text('تغيّر الشركة؟'), findsOneWidget);
+    expect(find.text('تغيّر الفرع؟'), findsOneWidget);
     await t.tap(find.text('إلغاء'));
     await _settle(t);
     expect(find.byType(RepReceiptCaptureView), findsOneWidget);

@@ -24,6 +24,7 @@ import 'core/theme/app_theme.dart';
 import 'core/theme/cairo_font_preload.dart';
 import 'core/widgets/env_badge.dart';
 import 'core/widgets/env_config_error_app.dart';
+import 'core/widgets/rep_app_scope.dart';
 import 'core/widgets/tashil_gift_logo.dart';
 import 'features/client_portal/domain/rep_app_links.dart';
 import 'features/client_portal/presentation/rep_home_page.dart';
@@ -100,7 +101,7 @@ class RepApp extends ConsumerWidget {
               : TextDirection.ltr,
           child: AppLogoScope(
             asset: 'assets/branding/rep_app_logo.png',
-            child: child ?? const SizedBox.shrink(),
+            child: RepAppScope(child: child ?? const SizedBox.shrink()),
           ),
         ),
       ),

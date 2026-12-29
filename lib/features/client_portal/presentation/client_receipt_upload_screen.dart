@@ -74,6 +74,8 @@ import 'widgets/promoter_invoices_dialog.dart';
 import 'widgets/rep_branch_sheet.dart';
 import 'widgets/change_company_dialog.dart';
 import 'widgets/leave_scan_question.dart';
+import 'widgets/rep_app_menu.dart';
+import 'widgets/rep_stock_page.dart';
 import 'widgets/rep_receipt_capture_view.dart';
 import 'widgets/receipt_source_sheet.dart';
 import '../../../core/design/m3_scope.dart';
@@ -87,6 +89,7 @@ import '../domain/campaign_picker_mode.dart';
 import '../domain/campaign_min_spend.dart';
 import '../domain/branch_spend.dart';
 import '../domain/rep_app_host.dart';
+import '../domain/rep_branch_stock.dart';
 import '../domain/rep_branch_store.dart';
 import '../domain/wheel_chances.dart';
 import '../../../core/utils/receipt_image_calibrator.dart';
@@ -639,6 +642,81 @@ class _ClientReceiptUploadScreenState
   PortalBranchOption? _repBranch;
   int _repBranchLoad = 0;
 
+  // TAG-278, the rep app: the balance page follows this, with no read of its own.
+  final ValueNotifier<RepStockNow> _repStock =
+      ValueNotifier((events: const [], confirmed: false));
+  bool _eventsConfirmed = false;
+
+  void _noteFreshness(SnapshotMetadata Function() metadata) {
+    if (widget.appHost == null) return;
+    final confirmed = !metadata().isFromCache;
+    if (_eventsConfirmed != confirmed) setState(() => _eventsConfirmed = confirmed);
+  }
+
+  /// After the frame: the balance page may be listening on top of this one.
+  void _publishStock() {
+    if (widget.appHost == null) return;
+    final events = _repCampaigns;
+    if (events.isEmpty ||
+        (_repStock.value.confirmed == _eventsConfirmed &&
+            listEquals(_repStock.value.events, events))) {
+      return;
+    }
+    final now = (events: [...events], confirmed: _eventsConfirmed);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _repStock.value = now;
+    });
+  }
+
+  /// The rep's branch when every campaign on the page knows it.
+  bool get _repBranchKnown =>
+      _repBranch != null &&
+      !_repBranchIndex.hasOpenEvents &&
+      _repCampaigns.every((e) => _repBranch!.nameIn(e) != null);
+
+  Future<void> _openGiftBalance(EventModel event) async {
+    if (widget.appHost != null && _repBranchKnown) {
+      _repStock.value = (events: [..._repCampaigns], confirmed: _eventsConfirmed);
+      await Navigator.push(
+        context,
+        MaterialPageRoute<void>(
+          builder: (_) => RepStockPage(
+            stock: _repStock,
+            branch: _repBranch!,
+            strings: AppStrings.fromLocale(ref.read(localeProvider).languageCode),
+          ),
+        ),
+      );
+      return;
+    }
+    await CampaignGiftBalanceDialog.show(
+      context,
+      event,
+      isPortalPreview: widget.isPortalPreview,
+      portalBranch: PortalBranchScope.read(context)?.branch,
+    );
+    // TAG-198: the pin may have changed in there.
+    if (mounted) await _refreshRepBranch();
+  }
+
+  Future<void> _openInvoices(EventModel event) async {
+    await PromoterInvoicesDialog.show(
+      context,
+      event,
+      isPortalPreview: widget.isPortalPreview,
+      portalBranch: PortalBranchScope.read(context)?.branch,
+    );
+    // TAG-198: the pin may have changed in there.
+    if (mounted) await _refreshRepBranch();
+  }
+
+  void _openBrief(EventModel event) => CampaignBriefDialog.show(
+    context,
+    event,
+    isPortalPreview: widget.isPortalPreview,
+    portalBranch: PortalBranchScope.read(context)?.branch,
+  );
+
   bool get _isAutoAll => isAutoAllSelected(
         autoMode: _isAutoMultiCampaignMode,
         campaignCount: _availableCompanyEvents.length,
@@ -799,6 +877,7 @@ class _ClientReceiptUploadScreenState
   @override
   void dispose() {
     widget.appHost?.activity?.detach(this);
+    _repStock.dispose();
     _authSubscription?.cancel();
     _deviceCheckVisibility?.cancel();
     _eventSubscription?.cancel();
@@ -935,9 +1014,10 @@ class _ClientReceiptUploadScreenState
         _eventSubscription = firestore
             .collection('events')
             .doc(targetEventId)
-            .snapshots()
+            .snapshots(includeMetadataChanges: widget.appHost != null)
             .listen((snap) {
               if (!mounted) return;
+              _noteFreshness(() => snap.metadata);
               if (widget.appHost != null &&
                   _emptyBecauseOffline(snap.metadata, empty: !snap.exists)) {
                 return;
@@ -962,8 +1042,20 @@ class _ClientReceiptUploadScreenState
         query = query.where('companySlug', isEqualTo: slug);
       }
 
-      _eventSubscription = query.snapshots().listen((snapshot) {
+      // TAG-278: the app says when its numbers are only the saved copy, so it
+      // also asks to hear when the server confirms them.
+      _eventSubscription = query
+          .snapshots(includeMetadataChanges: widget.appHost != null)
+          .listen((snapshot) {
         if (!mounted) return;
+        _noteFreshness(() => snapshot.metadata);
+        // Only the metadata changed: the campaigns are already on the page.
+        if (widget.appHost != null &&
+            _activeEvent != null &&
+            snapshot.docs.isNotEmpty &&
+            snapshot.docChanges.isEmpty) {
+          return;
+        }
         if (widget.appHost != null &&
             _emptyBecauseOffline(
               snapshot.metadata,
@@ -3637,6 +3729,8 @@ class _ClientReceiptUploadScreenState
   Future<bool> _askResumeClaim(ReceiptDuplicateCheckResult dup) async {
     if (!mounted) return false;
     final partial = dup.resumeGiftsWon.isNotEmpty;
+    // TAG-278: the rep app shows the chances as a card instead of two lines.
+    final chancesCard = partial && widget.appHost != null;
     var go = false;
     await showReceiptIssueDialog(
       context: context,
@@ -3652,13 +3746,14 @@ class _ClientReceiptUploadScreenState
             'Receipt no.',
             dup.receiptNumber,
           ),
+        if (!chancesCard)
         ReceiptIssueDetail(
           Icons.casino_rounded,
           partial ? 'الفرص الباقية' : 'الفرص',
           partial ? 'Chances left' : 'Chances',
           '${dup.resumeChances}',
         ),
-        if (partial)
+        if (partial && !chancesCard)
           ReceiptIssueDetail(
             Icons.card_giftcard_rounded,
             'كسبت قبل كده',
@@ -3680,6 +3775,9 @@ class _ClientReceiptUploadScreenState
             dup.resumeBranchName!,
           ),
       ],
+      chances: chancesCard
+          ? (won: dup.resumeGiftsWon, left: dup.resumeChances)
+          : null,
       onPrimary: () => go = true,
     );
     return go && mounted;
@@ -4088,7 +4186,9 @@ class _ClientReceiptUploadScreenState
     final strings = AppStrings.of(ref);
     final isMobile = MediaQuery.sizeOf(context).width < 600;
     _reportLoadState();
-    final onChangeCompany = widget.appHost == null ? null : _changeCompany;
+    _publishStock();
+    final inApp = widget.appHost != null;
+    final onChangeCompany = inApp ? _changeCompany : null;
 
     // TAG-105: C-31 loading indicator from the M3 kit.
     if (_isLoadingEvent) {
@@ -4154,59 +4254,65 @@ class _ClientReceiptUploadScreenState
     final page = Scaffold(
       backgroundColor: colorScheme.surface,
       appBar: SwitchPointHeader(
-        // Header shows the platform name only (no subtitle line).
-        subtitle: '',
+        // Header shows the platform name only (no subtitle line); the rep app
+        // adds the branch.
+        subtitle: inApp ? _repBranch?.name ?? '' : '',
         companyLogoUrl: event.companyLogoUrl,
+        menuEnabled: !_isAiLoading,
       ),
+      drawerEnableOpenDragGesture: !_isAiLoading,
+      drawer: !inApp
+          ? null
+          : RepAppMenu(
+              branchName: _repBranch?.name,
+              onChangeBranch: _changeCompany,
+              items: [
+                RepMenuItem(
+                  identifier: E2eIds.promoterBrief,
+                  icon: Icons.campaign_rounded,
+                  label: strings.repMenuGuide,
+                  onTap: () => _openBrief(event),
+                ),
+                RepMenuItem(
+                  identifier: E2eIds.promoterGiftBalance,
+                  icon: Icons.card_giftcard_rounded,
+                  label: strings.repMenuStock,
+                  onTap: () => _openGiftBalance(event),
+                ),
+                RepMenuItem(
+                  identifier: E2eIds.promoterInvoices,
+                  icon: Icons.receipt_long_rounded,
+                  label: strings.repMenuInvoices,
+                  onTap: () => _openInvoices(event),
+                ),
+              ],
+            ),
       body: M3Scope(
         child: RepReceiptCaptureView(
           strings: strings,
-          branchLine: _repBranchLine(strings),
-          onChangeCompany: onChangeCompany,
-          actions: [
+          branchLine: inApp ? null : _repBranchLine(strings),
+          fillScreen: inApp,
+          actions: inApp ? const [] : [
             RepPageAction(
               identifier: E2eIds.promoterBrief,
               icon: Icons.campaign_rounded,
               label: strings.repBriefAction,
               tooltip: strings.repBriefTooltip,
-              onPressed: () => CampaignBriefDialog.show(
-                context,
-                event,
-                isPortalPreview: widget.isPortalPreview,
-                portalBranch: PortalBranchScope.read(context)?.branch,
-              ),
+              onPressed: () => _openBrief(event),
             ),
             RepPageAction(
               identifier: E2eIds.promoterGiftBalance,
               icon: Icons.card_giftcard_rounded,
               label: strings.repStockAction,
               tooltip: strings.promoterGiftsBalanceTooltip,
-              onPressed: () async {
-                await CampaignGiftBalanceDialog.show(
-                  context,
-                  event,
-                  isPortalPreview: widget.isPortalPreview,
-                  portalBranch: PortalBranchScope.read(context)?.branch,
-                );
-                // TAG-198: the pin may have changed in there.
-                if (mounted) await _refreshRepBranch();
-              },
+              onPressed: () => _openGiftBalance(event),
             ),
             RepPageAction(
               identifier: E2eIds.promoterInvoices,
               icon: Icons.receipt_long_rounded,
               label: strings.repInvoicesAction,
               tooltip: strings.promoterInvoicesLogTooltip,
-              onPressed: () async {
-                await PromoterInvoicesDialog.show(
-                  context,
-                  event,
-                  isPortalPreview: widget.isPortalPreview,
-                  portalBranch: PortalBranchScope.read(context)?.branch,
-                );
-                // TAG-198: the pin may have changed in there.
-                if (mounted) await _refreshRepBranch();
-              },
+              onPressed: () => _openInvoices(event),
             ),
           ],
           // Mohamed (1 Dec): a short fixed card so the page fits one phone
