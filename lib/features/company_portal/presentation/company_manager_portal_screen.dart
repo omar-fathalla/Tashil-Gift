@@ -200,12 +200,16 @@ class _CompanyManagerPortalScreenState extends ConsumerState<CompanyManagerPorta
     final partnerSession = session != null && !ref.read(isAdminProvider);
     final key = '$slug:${widget.initialEventId ?? ''}:${locked ?? ''}:$partnerSession';
     if (_memoizedEventsStream == null || _lastEventsStreamKey != key) {
+      // A query that could not be built is tried again on every build, but
+      // the wait runs once.
+      if (_lastEventsStreamKey != key) {
+        _campaignsWaitOver = false;
+        _campaignsWait?.cancel();
+        _campaignsWait = Timer(_campaignsWaitLimit, () {
+          if (mounted) setState(() => _campaignsWaitOver = true);
+        });
+      }
       _lastEventsStreamKey = key;
-      _campaignsWaitOver = false;
-      _campaignsWait?.cancel();
-      _campaignsWait = Timer(_campaignsWaitLimit, () {
-        if (mounted) setState(() => _campaignsWaitOver = true);
-      });
       try {
         final query = PortalScope.portalEvents(
           firestore,
