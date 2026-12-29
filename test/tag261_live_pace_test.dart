@@ -16,6 +16,7 @@ import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 const _savedText = 'أرقام محفوظة على الجهاز، بنحدّثها…';
 
@@ -276,6 +277,8 @@ Future<_Open> _open(WidgetTester tester, Widget Function(_World) screen) async {
 Finder _text(String text) => find.textContaining(text, findRichText: true, skipOffstage: false);
 
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
   for (final s in _screens) {
     group(s.name, () {
       testWidgets('hidden: 5 receipts compute nothing, coming back computes once', (tester) async {
