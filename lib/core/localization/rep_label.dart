@@ -6,6 +6,7 @@ import '../widgets/rep_app_scope.dart';
 /// are shared with the web link, which keeps its own longer texts:
 /// `RepLabel.retry.or(context, 'the web text')`.
 enum RepLabel {
+  accepted('المقبولة', 'Accepted', 'स्वीकृत'),
   allBranches('كل الفروع', 'All branches', 'सभी शाखाएँ'),
   back('رجوع', 'Back', 'वापस'),
   camera('الكاميرا', 'Camera', 'कैमरा'),
@@ -28,11 +29,13 @@ enum RepLabel {
   newReceipt('فاتورة تانية', 'New receipt', 'नई रसीद'),
   nextChance('الفرصة التالية', 'Next chance', 'अगला मौका'),
   photo('الصورة', 'Photo', 'फोटो'),
+  pick('اختار', 'Pick', 'चुनें'),
   pickGift('ارجع اختار', 'Pick gift', 'उपहार चुनें'),
   playOn('كمّل اللعب', 'Keep playing', 'खेलते रहें'),
   reload('حدّث الصفحة', 'Refresh page', 'रीफ़्रेश करें'),
   retake('صوّر تاني', 'Retake', 'फिर खींचें'),
   retry('حاول تاني', 'Try again', 'पुनः प्रयास'),
+  scratch('اكشط', 'Scratch', 'खुरचें'),
   spin('لف العجلة', 'Spin', 'घुमाएँ'),
   spinning('بتلف…', 'Spinning…', 'घूम रहा…'),
   stock('الرصيد', 'Stock', 'स्टॉक'),
@@ -45,10 +48,11 @@ enum RepLabel {
   final String en;
   final String hi;
 
-  /// The short text in the rep app, [webText] anywhere else.
-  String or(BuildContext context, String webText) {
+  /// The short text in the rep app, [webText] anywhere else. A window whose
+  /// own text is not in the app's language passes its [lang].
+  String or(BuildContext context, String webText, {String? lang}) {
     if (!RepAppScope.of(context)) return webText;
-    return switch (Localizations.localeOf(context).languageCode) {
+    return switch (lang ?? Localizations.localeOf(context).languageCode) {
       'ar' => ar,
       'hi' => hi,
       _ => en,

@@ -14,6 +14,9 @@ import 'package:al_mraay/features/games/presentation/direct_gift_claim_screen.da
 import 'package:al_mraay/features/games/presentation/spin_the_wheel_screen.dart';
 import 'package:al_mraay/features/games/presentation/winner_celebration_dialog.dart';
 import 'package:al_mraay/core/services/firebase_service.dart';
+import 'package:al_mraay/core/services/game_audio_service.dart';
+import 'package:al_mraay/core/services/multi_campaign_receipt_evaluator.dart';
+import 'package:al_mraay/features/client_portal/presentation/widgets/unified_multi_campaign_claim_screen.dart';
 import 'package:al_mraay/core/animations/m3_motion.dart';
 import 'package:al_mraay/core/design/widgets/button_group.dart' as kit;
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
@@ -97,6 +100,36 @@ final _win = Builder(
   ),
 );
 
+class _SilentAudio extends GameAudioService {
+  _SilentAudio(super.ref);
+  @override
+  Future<void> playWinFanfare() async {}
+}
+
+/// «All offers» with one offer that fails to be given.
+Widget _allOffers() => ProviderScope(
+  overrides: [gameAudioServiceProvider.overrideWith((ref) => _SilentAudio(ref))],
+  child: UnifiedMultiCampaignClaimScreen(
+    bundleGroupId: 'bundle',
+    receiptNumber: '123',
+    customerPhone: '',
+    customerName: '',
+    qualifiedCampaigns: [
+      for (final id in ['a', 'b'])
+        CampaignQualificationResult(
+          campaign: EventModel(id: id, eventName: id, targetCompany: 'Co', companySlug: 'co', minimumSpend: 0),
+          isQualified: true,
+          designatedPrize: 'مج',
+        ),
+    ],
+    debugClaimOps: MultiCampaignClaimOps(
+      duplicateMessage: () async => null,
+      createReceipt: (_) async {},
+      claim: (e) async => e.campaignId == 'b' ? throw Exception('no answer') : null,
+    ),
+  ),
+);
+
 void main() {
   // The test font is about twice as wide as Cairo.
   setUpAll(() async {
@@ -156,6 +189,21 @@ void main() {
       _expectShort(t);
     });
 
+    testWidgets('all offers, first try and retry ($lang)', (t) async {
+      await _show(t, lang, _allOffers());
+      _expectShort(t);
+      expect(find.text(RepLabel.giveAll.or(t.element(find.byType(Scaffold)), '')), findsOneWidget);
+      await t.tap(find.byType(FilledButton));
+      await _run(t);
+      _expectShort(t);
+      expect(find.text(RepLabel.retry.or(t.element(find.byType(Scaffold)), '')), findsOneWidget);
+      await t.tap(find.byType(TextButton).first);
+      await _run(t);
+      expect(find.byKey(const Key('multi-claim-leave-confirm')), findsOneWidget);
+      _expectShort(t);
+      await t.pump(const Duration(seconds: 10));
+    });
+
     testWidgets('old balance window ($lang)', (t) async {
       final event = EventModel.fromFirestoreMap('Ev1', {
         'eventName': 'مهرجان',
@@ -167,6 +215,13 @@ void main() {
       _expectShort(t);
     });
   }
+
+  testWidgets('a Hindi phone: the button follows the English message', (t) async {
+    await _show(t, 'hi', const ReceiptIssueDialog(kind: ReceiptIssueKind.resumePartial, isArabic: false));
+    expect(find.text(RepLabel.playOn.en), findsOneWidget);
+    expect(find.textContaining('"${RepLabel.playOn.en}"'), findsOneWidget);
+    expect(find.text(RepLabel.playOn.hi), findsNothing);
+  });
 
   testWidgets('the web link keeps its texts', (t) async {
     await _show(
