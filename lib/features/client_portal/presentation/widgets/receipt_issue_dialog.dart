@@ -38,6 +38,7 @@ enum ReceiptIssueKind {
   aiBilling,
   rateLimit,
   appCheck,
+  appCheckApp,
   generic,
 }
 
@@ -117,6 +118,9 @@ const Map<ReceiptIssueKind, ReceiptIssueSpec> receiptIssueSpecs = {
       'انتظر دقيقة ثم حاول مرة أخرى.', 'Wait a minute, then try again.', ReceiptIssueAction.tryAgain),
   ReceiptIssueKind.appCheck: ReceiptIssueSpec(Icons.shield_outlined, 'تعذّر التحقق من الجهاز', 'Device check failed',
       'دوس "حدّث الصفحة"، وبعدها صوّر الفاتورة تاني. اسم العميل ورقمه هيفضلوا مكتوبين.', 'Tap "Refresh page", then take the receipt photo again. The customer name and phone stay filled in.', ReceiptIssueAction.reloadPage),
+  // TAG-240: the Android app; its texts come from AppStrings (Hindi too).
+  ReceiptIssueKind.appCheckApp: ReceiptIssueSpec(Icons.shield_outlined, 'تعذّر التحقق من الجهاز', 'Device check failed',
+      'تأكد من الإنترنت ثم حاول مرة أخرى.', 'Check your connection and try again.', ReceiptIssueAction.tryAgain),
   ReceiptIssueKind.generic: ReceiptIssueSpec(Icons.error_outline_rounded, 'حدث خطأ غير متوقع', 'Something went wrong',
       'حاول مرة أخرى، وإن تكرر تواصل مع المشرف.', 'Try again; if it repeats, contact your supervisor.', ReceiptIssueAction.tryAgain),
 };

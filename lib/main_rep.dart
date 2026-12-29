@@ -3,23 +3,21 @@
 //
 //   flutter build apk --debug --flavor dev -t lib/main_rep.dart \
 //       --dart-define=APP_ENV=dev
-import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/config/app_env.dart';
-import 'core/config/firebase_env_options.dart';
+import 'core/config/firebase_env_options.dart' show EnvConfigException;
 import 'core/design/app_localizations.dart'
     show WesternDigitsMaterialLocalizations;
 import 'core/design/color_schemes.dart' show baselineSeed;
 import 'core/localization/locale_provider.dart';
-import 'core/services/app_check_bootstrap.dart';
 import 'core/services/e2e_semantics.dart';
-import 'core/services/firebase_emulator_config.dart';
 import 'core/services/firebase_scope.dart';
 import 'core/services/rep_app_session.dart';
 import 'core/services/rep_device_id.dart';
+import 'core/services/rep_firebase_start.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/cairo_font_preload.dart';
 import 'core/widgets/env_badge.dart';
@@ -32,33 +30,11 @@ Future<void> main() async {
   startCairoPreload();
   enableE2eSemanticsIfRequested();
 
-  final FirebaseOptions options;
   try {
-    options = kFirebaseEmulator
-        ? kFirebaseEmulatorOptions
-        : currentEnvFirebaseOptions;
+    await startRepFirebase();
   } on EnvConfigException catch (e) {
     runApp(EnvConfigErrorApp(error: e));
     return;
-  }
-  // Same limits as main.dart: nothing optional may hang the start.
-  for (var attempt = 0; attempt < 2; attempt++) {
-    try {
-      await Firebase.initializeApp(
-        options: options,
-      ).timeout(const Duration(seconds: 12));
-      break;
-    } catch (e) {
-      debugPrint('Firebase init attempt ${attempt + 1} failed: $e');
-      if (Firebase.apps.isNotEmpty) break;
-    }
-  }
-  if (kFirebaseEmulator) {
-    await attachFirebaseEmulators();
-  } else {
-    try {
-      await activateFirebaseAppCheck().timeout(const Duration(seconds: 8));
-    } catch (_) {}
   }
   try {
     await startRepAppSession(scopedAuth());

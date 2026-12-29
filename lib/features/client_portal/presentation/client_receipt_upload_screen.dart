@@ -389,6 +389,9 @@ class _ClientReceiptUploadScreenState
   StreamSubscription<bool>? _deviceCheckVisibility;
   bool _pickingImage = false;
 
+  /// TAG-240: the retry button of the app asks for a new token first.
+  bool _forceDeviceCheck = false;
+
   Future<AppCheckProblem?> _checkDevice({bool forceRefresh = false}) async =>
       _appCheckProblem = await _appCheckGuard?.ensureToken(
         forceRefresh: forceRefresh,
@@ -458,10 +461,24 @@ class _ClientReceiptUploadScreenState
         companySlug: _activeEvent?.companySlug,
       ),
     );
-    _showIssue(
-      ReceiptIssueKind.appCheck,
-      errorCode: errorCodeWithStep(logCode ?? code, run.step),
-    );
+    final errorCode = errorCodeWithStep(logCode ?? code, run.step);
+    if (_appCheckGuard?.isApp ?? false) {
+      final offline = _appCheckProblem?.isOffline ?? false;
+      _showIssue(
+        offline ? ReceiptIssueKind.network : ReceiptIssueKind.appCheckApp,
+        title: offline ? null : _strings.repDeviceCheckTitle,
+        subtitle: offline ? null : _strings.repDeviceCheckRetry,
+        errorCode: errorCode,
+        onPrimary: _receiptImages.isEmpty
+            ? null
+            : () {
+                _forceDeviceCheck = true;
+                _submitAndValidateReceipt();
+              },
+      );
+      return;
+    }
+    _showIssue(ReceiptIssueKind.appCheck, errorCode: errorCode);
   }
 
   StreamSubscription<User?>? _authSubscription;
@@ -1511,9 +1528,12 @@ class _ClientReceiptUploadScreenState
 
       // TAG-231: blocked until a reload means the server would refuse every
       // step, so say it now. Any other problem still lets the server decide.
-      final deviceProblem = await _checkDevice();
+      // TAG-240: the app has no page to reload, so any missing token stops it.
+      final forceDeviceCheck = _forceDeviceCheck;
+      _forceDeviceCheck = false;
+      final deviceProblem = await _checkDevice(forceRefresh: forceDeviceCheck);
       if (!mounted) return;
-      if (deviceProblem != null && deviceProblem.blockedUntilReload) {
+      if (_appCheckGuard?.stopsScan(deviceProblem) ?? false) {
         _showDeviceCheckIssue(run);
         return;
       }

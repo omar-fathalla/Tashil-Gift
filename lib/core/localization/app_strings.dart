@@ -4397,6 +4397,20 @@ class AppStrings {
     en: '${_branchOr(branch, 'This branch')} has no gift stock. Please add stock.',
     hi: '${_branchOr(branch, 'इस शाखा')} में उपहार स्टॉक नहीं है। कृपया स्टॉक जोड़ें।',
   );
+
+  /// TAG-240: the app got no device-check token.
+  String get repDeviceCheckTitle => _t(
+    ar: 'تعذّر التحقق من الجهاز',
+    en: 'Device check failed',
+    hi: 'डिवाइस की जाँच नहीं हो सकी',
+  );
+
+  String get repDeviceCheckRetry => _t(
+    ar: 'الفاتورة لسه على الشاشة. تأكد من النت ودوس "حاول مرة أخرى"، ولو اتكررت كلّم المشرف.',
+    en: 'The receipt is still on the screen. Check your connection and tap "Try again". If it repeats, contact your supervisor.',
+    hi: 'रसीद अभी स्क्रीन पर है। इंटरनेट जाँचें और "Try again" दबाएँ। फिर भी न हो तो सुपरवाइज़र से बात करें।',
+  );
+
   String get repBranchNoStockTitle => _t(
     ar: 'الفرع مفيهوش رصيد هدايا',
     en: 'This branch has no gift stock',
