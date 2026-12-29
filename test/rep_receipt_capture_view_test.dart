@@ -42,6 +42,7 @@ RepReceiptCaptureView _view(
   int parts = 0,
   int selected = 0,
   bool scanning = false,
+  bool fillScreen = false,
   List<RepCampaignOption> campaigns = const [],
   String terms = 'تطبق الشروط والأحكام.',
   TextEditingController? name,
@@ -49,6 +50,7 @@ RepReceiptCaptureView _view(
   String campaignName = 'عرض مهرجان الصيف',
   String? minSpendText = '150 ج.م',
 }) => RepReceiptCaptureView(
+  fillScreen: fillScreen,
   strings: AppStrings('ar'),
   actions: [
     for (final (id, icon, label) in [
@@ -119,6 +121,34 @@ void main() {
       expect(find.text('تطبق الشروط والأحكام.'), findsOneWidget);
       // One campaign: no picker (C-10 only with 2+ offers).
       expect(find.byType(DropdownMenu<String>), findsNothing);
+    });
+  }
+
+  // 411 x 891 (the M31) without the status bar, the header and three buttons.
+  for (final campaigns in [
+    const <RepCampaignOption>[],
+    const [
+      RepCampaignOption(id: 'a', label: 'عرض أ'),
+      RepCampaignOption(id: 'b', label: 'عرض ب'),
+    ],
+  ]) {
+    testWidgets('app: photo and scan button in one screen (${campaigns.length} campaigns)', (
+      tester,
+    ) async {
+      const size = Size(411, 755);
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        _host(
+          size: size,
+          child: _view(_Calls(), parts: 1, fillScreen: true, campaigns: campaigns, terms: ''),
+        ),
+      );
+      await tester.pump(const Duration(seconds: 1));
+      final scan = find.widgetWithText(FilledButton, 'فحص الفاتورة بالذكاء الاصطناعي');
+      expect(tester.getRect(scan).bottom, lessThanOrEqualTo(755));
+      expect(tester.takeException(), isNull);
     });
   }
 
