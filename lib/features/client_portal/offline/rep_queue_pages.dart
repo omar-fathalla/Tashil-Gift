@@ -24,7 +24,9 @@ import 'rep_queue_strings.dart';
 Future<T?> pushQueuePage<T>(BuildContext context, WidgetBuilder page) =>
     Navigator.of(context).push<T>(
       MaterialPageRoute<T>(
-        builder: (_) => M3Scope(child: ScaffoldMessenger(child: Builder(builder: page))),
+        builder: (_) => M3Scope(
+          child: ScaffoldMessenger(child: Builder(builder: page)),
+        ),
       ),
     );
 
@@ -128,18 +130,16 @@ Widget _head(BuildContext c, String t) => Text(t, style: Theme.of(c).textTheme.t
 
 Widget _note(BuildContext c, String t) => Text(
   t,
-  style: Theme.of(c).textTheme.bodyMedium?.copyWith(
-    color: Theme.of(c).colorScheme.onSurfaceVariant,
-  ),
+  style: Theme.of(
+    c,
+  ).textTheme.bodyMedium?.copyWith(color: Theme.of(c).colorScheme.onSurfaceVariant),
 );
 
 Widget _line(IconData icon, String text) =>
     ListTile(contentPadding: EdgeInsets.zero, leading: Icon(icon), title: Text(text));
 
 Widget _main(IconData icon, String label, VoidCallback? onTap) => FilledButton.icon(
-  style: FilledButton.styleFrom(
-    minimumSize: const Size.fromHeight(TashilSizes.posButtonHeight),
-  ),
+  style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(TashilSizes.posButtonHeight)),
   onPressed: onTap,
   icon: Icon(icon),
   label: Text(label),
@@ -176,9 +176,7 @@ class _QueueScaffold extends StatelessWidget {
       appBar: AppBar(automaticallyImplyLeading: back, title: Text(title)),
       body: ListView(
         padding: const EdgeInsets.all(TashilSpacing.page),
-        children: [
-          width(Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: body)),
-        ],
+        children: [width(Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: body))],
       ),
       bottomNavigationBar: buttons.isEmpty
           ? null
@@ -275,32 +273,42 @@ class RepQueueKeptPage extends StatelessWidget {
   final RepQueueStrings strings;
   final RepQueueItem item;
 
+  bool get _endsSoon {
+    final cutoff = item.cutoffMs;
+    return cutoff != null && cutoff - item.capturedAtMs < const Duration(hours: 24).inMilliseconds;
+  }
+
   @override
   Widget build(BuildContext context) {
     final m = TashilSemanticColors.of(context);
-    return _QueueScaffold(
-      title: strings.keptTitle,
-      back: false,
-      body: [
-        _CustomerCard(
-          item: item,
-          strings: strings,
-          look: (
-            Icons.schedule,
-            strings.notAcceptedYet,
-            m.warningContainer,
-            m.onWarningContainer,
+    // The rep says it to the customer, then taps: back does not skip it.
+    return PopScope(
+      canPop: false,
+      child: _QueueScaffold(
+        title: strings.keptTitle,
+        back: false,
+        body: [
+          _CustomerCard(
+            item: item,
+            strings: strings,
+            look: (
+              Icons.schedule,
+              strings.notAcceptedYet,
+              m.warningContainer,
+              m.onWarningContainer,
+            ),
           ),
-        ),
-        _gap,
-        _head(context, strings.tellCustomer),
-        _line(Icons.hourglass_empty, strings.tellNotSure),
-        _line(Icons.event_outlined, strings.tellBefore(lastPlayDayOf(item))),
-        _line(Icons.redeem_outlined, strings.tellStock),
-        _line(Icons.phone_outlined, strings.tellCall),
-        _line(Icons.receipt_long_outlined, strings.tellPaper),
-      ],
-      buttons: [_main(Icons.check, strings.told, () => Navigator.pop(context))],
+          _gap,
+          if (_endsSoon) ...[_line(Icons.warning_amber_rounded, strings.endsSoon), _gap],
+          _head(context, strings.tellCustomer),
+          _line(Icons.hourglass_empty, strings.tellNotSure),
+          _line(Icons.event_outlined, strings.tellBefore(lastPlayDayOf(item))),
+          _line(Icons.redeem_outlined, strings.tellStock),
+          _line(Icons.phone_outlined, strings.tellCall),
+          _line(Icons.receipt_long_outlined, strings.tellPaper),
+        ],
+        buttons: [_main(Icons.check, strings.told, () => Navigator.pop(context))],
+      ),
     );
   }
 }
@@ -324,7 +332,7 @@ class RepQueueListPage extends StatelessWidget {
           if (queue.unreadable > 0) ...[
             SummaryCard(
               icon: Icons.lock_reset,
-              title: s.statusRefused,
+              title: s.unreadableTitle,
               labels: [Text(s.unreadable(queue.unreadable))],
               action: TextButton(onPressed: queue.closeUnreadable, child: Text(s.unreadableOk)),
             ),
@@ -354,10 +362,7 @@ class RepQueueListPage extends StatelessWidget {
                   onPressed: () => _page(context, item.id),
                   child: Text(s.actionOpen),
                 ),
-                _ => TextButton(
-                  onPressed: () => _page(context, item.id),
-                  child: Text(s.actionWhy),
-                ),
+                _ => TextButton(onPressed: () => _page(context, item.id), child: Text(s.actionWhy)),
               },
             ),
         ],
@@ -382,14 +387,20 @@ class RepQueueListPage extends StatelessWidget {
 }
 
 /// The rep screen holds a photo or a customer: the opened receipt replaces it.
-Future<bool> confirmReplaceForm(BuildContext context, RepQueueStrings s) async =>
+Future<bool> confirmReplaceForm(BuildContext context, RepQueueStrings s) =>
+    _confirm(context, s, s.replaceTitle, s.replaceBody);
+
+Future<bool> confirmLeaveCompany(BuildContext context, RepQueueStrings s, int waiting) =>
+    _confirm(context, s, s.changeTitle, s.changeCompany(waiting));
+
+Future<bool> _confirm(BuildContext context, RepQueueStrings s, String title, String body) async =>
     await showTashilDialog<bool>(
       context: context,
       builder: (_) => M3Scope(
         child: Builder(
           builder: (c) => AlertDialog(
-            title: Text(s.replaceTitle),
-            content: Text(s.replaceBody),
+            title: Text(title),
+            content: Text(body),
             actions: [
               TextButton(onPressed: () => Navigator.pop(c, false), child: Text(s.cancel)),
               TextButton(onPressed: () => Navigator.pop(c, true), child: Text(s.goOn)),
@@ -446,10 +457,11 @@ class _RepQueueItemPageState extends State<RepQueueItemPage> {
       !(widget.formStarted?.call() ?? false) ||
       await confirmReplaceForm(context, queue.stringsOf(context));
 
-  VoidCallback _open({required bool here}) => () => _do(() async {
-    if (!await _mayLeaveForm() || !mounted) return;
-    await queue.open(context, widget.id, customerIsHere: here);
-  });
+  VoidCallback _open({required bool here}) =>
+      () => _do(() async {
+        if (!await _mayLeaveForm() || !mounted) return;
+        await queue.open(context, widget.id, customerIsHere: here);
+      });
 
   void _retake() => _do(() async {
     if (!await _mayLeaveForm() || !mounted) return;
@@ -557,10 +569,7 @@ class _RepQueueItemPageState extends State<RepQueueItemPage> {
       _line(Icons.refresh, s.stockRetry),
       _line(Icons.block, s.stockNoOther),
     ],
-    [
-      _main(Icons.refresh, s.tryAgain, _busy ? null : _open(here: false)),
-      _callButton(s, item),
-    ],
+    [_main(Icons.refresh, s.tryAgain, _busy ? null : _open(here: false)), _callButton(s, item)],
   );
 
   (List<SummaryFact>, List<Widget>, List<Widget>) _ended(
@@ -577,10 +586,7 @@ class _RepQueueItemPageState extends State<RepQueueItemPage> {
       _line(Icons.block, s.endedNoGift),
       _line(Icons.cloud_done_outlined, s.endedClock),
     ],
-    [
-      _main(Icons.phone_outlined, s.call, _busy ? null : () => _call(item)),
-      _closeButton(s),
-    ],
+    [_main(Icons.phone_outlined, s.call, _busy ? null : () => _call(item)), _closeButton(s)],
   );
 
   (List<SummaryFact>, List<Widget>, List<Widget>) _refused(

@@ -98,6 +98,9 @@ class RepReceiptCaptureView extends StatelessWidget {
     this.inAppBrowserNotice,
     this.branchLine,
     this.fillScreen = false,
+    this.offlineBanner,
+    this.queueCard,
+    this.phoneHint,
   });
 
   final AppStrings strings;
@@ -168,6 +171,12 @@ class RepReceiptCaptureView extends StatelessWidget {
   /// TAG-278: the rep app's layout: the camera, then the photo, take all the
   /// height the phone has left. The web keeps the plain list.
   final bool fillScreen;
+
+  /// TAG-271, the rep app: no internet, the kept receipts, and why the phone
+  /// number is asked for now.
+  final Widget? offlineBanner;
+  final Widget? queueCard;
+  final String? phoneHint;
 
   bool get _isPreview => previewNotice != null;
 
@@ -294,6 +303,7 @@ class RepReceiptCaptureView extends StatelessWidget {
       color: cs.surface,
       child: CustomScrollView(
         slivers: [
+          if (offlineBanner != null) SliverToBoxAdapter(child: offlineBanner),
           SliverToBoxAdapter(
             child: page(
               top: TashilSpacing.md,
@@ -313,6 +323,7 @@ class RepReceiptCaptureView extends StatelessWidget {
                   ),
                   if (campaigns.length > 1)
                     EnterMotion(order: 1, child: _campaignPicker(context)),
+                  ?queueCard,
                   EnterMotion(order: 2, child: _customerFields(context)),
                 ],
               ),
@@ -634,9 +645,9 @@ class RepReceiptCaptureView extends StatelessWidget {
             decoration: InputDecoration(
               labelText: strings.customerPhoneLabel,
               prefixIcon: const Icon(Icons.phone_outlined),
-              helperText: showWhatsappHint
-                  ? strings.repPhoneWhatsappHelper
-                  : null,
+              helperText:
+                  phoneHint ??
+                  (showWhatsappHint ? strings.repPhoneWhatsappHelper : null),
               helperMaxLines: 2,
               suffixIcon: phoneController.text.isEmpty
                   ? null

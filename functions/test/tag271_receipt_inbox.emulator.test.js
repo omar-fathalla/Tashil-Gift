@@ -163,19 +163,34 @@ test("cleanup: only finished campaigns and old photos without a record", opts, a
     ...[ended, justEnded, running].map((e) => [`receipts/${slug}/inbox/${e}-c_part1.jpg`, old]),
     [`receipts/${slug}/inbox/lost-photo-1_part1.jpg`, old],
     [`receipts/${slug}/inbox/lost-photo-2_part1.jpg`, "2027-01-31T10:00:00Z"],
+    [`receipts/${slug}/inbox/${ended}-c_part2.jpg`, old],
+    [`receipts/${slug}/inbox/lost-photo-3_part1.jpg`, old],
     [`receipts/${slug}/ev1/123.jpg`, old],
   ]);
+  // A receipt points to these two: they stay, and are asked about once.
+  await db.collection("receipts_transactions").doc(`${ended}-many`)
+    .set({ storage_path: "x", storage_paths: ["x", `receipts/${slug}/inbox/${ended}-c_part2.jpg`] });
+  await db.collection("receipts_transactions").doc(`${ended}-one`)
+    .set({ storage_path: `receipts/${slug}/inbox/lost-photo-3_part1.jpg` });
+  const marks = new Map();
   const bucket = {
     getFiles: async ({ prefix }) => [[...files].filter(([k]) => k.startsWith(prefix))
-      .map(([name, timeCreated]) => ({ name, metadata: { timeCreated } }))],
-    file: (p) => ({ delete: async () => void files.delete(p) }),
+      .map(([name, timeCreated]) => ({ name, metadata: { timeCreated, metadata: marks.get(name) } }))],
+    file: (p) => ({
+      delete: async () => void files.delete(p),
+      setMetadata: async ({ metadata }) => void marks.set(p, metadata),
+    }),
   };
   // Small pages: the walk must not stop at the records it keeps.
-  await cleanupReceiptInbox({ db, bucket, nowMs, pageSize: 1 });
+  const totals = await cleanupReceiptInbox({ db, bucket, nowMs, pageSize: 1 });
+  assert.equal(totals.kept, 2);
+  assert.equal((await cleanupReceiptInbox({ db, bucket, nowMs, pageSize: 1 })).kept, 0);
   const left = async (e) => (await db.collection("receipt_inbox").doc(`${e}-c`).get()).exists;
   assert.deepEqual([await left(ended), await left(justEnded), await left(running)], [false, true, true]);
   assert.deepEqual([...files.keys()].sort(), [
     `receipts/${slug}/ev1/123.jpg`,
+    `receipts/${slug}/inbox/${ended}-c_part2.jpg`,
+    `receipts/${slug}/inbox/lost-photo-3_part1.jpg`,
     `receipts/${slug}/inbox/${justEnded}-c_part1.jpg`,
     `receipts/${slug}/inbox/${running}-c_part1.jpg`,
     `receipts/${slug}/inbox/lost-photo-2_part1.jpg`,

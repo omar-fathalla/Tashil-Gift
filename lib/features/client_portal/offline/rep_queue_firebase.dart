@@ -107,11 +107,7 @@ class FirebaseRepQueueServer implements RepQueueBack {
     try {
       final host = kRepLinkHosts[AppEnv.current]!.first;
       final reply = await client
-          .head(
-            Uri.https(host, '/version.json', {
-              't': '${DateTime.now().millisecondsSinceEpoch}',
-            }),
-          )
+          .head(Uri.https(host, '/version.json', {'t': '${DateTime.now().millisecondsSinceEpoch}'}))
           .timeout(const Duration(seconds: 10));
       final date = reply.headers['date'];
       return date == null ? null : HttpDate.parse(date);

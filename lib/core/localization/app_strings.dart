@@ -1749,6 +1749,16 @@ class AppStrings {
   String get repMenuGuide => _t(ar: 'دليل الحملة', en: 'Campaign guide', hi: 'अभियान गाइड');
   String get repMenuStock => _t(ar: 'رصيد الهدايا', en: 'Gift balance', hi: 'उपहार स्टॉक');
   String get repMenuInvoices => _t(ar: 'سجل الفواتير', en: 'Receipts log', hi: 'रसीदों की सूची');
+  String get repQueueOpening => _t(
+    ar: 'بنفتح الفاتورة المحفوظة',
+    en: 'Opening the saved receipt',
+    hi: 'सहेजी गई रसीद खोली जा रही है',
+  );
+  String get repQueuePhoneHint => _t(
+    ar: 'مطلوب من غير نت، علشان نعرف نكلمه',
+    en: 'Needed with no internet, so we can call them',
+    hi: 'इंटरनेट न होने पर ज़रूरी, ताकि हम कॉल कर सकें',
+  );
   String get repMenuSettings => _t(ar: 'الإعدادات', en: 'Settings', hi: 'सेटिंग्स');
   String get repMenuDarkMode => _t(ar: 'الوضع الداكن', en: 'Dark mode', hi: 'डार्क मोड');
   String get repMenuCountry =>

@@ -86,7 +86,7 @@ class RepQueueItem {
   final bool auto;
 
   /// First instant after the campaign, by the dates known at the photo.
-  final int? cutoffMs;
+  int? cutoffMs;
   final int capturedAtMs;
 
   /// One per photo part.

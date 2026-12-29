@@ -104,10 +104,8 @@ class RepQueueStore {
     }
   }
 
-  Future<void> _save(RepQueueItem item) async => _write(
-    _itemFile(item.id),
-    await cipher.seal(utf8.encode(jsonEncode(item.toJson()))),
-  );
+  Future<void> _save(RepQueueItem item) async =>
+      _write(_itemFile(item.id), await cipher.seal(utf8.encode(jsonEncode(item.toJson()))));
 
   Future<void> _write(File file, Uint8List bytes) async {
     final temp = File('${file.path}.tmp');

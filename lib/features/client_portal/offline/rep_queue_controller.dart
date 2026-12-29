@@ -27,9 +27,7 @@ abstract class RepQueueBack implements RepQueueServer {
 /// TAG-271: the offline queue of the rep app while the app is open. The
 /// receipts are in [RepQueueStore]; WorkManager sends them when the app is
 /// closed (rep_queue_worker.dart).
-class RepQueueController extends ChangeNotifier
-    with WidgetsBindingObserver
-    implements RepQueue {
+class RepQueueController extends ChangeNotifier with WidgetsBindingObserver implements RepQueue {
   RepQueueController({
     required this.store,
     required this.server,
@@ -205,10 +203,7 @@ class RepQueueController extends ChangeNotifier
       }
       try {
         final sender = RepQueueSender(store: store, server: server, onChange: _reload);
-        await sender.run(
-          force: force,
-          stopped: () => _paused || _disposed || _lock.stopAsked,
-        );
+        await sender.run(force: force, stopped: () => _paused || _disposed || _lock.stopAsked);
         if (!_paused) {
           purged += await sender.purge();
           await _reload();
@@ -229,6 +224,10 @@ class RepQueueController extends ChangeNotifier
   }
 
   @override
+  Future<bool> confirmLeave(BuildContext context) async =>
+      notSent == 0 || await confirmLeaveCompany(context, stringsOf(context), notSent);
+
+  @override
   void pause() {
     _paused = true;
     _lock.askStop();
@@ -241,16 +240,21 @@ class RepQueueController extends ChangeNotifier
   }
 
   @override
-  void campaignsRunning(Set<String> campaignIds) {
-    final waiting = [
+  void campaignsRunning(Map<String, DateTime?> cutoffs) {
+    final stale = [
       for (final i in _items)
-        if (i.status == RepQueueStatus.campaignPaused && campaignIds.contains(i.campaignId)) i.id,
+        if (cutoffs.containsKey(i.campaignId) &&
+            i.status.notSent &&
+            (i.status == RepQueueStatus.campaignPaused ||
+                i.cutoffMs != cutoffs[i.campaignId]?.millisecondsSinceEpoch))
+          i,
     ];
-    if (waiting.isEmpty) return;
+    if (stale.isEmpty) return;
     unawaited(
-      _quietly('unpause', () async {
-        for (final id in waiting) {
-          await store.update(id, (i) {
+      _quietly('campaigns', () async {
+        for (final item in stale) {
+          await store.update(item.id, (i) {
+            i.cutoffMs = cutoffs[item.campaignId]?.millisecondsSinceEpoch;
             if (i.status != RepQueueStatus.campaignPaused) return;
             i
               ..status = RepQueueStatus.waiting
@@ -276,6 +280,7 @@ class RepQueueController extends ChangeNotifier
       return false;
     }
 
+    if (capture.phone.length < 8) return refuse(s.phoneMissing);
     if (_items.length >= maxReceipts) return refuse(s.full);
     try {
       final free = await _native.freeBytes();
@@ -410,11 +415,7 @@ class RepQueueController extends ChangeNotifier
     if (receipt.customerIsHere || item == null) return true;
     final go = await pushQueuePage<bool>(
       context,
-      (_) => RepQueueItemPage(
-        queue: this,
-        id: receipt.captureId,
-        accepted: chances,
-      ),
+      (_) => RepQueueItemPage(queue: this, id: receipt.captureId, accepted: chances),
     );
     return go == true;
   }
@@ -471,8 +472,7 @@ class RepQueueController extends ChangeNotifier
       (i) => i.status == RepQueueStatus.arrived || i.status == RepQueueStatus.accepted,
     );
     final other = count(
-      (i) =>
-          i.status == RepQueueStatus.waitingStock || (i.status.isFinal && i.seenAtMs == null),
+      (i) => i.status == RepQueueStatus.waitingStock || (i.status.isFinal && i.seenAtMs == null),
     );
     final (IconData icon, String title, String body) = switch (0) {
       _ when !_online && waiting > 0 => (Icons.schedule, s.waitingTitle(waiting), s.waitingBody),
@@ -504,10 +504,7 @@ class RepQueueController extends ChangeNotifier
     unawaited(_reload());
     unawaited(send());
     unawaited(
-      pushQueuePage<void>(
-        context,
-        (_) => RepQueueListPage(queue: this, formStarted: formStarted),
-      ),
+      pushQueuePage<void>(context, (_) => RepQueueListPage(queue: this, formStarted: formStarted)),
     );
   }
 

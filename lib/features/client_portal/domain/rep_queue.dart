@@ -6,6 +6,7 @@ library;
 import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Days after the campaign's last day in which a customer whose receipt
 /// arrived in time may still come back and play. Mohamed's decision is open
@@ -13,6 +14,9 @@ import 'package:flutter/widgets.dart';
 /// the campaign, so another number also needs the claim changed
 /// (functions/campaign_eligibility.js, campaignWindow).
 const int kPlayDaysAfterCampaignEnd = 0;
+
+/// Null on the web and where there is no queue (iPhone, for now).
+final repQueueProvider = Provider<RepQueue?>((_) => null);
 
 /// A receipt to keep on the phone.
 class RepCapture {
@@ -63,8 +67,11 @@ class RepOpenedReceipt {
   final String name;
   final String phone;
 
-  /// Where the photos already are in Storage: they are not sent again.
+  /// Where the photos already are in Storage. The receipt uses these same
+  /// files; they are not uploaded again.
   final List<String> photoPaths;
+
+  /// Read back from the server: the phone no longer has them.
   final Future<List<Uint8List>> Function() photos;
 
   /// The receipt it was saved as, when it was read before.
@@ -137,8 +144,11 @@ abstract class RepQueue implements Listenable {
   /// Receipts that did not reach the server yet.
   int get notSent;
 
-  /// The server just said these campaigns are running.
-  void campaignsRunning(Set<String> campaignIds);
+  /// Tells the rep how many receipts still wait before the company changes.
+  Future<bool> confirmLeave(BuildContext context);
+
+  /// The server just said these campaigns are running, and when each closes.
+  void campaignsRunning(Map<String, DateTime?> cutoffs);
 
   /// A scan needs the network for itself.
   void pause();

@@ -25,6 +25,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const KEEP_DAYS_AFTER_END = 7;
 /** A stopped campaign with no end date. */
 const KEEP_DAYS_NO_END = 60;
+/** On a photo that a receipt uses. */
+const KEPT = "usedByReceipt";
 const CAPTURE_ID = /^[A-Za-z0-9-]{8,64}$/;
 
 const str = (v) => (typeof v === "string" ? v.trim() : "");
@@ -76,10 +78,12 @@ const captureIdOfPath = (path) => {
 
 /**
  * Deletes the records of finished campaigns with their photos, then photos
- * that never got a record. The receipts keep their own copy of the photo.
+ * that never got a record. A receipt uses the photo of its record (it is not
+ * uploaded twice), so a photo that any receipt points to stays, marked so the
+ * next runs do not ask again. It goes when that receipt is deleted.
  */
 async function cleanupReceiptInbox({ db, bucket, nowMs = Date.now(), pageSize = 300, log = console }) {
-  const totals = { scanned: 0, deleted: 0, photos: 0, orphans: 0, failed: 0 };
+  const totals = { scanned: 0, deleted: 0, photos: 0, kept: 0, orphans: 0, failed: 0 };
   const events = new Map();
   const eventOf = async (id) => {
     if (!id) return null;
@@ -89,8 +93,20 @@ async function cleanupReceiptInbox({ db, bucket, nowMs = Date.now(), pageSize = 
     }
     return events.get(id);
   };
-  const remove = async (path) => {
-    await bucket.file(path).delete({ ignoreNotFound: true });
+  const receipts = db.collection("receipts_transactions");
+  const remove = async (file) => {
+    const custom = (file.metadata && file.metadata.metadata) || {};
+    if (custom[KEPT] === "true") return;
+    const [first, many] = await Promise.all([
+      receipts.where("storage_path", "==", file.name).limit(1).select().get(),
+      receipts.where("storage_paths", "array-contains", file.name).limit(1).select().get(),
+    ]);
+    if (!first.empty || !many.empty) {
+      await bucket.file(file.name).setMetadata({ metadata: { [KEPT]: "true" } });
+      totals.kept++;
+      return;
+    }
+    await bucket.file(file.name).delete({ ignoreNotFound: true });
     totals.photos++;
   };
 
@@ -108,7 +124,7 @@ async function cleanupReceiptInbox({ db, bucket, nowMs = Date.now(), pageSize = 
         const slug = str(inbox.companySlug);
         if (slug && !slug.includes("/")) {
           const [files] = await bucket.getFiles({ prefix: `${photoPrefix(slug)}${doc.id}_part` });
-          for (const f of files) await remove(f.name);
+          for (const f of files) await remove(f);
         }
         // Last: while a photo is still there, the next run finds it again.
         await doc.ref.delete();
@@ -134,7 +150,7 @@ async function cleanupReceiptInbox({ db, bucket, nowMs = Date.now(), pageSize = 
       if (!id) continue;
       try {
         if ((await db.collection(INBOX).doc(id).get()).exists) continue;
-        await remove(f.name);
+        await remove(f);
         totals.orphans++;
       } catch (e) {
         totals.failed++;

@@ -10,6 +10,7 @@ import '../domain/rep_app_links.dart';
 import '../domain/rep_app_host.dart';
 import '../domain/rep_entry.dart';
 import '../domain/rep_entry_store.dart';
+import '../domain/rep_queue.dart';
 import 'client_receipt_upload_screen.dart';
 import 'rep_start_screen.dart';
 import 'widgets/change_company_dialog.dart';
@@ -43,12 +44,16 @@ class _RepHomePageState extends ConsumerState<RepHomePage> {
   void initState() {
     super.initState();
     _links?.waiting.addListener(_followLink);
+    _queue?.opened.addListener(_openKeptCompany);
+    _queue?.retake.addListener(_openKeptCompany);
     unawaited(_load());
   }
 
   @override
   void dispose() {
     _links?.waiting.removeListener(_followLink);
+    _queue?.opened.removeListener(_openKeptCompany);
+    _queue?.retake.removeListener(_openKeptCompany);
     _linkTimer?.cancel();
     super.dispose();
   }
@@ -63,6 +68,18 @@ class _RepHomePageState extends ConsumerState<RepHomePage> {
     });
     unawaited(_followLink());
   }
+
+  late final RepQueue? _queue = ref.read(repQueueProvider);
+
+  /// TAG-271: a kept receipt of another company opens that company first.
+  /// The rep screen takes the receipt itself when it is of its own company.
+  void _openKeptCompany() => scheduleMicrotask(() {
+    if (!mounted) return;
+    final slug =
+        _queue?.opened.value?.companySlug ?? _queue?.retake.value?.companySlug;
+    if (slug == null || slug.toLowerCase() == _entry?.slug) return;
+    _open(RepEntry(slug: slug.toLowerCase()), slug);
+  });
 
   late final RepAppLinks? _links = ref.read(repAppLinksProvider);
   final RepPageActivity _activity = RepPageActivity();
@@ -122,6 +139,8 @@ class _RepHomePageState extends ConsumerState<RepHomePage> {
         }),
       );
     } else if (state == CampaignLoadState.noCampaign) {
+      _queue?.opened.value = null;
+      _queue?.retake.value = null;
       // A wrong code: back to the field, with what was typed still in it.
       setState(() {
         _entry = null;
@@ -161,6 +180,7 @@ class _RepHomePageState extends ConsumerState<RepHomePage> {
       onLoadState: _onLoadState,
       onChangeCompany: _changeCompany,
       activity: _activity,
+      queue: _queue,
     );
     return widget.repScreen?.call(entry, host) ??
         ClientReceiptUploadScreen(

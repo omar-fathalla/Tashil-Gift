@@ -46,6 +46,7 @@ abstract final class E2eIds {
   static const repChangeCompany = 'e2e-rep-change-company';
   static const repMenu = 'e2e-rep-menu';
   static const repCamera = 'e2e-rep-camera';
+  static const repQueue = 'e2e-rep-queue';
 
   // TAG-91: agency (ops) portal journey. Every editable branch balance cell
   // carries this id; a flow picks one with `index:`.

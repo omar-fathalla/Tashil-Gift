@@ -3,6 +3,8 @@
 //
 //   flutter build apk --debug --flavor dev -t lib/main_rep.dart \
 //       --dart-define=APP_ENV=dev
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -27,6 +29,9 @@ import 'core/widgets/env_config_error_app.dart';
 import 'core/widgets/rep_app_scope.dart';
 import 'core/widgets/tashil_gift_logo.dart';
 import 'features/client_portal/domain/rep_app_links.dart';
+import 'features/client_portal/domain/rep_queue.dart';
+import 'features/client_portal/offline/rep_queue_controller.dart';
+import 'features/client_portal/offline/rep_queue_worker.dart';
 import 'features/client_portal/presentation/rep_home_page.dart';
 
 Future<void> main() async {
@@ -54,16 +59,35 @@ Future<void> main() async {
   try {
     await RepDeviceId.init().timeout(const Duration(seconds: 4));
   } catch (_) {}
+  final queue = await _startQueue();
   await awaitCairoFonts();
   runApp(
     ProviderScope(
       overrides: [
         cameraRecoveryProvider.overrideWithValue(recovery),
         repAppLinksProvider.overrideWithValue(links),
+        repQueueProvider.overrideWithValue(queue),
       ],
       child: const RepApp(),
     ),
   );
+}
+
+/// TAG-271: receipts taken with no network, on Android only for now. The app
+/// opens without it when it cannot start.
+Future<RepQueue?> _startQueue() async {
+  if (defaultTargetPlatform != TargetPlatform.android) return null;
+  try {
+    final queue = RepQueueController(
+      store: await openRepQueueStore(),
+      server: repQueueServer(),
+    );
+    unawaited(queue.start());
+    return queue;
+  } catch (e) {
+    debugPrint('[RepApp] offline queue not started: ${e.runtimeType}');
+    return null;
+  }
 }
 
 class RepApp extends ConsumerWidget {
