@@ -95,6 +95,23 @@ class DailySalesAggregationService {
     return isExplicitlyValid || (!isExplicitlyRejected && ((data['unfulfilled_conditions'] as List?)?.isEmpty ?? true));
   }
 
+  /// The chain printed on a receipt, else its campaign's, or empty. As
+  /// `chain` in functions/daily_summary.js.
+  static String chainOf(Map<String, dynamic> data) {
+    for (final k in const ['store_chain_detected', 'retail_chain', 'retail_chain_name']) {
+      final chain = (data[k] ?? '').toString().trim();
+      if (chain.isNotEmpty) return chain;
+    }
+    return '';
+  }
+
+  /// The name (empty when it has none) and unit price of a receipt line, as
+  /// functions/daily_summary.js reads them.
+  static ({String name, double price}) productOf(Map<dynamic, dynamic> line) => (
+        name: (line['name'] ?? line['product_name'] ?? line['item_name'] ?? '').toString().trim(),
+        price: ((line['price'] ?? line['unit_price']) as num?)?.toDouble() ?? 0,
+      );
+
   /// The day of a receipt with neither a printed nor an upload day.
   static const noDay = 'nodate';
 
@@ -379,7 +396,7 @@ class DailySalesAggregationService {
         branchName = resolved?.name ?? normalizeBranchName('', const []);
         branchId = resolved?.id ?? '';
       }
-      final retailChain = (data['retail_chain_name'] ?? data['store_chain_detected'] ?? data['store_chain'] ?? '').toString();
+      final retailChain = chainOf(data);
 
       // Accumulator Key
       final key = buildDocId(
@@ -532,9 +549,8 @@ class DailySalesAggregationService {
       final rawExtractedProducts = (data['extracted_products'] as List<dynamic>?) ?? [];
       for (final p in rawExtractedProducts) {
         if (p is Map) {
-          final pName = (p['name'] ?? p['product_name'] ?? p['item_name'] ?? '').toString().trim();
+          final (name: pName, price: pPrice) = productOf(p);
           final pQty = (p['quantity'] as num?)?.toInt() ?? 1;
-          final pPrice = (p['price'] ?? p['unit_price'] as num?)?.toDouble() ?? 0.0;
           if (pName.isNotEmpty) {
             acc.addProductSale(pName, pQty, pPrice * pQty);
           }

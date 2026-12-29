@@ -801,9 +801,7 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
 
     for (final doc in filteredTransactions) {
       final data = doc.data() as Map<String, dynamic>;
-      final bool isExplicitlyValid = data['is_valid'] == true || data['status'] == 'accepted' || data['isValid'] == true;
-      final bool isExplicitlyRejected = data['is_valid'] == false || data['status'] == 'rejected' || data['isValid'] == false || ((data['unfulfilled_conditions'] as List?)?.isNotEmpty ?? false);
-      final bool isValid = isExplicitlyValid || (!isExplicitlyRejected && ((data['unfulfilled_conditions'] as List?)?.isEmpty ?? true));
+      final bool isValid = DailySalesAggregationService.isValidInvoice(data);
 
       if (isValid) {
         acceptedInvoices++;
@@ -828,7 +826,8 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
         branchStatsMap[effectiveBranch]!.totalRevenue += spendVal;
 
         // Smart Retail Chain Consolidation
-        final rawStoreChain = (data['store_chain_detected'] ?? data['retail_chain'] ?? data['branch_detected'] ?? rawBranch).toString().trim();
+        final printedChain = DailySalesAggregationService.chainOf(data);
+        final rawStoreChain = printedChain.isEmpty && _portalIndex == null ? rawBranch : printedChain;
         final canonicalChain = ChainProductsIntelligenceService.normalizeRetailChain(rawStoreChain.isNotEmpty ? rawStoreChain : effectiveBranch);
         if (!chainStatsMap.containsKey(canonicalChain)) {
           chainStatsMap[canonicalChain] = _BranchStat(branchName: canonicalChain);
@@ -841,11 +840,10 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
         if (rawProducts is List) {
           for (final p in rawProducts) {
             if (p is Map) {
-              final name = p['name']?.toString().trim() ?? (isAr ? 'منتج غير معروف' : 'Unknown Item');
+              final (:name, :price) = DailySalesAggregationService.productOf(p);
               if (name.isEmpty) continue;
 
               final qty = (p['quantity'] as num?)?.toInt() ?? 1;
-              final price = (p['price'] as num?)?.toDouble() ?? 0.0;
               final isTarget = p['isTargetCompany'] == true;
               final barcode = p['barcode']?.toString().trim() ?? '';
 
@@ -3146,9 +3144,7 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
         final custName = data['customerName']?.toString() ?? '';
         final custPhone = data['customerPhone']?.toString() ?? '';
         final val = (data['target_company_total'] ?? data['total_value'] as num?)?.toDouble() ?? 0.0;
-        final bool isExplicitlyValid = data['is_valid'] == true || data['status'] == 'accepted' || data['isValid'] == true;
-        final bool isExplicitlyRejected = data['is_valid'] == false || data['status'] == 'rejected' || data['isValid'] == false || ((data['unfulfilled_conditions'] as List?)?.isNotEmpty ?? false);
-        final bool isValid = isExplicitlyValid || (!isExplicitlyRejected && ((data['unfulfilled_conditions'] as List?)?.isEmpty ?? true));
+        final bool isValid = DailySalesAggregationService.isValidInvoice(data);
         final status = isValid ? (isAr ? 'مقبولة' : 'Accepted') : (isAr ? 'مرفوضة' : 'Rejected');
         final unfulfilled = (data['unfulfilled_conditions'] as List?)?.join(', ') ?? '';
         final rejectionReason = data['rejection_reason']?.toString() ?? unfulfilled;
@@ -3286,9 +3282,7 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
         final custName = data['customerName']?.toString().replaceAll('"', '""') ?? '';
         final custPhone = data['customerPhone']?.toString().replaceAll('"', '""') ?? '';
         final val = (data['target_company_total'] ?? data['total_value'] as num?)?.toDouble() ?? 0.0;
-        final bool isExplicitlyValid = data['is_valid'] == true || data['status'] == 'accepted' || data['isValid'] == true;
-        final bool isExplicitlyRejected = data['is_valid'] == false || data['status'] == 'rejected' || data['isValid'] == false || ((data['unfulfilled_conditions'] as List?)?.isNotEmpty ?? false);
-        final bool isValid = isExplicitlyValid || (!isExplicitlyRejected && ((data['unfulfilled_conditions'] as List?)?.isEmpty ?? true));
+        final bool isValid = DailySalesAggregationService.isValidInvoice(data);
         final status = isValid ? (isAr ? 'مقبولة' : 'Accepted') : (isAr ? 'مرفوضة' : 'Rejected');
         final unfulfilled = (data['unfulfilled_conditions'] as List?)?.join(' - ') ?? '';
         final rejectionReason = (data['rejection_reason']?.toString() ?? unfulfilled).replaceAll('"', '""');

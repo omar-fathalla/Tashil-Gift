@@ -284,7 +284,7 @@ exports.onReceiptWrittenDailySummary = onDocumentWritten(
 // list decides it. Early exit unless that list changed (stock writes this
 // document on every claim).
 exports.onEventWrittenDailySummary = onDocumentWritten(
-  { document: "events/{eventId}", region: "us-central1", memory: "512MiB", timeoutSeconds: 540 },
+  { document: "events/{eventId}", region: "us-central1", memory: "256MiB", timeoutSeconds: 540 },
   async (event) => {
     const data = (side) => (event.data && event.data[side] && event.data[side].exists ? event.data[side].data() : null);
     const before = data("before");

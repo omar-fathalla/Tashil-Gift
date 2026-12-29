@@ -196,6 +196,98 @@
    "unfulfilled_conditions": [
     "أقل من الحد"
    ]
+  },
+  {
+   "status": "fraud",
+   "campaignId": "camp1",
+   "companySlug": "2027",
+   "store_chain_detected": "فتح الله",
+   "branch_id": "fathalla_201",
+   "receipt_number": "7/1/201/271226",
+   "receipt_date": "27/12/2026",
+   "target_company_total": 1000,
+   "extracted_products": [
+    {
+     "name": "صنف أ",
+     "quantity": 9,
+     "price": 10,
+     "isTargetCompany": true,
+     "barcode": "622"
+    }
+   ]
+  },
+  {
+   "status": "deleted",
+   "campaignId": "camp1",
+   "companySlug": "2027",
+   "store_chain_detected": "فتح الله",
+   "branch_id": "fathalla_201",
+   "receipt_number": "8/1/201/271226",
+   "receipt_date": "27/12/2026",
+   "target_company_total": 2000
+  },
+  {
+   "status": "pending",
+   "campaignId": "camp1",
+   "companySlug": "2027",
+   "store_chain_detected": "فتح الله",
+   "is_fraud": true,
+   "branch_id": "",
+   "branch_detected": "فرع غير معروف خالص",
+   "receipt_number": "9",
+   "receipt_date": "27/12/2026",
+   "target_company_total": 4000
+  },
+  {
+   "status": "accepted",
+   "is_valid": true,
+   "campaignId": "camp1",
+   "companySlug": "2027",
+   "store_chain_detected": "فتح الله",
+   "is_fraud": true,
+   "branch_id": "fathalla_202",
+   "receipt_number": "10/1/202/261226",
+   "receipt_date": "26/12/2026",
+   "target_company_total": 60,
+   "extracted_products": [
+    {
+     "product_name": "صنف ج",
+     "quantity": 2,
+     "unit_price": 30,
+     "isTargetCompany": true
+    },
+    {
+     "quantity": 4,
+     "price": 5,
+     "isTargetCompany": true
+    }
+   ]
+  },
+  {
+   "status": "accepted",
+   "is_valid": true,
+   "campaignId": "camp1",
+   "companySlug": "2027",
+   "store_chain_detected": "",
+   "branch_id": "fathalla_242",
+   "branch_detected": "أمواج",
+   "receipt_number": "11/1/242/261226",
+   "receipt_date": "26/12/2026",
+   "target_company_total": 40,
+   "extracted_products": []
+  },
+  {
+   "status": "accepted",
+   "is_valid": true,
+   "campaignId": "camp1",
+   "companySlug": "2027",
+   "store_chain_detected": "",
+   "retail_chain_name": "فتح الله",
+   "branch_id": "fathalla_242",
+   "receipt_number": "12/1/242/261226",
+   "receipt_date": "26/12/2026",
+   "target_company_total": 30,
+   "extracted_products": []
   }
  ],
  "docs": {
@@ -269,9 +361,9 @@
    "branchName": "فرع سموحة (الإسكندرية)"
   },
   "v2_camp1_fathalla_201_2026-12-27": {
-   "receiptsCount": 1,
+   "receiptsCount": 3,
    "invoicesCount": 1,
-   "rejectedCount": 0,
+   "rejectedCount": 2,
    "totalSalesAmount": 350.1,
    "totalUnits": 4,
    "totalGiftsCount": 1,
@@ -327,6 +419,46 @@
    "branchId": "fathalla_201",
    "branchName": "فرع سموحة (الإسكندرية)"
   },
+  "v2_camp1_fathalla_202_2026-12-26": {
+   "receiptsCount": 1,
+   "invoicesCount": 1,
+   "rejectedCount": 0,
+   "totalSalesAmount": 60,
+   "totalUnits": 6,
+   "totalGiftsCount": 0,
+   "totalVouchersValue": 0,
+   "acceptedDurationSum": 0,
+   "acceptedDurationCount": 0,
+   "rejectedDurationSum": 0,
+   "rejectedDurationCount": 0,
+   "gifts": [],
+   "products": [
+    {
+     "name": "صنف ج",
+     "barcode": "",
+     "isTarget": true,
+     "quantity": 2,
+     "totalSales": 60,
+     "rows": 1
+    }
+   ],
+   "chains": [
+    {
+     "name": "فتح الله",
+     "invoicesCount": 1,
+     "totalSalesAmount": 60,
+     "rows": 1
+    }
+   ],
+   "schema": 2,
+   "dayType": "receipt",
+   "dateStr": "2026-12-26",
+   "campaignId": "camp1",
+   "companySlug": "2027",
+   "branchKey": "fathalla_202",
+   "branchId": "fathalla_202",
+   "branchName": "فرع سموحة ميني (الإسكندرية)"
+  },
   "v2_camp1_fathalla_202_2026-12-27": {
    "receiptsCount": 2,
    "invoicesCount": 1,
@@ -377,6 +509,37 @@
    "branchKey": "fathalla_202",
    "branchId": "fathalla_202",
    "branchName": "فرع سموحة ميني (الإسكندرية)"
+  },
+  "v2_camp1_fathalla_242_2026-12-26": {
+   "receiptsCount": 2,
+   "invoicesCount": 2,
+   "rejectedCount": 0,
+   "totalSalesAmount": 70,
+   "totalUnits": 0,
+   "totalGiftsCount": 0,
+   "totalVouchersValue": 0,
+   "acceptedDurationSum": 0,
+   "acceptedDurationCount": 0,
+   "rejectedDurationSum": 0,
+   "rejectedDurationCount": 0,
+   "gifts": [],
+   "products": [],
+   "chains": [
+    {
+     "name": "فتح الله",
+     "invoicesCount": 1,
+     "totalSalesAmount": 30,
+     "rows": 1
+    }
+   ],
+   "schema": 2,
+   "dayType": "receipt",
+   "dateStr": "2026-12-26",
+   "campaignId": "camp1",
+   "companySlug": "2027",
+   "branchKey": "fathalla_242",
+   "branchId": "fathalla_242",
+   "branchName": "فرع أمواج (مطروح / الساحل الشمالي)"
   },
   "v2_camp1_fathalla_242_2026-12-27": {
    "receiptsCount": 1,
@@ -443,6 +606,30 @@
    "schema": 2,
    "dayType": "receipt",
    "dateStr": "2026-12-26",
+   "campaignId": "camp1",
+   "companySlug": "2027",
+   "branchKey": "unknown",
+   "branchId": "",
+   "branchName": ""
+  },
+  "v2_camp1_unknown_2026-12-27": {
+   "receiptsCount": 1,
+   "invoicesCount": 0,
+   "rejectedCount": 1,
+   "totalSalesAmount": 0,
+   "totalUnits": 0,
+   "totalGiftsCount": 0,
+   "totalVouchersValue": 0,
+   "acceptedDurationSum": 0,
+   "acceptedDurationCount": 0,
+   "rejectedDurationSum": 0,
+   "rejectedDurationCount": 0,
+   "gifts": [],
+   "products": [],
+   "chains": [],
+   "schema": 2,
+   "dayType": "receipt",
+   "dateStr": "2026-12-27",
    "campaignId": "camp1",
    "companySlug": "2027",
    "branchKey": "unknown",

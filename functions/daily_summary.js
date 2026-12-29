@@ -34,7 +34,7 @@ const POOL = 10;
 
 // Never a whole receipt: an old one can hold its photo (TAG-215).
 const RECEIPT_FIELDS = [
-  "campaignId", "campaign_id", "event_id", "eventId",
+  "campaignId",
   "status", "is_valid", "isValid", "is_fraud", "unfulfilled_conditions",
   "target_company_total", "total_value", "extracted_products", "analysis_duration_seconds",
   "receipt_date", "receiptDate", "dateStr", "timestamp", "claimed_at", "created_at", "date",
@@ -427,7 +427,8 @@ async function loadCampaign(db, campaignId) {
   return { id: campaignId, companySlug: s(ev.companySlug).toLowerCase(), ...branchOptions(ev, chain) };
 }
 
-const campaignIdOf = (d) => first(d, ["campaignId", "campaign_id", "event_id", "eventId"]);
+// Only this field: the screens, the backfill and the comparison all ask by it.
+const campaignIdOf = (d) => s(d.campaignId);
 const sameContribution = (a, b) => {
   const bare = ({ version, ...rest }) => JSON.stringify(rest, Object.keys(flatKeys(rest)).sort());
   return bare(a) === bare(b);

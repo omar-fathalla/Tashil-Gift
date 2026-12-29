@@ -166,12 +166,12 @@ void main() {
           expect(fromSummary, fromReceipts);
           final all = fromSummary.join('|');
           if (name == 'daily sales') {
-            final total = branch != null ? '500.00 ج.م' : tab == 'اليوم' ? '850.10 ج.م' : '1,739.85 ج.م';
+            final total = branch != null ? (tab.isEmpty ? '560.00 ج.م' : '500.00 ج.م') : tab == 'اليوم' ? '850.10 ج.م' : '1,869.85 ج.م';
             expect(fromSummary, contains(total));
           } else if (tab != 'أيام') {
-            expect(all, contains(branch == null ? 'من إجمالي 6 فاتورة' : 'من إجمالي 2 فاتورة'));
+            expect(all, contains(branch == null ? 'من إجمالي 12 فاتورة' : 'من إجمالي 3 فاتورة'));
           } else {
-            expect(all, contains(branch == null ? '4 فاتورة في اليوم ده' : '2 فاتورة في اليوم ده'));
+            expect(all, contains(branch == null ? '7 فاتورة في اليوم ده' : '2 فاتورة في اليوم ده'));
           }
         });
       }
