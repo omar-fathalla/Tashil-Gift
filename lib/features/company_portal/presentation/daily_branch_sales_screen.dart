@@ -7,7 +7,9 @@ import 'package:excel/excel.dart' as xl;
 
 import '../../../core/services/firebase_service.dart';
 import '../../../core/services/live_data_freshness.dart';
+import '../../../core/services/live_pace.dart';
 import '../../../core/services/live_queries.dart';
+import '../../../core/utils/memo.dart';
 import '../../../core/widgets/live_queries_placeholder.dart';
 import '../../../core/widgets/saved_data_notice.dart';
 import '../../../core/services/daily_sales_aggregation_service.dart';
@@ -44,8 +46,16 @@ class DailyBranchSalesScreen extends ConsumerStatefulWidget {
   ConsumerState<DailyBranchSalesScreen> createState() => _DailyBranchSalesScreenState();
 }
 
+typedef _DailyNumbers = ({
+  List<EventModel> events,
+  EventModel? currentEvent,
+  List<CompanyGiftModel> masterGifts,
+  List<DailyBranchSalesModel> records,
+  int unknownBranch,
+});
+
 class _DailyBranchSalesScreenState extends ConsumerState<DailyBranchSalesScreen>
-    with AutomaticKeepAliveClientMixin {
+    with AutomaticKeepAliveClientMixin, LivePace {
   /// TAG-193: the brand portal's picked branch; null = all branches.
   PortalBranchFilter? _portalBranch;
 
@@ -71,11 +81,10 @@ class _DailyBranchSalesScreenState extends ConsumerState<DailyBranchSalesScreen>
   bool _isExporting = false;
   /// TAG-194: every live query behind the numbers. Exports stay closed until
   /// the server confirmed all of them.
-  late final LiveQueries _queries = LiveQueries(
-    onChanged: () {
-      if (mounted) setState(() {});
-    },
-  );
+  late final LiveQueries _queries = LiveQueries(onChanged: liveDataChanged);
+
+  @override
+  Object get liveStatus => _queries.status;
 
   /// branch id (lower-case) -> retail chain name from the branch doc.
   Map<String, String> _branchChainById = const {};
@@ -481,6 +490,10 @@ class _DailyBranchSalesScreenState extends ConsumerState<DailyBranchSalesScreen>
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    return paced(context, () => _compute(context));
+  }
+
+  Widget _compute(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final strings = AppStrings.of(ref);
@@ -519,6 +532,35 @@ class _DailyBranchSalesScreenState extends ConsumerState<DailyBranchSalesScreen>
     if (isCampaignLocked && _selectedEventId != widget.lockedEventId) {
       _selectedEventId = widget.lockedEventId;
     }
+    final numbers = _numbers.of([
+      _queries.docs('events'),
+      _queries.docs('gifts'),
+      _queries.docs('receipts'),
+      effectiveSlug,
+      widget.lockedEventId,
+      _selectedEventId,
+      _isAllDays ? null : _formatDateStr(_selectedDate),
+      _portalBranch?.cacheKey,
+      _portalIndex?.signature,
+    ], () => _computeNumbers(effectiveSlug, isCampaignLocked));
+    return _buildContent(
+      context: context,
+      colorScheme: colorScheme,
+      strings: strings,
+      isAr: isAr,
+      effectiveSlug: effectiveSlug,
+      events: numbers.events,
+      currentEvent: numbers.currentEvent,
+      masterGifts: numbers.masterGifts,
+      records: numbers.records,
+      unknownBranch: numbers.unknownBranch,
+    );
+  }
+
+  final _numbers = Memo<_DailyNumbers>();
+
+  /// Everything read here must be an input of [_numbers].
+  _DailyNumbers _computeNumbers(String effectiveSlug, bool isCampaignLocked) {
     final rawCompanyEvents = (_queries.docs('events') ?? const [])
         .map((d) {
           try {
@@ -598,12 +640,7 @@ class _DailyBranchSalesScreenState extends ConsumerState<DailyBranchSalesScreen>
         ? 0
         : aggregate(scopedTransactions.where((tx) => branch.index.branchOf(tx) == null).toList())
             .fold<int>(0, (n, r) => n + r.invoicesCount);
-    return _buildContent(
-      context: context,
-      colorScheme: colorScheme,
-      strings: strings,
-      isAr: isAr,
-      effectiveSlug: effectiveSlug,
+    return (
       events: companyEvents,
       currentEvent: currentEvent,
       masterGifts: masterGifts,
@@ -1383,7 +1420,7 @@ class _DailyBranchSalesScreenState extends ConsumerState<DailyBranchSalesScreen>
                   isLoading: _isExporting,
                   enabled: !_queries.blocksExport,
                   isLast: true,
-                  onTap: () {
+                  onTap: withLatest('excel', () {
                     if (!_isExporting) {
                       _exportExcelReport(
                         salesRecords: records,
@@ -1392,7 +1429,7 @@ class _DailyBranchSalesScreenState extends ConsumerState<DailyBranchSalesScreen>
                         isAr: isAr,
                       );
                     }
-                  },
+                  }),
                 ),
               ),
             ],
