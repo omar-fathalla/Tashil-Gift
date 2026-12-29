@@ -1,7 +1,8 @@
 /// TAG-118: keeps a rep's phone screen on while a receipt scan runs, and
 /// tracks whether the page was hidden (screen locked, tab switched) so a scan
-/// cut off by that can be picked up again. No-ops off the web and on browsers
-/// without the Screen Wake Lock API.
+/// cut off by that can be picked up again. On the web through the Screen Wake
+/// Lock API; in the phone app through MainActivity and the app's life cycle
+/// (TAG-243). Unsupported: no-ops.
 library;
 
 import 'dart:async';

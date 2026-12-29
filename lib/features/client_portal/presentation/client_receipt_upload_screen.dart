@@ -30,6 +30,7 @@ import '../../../core/services/accepted_receipt_core.dart';
 import '../../../core/services/ai_receipt_service.dart';
 import '../../../core/update/app_update_checker.dart';
 import '../../../core/services/app_check_guard.dart';
+import '../../../core/services/camera_recovery.dart';
 import '../../../core/services/receipt_save_failure.dart';
 import '../../../core/utils/receipt_date_window.dart';
 import '../../../core/services/receipt_save_failure_reporter.dart';
@@ -74,6 +75,7 @@ import 'widgets/rep_branch_sheet.dart';
 import 'widgets/change_company_dialog.dart';
 import 'widgets/rep_app_menu.dart';
 import 'widgets/rep_stock_page.dart';
+import 'widgets/leave_scan_question.dart';
 import 'widgets/rep_receipt_capture_view.dart';
 import 'widgets/receipt_source_sheet.dart';
 import '../../../core/design/m3_scope.dart';
@@ -381,6 +383,47 @@ class _ClientReceiptUploadScreenState
     _subscribeToLiveEvent();
     _watchRepSession();
     _watchDeviceCheck();
+    unawaited(_restoreLostPhoto());
+  }
+
+  late final CameraRecovery? _cameraRecovery = widget.isPortalPreview
+      ? null
+      : ref.read(cameraRecoveryProvider);
+
+  /// TAG-242: the photo taken just before Android closed the app.
+  Future<void> _restoreLostPhoto() async {
+    final lost = await _cameraRecovery?.take(
+      slug: widget.companySlug,
+      eventId: widget.initialEventId,
+    );
+    if (lost == null || !mounted) return;
+    final file = lost.file;
+    if (file != null) {
+      if (_receiptImages.isNotEmpty || _pickingImage || _isAiLoading) return;
+      try {
+        if (await file.length() > 0) {
+          if (!mounted) return;
+          return await _addPickedImage(file, append: false);
+        }
+      } catch (e) {
+        debugPrint('[RepReceipt] lost photo not readable: $e');
+        if (!mounted) return;
+      }
+    }
+    // The page may not have shown its first frame yet.
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted) return;
+    final strings = AppStrings.of(ref);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          lost.kind == RecoveredShotKind.partOnly
+              ? strings.retakeReceiptFromStartAlert
+              : strings.pickImageFailedAlert,
+        ),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
   }
 
   // TAG-231: the device check (App Check).
@@ -404,6 +447,8 @@ class _ClientReceiptUploadScreenState
   /// it is checked when it opens and each time it is shown again.
   void _watchDeviceCheck() {
     if (widget.isPortalPreview || _appCheckGuard == null) return;
+    // TAG-243: the app has no page to reload.
+    if (_appCheckGuard.isApp) return;
     WidgetsBinding.instance.addPostFrameCallback(
       (_) => _reloadIdlePageIfBlocked(),
     );
@@ -1346,6 +1391,11 @@ class _ClientReceiptUploadScreenState
     }
     _pickingImage = true;
     try {
+      await _cameraRecovery?.opening(
+        slug: widget.companySlug,
+        eventId: widget.initialEventId,
+        append: append,
+      );
       final pickedFile = await _picker.pickImage(
         source: source,
         // 2.0.148+209: rear camera; on web this sets capture="environment".
@@ -1357,36 +1407,7 @@ class _ClientReceiptUploadScreenState
         maxHeight: 2048,
         imageQuality: 88,
       );
-      if (pickedFile != null) {
-        Uint8List? pickedBytes;
-        try {
-          pickedBytes = await pickedFile.readAsBytes();
-        } catch (_) {
-          pickedBytes = null;
-        }
-        if (!mounted) return;
-        setState(() {
-          if (pickedBytes != null) {
-            if (!append) {
-              _receiptImageBytes.clear();
-              _clearReceiptPrep();
-            }
-            _receiptImageBytes[pickedFile.path] = pickedBytes;
-          }
-          if (append) {
-            _receiptImages.add(pickedFile);
-            _selectedPreviewIndex = _receiptImages.length - 1;
-          } else {
-            _receiptImages
-              ..clear()
-              ..add(pickedFile);
-            _selectedPreviewIndex = 0;
-          }
-        });
-        if (pickedBytes != null) {
-          unawaited(_preparePreviewBytes(pickedFile.path, pickedBytes));
-        }
-      }
+      if (pickedFile != null) await _addPickedImage(pickedFile, append: append);
     } catch (e) {
       // TAG-120: the rep sees a translated hint, the details stay in the log.
       debugPrint('[RepReceipt] image pick failed: $e');
@@ -1400,6 +1421,38 @@ class _ClientReceiptUploadScreenState
       }
     } finally {
       _pickingImage = false;
+      unawaited(_cameraRecovery?.closed());
+    }
+  }
+
+  Future<void> _addPickedImage(XFile pickedFile, {required bool append}) async {
+    Uint8List? pickedBytes;
+    try {
+      pickedBytes = await pickedFile.readAsBytes();
+    } catch (_) {
+      pickedBytes = null;
+    }
+    if (!mounted) return;
+    setState(() {
+      if (pickedBytes != null) {
+        if (!append) {
+          _receiptImageBytes.clear();
+          _clearReceiptPrep();
+        }
+        _receiptImageBytes[pickedFile.path] = pickedBytes;
+      }
+      if (append) {
+        _receiptImages.add(pickedFile);
+        _selectedPreviewIndex = _receiptImages.length - 1;
+      } else {
+        _receiptImages
+          ..clear()
+          ..add(pickedFile);
+        _selectedPreviewIndex = 0;
+      }
+    });
+    if (pickedBytes != null) {
+      unawaited(_preparePreviewBytes(pickedFile.path, pickedBytes));
     }
   }
 
@@ -3470,6 +3523,7 @@ class _ClientReceiptUploadScreenState
       if (mounted) {
         setState(() {
           _isAiLoading = false;
+          _askLeaveScan = false;
           _aiPhase = 0;
           _aiPhaseText = '';
         });
@@ -4184,7 +4238,7 @@ class _ClientReceiptUploadScreenState
 
     // TAG-105: the page body is built only from the M3 kit; see
     // RepReceiptCaptureView for the component-by-component mapping.
-    return Scaffold(
+    final page = Scaffold(
       backgroundColor: colorScheme.surface,
       appBar: SwitchPointHeader(
         // Header shows the platform name only (no subtitle line); the rep app
@@ -4334,6 +4388,40 @@ class _ClientReceiptUploadScreenState
         ),
       ),
     );
+    if (widget.appHost == null || kIsWeb) return page;
+    // TAG-243: the back button must not drop a receipt that is being read.
+    return PopScope(
+      canPop: !_isAiLoading,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) setState(() => _askLeaveScan = !_askLeaveScan);
+      },
+      child: Stack(
+        children: [
+          page,
+          if (_isAiLoading && _askLeaveScan)
+            Positioned.fill(
+              child: LeaveScanQuestion(
+                strings: strings,
+                onStay: () => setState(() => _askLeaveScan = false),
+                onLeave: _leaveDuringScan,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  bool _askLeaveScan = false;
+
+  void _leaveDuringScan() {
+    setState(() => _askLeaveScan = false);
+    final navigator = Navigator.of(context);
+    // The rep page is the app's first page: leaving it leaves the app.
+    if (navigator.canPop()) {
+      navigator.pop();
+    } else {
+      SystemNavigator.pop();
+    }
   }
 
   void _onCampaignSelected(String selectedId) {

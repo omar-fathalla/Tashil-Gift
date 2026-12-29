@@ -1497,6 +1497,12 @@ class AppStrings {
     en: "Couldn't open the camera or the photo. Try again or pick from the gallery.",
     hi: 'कैमरा या फ़ोटो नहीं खुल सका। दोबारा कोशिश करें या गैलरी से चुनें।',
   );
+  // TAG-242: Android closed the app while an extra part was being taken.
+  String get retakeReceiptFromStartAlert => _t(
+    ar: 'الأبلكيشن اتقفل والكاميرا مفتوحة. صوّر الفاتورة من الأول.',
+    en: 'The app was closed while the camera was open. Photograph the receipt again from the start.',
+    hi: 'कैमरा खुला रहते हुए ऐप बंद हो गया। रसीद की फ़ोटो शुरू से फिर लें।',
+  );
   String get maxPartsReachedAlert => _t(
     ar: 'الحد الأقصى لأجزاء الفاتورة الواحدة هو 4 أجزاء متتالية.',
     en: 'Maximum number of parts for a single receipt is 4 consecutive images.',
@@ -1782,6 +1788,21 @@ class AppStrings {
   String get chanceLater => _t(ar: 'بعدها', en: 'After that', hi: 'इसके बाद');
   String chancesWonSoFar(String gifts) =>
       _t(ar: 'كسبت: $gifts', en: 'Won so far: $gifts', hi: 'अब तक जीता: $gifts');
+  // TAG-243: the back button while a receipt is being read or saved.
+  String get repLeaveScanTitle => _t(
+    ar: 'الفاتورة لسه بتتفحص',
+    en: 'The receipt is still being checked',
+    hi: 'रसीद की जाँच अभी चल रही है',
+  );
+  String get repLeaveScanBody => _t(
+    ar: 'لو خرجت دلوقتي ممكن الفحص يقف، وهتصوّر الفاتورة تاني.',
+    en: 'If you leave now the check may stop, and you will photograph the receipt again.',
+    hi: 'अभी बाहर जाने पर जाँच रुक सकती है और रसीद की फ़ोटो फिर लेनी होगी।',
+  );
+  String get repLeaveScanLeave =>
+      _t(ar: 'اخرج', en: 'Leave', hi: 'बाहर जाएँ');
+  String get repLeaveScanStay =>
+      _t(ar: 'استنى النتيجة', en: 'Wait for the result', hi: 'नतीजे का इंतज़ार करें');
   // TAG-143: the rep page's auto mode (every company offer is checked).
   String get repAutoAllCampaigns => _t(
     ar: 'كل عروض الشركة',
