@@ -119,15 +119,18 @@ function branchGroups(branches) {
 
 const groupOf = (groups, branchId) => groups.find((g) => g.ids.includes(branchId)) || null;
 
-async function readAll(db, collection, fields) {
-  const snap = await db.collection(collection).select(...fields).get();
+async function readQuery(query, fields) {
+  const snap = await query.select(...fields).get();
   return snap.docs.map((d) => ({ id: d.id, data: d.data() || {} }));
 }
+
+const readAll = (db, collection, fields) => readQuery(db.collection(collection), fields);
 
 const readBranches = (db) => readAll(db, "branches",
   ["retailChainId", "branchName", "branchCode", "city", "createdAt", "receiptSignature"]);
 const readChains = (db) => readAll(db, "retail_chains", ["name", "nameEn"]);
-const readEvents = (db) => readAll(db, "events", [
+/** Open campaigns only: `status` runs on every app open, old campaigns pile up. */
+const readEvents = (db) => readQuery(db.collection("events").where("isActive", "==", true), [
   "isActive", "isPromoterActive", "companySlug", "targetCompany", "eventName",
   "retailChainId", "branchIds", "branchNames",
 ]);
