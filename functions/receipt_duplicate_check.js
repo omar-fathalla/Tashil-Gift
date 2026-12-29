@@ -196,7 +196,7 @@ async function redeemedSummary(db, d, cache) {
     ev = cache.get(d.campaignId);
   }
   return {
-    redeemedAt: toIso(d.claimed_at) || toIso(d.timestamp),
+    redeemedAt: toIso(d.claimedAt) || toIso(d.claimed_at) || toIso(d.timestamp),
     campaignName: str(ev && ev.eventName, 120) || str(d.targetCompany, 120),
     giftValue: giftLabel(d, ev),
     branch: str(d.branch_detected, 120),

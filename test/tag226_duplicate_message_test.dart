@@ -83,6 +83,67 @@ void main() {
     expect(find.text('اتصرف 2 من 2'), findsOneWidget);
   });
 
+  for (final (size, scale) in const [
+    (Size(360, 640), 1.0),
+    (Size(390, 844), 1.0),
+    (Size(360, 640), 1.4),
+    (Size(640, 360), 1.0),
+  ]) {
+    for (final kind in const [
+      ReceiptIssueKind.alreadyRedeemed,
+      ReceiptIssueKind.resumePartial,
+    ]) {
+      testWidgets('buttons on screen without scrolling: $size x$scale $kind', (
+        tester,
+      ) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = size;
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(tester.view.reset);
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => showDialog<void>(
+                  context: context,
+                  builder: (_) => ReceiptIssueDialog(
+                    kind: kind,
+                    isArabic: true,
+                    details: duplicateReceiptDetails(
+                      answer({
+                        ...real,
+                        'campaignName': 'مهرجان السعاده',
+                        'giftValue': 'شنطه ظهر',
+                        'branch': 'فرع الاختبار الأول',
+                        'uploadedAt': '2026-12-27T10:00:00Z',
+                        'approvedAt': '2026-12-27T10:00:00Z',
+                      }),
+                      isAr: true,
+                      currency: 'ج.م',
+                    ),
+                  ),
+                ),
+                child: const Text('open'),
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.text('open'));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        final button = tester.getRect(
+          find.byWidgetPredicate((w) => w is FilledButton),
+        );
+        expect(button.bottom, lessThanOrEqualTo(size.height));
+        expect(button.top, greaterThanOrEqualTo(0));
+        await tester.tap(find.byWidgetPredicate((w) => w is FilledButton));
+        await tester.pumpAndSettle();
+        expect(find.byType(ReceiptIssueDialog), findsNothing);
+      });
+    }
+  }
+
   testWidgets('one of two on another phone', (tester) async {
     await show(
       tester,
