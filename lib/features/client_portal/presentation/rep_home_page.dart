@@ -73,6 +73,10 @@ class _RepHomePageState extends ConsumerState<RepHomePage> {
   /// The open entry is on the phone: it has worked before.
   bool _saved = false;
 
+  /// What was open when the rep asked to change it: back returns to it, and the
+  /// phone keeps it, until something else has opened.
+  ({RepEntry entry, bool saved})? _before;
+
   // The dev link page.
   bool _linkPage = false;
   String _typed = '';
@@ -177,6 +181,7 @@ class _RepHomePageState extends ConsumerState<RepHomePage> {
       _signedIn = true;
       _signedOut = false;
       _changingBranch = false;
+      _before = null;
       _entry = null;
       _saved = false;
       _wantsList = false;
@@ -199,6 +204,7 @@ class _RepHomePageState extends ConsumerState<RepHomePage> {
       _signedIn = false;
       _signedOut = true;
       _changingBranch = false;
+      _before = null;
       _entry = null;
       _saved = false;
       _companies = null;
@@ -232,6 +238,7 @@ class _RepHomePageState extends ConsumerState<RepHomePage> {
     if (entry == null || _saved) return;
     if (state == CampaignLoadState.ok) {
       _saved = true;
+      _before = null;
       _keep(_store.save(entry));
     } else if (state == CampaignLoadState.noCampaign) {
       // A wrong code: back to the field, with what was typed still in it. After
@@ -251,8 +258,9 @@ class _RepHomePageState extends ConsumerState<RepHomePage> {
         companies!.single.slug == _entry?.slug) {
       return _changeBranch(); // Nothing else to choose in this branch.
     }
-    _keep(_store.clear());
+    final entry = _entry;
     setState(() {
+      if (entry != null) _before = (entry: entry, saved: _saved);
       _entry = null;
       _saved = false;
       _typed = '';
@@ -263,6 +271,16 @@ class _RepHomePageState extends ConsumerState<RepHomePage> {
     });
     if (_signedIn) unawaited(_askStatus());
   }
+
+  void _backToOpen() => setState(() {
+    final before = _before!;
+    _before = null;
+    _entry = before.entry;
+    _saved = before.saved;
+    _wantsList = false;
+    _linkPage = false;
+    _noCampaign = false;
+  });
 
   void _keep(Future<void> write) => unawaited(_tryKeep(write));
 
@@ -298,6 +316,7 @@ class _RepHomePageState extends ConsumerState<RepHomePage> {
         onOpen: (c) => setState(() => _setCompany(c)),
         onRefresh: _refreshCompanies,
         onChangeBranch: _changeBranch,
+        onBack: _before == null ? null : _backToOpen,
       );
     }
     if (widget.allowLink && (_linkPage || _noCampaign)) {
@@ -305,10 +324,12 @@ class _RepHomePageState extends ConsumerState<RepHomePage> {
         onEntry: _open,
         initialText: _typed,
         noCampaign: _noCampaign,
-        onBack: () => setState(() {
-          _linkPage = false;
-          _noCampaign = false;
-        }),
+        onBack: _before != null
+            ? _backToOpen
+            : () => setState(() {
+                _linkPage = false;
+                _noCampaign = false;
+              }),
       );
     }
     return RepSignInScreen(

@@ -386,6 +386,48 @@ void main() {
     expect((await RepEntryStore().loadSignIn())!.signedIn, isTrue);
   });
 
+  testWidgets('the phone\'s back returns to what was open until a new choice', (
+    t,
+  ) async {
+    await _savedSignIn();
+    final server = _Server()..companies = [_company('acme'), _company('beta')];
+    await _open(t, server);
+    Future<void> back() async {
+      expect(await t.binding.handlePopRoute(), isTrue, reason: 'app stays');
+      await _settle(t);
+    }
+
+    // From the companies, and from the sign-in opened above them.
+    _rep(t).host.onChangeCompany();
+    await _settle(t);
+    expect((await RepEntryStore().load())!.slug, 'acme');
+    await t.tap(find.byKey(const ValueKey(E2eIds.repChangeBranch)));
+    await _settle(t);
+    await back();
+    expect(find.byType(RepCompaniesScreen), findsOneWidget);
+    await back();
+    expect(_rep(t).entry.slug, 'acme');
+
+    // A company that has nothing to open does not lose the old one.
+    _rep(t).host.onChangeCompany();
+    await _settle(t);
+    await t.tap(find.text('شركة beta'));
+    await _settle(t);
+    _rep(t).host.onLoadState(CampaignLoadState.noCampaign);
+    await _settle(t);
+    await back();
+    expect(_rep(t).entry.slug, 'acme');
+
+    // One company: straight to the sign-in, and back the same way.
+    server.companies = [_company('acme')];
+    await _open(t, server);
+    _rep(t).host.onChangeCompany();
+    await _settle(t);
+    expect(find.byType(RepSignInScreen), findsOneWidget);
+    await back();
+    expect(_rep(t).entry.slug, 'acme');
+  });
+
   testWidgets('change company when this one has stopped: the list', (t) async {
     await _savedSignIn();
     final server = _Server()..companies = [_company('beta')];
