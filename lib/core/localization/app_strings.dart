@@ -1497,6 +1497,12 @@ class AppStrings {
     en: "Couldn't open the camera or the photo. Try again or pick from the gallery.",
     hi: 'कैमरा या फ़ोटो नहीं खुल सका। दोबारा कोशिश करें या गैलरी से चुनें।',
   );
+  // TAG-242: Android closed the app while an extra part was being taken.
+  String get retakeReceiptFromStartAlert => _t(
+    ar: 'الأبلكيشن اتقفل والكاميرا مفتوحة. صوّر الفاتورة من الأول.',
+    en: 'The app was closed while the camera was open. Photograph the receipt again from the start.',
+    hi: 'कैमरा खुला रहते हुए ऐप बंद हो गया। रसीद की फ़ोटो शुरू से फिर लें।',
+  );
   String get maxPartsReachedAlert => _t(
     ar: 'الحد الأقصى لأجزاء الفاتورة الواحدة هو 4 أجزاء متتالية.',
     en: 'Maximum number of parts for a single receipt is 4 consecutive images.',

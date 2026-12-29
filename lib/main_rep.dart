@@ -3,6 +3,7 @@
 //
 //   flutter build apk --debug --flavor dev -t lib/main_rep.dart \
 //       --dart-define=APP_ENV=dev
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -13,6 +14,7 @@ import 'core/design/app_localizations.dart'
     show WesternDigitsMaterialLocalizations;
 import 'core/design/color_schemes.dart' show baselineSeed;
 import 'core/localization/locale_provider.dart';
+import 'core/services/camera_recovery.dart';
 import 'core/services/e2e_semantics.dart';
 import 'core/services/firebase_scope.dart';
 import 'core/services/rep_app_session.dart';
@@ -29,6 +31,10 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   startCairoPreload();
   enableE2eSemanticsIfRequested();
+  // TAG-242: only Android closes the app behind the camera.
+  final recovery = defaultTargetPlatform == TargetPlatform.android
+      ? (CameraRecovery()..start())
+      : null;
 
   try {
     await startRepFirebase();
@@ -45,7 +51,12 @@ Future<void> main() async {
     await RepDeviceId.init().timeout(const Duration(seconds: 4));
   } catch (_) {}
   await awaitCairoFonts();
-  runApp(const ProviderScope(child: RepApp()));
+  runApp(
+    ProviderScope(
+      overrides: [cameraRecoveryProvider.overrideWithValue(recovery)],
+      child: const RepApp(),
+    ),
+  );
 }
 
 class RepApp extends ConsumerWidget {
