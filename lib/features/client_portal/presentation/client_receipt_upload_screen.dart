@@ -4026,6 +4026,13 @@ class _ClientReceiptUploadScreenState
           onCampaignSelected: _onCampaignSelected,
           nameController: _customerNameController,
           phoneController: _customerPhoneController,
+          showWhatsappHint: showsWhatsappHint(
+            autoAll: autoAll,
+            selectedEnabled: event.enableWhatsAppWinnerNotification,
+            offeredEnabled: _availableCompanyEvents.map(
+              (ev) => ev.enableWhatsAppWinnerNotification,
+            ),
+          ),
           phoneFormatters: const [ArabicToEnglishDigitsFormatter.digitsOnly()],
           onFieldsChanged: () => setState(() {}),
           partCount: _receiptImages.length,
