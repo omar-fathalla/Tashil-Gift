@@ -245,6 +245,12 @@ class _RepHomePageState extends ConsumerState<RepHomePage> {
   }
 
   void _changeCompany() {
+    final companies = _companies;
+    if (_signedIn &&
+        companies?.length == 1 &&
+        companies!.single.slug == _entry?.slug) {
+      return _changeBranch(); // Nothing else to choose in this branch.
+    }
     _keep(_store.clear());
     setState(() {
       _entry = null;
@@ -320,7 +326,6 @@ class _RepHomePageState extends ConsumerState<RepHomePage> {
     final host = RepAppHost(
       onLoadState: _onLoadState,
       onChangeCompany: _changeCompany,
-      onChangeBranch: _signedIn ? _changeBranch : null,
       page: _page,
     );
     return widget.repScreen?.call(entry, host) ??

@@ -8,7 +8,6 @@ class RepAppHost {
   const RepAppHost({
     required this.onLoadState,
     required this.onChangeCompany,
-    this.onChangeBranch,
     this.page,
   });
 
@@ -16,13 +15,11 @@ class RepAppHost {
   /// paused campaign is never [CampaignLoadState.ok].
   final ValueChanged<CampaignLoadState> onLoadState;
 
-  /// The rep asked for another company, and agreed to lose what is typed.
+  /// The rep asked for another company or branch, and agreed to lose what is
+  /// typed. After a branch sign-in (TAG-270) it opens the branch's companies
+  /// when there is a choice, else the sign-in with the branch still chosen;
+  /// the phone stays signed in until another code works.
   final VoidCallback onChangeCompany;
-
-  /// TAG-270: opens the branch sign-in with the chain and branch still chosen.
-  /// The phone stays signed in until another code works. Null when the app was
-  /// opened with a link and not with a branch code.
-  final VoidCallback? onChangeBranch;
 
   /// TAG-270: how the app asks the open rep screen if it may be closed.
   final RepPageProbe? page;

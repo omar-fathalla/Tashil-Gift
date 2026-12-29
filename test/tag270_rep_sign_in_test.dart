@@ -386,15 +386,19 @@ void main() {
     expect((await RepEntryStore().loadSignIn())!.signedIn, isTrue);
   });
 
-  testWidgets('change company with one company shows it, and does not reopen', (
-    t,
-  ) async {
+  testWidgets('change company when this one has stopped: the list', (t) async {
     await _savedSignIn();
-    await _open(t, _Server());
+    final server = _Server()..companies = [_company('beta')];
+    await _open(t, server);
+    // The open company is not closed under the rep.
+    expect(_rep(t).entry.slug, 'acme');
     _rep(t).host.onChangeCompany();
     await _settle(t);
+    // One company, but the rep asked for the list: not opened by itself.
     expect(find.byType(RepCompaniesScreen), findsOneWidget);
-    expect(find.text('شركة acme'), findsOneWidget);
+    await t.tap(find.text('شركة beta'));
+    await _settle(t);
+    expect(_rep(t).entry.slug, 'beta');
   });
 
   testWidgets('no campaign in the branch: still signed in, and refresh opens', (
@@ -510,7 +514,7 @@ void main() {
     await _savedSignIn();
     final server = _Server();
     await _open(t, server);
-    _rep(t).host.onChangeBranch!();
+    _rep(t).host.onChangeCompany();
     await _settle(t);
     expect(_shown(t, _chainMenu), 'Fathalla Market');
     expect(_shown(t, _branchMenu('fathalla')), 'سموحة');
@@ -519,7 +523,7 @@ void main() {
     expect(_rep(t).entry.slug, 'acme');
     expect((await RepEntryStore().loadSignIn())!.signedIn, isTrue);
 
-    _rep(t).host.onChangeBranch!();
+    _rep(t).host.onChangeCompany();
     await _settle(t);
     server
       ..branch = {..._smouha.toJson(), 'id': 'fathalla_224', 'name': 'أبو قير'}
