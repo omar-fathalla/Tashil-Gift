@@ -397,6 +397,9 @@ class ReceiptIssueDialog extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     final spec = receiptIssueSpecs[kind]!;
     final ar = isArabic;
+    // The message is Arabic or English only: its buttons follow it, so a Hindi
+    // phone does not read "Keep playing" above a Hindi button.
+    final lang = ar ? 'ar' : 'en';
     final isDup = kind == ReceiptIssueKind.alreadyRedeemed ||
         kind == ReceiptIssueKind.resumeClaim ||
         kind == ReceiptIssueKind.resumePartial;
@@ -405,12 +408,12 @@ class ReceiptIssueDialog extends StatelessWidget {
     final font = GoogleFonts.cairo;
     final moreUncounted = uncounted?.more ?? const <UncountedItem>[];
     final actionLabel = switch (spec.action) {
-      ReceiptIssueAction.retake => RepLabel.retake.or(context, ar ? 'إعادة التصوير' : 'Retake photo'),
-      ReceiptIssueAction.tryAgain => RepLabel.retry.or(context, ar ? 'حاول مرة أخرى' : 'Try again'),
-      ReceiptIssueAction.close => RepLabel.understood.or(context, ar ? 'فهمت' : 'Got it'),
-      ReceiptIssueAction.resume => RepLabel.playOn.or(context, ar ? 'كمّل اللعب' : 'Continue'),
-      ReceiptIssueAction.playRemaining => RepLabel.playOn.or(context, ar ? 'العب الفرصة الباقية' : 'Play the remaining chance'),
-      ReceiptIssueAction.reloadPage => RepLabel.reload.or(context, ar ? 'حدّث الصفحة' : 'Refresh page'),
+      ReceiptIssueAction.retake => RepLabel.retake.or(context, ar ? 'إعادة التصوير' : 'Retake photo', lang: lang),
+      ReceiptIssueAction.tryAgain => RepLabel.retry.or(context, ar ? 'حاول مرة أخرى' : 'Try again', lang: lang),
+      ReceiptIssueAction.close => RepLabel.understood.or(context, ar ? 'فهمت' : 'Got it', lang: lang),
+      ReceiptIssueAction.resume => RepLabel.playOn.or(context, ar ? 'كمّل اللعب' : 'Continue', lang: lang),
+      ReceiptIssueAction.playRemaining => RepLabel.playOn.or(context, ar ? 'العب الفرصة الباقية' : 'Play the remaining chance', lang: lang),
+      ReceiptIssueAction.reloadPage => RepLabel.reload.or(context, ar ? 'حدّث الصفحة' : 'Refresh page', lang: lang),
     };
     final actionIcon = switch (spec.action) {
       ReceiptIssueAction.retake => Icons.photo_camera_rounded,
@@ -606,7 +609,7 @@ class ReceiptIssueDialog extends StatelessWidget {
                       const SizedBox(height: 6),
                       TextButton(
                         onPressed: () => Navigator.of(context).pop(),
-                        child: Text(RepLabel.close.or(context, ar ? 'إغلاق' : 'Close'), style: font(fontWeight: FontWeight.w600)),
+                        child: Text(RepLabel.close.or(context, ar ? 'إغلاق' : 'Close', lang: lang), style: font(fontWeight: FontWeight.w600)),
                       ),
                     ],
                   ],
