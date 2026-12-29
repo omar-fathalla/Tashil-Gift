@@ -1691,20 +1691,97 @@ class AppStrings {
     hi: 'इस कोड के लिए कोई अभियान नहीं चल रहा है',
   );
   String get repChangeCompany => _t(
-    ar: 'تغيير الشركة',
-    en: 'Change company',
-    hi: 'कंपनी बदलें',
+    ar: 'تغيير الفرع',
+    en: 'Change branch',
+    hi: 'शाखा बदलें',
   );
   String get repChangeCompanyTitle => _t(
-    ar: 'تغيّر الشركة؟',
-    en: 'Change company?',
-    hi: 'कंपनी बदलें?',
+    ar: 'تغيّر الفرع؟',
+    en: 'Change branch?',
+    hi: 'शाखा बदलें?',
   );
   String get repChangeCompanyBody => _t(
     ar: 'صورة الفاتورة وبيانات العميل اللي على الشاشة هتتمسح.',
     en: 'The receipt photo and customer details on this page will be cleared.',
     hi: 'इस पेज की रसीद की फ़ोटो और ग्राहक का विवरण हट जाएगा।',
   );
+  // TAG-278: the rep app's own menu, home and balance page.
+  String get repMenu => _t(ar: 'القايمة', en: 'Menu', hi: 'मेनू');
+  String get repMenuGuide => _t(ar: 'دليل الحملة', en: 'Campaign guide', hi: 'अभियान गाइड');
+  String get repMenuStock => _t(ar: 'رصيد الهدايا', en: 'Gift balance', hi: 'उपहार स्टॉक');
+  String get repMenuInvoices => _t(ar: 'سجل الفواتير', en: 'Receipts log', hi: 'रसीदों की सूची');
+  String get repMenuSettings => _t(ar: 'الإعدادات', en: 'Settings', hi: 'सेटिंग्स');
+  String get repMenuDarkMode => _t(ar: 'الوضع الداكن', en: 'Dark mode', hi: 'डार्क मोड');
+  String get repMenuCountry =>
+      _t(ar: 'الدولة والعملة', en: 'Country and currency', hi: 'देश और मुद्रा');
+  String get repMenuVersion => _t(ar: 'الإصدار', en: 'Version', hi: 'संस्करण');
+  String get repAppCapture => _t(ar: 'صوّر الفاتورة', en: 'Take a photo of the receipt', hi: 'रसीद की फ़ोटो लें');
+  String get repAppCaptureTip => _t(
+    ar: 'الفاتورة طويلة؟ صوّرها على أجزاء من فوق لتحت',
+    en: 'Long receipt? Photograph it in parts, top to bottom',
+    hi: 'लंबी रसीद? ऊपर से नीचे भागों में फ़ोटो लें',
+  );
+  String get repAppGallery =>
+      _t(ar: 'اختار من المعرض', en: 'Choose from gallery', hi: 'गैलरी से चुनें');
+  String get repAppNextPart => _t(ar: 'الجزء اللي بعده', en: 'Next part', hi: 'अगला भाग');
+  String get repAppClear => _t(ar: 'مسح', en: 'Clear', hi: 'साफ़ करें');
+  String repStockGifts(int n) =>
+      _t(ar: _arabicGifts(n), en: n == 1 ? '1 gift' : '$n gifts', hi: '$n उपहार');
+  String get repStockLeft => _t(ar: 'متبقي', en: 'left', hi: 'बचे');
+  String get repStockShared => _t(
+    ar: 'رصيد مشترك لكل فروع الحملة',
+    en: 'Shared by all branches of the campaign',
+    hi: 'अभियान की सभी शाखाओं का साझा स्टॉक',
+  );
+  String get repStockEmpty => _t(
+    ar: 'مفيش هدايا متسجلة للفرع ده',
+    en: 'No gifts are set for this branch',
+    hi: 'इस शाखा के लिए कोई उपहार दर्ज नहीं है',
+  );
+  String get repStockUntracked => _t(
+    ar: 'الحملة دي مالهاش أرقام رصيد',
+    en: 'This campaign has no stock numbers',
+    hi: 'इस अभियान में स्टॉक की संख्या नहीं है',
+  );
+  String get repStockSaved => _t(
+    ar: 'أرقام محفوظة على الموبايل، بنحدّثها…',
+    en: 'Numbers saved on this phone, updating…',
+    hi: 'फ़ोन पर सहेजी गई संख्याएँ, अपडेट हो रही हैं…',
+  );
+
+  // TAG-278: the chances card.
+  String _chances(int n) => _t(
+    ar: n == 1
+        ? 'فرصة واحدة'
+        : n == 2
+        ? 'فرصتين'
+        : n <= 10
+        ? '$n فرص'
+        : '$n فرصة',
+    en: n == 1 ? '1 chance' : '$n chances',
+    hi: '$n मौके',
+  );
+  String chancesTitle({required int won, required int left}) {
+    if (left <= 0) {
+      return _t(ar: 'لعبت كل فرصك', en: 'All chances played', hi: 'सभी मौके खेले गए');
+    }
+    if (won == 0) {
+      return _t(ar: 'ليك ${_chances(left)}', en: 'You have ${_chances(left)}', hi: 'आपके पास ${_chances(left)} हैं');
+    }
+    return left == 1
+        ? _t(ar: 'لسه ليك فرصة تانية', en: 'You still have 1 more chance', hi: 'आपके पास 1 मौका और है')
+        : _t(
+            ar: 'لسه ليك ${_chances(left)}',
+            en: 'You still have ${_chances(left)}',
+            hi: 'आपके पास अभी ${_chances(left)} हैं',
+          );
+  }
+
+  String chanceNumber(int n) => _t(ar: 'الفرصة $n', en: 'Chance $n', hi: 'मौका $n');
+  String get chancePlayNow => _t(ar: 'العبها دلوقتي', en: 'Play it now', hi: 'अभी खेलें');
+  String get chanceLater => _t(ar: 'بعدها', en: 'After that', hi: 'इसके बाद');
+  String chancesWonSoFar(String gifts) =>
+      _t(ar: 'كسبت: $gifts', en: 'Won so far: $gifts', hi: 'अब तक जीता: $gifts');
   // TAG-143: the rep page's auto mode (every company offer is checked).
   String get repAutoAllCampaigns => _t(
     ar: 'كل عروض الشركة',

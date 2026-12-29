@@ -16,6 +16,7 @@ import '../../../admin/domain/event_model.dart';
 import '../../../company_portal/domain/portal_branch_filter.dart';
 import '../../../admin/domain/retail_chain_model.dart';
 import '../../../../core/services/retail_chains_service.dart';
+import '../../../../core/widgets/rep_app_scope.dart';
 import '../../../../core/utils/branch_chain_resolver.dart';
 import 'campaign_gift_balance_dialog.dart';
 import 'promoter_invoices_dialog.dart';
@@ -232,8 +233,11 @@ class _CampaignBriefDialogState extends ConsumerState<CampaignBriefDialog> {
             currencySymbol: currencySymbol,
             strings: strings,
           ),
-          const SizedBox(height: TashilSpacing.md),
-          _buildCampaignGuideSection(context: context, event: event, strings: strings),
+          // TAG-278: in the rep app the menu has the gifts and the receipts.
+          if (!RepAppScope.of(context)) ...[
+            const SizedBox(height: TashilSpacing.md),
+            _buildCampaignGuideSection(context: context, event: event, strings: strings),
+          ],
           const SizedBox(height: TashilSpacing.xl),
           Row(
             children: [
