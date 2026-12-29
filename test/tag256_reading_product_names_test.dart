@@ -62,7 +62,11 @@ void main() {
       // 109 products, two of them sold under a second barcode.
       expect(names.forReading, hasLength(111));
       expect(names.sentCount, 111);
-      expect(text, isNot(contains('إلخ')));
+      // The open sentence, as for any long list: the reading still returns the
+      // lines that are not in the offer.
+      expect(text, contains('العرض يشمل 111 صنفاً'));
+      expect(text, contains('ابحث عن كافة أصناف وعلامات'));
+      expect(text, isNot(contains('يجب أن تحتوي الفاتورة على واحد')));
     });
 
     test('no added spelling and no bare number is told to the reading', () {
@@ -145,6 +149,19 @@ void main() {
     test('91 names without repeats: the text is unchanged, letter by letter', () {
       final r = ReadingProductNames.of(n(91), [_rule(n(91), b(91))]);
       expect(r.condition('ش'), _oldText(n(91), 'ش'));
+    });
+
+    test('a short list with spellings keeps its sentence, without them', () {
+      final r = ReadingProductNames.of(const [], [_rule(['أ', 'ب', 'بب'], ['1', '2', '2'])]);
+      expect(r.condition('ش'), _oldText(['أ', 'ب'], 'ش'));
+    });
+
+    test('121 names: the same sentence as before, with all of them', () {
+      final r = ReadingProductNames.of(n(121), [_rule(n(121), b(121))]);
+      expect(r.condition('ش'), contains('العرض يشمل 121 صنفاً'));
+      for (final name in n(121)) {
+        expect(r.condition('ش'), contains(name));
+      }
     });
 
     test('300 products are all told, 301 give the first 40 as before', () {

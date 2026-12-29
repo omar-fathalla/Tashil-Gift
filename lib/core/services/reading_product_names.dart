@@ -22,8 +22,15 @@ class ReadingProductNames {
 
   const ReadingProductNames._(this.all, this.forReading);
 
-  /// Up to this many names are all written in the instructions; above it only
-  /// the first [examples] and the count.
+  /// A list of up to this many entries (spellings included) keeps the strict
+  /// sentence «the products of this offer are: [...]». Longer lists keep the
+  /// open one («covers N products, such as: ...»): in the TAG-256 test the
+  /// strict sentence made the reading leave out 32 of 45 lines that are not in
+  /// the offer, and the rep page and the re-count need those lines.
+  static const int strictSentenceLimit = 120;
+
+  /// The open sentence writes every name up to this many products; above it
+  /// only the first [examples].
   static const int fullListLimit = 300;
   static const int examples = 40;
 
@@ -83,10 +90,11 @@ class ReadingProductNames {
     return ReadingProductNames._(list, forReading.isEmpty ? list : forReading);
   }
 
-  bool get sendsFullList => forReading.length <= fullListLimit;
+  bool get _strict => all.length <= strictSentenceLimit;
 
   /// Names written in the instructions, saved on the receipt.
-  int get sentCount => sendsFullList ? forReading.length : examples;
+  int get sentCount =>
+      _strict || forReading.length <= fullListLimit ? forReading.length : examples;
 
   /// [requiredProducts] without the extra spellings, for a campaign prompt
   /// that uses {REQUIRED_PRODUCTS}.
@@ -103,9 +111,9 @@ class ReadingProductNames {
     if (forReading.isEmpty) {
       return 'ابحث عن كافة الأصناف المشتراة، وقم بتصفيتها لتحديد المنتجات التابعة لشركة "$targetCompany" فقط وجمع أسعارها.';
     }
-    if (sendsFullList) {
+    if (_strict) {
       return 'تنبيه خاص بالمنتجات المشروطة بالعرض: المنتجات المشمولة في هذا العرض هي: [${forReading.join("، ")}]. يجب أن تحتوي الفاتورة على واحد أو أكثر من هذه المنتجات المحددة، ويتم احتساب إجمالي (targetCompanyTotal) بناءً على أسعار منتجات شركة "$targetCompany" المشمولة بالعرض.';
     }
-    return 'تنبيه خاص بالمنتجات المشروطة بالعرض: العرض يشمل ${forReading.length} صنفاً معتمداً لشركة "$targetCompany" (مثل: ${forReading.take(examples).join("، ")}... إلخ). ابحث عن كافة أصناف وعلامات شركة "$targetCompany" بالفاتورة واحسب إجمالي (targetCompanyTotal) بناءً على المنتجات التابعة للشركة.';
+    return 'تنبيه خاص بالمنتجات المشروطة بالعرض: العرض يشمل ${forReading.length} صنفاً معتمداً لشركة "$targetCompany" (مثل: ${forReading.take(sentCount).join("، ")}... إلخ). ابحث عن كافة أصناف وعلامات شركة "$targetCompany" بالفاتورة واحسب إجمالي (targetCompanyTotal) بناءً على المنتجات التابعة للشركة.';
   }
 }
