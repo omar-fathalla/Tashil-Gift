@@ -1711,6 +1711,24 @@ class AppStrings {
     en: 'The receipt photo and customer details on this page will be cleared.',
     hi: 'इस पेज की रसीद की फ़ोटो और ग्राहक का विवरण हट जाएगा।',
   );
+  // TAG-244: a rep link tapped in another app during a receipt.
+  String get repOpenLinkTitle => _t(
+    ar: 'تفتح اللينك الجديد؟',
+    en: 'Open the new link?',
+    hi: 'नया लिंक खोलें?',
+  );
+  String get repOpenLinkBody => _t(
+    ar: 'فيه فاتورة شغال عليها دلوقتي. لو فتحت اللينك هتقفلها.',
+    en: 'You are working on a receipt. Opening the link will close it.',
+    hi: 'आप एक रसीद पर काम कर रहे हैं। लिंक खोलने पर वह बंद हो जाएगी।',
+  );
+  String get repOpenLinkStay => _t(
+    ar: 'كمّل الفاتورة',
+    en: 'Stay on the receipt',
+    hi: 'रसीद पर रहें',
+  );
+  String get repOpenLinkGo =>
+      _t(ar: 'افتح اللينك', en: 'Open the link', hi: 'लिंक खोलें');
   // TAG-243: the back button while a receipt is being read or saved.
   String get repLeaveScanTitle => _t(
     ar: 'الفاتورة لسه بتتفحص',

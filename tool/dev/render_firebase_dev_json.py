@@ -9,7 +9,7 @@ firebase.json itself is never changed (production stays byte-for-byte the same).
 
   python3 tool/dev/render_firebase_dev_json.py   # -> firebase.dev.json (gitignored)
 """
-import json, os, sys
+import json, os, shutil, sys
 
 # The repo root: the current directory when it holds firebase.json (CI runs
 # the scripts from a separate checkout), else this script's repository.
@@ -30,6 +30,21 @@ for entry in storage or []:
     if entry.get("bucket") == PROD_BUCKET:
         entry["bucket"] = DEV_BUCKET
 cfg["storage"] = storage
+
+# TAG-244: the dev site says that rep links belong to the dev Android app. The
+# name has no leading dot, because the hosting ignore list drops "**/.*".
+ASSETLINKS = "assetlinks.dev.json"
+WELL_KNOWN = "/.well-known/assetlinks.json"
+hosting = cfg["hosting"]
+hosting["rewrites"].insert(0, {"source": WELL_KNOWN, "destination": f"/{ASSETLINKS}"})
+hosting["headers"].append({
+    "source": WELL_KNOWN,
+    "headers": [{"key": "Content-Type", "value": "application/json"}],
+})
+web = os.path.join(ROOT, "build", "web")
+if os.path.isdir(web):  # Absent when only rules or functions are deployed.
+    shutil.copyfile(os.path.join(os.path.dirname(os.path.abspath(__file__)), ASSETLINKS),
+                    os.path.join(web, ASSETLINKS))
 
 text = json.dumps(cfg, indent=2, ensure_ascii=False)
 # The CSP allows *.cloudfunctions.net already; list the dev functions origin

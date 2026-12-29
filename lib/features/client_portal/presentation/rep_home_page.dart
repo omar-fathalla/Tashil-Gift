@@ -1,17 +1,22 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/localization/app_strings.dart';
+import '../../../core/services/company_gifts_service.dart';
 import '../domain/campaign_load_state.dart';
+import '../domain/rep_app_links.dart';
 import '../domain/rep_app_host.dart';
 import '../domain/rep_entry.dart';
 import '../domain/rep_entry_store.dart';
 import 'client_receipt_upload_screen.dart';
 import 'rep_start_screen.dart';
+import 'widgets/change_company_dialog.dart';
 
 /// TAG-239: the rep app's home. The start page until a company opens, then
 /// the same rep screen as the web link.
-class RepHomePage extends StatefulWidget {
+class RepHomePage extends ConsumerStatefulWidget {
   const RepHomePage({super.key, this.store, this.repScreen});
 
   final RepEntryStore? store;
@@ -21,10 +26,10 @@ class RepHomePage extends StatefulWidget {
   final Widget Function(RepEntry entry, RepAppHost host)? repScreen;
 
   @override
-  State<RepHomePage> createState() => _RepHomePageState();
+  ConsumerState<RepHomePage> createState() => _RepHomePageState();
 }
 
-class _RepHomePageState extends State<RepHomePage> {
+class _RepHomePageState extends ConsumerState<RepHomePage> {
   late final RepEntryStore _store = widget.store ?? RepEntryStore();
   bool _loading = true;
   RepEntry? _entry;
@@ -37,7 +42,15 @@ class _RepHomePageState extends State<RepHomePage> {
   @override
   void initState() {
     super.initState();
+    _links?.waiting.addListener(_followLink);
     unawaited(_load());
+  }
+
+  @override
+  void dispose() {
+    _links?.waiting.removeListener(_followLink);
+    _linkTimer?.cancel();
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -48,6 +61,47 @@ class _RepHomePageState extends State<RepHomePage> {
       _saved = entry != null;
       _loading = false;
     });
+    unawaited(_followLink());
+  }
+
+  late final RepAppLinks? _links = ref.read(repAppLinksProvider);
+  final RepPageActivity _activity = RepPageActivity();
+  Timer? _linkTimer;
+  bool _askingLink = false;
+
+  /// TAG-244: opens the link the app was opened with. A receipt that was
+  /// started is only left when the rep says so, and one that is being saved
+  /// or claimed is never left: the link waits.
+  Future<void> _followLink() async {
+    final links = _links;
+    final link = links?.waiting.value;
+    if (links == null || link == null || _loading || _askingLink) return;
+    _linkTimer?.cancel();
+    if (link != _entry && _entry != null) {
+      bool covered() => ModalRoute.of(context)?.isCurrent == false;
+      bool mustWait() =>
+          CompanyGiftsService.claimOnTheWay ||
+          (_activity.saving && !covered());
+      void later() => _linkTimer = Timer(
+        const Duration(milliseconds: 500),
+        () => unawaited(_followLink()),
+      );
+      if (mustWait()) return later();
+      // A page above this one is a game or a list the rep opened.
+      if (_activity.started || covered()) {
+        _askingLink = true;
+        final leave = await confirmOpenLink(context, AppStrings.of(ref));
+        _askingLink = false;
+        if (!mounted) return;
+        // Another link came while this one was being asked about.
+        if (links.waiting.value != link) return _followLink();
+        if (!leave) return links.done();
+        if (mustWait()) return later();
+        Navigator.of(context).popUntil((route) => route.isFirst);
+      }
+    }
+    links.done();
+    if (link != _entry) _open(link, link.slug);
   }
 
   void _open(RepEntry entry, String typed) => setState(() {
@@ -106,6 +160,7 @@ class _RepHomePageState extends State<RepHomePage> {
     final host = RepAppHost(
       onLoadState: _onLoadState,
       onChangeCompany: _changeCompany,
+      activity: _activity,
     );
     return widget.repScreen?.call(entry, host) ??
         ClientReceiptUploadScreen(
