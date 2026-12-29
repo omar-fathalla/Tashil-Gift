@@ -84,3 +84,9 @@ test("script: production writes need the approval, a comparison does not", () =>
   assert.throws(() => plan(["--write"], "tashil-gift-dev"), /on or off/);
   assert.throws(() => plan(["--write", "on", "--backfill"], "tashil-gift-dev"), /one of/);
 });
+
+test("the documents the portal screens are tested with are the ones made here", () => {
+  const f = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "..", "test", "fixtures", "daily_summary_screens.json"), "utf8"));
+  const docs = [...add(f.receipts, campaignOf(f.campaign))].filter(([, d]) => d.dayType === "receipt");
+  assert.deepEqual(Object.fromEntries(docs), f.docs);
+});

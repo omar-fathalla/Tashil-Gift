@@ -8,11 +8,14 @@ import 'package:google_fonts/google_fonts.dart';
 
 import 'package:excel/excel.dart' hide Border;
 import '../../../core/services/firebase_service.dart';
+import '../../../core/services/daily_sales_aggregation_service.dart';
+import '../../../core/utils/error_handler.dart';
 import '../../../core/services/live_data_freshness.dart';
 import '../../../core/widgets/report_scope_line.dart';
 import '../../../core/widgets/saved_data_notice.dart';
 import '../../../core/services/retail_chains_service.dart';
 import '../../../core/services/chain_products_intelligence_service.dart';
+import '../../company_portal/domain/daily_summary.dart';
 import '../../company_portal/domain/portal_branch_filter.dart';
 import '../../company_portal/presentation/widgets/portal_branch_scope.dart';
 import '../domain/retail_chain_model.dart';
@@ -33,6 +36,16 @@ import '../../../core/utils/responsive.dart';
 
 
 /// High-performance data structure for memoized report analytics
+typedef _ReportExport = void Function({
+  required BuildContext context,
+  required List<QueryDocumentSnapshot> filteredTransactions,
+  required List<_ProductStat> sortedProducts,
+  required List<_BranchStat> sortedBranches,
+  required String effectiveCompanyName,
+  required bool isAr,
+  required CountryCurrency activeCountry,
+});
+
 class _ReportAggregationResult {
   final int totalScans;
   final int acceptedInvoices;
@@ -87,10 +100,16 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
   /// TAG-193: the brand portal's picked branch; null = all branches.
   PortalBranchFilter? _portalBranch;
 
+  /// Names each receipt's branch by its certain id in the brand portal, so
+  /// «سموحة» and «سموحة ميني» stay two branches (TAG-156).
+  PortalBranchIndex? _portalIndex;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _portalBranch = PortalBranchScope.maybeOf(context)?.filter;
+    final scope = PortalBranchScope.maybeOf(context);
+    _portalBranch = scope?.filter;
+    _portalIndex = scope?.index;
   }
 
   ColorScheme get colorScheme => Theme.of(context).colorScheme;
@@ -112,60 +131,9 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
   bool _isAllDays = true; // Default to all campaign days (cumulative)
   bool _isExporting = false;
 
-  static bool _isSameDay(DateTime a, DateTime b) {
-    return a.year == b.year && a.month == b.month && a.day == b.day;
-  }
-
   static bool _isDateToday(DateTime dt) {
     final now = DateTime.now();
     return dt.year == now.year && dt.month == now.month && dt.day == now.day;
-  }
-
-  static DateTime? _extractDocDate(Map<String, dynamic> data) {
-    final rawDate = (data['receipt_date'] ?? data['receiptDate'] ?? data['dateStr'] ?? '').toString().trim();
-    if (rawDate.isNotEmpty) {
-      if (RegExp(r'^\d{4}[-/]\d{1,2}[-/]\d{1,2}').hasMatch(rawDate)) {
-        final clean = rawDate.replaceAll('/', '-');
-        final parts = clean.split('-');
-        if (parts.length >= 3) {
-          final y = int.tryParse(parts[0]);
-          final m = int.tryParse(parts[1]);
-          final d = int.tryParse(parts[2].split('T').first.split(' ').first);
-          if (y != null && m != null && d != null) {
-            return DateTime(y, m, d);
-          }
-        }
-      }
-      if (RegExp(r'^\d{1,2}[-/]\d{1,2}[-/]\d{4}').hasMatch(rawDate)) {
-        final sep = rawDate.contains('/') ? '/' : '-';
-        final parts = rawDate.split(sep);
-        if (parts.length >= 3) {
-          final d = int.tryParse(parts[0]);
-          final m = int.tryParse(parts[1]);
-          final y = int.tryParse(parts[2].split('T').first.split(' ').first);
-          if (y != null && m != null && d != null) {
-            return DateTime(y, m, d);
-          }
-        }
-      }
-      final parsed = DateTime.tryParse(rawDate);
-      if (parsed != null) {
-        return DateTime(parsed.year, parsed.month, parsed.day);
-      }
-    }
-
-    final rawTs = data['timestamp'] ?? data['claimed_at'] ?? data['created_at'] ?? data['date'];
-    if (rawTs is Timestamp) {
-      final dt = rawTs.toDate();
-      return DateTime(dt.year, dt.month, dt.day);
-    } else if (rawTs is String && rawTs.isNotEmpty) {
-      final parsed = DateTime.tryParse(rawTs);
-      if (parsed != null) {
-        return DateTime(parsed.year, parsed.month, parsed.day);
-      }
-    }
-
-    return null;
   }
 
   static String _formatDisplayDate(DateTime dt, bool isAr) {
@@ -300,10 +268,18 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
     });
   }
 
+  /// TAG-263: the numbers come from the server's ready totals, not from the
+  /// receipts. Only in a company's portal, and for one campaign.
+  bool _fromSummary = false;
+
+  DailySummaryScope? get _summaryScope =>
+      DailySummary.scope(widget.lockedCompanySlug, _selectedEvent?.id ?? _selectedEventId);
+
   void _ensureStreams(FirebaseFirestore firestore, {bool force = false}) {
     final effectiveSlug = widget.lockedCompanySlug ?? 'all';
     final effectiveEventId = _selectedEvent?.id ?? (_selectedEventId != null && _selectedEventId != 'ALL' && _selectedEventId != 'all' ? _selectedEventId : 'all');
-    final streamKey = '${effectiveSlug}_$effectiveEventId';
+    final summary = _summaryScope;
+    final streamKey = '${effectiveSlug}_$effectiveEventId${_fromSummary ? '_summary' : ''}';
 
     if (_lastStreamsKey != streamKey || force || _transactionsStream == null) {
       _lastStreamsKey = streamKey;
@@ -325,7 +301,9 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
       }
 
       Query transactionsQuery = firestore.collection('receipts_transactions');
-      if (effectiveEventId != 'all' && effectiveEventId != null && effectiveEventId.isNotEmpty) {
+      if (_fromSummary) {
+        transactionsQuery = DailySummary.query(firestore, summary!);
+      } else if (effectiveEventId != 'all' && effectiveEventId != null && effectiveEventId.isNotEmpty) {
         transactionsQuery = transactionsQuery.where('campaignId', isEqualTo: effectiveEventId);
         // Partner reads must be constrained by companySlug to satisfy rules.
         if (widget.lockedCompanySlug != null && widget.lockedCompanySlug!.isNotEmpty) {
@@ -464,6 +442,19 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
       );
     }
 
+    final summaryScope = _summaryScope;
+    if (summaryScope == null) {
+      _fromSummary = false;
+    } else {
+      final ready = ref.watch(dailySummaryReadyProvider(summaryScope));
+      if (!ready.hasValue && !ready.hasError) {
+        return SlowLoadPlaceholder(
+          message: isAr ? 'جاري تحميل التقارير…' : null,
+          onRetry: () => ref.invalidate(dailySummaryReadyProvider(summaryScope)),
+        );
+      }
+      _fromSummary = ready.value ?? false;
+    }
     _ensureStreams(firestore);
     final eventsKey = widget.lockedCompanySlug ?? 'all';
     final effectiveEventId = _selectedEvent?.id ?? (_selectedEventId != null && _selectedEventId != 'ALL' && _selectedEventId != 'all' ? _selectedEventId : null);
@@ -536,6 +527,31 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
                   );
                 }
 
+                if (_fromSummary) {
+                  final all = DailySummary.rows(cachedDocs);
+                  final day = _dayKey(_selectedDate);
+                  final rows = _isAllDays ? all : [for (final r in all) if (r.day == day) r];
+                  final split = _portalBranch == null ? null : DailySummary.split(rows, _portalBranch!);
+                  int count(List<DailySummaryRow> rows) => rows.fold(0, (n, r) => n + r.receipts);
+                  return _buildReportsViewContent(
+                    context: context,
+                    colorScheme: colorScheme,
+                    strings: strings,
+                    isAr: isAr,
+                    isHi: isHi,
+                    activeCountry: activeCountry,
+                    scopedEvents: scopedEvents,
+                    filteredTransactions: const [],
+                    summaryRows: split?.mine ?? rows,
+                    totalCampaignTransactions:
+                        count(_portalBranch == null ? all : DailySummary.split(all, _portalBranch!).mine),
+                    unknownBranch: split?.unknown ?? 0,
+                    unknownBranchAccepted: split?.unknownAccepted ?? 0,
+                    dbBranches: dbBranches,
+                    onRefresh: () => _refreshFromServer(firestore),
+                  );
+                }
+
                 final allTransactions = cachedDocs;
 
                 // 1. Scope transactions according to selected event or locked company
@@ -564,13 +580,7 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
                 }).toList();
 
                 // 2. Day Date Filtering: If _isAllDays is false, only keep transactions for _selectedDate
-                final filteredTransactions = _isAllDays
-                    ? campaignTransactions
-                    : campaignTransactions.where((doc) {
-                        final data = doc.data() as Map<String, dynamic>;
-                        final docDate = _extractDocDate(data);
-                        return docDate != null && _isSameDay(docDate, _selectedDate);
-                      }).toList();
+                final filteredTransactions = _ofPickedDay(campaignTransactions);
                 final branchSplit = _portalBranch?.split(filteredTransactions);
 
                 return _buildReportsViewContent(
@@ -598,9 +608,155 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
     );
   }
 
+  static String _dayKey(DateTime d) =>
+      '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+  List<QueryDocumentSnapshot> _ofPickedDay(List<QueryDocumentSnapshot> receipts) {
+    if (_isAllDays) return receipts;
+    final day = _dayKey(_selectedDate);
+    return [
+      for (final d in receipts)
+        if (DailySalesAggregationService.dayOf(d.data() as Map<String, dynamic>) == day) d,
+    ];
+  }
+
+  /// The exports list every receipt, so with the ready totals on screen the
+  /// receipts are downloaded now. The whole file is counted from them.
+  Future<void> _exportWithReceipts(
+    BuildContext context,
+    bool isAr,
+    void Function(List<QueryDocumentSnapshot> receipts) export,
+  ) async {
+    if (_blockUnconfirmedExport(context, isAr)) return;
+    final scope = _summaryScope;
+    final firestore = ref.read(firestoreProvider);
+    final messenger = ScaffoldMessenger.of(context);
+    if (scope == null) return;
+    setState(() => _isExporting = true);
+    try {
+      final snap = await ref.read(liveQuerySourceProvider).fetchFromServer(
+            firestore
+                .collection('receipts_transactions')
+                .where('companySlug', isEqualTo: scope.companySlug)
+                .where('campaignId', isEqualTo: scope.campaignId),
+          );
+      // Another campaign was picked meanwhile.
+      if (!mounted || _summaryScope != scope) return;
+      final receipts = _ofPickedDay(snap.docs);
+      export(_portalBranch?.split(receipts).mine ?? receipts);
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(AppErrorHandler.getFriendlyMessage(e))));
+    } finally {
+      if (mounted) setState(() => _isExporting = false);
+    }
+  }
+
+  /// The numbers of [rows], the server's ready totals (TAG-263).
+  String _branchLabel(PortalBranchOption? branch, bool isAr) => branch == null
+      ? (isAr ? 'فرع غير محدد' : 'Unspecified Branch')
+      : _portalIndex?.refresh(branch).name ?? branch.name;
+
+  _ReportAggregationResult _aggregateSummary(
+    List<DailySummaryRow> rows, {
+    required bool isAr,
+    required bool isHi,
+    required bool companyOnly,
+    required String productSortBy,
+  }) {
+    final products = <String, _ProductStat>{};
+    final branches = <String, _BranchStat>{};
+    final chains = <String, _BranchStat>{};
+    void add(Map<String, _BranchStat> to, String name, int receipts, double sales) {
+      if (receipts == 0) return;
+      to.putIfAbsent(name, () => _BranchStat(branchName: name))
+        ..receiptCount += receipts
+        ..totalRevenue += sales;
+    }
+
+    var scans = 0, accepted = 0, rejected = 0, units = 0;
+    var sales = 0.0;
+    for (final r in rows) {
+      scans += r.receipts;
+      accepted += r.accepted;
+      rejected += r.rejected;
+      sales += r.sales;
+      final branch = _portalBranch?.branch.name ?? _branchLabel(r.branch, isAr);
+      add(branches, branch, r.accepted, r.sales);
+      var unnamed = r.accepted;
+      var unnamedSales = r.sales;
+      for (final c in r.chains) {
+        add(chains, ChainProductsIntelligenceService.normalizeRetailChain(c.name), c.accepted, c.sales);
+        unnamed -= c.accepted;
+        unnamedSales -= c.sales;
+      }
+      add(chains, ChainProductsIntelligenceService.normalizeRetailChain(branch), unnamed, unnamedSales);
+      for (final p in r.products) {
+        if (companyOnly && !p.isTarget) continue;
+        units += p.quantity;
+        final stat = products.putIfAbsent(
+          p.name,
+          () => _ProductStat(name: p.name, totalQty: 0, totalRevenue: 0, isTargetCompany: p.isTarget),
+        );
+        stat.totalQty += p.quantity;
+        stat.totalRevenue += p.sales;
+        if (stat.barcode.isEmpty) stat.barcode = p.barcode;
+      }
+    }
+    return _sorted(
+      totalScans: scans,
+      acceptedInvoices: accepted,
+      rejectedInvoices: rejected,
+      totalSalesVolume: sales,
+      totalUnitsSold: units,
+      products: products,
+      branches: branches,
+      chains: chains,
+      productSortBy: productSortBy,
+      isAr: isAr,
+      isHi: isHi,
+    );
+  }
+
+  static _ReportAggregationResult _sorted({
+    required int totalScans,
+    required int acceptedInvoices,
+    required int rejectedInvoices,
+    required double totalSalesVolume,
+    required int totalUnitsSold,
+    required Map<String, _ProductStat> products,
+    required Map<String, _BranchStat> branches,
+    required Map<String, _BranchStat> chains,
+    required String productSortBy,
+    required bool isAr,
+    required bool isHi,
+  }) {
+    final sortedProducts = products.values.toList();
+    if (productSortBy == 'QTY') {
+      sortedProducts.sort((a, b) => b.totalQty.compareTo(a.totalQty));
+    } else if (productSortBy == 'REVENUE') {
+      sortedProducts.sort((a, b) => b.totalRevenue.compareTo(a.totalRevenue));
+    } else {
+      sortedProducts.sort((a, b) => a.name.compareTo(b.name));
+    }
+    return _ReportAggregationResult(
+      totalScans: totalScans,
+      acceptedInvoices: acceptedInvoices,
+      rejectedInvoices: rejectedInvoices,
+      totalSalesVolume: totalSalesVolume,
+      totalUnitsSold: totalUnitsSold,
+      sortedProducts: sortedProducts,
+      sortedBranches: branches.values.toList()..sort((a, b) => b.totalRevenue.compareTo(a.totalRevenue)),
+      sortedChains: chains.values.toList()..sort((a, b) => b.totalRevenue.compareTo(a.totalRevenue)),
+      topProductName: sortedProducts.isNotEmpty
+          ? sortedProducts.first.name
+          : (isAr ? 'لا توجد منتجات مسجلة' : (isHi ? 'कोई उत्पाद नहीं' : 'No items recorded')),
+    );
+  }
+
   /// Memoized computation of report metrics & aggregations (Ultra-Fast O(1) cache on rebuilds)
   _ReportAggregationResult _computeMetrics({
     required List<QueryDocumentSnapshot> filteredTransactions,
+    List<DailySummaryRow>? summaryRows,
     required List<EventModel> scopedEvents,
     required List<BranchModel> dbBranches,
     required bool isAr,
@@ -614,10 +770,20 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
         ? 'all_days'
         : '${_selectedDate.year}_${_selectedDate.month}_${_selectedDate.day}';
     final cacheKey =
-        '${filteredTransactions.length}_${firstId}_${lastId}_${productSortBy}_${effectiveFilterCompanyOnly}_${_selectedEvent?.id}_${dateFilterKey}_${isAr}_${_freshness.revision}_${_portalBranch?.cacheKey ?? ''}';
+        '${filteredTransactions.length}_${firstId}_${lastId}_${productSortBy}_${effectiveFilterCompanyOnly}_${_selectedEvent?.id}_${dateFilterKey}_${isAr}_${_freshness.revision}_${_portalBranch?.cacheKey ?? ''}_${_portalIndex?.signature.hashCode}_${summaryRows != null}';
 
     if (_cachedMetrics != null && _lastMetricsCacheKey == cacheKey) {
       return _cachedMetrics!;
+    }
+    _lastMetricsCacheKey = cacheKey;
+    if (summaryRows != null) {
+      return _cachedMetrics = _aggregateSummary(
+        summaryRows,
+        isAr: isAr,
+        isHi: isHi,
+        companyOnly: effectiveFilterCompanyOnly,
+        productSortBy: productSortBy,
+      );
     }
 
     int totalScans = filteredTransactions.length;
@@ -647,12 +813,14 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
         // Smart Branch aggregation with canonical matching & deduplication
         final rawBranch = (data['branch_detected'] ?? data['branchName'] ?? data['store_chain_detected'] ?? '').toString().trim();
         final effectiveBranch = _portalBranch?.branch.name ??
-            _normalizeBranchName(
-              rawBranch,
-              allKnownBranches,
-              isAr,
-              dbBranches: dbBranches,
-            );
+            (_portalIndex != null
+                ? _branchLabel(_portalIndex!.companyBranchOf(data), isAr)
+                : _normalizeBranchName(
+                    rawBranch,
+                    allKnownBranches,
+                    isAr,
+                    dbBranches: dbBranches,
+                  ));
         if (!branchStatsMap.containsKey(effectiveBranch)) {
           branchStatsMap[effectiveBranch] = _BranchStat(branchName: effectiveBranch);
         }
@@ -710,38 +878,19 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
       }
     }
 
-    final sortedProducts = productStatsMap.values.toList();
-    if (productSortBy == 'QTY') {
-      sortedProducts.sort((a, b) => b.totalQty.compareTo(a.totalQty));
-    } else if (productSortBy == 'REVENUE') {
-      sortedProducts.sort((a, b) => b.totalRevenue.compareTo(a.totalRevenue));
-    } else {
-      sortedProducts.sort((a, b) => a.name.compareTo(b.name));
-    }
-
-    final sortedBranches = branchStatsMap.values.toList()
-      ..sort((a, b) => b.totalRevenue.compareTo(a.totalRevenue));
-
-    final sortedChains = chainStatsMap.values.toList()
-      ..sort((a, b) => b.totalRevenue.compareTo(a.totalRevenue));
-
-    final String topProductName = sortedProducts.isNotEmpty
-        ? sortedProducts.first.name
-        : (isAr ? 'لا توجد منتجات مسجلة' : (isHi ? 'कोई उत्पाद नहीं' : 'No items recorded'));
-
-    _cachedMetrics = _ReportAggregationResult(
+    return _cachedMetrics = _sorted(
       totalScans: totalScans,
       acceptedInvoices: acceptedInvoices,
       rejectedInvoices: rejectedInvoices,
       totalSalesVolume: totalSalesVolume,
       totalUnitsSold: totalUnitsSold,
-      sortedProducts: sortedProducts,
-      sortedBranches: sortedBranches,
-      sortedChains: sortedChains,
-      topProductName: topProductName,
+      products: productStatsMap,
+      branches: branchStatsMap,
+      chains: chainStatsMap,
+      productSortBy: productSortBy,
+      isAr: isAr,
+      isHi: isHi,
     );
-    _lastMetricsCacheKey = cacheKey;
-    return _cachedMetrics!;
   }
 
   String _scopeText(bool isAr) {
@@ -764,6 +913,7 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
     required CountryCurrency activeCountry,
     required List<EventModel> scopedEvents,
     required List<QueryDocumentSnapshot> filteredTransactions,
+    List<DailySummaryRow>? summaryRows,
     int totalCampaignTransactions = 0,
     int unknownBranch = 0,
     int unknownBranchAccepted = 0,
@@ -785,15 +935,35 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
     final bool effectiveFilterCompanyOnly = isLockedToCompany || _onlyCompanyProductsFilter;
 
     // Use memoized metrics computation
-    final metrics = _computeMetrics(
-      filteredTransactions: filteredTransactions,
-      scopedEvents: scopedEvents,
-      dbBranches: dbBranches,
-      isAr: isAr,
-      isHi: isHi,
-      effectiveFilterCompanyOnly: effectiveFilterCompanyOnly,
-      productSortBy: _productSortBy,
-    );
+    _ReportAggregationResult metricsOf(List<QueryDocumentSnapshot> receipts, [List<DailySummaryRow>? summaryRows]) =>
+        _computeMetrics(
+          filteredTransactions: receipts,
+          summaryRows: summaryRows,
+          scopedEvents: scopedEvents,
+          dbBranches: dbBranches,
+          isAr: isAr,
+          isHi: isHi,
+          effectiveFilterCompanyOnly: effectiveFilterCompanyOnly,
+          productSortBy: _productSortBy,
+        );
+    final metrics = metricsOf(filteredTransactions, summaryRows);
+
+    void export(_ReportExport exporter) {
+      void run(List<QueryDocumentSnapshot> receipts, _ReportAggregationResult metrics) => exporter(
+            context: context,
+            filteredTransactions: receipts,
+            sortedProducts: metrics.sortedProducts,
+            sortedBranches: metrics.sortedBranches,
+            effectiveCompanyName: effectiveCompanyName.isNotEmpty ? effectiveCompanyName : 'Tashil_Gift',
+            isAr: isAr,
+            activeCountry: activeCountry,
+          );
+      if (summaryRows == null) {
+        run(filteredTransactions, metrics);
+      } else {
+        _exportWithReceipts(context, isAr, (receipts) => run(receipts, metricsOf(receipts)));
+      }
+    }
 
     final int totalScans = metrics.totalScans;
     final int acceptedInvoices = metrics.acceptedInvoices;
@@ -924,26 +1094,10 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
                   isHi: isHi,
                   productsCount: sortedProducts.length,
                   branchesCount: sortedBranches.length,
-                  matchingInvoicesCount: filteredTransactions.length,
-                  totalInvoicesCount: totalCampaignTransactions > 0 ? totalCampaignTransactions : filteredTransactions.length,
-                  onExportExcel: () => _exportAnalyticsExcel(
-                    context: context,
-                    filteredTransactions: filteredTransactions,
-                    sortedProducts: sortedProducts,
-                    sortedBranches: sortedBranches,
-                    effectiveCompanyName: effectiveCompanyName.isNotEmpty ? effectiveCompanyName : 'Tashil_Gift',
-                    isAr: isAr,
-                    activeCountry: activeCountry,
-                  ),
-                  onExportCSV: () => _exportAnalyticsCSV(
-                    context: context,
-                    filteredTransactions: filteredTransactions,
-                    sortedProducts: sortedProducts,
-                    sortedBranches: sortedBranches,
-                    effectiveCompanyName: effectiveCompanyName.isNotEmpty ? effectiveCompanyName : 'Tashil_Gift',
-                    isAr: isAr,
-                    activeCountry: activeCountry,
-                  ),
+                  matchingInvoicesCount: totalScans,
+                  totalInvoicesCount: totalCampaignTransactions > 0 ? totalCampaignTransactions : totalScans,
+                  onExportExcel: () => export(_exportAnalyticsExcel),
+                  onExportCSV: () => export(_exportAnalyticsCSV),
                   isMobile: isMobile,
                   isCompact: isCompact,
                   isLockedToCompany: isLockedToCompany,

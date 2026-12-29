@@ -89,6 +89,6 @@
 * **المبيعات:** `target_company_total`، ولو مش موجود `total_value`، والصفر بيفضل صفر.
 * **اليوم:** `dayType: receipt` = التاريخ المطبوع، ولو مش مقروء يوم الرفع. `dayType: upload` = يوم الرفع (صفحة «الفواتير»)، ومن غير قوايم هدايا وأصناف. الاتنين بتوقيت القاهرة، ومن غير تاريخ خالص = `nodate`، وعمره ما بيبقى «النهارده».
 * **الفرع:** زي `PortalBranchIndex.branchOf`. مش مؤكد = `branchKey: unknown`.
-* **الشاشات بتقرا منه** بس لو `daily_campaign_branch_sales/state_{campaignId}.ready == true`، وغير كده من الفواتير.
+* **الشاشات بتقرا منه** بس لو `daily_campaign_branch_sales/state_{campaignId}.ready == true`، وغير كده من الفواتير: «التحليلات» و«المبيعات اليومية» لما حملة واحدة تكون مختارة في بوابة شركة. تصدير «التحليلات» بينزّل الفواتير وقت الضغط بس.
 
 التشغيل بـ `functions/scripts/daily_summary.js` (من غير اختيار = مقارنة، قراية بس): `--write on`، ثم `--backfill`، ثم مقارنة لحد ما `different` يبقى 0، ثم `--show on` (بيرفض لو فيه فرق). الرجوع: `--show off` للحملة أو `--write off` للكل. الكتابة على الإنتاج لازم `--approved-by`. لو `contribution` اتغيّرت، زوّد `REV`.

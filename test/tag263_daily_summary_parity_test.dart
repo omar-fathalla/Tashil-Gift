@@ -33,7 +33,7 @@ void main() {
     ),
   ]);
 
-  for (final c in (fixture['cases'] as List).cast<Map<String, dynamic>>().where((c) => c['serverOnly'] != true)) {
+  for (final c in (fixture['cases'] as List).cast<Map<String, dynamic>>()) {
     test(c['name'] as String, () {
       final e = c['expected'] as Map<String, dynamic>;
       final days = DailySalesAggregationService.aggregateTransactionsData(
