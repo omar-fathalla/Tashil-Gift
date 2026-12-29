@@ -501,7 +501,7 @@ class _UnifiedMultiCampaignClaimScreenState
           if (claimed.isNotEmpty) (isAr ? 'اتصرف: ' : 'Claimed: ') + claimed.join(isAr ? '، ' : ', '),
           for (final e in failed)
             '${isAr ? 'لم يُصرف' : 'Not claimed'} «${e.campaignName}»: '
-                '${AppErrorHandler.claimFailureMessage(e.error, reloadHelps: false)}',
+                '${AppErrorHandler.claimFailureMessage(e.error)}',
         ];
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -580,7 +580,7 @@ class _UnifiedMultiCampaignClaimScreenState
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            AppErrorHandler.claimFailureMessage(e, reloadHelps: false),
+            AppErrorHandler.claimFailureMessage(e),
             style: GoogleFonts.cairo(),
           ),
           backgroundColor: Theme.of(context).colorScheme.error,
