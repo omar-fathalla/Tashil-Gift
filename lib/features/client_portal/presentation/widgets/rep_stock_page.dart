@@ -1,205 +1,313 @@
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/design/m3_scope.dart';
 import '../../../../core/design/motion.dart';
 import '../../../../core/design/tokens.dart';
+import '../../../../core/design/widgets/button_group.dart';
+import '../../../../core/design/widgets/date_time_fields.dart';
 import '../../../../core/localization/app_strings.dart';
+import '../../../../core/localization/rep_label.dart';
 import '../../../../core/widgets/enter_motion.dart';
+import '../../../admin/domain/event_model.dart';
 import '../../../company_portal/domain/portal_branch_filter.dart';
+import '../../domain/branch_spend.dart';
 import '../../domain/rep_branch_stock.dart';
+import 'branch_spend_view.dart';
 
-/// TAG-278, the rep app: the rep's own branch, its gifts and what is left of
-/// each. It follows the campaigns of the rep page; it reads nothing itself.
-class RepStockPage extends StatelessWidget {
+/// The rep app's «الرصيد» (TAG-278, TAG-280): what the rep's own branch has
+/// left, and what it gave. The stock follows the campaigns of the rep page and
+/// is not read here; the gifts given are asked for when their tab opens.
+class RepStockPage extends ConsumerStatefulWidget {
   const RepStockPage({
     super.key,
     required this.stock,
     required this.branch,
-    required this.strings,
+    required this.index,
   });
 
   final ValueListenable<RepStockNow> stock;
   final PortalBranchOption branch;
-  final AppStrings strings;
+  final PortalBranchIndex index;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(strings.repMenuStock)),
-    body: SafeArea(
-      child: ValueListenableBuilder(
-        valueListenable: stock,
-        builder: (context, now, _) {
-          final all = [
-            for (final e in now.events) (name: e.eventName, stock: RepBranchStock.of(e, branch)),
-          ];
-          final several = all.length > 1;
-          var order = 0;
-          return CustomScrollView(
-            slivers: [
-              SliverFillRemaining(
-                hasScrollBody: false,
-                child: Align(
-                  alignment: Alignment.topCenter,
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 640),
-                    child: Padding(
-                      padding: const EdgeInsets.all(TashilSpacing.page),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        spacing: TashilSpacing.md,
-                        children: [
-                          EnterMotion(child: _branchCard(context, all.map((c) => c.stock))),
-                          if (!now.confirmed) _note(context, Icons.sync_rounded, strings.repStockSaved),
-                          for (final c in all) ...[
-                            if (several) Text(c.name, style: Theme.of(context).textTheme.titleMedium),
-                            if (c.stock == null)
-                              _note(context, Icons.info_outline_rounded, strings.repStockUntracked)
-                            else ...[
-                              if (c.stock!.shared)
-                                _note(context, Icons.groups_rounded, strings.repStockShared),
-                              if (c.stock!.gifts.isEmpty)
-                                _note(context, Icons.inventory_2_outlined, strings.repStockEmpty),
-                              for (final g in c.stock!.gifts)
-                                // Few gifts share the whole screen; many scroll.
-                                Flexible(
-                                  child: ConstrainedBox(
-                                    constraints: BoxConstraints(
-                                      minHeight: 92,
-                                      maxHeight: MediaQuery.textScalerOf(context).scale(176),
-                                    ),
-                                    child: SizedBox(
-                                      height: double.infinity,
-                                      child: EnterMotion(order: ++order, child: _gift(context, g)),
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ],
-                        ],
-                      ),
-                    ),
+  ConsumerState<RepStockPage> createState() => _RepStockPageState();
+}
+
+class _RepStockPageState extends ConsumerState<RepStockPage> {
+  bool _given = false;
+
+  /// Null is the whole campaign.
+  late DateTime? _day = _daysAgo(0);
+
+  /// When the server last confirmed the stock on screen.
+  DateTime? _confirmedAt;
+
+  static DateTime _daysAgo(int days) {
+    final now = DateTime.now();
+    return DateTime(now.year, now.month, now.day - days);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    widget.stock.addListener(_noteTime);
+    _noteTime();
+  }
+
+  @override
+  void dispose() {
+    widget.stock.removeListener(_noteTime);
+    super.dispose();
+  }
+
+  void _noteTime() {
+    if (widget.stock.value.confirmed) _confirmedAt = DateTime.now();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = AppStrings.of(ref);
+    return M3Scope(
+      child: Builder(
+        builder: (context) => Scaffold(
+          appBar: AppBar(title: Text(RepLabel.stock.or(context, strings.repMenuStock))),
+          body: SafeArea(
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 640),
+                child: ValueListenableBuilder(
+                  valueListenable: widget.stock,
+                  builder: (context, now, _) => ListView(
+                    padding: const EdgeInsets.all(TashilSpacing.page),
+                    children: _content(context, strings, now),
                   ),
                 ),
               ),
-            ],
-          );
-        },
+            ),
+          ),
+        ),
       ),
+    );
+  }
+
+  List<Widget> _content(BuildContext context, AppStrings strings, RepStockNow now) {
+    const gap = SizedBox(height: TashilSpacing.md);
+    // A campaign without this branch is left out: its gifts are not «finished»
+    // here, and its total is not this branch's.
+    final events = [
+      for (final e in now.events)
+        if (widget.branch.nameIn(e) != null && widget.index.inEvent(widget.branch, e) != null) e,
+    ];
+    return [
+      ButtonGroup<bool>(
+        variant: ButtonGroupVariant.connected,
+        expand: true,
+        items: [
+          ButtonGroupItem(value: false, label: RepLabel.stock.or(context, strings.promoterStockBalanceTab)),
+          ButtonGroupItem(value: true, label: RepLabel.given.or(context, strings.promoterDailyDisbursalTab)),
+        ],
+        selected: {_given},
+        onSelectionChanged: (s) => setState(() => _given = s.first),
+      ),
+      const SizedBox(height: TashilSpacing.lg),
+      if (_given) ...[..._dayPicker(context, strings), gap],
+      if (events.isEmpty) _note(context, Icons.info_outline_rounded, strings.repBranchInNoCampaign),
+      for (final e in events) ...[
+        if (now.events.length > 1) Text(e.eventName, style: Theme.of(context).textTheme.titleMedium),
+        if (_given) _givenIn(context, strings, e) else ..._leftIn(context, strings, e),
+        gap,
+      ],
+      if (!_given)
+        QuietLine(
+          now.confirmed && _confirmedAt != null
+              ? strings.repBalanceUpdatedAt(
+                  MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(_confirmedAt!)),
+                )
+              : strings.repStockSaved,
+        ),
+    ];
+  }
+
+  List<Widget> _dayPicker(BuildContext context, AppStrings strings) => [
+    DateField(
+      label: strings.repGivenDay,
+      value: _day,
+      firstDate: DateTime(DateTime.now().year - 1),
+      lastDate: _daysAgo(0),
+      onChanged: (d) => setState(() => _day = d == null ? null : DateTime(d.year, d.month, d.day)),
     ),
+    const SizedBox(height: TashilSpacing.sm),
+    Wrap(
+      spacing: TashilSpacing.sm,
+      children: [
+        for (final (label, day) in [
+          (RepLabel.today.or(context, strings.todayShortcut), _daysAgo(0)),
+          (strings.repGivenYesterday, _daysAgo(1)),
+          (strings.repGivenAll, null),
+        ])
+          ChoiceChip(
+            label: Text(label),
+            showCheckmark: false,
+            selected: _day == day,
+            onSelected: (_) => setState(() => _day = day),
+          ),
+      ],
+    ),
+  ];
+
+  List<Widget> _leftIn(BuildContext context, AppStrings strings, EventModel event) {
+    final stock = RepBranchStock.of(event, widget.branch);
+    if (stock == null) {
+      return [_note(context, Icons.info_outline_rounded, strings.repStockUntracked)];
+    }
+    if (stock.gifts.isEmpty) {
+      return [_note(context, Icons.inventory_2_outlined, strings.repStockEmpty)];
+    }
+    return [
+      _total(context, strings.repStockRemaining, strings.repStockGifts(stock.left)),
+      if (stock.shared) _note(context, Icons.groups_rounded, strings.repStockShared),
+      for (final (i, g) in stock.gifts.indexed)
+        _gift(
+          context,
+          order: i,
+          name: g.name,
+          isVoucher: g.isVoucher,
+          count: g.left,
+          share: g.total <= 0 ? 0 : (g.left / g.total).clamp(0.0, 1.0),
+        ),
+    ];
+  }
+
+  /// Asks for the same view the rep page asked for early (TAG-257), so today
+  /// opens with its numbers.
+  Widget _givenIn(BuildContext context, AppStrings strings, EventModel event) => BranchSpendView(
+    key: ValueKey(event.id),
+    quiet: true,
+    load: ref.watch(branchSpendLoaderProvider),
+    query: BranchSpendQuery(
+      campaignId: event.id,
+      branchName: widget.branch.nameIn(event),
+      day: _day,
+    ),
+    // A gift given in this branch changes what it has left.
+    refreshOn: RepBranchStock.of(event, widget.branch)?.left,
+    failedText: strings.repBalanceLogFailed,
+    retryText: RepLabel.retry.or(context, strings.wheelTryAgain),
+    builder: (spend) {
+      final lines = spend.lines(RepBranchStock.rowsOf(event, widget.branch));
+      if (lines.isEmpty) {
+        return [_note(context, Icons.card_giftcard_rounded, strings.repGivenNone)];
+      }
+      return [
+        _total(
+          context,
+          strings.repGivenTotal,
+          strings.repStockGifts(lines.fold(0, (sum, l) => sum + l.pieces)),
+        ),
+        for (final (i, l) in lines.indexed)
+          _gift(
+            context,
+            order: i,
+            name: l.name.isEmpty ? strings.repGivenOther : l.name,
+            isVoucher: l.isVoucher,
+            count: l.pieces,
+          ),
+      ];
+    },
   );
 
-  Widget _branchCard(BuildContext context, Iterable<RepBranchStock?> stocks) {
-    final cs = Theme.of(context).colorScheme;
-    final style = Theme.of(context).textTheme.titleLarge?.copyWith(color: cs.onPrimaryContainer);
-    final known = stocks.nonNulls;
-    return Card.filled(
-      margin: EdgeInsets.zero,
-      color: cs.primaryContainer,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(TashilRadius.extraLarge)),
-      child: Padding(
-        padding: const EdgeInsets.all(TashilSpacing.lg),
-        child: Row(
-          spacing: TashilSpacing.md,
-          children: [
-            Icon(Icons.storefront_rounded, color: cs.onPrimaryContainer),
-            Expanded(
-              child: Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                spacing: TashilSpacing.md,
-                children: [
-                  Text(branch.name, style: style),
-                  if (known.isNotEmpty)
-                    Text(
-                      strings.repStockGifts(known.fold(0, (sum, s) => sum + s.left)),
-                      style: style?.copyWith(fontWeight: FontWeight.w700),
-                    ),
-                ],
-              ),
+  Widget _total(BuildContext context, String label, String value) {
+    final tt = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.xs, vertical: TashilSpacing.sm),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              label,
+              style: tt.bodyLarge?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
             ),
-          ],
-        ),
+          ),
+          Text(value, style: tt.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
+        ],
       ),
     );
   }
 
   Widget _note(BuildContext context, IconData icon, String text) {
-    final cs = Theme.of(context).colorScheme;
-    return Row(
-      spacing: TashilSpacing.sm,
-      children: [
-        Icon(icon, color: cs.onSurfaceVariant),
-        Expanded(
-          child: Text(
-            text,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: cs.onSurfaceVariant),
+    final color = Theme.of(context).colorScheme.onSurfaceVariant;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: TashilSpacing.sm),
+      child: Row(
+        spacing: TashilSpacing.sm,
+        children: [
+          Icon(icon, color: color),
+          Expanded(
+            child: Text(text, style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: color)),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
-  Widget _gift(BuildContext context, RepStockGift g) {
+  Widget _gift(
+    BuildContext context, {
+    required int order,
+    required String name,
+    required bool isVoucher,
+    required int count,
+    double? share,
+  }) {
     final cs = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
-    final share = g.total <= 0 ? 0.0 : (g.left / g.total).clamp(0.0, 1.0);
-    return Card.filled(
-      margin: EdgeInsets.zero,
-      color: cs.surfaceContainerHigh,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(TashilRadius.extraLarge)),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: TashilSpacing.lg,
-          vertical: TashilSpacing.md,
-        ),
-        child: Row(
-          spacing: TashilSpacing.lg,
-          children: [
-            CircleAvatar(
-              radius: 28,
-              backgroundColor: cs.primaryContainer,
-              foregroundColor: cs.onPrimaryContainer,
-              child: Icon(
-                g.isVoucher ? Icons.confirmation_number_rounded : Icons.card_giftcard_rounded,
+    return EnterMotion(
+      order: order,
+      child: Card.filled(
+        margin: const EdgeInsets.only(bottom: TashilSpacing.sm),
+        color: cs.surfaceContainerHigh,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(TashilRadius.extraLarge)),
+        child: Padding(
+          padding: const EdgeInsets.all(TashilSpacing.lg),
+          child: Row(
+            spacing: TashilSpacing.lg,
+            children: [
+              CircleAvatar(
+                radius: 24,
+                backgroundColor: cs.primaryContainer,
+                foregroundColor: cs.onPrimaryContainer,
+                child: Icon(isVoucher ? Icons.confirmation_number_rounded : Icons.card_giftcard_rounded),
               ),
-            ),
-            Expanded(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: TashilSpacing.sm,
-                children: [
-                  Text(g.name, style: tt.titleMedium),
-                  TweenAnimationBuilder<double>(
-                    tween: Tween(begin: 0, end: share),
-                    duration: TashilMotion.scaled(context, TashilEasing.emphasized.duration),
-                    curve: TashilEasing.emphasized.curve,
-                    builder: (_, v, _) => LinearProgressIndicator(
-                      value: v,
-                      minHeight: 8,
-                      borderRadius: BorderRadius.circular(TashilRadius.extraSmall),
-                    ),
-                  ),
-                ],
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: TashilSpacing.sm,
+                  children: [
+                    Text(name, style: tt.titleMedium),
+                    if (share != null)
+                      TweenAnimationBuilder<double>(
+                        tween: Tween(begin: 0, end: share),
+                        duration: TashilMotion.scaled(context, TashilEasing.emphasized.duration),
+                        curve: TashilEasing.emphasized.curve,
+                        builder: (_, v, _) => LinearProgressIndicator(
+                          value: v,
+                          minHeight: 8,
+                          borderRadius: BorderRadius.circular(TashilRadius.extraSmall),
+                        ),
+                      ),
+                  ],
+                ),
               ),
-            ),
-            Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(
-                  '${g.left}',
-                  style: tt.headlineLarge?.copyWith(
-                    color: g.left > 0 ? cs.primary : cs.error,
-                    fontWeight: FontWeight.w700,
-                    height: 1.1,
-                  ),
+              Text(
+                '$count',
+                style: tt.headlineMedium?.copyWith(
+                  color: count > 0 ? cs.primary : cs.error,
+                  fontWeight: FontWeight.w700,
                 ),
-                Text(
-                  strings.repStockLeft,
-                  style: tt.labelMedium?.copyWith(color: cs.onSurfaceVariant),
-                ),
-              ],
-            ),
-          ],
+              ),
+            ],
+          ),
         ),
       ),
     );

@@ -33,14 +33,18 @@ class RepBranchStock {
 
   int get left => gifts.fold(0, (sum, g) => sum + g.left);
 
+  /// The stock rows [branch] takes from: its own, or the shared ones.
+  static List<AllocatedPrize> rowsOf(EventModel event, PortalBranchOption branch) {
+    if (!event.strictBranchStock) return event.allocatedPrizes;
+    final key = repBranchKey(event, branch);
+    return event.rowsByBranch(event.allocatedPrizes, [key])[key] ?? const [];
+  }
+
   /// Null when the campaign keeps no stock numbers.
   static RepBranchStock? of(EventModel event, PortalBranchOption branch) {
     if (event.allocatedPrizes.isEmpty) return null;
     final shared = !event.strictBranchStock;
-    final key = repBranchKey(event, branch);
-    final rows = shared
-        ? event.allocatedPrizes
-        : event.rowsByBranch(event.allocatedPrizes, [key])[key] ?? const <AllocatedPrize>[];
+    final rows = rowsOf(event, branch);
     final gifts = <String, RepStockGift>{};
     for (final p in rows) {
       final name = p.name.trim();

@@ -15,7 +15,6 @@ import 'package:al_mraay/features/client_portal/domain/rep_branch_stock.dart';
 import 'package:al_mraay/features/client_portal/domain/rep_branch_store.dart';
 import 'package:al_mraay/features/client_portal/presentation/client_receipt_upload_screen.dart';
 import 'package:al_mraay/features/client_portal/presentation/widgets/campaign_brief_dialog.dart';
-import 'package:al_mraay/features/client_portal/presentation/widgets/campaign_gift_balance_dialog.dart';
 import 'package:al_mraay/features/client_portal/presentation/widgets/promoter_invoices_dialog.dart';
 import 'package:al_mraay/features/client_portal/presentation/widgets/receipt_issue_dialog.dart';
 import 'package:al_mraay/features/client_portal/presentation/widgets/rep_stock_page.dart';
@@ -309,20 +308,13 @@ void main() {
       expect(t.takeException(), isNull);
     });
 
-    testWidgets('no saved branch: the old window with its picker', (t) async {
-      await _open(t, branch: null);
-      await _menu(t, E2eIds.promoterGiftBalance);
-      expect(find.byType(RepStockPage), findsNothing);
-      expect(find.byType(CampaignGiftBalanceDialog), findsOneWidget);
-    });
-
     testWidgets('saved numbers are named until the server confirms', (t) async {
       final stock = ValueNotifier<RepStockNow>((events: [_event(_campaign())], confirmed: false));
       await _open(
         t,
         size: const Size(360, 640),
         text: 2,
-        home: RepStockPage(stock: stock, branch: _mini, strings: AppStrings.fromLocale('ar')),
+        home: RepStockPage(stock: stock, branch: _mini, index: PortalBranchIndex.build([_event(_campaign())])),
       );
       expect(find.textContaining('أرقام محفوظة'), findsOneWidget);
       stock.value = (events: stock.value.events, confirmed: true);

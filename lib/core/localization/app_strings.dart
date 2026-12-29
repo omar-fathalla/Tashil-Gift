@@ -2082,7 +2082,19 @@ class AppStrings {
   String get repAppClear => _t(ar: 'مسح', en: 'Clear', hi: 'साफ़ करें');
   String repStockGifts(int n) =>
       _t(ar: _arabicGifts(n), en: n == 1 ? '1 gift' : '$n gifts', hi: '$n उपहार');
-  String get repStockLeft => _t(ar: 'متبقي', en: 'left', hi: 'बचे');
+  String get repStockRemaining => _t(ar: 'الباقي', en: 'Left', hi: 'बचे हुए');
+  String get repGivenTotal => _t(ar: 'اتصرف', en: 'Given', hi: 'दिए गए');
+  String get repGivenDay => _t(ar: 'اليوم', en: 'Day', hi: 'दिन');
+  String get repGivenYesterday => _t(ar: 'امبارح', en: 'Yesterday', hi: 'कल');
+  String get repGivenAll => _t(ar: 'الكل', en: 'All', hi: 'सभी');
+  String get repGivenOther => _t(ar: 'هدايا تانية', en: 'Other gifts', hi: 'अन्य उपहार');
+  String get repGivenNone =>
+      _t(ar: 'مفيش هدايا اتصرفت', en: 'No gifts were given', hi: 'कोई उपहार नहीं दिया गया');
+  String get repBranchInNoCampaign => _t(
+    ar: 'فرعك مش في الحملة دي',
+    en: 'Your branch is not in this campaign',
+    hi: 'आपकी शाखा इस अभियान में नहीं है',
+  );
   String get repStockShared => _t(
     ar: 'رصيد مشترك لكل فروع الحملة',
     en: 'Shared by all branches of the campaign',

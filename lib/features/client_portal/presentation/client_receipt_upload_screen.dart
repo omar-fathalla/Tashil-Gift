@@ -1060,14 +1060,22 @@ class _ClientReceiptUploadScreenState
     });
   }
 
-  /// The rep's branch when every campaign on the page knows it.
-  bool get _repBranchKnown =>
-      _repBranch != null &&
-      !_repBranchIndex.hasOpenEvents &&
-      _repCampaigns.every((e) => _repBranch!.nameIn(e) != null);
+  /// Inside the page's [M3Scope], for the sheets opened from the menu.
+  final GlobalKey _kitKey = GlobalKey();
 
   Future<void> _openGiftBalance(EventModel event) async {
-    if (widget.appHost != null && _repBranchKnown) {
+    // TAG-280: the app has one balance page, for the rep's own branch. The old
+    // window stays for a campaign whose branch list is not known.
+    if (widget.appHost != null && _repBranch == null) {
+      await _refreshRepBranch();
+      final kit = _kitKey.currentContext;
+      if (!mounted || kit == null || !kit.mounted) return;
+      if (!_repBranchIndex.hasOpenEvents && _repBranchIndex.branches.isNotEmpty) {
+        await _pickRepBranch(kit);
+        if (!mounted || _repBranch == null) return;
+      }
+    }
+    if (widget.appHost != null && _repBranch != null && !_repBranchIndex.hasOpenEvents) {
       _repStock.value = (events: [..._repCampaigns], confirmed: _eventsConfirmed);
       await Navigator.push(
         context,
@@ -1075,7 +1083,7 @@ class _ClientReceiptUploadScreenState
           builder: (_) => RepStockPage(
             stock: _repStock,
             branch: _repBranch!,
-            strings: AppStrings.fromLocale(ref.read(localeProvider).languageCode),
+            index: _repBranchIndex,
           ),
         ),
       );
@@ -4842,6 +4850,7 @@ class _ClientReceiptUploadScreenState
             ),
       body: M3Scope(
         child: RepReceiptCaptureView(
+          key: _kitKey,
           strings: strings,
           branchLine: inApp ? null : _repBranchLine(strings),
           fillScreen: inApp,

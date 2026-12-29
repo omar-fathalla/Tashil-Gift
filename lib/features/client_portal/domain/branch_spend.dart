@@ -71,6 +71,22 @@ class BranchSpend {
     ];
   }
 
+  /// TAG-280: the gifts given, one line each by name, the most given first.
+  /// They add up to [pieces]: a gift that fits none of [rows] keeps its own
+  /// saved name, or an empty one.
+  List<({String name, bool isVoucher, int pieces})> lines(List<AllocatedPrize> rows) {
+    final out = <String, ({String name, bool isVoucher, int pieces})>{};
+    for (final g in gifts) {
+      final i = _rowOf(g, rows);
+      final name = (i == null ? g.name : rows[i].name).trim();
+      final isVoucher = i == null ? g.isVoucher : rows[i].isVoucher;
+      final key = '${LinkedGiftCleanup.normalizeName(name)}|$isVoucher';
+      out[key] = (name: name, isVoucher: isVoucher, pieces: (out[key]?.pieces ?? 0) + g.quantity);
+    }
+    return out.values.where((l) => l.pieces > 0).toList()
+      ..sort((a, b) => b.pieces.compareTo(a.pieces));
+  }
+
   static int? _rowOf(ReceiptGift gift, List<AllocatedPrize> rows) {
     final name = LinkedGiftCleanup.normalizeName(gift.name);
     bool sameId(AllocatedPrize p) => gift.id.isNotEmpty && p.giftId.trim() == gift.id;
