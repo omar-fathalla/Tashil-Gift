@@ -353,4 +353,11 @@ void main() {
           e.key: e.value,
     }, isEmpty, reason: 'file: imported by');
   });
+
+  test('the name under the icon is exactly "Tashil Gift" in every flavor', () {
+    final labels = RegExp(r'\["appLabel"\] = "([^"]*)"')
+        .allMatches(File('android/app/build.gradle.kts').readAsStringSync())
+        .map((m) => m[1]);
+    expect(labels, ['Tashil Gift', 'Tashil Gift']);
+  });
 }

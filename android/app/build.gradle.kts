@@ -44,7 +44,7 @@ android {
         create("dev") {
             dimension = "env"
             applicationId = "com.tashil.gift.dev"
-            manifestPlaceholders["appLabel"] = "Tashil Gift DEV"
+            manifestPlaceholders["appLabel"] = "Tashil Gift"
         }
         create("prod") {
             dimension = "env"

@@ -104,6 +104,8 @@ flutter:
 
   assets:
     - assets/audio/
+    # TAG-239: the "Tashil Gift" logo on the rep app start page.
+    - assets/branding/rep_app_logo.png
     # Cairo variable font for the M3 kit playground (OFL, TAG-104). A plain
     # asset, not under `fonts:`, so the main app's FontManifest and web
     # start-up stay as they are; lib/main_playground.dart loads it with a

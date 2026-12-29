@@ -10,7 +10,6 @@ import '../../../core/design/widgets/text_fields.dart';
 import '../../../core/localization/app_strings.dart';
 import '../../../core/localization/locale_provider.dart';
 import '../../../core/services/e2e_semantics.dart';
-import '../../../core/widgets/tashil_gift_logo.dart';
 import '../domain/rep_entry.dart';
 
 /// TAG-239: the rep app's first page. The rep types the company code or pastes
@@ -129,8 +128,18 @@ class _RepStartScreenState extends ConsumerState<RepStartScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        const Center(
-                          child: TashilGiftLogo(size: 72, showShadow: false),
+                        Center(
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(
+                              TashilRadius.large,
+                            ),
+                            child: Image.asset(
+                              'assets/branding/rep_app_logo.png',
+                              width: 72,
+                              height: 72,
+                              excludeFromSemantics: true,
+                            ),
+                          ),
                         ),
                         const SizedBox(height: TashilSpacing.lg),
                         Text(

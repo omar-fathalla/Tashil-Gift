@@ -243,7 +243,7 @@ PR على `dev` ← معاينة على dev ← دمج في `dev` ← تجربة
 
   | | الأمر | الحزمة | المشروع |
   |---|---|---|---|
-  | dev | `flutter build apk --debug --flavor dev --dart-define=APP_ENV=dev` | `com.tashil.gift.dev` («Tashil Gift DEV») | `tashil-gift-dev` |
+  | dev | `flutter build apk --debug --flavor dev --dart-define=APP_ENV=dev` | `com.tashil.gift.dev` (الاسم على الموبايل «Tashil Gift»، وعلامة DEV جوه التطبيق) | `tashil-gift-dev` |
   | prod | `flutter build apk --debug --flavor prod` | `com.tashil.gift` | `tashil-gift` |
 
   أبلكيشن المناديب (TAG-239) بنفس الأوامر ومعاها `-t lib/main_rep.dart`، وكود الشركة للتجربة على dev هو `devco-choco`.
