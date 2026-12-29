@@ -150,7 +150,8 @@ Hosting rewrites (`firebase.json`): `/waha/**` ← `wahaProxy`، روابط ال
 | `event_drafts` | مسودات الحملات (C-05) | محدش بيقراها غير شاشة الإنشاء |
 | `receipts_transactions/{id}` | كل فاتورة اترفعت (مقبولة أو مرفوضة) | ID ثابت `rcpt_{campaignId}_{receiptNo}` لمنع التكرار |
 | `receipts_transactions/{id}/pending_photos/{uploadId}_p{part}_{chunk}` | صورة فاتورة رفعها على Storage فشل، مستنية السيرفر ينقلها (TAG-221) | المندوب صاحب الفاتورة بس بيكتبها، والسيرفر بيمسحها بعد النقل. القراية زي الفاتورة |
-| `daily_campaign_branch_sales` | تجميعة مبيعات يومية لكل فرع | `DailySalesAggregationService` |
+| `daily_campaign_branch_sales` | ملخص جاهز لكل حملة × فرع × يوم (TAG-263، `functions/daily_summary.js`، `schema: 2`) | السيرفر بس بيكتبه من triggers الفواتير. مقفول افتراضيًا (`system_settings/daily_summary.write`)، والشاشات تقراه بس لو `state_{campaignId}.ready` = true. التعريفات والتشغيل في `docs/05` |
+| `daily_summary_receipts` | اللي كل فاتورة ضافته للملخص (TAG-263) | السيرفر بس |
 | `campaign_stock_settlements` | تسويات «نهاية الأسبوع» للأرصدة | من شاشة أرصدة الفروع |
 | `chain_products_catalog` | أسعار المنتجات في السلاسل (من الفواتير) | ذكاء الأسعار |
 | `discovered_products_inbox` | منتجات جديدة لقاها الـ AI في الفواتير ومستنية اعتماد | |
@@ -427,6 +428,7 @@ Hosting rewrites (`firebase.json`): `/waha/**` ← `wahaProxy`، روابط ال
 | `onEventWrittenBranchStockAlerts` | Firestore trigger على `events/{id}` | TAG-152 (`branch_stock_alerts.js`): لما رصيد فرع يتغير وهو تحت الحد، بيكتب `branch_stock_alerts/{eventId}__{branchKey}` بـ `status: open`، وبيقفله (`resolved`) لما الرصيد يرجع فوق الحد أو الحملة تقف أو الفرع يتشال. الحد: `events.lowBranchStockThreshold` ← `system_settings/stock_alerts.lowBranchStockThreshold` ← 10. لوحة الحملات بتعرض المفتوح (`BranchStockAlertsBanner`) وفيها زرار تغيير الحد العام؛ التغيير بيبان في كل فرع مع أول حركة رصيد فيه |
 | `onReceiptPhotoPending` / `sweepPendingReceiptPhotos` | Firestore trigger على `receipts_transactions/{id}/pending_photos/{photoId}` / schedule كل 30 دقيقة | TAG-221 (`receipt_photo_store.js`): نقل صورة الفاتورة اللي رفعها فشل لـ Storage |
 | `onStockUsedWritten` | Firestore trigger على `events/{id}/stock_used/{bucket}` | TAG-218: بيستنى 5 ثواني بعد الصرف وينقل خصم كل الفروع على `allocatedPrizes` في كتابة واحدة. المفتاح والمتابعة: `functions/scripts/stock_used_status.js` (`--on`/`--off`/`--fold`). قبل الرجوع لـ functions أقدم من TAG-218: `--off`، دقيقة، `--fold`، وتأكد إن مفيش حاجة مستنية |
+| `onReceiptWrittenDailySummary` / `onEventWrittenDailySummary` / `checkDailySummaries` | Firestore triggers على `receipts_transactions/{id}` و`events/{id}` / schedule 4:30 القاهرة | TAG-263: الملخص اليومي للبوابة: تحديث مع كل فاتورة، إعادة حساب لما فروع الحملة تتغيّر، وفحص يومي بيصلّح ويقارن. ما بيكتبوش على الفاتورة ولا الحملة. أي تغيير في تعريف المبيعات أو اليوم أو الفرع أو الهدايا يتعمل في `daily_summary.js` والـ Dart والـ fixture مع بعض |
 | `listCampaignBranches` | callable | TAG-71: فروع حملة «كل الفروع» من غير سلسلة للمندوب الـ anonymous (بحقول الفحص بس) |
 | `saveCampaignProductSet` | callable (staff، 1GiB، 540s) | TAG-101: يكتب منتجات القواعد الكبيرة في `events/{id}/products` كـ version جديد (`write`)، أو يمسح الـ versions اللي الحملة مش بتقراها (`prune`) |
 | `resolveReceiptProductSets` | callable | TAG-101: لصفحة المندوب: أعضاء كل قاعدة من سطور الفاتورة دي بس (نفس استعلامات الصرف، ≤80 سطر) |

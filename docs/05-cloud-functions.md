@@ -39,6 +39,9 @@
 | `onReceiptPhotoPending` | Firestore `onDocumentCreated` على `receipts_transactions/{receiptId}/pending_photos/{photoId}` (512MiB، إعادة محاولة جوه الدالة) | `receipt_photo_store.js` | TAG-221: يجمّع أجزاء الصورة، يرفعها (`ifGenerationMatch: 0`)، يحط اللينك في الفاتورة في transaction، وبعدين يمسح الأجزاء |
 | `sweepPendingReceiptPhotos` | schedule `every 30 minutes` (512MiB) | `receipt_photo_store.js` | TAG-221: الفواتير اللي لسه `photo_upload.pending` بعد ما الـ trigger فشل |
 | `onStockUsedWritten` | Firestore `onDocumentWritten` على `events/{id}/stock_used/{bucket}` | `stock_used.js` | TAG-218: بيستنى 5 ثواني بعد الصرف وينقل خصم كل الفروع على `allocatedPrizes` في كتابة واحدة. شغال مع مفتاح `system_settings/claims.branchStockQueue` |
+| `onReceiptWrittenDailySummary` | Firestore `onDocumentWritten` على `receipts_transactions/{id}` | `daily_summary.js` | TAG-263: بيحدّث ملخص «حملة × فرع × يوم» في `daily_campaign_branch_sales`. بيطرح اللي الفاتورة ضافته قبل كده (`daily_summary_receipts/{receiptId}`) ويضيف الحالي في transaction، والترتيب بـ `updateTime`. الفاتورة بتتقري برّه الـ transaction علشان الصرف ما يستناش. مقفول لحد ما `system_settings/daily_summary.write` يبقى `true` |
+| `onEventWrittenDailySummary` | Firestore `onDocumentWritten` على `events/{id}` | `daily_summary.js` | TAG-263: لما قايمة فروع الحملة تتغيّر بس، بيعيد حساب الفواتير اللي فرعها اتغيّر |
+| `checkDailySummaries` | schedule `30 4 * * *` Africa/Cairo | `daily_summary.js` | TAG-263: بيعدّ أي فاتورة حدثها ضاع، وبعدها يقارن الملخص بالفواتير. لو فضل فرق: لوج ERROR، والشاشات ترجع للفواتير (`state_{campaignId}.ready = false`) |
 | `listCampaignBranches` | callable (rate limit `campaignBranches`) | `public_company_slugs.js` | TAG-71: فروع حملة شغالة مالهاش `branchIds` ولا سلسلة (نفس نتيجة `getBranchesForEvent`) بالحقول اللي الفحص بيستعملها بس (من غير السجل التجاري)، للمندوب الـ anonymous |
 | `saveCampaignProductSet` | callable (staff، 1GiB، 540s) | `campaign_product_set.js`, `product_set.js` | TAG-101: `write` يكتب version جديد لمنتجات القواعد (BulkWriter، مستند `_meta_` آخر حاجة، ويرفض لو التساويين ما اتحققوش) ويرجّع الملخصات. `prune` يمسح الـ versions اللي الحملة مش بتقراها |
 | `resolveReceiptProductSets` | callable | `campaign_product_set.js` | TAG-101: صفحة المندوب تبعت سطور الفاتورة (≤80) وترجع أعضاء كل قاعدة set-backed اللي السطور دي لمستهم بس (2 إلى 6 استعلامات). الحملة لازم تكون نشطة لغير الـ staff |
@@ -77,3 +80,15 @@
 
 * `npm test`: 29 ملف unit (`node --test`) + `gemini_gateway_test.js`. آخر تشغيل (2026-11-26): **300 نجح، 0 فشل** + 5 اختبارات gateway.
 * `npm run test:emulator`: اختبارات على Firestore/Auth/Functions emulators (`*.emulator.test.js`) بمشروع `demo-tashil`.
+
+## الملخص اليومي (TAG-263)
+
+كود واحد بيحسب: `functions/daily_summary.js`، ونفس الحالات للسيرفر والتطبيق في `test/fixtures/daily_summary_cases.json`.
+
+* **مقبولة:** قاعدة الشاشات (`isValidInvoice`).
+* **المبيعات:** `target_company_total`، ولو مش موجود `total_value`، والصفر بيفضل صفر.
+* **اليوم:** `dayType: receipt` = التاريخ المطبوع، ولو مش مقروء يوم الرفع. `dayType: upload` = يوم الرفع (صفحة «الفواتير»)، ومن غير قوايم هدايا وأصناف. الاتنين بتوقيت القاهرة، ومن غير تاريخ خالص = `nodate`، وعمره ما بيبقى «النهارده».
+* **الفرع:** زي `PortalBranchIndex.branchOf`. مش مؤكد = `branchKey: unknown`.
+* **الشاشات بتقرا منه** بس لو `daily_campaign_branch_sales/state_{campaignId}.ready == true`، وغير كده من الفواتير.
+
+التشغيل بـ `functions/scripts/daily_summary.js` (من غير اختيار = مقارنة، قراية بس): `--write on`، ثم `--backfill`، ثم مقارنة لحد ما `different` يبقى 0، ثم `--show on` (بيرفض لو فيه فرق). الرجوع: `--show off` للحملة أو `--write off` للكل. الكتابة على الإنتاج لازم `--approved-by`. لو `contribution` اتغيّرت، زوّد `REV`.
