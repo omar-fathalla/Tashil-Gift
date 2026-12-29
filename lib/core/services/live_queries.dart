@@ -79,6 +79,10 @@ class LiveQueries implements DataFreshnessView {
   bool get blocksExport =>
       state != DataFreshness.idle && state != DataFreshness.confirmed;
 
+  /// Everything a notice, an export or an edit lock depends on. A screen shows
+  /// a change of it at once, and may wait with the numbers (TAG-261).
+  Object get status => (state, error, isRefreshing, hasAll);
+
   /// Grows with every snapshot of any query, for memoized numbers.
   int get revision =>
       _queries.values.fold(0, (sum, q) => sum + q.freshness.revision);

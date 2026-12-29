@@ -16,6 +16,7 @@ import '../../../core/constants/country_currency_config.dart';
 import '../../../core/localization/app_strings.dart';
 import '../../../core/services/firebase_service.dart';
 import '../../../core/services/live_data_freshness.dart';
+import '../../../core/services/live_pace.dart';
 import '../../../core/services/live_queries.dart';
 import '../../../core/widgets/live_queries_placeholder.dart';
 import '../../../core/widgets/saved_data_notice.dart';
@@ -156,7 +157,7 @@ class CampaignsComparisonAnalyticsScreen extends ConsumerStatefulWidget {
 }
 
 class _CampaignsComparisonAnalyticsScreenState
-    extends ConsumerState<CampaignsComparisonAnalyticsScreen> {
+    extends ConsumerState<CampaignsComparisonAnalyticsScreen> with LivePace {
   /// TAG-193: the brand portal's picked branch; null = all branches.
   PortalBranchFilter? _portalBranch;
 
@@ -204,11 +205,10 @@ class _CampaignsComparisonAnalyticsScreenState
 
   /// TAG-194: every live query behind the numbers. Exports stay closed until
   /// the server confirmed all of them.
-  late final LiveQueries _queries = LiveQueries(
-    onChanged: () {
-      if (mounted) setState(() {});
-    },
-  );
+  late final LiveQueries _queries = LiveQueries(onChanged: liveDataChanged);
+
+  @override
+  Object get liveStatus => _queries.status;
 
   @override
   void initState() {
@@ -494,7 +494,9 @@ class _CampaignsComparisonAnalyticsScreenState
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => paced(context, () => _compute(context));
+
+  Widget _compute(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final strings = AppStrings.of(ref);
@@ -4864,7 +4866,7 @@ class _CampaignsComparisonAnalyticsScreenState
                         ),
                         onPressed: _queries.blocksExport
                             ? null
-                            : () => _exportPortfolioCsv(summaries, currency, isAr),
+                            : withLatest('csv', () => _exportPortfolioCsv(summaries, currency, isAr)),
                       ),
                     ),
                   ],

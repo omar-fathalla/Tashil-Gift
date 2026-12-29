@@ -9,6 +9,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:excel/excel.dart' hide Border;
 import '../../../core/services/firebase_service.dart';
 import '../../../core/services/live_data_freshness.dart';
+import '../../../core/services/live_pace.dart';
 import '../../../core/widgets/report_scope_line.dart';
 import '../../../core/widgets/saved_data_notice.dart';
 import '../../../core/services/retail_chains_service.dart';
@@ -84,7 +85,7 @@ class CampaignReportsScreen extends ConsumerStatefulWidget {
 }
 
 class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
-    with AutomaticKeepAliveClientMixin {
+    with AutomaticKeepAliveClientMixin, LivePace {
   /// TAG-193: the brand portal's picked branch; null = all branches.
   PortalBranchFilter? _portalBranch;
 
@@ -268,11 +269,15 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
   Stream<QuerySnapshot>? _transactionsStream;
 
   // TAG-192: are the receipts on screen confirmed by the server?
-  late final LiveDataFreshness _freshness = LiveDataFreshness(
-    onChanged: () {
-      if (mounted) setState(() {});
-    },
-  );
+  late final LiveDataFreshness _freshness = LiveDataFreshness(onChanged: liveDataChanged);
+
+  // The admin's own screens act on what they show (refuse, re-check, delete),
+  // so there every update shows at once.
+  @override
+  bool get pacesUpdates => widget.isEmbedded;
+
+  @override
+  Object get liveStatus => (_freshness.state, _freshness.error, _freshness.isRefreshing);
 
   Future<void> _refreshFromServer(FirebaseFirestore firestore) async {
     final answered = await _freshness.refresh();
@@ -388,6 +393,10 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    return paced(context, () => _compute(context));
+  }
+
+  Widget _compute(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     FirebaseFirestore? firestore;
@@ -465,7 +474,8 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
     final effectiveEventId = _selectedEvent?.id ?? (_selectedEventId != null && _selectedEventId != 'ALL' && _selectedEventId != 'all' ? _selectedEventId : null);
     final persistentKey = _lastStreamsKey!;
 
-    return StreamBuilder<List<BranchModel>>(
+    return PacedStreamBuilder<List<BranchModel>>(
+      pacesUpdates: pacesUpdates,
       stream: _branchesStream,
       builder: (context, branchesSnapshot) {
         if (branchesSnapshot.hasData && branchesSnapshot.data!.isNotEmpty) {
@@ -474,7 +484,8 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
         final dbBranches = branchesSnapshot.data ?? _persistentBranchesCache['all'] ?? [];
         final isLocked = widget.lockedCompanySlug != null && widget.lockedCompanySlug!.isNotEmpty;
 
-        return StreamBuilder<QuerySnapshot>(
+        return PacedStreamBuilder<QuerySnapshot>(
+          pacesUpdates: pacesUpdates,
           stream: _eventsStream,
           builder: (context, eventsSnapshot) {
             if (eventsSnapshot.hasData && eventsSnapshot.data!.docs.isNotEmpty) {
@@ -513,7 +524,8 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
               }
             }
 
-            return StreamBuilder<QuerySnapshot>(
+            return PacedStreamBuilder<QuerySnapshot>(
+              pacesUpdates: pacesUpdates,
               stream: _transactionsStream,
               builder: (context, _) {
                 // The stream writes the receipts of its own campaign here, so a
@@ -922,7 +934,7 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
                   branchesCount: sortedBranches.length,
                   matchingInvoicesCount: filteredTransactions.length,
                   totalInvoicesCount: totalCampaignTransactions > 0 ? totalCampaignTransactions : filteredTransactions.length,
-                  onExportExcel: () => _exportAnalyticsExcel(
+                  onExportExcel: withLatest('excel', () => _exportAnalyticsExcel(
                     context: context,
                     filteredTransactions: filteredTransactions,
                     sortedProducts: sortedProducts,
@@ -930,8 +942,8 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
                     effectiveCompanyName: effectiveCompanyName.isNotEmpty ? effectiveCompanyName : 'Tashil_Gift',
                     isAr: isAr,
                     activeCountry: activeCountry,
-                  ),
-                  onExportCSV: () => _exportAnalyticsCSV(
+                  )),
+                  onExportCSV: withLatest('csv', () => _exportAnalyticsCSV(
                     context: context,
                     filteredTransactions: filteredTransactions,
                     sortedProducts: sortedProducts,
@@ -939,7 +951,7 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
                     effectiveCompanyName: effectiveCompanyName.isNotEmpty ? effectiveCompanyName : 'Tashil_Gift',
                     isAr: isAr,
                     activeCountry: activeCountry,
-                  ),
+                  )),
                   isMobile: isMobile,
                   isCompact: isCompact,
                   isLockedToCompany: isLockedToCompany,
