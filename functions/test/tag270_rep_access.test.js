@@ -163,6 +163,30 @@ test("companies: two, none, and a campaign of every branch", async () => {
   assert.deepStrictEqual(await at("c1", "u3"), [["beta", ["e3"]]]);
 });
 
+test("closed campaigns, and ones without isActive, are not even read", async () => {
+  const noField = campaign("old");
+  delete noField.isActive;
+  const { db, a } = world({
+    "events/e1": campaign("acme"),
+    "events/e2": campaign("closed", { isActive: false }),
+    "events/e3": noField,
+  });
+  const read = [];
+  const spy = (q) => ({
+    where: (...args) => spy(q.where(...args)),
+    select: (...fields) => spy(q.select(...fields)),
+    get: async () => {
+      const snap = await q.get();
+      read.push(...snap.docs.map((d) => d.id));
+      return snap;
+    },
+  });
+  const collection = db.collection.bind(db);
+  db.collection = (name) => (name === "events" ? spy(collection(name)) : collection(name));
+  const r = await a.activate("b1", (await a.create("b1")).code);
+  assert.deepStrictEqual([ids(r), read], [[["acme", ["e1"]]], ["e1"]]);
+});
+
 test("a campaign that closes while the rep is signed in leaves status", async () => {
   const { db, a } = world({ "events/e1": campaign("acme") });
   await a.activate("b1", (await a.create("b1")).code);
