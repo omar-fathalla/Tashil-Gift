@@ -82,6 +82,7 @@ import '../../../core/widgets/portal_data_error_view.dart';
 import '../domain/campaign_load_state.dart';
 import '../domain/campaign_picker_mode.dart';
 import '../domain/campaign_min_spend.dart';
+import '../domain/branch_spend.dart';
 import '../domain/rep_branch_store.dart';
 import '../domain/wheel_chances.dart';
 import '../../../core/utils/receipt_image_calibrator.dart';
@@ -603,6 +604,23 @@ class _ClientReceiptUploadScreenState
       _repBranchIndex = index;
       _repBranch = branch;
     });
+    _prefetchBranchSpend();
+  }
+
+  final BranchSpendPrefetch _branchSpendPrefetch = BranchSpendPrefetch();
+
+  /// TAG-257: only for one campaign and a saved branch, never in the portal's
+  /// preview or for all offers.
+  void _prefetchBranchSpend() {
+    final event = _activeEvent;
+    final branch = _repBranch;
+    if (event == null || branch == null || widget.isPortalPreview || _isAutoAll) return;
+    _branchSpendPrefetch.ask(
+      ref.read(branchSpendCacheProvider),
+      ref.read(branchSpendLoaderProvider),
+      event,
+      branch.nameIn(event),
+    );
   }
 
   Future<void> _setRepBranch(PortalBranchOption? branch) async {

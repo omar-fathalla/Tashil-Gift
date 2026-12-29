@@ -135,4 +135,27 @@ class BranchSpendCache {
   }
 }
 
+/// TAG-257: asks for today's log of the rep's saved branch when the page knows
+/// it, before «الرصيد» is pressed. The window joins that call or shows its
+/// answer. One per page: each campaign, branch and day is asked for once,
+/// however it ends; a failure is silent and the window asks for itself.
+class BranchSpendPrefetch {
+  final _asked = <BranchSpendQuery>{};
+
+  /// [branch] is the name as [event] writes it. The query must equal the one
+  /// the window opens with, or the window would ask again.
+  void ask(BranchSpendCache cache, BranchSpendLoader load, EventModel event, String? branch) {
+    final name = branch?.trim() ?? '';
+    if (event.id.isEmpty || name.isEmpty || !event.branchNames.any((b) => b.trim() == name)) return;
+    final now = DateTime.now();
+    final query = BranchSpendQuery(
+      campaignId: event.id,
+      branchName: name,
+      day: DateTime(now.year, now.month, now.day),
+    );
+    if (!_asked.add(query)) return;
+    cache.load(load, query).ignore();
+  }
+}
+
 final branchSpendCacheProvider = Provider<BranchSpendCache>((ref) => BranchSpendCache());

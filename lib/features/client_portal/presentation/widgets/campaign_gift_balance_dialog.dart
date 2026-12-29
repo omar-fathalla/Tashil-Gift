@@ -312,12 +312,7 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
 
               // C. Every stock row on its own branch: the branch id first, then
               // the full name, never a similar name (TAG-156, TAG-222).
-              for (final b in canonicalBranches) {
-                branchPrizesMap[b] = [
-                  for (final p in allPrizes)
-                    if (!p.isGeneral && liveEvent.rowIsBranch(p, b)) p,
-                ];
-              }
+              branchPrizesMap.addAll(liveEvent.rowsByBranch(allPrizes, canonicalBranches));
 
               // D. Branch Keys: Strictly 'all' + canonicalBranches ONLY (Zero Rogue Branches)
               final List<String> branchKeys = ['all', ...canonicalBranches];
