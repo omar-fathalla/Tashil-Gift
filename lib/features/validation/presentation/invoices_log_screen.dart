@@ -205,10 +205,17 @@ class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> with Live
       _exportWhenWhole != null ||
       _searchController.text.trim().isNotEmpty;
 
-  DailySummaryScope? get _summaryScope => DailySummary.scope(
-        widget.lockedCompanySlug,
-        (widget.lockedEventId ?? '').isNotEmpty ? widget.lockedEventId : _selectedCampaignId,
-      );
+  DailySummaryScope? get _summaryScope {
+    final campaignId = (widget.lockedEventId ?? '').isNotEmpty ? widget.lockedEventId! : _selectedCampaignId;
+    // A campaign without its own branch list takes the branches of the menu and
+    // the chart from the receipts, so it needs all of them.
+    final event = _persistentEventsCache[widget.lockedCompanySlug ?? 'all']?[campaignId];
+    if (event != null && event.branchNames.every((b) => b.trim().isEmpty)) return null;
+    return DailySummary.scope(widget.lockedCompanySlug, campaignId);
+  }
+
+  /// The scope the open queries were chosen for.
+  DailySummaryScope? _usedSummaryScope;
 
   // TAG-235: receipts opened from the search by number, which may be outside
   // the loaded period. A live query, so an edit or a delete shows here too.
@@ -3283,7 +3290,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
     }
 
     final activeFirestore = firestore;
-    final summaryScope = _summaryScope;
+    final summaryScope = _usedSummaryScope = _summaryScope;
     if (summaryScope == null) {
       _summaryReady = false;
     } else {
@@ -3322,6 +3329,11 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
               } catch (_) {}
             }
             _persistentEventsCache[eventsKey] = map;
+            if (_summaryScope != _usedSummaryScope) {
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (mounted) setState(() {});
+              });
+            }
           }
           final rawEventsMap = _persistentEventsCache[eventsKey] ?? const {};
           final eventsMap = isCampaignLocked
@@ -3564,6 +3576,15 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
       sortedBranches = dynamicBranches.toList()..sort();
     }
 
+    // TAG-264: the summary knows no text for a branch that is not certain, so
+    // the portal shows those receipts in one row, wherever the totals come from.
+    final knownBranches = !_isAdminView && _selectedCampaignId != 'all' && canonicalBranches.isNotEmpty
+        ? {for (final b in canonicalBranches) b.trim()}
+        : null;
+    String shownBranch(String name) => knownBranches == null || knownBranches.contains(name.trim())
+        ? name
+        : _normalizeBranchName('', const [], isAr);
+
     // Apply Filters
     final rawQuery = _searchController.text.trim();
     final query = rawQuery.toEnglishDigits().toLowerCase();
@@ -3585,7 +3606,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
       // 3. Branch Filter
       if (_selectedBranch != 'all') {
         final invCanonical = (inv['canonical_branch'] ?? '').toString();
-        if (invCanonical != _selectedBranch) {
+        if (shownBranch(invCanonical) != _selectedBranch) {
           return false;
         }
       }
@@ -3905,6 +3926,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
             child: _buildBranchInvoicesChartCard(
               allInvoices: allInvoices,
               canonicalBranches: sortedBranches,
+              shownBranch: shownBranch,
               colorScheme: colorScheme,
               strings: strings,
               activeCountry: activeCountry,
@@ -6335,6 +6357,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
   Widget _buildBranchInvoicesChartCard({
     required List<Map<String, dynamic>> allInvoices,
     required List<String> canonicalBranches,
+    required String Function(String name) shownBranch,
     required ColorScheme colorScheme,
     required AppStrings strings,
     required CountryCurrency activeCountry,
@@ -6382,13 +6405,13 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
 
     for (final r in rows ?? const <DailySummaryRow>[]) {
       if (r.accepted == 0) continue;
-      final b = r.branch?.name ?? _normalizeBranchName('', const [], isAr);
+      final b = shownBranch(r.branch?.name ?? '');
       branchInvoiceCounts[b] = (branchInvoiceCounts[b] ?? 0) + r.accepted;
       branchSalesMap[b] = (branchSalesMap[b] ?? 0.0) + r.sales;
       branchItemsMap[b] = (branchItemsMap[b] ?? 0) + r.units;
     }
     for (final inv in rows == null ? periodInvoices : const <Map<String, dynamic>>[]) {
-      final b = (inv['canonical_branch'] ?? '').toString().trim();
+      final b = shownBranch((inv['canonical_branch'] ?? '').toString().trim());
       if (b.isNotEmpty) {
         branchInvoiceCounts[b] = (branchInvoiceCounts[b] ?? 0) + 1;
         final total = (inv['target_company_total'] ?? inv['total_value'] ?? 0);

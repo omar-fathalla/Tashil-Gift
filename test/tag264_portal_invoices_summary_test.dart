@@ -65,19 +65,19 @@ class _World {
   static String day(DateTime d) =>
       '${d.year}-${'${d.month}'.padLeft(2, '0')}-${'${d.day}'.padLeft(2, '0')}';
 
-  Future<void> receipts(int count, {String status = 'accepted'}) async {
+  Future<void> receipts(int count, {String status = 'accepted', String id = '', String branchId = 'b1', String branch = 'سموحة'}) async {
     for (var i = 1; i <= count; i++) {
-      await db.collection('receipts_transactions').doc('$status$i').set({
+      await db.collection('receipts_transactions').doc('$status$id$i').set({
         'campaignId': camp,
         'companySlug': slug,
         'targetCompany': slug,
         'status': status,
         'is_valid': status == 'accepted',
-        'receipt_number': '$status$i',
+        'receipt_number': '$status$id$i',
         'timestamp': Timestamp.fromDate(now.subtract(Duration(milliseconds: i))),
         'target_company_total': 100.0,
-        'branch_id': 'b1',
-        'branch_detected': 'سموحة',
+        'branch_id': branchId,
+        'branch_detected': branch,
         'extracted_products': const [],
       });
     }
@@ -107,7 +107,12 @@ class _World {
       .doc('state_$camp')
       .set({'kind': 'state', 'campaignId': camp, 'companySlug': slug, 'ready': value});
 
-  Future<void> open(WidgetTester tester, {Size size = const Size(1400, 6000), ValueNotifier<bool>? visible}) async {
+  Future<void> open(
+    WidgetTester tester, {
+    Size size = const Size(1400, 6000),
+    ValueNotifier<bool>? visible,
+    List<String> branchNames = const ['سموحة', 'ميامي'],
+  }) async {
     final original = FlutterError.onError;
     FlutterError.onError = (details) {
       if (!details.toString().contains('A RenderFlex overflowed by')) original?.call(details);
@@ -121,8 +126,8 @@ class _World {
       'companySlug': slug,
       'targetCompany': slug,
       'branchIds': ['b1', 'b2'],
-      'branchNames': ['سموحة', 'ميامي'],
-      'isAllBranches': false,
+      'branchNames': branchNames,
+      'isAllBranches': branchNames.isEmpty,
       'isActive': true,
     });
     await tester.pumpWidget(ProviderScope(
@@ -310,6 +315,50 @@ void main() {
     visible.value = true;
     await w.settle(tester);
     expect(w.line.calls, ['newest', 'summary']);
+    await w.close(tester);
+  });
+
+  testWidgets('the branch chart is the same from the summary and from the receipts', (tester) async {
+    final w = _World();
+    await w.receipts(60);
+    await w.receipts(2, id: 'x', branchId: '', branch: 'محل مش معروف');
+    await w.receipts(1, id: 'y', branchId: '', branch: 'اسم تاني');
+    await w.summary(accepted: 60);
+    await w.summary(branch: '', name: '', accepted: 3);
+    await w.ready(true);
+    await w.open(tester);
+    void expectChart({int names = 1}) {
+      expect(find.text('إجمالي الفروع النشطة: 2 من أصل 2 فرع معتمد'), findsOneWidget);
+      expect(find.text('60 فاتورة'), findsOneWidget);
+      expect(find.text('3 فاتورة'), findsOneWidget);
+      expect(find.text('فرع غير محدد'), findsNWidgets(names));
+    }
+
+    expect(w.line.calls, ['newest', 'summary']);
+    expectChart();
+    // The row of the uncertain receipts opens them, counted from the receipts.
+    await tester.tap(find.text('فرع غير محدد'));
+    await w.settle(tester);
+    await w.line.release();
+    await w.settle(tester);
+    expect(find.textContaining('acceptedx1'), findsWidgets);
+    expect(find.textContaining('acceptedy1'), findsWidgets);
+    expect(find.textContaining('#accepted1'), findsNothing);
+    // The branch filter names the picked row too.
+    expectChart(names: 2);
+    await w.close(tester);
+  });
+
+  testWidgets('a campaign without its own branch list keeps the whole receipts', (tester) async {
+    final w = _World();
+    await w.receipts(60);
+    await w.summary();
+    await w.ready(true);
+    await w.open(tester, branchNames: const []);
+    expect(w.line.calls, contains('whole'));
+    await w.line.release();
+    await w.settle(tester);
+    expect(find.text('60 فاتورة'), findsOneWidget);
     await w.close(tester);
   });
 }
