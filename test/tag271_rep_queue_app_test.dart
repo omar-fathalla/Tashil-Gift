@@ -8,6 +8,7 @@ import 'dart:ui' as ui;
 import 'package:al_mraay/core/services/camera_recovery.dart';
 import 'package:al_mraay/core/services/firebase_service.dart';
 import 'package:al_mraay/core/theme/app_theme.dart';
+import 'package:al_mraay/features/client_portal/domain/rep_access.dart';
 import 'package:al_mraay/features/client_portal/domain/rep_entry.dart';
 import 'package:al_mraay/features/client_portal/domain/rep_entry_store.dart';
 import 'package:al_mraay/features/client_portal/domain/rep_queue.dart';
@@ -204,16 +205,29 @@ void main() {
     for (final r in receipts.entries) {
       await fs.collection('receipts_transactions').doc(r.key).set(r.value);
     }
+    const branch = RepBranch(id: 'smouha', name: 'سموحة');
+    await RepEntryStore().saveSignIn(branch, signedIn: true);
     await RepEntryStore().save(const RepEntry(slug: 'acme'));
+    final auth = MockFirebaseAuth(
+      signedIn: true,
+      mockUser: MockUser(isAnonymous: true, uid: 'rep-anon'),
+    );
     await t.runAsync(queue.start);
     await t.pumpWidget(
       ProviderScope(
         overrides: [
           firestoreProvider.overrideWithValue(fs),
-          firebaseAuthProvider.overrideWithValue(
-            MockFirebaseAuth(
-              signedIn: true,
-              mockUser: MockUser(isAnonymous: true, uid: 'rep-anon'),
+          firebaseAuthProvider.overrideWithValue(auth),
+          repAccessServiceProvider.overrideWithValue(
+            RepAccessService(
+              auth,
+              call: (_, _) async => {
+                'state': 'active',
+                'branch': branch.toJson(),
+                'companies': [
+                  for (final slug in ['acme', 'zeta']) {'slug': slug, 'name': slug},
+                ],
+              },
             ),
           ),
           cameraRecoveryProvider.overrideWithValue(null),
