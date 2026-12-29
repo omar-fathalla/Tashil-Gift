@@ -294,7 +294,9 @@ class ReceiptIssueDetail {
   final String labelAr;
   final String labelEn;
   final String value;
-  const ReceiptIssueDetail(this.icon, this.labelAr, this.labelEn, this.value);
+  /// TAG-255: keep a receipt number («a + b» too) left to right in Arabic.
+  final bool valueLtr;
+  const ReceiptIssueDetail(this.icon, this.labelAr, this.labelEn, this.value, {this.valueLtr = false});
 }
 
 /// Shows the unified issue dialog. [onPrimary] runs after the dialog closes
@@ -477,7 +479,8 @@ class ReceiptIssueDialog extends StatelessWidget {
                                       Expanded(
                                         child: Text(
                                           details[i].value,
-                                          textAlign: TextAlign.end,
+                                          textDirection: details[i].valueLtr ? TextDirection.ltr : null,
+                                          textAlign: details[i].valueLtr && ar ? TextAlign.start : TextAlign.end,
                                           style: font(fontSize: 14, fontWeight: FontWeight.w700, color: cs.onSurface),
                                         ),
                                       ),

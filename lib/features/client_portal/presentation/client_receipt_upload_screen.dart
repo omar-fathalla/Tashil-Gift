@@ -65,6 +65,7 @@ import '../../validation/presentation/widgets/receipt_validation_dialog.dart';
 import 'widgets/chances_cancelled_dialog.dart';
 import 'widgets/duplicate_receipt_details.dart';
 import 'widgets/receipt_issue_dialog.dart';
+import 'widgets/scanned_receipt_details.dart';
 import 'widgets/campaign_gift_balance_dialog.dart';
 import 'widgets/campaign_brief_dialog.dart';
 import 'widgets/promoter_invoices_dialog.dart';
@@ -2062,6 +2063,7 @@ class _ClientReceiptUploadScreenState
       if (isUnusableReceiptNumber(candidateReceiptNumber)) {
         _showIssue(
           ReceiptIssueKind.unreadable,
+          scan: result,
           subtitle: _isAr
               ? kUnreadableReceiptNumberAr
               : 'The receipt number could not be read. Retake a clear photo showing the full receipt number.',
@@ -2157,7 +2159,7 @@ class _ClientReceiptUploadScreenState
             return BranchStockGate.blocksBranch(q.campaign, key);
           });
           if (allOutOfStock) {
-            _showNoStock();
+            _showNoStock(scan: result);
             return;
           }
           // Upload to Firebase Storage
@@ -2576,6 +2578,7 @@ class _ClientReceiptUploadScreenState
         wheelChances,
       )) {
         _showNoStock(
+          scan: result,
           branch: stockBranchKey,
           offerOnly: BranchStockGate.onlyOfferIsOut(
             _activeEvent,
@@ -3276,8 +3279,13 @@ class _ClientReceiptUploadScreenState
       AppStrings.fromLocale(ref.read(localeProvider).languageCode);
 
   /// TAG-152 / TAG-191: [offerOnly] when only this receipt's gifts ran out.
-  void _showNoStock({String branch = '', bool offerOnly = false}) => _showIssue(
+  void _showNoStock({
+    String branch = '',
+    bool offerOnly = false,
+    AiReceiptAnalysisResult? scan,
+  }) => _showIssue(
     ReceiptIssueKind.branchNoStock,
+    scan: scan,
     title: offerOnly
         ? _strings.repOfferNoStockTitle
         : _strings.repBranchNoStockTitle,
@@ -3296,7 +3304,7 @@ class _ClientReceiptUploadScreenState
     String? errorCode,
     VoidCallback? onPrimary,
     // TAG-168: a refused scan and its spend threshold, for the items that
-    // were not counted.
+    // were not counted. TAG-255: also its number and branch.
     AiReceiptAnalysisResult? scan,
     double minimumSpend = 0,
   }) {
@@ -3322,7 +3330,14 @@ class _ClientReceiptUploadScreenState
       kind: kind,
       isArabic: _isAr,
       chips: chips,
-      details: details,
+      // TAG-255: which receipt this is, unless the caller has its own rows.
+      details: details.isEmpty && scan != null
+          ? scannedReceiptDetails(
+              scan,
+              event: _activeEvent ?? widget.event,
+              isAr: _isAr,
+            )
+          : details,
       extraReasons: extraReasons.where((r) => r.trim().isNotEmpty).toList(),
       uncounted: uncounted,
       currency: currency,
@@ -3703,6 +3718,7 @@ class _ClientReceiptUploadScreenState
       );
       _showIssue(
         ReceiptIssueKind.catalogRetry,
+        scan: result,
         chips: _receiptChips(
           result,
           minimumSpend: _closestSpendThreshold(campaigns),
@@ -3736,6 +3752,7 @@ class _ClientReceiptUploadScreenState
     );
     _showIssue(
       ReceiptIssueKind.nearMissRetake,
+      scan: result,
       chips: _receiptChips(result, minimumSpend: miss.threshold, currency: cur),
       extraReasons: [
         _isAr
@@ -4238,11 +4255,7 @@ class _ClientReceiptUploadScreenState
             .map((p) => p.toJson())
             .toList(),
         'store_chain_detected': result.storeChainDetected,
-        ...ReceiptBranchResolver.firestoreFields(
-          _activeEvent ?? widget.event,
-          detectedName: result.branchDetected,
-          receiptNumber: result.receiptNumber,
-        ),
+        ...scannedBranchFields(result, _activeEvent ?? widget.event),
         'is_branch_matched': result.isBranchMatched,
         if (_lastBranchLoad.isNotEmpty) 'branch_load': _lastBranchLoad,
         if (_lastCatalogLoad.isNotEmpty) 'catalog_load': _lastCatalogLoad,
