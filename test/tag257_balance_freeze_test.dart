@@ -268,6 +268,30 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('an answer that came before the tap shows at once, and one call updates it', (tester) async {
+      final e = _event('a', prizes: [_row(12, _smouha)]);
+      await db.collection('events').doc('a').set(e.toFirestore());
+      await pin(e);
+      await open(tester, ClientReceiptUploadScreen(event: e));
+      answer.complete(spend);
+      await tester.pumpAndSettle();
+      expect(asked, hasLength(1));
+
+      answer = Completer(); // The update is still on its way.
+      final ar = AppStrings.fromLocale('ar');
+      await openBalance(tester);
+      expect(find.text(ar.repBalanceInvoices(3)), findsOneWidget);
+      expect(find.text(ar.repBalanceLogFailed), findsNothing);
+      expect(asked, hasLength(2));
+      expect(asked.toSet(), hasLength(1));
+
+      answer.complete(const BranchSpend(invoices: 4, gifts: []));
+      await pumps(tester);
+      expect(find.text(ar.repBalanceInvoices(4)), findsOneWidget);
+      expect(asked, hasLength(2));
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('a failure is silent and not repeated; the window asks for itself', (tester) async {
       final e = _event('a', prizes: [_row(12, _smouha)]);
       await db.collection('events').doc('a').set(e.toFirestore());
