@@ -9,6 +9,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../../../core/utils/firestore_same_data.dart';
 import '../../../core/utils/in_app_browser_detect.dart';
 import '../../../core/utils/leave_page_guard.dart' show browserUserAgent;
 import '../../../core/utils/receipt_scan_checks.dart';
@@ -1012,6 +1013,7 @@ class _ClientReceiptUploadScreenState
       // Active campaigns only. A bare event link reads that one document.
       // A company link lists active events for that slug.
       if (slug.isEmpty && targetEventId != null && targetEventId.isNotEmpty) {
+        Map<String, dynamic>? seen;
         _eventSubscription = firestore
             .collection('events')
             .doc(targetEventId)
@@ -1026,6 +1028,14 @@ class _ClientReceiptUploadScreenState
               if (!snap.exists) {
                 _setLoadFailure(CampaignLoadState.noCampaign);
                 return;
+              }
+              if (widget.appHost != null) {
+                // Only the metadata changed: the campaign is already here.
+                final data = snap.data();
+                if (_activeEvent != null && sameFirestoreData(data, seen)) {
+                  return;
+                }
+                seen = data;
               }
               _applyLiveEventDocs(
                 [snap],
@@ -3777,7 +3787,7 @@ class _ClientReceiptUploadScreenState
           ),
       ],
       chances: chancesCard
-          ? (won: dup.resumeGiftsWon, left: dup.resumeChances)
+          ? (won: dup.resumeGiftsWon, left: dup.resumeChances, strings: _strings)
           : null,
       onPrimary: () => go = true,
     );
