@@ -475,7 +475,7 @@ class RepQueueController extends ChangeNotifier with WidgetsBindingObserver impl
       (i) => i.status == RepQueueStatus.waitingStock || (i.status.isFinal && i.seenAtMs == null),
     );
     final (IconData icon, String title, String body) = switch (0) {
-      _ when !_online && waiting > 0 => (Icons.schedule, s.waitingTitle(waiting), s.waitingBody),
+      _ when !_online && waiting > 0 => (Icons.schedule, s.waitingTitle(waiting), s.waitingBody(waiting)),
       _ when ready > 0 => (Icons.redeem, s.readyTitle(ready), s.readyBody),
       _ when waiting > 0 => (Icons.sync, s.sendingTitle(waiting), s.sendingBody),
       _ when other + unreadable > 0 => (

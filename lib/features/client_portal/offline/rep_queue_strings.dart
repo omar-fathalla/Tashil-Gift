@@ -30,8 +30,10 @@ class RepQueueStrings {
   String waitingTitle(int n) => isAr
       ? _count(n, one: 'مستنية النت', two: 'مستنيين النت', many: 'مستنية النت')
       : (n == 1 ? '1 receipt waits for the internet' : '$n receipts wait for the internet');
-  String get waitingBody =>
-      _('هيتبعتوا لوحدهم أول ما النت يرجع', 'They are sent on their own when the internet is back');
+  String waitingBody(int n) => _(
+    '${n == 1 ? 'هتتبعت لوحدها' : 'هيتبعتوا لوحدهم'} أول ما النت يرجع',
+    '${n == 1 ? 'It is' : 'They are'} sent on ${n == 1 ? 'its' : 'their'} own when the internet is back',
+  );
   String sendingTitle(int n) => isAr
       ? _count(n, one: 'بتتبعت', two: 'بيتبعتوا', many: 'بتتبعت')
       : (n == 1 ? '1 receipt is being sent' : '$n receipts are being sent');
@@ -90,7 +92,7 @@ class RepQueueStrings {
   String menu(int n) => n == 0 ? listTitle : '$listTitle (${Bidi.ltr('$n')})';
   String get listEmpty => _('مفيش فواتير مستنية', 'No receipts are waiting');
   String get listOffline => _(
-    'مفيش نت دلوقتي. هيتبعتوا لوحدهم أول ما يرجع.',
+    'مفيش نت دلوقتي. اللي مستني هيتبعت لوحده أول ما يرجع.',
     'No internet now. They are sent on their own when it is back.',
   );
   String get listSending => _(
