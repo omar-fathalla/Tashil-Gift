@@ -35,7 +35,6 @@ import 'widgets/branch_chain_analytics_charts.dart';
 import '../../../core/utils/responsive.dart';
 
 
-/// High-performance data structure for memoized report analytics
 typedef _ReportExport = void Function({
   required BuildContext context,
   required List<QueryDocumentSnapshot> filteredTransactions,
@@ -46,6 +45,7 @@ typedef _ReportExport = void Function({
   required CountryCurrency activeCountry,
 });
 
+/// High-performance data structure for memoized report analytics
 class _ReportAggregationResult {
   final int totalScans;
   final int acceptedInvoices;
@@ -651,11 +651,11 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
     }
   }
 
-  /// The numbers of [rows], the server's ready totals (TAG-263).
   String _branchLabel(PortalBranchOption? branch, bool isAr) => branch == null
       ? (isAr ? 'فرع غير محدد' : 'Unspecified Branch')
       : _portalIndex?.refresh(branch).name ?? branch.name;
 
+  /// The numbers of [rows], the server's ready totals (TAG-263).
   _ReportAggregationResult _aggregateSummary(
     List<DailySummaryRow> rows, {
     required bool isAr,
