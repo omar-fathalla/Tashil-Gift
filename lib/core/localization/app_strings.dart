@@ -2084,7 +2084,7 @@ class AppStrings {
       _t(ar: _arabicGifts(n), en: n == 1 ? '1 gift' : '$n gifts', hi: '$n उपहार');
   String get repStockRemaining => _t(ar: 'الباقي', en: 'Left', hi: 'बचे हुए');
   String get repGivenTotal => _t(ar: 'اتصرف', en: 'Given', hi: 'दिए गए');
-  String get repGivenDay => _t(ar: 'اليوم', en: 'Day', hi: 'दिन');
+  String get repGivenDay => _t(ar: 'التاريخ', en: 'Date', hi: 'तारीख');
   String get repGivenYesterday => _t(ar: 'امبارح', en: 'Yesterday', hi: 'कल');
   String get repGivenAll => _t(ar: 'الكل', en: 'All', hi: 'सभी');
   String get repGivenOther => _t(ar: 'هدايا تانية', en: 'Other gifts', hi: 'अन्य उपहार');

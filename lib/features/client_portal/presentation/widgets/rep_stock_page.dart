@@ -115,7 +115,7 @@ class _RepStockPageState extends ConsumerState<RepStockPage> {
       if (_given) ...[..._dayPicker(context, strings), gap],
       if (events.isEmpty) _note(context, Icons.info_outline_rounded, strings.repBranchInNoCampaign),
       for (final e in events) ...[
-        if (now.events.length > 1) Text(e.eventName, style: Theme.of(context).textTheme.titleMedium),
+        if (events.length > 1) Text(e.eventName, style: Theme.of(context).textTheme.titleMedium),
         if (_given) _givenIn(context, strings, e) else ..._leftIn(context, strings, e),
         gap,
       ],

@@ -206,7 +206,9 @@ void main() {
     await _balance(t);
     final page = find.byType(RepStockPage);
     expect(page, findsOneWidget);
-    expect(find.descendant(of: page, matching: find.text('حملة الفرع')), findsOneWidget);
+    expect(find.text('20 هدية'), findsOneWidget);
+    // One campaign is left, so its name says nothing.
+    expect(find.descendant(of: page, matching: find.text('حملة الفرع')), findsNothing);
     expect(find.descendant(of: page, matching: find.text('حملة تانية')), findsNothing);
     expect(find.text('قلم'), findsNothing);
     await _tap(t, 'المنصرف');
