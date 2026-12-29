@@ -148,6 +148,13 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       final scan = find.widgetWithText(FilledButton, 'فحص الفاتورة بالذكاء الاصطناعي');
       expect(tester.getRect(scan).bottom, lessThanOrEqualTo(755));
+      for (final label in [AppStrings('ar').repAppNextPart, AppStrings('ar').repAppClear]) {
+        expect(
+          tester.getRect(find.text(label)).bottom,
+          lessThanOrEqualTo(tester.getRect(scan).top),
+          reason: label,
+        );
+      }
       expect(tester.takeException(), isNull);
     });
   }

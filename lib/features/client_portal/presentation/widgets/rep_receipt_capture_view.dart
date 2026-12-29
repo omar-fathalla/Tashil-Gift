@@ -318,20 +318,22 @@ class RepReceiptCaptureView extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         spacing: TashilSpacing.lg,
                         children: [
-                          EnterMotion(
-                            child: _CampaignCard(
-                              title: title,
-                              campaignName: campaignName,
-                              message: message,
-                              logoUrl: logoUrl,
-                              minSpendLabel: strings.minSpendPrefix,
-                              minSpendText: minSpendText,
+                          // With a photo its place goes to the photo and its buttons.
+                          if (partCount == 0)
+                            EnterMotion(
+                              child: _CampaignCard(
+                                title: title,
+                                campaignName: campaignName,
+                                message: message,
+                                logoUrl: logoUrl,
+                                minSpendLabel: strings.minSpendPrefix,
+                                minSpendText: minSpendText,
+                              ),
                             ),
-                          ),
                           if (campaigns.length > 1)
-                            EnterMotion(order: 1, child: _campaignPicker(context)),
+                            EnterMotion(key: const ValueKey('picker'), order: 1, child: _campaignPicker(context)),
                           ?queueCard,
-                          EnterMotion(order: 2, child: _customerFields(context)),
+                          EnterMotion(key: const ValueKey('customer'), order: 2, child: _customerFields(context)),
                         ],
                       ),
                     ),
