@@ -23,6 +23,7 @@ import '../../../core/localization/app_strings.dart';
 import '../../admin/domain/event_model.dart';
 import '../../admin/domain/company_gift_model.dart';
 import '../domain/daily_branch_sales_model.dart';
+import '../domain/daily_summary.dart';
 import '../domain/portal_scope.dart';
 import '../domain/portal_branch_filter.dart';
 import 'widgets/portal_branch_scope.dart';
@@ -79,6 +80,15 @@ class _DailyBranchSalesScreenState extends ConsumerState<DailyBranchSalesScreen>
   String _searchQuery = '';
   final TextEditingController _searchController = TextEditingController();
   bool _isExporting = false;
+  /// TAG-263: the numbers come from the server's ready totals.
+  bool _fromSummary = false;
+
+  /// TAG-263: null when more than one campaign is shown.
+  DailySummaryScope? get _summaryScope {
+    final slug = (widget.lockedCompanySlug ?? '').toLowerCase().trim();
+    return DailySummary.scope(slug, PortalScope.lockedId(widget.lockedEventId) ?? _selectedEventId);
+  }
+
   /// TAG-194: every live query behind the numbers. Exports stay closed until
   /// the server confirmed all of them.
   late final LiveQueries _queries = LiveQueries(onChanged: liveDataChanged);
@@ -112,6 +122,11 @@ class _DailyBranchSalesScreenState extends ConsumerState<DailyBranchSalesScreen>
     final source = ref.read(liveQuerySourceProvider);
     final scope = '$slug:${locked ?? ''}';
 
+    // TAG-263: one campaign whose ready totals are confirmed needs no receipts.
+    final summary = _summaryScope;
+    final ready = summary == null ? const AsyncData(false) : ref.watch(dailySummaryReadyProvider(summary));
+    _fromSummary = ready.value ?? false;
+
     Query receipts = db.collection('receipts_transactions');
     if (slug.isNotEmpty) {
       receipts = PortalScope.receipts(db, slug, campaignId: locked);
@@ -128,8 +143,20 @@ class _DailyBranchSalesScreenState extends ConsumerState<DailyBranchSalesScreen>
         source,
         db.collection('company_gifts').where('companySlug', isEqualTo: slug.toLowerCase()),
         cacheKey: 'daily/gifts/$slug',
-      )
-      ..open('receipts', source, receipts, cacheKey: 'daily/receipts/$scope');
+      );
+    if (_fromSummary) {
+      _queries.open(
+        'receipts',
+        source,
+        DailySummary.query(db, summary!),
+        cacheKey: 'daily/summary/${summary.companySlug}:${summary.campaignId}',
+      );
+    } else if (ready.hasValue || ready.hasError) {
+      _queries.open('receipts', source, receipts, cacheKey: 'daily/receipts/$scope');
+    } else {
+      // Another campaign's totals must not be read as this one's receipts.
+      _queries.close('receipts');
+    }
   }
 
   @override
@@ -490,6 +517,9 @@ class _DailyBranchSalesScreenState extends ConsumerState<DailyBranchSalesScreen>
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    // Out of [paced]: a hidden screen does not compute, and keeps the answer.
+    final summary = _summaryScope;
+    if (summary != null) ref.watch(dailySummaryReadyProvider(summary));
     return paced(context, () => _compute(context));
   }
 
@@ -526,7 +556,7 @@ class _DailyBranchSalesScreenState extends ConsumerState<DailyBranchSalesScreen>
     }
 
     _openQueries(activeDb, effectiveSlug);
-    if (!_queries.hasAll) return LiveQueriesPlaceholder(queries: _queries);
+    if (!_queries.hasAll || _queries.docs('receipts') == null) return LiveQueriesPlaceholder(queries: _queries);
 
     final isCampaignLocked = widget.lockedEventId != null && widget.lockedEventId!.isNotEmpty;
     if (isCampaignLocked && _selectedEventId != widget.lockedEventId) {
@@ -536,6 +566,7 @@ class _DailyBranchSalesScreenState extends ConsumerState<DailyBranchSalesScreen>
       _queries.docs('events'),
       _queries.docs('gifts'),
       _queries.docs('receipts'),
+      _fromSummary,
       effectiveSlug,
       widget.lockedEventId,
       _selectedEventId,
@@ -590,7 +621,8 @@ class _DailyBranchSalesScreenState extends ConsumerState<DailyBranchSalesScreen>
       for (final d in _queries.docs('gifts') ?? const <QueryDocumentSnapshot>[]) CompanyGiftModel.fromFirestore(d),
     ];
     final unFilteredTransactions = [
-      for (final d in _queries.docs('receipts') ?? const <QueryDocumentSnapshot>[]) d.data() as Map<String, dynamic>,
+      if (!_fromSummary)
+        for (final d in _queries.docs('receipts') ?? const <QueryDocumentSnapshot>[]) d.data() as Map<String, dynamic>,
     ];
     final scopedTransactions = isCampaignLocked
         ? unFilteredTransactions.where((tx) => tx['campaignId']?.toString() == widget.lockedEventId).toList()
@@ -634,18 +666,38 @@ class _DailyBranchSalesScreenState extends ConsumerState<DailyBranchSalesScreen>
                     return b == null ? null : (id: b.id, name: b.name);
                   },
           );
-    final displayRecords = aggregate(rawTransactions);
+    final summary = _fromSummary ? _summaryRecords(targetDateStr, currentEvent) : null;
+    final displayRecords = summary?.records ?? aggregate(rawTransactions);
     // Same campaign, period and accepted-only rule as the numbers above.
-    final unknownBranch = branch == null
+    final unknownBranch = summary?.unknown ?? (branch == null
         ? 0
         : aggregate(scopedTransactions.where((tx) => branch.index.branchOf(tx) == null).toList())
-            .fold<int>(0, (n, r) => n + r.invoicesCount);
+            .fold<int>(0, (n, r) => n + r.invoicesCount));
     return (
       events: companyEvents,
       currentEvent: currentEvent,
       masterGifts: masterGifts,
       records: displayRecords,
       unknownBranch: unknownBranch,
+    );
+  }
+
+  /// The ready totals as the table shows them, for the picked day and branch.
+  ({List<DailyBranchSalesModel> records, int unknown}) _summaryRecords(String? day, EventModel? event) {
+    final rows = [
+      for (final r in DailySummary.rows(_queries.docs('receipts') ?? const []))
+        if (r.accepted > 0 && (day == null || r.day == day)) r,
+    ];
+    final split = _portalBranch == null ? null : DailySummary.split(rows, _portalBranch!);
+    String nameOf(PortalBranchOption? b) => b == null
+        ? DailySalesAggregationService.normalizeBranchName('', const [])
+        : _portalBranch?.branch.name ?? _portalIndex?.refresh(b).name ?? b.name;
+    return (
+      records: [
+        for (final r in split?.mine ?? rows)
+          r.toDailySales(campaignName: event?.eventName ?? '', branchName: nameOf(r.branch)),
+      ],
+      unknown: split?.unknownAccepted ?? 0,
     );
   }
 
