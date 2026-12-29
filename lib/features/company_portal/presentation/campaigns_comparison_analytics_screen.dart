@@ -10,6 +10,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart' hide TextDirection;
 
 import '../domain/portal_branch_filter.dart';
+import '../domain/portal_scope.dart';
 import 'widgets/portal_branch_scope.dart';
 import '../../../core/constants/country_currency_config.dart';
 import '../../../core/localization/app_strings.dart';
@@ -475,7 +476,7 @@ class _CampaignsComparisonAnalyticsScreenState
     final slug = widget.lockedCompanySlug;
     final source = ref.read(liveQuerySourceProvider);
     Query receipts = db.collection('receipts_transactions');
-    if (slug.isNotEmpty) receipts = receipts.where('companySlug', isEqualTo: slug);
+    if (slug.isNotEmpty) receipts = PortalScope.receipts(db, slug);
     _queries
       ..open(
         'events',

@@ -147,7 +147,7 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
       ..open(
         'receipts',
         source,
-        byCompany('receipts_transactions'),
+        slug.isEmpty ? db.collection('receipts_transactions') : PortalScope.receipts(db, slug, campaignId: locked),
         cacheKey: 'balances/receipts/$scope',
       );
   }
