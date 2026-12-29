@@ -277,6 +277,16 @@ class AppStrings {
     en: 'Failed to delete invoice. Please try again.',
     hi: 'रसीद हटाने में त्रुटि हुई। कृपया पुनः प्रयास करें।',
   );
+  String get deleteInvoiceNoStockRowTitle => _t(
+    ar: 'الهدية مش هترجع للرصيد',
+    en: 'The gift cannot go back to stock',
+    hi: 'उपहार स्टॉक में वापस नहीं जा सकता',
+  );
+  String deleteInvoiceNoStockRowMsg(String gifts) => _t(
+    ar: 'الفاتورة لسه ما اتمسحتش. مفيش رصيد لـ ($gifts) في فرع الفاتورة نرجّع عليه.\nتمسح الفاتورة من غير ما الهدية ترجع للرصيد؟',
+    en: 'The invoice is not deleted yet. Its branch has no stock row for ($gifts) to return to.\nDelete it without returning the gift?',
+    hi: 'रसीद अभी हटाई नहीं गई है। इसकी शाखा में ($gifts) के लिए कोई स्टॉक पंक्ति नहीं है।\nक्या उपहार लौटाए बिना इसे हटाएं?',
+  );
   String get deletingInvoiceProgress => _t(
     ar: 'جاري حذف الفاتورة وتفريغ بيانات البون...',
     en: 'Deleting invoice and clearing receipt data...',

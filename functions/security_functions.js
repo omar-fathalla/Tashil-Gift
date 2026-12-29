@@ -1852,7 +1852,7 @@ async function decrementCampaignPrizeImpl(request) {
 
 // Non-enumerable so index.js Object.assign does not expose it as a function group.
 Object.defineProperty(exports, "_testing", {
-  value: { NO_BRANCH_STOCK_MESSAGE, WHEEL_PICK_SENTINEL, pickWheelPrize, ruleGiftKeys, ruleGiftBook, openRuleSlots, playableChances, wheelLabelOfRow, strictBranchStock, isGeneralPrizeRow, findBestPrizeMatchIndex, resolvePrizeIndexForDecrement, resolveLadderStockRow, ladderRowConflicts, storeCodeFromReceiptNumber, branchIdFromStoreCode, findSharedPoolRow, sharedPoolEnabled, applyCampaignPrizeClaim, receiptUnitLimit,
+  value: { NO_BRANCH_STOCK_MESSAGE, normalizePrizeText, claimStarted, recordShards, WHEEL_PICK_SENTINEL, pickWheelPrize, ruleGiftKeys, ruleGiftBook, openRuleSlots, playableChances, wheelLabelOfRow, strictBranchStock, isGeneralPrizeRow, findBestPrizeMatchIndex, resolvePrizeIndexForDecrement, resolveLadderStockRow, ladderRowConflicts, storeCodeFromReceiptNumber, branchIdFromStoreCode, findSharedPoolRow, sharedPoolEnabled, applyCampaignPrizeClaim, receiptUnitLimit,
     piecesPerOffer, claimedUnits, recordClaimFailure, trimDecrementsToLimit, trimPatchToDecrements, planConsumingClaim },
   enumerable: false,
 });

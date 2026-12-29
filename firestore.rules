@@ -409,10 +409,12 @@ service cloud.firestore {
       allow read, write: if isSuperAdmin();
     }
 
+    // TAG-267: ready daily summaries. The server (Admin SDK) is the only
+    // writer, so no browser can wipe or overwrite its numbers, admins included.
     match /daily_campaign_branch_sales/{docId} {
       allow read: if isAdmin()
         || (sameCompany(resource.data.companySlug) && eventAllowed(resource.data.get('campaignId', '')));
-      allow write: if isAdmin();
+      allow write: if false;
     }
 
     match /campaign_stock_settlements/{docId} {

@@ -157,6 +157,11 @@ const { findAcceptedCopyHandler } = require("./receipt_accepted_copy");
 exports.findAcceptedCopy = onCall(callableOptions, (request) =>
   findAcceptedCopyHandler(db, request));
 
+const { deleteReceiptHandler } = require("./receipt_delete");
+/** TAG-233: admin-only: deletes a receipt and returns its gifts to the branch stock in one transaction. */
+exports.deleteReceipt = onCall(callableOptions, (request) =>
+  deleteReceiptHandler(db, request));
+
 const { saveCampaignEditHandler } = require("./campaign_edit_save");
 /** TAG-38: campaign edit save (admins). Stock merged from the stored rows; stockRev guards re-allocations. */
 exports.saveCampaignEdit = onCall(callableOptions, (request) =>
@@ -267,6 +272,41 @@ exports.onStockUsedWritten = onDocumentWritten(
         if (attempt >= 4) throw e;
       }
     }
+  },
+);
+
+// TAG-263: the ready totals per campaign, branch and day (daily_summary.js).
+// Off until system_settings/daily_summary.write is true. It never writes the
+// receipt or the campaign, so a failure here cannot stop a save or a claim.
+const dailySummary = require("./daily_summary");
+// Receipts of one branch are counted in turn, so the last of 150 saved at once
+// waited 55 s on dev; the default limit is 60 s.
+exports.onReceiptWrittenDailySummary = onDocumentWritten(
+  { document: "receipts_transactions/{receiptId}", region: "us-central1", memory: "256MiB", timeoutSeconds: 300 },
+  (event) => dailySummary.withRetry(async () => {
+    if (await dailySummary.writeOn(db)) await dailySummary.applyReceipt(db, event.params.receiptId);
+  }),
+);
+// A receipt's branch can change without the receipt: the campaign's branch
+// list decides it. Early exit unless that list changed (stock writes this
+// document on every claim).
+exports.onEventWrittenDailySummary = onDocumentWritten(
+  { document: "events/{eventId}", region: "us-central1", memory: "256MiB", timeoutSeconds: 540 },
+  async (event) => {
+    const data = (side) => (event.data && event.data[side] && event.data[side].exists ? event.data[side].data() : null);
+    const before = data("before");
+    if (!before || dailySummary.branchSignature(before) === dailySummary.branchSignature(data("after"))) return;
+    await dailySummary.withRetry(async () => {
+      if (await dailySummary.writeOn(db)) await dailySummary.reassignBranches(db, event.params.eventId);
+    });
+  },
+);
+// Counts again any receipt an event was lost for, then compares with the
+// receipts. A campaign that still differs goes back to reading its receipts.
+exports.checkDailySummaries = onSchedule(
+  { region: "us-central1", schedule: "30 4 * * *", timeZone: "Africa/Cairo", memory: "1GiB", timeoutSeconds: 1800 },
+  async () => {
+    await dailySummary.dailyCheck(db);
   },
 );
 

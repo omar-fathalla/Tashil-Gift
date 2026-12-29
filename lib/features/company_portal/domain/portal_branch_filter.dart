@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/services/company_gifts_service.dart';
+import '../../../core/services/daily_sales_aggregation_service.dart';
 import '../../../core/utils/store_code_branch_resolver.dart';
 import '../../admin/domain/event_model.dart';
 
@@ -346,7 +347,7 @@ class PortalBranchFilter {
       final b = index.branchOf(data);
       if (b == null) {
         unknown++;
-        if (data['status'] == 'accepted' || data['is_valid'] == true) unknownAccepted++;
+        if (DailySalesAggregationService.isValidInvoice(data)) unknownAccepted++;
       } else if (b.isSame(branch)) {
         mine.add(item);
       }

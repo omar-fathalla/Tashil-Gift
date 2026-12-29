@@ -2838,6 +2838,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
         if (result.receiptNumber.isNotEmpty) 'receipt_number': result.receiptNumber,
         ...ReceiptDeduplicationHelper.componentFields(result.receiptNumber),
         if (result.receiptDate.trim().isNotEmpty) 'receipt_date': result.receiptDate,
+        if (result.receiptTime.isNotEmpty) 'receipt_time': result.receiptTime,
         if ((winningEval.resolvedBranchId ?? '').isNotEmpty) 'branch_id': winningEval.resolvedBranchId,
         if (result.storeChainDetected.isNotEmpty) 'store_chain_detected': result.storeChainDetected,
         if (result.branchDetected.isNotEmpty) 'branch_detected': result.branchDetected,
