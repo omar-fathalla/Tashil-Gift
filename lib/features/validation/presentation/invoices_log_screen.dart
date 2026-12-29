@@ -46,6 +46,7 @@ import '../../../core/widgets/interactive_receipt_viewer_dialog.dart';
 import '../../../core/services/multi_campaign_receipt_evaluator.dart';
 import '../../../core/utils/responsive.dart';
 import '../../../core/utils/superseded_refusals.dart';
+import 'widgets/repeated_number_badge.dart';
 import '../../../core/widgets/m3_adaptive_scaffold.dart';
 import '../../../core/widgets/m3_date_range_picker_dialog.dart';
 import '../../../core/widgets/m3_list_tile.dart';
@@ -2299,6 +2300,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
         if (result.receiptNumber.isNotEmpty) 'receipt_number': result.receiptNumber,
         ...ReceiptDeduplicationHelper.componentFields(result.receiptNumber),
         if (result.receiptDate.trim().isNotEmpty) 'receipt_date': result.receiptDate,
+        if (result.receiptTime.isNotEmpty) 'receipt_time': result.receiptTime,
         if ((winningEval.resolvedBranchId ?? '').isNotEmpty) 'branch_id': winningEval.resolvedBranchId,
         if (result.storeChainDetected.isNotEmpty) 'store_chain_detected': result.storeChainDetected,
         if (canonical.trim().isNotEmpty) 'branch_detected': canonical,
@@ -7131,6 +7133,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
             overflow: TextOverflow.ellipsis,
           ),
         ),
+        RepeatedNumberBadge(docId: docId, isAr: isAr),
         if (durationSec != null) ...[
           const SizedBox(width: 6),
           Container(
@@ -7865,6 +7868,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                               ),
                             ),
                           ),
+                          RepeatedNumberBadge(docId: docId, isAr: isAr),
                           if (durationSec != null) ...[
                             const SizedBox(width: 6),
                             Tooltip(
