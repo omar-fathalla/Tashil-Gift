@@ -10,6 +10,7 @@ import 'package:http/http.dart' as http;
 
 import '../../../../core/utils/receipt_photo_upload.dart';
 import '../../../../core/widgets/report_scope_line.dart';
+import '../../../../core/widgets/rep_app_scope.dart';
 import '../../../../core/widgets/saved_data_notice.dart';
 import '../../../../core/design/m3_scope.dart';
 import '../../../../core/design/tokens.dart';
@@ -511,6 +512,11 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
     // and never the first campaign branch when the text is still uncertain.
     return CanonicalBranchResolver.pickCampaignName(clean, canonicalBranches) ?? clean;
   }
+
+  /// TAG-278, the rep app: the branch was chosen at sign-in, so the log shows
+  /// that branch and offers no other.
+  bool get _onOwnBranch =>
+      RepAppScope.of(context) && _pinnedBranch != null && _pinnedBranch == _selectedBranch;
 
   // TAG-198: the same saved choice as the page and «الرصيد».
   final RepBranchStore _branchStore = RepBranchStore();
@@ -1167,7 +1173,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(strings.promoterInvoicesDialogTitle, maxLines: 1, overflow: TextOverflow.ellipsis),
+        Text(RepAppScope.of(context) ? strings.repMenuInvoices : strings.promoterInvoicesDialogTitle, maxLines: 1, overflow: TextOverflow.ellipsis),
         Text(
           '${widget.event.eventName} — ${widget.event.targetCompany}',
           maxLines: 1,
@@ -1378,7 +1384,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
                 ),
             ]),
             const SizedBox(height: TashilSpacing.md),
-          ] else if (_pickable.isNotEmpty) ...[
+          ] else if (_pickable.isNotEmpty && !_onOwnBranch) ...[
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.lg),
               child: BranchHeader(

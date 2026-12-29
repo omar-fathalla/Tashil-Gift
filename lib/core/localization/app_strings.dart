@@ -1497,6 +1497,12 @@ class AppStrings {
     en: "Couldn't open the camera or the photo. Try again or pick from the gallery.",
     hi: 'कैमरा या फ़ोटो नहीं खुल सका। दोबारा कोशिश करें या गैलरी से चुनें।',
   );
+  // TAG-242: Android closed the app while an extra part was being taken.
+  String get retakeReceiptFromStartAlert => _t(
+    ar: 'الأبلكيشن اتقفل والكاميرا مفتوحة. صوّر الفاتورة من الأول.',
+    en: 'The app was closed while the camera was open. Photograph the receipt again from the start.',
+    hi: 'कैमरा खुला रहते हुए ऐप बंद हो गया। रसीद की फ़ोटो शुरू से फिर लें।',
+  );
   String get maxPartsReachedAlert => _t(
     ar: 'الحد الأقصى لأجزاء الفاتورة الواحدة هو 4 أجزاء متتالية.',
     en: 'Maximum number of parts for a single receipt is 4 consecutive images.',
@@ -1691,14 +1697,14 @@ class AppStrings {
     hi: 'इस कोड के लिए कोई अभियान नहीं चल रहा है',
   );
   String get repChangeCompany => _t(
-    ar: 'تغيير الشركة',
-    en: 'Change company',
-    hi: 'कंपनी बदलें',
+    ar: 'تغيير الفرع',
+    en: 'Change branch',
+    hi: 'शाखा बदलें',
   );
   String get repChangeCompanyTitle => _t(
-    ar: 'تغيّر الشركة؟',
-    en: 'Change company?',
-    hi: 'कंपनी बदलें?',
+    ar: 'تغيّر الفرع؟',
+    en: 'Change branch?',
+    hi: 'शाखा बदलें?',
   );
   String get repChangeCompanyBody => _t(
     ar: 'صورة الفاتورة وبيانات العميل اللي على الشاشة هتتمسح.',
@@ -2032,6 +2038,116 @@ class AppStrings {
     en: 'Change branch',
     hi: 'शाखा बदलें',
   );
+  // TAG-278: the rep app's own menu, home and balance page.
+  String get repMenu => _t(ar: 'القايمة', en: 'Menu', hi: 'मेनू');
+  String get repMenuGuide => _t(ar: 'دليل الحملة', en: 'Campaign guide', hi: 'अभियान गाइड');
+  String get repMenuStock => _t(ar: 'رصيد الهدايا', en: 'Gift balance', hi: 'उपहार स्टॉक');
+  String get repMenuInvoices => _t(ar: 'سجل الفواتير', en: 'Receipts log', hi: 'रसीदों की सूची');
+  String get repMenuSettings => _t(ar: 'الإعدادات', en: 'Settings', hi: 'सेटिंग्स');
+  String get repMenuDarkMode => _t(ar: 'الوضع الداكن', en: 'Dark mode', hi: 'डार्क मोड');
+  String get repMenuCountry =>
+      _t(ar: 'الدولة والعملة', en: 'Country and currency', hi: 'देश और मुद्रा');
+  String get repMenuVersion => _t(ar: 'الإصدار', en: 'Version', hi: 'संस्करण');
+  String get repAppCapture => _t(ar: 'صوّر الفاتورة', en: 'Take a photo of the receipt', hi: 'रसीद की फ़ोटो लें');
+  String get repAppCaptureTip => _t(
+    ar: 'الفاتورة طويلة؟ صوّرها على أجزاء من فوق لتحت',
+    en: 'Long receipt? Photograph it in parts, top to bottom',
+    hi: 'लंबी रसीद? ऊपर से नीचे भागों में फ़ोटो लें',
+  );
+  String get repAppGallery =>
+      _t(ar: 'اختار من المعرض', en: 'Choose from gallery', hi: 'गैलरी से चुनें');
+  String get repAppNextPart => _t(ar: 'الجزء اللي بعده', en: 'Next part', hi: 'अगला भाग');
+  String get repAppClear => _t(ar: 'مسح', en: 'Clear', hi: 'साफ़ करें');
+  String repStockGifts(int n) =>
+      _t(ar: _arabicGifts(n), en: n == 1 ? '1 gift' : '$n gifts', hi: '$n उपहार');
+  String get repStockLeft => _t(ar: 'متبقي', en: 'left', hi: 'बचे');
+  String get repStockShared => _t(
+    ar: 'رصيد مشترك لكل فروع الحملة',
+    en: 'Shared by all branches of the campaign',
+    hi: 'अभियान की सभी शाखाओं का साझा स्टॉक',
+  );
+  String get repStockEmpty => _t(
+    ar: 'مفيش هدايا متسجلة للفرع ده',
+    en: 'No gifts are set for this branch',
+    hi: 'इस शाखा के लिए कोई उपहार दर्ज नहीं है',
+  );
+  String get repStockUntracked => _t(
+    ar: 'الحملة دي مالهاش أرقام رصيد',
+    en: 'This campaign has no stock numbers',
+    hi: 'इस अभियान में स्टॉक की संख्या नहीं है',
+  );
+  String get repStockSaved => _t(
+    ar: 'أرقام محفوظة على الموبايل، بنحدّثها…',
+    en: 'Numbers saved on this phone, updating…',
+    hi: 'फ़ोन पर सहेजी गई संख्याएँ, अपडेट हो रही हैं…',
+  );
+
+  // TAG-278: the chances card.
+  String _chances(int n) => _t(
+    ar: n == 1
+        ? 'فرصة واحدة'
+        : n == 2
+        ? 'فرصتين'
+        : n <= 10
+        ? '$n فرص'
+        : '$n فرصة',
+    en: n == 1 ? '1 chance' : '$n chances',
+    hi: '$n मौके',
+  );
+  String chancesTitle({required int won, required int left}) {
+    if (left <= 0) {
+      return _t(ar: 'لعبت كل فرصك', en: 'All chances played', hi: 'सभी मौके खेले गए');
+    }
+    if (won == 0) {
+      return _t(ar: 'ليك ${_chances(left)}', en: 'You have ${_chances(left)}', hi: 'आपके पास ${_chances(left)} हैं');
+    }
+    return left == 1
+        ? _t(ar: 'لسه ليك فرصة تانية', en: 'You still have 1 more chance', hi: 'आपके पास 1 मौका और है')
+        : _t(
+            ar: 'لسه ليك ${_chances(left)}',
+            en: 'You still have ${_chances(left)}',
+            hi: 'आपके पास अभी ${_chances(left)} हैं',
+          );
+  }
+
+  String chanceNumber(int n) => _t(ar: 'الفرصة $n', en: 'Chance $n', hi: 'मौका $n');
+  String get chancePlayNow => _t(ar: 'العبها دلوقتي', en: 'Play it now', hi: 'अभी खेलें');
+  String get chanceLater => _t(ar: 'بعدها', en: 'After that', hi: 'इसके बाद');
+  String chancesWonSoFar(String gifts) =>
+      _t(ar: 'كسبت: $gifts', en: 'Won so far: $gifts', hi: 'अब तक जीता: $gifts');
+  // TAG-244: a rep link tapped in another app during a receipt.
+  String get repOpenLinkTitle => _t(
+    ar: 'تفتح اللينك الجديد؟',
+    en: 'Open the new link?',
+    hi: 'नया लिंक खोलें?',
+  );
+  String get repOpenLinkBody => _t(
+    ar: 'فيه فاتورة شغال عليها دلوقتي. لو فتحت اللينك هتقفلها.',
+    en: 'You are working on a receipt. Opening the link will close it.',
+    hi: 'आप एक रसीद पर काम कर रहे हैं। लिंक खोलने पर वह बंद हो जाएगी।',
+  );
+  String get repOpenLinkStay => _t(
+    ar: 'كمّل الفاتورة',
+    en: 'Stay on the receipt',
+    hi: 'रसीद पर रहें',
+  );
+  String get repOpenLinkGo =>
+      _t(ar: 'افتح اللينك', en: 'Open the link', hi: 'लिंक खोलें');
+  // TAG-243: the back button while a receipt is being read or saved.
+  String get repLeaveScanTitle => _t(
+    ar: 'الفاتورة لسه بتتفحص',
+    en: 'The receipt is still being checked',
+    hi: 'रसीद की जाँच अभी चल रही है',
+  );
+  String get repLeaveScanBody => _t(
+    ar: 'لو خرجت دلوقتي ممكن الفحص يقف، وهتصوّر الفاتورة تاني.',
+    en: 'If you leave now the check may stop, and you will photograph the receipt again.',
+    hi: 'अभी बाहर जाने पर जाँच रुक सकती है और रसीद की फ़ोटो फिर लेनी होगी।',
+  );
+  String get repLeaveScanLeave =>
+      _t(ar: 'اخرج', en: 'Leave', hi: 'बाहर जाएँ');
+  String get repLeaveScanStay =>
+      _t(ar: 'استنى النتيجة', en: 'Wait for the result', hi: 'नतीजे का इंतज़ार करें');
   // TAG-143: the rep page's auto mode (every company offer is checked).
   String get repAutoAllCampaigns => _t(
     ar: 'كل عروض الشركة',
@@ -4724,6 +4840,20 @@ class AppStrings {
     en: '${_branchOr(branch, 'This branch')} has no gift stock. Please add stock.',
     hi: '${_branchOr(branch, 'इस शाखा')} में उपहार स्टॉक नहीं है। कृपया स्टॉक जोड़ें।',
   );
+
+  /// TAG-240: the app got no device-check token.
+  String get repDeviceCheckTitle => _t(
+    ar: 'تعذّر التحقق من الجهاز',
+    en: 'Device check failed',
+    hi: 'डिवाइस की जाँच नहीं हो सकी',
+  );
+
+  String get repDeviceCheckRetry => _t(
+    ar: 'الفاتورة لسه على الشاشة. تأكد من النت ودوس "حاول مرة أخرى"، ولو اتكررت كلّم المشرف.',
+    en: 'The receipt is still on the screen. Check your connection and tap "Try again". If it repeats, contact your supervisor.',
+    hi: 'रसीद अभी स्क्रीन पर है। इंटरनेट जाँचें और "Try again" दबाएँ। फिर भी न हो तो सुपरवाइज़र से बात करें।',
+  );
+
   String get repBranchNoStockTitle => _t(
     ar: 'الفرع مفيهوش رصيد هدايا',
     en: 'This branch has no gift stock',

@@ -9,6 +9,7 @@ class RepAppHost {
     required this.onLoadState,
     required this.onChangeCompany,
     this.page,
+    this.activity,
   });
 
   /// The outcome of each campaign load, after the frame that shows it. A
@@ -23,6 +24,9 @@ class RepAppHost {
 
   /// TAG-270: how the app asks the open rep screen if it may be closed.
   final RepPageProbe? page;
+
+  /// Where the rep screen says if a receipt is open (TAG-244).
+  final RepPageActivity? activity;
 }
 
 /// TAG-270: the rep screen sets [isIdle]; the app reads it before it signs a
@@ -31,4 +35,32 @@ class RepPageProbe {
   bool Function()? isIdle;
 
   bool get mayClose => isIdle?.call() ?? true;
+}
+
+/// TAG-244: read when a link from another app wants to replace the page.
+class RepPageActivity {
+  Object? _page;
+  bool Function()? _started;
+  bool Function()? _saving;
+
+  /// [started]: a photo, a customer or a scan would be lost. [saving]: the
+  /// reading is over and the receipt is on its way to the server.
+  void attach(
+    Object page, {
+    required bool Function() started,
+    required bool Function() saving,
+  }) {
+    _page = page;
+    _started = started;
+    _saving = saving;
+  }
+
+  /// The next page attaches before the old one is disposed.
+  void detach(Object page) {
+    if (!identical(_page, page)) return;
+    _page = _started = _saving = null;
+  }
+
+  bool get started => _started?.call() ?? false;
+  bool get saving => _saving?.call() ?? false;
 }

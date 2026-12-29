@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../../../../core/widgets/rep_app_scope.dart';
 import '../../../../core/utils/receipt_photo_upload.dart';
 import '../../../../core/services/firebase_service.dart';
 import '../../../../core/services/company_gifts_service.dart';
@@ -720,7 +721,8 @@ class _UnifiedMultiCampaignClaimScreenState
                                 ),
                                 child: Text(
                                   '${isAr ? 'رقم الفاتورة' : 'Receipt #'}: ${widget.receiptNumber}',
-                                  style: GoogleFonts.robotoMono(
+                                  // TAG-269: the rep app carries Cairo only.
+                                  style: (RepAppScope.of(context) ? GoogleFonts.cairo : GoogleFonts.robotoMono)(
                                     fontSize: 12,
                                     fontWeight: FontWeight.bold,
                                     color: Colors.white,

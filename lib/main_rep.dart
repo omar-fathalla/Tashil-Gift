@@ -3,62 +3,51 @@
 //
 //   flutter build apk --debug --flavor dev -t lib/main_rep.dart \
 //       --dart-define=APP_ENV=dev
-import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:google_fonts/google_fonts.dart';
 
 import 'core/config/app_env.dart';
-import 'core/config/firebase_env_options.dart';
+import 'core/config/firebase_env_options.dart' show EnvConfigException;
 import 'core/design/app_localizations.dart'
     show WesternDigitsMaterialLocalizations;
 import 'core/design/color_schemes.dart' show baselineSeed;
 import 'core/localization/locale_provider.dart';
-import 'core/services/app_check_bootstrap.dart';
+import 'core/services/camera_recovery.dart';
 import 'core/services/e2e_semantics.dart';
-import 'core/services/firebase_emulator_config.dart';
 import 'core/services/firebase_scope.dart';
 import 'core/services/rep_app_session.dart';
 import 'core/services/rep_device_id.dart';
+import 'core/services/rep_firebase_start.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/cairo_font_preload.dart';
 import 'core/widgets/env_badge.dart';
 import 'core/widgets/env_config_error_app.dart';
+import 'core/widgets/rep_app_scope.dart';
 import 'core/widgets/tashil_gift_logo.dart';
+import 'features/client_portal/domain/rep_app_links.dart';
 import 'features/client_portal/presentation/rep_home_page.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // TAG-269: Cairo is in the app, so the first open with no network has it.
+  GoogleFonts.config.allowRuntimeFetching = false;
+  // TAG-244: before anything waits, so no link is missed.
+  final links = RepAppLinks()..start();
   startCairoPreload();
   enableE2eSemanticsIfRequested();
+  // TAG-242: only Android closes the app behind the camera.
+  final recovery = defaultTargetPlatform == TargetPlatform.android
+      ? (CameraRecovery()..start())
+      : null;
 
-  final FirebaseOptions options;
   try {
-    options = kFirebaseEmulator
-        ? kFirebaseEmulatorOptions
-        : currentEnvFirebaseOptions;
+    await startRepFirebase();
   } on EnvConfigException catch (e) {
     runApp(EnvConfigErrorApp(error: e));
     return;
-  }
-  // Same limits as main.dart: nothing optional may hang the start.
-  for (var attempt = 0; attempt < 2; attempt++) {
-    try {
-      await Firebase.initializeApp(
-        options: options,
-      ).timeout(const Duration(seconds: 12));
-      break;
-    } catch (e) {
-      debugPrint('Firebase init attempt ${attempt + 1} failed: $e');
-      if (Firebase.apps.isNotEmpty) break;
-    }
-  }
-  if (kFirebaseEmulator) {
-    await attachFirebaseEmulators();
-  } else {
-    try {
-      await activateFirebaseAppCheck().timeout(const Duration(seconds: 8));
-    } catch (_) {}
   }
   try {
     await startRepAppSession(scopedAuth());
@@ -69,7 +58,15 @@ Future<void> main() async {
     await RepDeviceId.init().timeout(const Duration(seconds: 4));
   } catch (_) {}
   await awaitCairoFonts();
-  runApp(const ProviderScope(child: RepApp()));
+  runApp(
+    ProviderScope(
+      overrides: [
+        cameraRecoveryProvider.overrideWithValue(recovery),
+        repAppLinksProvider.overrideWithValue(links),
+      ],
+      child: const RepApp(),
+    ),
+  );
 }
 
 class RepApp extends ConsumerWidget {
@@ -107,11 +104,15 @@ class RepApp extends ConsumerWidget {
               : TextDirection.ltr,
           child: AppLogoScope(
             asset: 'assets/branding/rep_app_logo.png',
-            child: child ?? const SizedBox.shrink(),
+            child: RepAppScope(child: child ?? const SizedBox.shrink()),
           ),
         ),
       ),
-      home: home,
+      // One page. The first route may be a link, which RepAppLinks reads.
+      onGenerateInitialRoutes: (_) => [
+        MaterialPageRoute<void>(builder: (_) => home),
+      ],
+      onGenerateRoute: (_) => MaterialPageRoute<void>(builder: (_) => home),
     );
   }
 }

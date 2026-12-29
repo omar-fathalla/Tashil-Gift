@@ -4,10 +4,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/config/app_env.dart';
+import '../../../core/localization/app_strings.dart';
+import '../../../core/services/company_gifts_service.dart';
 import '../../company_portal/domain/portal_branch_filter.dart';
 import '../domain/campaign_load_state.dart';
 import '../domain/rep_access.dart';
 import '../domain/rep_app_host.dart';
+import '../domain/rep_app_links.dart';
 import '../domain/rep_branch_store.dart';
 import '../domain/rep_entry.dart';
 import '../domain/rep_entry_store.dart';
@@ -15,6 +18,7 @@ import 'client_receipt_upload_screen.dart';
 import 'rep_companies_screen.dart';
 import 'rep_sign_in_screen.dart';
 import 'rep_start_screen.dart';
+import 'widgets/change_company_dialog.dart';
 
 /// TAG-239: the rep app's home. The branch sign-in (TAG-270), then the same
 /// rep screen as the web link.
@@ -82,11 +86,14 @@ class _RepHomePageState extends ConsumerState<RepHomePage> {
   void initState() {
     super.initState();
     _lifecycle = AppLifecycleListener(onResume: _onResume);
+    _links?.waiting.addListener(_followLink);
     unawaited(_load());
   }
 
   @override
   void dispose() {
+    _links?.waiting.removeListener(_followLink);
+    _linkTimer?.cancel();
     _lifecycle.dispose();
     _closeTimer?.cancel();
     super.dispose();
@@ -107,12 +114,16 @@ class _RepHomePageState extends ConsumerState<RepHomePage> {
       _loading = false;
     });
     if (_signedIn) unawaited(_askStatus());
+    unawaited(_followLink());
   }
 
   // --- Branch sign-in (TAG-270) ---
 
   /// A scan, a game or a typed customer is on the open rep screen.
-  bool get _repIsBusy => _entry != null && !_changingBranch && !_page.mayClose;
+  bool get _repIsBusy =>
+      _entry != null &&
+      !_changingBranch &&
+      (CompanyGiftsService.claimOnTheWay || !_page.mayClose);
 
   void _onResume() {
     if (!_signedIn || _changingBranch || _repIsBusy) return;
@@ -184,6 +195,7 @@ class _RepHomePageState extends ConsumerState<RepHomePage> {
       _askedAt = DateTime.now();
     });
     _onActive(access);
+    unawaited(_followLink());
   }
 
   /// What the rep is doing is finished first.
@@ -216,11 +228,53 @@ class _RepHomePageState extends ConsumerState<RepHomePage> {
 
   void _changeBranch() => setState(() => _changingBranch = true);
 
-  // --- The dev link page (TAG-239) ---
+  // --- Links (TAG-244), and the dev link page (TAG-239) ---
+
+  late final RepAppLinks? _links = ref.read(repAppLinksProvider);
+  final RepPageActivity _activity = RepPageActivity();
+  Timer? _linkTimer;
+  bool _askingLink = false;
+
+  /// TAG-244: opens the link the app was opened with. A receipt that was
+  /// started is only left when the rep says so, and one that is being saved
+  /// or claimed is never left: the link waits.
+  Future<void> _followLink() async {
+    final links = _links;
+    final link = links?.waiting.value;
+    if (links == null || link == null || _loading || _askingLink) return;
+    // TAG-270: the branch sign-in comes first; the link waits for it.
+    if (!_signedIn && !widget.allowLink) return;
+    _linkTimer?.cancel();
+    if (link != _entry && _entry != null) {
+      bool covered() => ModalRoute.of(context)?.isCurrent == false;
+      bool mustWait() =>
+          CompanyGiftsService.claimOnTheWay || (_activity.saving && !covered());
+      void later() => _linkTimer = Timer(
+        const Duration(milliseconds: 500),
+        () => unawaited(_followLink()),
+      );
+      if (mustWait()) return later();
+      // A page above this one is a game or a list the rep opened.
+      if (_activity.started || covered()) {
+        _askingLink = true;
+        final leave = await confirmOpenLink(context, AppStrings.of(ref));
+        _askingLink = false;
+        if (!mounted) return;
+        // Another link came while this one was being asked about.
+        if (links.waiting.value != link) return _followLink();
+        if (!leave) return links.done();
+        if (mustWait()) return later();
+        Navigator.of(context).popUntil((route) => route.isFirst);
+      }
+    }
+    links.done();
+    if (link != _entry) _open(link, link.slug);
+  }
 
   void _open(RepEntry entry, String typed) => setState(() {
     _entry = entry;
     _saved = false;
+    _changingBranch = false;
     _typed = typed;
     _noCampaign = false;
   });
@@ -327,6 +381,7 @@ class _RepHomePageState extends ConsumerState<RepHomePage> {
       onLoadState: _onLoadState,
       onChangeCompany: _changeCompany,
       page: _page,
+      activity: _activity,
     );
     return widget.repScreen?.call(entry, host) ??
         ClientReceiptUploadScreen(

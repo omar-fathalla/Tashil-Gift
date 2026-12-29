@@ -30,6 +30,7 @@ import '../../../core/services/accepted_receipt_core.dart';
 import '../../../core/services/ai_receipt_service.dart';
 import '../../../core/update/app_update_checker.dart';
 import '../../../core/services/app_check_guard.dart';
+import '../../../core/services/camera_recovery.dart';
 import '../../../core/services/receipt_save_failure.dart';
 import '../../../core/utils/receipt_date_window.dart';
 import '../../../core/services/receipt_save_failure_reporter.dart';
@@ -72,6 +73,9 @@ import 'widgets/campaign_brief_dialog.dart';
 import 'widgets/promoter_invoices_dialog.dart';
 import 'widgets/rep_branch_sheet.dart';
 import 'widgets/change_company_dialog.dart';
+import 'widgets/rep_app_menu.dart';
+import 'widgets/rep_stock_page.dart';
+import 'widgets/leave_scan_question.dart';
 import 'widgets/rep_receipt_capture_view.dart';
 import 'widgets/receipt_source_sheet.dart';
 import '../../../core/design/m3_scope.dart';
@@ -85,6 +89,7 @@ import '../domain/campaign_picker_mode.dart';
 import '../domain/campaign_min_spend.dart';
 import '../domain/branch_spend.dart';
 import '../domain/rep_app_host.dart';
+import '../domain/rep_branch_stock.dart';
 import '../domain/rep_branch_store.dart';
 import '../domain/wheel_chances.dart';
 import '../../../core/utils/receipt_image_calibrator.dart';
@@ -379,6 +384,63 @@ class _ClientReceiptUploadScreenState
     _subscribeToLiveEvent();
     _watchRepSession();
     _watchDeviceCheck();
+    unawaited(_restoreLostPhoto());
+    widget.appHost?.activity?.attach(
+      this,
+      started: () => _isAiLoading || _receiptStarted,
+      saving: () =>
+          _isAiLoading &&
+          !const {
+            ReceiptSaveStep.session,
+            ReceiptSaveStep.lookup,
+            ReceiptSaveStep.ai,
+          }.contains(_run.step),
+    );
+  }
+
+  bool get _receiptStarted =>
+      _receiptImages.isNotEmpty ||
+      _customerNameController.text.trim().isNotEmpty ||
+      _customerPhoneController.text.trim().isNotEmpty;
+
+  late final CameraRecovery? _cameraRecovery = widget.isPortalPreview
+      ? null
+      : ref.read(cameraRecoveryProvider);
+
+  /// TAG-242: the photo taken just before Android closed the app.
+  Future<void> _restoreLostPhoto() async {
+    final lost = await _cameraRecovery?.take(
+      slug: widget.companySlug,
+      eventId: widget.initialEventId,
+    );
+    if (lost == null || !mounted) return;
+    final file = lost.file;
+    if (file != null) {
+      if (_receiptImages.isNotEmpty || _pickingImage || _isAiLoading) return;
+      try {
+        if (await file.length() > 0) {
+          if (!mounted) return;
+          return await _addPickedImage(file, append: false);
+        }
+      } catch (e) {
+        debugPrint('[RepReceipt] lost photo not readable: $e');
+        if (!mounted) return;
+      }
+    }
+    // The page may not have shown its first frame yet.
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted) return;
+    final strings = AppStrings.of(ref);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          lost.kind == RecoveredShotKind.partOnly
+              ? strings.retakeReceiptFromStartAlert
+              : strings.pickImageFailedAlert,
+        ),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
   }
 
   // TAG-231: the device check (App Check).
@@ -390,6 +452,9 @@ class _ClientReceiptUploadScreenState
   StreamSubscription<bool>? _deviceCheckVisibility;
   bool _pickingImage = false;
 
+  /// TAG-240: the retry button of the app asks for a new token first.
+  bool _forceDeviceCheck = false;
+
   Future<AppCheckProblem?> _checkDevice({bool forceRefresh = false}) async =>
       _appCheckProblem = await _appCheckGuard?.ensureToken(
         forceRefresh: forceRefresh,
@@ -399,6 +464,8 @@ class _ClientReceiptUploadScreenState
   /// it is checked when it opens and each time it is shown again.
   void _watchDeviceCheck() {
     if (widget.isPortalPreview || _appCheckGuard == null) return;
+    // TAG-243: the app has no page to reload.
+    if (_appCheckGuard.isApp) return;
     WidgetsBinding.instance.addPostFrameCallback(
       (_) => _reloadIdlePageIfBlocked(),
     );
@@ -459,10 +526,24 @@ class _ClientReceiptUploadScreenState
         companySlug: _activeEvent?.companySlug,
       ),
     );
-    _showIssue(
-      ReceiptIssueKind.appCheck,
-      errorCode: errorCodeWithStep(logCode ?? code, run.step),
-    );
+    final errorCode = errorCodeWithStep(logCode ?? code, run.step);
+    if (_appCheckGuard?.isApp ?? false) {
+      final offline = _appCheckProblem?.isOffline ?? false;
+      _showIssue(
+        offline ? ReceiptIssueKind.network : ReceiptIssueKind.appCheckApp,
+        title: offline ? null : _strings.repDeviceCheckTitle,
+        subtitle: offline ? null : _strings.repDeviceCheckRetry,
+        errorCode: errorCode,
+        onPrimary: _receiptImages.isEmpty
+            ? null
+            : () {
+                _forceDeviceCheck = true;
+                _submitAndValidateReceipt();
+              },
+      );
+      return;
+    }
+    _showIssue(ReceiptIssueKind.appCheck, errorCode: errorCode);
   }
 
   StreamSubscription<User?>? _authSubscription;
@@ -561,6 +642,81 @@ class _ClientReceiptUploadScreenState
   PortalBranchIndex _repBranchIndex = PortalBranchIndex.empty;
   PortalBranchOption? _repBranch;
   int _repBranchLoad = 0;
+
+  // TAG-278, the rep app: the balance page follows this, with no read of its own.
+  final ValueNotifier<RepStockNow> _repStock =
+      ValueNotifier((events: const [], confirmed: false));
+  bool _eventsConfirmed = false;
+
+  void _noteFreshness(SnapshotMetadata Function() metadata) {
+    if (widget.appHost == null) return;
+    final confirmed = !metadata().isFromCache;
+    if (_eventsConfirmed != confirmed) setState(() => _eventsConfirmed = confirmed);
+  }
+
+  /// After the frame: the balance page may be listening on top of this one.
+  void _publishStock() {
+    if (widget.appHost == null) return;
+    final events = _repCampaigns;
+    if (events.isEmpty ||
+        (_repStock.value.confirmed == _eventsConfirmed &&
+            listEquals(_repStock.value.events, events))) {
+      return;
+    }
+    final now = (events: [...events], confirmed: _eventsConfirmed);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _repStock.value = now;
+    });
+  }
+
+  /// The rep's branch when every campaign on the page knows it.
+  bool get _repBranchKnown =>
+      _repBranch != null &&
+      !_repBranchIndex.hasOpenEvents &&
+      _repCampaigns.every((e) => _repBranch!.nameIn(e) != null);
+
+  Future<void> _openGiftBalance(EventModel event) async {
+    if (widget.appHost != null && _repBranchKnown) {
+      _repStock.value = (events: [..._repCampaigns], confirmed: _eventsConfirmed);
+      await Navigator.push(
+        context,
+        MaterialPageRoute<void>(
+          builder: (_) => RepStockPage(
+            stock: _repStock,
+            branch: _repBranch!,
+            strings: AppStrings.fromLocale(ref.read(localeProvider).languageCode),
+          ),
+        ),
+      );
+      return;
+    }
+    await CampaignGiftBalanceDialog.show(
+      context,
+      event,
+      isPortalPreview: widget.isPortalPreview,
+      portalBranch: PortalBranchScope.read(context)?.branch,
+    );
+    // TAG-198: the pin may have changed in there.
+    if (mounted) await _refreshRepBranch();
+  }
+
+  Future<void> _openInvoices(EventModel event) async {
+    await PromoterInvoicesDialog.show(
+      context,
+      event,
+      isPortalPreview: widget.isPortalPreview,
+      portalBranch: PortalBranchScope.read(context)?.branch,
+    );
+    // TAG-198: the pin may have changed in there.
+    if (mounted) await _refreshRepBranch();
+  }
+
+  void _openBrief(EventModel event) => CampaignBriefDialog.show(
+    context,
+    event,
+    isPortalPreview: widget.isPortalPreview,
+    portalBranch: PortalBranchScope.read(context)?.branch,
+  );
 
   bool get _isAutoAll => isAutoAllSelected(
         autoMode: _isAutoMultiCampaignMode,
@@ -721,6 +877,8 @@ class _ClientReceiptUploadScreenState
 
   @override
   void dispose() {
+    _repStock.dispose();
+    widget.appHost?.activity?.detach(this);
     _authSubscription?.cancel();
     _deviceCheckVisibility?.cancel();
     _eventSubscription?.cancel();
@@ -857,9 +1015,10 @@ class _ClientReceiptUploadScreenState
         _eventSubscription = firestore
             .collection('events')
             .doc(targetEventId)
-            .snapshots()
+            .snapshots(includeMetadataChanges: widget.appHost != null)
             .listen((snap) {
               if (!mounted) return;
+              _noteFreshness(() => snap.metadata);
               if (widget.appHost != null &&
                   _emptyBecauseOffline(snap.metadata, empty: !snap.exists)) {
                 return;
@@ -884,8 +1043,20 @@ class _ClientReceiptUploadScreenState
         query = query.where('companySlug', isEqualTo: slug);
       }
 
-      _eventSubscription = query.snapshots().listen((snapshot) {
+      // TAG-278: the app says when its numbers are only the saved copy, so it
+      // also asks to hear when the server confirms them.
+      _eventSubscription = query
+          .snapshots(includeMetadataChanges: widget.appHost != null)
+          .listen((snapshot) {
         if (!mounted) return;
+        _noteFreshness(() => snapshot.metadata);
+        // Only the metadata changed: the campaigns are already on the page.
+        if (widget.appHost != null &&
+            _activeEvent != null &&
+            snapshot.docs.isNotEmpty &&
+            snapshot.docChanges.isEmpty) {
+          return;
+        }
         if (widget.appHost != null &&
             _emptyBecauseOffline(
               snapshot.metadata,
@@ -945,11 +1116,7 @@ class _ClientReceiptUploadScreenState
   }
 
   Future<void> _changeCompany() async {
-    final started =
-        _receiptImages.isNotEmpty ||
-        _customerNameController.text.trim().isNotEmpty ||
-        _customerPhoneController.text.trim().isNotEmpty;
-    if (started && !await confirmChangeCompany(context, AppStrings.of(ref))) {
+    if (_receiptStarted && !await confirmChangeCompany(context, AppStrings.of(ref))) {
       return;
     }
     // A scan may have started from a dialog above this page meanwhile.
@@ -1238,6 +1405,11 @@ class _ClientReceiptUploadScreenState
     }
     _pickingImage = true;
     try {
+      await _cameraRecovery?.opening(
+        slug: widget.companySlug,
+        eventId: widget.initialEventId,
+        append: append,
+      );
       final pickedFile = await _picker.pickImage(
         source: source,
         // 2.0.148+209: rear camera; on web this sets capture="environment".
@@ -1249,36 +1421,7 @@ class _ClientReceiptUploadScreenState
         maxHeight: 2048,
         imageQuality: 88,
       );
-      if (pickedFile != null) {
-        Uint8List? pickedBytes;
-        try {
-          pickedBytes = await pickedFile.readAsBytes();
-        } catch (_) {
-          pickedBytes = null;
-        }
-        if (!mounted) return;
-        setState(() {
-          if (pickedBytes != null) {
-            if (!append) {
-              _receiptImageBytes.clear();
-              _clearReceiptPrep();
-            }
-            _receiptImageBytes[pickedFile.path] = pickedBytes;
-          }
-          if (append) {
-            _receiptImages.add(pickedFile);
-            _selectedPreviewIndex = _receiptImages.length - 1;
-          } else {
-            _receiptImages
-              ..clear()
-              ..add(pickedFile);
-            _selectedPreviewIndex = 0;
-          }
-        });
-        if (pickedBytes != null) {
-          unawaited(_preparePreviewBytes(pickedFile.path, pickedBytes));
-        }
-      }
+      if (pickedFile != null) await _addPickedImage(pickedFile, append: append);
     } catch (e) {
       // TAG-120: the rep sees a translated hint, the details stay in the log.
       debugPrint('[RepReceipt] image pick failed: $e');
@@ -1292,6 +1435,38 @@ class _ClientReceiptUploadScreenState
       }
     } finally {
       _pickingImage = false;
+      unawaited(_cameraRecovery?.closed());
+    }
+  }
+
+  Future<void> _addPickedImage(XFile pickedFile, {required bool append}) async {
+    Uint8List? pickedBytes;
+    try {
+      pickedBytes = await pickedFile.readAsBytes();
+    } catch (_) {
+      pickedBytes = null;
+    }
+    if (!mounted) return;
+    setState(() {
+      if (pickedBytes != null) {
+        if (!append) {
+          _receiptImageBytes.clear();
+          _clearReceiptPrep();
+        }
+        _receiptImageBytes[pickedFile.path] = pickedBytes;
+      }
+      if (append) {
+        _receiptImages.add(pickedFile);
+        _selectedPreviewIndex = _receiptImages.length - 1;
+      } else {
+        _receiptImages
+          ..clear()
+          ..add(pickedFile);
+        _selectedPreviewIndex = 0;
+      }
+    });
+    if (pickedBytes != null) {
+      unawaited(_preparePreviewBytes(pickedFile.path, pickedBytes));
     }
   }
 
@@ -1512,9 +1687,12 @@ class _ClientReceiptUploadScreenState
 
       // TAG-231: blocked until a reload means the server would refuse every
       // step, so say it now. Any other problem still lets the server decide.
-      final deviceProblem = await _checkDevice();
+      // TAG-240: the app has no page to reload, so any missing token stops it.
+      final forceDeviceCheck = _forceDeviceCheck;
+      _forceDeviceCheck = false;
+      final deviceProblem = await _checkDevice(forceRefresh: forceDeviceCheck);
       if (!mounted) return;
-      if (deviceProblem != null && deviceProblem.blockedUntilReload) {
+      if (_appCheckGuard?.stopsScan(deviceProblem) ?? false) {
         _showDeviceCheckIssue(run);
         return;
       }
@@ -3359,6 +3537,7 @@ class _ClientReceiptUploadScreenState
       if (mounted) {
         setState(() {
           _isAiLoading = false;
+          _askLeaveScan = false;
           _aiPhase = 0;
           _aiPhaseText = '';
         });
@@ -3551,6 +3730,8 @@ class _ClientReceiptUploadScreenState
   Future<bool> _askResumeClaim(ReceiptDuplicateCheckResult dup) async {
     if (!mounted) return false;
     final partial = dup.resumeGiftsWon.isNotEmpty;
+    // TAG-278: the rep app shows the chances as a card instead of two lines.
+    final chancesCard = partial && widget.appHost != null;
     var go = false;
     await showReceiptIssueDialog(
       context: context,
@@ -3566,13 +3747,14 @@ class _ClientReceiptUploadScreenState
             'Receipt no.',
             dup.receiptNumber,
           ),
+        if (!chancesCard)
         ReceiptIssueDetail(
           Icons.casino_rounded,
           partial ? 'الفرص الباقية' : 'الفرص',
           partial ? 'Chances left' : 'Chances',
           '${dup.resumeChances}',
         ),
-        if (partial)
+        if (partial && !chancesCard)
           ReceiptIssueDetail(
             Icons.card_giftcard_rounded,
             'كسبت قبل كده',
@@ -3594,6 +3776,9 @@ class _ClientReceiptUploadScreenState
             dup.resumeBranchName!,
           ),
       ],
+      chances: chancesCard
+          ? (won: dup.resumeGiftsWon, left: dup.resumeChances)
+          : null,
       onPrimary: () => go = true,
     );
     return go && mounted;
@@ -4002,7 +4187,9 @@ class _ClientReceiptUploadScreenState
     final strings = AppStrings.of(ref);
     final isMobile = MediaQuery.sizeOf(context).width < 600;
     _reportLoadState();
-    final onChangeCompany = widget.appHost == null ? null : _changeCompany;
+    _publishStock();
+    final inApp = widget.appHost != null;
+    final onChangeCompany = inApp ? _changeCompany : null;
 
     // TAG-105: C-31 loading indicator from the M3 kit.
     if (_isLoadingEvent) {
@@ -4065,62 +4252,68 @@ class _ClientReceiptUploadScreenState
 
     // TAG-105: the page body is built only from the M3 kit; see
     // RepReceiptCaptureView for the component-by-component mapping.
-    return Scaffold(
+    final page = Scaffold(
       backgroundColor: colorScheme.surface,
       appBar: SwitchPointHeader(
-        // Header shows the platform name only (no subtitle line).
-        subtitle: '',
+        // Header shows the platform name only (no subtitle line); the rep app
+        // adds the branch.
+        subtitle: inApp ? _repBranch?.name ?? '' : '',
         companyLogoUrl: event.companyLogoUrl,
+        menuEnabled: !_isAiLoading,
       ),
+      drawerEnableOpenDragGesture: !_isAiLoading,
+      drawer: !inApp
+          ? null
+          : RepAppMenu(
+              branchName: _repBranch?.name,
+              onChangeBranch: _changeCompany,
+              items: [
+                RepMenuItem(
+                  identifier: E2eIds.promoterBrief,
+                  icon: Icons.campaign_rounded,
+                  label: strings.repMenuGuide,
+                  onTap: () => _openBrief(event),
+                ),
+                RepMenuItem(
+                  identifier: E2eIds.promoterGiftBalance,
+                  icon: Icons.card_giftcard_rounded,
+                  label: strings.repMenuStock,
+                  onTap: () => _openGiftBalance(event),
+                ),
+                RepMenuItem(
+                  identifier: E2eIds.promoterInvoices,
+                  icon: Icons.receipt_long_rounded,
+                  label: strings.repMenuInvoices,
+                  onTap: () => _openInvoices(event),
+                ),
+              ],
+            ),
       body: M3Scope(
         child: RepReceiptCaptureView(
           strings: strings,
-          branchLine: _repBranchLine(strings),
-          onChangeCompany: onChangeCompany,
-          actions: [
+          branchLine: inApp ? null : _repBranchLine(strings),
+          fillScreen: inApp,
+          actions: inApp ? const [] : [
             RepPageAction(
               identifier: E2eIds.promoterBrief,
               icon: Icons.campaign_rounded,
               label: strings.repBriefAction,
               tooltip: strings.repBriefTooltip,
-              onPressed: () => CampaignBriefDialog.show(
-                context,
-                event,
-                isPortalPreview: widget.isPortalPreview,
-                portalBranch: PortalBranchScope.read(context)?.branch,
-              ),
+              onPressed: () => _openBrief(event),
             ),
             RepPageAction(
               identifier: E2eIds.promoterGiftBalance,
               icon: Icons.card_giftcard_rounded,
               label: strings.repStockAction,
               tooltip: strings.promoterGiftsBalanceTooltip,
-              onPressed: () async {
-                await CampaignGiftBalanceDialog.show(
-                  context,
-                  event,
-                  isPortalPreview: widget.isPortalPreview,
-                  portalBranch: PortalBranchScope.read(context)?.branch,
-                );
-                // TAG-198: the pin may have changed in there.
-                if (mounted) await _refreshRepBranch();
-              },
+              onPressed: () => _openGiftBalance(event),
             ),
             RepPageAction(
               identifier: E2eIds.promoterInvoices,
               icon: Icons.receipt_long_rounded,
               label: strings.repInvoicesAction,
               tooltip: strings.promoterInvoicesLogTooltip,
-              onPressed: () async {
-                await PromoterInvoicesDialog.show(
-                  context,
-                  event,
-                  isPortalPreview: widget.isPortalPreview,
-                  portalBranch: PortalBranchScope.read(context)?.branch,
-                );
-                // TAG-198: the pin may have changed in there.
-                if (mounted) await _refreshRepBranch();
-              },
+              onPressed: () => _openInvoices(event),
             ),
           ],
           // Mohamed (1 Dec): a short fixed card so the page fits one phone
@@ -4209,6 +4402,40 @@ class _ClientReceiptUploadScreenState
         ),
       ),
     );
+    if (widget.appHost == null || kIsWeb) return page;
+    // TAG-243: the back button must not drop a receipt that is being read.
+    return PopScope(
+      canPop: !_isAiLoading,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) setState(() => _askLeaveScan = !_askLeaveScan);
+      },
+      child: Stack(
+        children: [
+          page,
+          if (_isAiLoading && _askLeaveScan)
+            Positioned.fill(
+              child: LeaveScanQuestion(
+                strings: strings,
+                onStay: () => setState(() => _askLeaveScan = false),
+                onLeave: _leaveDuringScan,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  bool _askLeaveScan = false;
+
+  void _leaveDuringScan() {
+    setState(() => _askLeaveScan = false);
+    final navigator = Navigator.of(context);
+    // The rep page is the app's first page: leaving it leaves the app.
+    if (navigator.canPop()) {
+      navigator.pop();
+    } else {
+      SystemNavigator.pop();
+    }
   }
 
   void _onCampaignSelected(String selectedId) {

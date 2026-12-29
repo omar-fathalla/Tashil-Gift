@@ -1,0 +1,24 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- TAG-244: rep links tapped in WhatsApp open the dev app. Only the paths
+         of kRepLinkRoots; the portals and the admin login stay in the browser.
+         The prod flavor has no links yet. -->
+    <application>
+        <activity android:name="com.tashil.gift.MainActivity">
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="https" android:host="${appLinkHost}"/>
+                <data android:pathPrefix="/c/"/>
+                <data android:pathPrefix="/C/"/>
+                <data android:pathPrefix="/client/"/>
+                <data android:pathPrefix="/promoter/"/>
+                <data android:pathPrefix="/e/"/>
+                <data android:pathPrefix="/event/"/>
+                <!-- These carry the company in the query. -->
+                <data android:path="/c"/>
+                <data android:path="/submit"/>
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

@@ -3,12 +3,14 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:al_mraay/core/config/app_env.dart';
 import 'package:al_mraay/core/services/e2e_semantics.dart';
 import 'package:al_mraay/core/services/firebase_service.dart';
 import 'package:al_mraay/core/theme/app_theme.dart';
 import 'package:al_mraay/features/client_portal/domain/campaign_load_state.dart';
 import 'package:al_mraay/features/client_portal/domain/rep_access.dart';
 import 'package:al_mraay/features/client_portal/domain/rep_app_host.dart';
+import 'package:al_mraay/features/client_portal/domain/rep_app_links.dart';
 import 'package:al_mraay/features/client_portal/domain/rep_entry.dart';
 import 'package:al_mraay/features/client_portal/domain/rep_entry_store.dart';
 import 'package:al_mraay/features/client_portal/presentation/rep_companies_screen.dart';
@@ -133,6 +135,7 @@ Future<void> _open(
   _Server server, {
   bool allowLink = false,
   bool dark = false,
+  RepAppLinks? links,
 }) async {
   t.view.physicalSize = const Size(360, 780);
   t.view.devicePixelRatio = 1;
@@ -145,6 +148,7 @@ Future<void> _open(
     ProviderScope(
       key: UniqueKey(),
       overrides: [
+        if (links != null) repAppLinksProvider.overrideWithValue(links),
         firebaseAuthProvider.overrideWithValue(auth),
         if (dark) themeModeProvider.overrideWith((ref) => legacy.ThemeMode.dark),
         repAccessServiceProvider.overrideWithValue(
@@ -239,6 +243,19 @@ void main() {
     final signIn = await store.loadSignIn();
     expect(signIn!.signedIn, isFalse);
     expect(signIn.branch.toJson(), _smouha.toJson());
+  });
+
+  testWidgets('a link opened before the sign-in waits for it (TAG-244)', (
+    t,
+  ) async {
+    final links = RepAppLinks(env: AppEnvironment.dev)
+      ..waiting.value = const RepEntry(slug: 'other');
+    await _open(t, _Server(), links: links);
+    expect(find.byType(RepSignInScreen), findsOneWidget);
+    expect(links.waiting.value, isNotNull);
+    await _signIn(t);
+    expect(_rep(t).entry.slug, 'other');
+    expect(links.waiting.value, isNull);
   });
 
   testWidgets('first open: default chain, branch, code, then the company', (

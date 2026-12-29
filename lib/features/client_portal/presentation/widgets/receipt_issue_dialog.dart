@@ -1,8 +1,11 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../../../core/utils/receipt_scan_checks.dart';
+import '../../../../core/localization/app_strings.dart';
+import '../../../games/presentation/widgets/chances_card.dart';
 
 /// Every reason a receipt can fail for the rep, with a short bilingual
 /// headline + "what to do" hint. Used for AI condition mismatches, duplicates
@@ -38,6 +41,7 @@ enum ReceiptIssueKind {
   aiBilling,
   rateLimit,
   appCheck,
+  appCheckApp,
   generic,
 }
 
@@ -117,6 +121,9 @@ const Map<ReceiptIssueKind, ReceiptIssueSpec> receiptIssueSpecs = {
       'انتظر دقيقة ثم حاول مرة أخرى.', 'Wait a minute, then try again.', ReceiptIssueAction.tryAgain),
   ReceiptIssueKind.appCheck: ReceiptIssueSpec(Icons.shield_outlined, 'تعذّر التحقق من الجهاز', 'Device check failed',
       'دوس "حدّث الصفحة"، وبعدها صوّر الفاتورة تاني. اسم العميل ورقمه هيفضلوا مكتوبين.', 'Tap "Refresh page", then take the receipt photo again. The customer name and phone stay filled in.', ReceiptIssueAction.reloadPage),
+  // TAG-240: the Android app; its texts come from AppStrings (Hindi too).
+  ReceiptIssueKind.appCheckApp: ReceiptIssueSpec(Icons.shield_outlined, 'تعذّر التحقق من الجهاز', 'Device check failed',
+      'تأكد من الإنترنت ثم حاول مرة أخرى.', 'Check your connection and try again.', ReceiptIssueAction.tryAgain),
   ReceiptIssueKind.generic: ReceiptIssueSpec(Icons.error_outline_rounded, 'حدث خطأ غير متوقع', 'Something went wrong',
       'حاول مرة أخرى، وإن تكرر تواصل مع المشرف.', 'Try again; if it repeats, contact your supervisor.', ReceiptIssueAction.tryAgain),
 };
@@ -136,6 +143,11 @@ ReceiptIssueKind classifyReceiptException(Object error) {
   // 2.0.151+212: a timeout is not a network failure; it gets its own message.
   if (error is TimeoutException || has(['timeoutexception', 'deadline-exceeded', 'deadline_exceeded', 'timeout', 'timed out'])) {
     return ReceiptIssueKind.timeout;
+  }
+  // TAG-243: in the app, a call that never left the phone has this exact text
+  // (the plugin's own; the server's `unavailable` always says why).
+  if (!kIsWeb && RegExp(r'\[firebase_functions/unavailable\] UNAVAILABLE\s*$').hasMatch('$error')) {
+    return ReceiptIssueKind.network;
   }
   if (has(['network', 'failed to fetch', 'xmlhttprequest', 'socket', 'connection', 'offline', 'unavailable'])) {
     return s.contains('unavailable') && !has(['network', 'fetch', 'offline', 'connection']) ? ReceiptIssueKind.aiUnavailable : ReceiptIssueKind.network;
@@ -313,6 +325,7 @@ Future<void> showReceiptIssueDialog({
   String? titleOverride,
   String? subtitleOverride,
   String? errorCode,
+  ({List<String> won, int left})? chances,
   VoidCallback? onPrimary,
 }) {
   return showDialog<void>(
@@ -328,6 +341,7 @@ Future<void> showReceiptIssueDialog({
       titleOverride: titleOverride,
       subtitleOverride: subtitleOverride,
       errorCode: errorCode,
+      chances: chances,
       onPrimary: onPrimary,
     ),
   );
@@ -346,6 +360,9 @@ class ReceiptIssueDialog extends StatelessWidget {
   final String? subtitleOverride;
   /// 2.0.148: raw error code shown small under the hint (for support).
   final String? errorCode;
+
+  /// TAG-278, the rep app: the chances card of a receipt played in part.
+  final ({List<String> won, int left})? chances;
   final VoidCallback? onPrimary;
 
   const ReceiptIssueDialog({
@@ -360,6 +377,7 @@ class ReceiptIssueDialog extends StatelessWidget {
     this.titleOverride,
     this.subtitleOverride,
     this.errorCode,
+    this.chances,
     this.onPrimary,
   });
 
@@ -426,6 +444,10 @@ class ReceiptIssueDialog extends StatelessWidget {
                         textAlign: TextAlign.center,
                         style: font(fontSize: 20, fontWeight: FontWeight.w800, color: cs.onSurface, height: 1.3),
                       ),
+                      if (chances case final c?) ...[
+                        const SizedBox(height: 16),
+                        ChancesCard(strings: AppStrings.fromLocale(ar ? 'ar' : 'en'), won: c.won, left: c.left),
+                      ],
                       const SizedBox(height: 12),
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
