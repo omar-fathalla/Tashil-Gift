@@ -24,9 +24,9 @@ const { HttpsError } = require("firebase-functions/v2/https");
 const { FieldValue } = require("firebase-admin/firestore");
 const { consumeRateLimit, clientKey, RateLimitError } = require("./rate_limit");
 const {
-  deterministicDocId, normalizeReceiptNumber, partialResumeInfo, resumeInfo, storedComponents,
+  normalizeReceiptNumber, partialResumeInfo, resumeInfo, storedComponents,
 } = require("./receipt_duplicate_check");
-const { dayOfPrintedDate, linesOf, parseReceiptNumber, sharedLines } = require("./receipt_identity");
+const { dayOfPrintedDate, linesOf, parseReceiptNumber, resolvePaperDoc, sharedLines } = require("./receipt_identity");
 const { evaluateClaimEligibility } = require("./campaign_eligibility");
 const { exclusiveLadderUnits } = require("./exclusive_spend_ladder");
 const { withCampaignContent } = require("./campaign_content");
@@ -184,6 +184,8 @@ function parseInput(data) {
   return {
     campaignId, receiptNumber, chances, photoPaths,
     read: {
+      receipt_number: receiptNumber,
+      receipt_time: text(data.receiptTime, 10),
       receipt_date: text(data.receiptDate, 40),
       branch_id: text(data.branchId, 128),
       target_company_total: total,
@@ -221,8 +223,10 @@ async function recountReceiptHandler(db, request, { bucket, now = Date.now } = {
   }
   if (!(await recountOn(db))) return { raised: false, reason: "off" };
 
-  const ref = db.collection("receipts_transactions").doc(deterministicDocId(campaignId, receiptNumber));
-  const [receiptSnap, eventSnap] = await Promise.all([ref.get(), db.collection("events").doc(campaignId).get()]);
+  // TAG-234: the second paper of a number printed twice has its own document.
+  const [{ ref, snap: receiptSnap }, eventSnap] = await Promise.all([
+    resolvePaperDoc({ db, campaignId, receiptNumber, paper: read }), db.collection("events").doc(campaignId).get(),
+  ]);
   const first = receiptSnap.exists ? receiptSnap.data() || {} : null;
   const event = eventSnap.exists ? eventSnap.data() || {} : null;
   const nowMs = now();

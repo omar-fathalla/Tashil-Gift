@@ -117,6 +117,7 @@ class AcceptedCopyLookup {
         'read': {
           'receiptNumber': read.receiptNumber,
           'receiptDate': read.receiptDate,
+          'receiptTime': read.receiptTime,
           'branchId': branchId ?? '',
           'companyTotal': read.targetCompanyTotal,
           'lines': [
