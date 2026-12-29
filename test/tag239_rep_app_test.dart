@@ -9,6 +9,7 @@ import 'package:al_mraay/core/services/rep_app_session.dart';
 import 'package:al_mraay/core/theme/app_theme.dart';
 import 'package:al_mraay/core/widgets/campaign_suspended_screen.dart';
 import 'package:al_mraay/core/widgets/portal_data_error_view.dart';
+import 'package:al_mraay/core/widgets/tashil_gift_logo.dart';
 import 'package:al_mraay/features/client_portal/domain/rep_entry.dart';
 import 'package:al_mraay/features/client_portal/domain/rep_entry_store.dart';
 import 'package:al_mraay/features/client_portal/presentation/client_receipt_upload_screen.dart';
@@ -376,5 +377,15 @@ void main() {
       );
     }
     expect(AppTheme.defaultSeedColor, const Color(0xFF5C631D));
+  });
+
+  testWidgets('the rep page header shows the app logo, not the web letter', (tester) async {
+    await _open(tester);
+    await _type(tester, 'acme');
+    expect(find.byType(RepReceiptCaptureView), findsOneWidget);
+    final logo = find.byType(TashilGiftLogo);
+    expect(logo, findsWidgets);
+    expect(find.descendant(of: logo, matching: find.text('G')), findsNothing);
+    expect(find.descendant(of: logo, matching: find.byType(Image)), findsWidgets);
   });
 }

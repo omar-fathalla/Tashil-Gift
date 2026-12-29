@@ -1,6 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+/// TAG-239: the picture every [TashilGiftLogo] below shows instead of the web's
+/// «G». Only the rep app sets it (lib/main_rep.dart).
+class AppLogoScope extends InheritedWidget {
+  const AppLogoScope({super.key, required this.asset, required super.child});
+
+  final String asset;
+
+  static String? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<AppLogoScope>()?.asset;
+
+  @override
+  bool updateShouldNotify(AppLogoScope oldWidget) => asset != oldWidget.asset;
+}
+
 /// Official Material Design 3 Brand Logo for Tashil Gift ('G' Monogram).
 /// Matches the Switch Point Enterprise Identity (M3 Default Blue squircle + bold white 'G').
 class TashilGiftLogo extends StatelessWidget {
@@ -19,6 +33,13 @@ class TashilGiftLogo extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final effectiveRadius = borderRadius ?? (size * 0.28);
+    final asset = AppLogoScope.maybeOf(context);
+    if (asset != null) {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(effectiveRadius),
+        child: Image.asset(asset, width: size, height: size, excludeFromSemantics: true),
+      );
+    }
     final olivePrimary = colorScheme.primary;
     final oliveDeep = colorScheme.onPrimaryFixedVariant;
 

@@ -24,6 +24,7 @@ import 'core/theme/app_theme.dart';
 import 'core/theme/cairo_font_preload.dart';
 import 'core/widgets/env_badge.dart';
 import 'core/widgets/env_config_error_app.dart';
+import 'core/widgets/tashil_gift_logo.dart';
 import 'features/client_portal/presentation/rep_home_page.dart';
 
 Future<void> main() async {
@@ -104,7 +105,10 @@ class RepApp extends ConsumerWidget {
           textDirection: locale.languageCode == 'ar'
               ? TextDirection.rtl
               : TextDirection.ltr,
-          child: child ?? const SizedBox.shrink(),
+          child: AppLogoScope(
+            asset: 'assets/branding/rep_app_logo.png',
+            child: child ?? const SizedBox.shrink(),
+          ),
         ),
       ),
       home: home,
