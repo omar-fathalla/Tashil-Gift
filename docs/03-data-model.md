@@ -19,7 +19,8 @@
 | `retail_chains/{id}` | السلاسل (`RetailChainModel`) | الأدمن والشريك؛ المجهول `get` بالـ id بس (TAG-71) | الأدمن |
 | `branches/{id}` | الفروع (`BranchModel`، توقيع الفاتورة، كود الفرع) | الأدمن والشريك؛ المجهول `get` بالـ id، و`list` بس بفلتر `retailChainId` (`==`/`in`). حملة «كل الفروع» من غير سلسلة: callable `listCampaignBranches` (TAG-71) | الأدمن |
 | `chain_products_catalog/{id}` | أسعار المنتجات في السلاسل | الأدمن | الأدمن |
-| `daily_campaign_branch_sales/{id}` | تجميعة مبيعات يومية لكل فرع | الأدمن والشريك | الأدمن |
+| `daily_campaign_branch_sales/{id}` | ملخص جاهز لكل حملة وفرع ويوم (الشكل تحت الجدول). TAG-267 | الأدمن، والشريك لشركته، ويوزر الحملة لحملته بس | السيرفر بس، ولا حتى الأدمن |
+| `daily_summary_receipts/{receiptId}` | نصيب كل فاتورة من الملخص (TAG-263) | محدش | السيرفر بس |
 | `campaign_stock_settlements/{id}` | تسويات مخزون الحملة | الأدمن والشريك | الأدمن |
 | `company_supervisors/{id}` | مشرفين الشركة (لـ WhatsApp) | الأدمن | الأدمن (بتحقق من الشكل) |
 | `marketing_contacts/{id}` | أرقام العملاء للتسويق | الأدمن والشريك | الأدمن والشريك بشروط |
@@ -39,6 +40,17 @@
 | `events/{id}/stock_used/{bucket}` | هدايا اتصرفت ولسه ما اتخصمتش من `allocatedPrizes`، مستند لكل فرع (TAG-218) | محدش | السيرفر بس، جوه transaction الصرف |
 | `receipt_scan_results` | نتيجة فحص فاتورة لمدة 15 دقيقة عشان الاستكمال بعد قفل الشاشة (TAG-118) | محدش | السيرفر بس |
 | `shards`, `sharded_counters` (root) | عدادات قديمة | الأدمن | الأدمن |
+
+### شكل مستند `daily_campaign_branch_sales` (TAG-267)
+
+الكاتب الوحيد هو السيرفر (`functions/daily_summary.js`، TAG-263)، وبيكتب المستند كله من غير merge. مقفول لحد ما `system_settings/daily_summary.write` يبقى `true`. `DailySalesAggregationService` في التطبيق بيجمع في الذاكرة بس، ومفيش كود في التطبيق بيكتب هنا. تعريف المقبولة والمبيعات واليوم والفرع والتشغيل في `docs/05`.
+
+* **الـ id:** `v2_{campaignId}_{branchKey}_{yyyy-MM-dd}` ليوم الفاتورة، و`v2u_...` ليوم الرفع. `branchKey` = الـ `branchId` بحروف صغيرة، أو `n-` وhash للفرع اللي مالوش id، أو `unknown` لو الفرع مش مؤكد. من غير تاريخ = `nodate`.
+* **الهوية:** `schema: 2`, `dayType` (`receipt` أو `upload`), `dateStr`, `campaignId`, `companySlug`, `branchKey`, `branchId`, `branchName` (للعرض بس), `updatedAt`.
+* **الأرقام:** `receiptsCount` (مقبول ومرفوض), `invoicesCount` (المقبول), `rejectedCount`, `totalSalesAmount`, `totalUnits`, `totalGiftsCount`, `totalVouchersValue`، و`accepted/rejectedDurationSum` و`accepted/rejectedDurationCount` (وقت القراية).
+* **القوايم (المقبول بس، و`dayType: receipt` بس):** `gifts` من `{key, giftId, name, type, unitValue, count, totalValue, rows}`، و`products` (كل الأصناف) من `{name, barcode, isTarget, quantity, totalSales, rows}`، و`chains` من `{name, invoicesCount, totalSalesAmount, rows}`. `rows` = عدد المرات اللي الصف اتضاف فيها، والصف بيتشال لما يبقى صفر. قوايم مش maps، لأن الأسماء العربي مش مفاتيح آمنة.
+* **مستند الحالة `state_{campaignId}`:** `kind: state`, `ready`, `reason`, `campaignId`, `companySlug`, `updatedAt`. الشاشات بتقرا الملخص بس لو `ready == true`.
+* **أي قارئ لازم يفلتر** بـ `companySlug` و`campaignId`، ومعاهم `dayType` أو `kind`. من غير `campaignId` استعلام يوزر الحملة بيترفض لما `ep_lock` شغال، ومن غير `dayType` بتظهر مستندات قديمة أرقامها مش مضمونة، أو الفاتورة تتعد مرتين (يوم الفاتورة ويوم الرفع). كله مساواة فمش محتاجين composite index؛ ترتيب أو مدى على `dateStr` محتاج index.
 
 أي مسار مش مذكور مقفول (`allow read, write: if false`).
 
