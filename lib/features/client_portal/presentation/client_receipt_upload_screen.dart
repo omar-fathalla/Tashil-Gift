@@ -4300,7 +4300,10 @@ class _ClientReceiptUploadScreenState
     return PopScope(
       canPop: !_isAiLoading,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) setState(() => _askLeaveScan = !_askLeaveScan);
+        // Back also reaches here when another PopScope blocked it (the menu).
+        if (!didPop && _isAiLoading) {
+          setState(() => _askLeaveScan = !_askLeaveScan);
+        }
       },
       child: Stack(
         children: [
