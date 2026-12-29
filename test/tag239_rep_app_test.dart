@@ -6,6 +6,7 @@ import 'package:al_mraay/core/config/app_env.dart';
 import 'package:al_mraay/core/services/e2e_semantics.dart';
 import 'package:al_mraay/core/services/firebase_service.dart';
 import 'package:al_mraay/core/services/rep_app_session.dart';
+import 'package:al_mraay/core/theme/app_theme.dart';
 import 'package:al_mraay/core/widgets/campaign_suspended_screen.dart';
 import 'package:al_mraay/core/widgets/portal_data_error_view.dart';
 import 'package:al_mraay/features/client_portal/domain/rep_entry.dart';
@@ -18,6 +19,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_auth_mocks/firebase_auth_mocks.dart';
+import 'package:flutter/material.dart' as legacy show MaterialApp;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -359,5 +361,20 @@ void main() {
         .allMatches(File('android/app/build.gradle.kts').readAsStringSync())
         .map((m) => m[1]);
     expect(labels, ['Tashil Gift', 'Tashil Gift']);
+  });
+
+  testWidgets('the app uses the default Material 3 purple, the web keeps its own colour', (tester) async {
+    await _open(tester);
+    final app = tester.widget<legacy.MaterialApp>(find.byType(legacy.MaterialApp));
+    for (final (theme, brightness) in [
+      (app.theme!, Brightness.light),
+      (app.darkTheme!, Brightness.dark),
+    ]) {
+      expect(
+        theme.colorScheme.primary,
+        ColorScheme.fromSeed(seedColor: const Color(0xFF6750A4), brightness: brightness).primary,
+      );
+    }
+    expect(AppTheme.defaultSeedColor, const Color(0xFF5C631D));
   });
 }

@@ -12,6 +12,7 @@ import 'core/config/app_env.dart';
 import 'core/config/firebase_env_options.dart';
 import 'core/design/app_localizations.dart'
     show WesternDigitsMaterialLocalizations;
+import 'core/design/color_schemes.dart' show baselineSeed;
 import 'core/localization/locale_provider.dart';
 import 'core/services/app_check_bootstrap.dart';
 import 'core/services/e2e_semantics.dart';
@@ -81,8 +82,10 @@ class RepApp extends ConsumerWidget {
     return MaterialApp(
       title: 'Tashil Gift',
       debugShowCheckedModeBanner: !kIsDevEnv,
-      theme: AppTheme.getLightTheme(),
-      darkTheme: AppTheme.getDarkTheme(),
+      // The default Material 3 purple (Mohamed, 2026-12-29). The web link keeps
+      // AppTheme.defaultSeedColor.
+      theme: AppTheme.getLightTheme(seedColor: baselineSeed),
+      darkTheme: AppTheme.getDarkTheme(seedColor: baselineSeed),
       themeMode: ref.watch(themeModeProvider),
       localizationsDelegates: const [
         WesternDigitsMaterialLocalizations.delegate,
