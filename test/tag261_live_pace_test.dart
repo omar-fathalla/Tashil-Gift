@@ -369,6 +369,26 @@ void main() {
     });
   }
 
+  // The admin refuses and re-checks receipts on these screens.
+  for (final (name, build) in <(String, Widget Function(_World))>[
+    ('invoices', (w) => InvoicesLogScreen(initialEventId: w.campaign)),
+    ('reports', (w) => CampaignReportsScreen(initialEventId: w.campaign)),
+  ]) {
+    testWidgets('admin $name: every update shows at once', (tester) async {
+      final o = await _open(tester, build);
+      final receipts = o.w.source.opened.lastIndexWhere((q) => q.$2.hasListener);
+      expect(_text('7,419'), findsNothing);
+      await o.w.addReceipt(0);
+      await o.w.source.answer(receipts, fromCache: false);
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(o.count(build(o.w).runtimeType), greaterThan(0));
+      expect(_text(name == 'reports' ? '7419' : '7,419'), findsWidgets);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 40));
+    });
+  }
+
   testWidgets('a filter changed in the hidden screen is right when it is back', (tester) async {
     final campaign = ValueNotifier<String?>(null);
     addTearDown(campaign.dispose);

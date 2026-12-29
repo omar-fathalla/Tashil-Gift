@@ -126,6 +126,11 @@ class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> with Live
   // TAG-192: are the receipts on screen confirmed by the server?
   late final LiveDataFreshness _freshness = LiveDataFreshness(onChanged: liveDataChanged);
 
+  // The admin's own screens act on what they show (refuse, re-check, delete),
+  // so there every update shows at once.
+  @override
+  bool get pacesUpdates => widget.isEmbedded;
+
   @override
   Object get liveStatus => (
         _freshness.state,
@@ -3190,6 +3195,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
     return Scaffold(
       backgroundColor: colorScheme.surface,
       body: PacedStreamBuilder<QuerySnapshot>(
+        pacesUpdates: pacesUpdates,
         stream: _eventsStream,
         builder: (context, eventsSnapshot) {
           if (eventsSnapshot.hasData && eventsSnapshot.data!.docs.isNotEmpty) {
@@ -3211,6 +3217,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
               : rawEventsMap;
 
           return PacedStreamBuilder<QuerySnapshot>(
+            pacesUpdates: pacesUpdates,
             stream: _transactionsStream,
             builder: (context, _) {
               // The stream writes the receipts of its own query here, so a

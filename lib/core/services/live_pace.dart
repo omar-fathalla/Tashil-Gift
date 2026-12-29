@@ -84,10 +84,13 @@ mixin LivePace<W extends StatefulWidget> on State<W> {
 
 /// A [StreamBuilder] that computes at the pace of [LivePace].
 class PacedStreamBuilder<T> extends StatefulWidget {
-  const PacedStreamBuilder({super.key, required this.stream, required this.builder});
+  const PacedStreamBuilder({super.key, required this.stream, required this.builder, this.pacesUpdates = true});
 
   final Stream<T>? stream;
   final AsyncWidgetBuilder<T> builder;
+
+  /// See [LivePace.pacesUpdates].
+  final bool pacesUpdates;
 
   @override
   State<PacedStreamBuilder<T>> createState() => _PacedStreamBuilderState<T>();
@@ -96,6 +99,9 @@ class PacedStreamBuilder<T> extends StatefulWidget {
 class _PacedStreamBuilderState<T> extends State<PacedStreamBuilder<T>> with LivePace {
   StreamSubscription<T>? _subscription;
   late AsyncSnapshot<T> _snapshot;
+
+  @override
+  bool get pacesUpdates => widget.pacesUpdates;
 
   @override
   Object get liveStatus {
