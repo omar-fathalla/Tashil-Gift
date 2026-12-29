@@ -16,7 +16,7 @@ class DeferredPart {
     this._loadLibrary, {
     PageSessionStorage storage = PageSessionStorage.browser,
     Future<bool> Function()? siteAnswers,
-    void Function() reload = reloadPage,
+    void Function() reload = reloadForMissingPart,
   })  : _storage = storage,
         _siteAnswers = siteAnswers ?? _versionFileAnswers,
         _reload = reload;

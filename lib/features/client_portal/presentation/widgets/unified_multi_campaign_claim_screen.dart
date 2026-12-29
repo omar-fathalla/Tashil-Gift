@@ -111,6 +111,7 @@ class _UnifiedMultiCampaignClaimScreenState
   @override
   void initState() {
     super.initState();
+    ref.read(gameAudioServiceProvider); // starts the sound download (TAG-251)
     _animController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 650),

@@ -3,7 +3,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:audioplayers/audioplayers.dart';
-import 'game_audio_data.dart';
+import '../deferred/deferred_part.dart';
+import 'game_audio_data.dart' deferred as audio_data;
 
 /// Provider for enabling/disabling game sound effects globally.
 final soundEnabledProvider = StateProvider<bool>((ref) => true);
@@ -27,13 +28,49 @@ enum GameSoundEffect {
   countdown,
 }
 
+/// The embedded sounds, one download for the whole page (TAG-251).
+final DeferredPart gameSoundsPart =
+    DeferredPart('sounds', audio_data.loadLibrary);
+
 /// Centralized Audio & Sound System for Material Design 3 and Interactive Games.
-/// Fully freeze-proof and optimized for Web, Mobile, and Desktop with embedded zero-latency audio data.
+/// Fully freeze-proof and optimized for Web, Mobile, and Desktop.
+///
+/// The sounds are embedded in the code (0.3 MB) as their own file, outside
+/// main.dart.js (TAG-251). They start downloading when the service is created,
+/// which is when a game opens. Until they arrive the game is silent: nothing
+/// waits for them and a failed download is not shown.
 class GameAudioService {
   final Ref _ref;
   final Map<GameSoundEffect, AudioPlayer> _cachedPlayers = {};
 
-  GameAudioService(this._ref);
+  GameAudioService(
+    this._ref, {
+    @visibleForTesting DeferredPart? sounds,
+    @visibleForTesting this.clock = DateTime.now,
+  }) : _sounds = sounds ?? gameSoundsPart {
+    unawaited(_load());
+  }
+
+  final DeferredPart _sounds;
+  final DateTime Function() clock;
+  DateTime? _failedAt;
+
+  /// The wheel plays a tick every 150 ms: without a gap, a phone that lost its
+  /// connection would ask for the file on every tick.
+  static const Duration _retryGap = Duration(seconds: 10);
+
+  /// After a failure a later [play] starts the download again.
+  Future<void> _load() async {
+    if (_sounds.isLoaded) return;
+    final failedAt = _failedAt;
+    if (failedAt != null && clock().difference(failedAt) < _retryGap) return;
+    try {
+      await _sounds.load();
+    } catch (e) {
+      debugPrint('Game sounds not downloaded: $e');
+      _failedAt = clock();
+    }
+  }
 
   /// Returns the corresponding embedded byte source or data URL for an effect
   Source _getSourceForEffect(GameSoundEffect effect) {
@@ -41,33 +78,33 @@ class GameAudioService {
       // On Web, Base64 Data URL is decoded directly by HTML5 Audio without network latency
       switch (effect) {
         case GameSoundEffect.wheelTick:
-          return UrlSource(GameAudioData.wheelTickDataUrl);
+          return UrlSource(audio_data.GameAudioData.wheelTickDataUrl);
         case GameSoundEffect.winFanfare:
-          return UrlSource(GameAudioData.winFanfareDataUrl);
+          return UrlSource(audio_data.GameAudioData.winFanfareDataUrl);
         case GameSoundEffect.scratchReveal:
-          return UrlSource(GameAudioData.scratchRevealDataUrl);
+          return UrlSource(audio_data.GameAudioData.scratchRevealDataUrl);
         case GameSoundEffect.giftUnlock:
-          return UrlSource(GameAudioData.giftUnlockDataUrl);
+          return UrlSource(audio_data.GameAudioData.giftUnlockDataUrl);
         case GameSoundEffect.buttonPop:
-          return UrlSource(GameAudioData.buttonPopDataUrl);
+          return UrlSource(audio_data.GameAudioData.buttonPopDataUrl);
         case GameSoundEffect.countdown:
-          return UrlSource(GameAudioData.countdownDataUrl);
+          return UrlSource(audio_data.GameAudioData.countdownDataUrl);
       }
     } else {
       // On native platforms, BytesSource directly loads from memory
       switch (effect) {
         case GameSoundEffect.wheelTick:
-          return BytesSource(GameAudioData.wheelTickBytes);
+          return BytesSource(audio_data.GameAudioData.wheelTickBytes);
         case GameSoundEffect.winFanfare:
-          return BytesSource(GameAudioData.winFanfareBytes);
+          return BytesSource(audio_data.GameAudioData.winFanfareBytes);
         case GameSoundEffect.scratchReveal:
-          return BytesSource(GameAudioData.scratchRevealBytes);
+          return BytesSource(audio_data.GameAudioData.scratchRevealBytes);
         case GameSoundEffect.giftUnlock:
-          return BytesSource(GameAudioData.giftUnlockBytes);
+          return BytesSource(audio_data.GameAudioData.giftUnlockBytes);
         case GameSoundEffect.buttonPop:
-          return BytesSource(GameAudioData.buttonPopBytes);
+          return BytesSource(audio_data.GameAudioData.buttonPopBytes);
         case GameSoundEffect.countdown:
-          return BytesSource(GameAudioData.countdownBytes);
+          return BytesSource(audio_data.GameAudioData.countdownBytes);
       }
     }
   }
@@ -107,6 +144,11 @@ class GameAudioService {
           HapticFeedback.mediumImpact();
         }
       } catch (_) {}
+    }
+
+    if (!_sounds.isLoaded) {
+      unawaited(_load());
+      return;
     }
 
     // Fire-and-forget execution so the UI NEVER blocks or freezes

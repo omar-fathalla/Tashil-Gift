@@ -25,3 +25,13 @@ String entryRouteRoot(Uri uri) {
 
 bool routeNeedsAnonymousSession(Uri uri) =>
     kAnonymousSessionRoots.contains(entryRouteRoot(uri));
+
+/// Rep links: the page opens while the anonymous sign-in is still running
+/// (TAG-252). The rep screen itself waits for the session before any read.
+/// Portal links are not here: they still wait before the first frame.
+const Set<String> kRepLinkRoots = {
+  'c', 'client', 'promoter', 'submit', 'event', 'e',
+};
+
+bool routeOpensBeforeAnonymousSession(Uri uri) =>
+    kRepLinkRoots.contains(entryRouteRoot(uri));
