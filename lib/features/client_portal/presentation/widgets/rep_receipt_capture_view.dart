@@ -292,51 +292,55 @@ class RepReceiptCaptureView extends StatelessWidget {
     );
     return Material(
       color: cs.surface,
-      child: CustomScrollView(
-        slivers: [
-          SliverToBoxAdapter(
-            child: page(
-              top: TashilSpacing.md,
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: TashilSpacing.lg,
-                children: [
-                  EnterMotion(
-                    child: _CampaignCard(
-                      title: title,
-                      campaignName: campaignName,
-                      message: message,
-                      logoUrl: logoUrl,
-                      minSpendLabel: strings.minSpendPrefix,
-                      minSpendText: minSpendText,
-                    ),
-                  ),
-                  if (campaigns.length > 1)
-                    EnterMotion(order: 1, child: _campaignPicker(context)),
-                  EnterMotion(order: 2, child: _customerFields(context)),
-                ],
-              ),
-            ),
-          ),
-          SliverFillRemaining(
-            hasScrollBody: false,
-            child: page(
-              top: TashilSpacing.lg,
-              bottom: TashilSpacing.lg,
-              EnterMotion(
-                order: 3,
-                child: partCount == 0 ? _appCamera(context) : _appPhoto(context),
-              ),
-            ),
-          ),
-          if (terms.isNotEmpty)
+      // Newer Android draws the app under its gesture bar.
+      child: SafeArea(
+        top: false,
+        child: CustomScrollView(
+          slivers: [
             SliverToBoxAdapter(
               child: page(
-                bottom: TashilSpacing.xl,
-                _TermsCard(title: strings.participationTermsTitle, terms: terms),
+                top: TashilSpacing.md,
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: TashilSpacing.lg,
+                  children: [
+                    EnterMotion(
+                      child: _CampaignCard(
+                        title: title,
+                        campaignName: campaignName,
+                        message: message,
+                        logoUrl: logoUrl,
+                        minSpendLabel: strings.minSpendPrefix,
+                        minSpendText: minSpendText,
+                      ),
+                    ),
+                    if (campaigns.length > 1)
+                      EnterMotion(order: 1, child: _campaignPicker(context)),
+                    EnterMotion(order: 2, child: _customerFields(context)),
+                  ],
+                ),
               ),
             ),
-        ],
+            SliverFillRemaining(
+              hasScrollBody: false,
+              child: page(
+                top: TashilSpacing.lg,
+                bottom: TashilSpacing.lg,
+                EnterMotion(
+                  order: 3,
+                  child: partCount == 0 ? _appCamera(context) : _appPhoto(context),
+                ),
+              ),
+            ),
+            if (terms.isNotEmpty)
+              SliverToBoxAdapter(
+                child: page(
+                  bottom: TashilSpacing.xl,
+                  _TermsCard(title: strings.participationTermsTitle, terms: terms),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
