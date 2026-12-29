@@ -13,7 +13,7 @@ const {
 
 const RULES = path.resolve(__dirname, "..", "firestore.rules");
 const COL = "daily_campaign_branch_sales";
-const row = (companySlug, campaignId, extra = {}) => ({ companySlug, campaignId, schema: 2, invoicesCount: 5, ...extra });
+const row = (companySlug, campaignId, extra = {}) => ({ companySlug, campaignId, schema: 2, dayType: "receipt", invoicesCount: 5, ...extra });
 
 let testEnv;
 const as = (uid, claims) => testEnv.authenticatedContext(uid, claims).firestore();
@@ -43,6 +43,7 @@ beforeEach(async () => {
     await setDoc(doc(db, COL, "v2_A"), row("acme", "A"));
     await setDoc(doc(db, COL, "v2_B"), row("acme", "B"));
     await setDoc(doc(db, COL, "v2_X"), row("other", "X"));
+    await setDoc(doc(db, COL, "state_A"), { companySlug: "acme", campaignId: "A", kind: "state", ready: true });
     await setDoc(doc(db, COL, "old_A"), { companySlug: "acme", campaignId: "A", invoicesCount: 9 });
     await setDoc(doc(db, "daily_summary_receipts", "r1"), { companySlug: "acme", campaignId: "A" });
     await setDoc(doc(db, "rules_switches", "ep_lock"), { on: true });
@@ -101,10 +102,12 @@ describe("reads stay as they were", () => {
     }
   });
 
-  test("the reader's query leaves out old documents without schema 2", async () => {
+  test("the portal's two queries work, and leave out the old documents", async () => {
     for (const who of ["admin", "brand", "campaign user"]) {
-      const snap = await assertSucceeds(list(clients[who](), { companySlug: "acme", campaignId: "A", schema: 2 }));
-      expect(ids(snap)).toEqual(["v2_A"]);
+      const db = clients[who]();
+      const scope = { companySlug: "acme", campaignId: "A" };
+      expect(ids(await assertSucceeds(list(db, { ...scope, dayType: "receipt" })))).toEqual(["v2_A"]);
+      expect(ids(await assertSucceeds(list(db, { ...scope, kind: "state" })))).toEqual(["state_A"]);
     }
   });
 });

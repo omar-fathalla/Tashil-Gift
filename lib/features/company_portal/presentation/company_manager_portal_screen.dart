@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:al_mraay/core/widgets/portal_data_error_view.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
@@ -84,6 +86,14 @@ class _CompanyManagerPortalScreenState extends ConsumerState<CompanyManagerPorta
   final Map<String, Widget> _cachedTabWidgets = {}; // High performance memoized tab widget cache (0ms instant tab switching)
   Stream<QuerySnapshot>? _memoizedEventsStream;
   String? _lastEventsStreamKey;
+
+  /// TAG-260: the sections open once the company's campaigns are known. Opened
+  /// earlier, the first one asks for every receipt of the company and drops
+  /// that download as soon as the campaign arrives. No answer within this time
+  /// opens them anyway, each with its own slow or failed notice.
+  static const Duration _campaignsWaitLimit = Duration(seconds: 10);
+  Timer? _campaignsWait;
+  bool _campaignsWaitOver = false;
 
   // Server-provided branding (name + logo) used when campaign docs are not
   // readable or carry no branding. Never contains credentials.
@@ -190,6 +200,15 @@ class _CompanyManagerPortalScreenState extends ConsumerState<CompanyManagerPorta
     final partnerSession = session != null && !ref.read(isAdminProvider);
     final key = '$slug:${widget.initialEventId ?? ''}:${locked ?? ''}:$partnerSession';
     if (_memoizedEventsStream == null || _lastEventsStreamKey != key) {
+      // A query that could not be built is tried again on every build, but
+      // the wait runs once.
+      if (_lastEventsStreamKey != key) {
+        _campaignsWaitOver = false;
+        _campaignsWait?.cancel();
+        _campaignsWait = Timer(_campaignsWaitLimit, () {
+          if (mounted) setState(() => _campaignsWaitOver = true);
+        });
+      }
       _lastEventsStreamKey = key;
       try {
         final query = PortalScope.portalEvents(
@@ -248,6 +267,12 @@ class _CompanyManagerPortalScreenState extends ConsumerState<CompanyManagerPorta
     _cachedTabWidgets.clear();
     ref.read(partnerPortalSessionEpochProvider.notifier).state++;
     setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _campaignsWait?.cancel();
+    super.dispose();
   }
 
   @override
@@ -491,6 +516,7 @@ class _CompanyManagerPortalScreenState extends ConsumerState<CompanyManagerPorta
     required bool isHi,
     required M3LayoutMetrics layout,
     required List<QueryDocumentSnapshot> allDocs,
+    bool campaignsPending = false,
     PartnerPortalSession? portalSession,
   }) {
     final isCompact = layout.isCompact;
@@ -759,30 +785,32 @@ class _CompanyManagerPortalScreenState extends ConsumerState<CompanyManagerPorta
                   child: _wrapWithBranchScope(
                     enabled: hasBranchFilter,
                     child: RepaintBoundary(
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        for (int i = 0; i < navItems.length; i++)
-                          Offstage(
-                            offstage: _selectedTab != i,
-                            child: TickerMode(
-                              enabled: _selectedTab == i,
-                              child: _loadedTabs.contains(i)
-                                  ? _getOrCreateTabWidget(
-                                      tabIndex: i,
-                                      effectiveSlug: effectiveSlug,
-                                      companyDisplayName: companyDisplayName,
-                                      activeEventId: activeEventId,
-                                      lockedEventId: lockedEventId,
-                                      initialEvent: initialEvent,
-                                      companyEvents: companyEvents,
-                                      isReadOnlyStock: isReadOnlyStock,
-                                    )
-                                  : const SizedBox.shrink(),
-                            ),
+                    child: campaignsPending
+                        ? const Center(child: CircularProgressIndicator.adaptive())
+                        : Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              for (int i = 0; i < navItems.length; i++)
+                                Offstage(
+                                  offstage: _selectedTab != i,
+                                  child: TickerMode(
+                                    enabled: _selectedTab == i,
+                                    child: _loadedTabs.contains(i)
+                                        ? _getOrCreateTabWidget(
+                                            tabIndex: i,
+                                            effectiveSlug: effectiveSlug,
+                                            companyDisplayName: companyDisplayName,
+                                            activeEventId: activeEventId,
+                                            lockedEventId: lockedEventId,
+                                            initialEvent: initialEvent,
+                                            companyEvents: companyEvents,
+                                            isReadOnlyStock: isReadOnlyStock,
+                                          )
+                                        : const SizedBox.shrink(),
+                                  ),
+                                ),
+                            ],
                           ),
-                      ],
-                    ),
                     ),
                   ),
                 ),
@@ -2395,6 +2423,7 @@ class _CompanyManagerPortalScreenState extends ConsumerState<CompanyManagerPorta
                 ),
               );
             }
+            if (snapshot.hasData) _campaignsWait?.cancel();
             final rawDocs = snapshot.data?.docs ?? [];
             final lockedId = session?.lockedEventId;
             final allDocs = (lockedId != null && lockedId.isNotEmpty)
@@ -2409,6 +2438,7 @@ class _CompanyManagerPortalScreenState extends ConsumerState<CompanyManagerPorta
               isHi: isHi,
               layout: layout,
               allDocs: allDocs,
+              campaignsPending: !snapshot.hasData && !_campaignsWaitOver,
               portalSession: session,
             );
           },

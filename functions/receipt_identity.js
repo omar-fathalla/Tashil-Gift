@@ -24,6 +24,10 @@
  *
  * TAG-230: a number read from right to left is turned round first (asPrinted).
  *
+ * TAG-234: a till counter restarts, so one full number can be printed twice on
+ * one day (337/7/268 at 01:11 and at 21:58). anotherPrint tells the two papers
+ * apart by the printed time and the lines; anything missing is the same paper.
+ *
  * Known limits of the lookup by document id (siblingDocIds). They matter only
  * for a receipt with no claim lock: accepted and not played yet, or claimed
  * before the locks existed. The lock itself uses the parsed number, so it
@@ -205,6 +209,109 @@ function clearlyDifferent(a, b) {
   return sharedLines(few, many) * 2 < few.length;
 }
 
+/** Two prints of one number are at least this far apart (TAG-234). */
+const MIN_PRINT_GAP_MIN = 120;
+/** A paper printed this long after a record was saved cannot be that record's. */
+const SAVED_MARGIN_MIN = 15;
+
+/** Minutes of a 24-hour "HH:MM" (seconds ignored), or null. */
+function printMinutes(raw) {
+  const m = typeof raw === "string" ? /^(\d{1,2}):(\d{2})(?::\d{2})?$/.exec(westernDigits(raw).trim()) : null;
+  if (!m || Number(m[1]) > 23 || Number(m[2]) > 59) return null;
+  return Number(m[1]) * 60 + Number(m[2]);
+}
+
+const CAIRO = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Africa/Cairo", hourCycle: "h23",
+  year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit",
+});
+const wallMinutes = (y, m, d, minutes) => Date.UTC(y, m - 1, d) / 60000 + minutes;
+function cairoWallMinutes(ms) {
+  const p = Object.fromEntries(CAIRO.formatToParts(new Date(ms)).map((x) => [x.type, Number(x.value)]));
+  return wallMinutes(p.year, p.month, p.day, p.hour * 60 + p.minute);
+}
+
+/** The latest moment the record is known to have been written, or null. */
+function savedMs(d, createTime) {
+  const ms = [d && d.timestamp, createTime].map((v) => {
+    if (v && typeof v.toMillis === "function") return v.toMillis();
+    return v instanceof Date ? v.getTime() : null;
+  }).filter(Number.isFinite);
+  return ms.length ? Math.max(...ms) : null;
+}
+
+/**
+ * TAG-234: true only when two records of the very same full number are proven
+ * to be two papers: their totals and lines are clearlyDifferent AND
+ *   - both printed times are known and two hours or more apart, or
+ *   - only one is known, and it is later than the moment the other record was
+ *     saved (both in Cairo time, with a margin).
+ * A combined upload, a short number or anything missing is never "another".
+ * `createTimes` are the documents' own creation times, when known.
+ */
+function anotherPrint(a, b, createTimes = []) {
+  const numbers = [a, b].map((d) => storedComponents(d));
+  if (numbers.some((n) => n.length !== 1)) return false;
+  const [pa, pb] = numbers.map((n) => parseReceiptNumber(n[0]));
+  if (!pa || !pb || pa.kind !== "full" || pb.kind !== "full") return false;
+  if (["trans", "pos", "store", "day"].some((k) => pa[k] !== pb[k])) return false;
+  if (!clearlyDifferent(a, b)) return false;
+  const times = [printMinutes(a.receipt_time), printMinutes(b.receipt_time)];
+  if (times[0] != null && times[1] != null) return Math.abs(times[0] - times[1]) >= MIN_PRINT_GAP_MIN;
+  const known = times[0] != null ? 0 : 1;
+  if (times[known] == null) return false;
+  const saved = savedMs(known === 0 ? b : a, createTimes[1 - known]);
+  if (saved == null) return false;
+  const printed = wallMinutes(Math.floor(pa.day / 10000), Math.floor(pa.day / 100) % 100, pa.day % 100, times[known]);
+  return printed > cairoWallMinutes(saved) + SAVED_MARGIN_MIN;
+}
+
+/** What anotherPrint compares, kept in the lock by the first claim. */
+function printOf(d) {
+  return {
+    receipt_time: printMinutes(d.receipt_time) == null ? "" : String(d.receipt_time).trim(),
+    target_company_total: companyTotal(d),
+    extracted_products: linesOf(d).map((l) => ({ barcode: l.barcode, price: l.net / 100, quantity: 1 })),
+  };
+}
+
+/**
+ * A stored receipt as it was when it was paid. An operations user may edit a
+ * receipt later; that must not turn a paid paper into "another" one. A claim
+ * made before the lock kept this never had a printed time.
+ */
+function asPaid(id, d, locks) {
+  const entry = locks.map((l) => l.receipts[id]).find(Boolean);
+  return entry ? { ...d, receipt_time: "", ...(entry.print || {}) } : d;
+}
+
+/**
+ * TAG-234: the document that holds (or should hold) this paper. Normally the
+ * fixed id. When that document is another print of the number, the paper has
+ * its own `<id>_tHHMM`; a minute read differently still finds it.
+ * `paper` has the fields of a stored receipt. Returns {ref, snap, reused}.
+ */
+async function resolvePaperDoc({ db, campaignId, receiptNumber, paper, get = (x) => x.get() }) {
+  const receipts = db.collection("receipts_transactions");
+  const base = deterministicDocId(campaignId, receiptNumber);
+  const ref = receipts.doc(base);
+  const snap = await get(ref);
+  if (!paper || !snap.exists || !anotherPrint(paper, snap.data() || {}, [null, snap.createTime])) {
+    return { ref, snap, reused: false };
+  }
+  const same = await get(receipts.where("campaignId", "==", campaignId)
+    .where("receipt_number", "==", receiptNumber).limit(MAX_SAME_NUMBER));
+  const own = same.docs.find((doc) => doc.id.startsWith(`${base}_t`)
+    && !anotherPrint(paper, doc.data() || {}, [null, doc.createTime]));
+  if (own) return { ref: receipts.doc(own.id), snap: own, reused: true };
+  const minutes = printMinutes(paper.receipt_time);
+  // The older record has the time and this read has none: nothing to save under.
+  if (minutes == null) return { ref, snap, reused: false };
+  const two = (n) => String(n).padStart(2, "0");
+  const ownRef = receipts.doc(`${base}_t${two(Math.floor(minutes / 60))}${two(minutes % 60)}`);
+  return { ref: ownRef, snap: await get(ownRef), reused: true };
+}
+
 /** Fewest lines that can tell one paper from another customer's (TAG-225). */
 const MIN_SAME_LINES = 2;
 /** Receipts with one company total read by the content lookup (TAG-225). */
@@ -270,9 +377,10 @@ function siblingDocIds(campaignId, id) {
  * it can share the number of the accepted one. A full number names the paper;
  * a short or partial one needs the same day (and branch, when the number has
  * no store) known on both sides; any other shape is refused only by a
- * day or branch that differs.
+ * day or branch that differs. A full number printed twice is two (TAG-234).
  */
-function sameNumberPaper(event, a, b) {
+function sameNumberPaper(event, a, b, createTime) {
+  if (anotherPrint(a, b, [null, createTime])) return null;
   const clean = (n) => westernDigits(n).replace(/\s+/g, "");
   const theirs = storedComponents(b).map(clean);
   const shared = storedComponents(a).map(clean).filter((n) => /\d/.test(n) && theirs.includes(n));
@@ -335,6 +443,7 @@ async function findSamePaper({
     // differently (TAG-230), is not.
     const certain = pairs.some(([a, b]) => a.pos && b.pos && (!a.store || !b.store || a.store === b.store));
     if (!certain && clearlyDifferent(receipt, d)) continue;
+    if (certain && anotherPrint(receipt, asPaid(snap.id, d, locks), [null, snap.createTime])) continue;
     hits.push({ id: snap.id, data: d, certain });
   }
   return { locks, hit: hits[0] || null, hits };
@@ -386,7 +495,7 @@ async function findPaperCopies({ getQuery, ...lookup }) {
     seen.add(snap.id);
     const d = snap.data() || {};
     if (String(d.campaignId || d.event_id || "") !== campaignId || !accept(d)) continue;
-    const same = sameNumberPaper(event, receipt, d);
+    const same = sameNumberPaper(event, receipt, asPaid(snap.id, d, locks), snap.createTime);
     if (same) hits.push({ id: snap.id, data: d, certain: same.certain });
   }
   return { locks, hits };
@@ -422,7 +531,9 @@ async function guardClaim({ db, tx, event, eventId, receiptId, receipt, staff, c
       ref: db.collection(LOCKS).doc(lock.id),
       data: {
         campaignId: eventId, branch: own.branch, day: own.day, trans: own.trans,
-        receipts: { ...lock.receipts, [receiptId]: { kind: own.kind, ...(own.pos ? { pos: own.pos } : {}) } },
+        receipts: { ...lock.receipts, [receiptId]: {
+          kind: own.kind, ...(own.pos ? { pos: own.pos } : {}), ...(own.kind === "full" ? { print: printOf(receipt) } : {}),
+        } },
       },
     };
   });
@@ -430,14 +541,15 @@ async function guardClaim({ db, tx, event, eventId, receiptId, receipt, staff, c
 
 /** Check-side lookup (no transaction): an accepted or claimed twin, or null. */
 async function findAcceptedTwin({
-  db, event, campaignId, receiptNumber, branchId, receiptDate, lines, total, maxReads,
+  db, event, campaignId, receiptNumber, branchId, receiptDate, receiptTime = "", lines, total, maxReads,
+  receiptId = deterministicDocId(campaignId, receiptNumber),
 }) {
   const identities = receiptIdentities({
     event, campaignId, numbers: componentReceiptNumbers(receiptNumber), branchId, receiptDate,
   }).filter((i) => campaignMayUseBranch(event, i.branch));
   const lookup = {
-    db, event, campaignId, receiptId: deterministicDocId(campaignId, receiptNumber),
-    receipt: { extracted_products: lines, target_company_total: total },
+    db, event, campaignId, receiptId,
+    receipt: { receipt_number: receiptNumber, receipt_time: receiptTime, extracted_products: lines, target_company_total: total },
     identities, accept: isRedeemed, maxReads,
     getAll: (refs) => db.getAll(...refs), getQuery: (q) => q.get(),
   };
@@ -448,5 +560,5 @@ async function findAcceptedTwin({
 module.exports = {
   LOCKS, DUPLICATE_RECEIPT, DUPLICATE_RECEIPT_MESSAGE,
   parseReceiptNumber, receiptIdentities, clearlyDifferent, dayOfPrintedDate, linesOf, sharedLines,
-  identitiesOfDoc, findPaperCopies, guardClaim, findAcceptedTwin,
+  anotherPrint, resolvePaperDoc, identitiesOfDoc, findPaperCopies, guardClaim, findAcceptedTwin,
 };

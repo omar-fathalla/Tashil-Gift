@@ -4,6 +4,7 @@ import '../../features/company_portal/domain/receipt_gift.dart';
 import '../../features/company_portal/domain/voucher_text.dart';
 import '../../core/utils/slug_utils.dart';
 import '../../core/utils/arabic_numbers_utils.dart';
+import '../../core/utils/receipt_date_window.dart';
 
 /// Adds up receipts already in memory into one row per campaign, branch and day.
 ///
@@ -88,32 +89,68 @@ class DailySalesAggregationService {
     return isExplicitlyValid || (!isExplicitlyRejected && ((data['unfulfilled_conditions'] as List?)?.isEmpty ?? true));
   }
 
-  /// Extracts the net sales revenue for target company promo with unified priority matching Campaign Reports
-  static double extractSalesAmount(Map<String, dynamic> data) {
-    final num? directVal = (data['target_company_total'] ??
-        data['total_value'] ??
-        data['promo_sales'] ??
-        data['total_amount'] ??
-        data['totalAmount'] ??
-        data['receipt_total'] ??
-        data['net_amount'] ??
-        data['total']) as num?;
-    if (directVal != null && directVal > 0) {
-      return directVal.toDouble();
+  /// The chain printed on a receipt, or empty. As `chain` in functions/daily_summary.js.
+  static String chainOf(Map<String, dynamic> data) {
+    for (final k in const ['store_chain_detected', 'retail_chain', 'retail_chain_name']) {
+      final chain = (data[k] ?? '').toString().trim();
+      if (chain.isNotEmpty) return chain;
+    }
+    return '';
+  }
+
+  /// The name (empty when it has none), unit price and quantity of a receipt
+  /// line, as functions/daily_summary.js reads them: a value that is not a
+  /// number is price 0, quantity 1.
+  static ({String name, double price, int quantity}) productOf(Map<dynamic, dynamic> line) {
+    final price = line['price'] ?? line['unit_price'];
+    final quantity = line['quantity'];
+    return (
+      name: (line['name'] ?? line['product_name'] ?? line['item_name'] ?? '').toString().trim(),
+      price: price is num ? price.toDouble() : 0,
+      quantity: quantity is num ? quantity.toInt() : 1,
+    );
+  }
+
+  /// The day of a receipt with neither a printed nor an upload day.
+  static const noDay = 'nodate';
+
+  /// The day a receipt counts on, `YYYY-MM-DD`: the printed date, else the
+  /// Cairo day it was uploaded, else [noDay]. As receiptDay in
+  /// functions/daily_summary.js.
+  static String dayOf(Map<String, dynamic> data) {
+    String iso(int y, int m, int d) {
+      final day = DateTime(y, m, d);
+      if (y < 2000 || y > 2100 || day.month != m || day.day != d) return '';
+      return '$y-${m.toString().padLeft(2, '0')}-${d.toString().padLeft(2, '0')}';
     }
 
-    // Fallback: sum of extracted target products
-    double sum = 0.0;
-    final rawExtracted = (data['extracted_products'] as List?) ?? [];
-    for (final p in rawExtracted) {
-      if (p is Map) {
-        final pQty = (p['quantity'] as num?)?.toInt() ?? 1;
-        final pPrice = (p['price'] ?? p['unit_price'] as num?)?.toDouble() ?? 0.0;
-        sum += (pQty * pPrice);
-      }
+    var printed = '';
+    for (final k in const ['receipt_date', 'receiptDate', 'dateStr']) {
+      if (printed.isEmpty) printed = (data[k] ?? '').toString().trim().toEnglishDigits();
     }
-    return sum;
+    var day = '';
+    if (RegExp(r'^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?!\d)').firstMatch(printed) case final m?) {
+      day = iso(int.parse(m[1]!), int.parse(m[2]!), int.parse(m[3]!));
+    } else if (RegExp(r'^(\d{1,2})[-/](\d{1,2})[-/](\d{4})(?!\d)').firstMatch(printed) case final m?) {
+      day = iso(int.parse(m[3]!), int.parse(m[2]!), int.parse(m[1]!));
+    }
+    if (day.isNotEmpty) return day;
+
+    for (final k in const ['timestamp', 'claimed_at', 'created_at', 'date']) {
+      final raw = data[k];
+      final at = raw is Timestamp ? raw.toDate() : (raw is String ? DateTime.tryParse(raw) : null);
+      if (at == null) continue;
+      final c = cairoCalendarDay(at);
+      day = iso(c.year, c.month, c.day);
+      return day.isEmpty ? noDay : day;
+    }
+    return noDay;
   }
+
+  /// Sales of the campaign's items on the receipt, as the reports and the
+  /// invoices count them: a campaign total of 0 stays 0.
+  static double extractSalesAmount(Map<String, dynamic> data) =>
+      ((data['target_company_total'] ?? data['total_value']) as num?)?.toDouble() ?? 0;
 
   /// Universal Canonical Branch Resolution (Zero-Dropping: Returns clean string if no canonical match found)
   static String normalizeBranchName(
@@ -309,36 +346,8 @@ class DailySalesAggregationService {
       final effectiveCampaignName = companyEventNames[effectiveCampaignId] ??
           (data['campaignName'] ?? data['targetCompany'] ?? data['retail_chain_name'] ?? 'حملة ترويجية').toString();
 
-      // Extract Date (YYYY-MM-DD)
-      String dateStr = '';
-      DateTime recordDate = DateTime.now();
-
-      final rawReceiptDate = (data['receipt_date'] ?? data['receiptDate'] ?? data['dateStr'] ?? '').toString().trim();
-      if (rawReceiptDate.isNotEmpty && RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(rawReceiptDate)) {
-        dateStr = rawReceiptDate;
-        recordDate = DateTime.tryParse(dateStr) ?? recordDate;
-      } else if (rawReceiptDate.isNotEmpty && RegExp(r'^\d{2}/\d{2}/\d{4}$').hasMatch(rawReceiptDate)) {
-        final parts = rawReceiptDate.split('/');
-        dateStr = '${parts[2]}-${parts[1].padLeft(2, '0')}-${parts[0].padLeft(2, '0')}';
-        recordDate = DateTime.tryParse(dateStr) ?? recordDate;
-      } else {
-        final rawTs = data['timestamp'] ?? data['claimed_at'] ?? data['created_at'] ?? data['date'];
-        if (rawTs is Timestamp) {
-          recordDate = rawTs.toDate();
-          dateStr = "${recordDate.year.toString().padLeft(4, '0')}-${recordDate.month.toString().padLeft(2, '0')}-${recordDate.day.toString().padLeft(2, '0')}";
-        } else if (rawTs is String && rawTs.isNotEmpty) {
-          final parsed = DateTime.tryParse(rawTs);
-          if (parsed != null) {
-            recordDate = parsed;
-            dateStr = "${recordDate.year.toString().padLeft(4, '0')}-${recordDate.month.toString().padLeft(2, '0')}-${recordDate.day.toString().padLeft(2, '0')}";
-          }
-        }
-      }
-
-      if (dateStr.isEmpty) {
-        final now = DateTime.now();
-        dateStr = "${now.year.toString().padLeft(4, '0')}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}";
-      }
+      final dateStr = dayOf(data);
+      final recordDate = DateTime.tryParse(dateStr) ?? DateTime.now();
 
       // Filter by Target Date if specified
       if (targetDateStr != null && targetDateStr.isNotEmpty && targetDateStr != 'all' && targetDateStr != 'ALL') {
@@ -357,7 +366,7 @@ class DailySalesAggregationService {
         branchName = resolved?.name ?? normalizeBranchName('', const []);
         branchId = resolved?.id ?? '';
       }
-      final retailChain = (data['retail_chain_name'] ?? data['store_chain_detected'] ?? data['store_chain'] ?? '').toString();
+      final retailChain = chainOf(data);
 
       // Accumulator Key
       final key = buildDocId(
@@ -510,9 +519,7 @@ class DailySalesAggregationService {
       final rawExtractedProducts = (data['extracted_products'] as List<dynamic>?) ?? [];
       for (final p in rawExtractedProducts) {
         if (p is Map) {
-          final pName = (p['name'] ?? p['product_name'] ?? p['item_name'] ?? '').toString().trim();
-          final pQty = (p['quantity'] as num?)?.toInt() ?? 1;
-          final pPrice = (p['price'] ?? p['unit_price'] as num?)?.toDouble() ?? 0.0;
+          final (name: pName, price: pPrice, quantity: pQty) = productOf(p);
           if (pName.isNotEmpty) {
             acc.addProductSale(pName, pQty, pPrice * pQty);
           }
@@ -568,27 +575,17 @@ class _DailyBranchAccumulator {
       totalVouchersValue += totalValue;
     }
 
-    var existing = giftsDisbursed[giftKey];
-    if (existing != null && existing.isVoucher != isVoucher) {
-      // One id saved on a voucher and on another gift: keep them apart.
-      giftKey = '$giftKey|${isVoucher ? 'voucher' : 'gift'}|$giftName';
-      existing = giftsDisbursed[giftKey];
-    }
-    if (existing != null) {
-      giftsDisbursed[giftKey] = existing.copyWith(
-        quantity: existing.quantity + quantity,
-        totalValue: existing.totalValue + totalValue,
-      );
-    } else {
-      giftsDisbursed[giftKey] = DailyGiftDisbursalItem(
+    DailyGiftDisbursalItem.addTo(
+      giftsDisbursed,
+      DailyGiftDisbursalItem(
         giftKey: giftKey,
         giftName: giftName,
         quantity: quantity,
         isVoucher: isVoucher,
         unitValue: unitValue,
         totalValue: totalValue,
-      );
-    }
+      ),
+    );
   }
 
   void addProductSale(String productName, int quantity, double sales) {

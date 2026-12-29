@@ -34,6 +34,22 @@ class DailyGiftDisbursalItem {
     );
   }
 
+  /// Adds [item] to [gifts]. One key saved on a voucher and on another gift
+  /// stays two entries.
+  static void addTo(Map<String, DailyGiftDisbursalItem> gifts, DailyGiftDisbursalItem item) {
+    var key = item.giftKey;
+    if (gifts[key] case final e? when e.isVoucher != item.isVoucher) {
+      key = '$key|${item.isVoucher ? 'voucher' : 'gift'}|${item.giftName}';
+    }
+    final existing = gifts[key];
+    gifts[key] = existing == null
+        ? item.copyWith(giftKey: key)
+        : existing.copyWith(
+            quantity: existing.quantity + item.quantity,
+            totalValue: existing.totalValue + item.totalValue,
+          );
+  }
+
   DailyGiftDisbursalItem copyWith({
     String? giftKey,
     String? giftName,
