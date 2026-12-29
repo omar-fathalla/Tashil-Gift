@@ -75,6 +75,10 @@ class ReceiptDuplicateCheckResult {
   /// is the same customer.
   final String? resumePhoneTail;
 
+  /// TAG-234: the document this receipt must be saved on, when the server found
+  /// that another paper of the day already holds its number. Null = the usual one.
+  final String? receiptDocId;
+
   const ReceiptDuplicateCheckResult({
     required this.isDuplicate,
     required this.receiptNumber,
@@ -105,6 +109,7 @@ class ReceiptDuplicateCheckResult {
     this.resumeGiftsWon = const [],
     this.resumePhoneTail,
     this.recountFrom = 0,
+    this.receiptDocId,
   });
 
   /// TAG-227: chances saved on this device's own receipt that the server may
@@ -125,6 +130,7 @@ class ReceiptDuplicateCheckResult {
         resumeBranchName: resume.branchName,
         resumeGiftsWon: resume.giftsWon,
         resumePhoneTail: resume.phoneTail,
+        receiptDocId: receiptDocId,
       );
 
   static const ReceiptDuplicateCheckResult notDuplicate = ReceiptDuplicateCheckResult(
@@ -198,6 +204,8 @@ class ReceiptDeduplicationHelper {
     if ((branchId ?? '').trim().isNotEmpty) 'branchId': branchId!.trim(),
     if (result.receiptDate.trim().isNotEmpty)
       'receiptDate': result.receiptDate.trim(),
+    // TAG-234: a number can be printed twice in one day.
+    if (result.receiptTime.isNotEmpty) 'receiptTime': result.receiptTime,
     'companyTotal': companyTotal ?? result.targetCompanyTotal,
     'lines': [
       for (final p in result.extractedProducts.take(80))
@@ -316,7 +324,18 @@ class ReceiptDeduplicationHelper {
     String? campaignId,
     bool isMultiScan = false,
   }) {
-    if (data is! Map || data['duplicate'] != true) return ReceiptDuplicateCheckResult.notDuplicate;
+    if (data is! Map) return ReceiptDuplicateCheckResult.notDuplicate;
+    final docId = data['receiptDocId']?.toString().trim() ?? '';
+    final receiptDocId = docId.isEmpty || docId.contains('/') ? null : docId;
+    if (data['duplicate'] != true) {
+      return receiptDocId == null
+          ? ReceiptDuplicateCheckResult.notDuplicate
+          : ReceiptDuplicateCheckResult(
+              isDuplicate: false,
+              receiptNumber: receiptNumber,
+              receiptDocId: receiptDocId,
+            );
+    }
     final summary = (data['summary'] is Map) ? Map<String, dynamic>.from(data['summary'] as Map) : const <String, dynamic>{};
     String? pick(String k) {
       final v = summary[k]?.toString().trim();
@@ -355,6 +374,7 @@ class ReceiptDeduplicationHelper {
       resumeGiftsWon: resume?.giftsWon ?? const [],
       resumePhoneTail: resume?.phoneTail,
       recountFrom: parseRecount(data),
+      receiptDocId: receiptDocId,
     );
   }
 

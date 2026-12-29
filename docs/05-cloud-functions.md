@@ -20,6 +20,7 @@
 | `decrementCampaignPrize` | callable | `security_functions.js` | صرف الهدية: أهلية + شرائح + خصم مخزون في transaction |
 | `setUserRole` | callable | `security_functions.js` | تعيين custom claims للأدوار |
 | `dryRunCampaignEligibility` | callable | `campaign_dry_run.js` | «جرّب على فاتورة» للـ staff، من غير كتابة |
+| `deleteReceipt` | callable | `receipt_delete.js` | TAG-233: للأدمن بس: يمسح الفاتورة ويرجّع هداياها لرصيد فرعها في transaction واحدة. من غير صف رصيد بيرفض (`stock_row_missing`) إلا مع `withoutReturn: true`. الفاتورة اللي اتمسحت قبل كده بترجع `deleted: false` من غير أي رجوع |
 | `findAcceptedCopy` | callable | `receipt_accepted_copy.js` | TAG-207: للـ staff، قبل إعادة الفحص: السجل المقبول أو الملعوب لنفس الورقة (`copy`) وحالة الفاتورة نفسها (`own`)، بعدد الفرص الباقية. من غير كتابة |
 | `updateBranchAllocations` | callable | `branch_allocations.js` | حفظ أرصدة الفروع وتسوية نهاية الأسبوع. `bulk` بياخد `edits` (الخانات اللي اتعدلت بس، `from`/`to`) والمتبقي بيتحسب من المحفوظ لحظة الحفظ (TAG-216) |
 | `sendWinnerWhatsApp` | callable | `winner_whatsapp.js` | رسالة WhatsApp للفائز |

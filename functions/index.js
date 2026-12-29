@@ -157,6 +157,11 @@ const { findAcceptedCopyHandler } = require("./receipt_accepted_copy");
 exports.findAcceptedCopy = onCall(callableOptions, (request) =>
   findAcceptedCopyHandler(db, request));
 
+const { deleteReceiptHandler } = require("./receipt_delete");
+/** TAG-233: admin-only: deletes a receipt and returns its gifts to the branch stock in one transaction. */
+exports.deleteReceipt = onCall(callableOptions, (request) =>
+  deleteReceiptHandler(db, request));
+
 const { saveCampaignEditHandler } = require("./campaign_edit_save");
 /** TAG-38: campaign edit save (admins). Stock merged from the stored rows; stockRev guards re-allocations. */
 exports.saveCampaignEdit = onCall(callableOptions, (request) =>
