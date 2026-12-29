@@ -21,6 +21,7 @@ import '../../admin/domain/company_gift_model.dart';
 import '../../../core/utils/file_download_helper.dart';
 import '../../../core/widgets/portal_screen_header_card.dart';
 import '../../../core/widgets/report_scope_line.dart';
+import '../domain/given_gifts.dart';
 import '../domain/portal_branch_filter.dart';
 import '../domain/portal_scope.dart';
 import '../domain/receipt_gift.dart';
@@ -115,6 +116,11 @@ class CompanyPrizesStockReportScreen extends ConsumerStatefulWidget {
     this.isEmbedded = false,
     this.onBack,
   });
+
+  /// True when [gift] of a receipt is the gift of the stock row [prize]: same
+  /// id, or name, or voucher value, or brand spelling at the same size.
+  static bool matchesPrizeStrict(AllocatedPrize prize, ReceiptGift gift) =>
+      _CompanyPrizesStockReportScreenState._matchesPrizeStrict(prize, gift);
 
   /// Keeps only the locked campaign when [lockedEventId] is set.
   @visibleForTesting
@@ -2042,8 +2048,11 @@ class _CompanyPrizesStockReportScreenState
     }
 
     // 2. Build verified live claimed reconciliation function
-    final receipts = [for (final d in transactionDocs) d.data() as Map<String, dynamic>? ?? const <String, dynamic>{}];
-    final receiptBranches = portalBranch != null ? const [] : [for (final r in receipts) branchIndex.branchOf(r)];
+    final given = GivenGifts(
+      transactionDocs.map((d) => d.data() as Map<String, dynamic>? ?? const <String, dynamic>{}),
+      branchOf: portalBranch != null ? null : branchIndex.branchOf,
+      matches: _matchesPrizeStrict,
+    );
 
     int getReconciledClaimed(
       String giftId,
@@ -2055,29 +2064,9 @@ class _CompanyPrizesStockReportScreenState
       double unitValue,
       bool isVoucher,
     ) {
-      int txClaimed = 0;
-      final targetEventId = event.id;
-
-      for (var i = 0; i < receipts.length; i++) {
-        final data = receipts[i];
-        final tCampId = (data['campaignId'] ?? data['event_id'] ?? data['campaign_id'] ?? '').toString().trim();
-        if (targetEventId.isNotEmpty && tCampId.isNotEmpty && tCampId != targetEventId) {
-          continue;
-        }
-
-        if (!ReceiptGift.wasGiven(data)) continue;
-
-        if (portalBranch == null &&
-            !PortalBranchIndex.isRowReceipt(
-              receiptBranches[i],
-              event,
-              rowBranchId: branchId,
-              rowBranchName: branchName,
-            )) {
-          continue;
-        }
-
-        final dummyPrize = AllocatedPrize(
+      final txClaimed = given.countFor(
+        event,
+        AllocatedPrize(
           name: giftName,
           giftId: giftId,
           allocatedQuantity: 1,
@@ -2086,31 +2075,15 @@ class _CompanyPrizesStockReportScreenState
           giftType: (isVoucher || _isVoucherText(giftName)) ? 'voucher' : 'product',
           branchName: branchName,
           branchId: branchId,
-        );
-
-        final claimedGifts = (data['claimed_gifts'] as List?) ?? [];
-        if (claimedGifts.isNotEmpty) {
-          for (final cg in claimedGifts) {
-            if (cg is Map) {
-              final gift = ReceiptGift.fromMap(cg);
-              if (_matchesPrizeStrict(dummyPrize, gift)) txClaimed += gift.quantity;
-            }
-          }
-        } else {
-          final prizesWon = (data['prizes_won'] as List?)?.map((p) => p.toString()).toList() ??
-              [(data['prize_won'] ?? '').toString()];
-          for (final p in prizesWon) {
-            if (p.trim().isNotEmpty) {
-              if (_matchesPrizeStrict(dummyPrize, ReceiptGift(name: p))) {
-                txClaimed += 1;
-              }
-            }
-          }
-        }
-      }
-
+        ),
+      );
       return rawClaimed > txClaimed ? rawClaimed : txClaimed;
     }
+
+    // Each stock row's master gift, looked up once per build.
+    final masterByRow = Map<AllocatedPrize, CompanyGiftModel?>.identity();
+    CompanyGiftModel? masterOf(AllocatedPrize prize) =>
+        masterByRow.putIfAbsent(prize, () => _findMatchingMasterGift(prize, masterGifts));
 
     // 3. Extract distinct branches across filtered events
     final Set<String> distinctBranches = {};
@@ -2149,7 +2122,7 @@ class _CompanyPrizesStockReportScreenState
     for (final event in filteredEvents) {
       for (final prize in event.allocatedPrizes) {
         // If master company gifts are present, ignore deleted/orphaned gifts
-        final matchingMasterGift = _findMatchingMasterGift(prize, masterGifts);
+        final matchingMasterGift = masterOf(prize);
         if (masterGifts.isNotEmpty && matchingMasterGift == null) {
           continue; // Skip deleted/orphaned gift
         }
@@ -2287,17 +2260,33 @@ class _CompanyPrizesStockReportScreenState
         ? distinctBranches.length
         : (companyEvents.isNotEmpty ? companyEvents.length : 1);
 
-    return Directionality(
-      textDirection: isAr ? TextDirection.rtl : TextDirection.ltr,
-      child: SingleChildScrollView(
-        padding: EdgeInsets.symmetric(
-          horizontal: isMobile ? 12 : 24,
-          vertical: isMobile ? 12 : 20,
-        ),
-        child: Center(
+    final branchCards = _viewMode == 1 && !branchMissing && allGiftsList.isNotEmpty
+        ? _branchBreakdownRows(
+            isAr: isAr,
+            filteredEvents: filteredEvents,
+            masterGifts: masterGifts,
+            getReconciledClaimed: getReconciledClaimed,
+            masterOf: masterOf,
+          ).entries.toList()
+        : const <MapEntry<String, List<Map<String, dynamic>>>>[];
+    Widget pageWidth(Widget child) => Center(
           child: Container(
             constraints: const BoxConstraints(maxWidth: 1280),
-            child: Column(
+            child: child,
+          ),
+        );
+
+    return Directionality(
+      textDirection: isAr ? TextDirection.rtl : TextDirection.ltr,
+      child: CustomScrollView(slivers: [
+        SliverPadding(
+          padding: EdgeInsets.symmetric(
+            horizontal: isMobile ? 12 : 24,
+            vertical: isMobile ? 12 : 20,
+          ),
+          sliver: SliverMainAxisGroup(slivers: [
+            SliverToBoxAdapter(
+              child: pageWidth(Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 // 0. Unified Executive Screen Header Card
@@ -2439,19 +2428,9 @@ class _CompanyPrizesStockReportScreenState
                         : (companyEvents.isNotEmpty ? companyEvents.first.companySlug : ''),
                     events: companyEvents,
                   )
-                else if (_viewMode == 1)
-                  _buildBranchBreakdownView(
-                    colorScheme: colorScheme,
-                    strings: strings,
-                    isAr: isAr,
-                    isHi: isHi,
-                    isMobile: isMobile,
-                    filteredEvents: filteredEvents,
-                    gifts: allGiftsList,
-                    masterGifts: masterGifts,
-                    transactionDocs: transactionDocs,
-                    getReconciledClaimed: getReconciledClaimed,
-                  )
+                else if (_viewMode == 1) ...[
+                  if (branchCards.isEmpty) _buildEmptyState(colorScheme: colorScheme, strings: strings),
+                ]
                 else
                   _buildCampaignBreakdownView(
                     colorScheme: colorScheme,
@@ -2464,13 +2443,28 @@ class _CompanyPrizesStockReportScreenState
                     transactionDocs: transactionDocs,
                   ),
                 ],
-
-                const SizedBox(height: 32),
               ],
+              )),
             ),
-          ),
+            // One card per branch. Only the ones on screen are built.
+            SliverList.builder(
+              itemCount: branchCards.length,
+              itemBuilder: (context, i) => pageWidth(_buildBranchGroupCard(
+                colorScheme: colorScheme,
+                strings: strings,
+                isAr: isAr,
+                isHi: isHi,
+                isMobile: isMobile,
+                branchName: branchCards[i].key,
+                prizesList: branchCards[i].value,
+                filteredEvents: filteredEvents,
+                masterGifts: masterGifts,
+              )),
+            ),
+            const SliverToBoxAdapter(child: SizedBox(height: 32)),
+          ]),
         ),
-      ),
+      ]),
     );
   }
 
@@ -3994,16 +3988,11 @@ class _CompanyPrizesStockReportScreenState
   // ---------------------------------------------------------------------------
   // Mode 1: Branch-by-Branch Breakdown & Stock Heatmap
   // ---------------------------------------------------------------------------
-  Widget _buildBranchBreakdownView({
-    required ColorScheme colorScheme,
-    required AppStrings strings,
+  /// The branches of the breakdown view and the rows of each one's card.
+  Map<String, List<Map<String, dynamic>>> _branchBreakdownRows({
     required bool isAr,
-    required bool isHi,
-    required bool isMobile,
     required List<EventModel> filteredEvents,
-    required List<AggregatedGiftStock> gifts,
     required List<CompanyGiftModel> masterGifts,
-    required List<QueryDocumentSnapshot> transactionDocs,
     required int Function(
       String giftId, String giftName,
       int rawClaimed,
@@ -4013,6 +4002,7 @@ class _CompanyPrizesStockReportScreenState
       double unitValue,
       bool isVoucher,
     ) getReconciledClaimed,
+    required CompanyGiftModel? Function(AllocatedPrize prize) masterOf,
   }) {
     // 1. Collect all distinct branches from filteredEvents
     final List<Map<String, String>> targetBranches = [];
@@ -4054,15 +4044,13 @@ class _CompanyPrizesStockReportScreenState
       final List<Map<String, dynamic>> prizesForBranch = [];
 
       for (final event in filteredEvents) {
+        final branchRows = [
+          for (final prize in event.allocatedPrizes)
+            if (prize.branchName.trim() == bName || (bId.isNotEmpty && prize.branchId.trim() == bId)) prize,
+        ];
         if (masterGifts.isNotEmpty) {
           for (final mg in masterGifts) {
-            final matchingPrize = event.allocatedPrizes.where((prize) {
-              final matchesBranch = prize.branchName.trim() == bName ||
-                  (bId.isNotEmpty && prize.branchId.trim() == bId);
-              if (!matchesBranch) return false;
-              final mgMatch = _findMatchingMasterGift(prize, masterGifts);
-              return mgMatch?.id == mg.id;
-            }).firstOrNull;
+            final matchingPrize = branchRows.where((prize) => masterOf(prize)?.id == mg.id).firstOrNull;
 
             if (matchingPrize != null) {
               final rawClaimed = (matchingPrize.allocatedQuantity - matchingPrize.remainingQuantity).clamp(0, matchingPrize.allocatedQuantity);
@@ -4178,26 +4166,7 @@ class _CompanyPrizesStockReportScreenState
       }
     }
 
-    if (branchGroups.isEmpty) {
-      return _buildEmptyState(colorScheme: colorScheme, strings: strings);
-    }
-
-    return Column(
-      children: [
-        for (final branchEntry in branchGroups.entries)
-          _buildBranchGroupCard(
-            colorScheme: colorScheme,
-            strings: strings,
-            isAr: isAr,
-            isHi: isHi,
-            isMobile: isMobile,
-            branchName: branchEntry.key,
-            prizesList: branchEntry.value,
-            filteredEvents: filteredEvents,
-            masterGifts: masterGifts,
-          ),
-      ],
-    );
+    return branchGroups;
   }
 
   Widget _buildBranchGroupCard({
