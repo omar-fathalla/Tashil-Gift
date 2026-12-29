@@ -40,6 +40,7 @@ import '../../../core/services/ai_product_discovery_service.dart';
 import '../../../core/services/chain_products_intelligence_service.dart';
 import '../../../core/services/company_products_service.dart';
 import '../../../core/services/campaign_rule_catalog.dart';
+import '../../../core/services/reading_product_names.dart';
 import '../../../core/services/company_catalog_cache.dart';
 import '../../../core/services/server_receipt_catalog.dart';
 import '../../../core/services/retail_chains_service.dart';
@@ -65,6 +66,7 @@ import '../../validation/presentation/widgets/receipt_validation_dialog.dart';
 import 'widgets/chances_cancelled_dialog.dart';
 import 'widgets/duplicate_receipt_details.dart';
 import 'widgets/receipt_issue_dialog.dart';
+import 'widgets/scanned_receipt_details.dart';
 import 'widgets/campaign_gift_balance_dialog.dart';
 import 'widgets/campaign_brief_dialog.dart';
 import 'widgets/promoter_invoices_dialog.dart';
@@ -221,6 +223,13 @@ class _ClientReceiptUploadScreenState
   // TAG-99 (1A): outcome of the last catalog load, logged on receipts as
   // `catalog_load` (used to be swallowed silently).
   Map<String, dynamic> _lastCatalogLoad = const {};
+  // TAG-256: product names the last reading was told about; saved inside
+  // `catalog_load` (a new top-level key would count toward the rules' limit).
+  int _lastReadingNames = 0;
+  Map<String, dynamic> get _catalogLoadLog => {
+    ..._lastCatalogLoad,
+    'reading_names': _lastReadingNames,
+  };
   // TAG-149: the company catalog was needed for this scan and gave nothing
   // (timeout/error/empty, no older copy): a short eligible amount then offers
   // a retry instead of a final rejection.
@@ -1683,6 +1692,11 @@ class _ClientReceiptUploadScreenState
         combinedIsAllBranches = _activeEvent!.isAllBranches;
       }
 
+      _lastReadingNames = ReadingProductNames.of(
+        combinedRequiredProducts,
+        combinedPromotionalRules,
+      ).sentCount;
+
       final double effectiveCampaignMinSpend = isMultiScan
           ? 0.0
           : (combinedPromotionalRules
@@ -2062,6 +2076,7 @@ class _ClientReceiptUploadScreenState
       if (isUnusableReceiptNumber(candidateReceiptNumber)) {
         _showIssue(
           ReceiptIssueKind.unreadable,
+          scan: result,
           subtitle: _isAr
               ? kUnreadableReceiptNumberAr
               : 'The receipt number could not be read. Retake a clear photo showing the full receipt number.',
@@ -2157,7 +2172,7 @@ class _ClientReceiptUploadScreenState
             return BranchStockGate.blocksBranch(q.campaign, key);
           });
           if (allOutOfStock) {
-            _showNoStock();
+            _showNoStock(scan: result);
             return;
           }
           // Upload to Firebase Storage
@@ -2244,7 +2259,7 @@ class _ClientReceiptUploadScreenState
                   if (_lastBranchLoad.isNotEmpty)
                     'branch_load': _lastBranchLoad,
                   if (_lastCatalogLoad.isNotEmpty)
-                    'catalog_load': _lastCatalogLoad,
+                    'catalog_load': _catalogLoadLog,
                   if (_lastPriceCheck.isNotEmpty)
                     'price_check': _lastPriceCheck,
                   if (_lastSecondRead.isNotEmpty) 'second_read': _lastSecondRead,
@@ -2576,6 +2591,7 @@ class _ClientReceiptUploadScreenState
         wheelChances,
       )) {
         _showNoStock(
+          scan: result,
           branch: stockBranchKey,
           offerOnly: BranchStockGate.onlyOfferIsOut(
             _activeEvent,
@@ -2658,7 +2674,7 @@ class _ClientReceiptUploadScreenState
           ),
         ),
         if (_lastBranchLoad.isNotEmpty) 'branch_load': _lastBranchLoad,
-        if (_lastCatalogLoad.isNotEmpty) 'catalog_load': _lastCatalogLoad,
+        if (_lastCatalogLoad.isNotEmpty) 'catalog_load': _catalogLoadLog,
         if (_lastPriceCheck.isNotEmpty) 'price_check': _lastPriceCheck,
         if (_lastSecondRead.isNotEmpty) 'second_read': _lastSecondRead,
         if (_lastNearMiss.isNotEmpty) 'near_miss': _lastNearMiss,
@@ -3276,8 +3292,13 @@ class _ClientReceiptUploadScreenState
       AppStrings.fromLocale(ref.read(localeProvider).languageCode);
 
   /// TAG-152 / TAG-191: [offerOnly] when only this receipt's gifts ran out.
-  void _showNoStock({String branch = '', bool offerOnly = false}) => _showIssue(
+  void _showNoStock({
+    String branch = '',
+    bool offerOnly = false,
+    AiReceiptAnalysisResult? scan,
+  }) => _showIssue(
     ReceiptIssueKind.branchNoStock,
+    scan: scan,
     title: offerOnly
         ? _strings.repOfferNoStockTitle
         : _strings.repBranchNoStockTitle,
@@ -3296,7 +3317,7 @@ class _ClientReceiptUploadScreenState
     String? errorCode,
     VoidCallback? onPrimary,
     // TAG-168: a refused scan and its spend threshold, for the items that
-    // were not counted.
+    // were not counted. TAG-255: also its number and branch.
     AiReceiptAnalysisResult? scan,
     double minimumSpend = 0,
   }) {
@@ -3322,7 +3343,14 @@ class _ClientReceiptUploadScreenState
       kind: kind,
       isArabic: _isAr,
       chips: chips,
-      details: details,
+      // TAG-255: which receipt this is, unless the caller has its own rows.
+      details: details.isEmpty && scan != null
+          ? scannedReceiptDetails(
+              scan,
+              event: _activeEvent ?? widget.event,
+              isAr: _isAr,
+            )
+          : details,
       extraReasons: extraReasons.where((r) => r.trim().isNotEmpty).toList(),
       uncounted: uncounted,
       currency: currency,
@@ -3703,6 +3731,7 @@ class _ClientReceiptUploadScreenState
       );
       _showIssue(
         ReceiptIssueKind.catalogRetry,
+        scan: result,
         chips: _receiptChips(
           result,
           minimumSpend: _closestSpendThreshold(campaigns),
@@ -3736,6 +3765,7 @@ class _ClientReceiptUploadScreenState
     );
     _showIssue(
       ReceiptIssueKind.nearMissRetake,
+      scan: result,
       chips: _receiptChips(result, minimumSpend: miss.threshold, currency: cur),
       extraReasons: [
         _isAr
@@ -4026,6 +4056,13 @@ class _ClientReceiptUploadScreenState
           onCampaignSelected: _onCampaignSelected,
           nameController: _customerNameController,
           phoneController: _customerPhoneController,
+          showWhatsappHint: showsWhatsappHint(
+            autoAll: autoAll,
+            selectedEnabled: event.enableWhatsAppWinnerNotification,
+            offeredEnabled: _availableCompanyEvents.map(
+              (ev) => ev.enableWhatsAppWinnerNotification,
+            ),
+          ),
           phoneFormatters: const [ArabicToEnglishDigitsFormatter.digitsOnly()],
           onFieldsChanged: () => setState(() {}),
           partCount: _receiptImages.length,
@@ -4238,14 +4275,10 @@ class _ClientReceiptUploadScreenState
             .map((p) => p.toJson())
             .toList(),
         'store_chain_detected': result.storeChainDetected,
-        ...ReceiptBranchResolver.firestoreFields(
-          _activeEvent ?? widget.event,
-          detectedName: result.branchDetected,
-          receiptNumber: result.receiptNumber,
-        ),
+        ...scannedBranchFields(result, _activeEvent ?? widget.event),
         'is_branch_matched': result.isBranchMatched,
         if (_lastBranchLoad.isNotEmpty) 'branch_load': _lastBranchLoad,
-        if (_lastCatalogLoad.isNotEmpty) 'catalog_load': _lastCatalogLoad,
+        if (_lastCatalogLoad.isNotEmpty) 'catalog_load': _catalogLoadLog,
         if (_lastPriceCheck.isNotEmpty) 'price_check': _lastPriceCheck,
         if (_lastSecondRead.isNotEmpty) 'second_read': _lastSecondRead,
         if (_lastNearMiss.isNotEmpty) 'near_miss': _lastNearMiss,

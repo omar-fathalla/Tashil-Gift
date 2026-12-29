@@ -12,13 +12,13 @@ class AppVersionConfig {
   static const int minor = 0;
 
   /// Patch / Iteration version (Feature additions, enhancements, bugfixes)
-  static const int patch = 253;
+  static const int patch = 254;
 
   /// Global sequential build counter (Increments on every deployment)
-  static const int buildNumber = 313;
+  static const int buildNumber = 314;
 
   /// Release date of the current build
-  static const String releaseDate = '2026-12-28';
+  static const String releaseDate = '2026-12-29';
 
   /// Environment tag: 'Production (Firebase)' for prod (the default build),
   /// 'Development (tashil-gift-dev)' for --dart-define=APP_ENV=dev.

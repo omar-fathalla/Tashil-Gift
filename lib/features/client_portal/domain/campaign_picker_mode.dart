@@ -47,3 +47,12 @@ bool isAutoAllSelected({required bool autoMode, required int campaignCount}) =>
   if (autoAll) return (name: autoAllLabel, minSpend: null);
   return (name: campaignName, minSpend: minimumSpend > 0 ? minimumSpend : null);
 }
+
+/// TAG-259: whether the line under the customer's phone may promise the gift
+/// message on WhatsApp. It follows the campaigns' own WhatsApp switch: the
+/// chosen campaign's, or in auto mode any of the offered campaigns.
+bool showsWhatsappHint({
+  required bool autoAll,
+  required bool selectedEnabled,
+  required Iterable<bool> offeredEnabled,
+}) => autoAll ? offeredEnabled.any((on) => on) : selectedEnabled;
