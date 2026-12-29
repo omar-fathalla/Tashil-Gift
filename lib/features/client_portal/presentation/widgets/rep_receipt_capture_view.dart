@@ -282,6 +282,7 @@ class RepReceiptCaptureView extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     Widget page(Widget child, {double top = 0, double bottom = 0}) => Align(
       alignment: Alignment.topCenter,
+      heightFactor: 1,
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 640),
         child: Padding(
@@ -295,48 +296,66 @@ class RepReceiptCaptureView extends StatelessWidget {
       // Newer Android draws the app under its gesture bar.
       child: SafeArea(
         top: false,
-        child: CustomScrollView(
-          slivers: [
-            SliverToBoxAdapter(
-              child: page(
-                top: TashilSpacing.md,
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: TashilSpacing.lg,
-                  children: [
-                    EnterMotion(
-                      child: _CampaignCard(
-                        title: title,
-                        campaignName: campaignName,
-                        message: message,
-                        logoUrl: logoUrl,
-                        minSpendLabel: strings.minSpendPrefix,
-                        minSpendText: minSpendText,
+        child: Column(
+          children: [
+            Expanded(
+              child: CustomScrollView(
+                slivers: [
+                  SliverToBoxAdapter(
+                    child: page(
+                      top: TashilSpacing.md,
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        spacing: TashilSpacing.lg,
+                        children: [
+                          EnterMotion(
+                            child: _CampaignCard(
+                              title: title,
+                              campaignName: campaignName,
+                              message: message,
+                              logoUrl: logoUrl,
+                              minSpendLabel: strings.minSpendPrefix,
+                              minSpendText: minSpendText,
+                            ),
+                          ),
+                          if (campaigns.length > 1)
+                            EnterMotion(order: 1, child: _campaignPicker(context)),
+                          EnterMotion(order: 2, child: _customerFields(context)),
+                        ],
                       ),
                     ),
-                    if (campaigns.length > 1)
-                      EnterMotion(order: 1, child: _campaignPicker(context)),
-                    EnterMotion(order: 2, child: _customerFields(context)),
-                  ],
-                ),
+                  ),
+                  SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: page(
+                      top: TashilSpacing.lg,
+                      bottom: TashilSpacing.lg,
+                      EnterMotion(
+                        order: 3,
+                        child: partCount == 0 ? _appCamera(context) : _appPhoto(context),
+                      ),
+                    ),
+                  ),
+                  if (terms.isNotEmpty)
+                    SliverToBoxAdapter(
+                      child: page(
+                        bottom: TashilSpacing.xl,
+                        _TermsCard(title: strings.participationTermsTitle, terms: terms),
+                      ),
+                    ),
+                ],
               ),
             ),
-            SliverFillRemaining(
-              hasScrollBody: false,
-              child: page(
-                top: TashilSpacing.lg,
-                bottom: TashilSpacing.lg,
-                EnterMotion(
-                  order: 3,
-                  child: partCount == 0 ? _appCamera(context) : _appPhoto(context),
-                ),
-              ),
-            ),
-            if (terms.isNotEmpty)
-              SliverToBoxAdapter(
-                child: page(
-                  bottom: TashilSpacing.xl,
-                  _TermsCard(title: strings.participationTermsTitle, terms: terms),
+            // Always on screen, however short the phone or long the page.
+            if (partCount > 0)
+              page(
+                top: TashilSpacing.sm,
+                bottom: TashilSpacing.sm,
+                Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: TashilSpacing.sm,
+                  children: [?scanProgress, _scanButton(context)],
                 ),
               ),
           ],
@@ -469,8 +488,6 @@ class RepReceiptCaptureView extends StatelessWidget {
             ),
           ],
         ),
-        ?scanProgress,
-        _scanButton(context),
       ],
     );
   }
