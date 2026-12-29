@@ -78,6 +78,7 @@ import 'widgets/leave_scan_question.dart';
 import 'widgets/rep_app_menu.dart';
 import 'widgets/rep_stock_page.dart';
 import 'widgets/rep_receipt_capture_view.dart';
+import 'widgets/rep_scan_card.dart';
 import 'widgets/receipt_source_sheet.dart';
 import '../../../core/design/m3_scope.dart';
 import 'widgets/unified_multi_campaign_claim_screen.dart';
@@ -94,6 +95,7 @@ import '../domain/rep_branch_stock.dart';
 import '../domain/rep_branch_store.dart';
 import '../domain/rep_queue.dart';
 import '../domain/rep_saved_receipt.dart';
+import '../domain/rep_scan_step.dart';
 import '../domain/wheel_chances.dart';
 import '../../../core/utils/receipt_image_calibrator.dart';
 import '../../../core/utils/receipt_image_storage.dart';
@@ -311,6 +313,16 @@ class _ClientReceiptUploadScreenState
   bool _isAiLoading = false;
   int _aiPhase = 0;
   String _aiPhaseText = '';
+
+  /// TAG-282, the app's scan card: the step, and the items that counted.
+  RepScanStep _scanStep = RepScanStep.prepare;
+  List<String> _scanItems = const [];
+
+  /// Call inside setState.
+  void _setScanStep(RepScanStep step) {
+    _scanStep = step;
+    _aiPhaseText = step.webText;
+  }
   CalibratedImageResult? _latestCalibration;
   Uint8List? _previewImageBytes;
 
@@ -498,6 +510,8 @@ class _ClientReceiptUploadScreenState
       setState(() {
         _isAiLoading = true;
         _aiPhase = 0;
+        _scanStep = RepScanStep.prepare;
+        _scanItems = const [];
         _aiPhaseText = _strings.repQueueOpening;
         _activeEvent = campaign ?? events.first;
         _isAutoMultiCampaignMode = receipt.auto;
@@ -2057,7 +2071,8 @@ class _ClientReceiptUploadScreenState
     setState(() {
       _isAiLoading = true;
       _aiPhase = 0;
-      _aiPhaseText = '1/3 جاري معايرة الصورة وضبط التباين محلياً...';
+      _scanItems = const [];
+      _setScanStep(RepScanStep.prepare);
     });
 
     try {
@@ -2412,7 +2427,7 @@ class _ClientReceiptUploadScreenState
           _latestCalibration = primaryCalib;
           _previewImageBytes = primaryCalib.bytes;
           _aiPhase = 1;
-          _aiPhaseText = '2/3 جاري قراءة وتدقيق الفاتورة بالذكاء الاصطناعي...';
+          _setScanStep(RepScanStep.read);
         });
       }
 
@@ -2519,7 +2534,7 @@ class _ClientReceiptUploadScreenState
         String reReadError = '';
         if (mounted) {
           setState(
-            () => _aiPhaseText = '2/3 جاري مراجعة أسعار منتجات العرض...',
+            () => _setScanStep(RepScanStep.prices),
           );
         }
         try {
@@ -2605,9 +2620,7 @@ class _ClientReceiptUploadScreenState
       );
       if (secondReadReason != null) {
         if (mounted) {
-          setState(
-            () => _aiPhaseText = '2/3 جاري مراجعة الفاتورة مرة تانية للتأكد...',
-          );
+          setState(() => _setScanStep(RepScanStep.readAgain));
         }
         final (kept, log) = await SecondRead.run(
           reason: secondReadReason,
@@ -2625,6 +2638,11 @@ class _ClientReceiptUploadScreenState
         );
         result = kept;
         _lastSecondRead = log;
+      }
+
+      if (widget.appHost != null && result.isValid && !_lastCatalogFailed && mounted) {
+        final items = countedItemNames(result.extractedProducts, _lastScanRuleGroups);
+        setState(() => _scanItems = items);
       }
 
       final previewImgUrl = 'data:$mimeType;base64,${base64Encode(bytes)}';
@@ -2865,7 +2883,7 @@ class _ClientReceiptUploadScreenState
           }
           // Upload to Firebase Storage
           setState(() {
-            _aiPhaseText = '2/3 جاري حفظ صورة الفاتورة في التخزين السحابي...';
+            _setScanStep(RepScanStep.savePhoto);
           });
 
           final receiptNumber = result.receiptNumber.trim();
@@ -3301,7 +3319,7 @@ class _ClientReceiptUploadScreenState
 
       // 2. Upload image to Firebase Storage named by Receipt Number and Campaign ID
       setState(() {
-        _aiPhaseText = '2/3 جاري حفظ صورة الفاتورة في التخزين السحابي...';
+        _setScanStep(RepScanStep.savePhoto);
       });
 
       final cleanReceiptNumber =
@@ -3326,7 +3344,7 @@ class _ClientReceiptUploadScreenState
 
       // 3. Store transaction in Firestore with Duration & KPI metrics (Upsert)
       setState(() {
-        _aiPhaseText = '3/3 جاري حفظ المعاملة وتجهيز الجائزة...';
+        _setScanStep(RepScanStep.gift);
       });
 
       // For rule campaigns chances == capped gift units (highest value first).
@@ -4915,12 +4933,14 @@ class _ClientReceiptUploadScreenState
           onClearAll: _clearAllParts,
           isScanning: _isAiLoading,
           scanProgress: _isAiLoading
-              ? OptimisticReceiptScannerCard(
-                  imageBytes: _previewImageBytes,
-                  activePhase: _aiPhase,
-                  statusText: _aiPhaseText,
-                  calibrationResult: _latestCalibration,
-                )
+              ? inApp
+                    ? RepScanCard(strings: strings, step: _scanStep, items: _scanItems)
+                    : OptimisticReceiptScannerCard(
+                        imageBytes: _previewImageBytes,
+                        activePhase: _aiPhase,
+                        statusText: _aiPhaseText,
+                        calibrationResult: _latestCalibration,
+                      )
               : null,
           scanLabel: _isAiLoading
               ? strings.auditingProgressText

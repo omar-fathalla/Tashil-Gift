@@ -9,6 +9,7 @@ import '../../../../core/design/widgets/summary_card.dart';
 import '../../../../core/localization/app_strings.dart';
 import '../../../../core/services/e2e_semantics.dart';
 import '../../../../core/widgets/enter_motion.dart';
+import 'rep_scan_card.dart';
 
 /// One campaign in the picker (C-10 select menu).
 class RepCampaignOption {
@@ -330,10 +331,21 @@ class RepReceiptCaptureView extends StatelessWidget {
                                 minSpendText: minSpendText,
                               ),
                             ),
-                          if (campaigns.length > 1)
+                          if (campaigns.length > 1 && !isScanning)
                             EnterMotion(key: const ValueKey('picker'), order: 1, child: _campaignPicker(context)),
-                          ?queueCard,
-                          EnterMotion(key: const ValueKey('customer'), order: 2, child: _customerFields(context)),
+                          if (!isScanning) ?queueCard,
+                          EnterMotion(
+                            key: const ValueKey('customer'),
+                            order: 2,
+                            child: RepCustomerSection(
+                              strings: strings,
+                              name: nameController.text,
+                              phone: phoneController.text,
+                              hasPhoto: partCount > 0,
+                              isScanning: isScanning,
+                              fields: _customerFields(context),
+                            ),
+                          ),
                         ],
                       ),
                     ),
@@ -368,7 +380,7 @@ class RepReceiptCaptureView extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   spacing: TashilSpacing.sm,
-                  children: [?scanProgress, _scanButton(context)],
+                  children: [scanProgress ?? _scanButton(context)],
                 ),
               ),
           ],
@@ -478,29 +490,32 @@ class RepReceiptCaptureView extends StatelessWidget {
             child: _NoIntrinsicHeight(child: _preview(context, height: null)),
           ),
         ),
-        if (partCount > 1) _partsStrip(context),
-        _retakeButton(context),
-        Row(
-          spacing: TashilSpacing.sm,
-          children: [
-            if (onAddPart != null)
+        // While it is read the photo has this height too.
+        if (!isScanning) ...[
+          if (partCount > 1) _partsStrip(context),
+          _retakeButton(context),
+          Row(
+            spacing: TashilSpacing.sm,
+            children: [
+              if (onAddPart != null)
+                Expanded(
+                  child: FilledButton.tonalIcon(
+                    onPressed: () => onAddPart!(context),
+                    icon: const Icon(Icons.add_a_photo_rounded),
+                    label: Text(strings.repAppNextPart),
+                  ),
+                ),
               Expanded(
-                child: FilledButton.tonalIcon(
-                  onPressed: () => onAddPart!(context),
-                  icon: const Icon(Icons.add_a_photo_rounded),
-                  label: Text(strings.repAppNextPart),
+                child: TextButton.icon(
+                  onPressed: onClearAll,
+                  style: TextButton.styleFrom(foregroundColor: cs.error),
+                  icon: const Icon(Icons.delete_sweep_rounded),
+                  label: Text(strings.repAppClear),
                 ),
               ),
-            Expanded(
-              child: TextButton.icon(
-                onPressed: onClearAll,
-                style: TextButton.styleFrom(foregroundColor: cs.error),
-                icon: const Icon(Icons.delete_sweep_rounded),
-                label: Text(strings.repAppClear),
-              ),
-            ),
-          ],
-        ),
+            ],
+          ),
+        ],
       ],
     );
   }
@@ -763,6 +778,7 @@ class RepReceiptCaptureView extends StatelessWidget {
               color: cs.surfaceContainerHighest,
               child: partImageBuilder(selectedPart, thumbnail: false),
             ),
+            if (fillScreen && isScanning) const RepScanLine(),
             PositionedDirectional(
               top: TashilSpacing.sm,
               start: TashilSpacing.sm,
@@ -774,19 +790,20 @@ class RepReceiptCaptureView extends StatelessWidget {
                 onContainer: cs.onInverseSurface,
               ),
             ),
-            PositionedDirectional(
-              top: TashilSpacing.xs,
-              end: TashilSpacing.xs,
-              child: IconButton.filled(
-                tooltip: strings.deletePartTooltip,
-                style: IconButton.styleFrom(
-                  backgroundColor: cs.errorContainer,
-                  foregroundColor: cs.onErrorContainer,
+            if (!(fillScreen && isScanning))
+              PositionedDirectional(
+                top: TashilSpacing.xs,
+                end: TashilSpacing.xs,
+                child: IconButton.filled(
+                  tooltip: strings.deletePartTooltip,
+                  style: IconButton.styleFrom(
+                    backgroundColor: cs.errorContainer,
+                    foregroundColor: cs.onErrorContainer,
+                  ),
+                  icon: const Icon(Icons.close_rounded),
+                  onPressed: () => onRemovePart(selectedPart),
                 ),
-                icon: const Icon(Icons.close_rounded),
-                onPressed: () => onRemovePart(selectedPart),
               ),
-            ),
             // The app has it under the photo, off the receipt's total.
             if (!fillScreen)
               PositionedDirectional(

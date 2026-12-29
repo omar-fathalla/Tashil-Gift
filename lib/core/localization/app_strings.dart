@@ -1,3 +1,4 @@
+import '../../features/client_portal/domain/rep_scan_step.dart';
 import 'package:al_mraay/core/config/ai_config.dart';
 import 'package:al_mraay/core/constants/ai_models.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -2101,6 +2102,33 @@ class AppStrings {
     ar: 'أرقام محفوظة على الموبايل، بنحدّثها…',
     en: 'Numbers saved on this phone, updating…',
     hi: 'फ़ोन पर सहेजी गई संख्याएँ, अपडेट हो रही हैं…',
+  );
+
+  // TAG-282: the app's scan card.
+  String get repCustomerData => _t(ar: 'بيانات العميل', en: 'Customer', hi: 'ग्राहक');
+  String repScanStep(RepScanStep step) => switch (step) {
+    RepScanStep.prepare => _t(ar: 'بنجهّز الصورة', en: 'Preparing the photo', hi: 'फ़ोटो तैयार हो रही है'),
+    RepScanStep.read => _t(ar: 'بنقرا الفاتورة', en: 'Reading the receipt', hi: 'रसीद पढ़ी जा रही है'),
+    RepScanStep.prices => _t(ar: 'بنراجع الأسعار', en: 'Checking the prices', hi: 'कीमतें जाँची जा रही हैं'),
+    RepScanStep.readAgain => _t(ar: 'بنتأكد تاني', en: 'Checking again', hi: 'दोबारा जाँच हो रही है'),
+    RepScanStep.savePhoto => _t(ar: 'بنحفظ الصورة', en: 'Saving the photo', hi: 'फ़ोटो सहेजी जा रही है'),
+    RepScanStep.gift => _t(ar: 'بنجهّز الهدية', en: 'Preparing the gift', hi: 'उपहार तैयार हो रहा है'),
+  };
+  List<String> get repScanStages => [
+    _t(ar: 'تجهيز', en: 'Prepare', hi: 'तैयारी'),
+    _t(ar: 'قراية', en: 'Read', hi: 'पढ़ना'),
+    _t(ar: 'الهدية', en: 'Gift', hi: 'उपहार'),
+  ];
+  String repScanMoreItems(int n) => _t(
+    ar: n == 1
+        ? 'وكمان صنف'
+        : n == 2
+        ? 'وكمان صنفين'
+        : n <= 10
+        ? 'وكمان $n أصناف'
+        : 'وكمان $n صنف',
+    en: 'And $n more',
+    hi: 'और $n',
   );
 
   // TAG-278: the chances card.
