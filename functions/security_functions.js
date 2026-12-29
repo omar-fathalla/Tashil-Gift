@@ -13,7 +13,7 @@ const { evaluateClaimEligibility, metRules, ELIGIBILITY_REASONS, REASONS } = req
 const { withCampaignContent, CampaignContentUnavailable } = require("./campaign_content");
 const { hydrateEventProductSets, ProductSetUnavailable } = require("./product_set");
 const { guardClaim } = require("./receipt_identity");
-const { ClaimStock, stockQueueOn } = require("./stock_used");
+const { ClaimStock, LIVE_STALE_MS, stockLiveOn, stockQueueOn } = require("./stock_used");
 const admin = require("./admin_sdk");
 const crypto = require("crypto");
 
@@ -1296,6 +1296,8 @@ async function applyCampaignPrizeClaim(db, input) {
 
   // TAG-218: with the queue on, the stock goes to the branch's own doc.
   const queue = decrements.length > 0 && await stockQueueOn(db);
+  // TAG-266: counts may wait for the 10-minute sweep (same cached settings read).
+  const staleMs = queue && await stockLiveOn(db) ? LIVE_STALE_MS : undefined;
   const startedMs = Date.now();
   let attempts = 0;
   // The transaction fills in and trims the list, so a retry starts from the request.
@@ -1522,7 +1524,7 @@ async function applyCampaignPrizeClaim(db, input) {
     }
 
     const eventRows = Array.isArray(event.allocatedPrizes) ? event.allocatedPrizes : [];
-    const stock = new ClaimStock(db, tx, { queue, nowMs });
+    const stock = new ClaimStock(db, tx, { queue, nowMs, staleMs });
     // Other active campaigns of the company (shared company pool), read once.
     let siblingDocs = null;
     const readSiblings = async () => {

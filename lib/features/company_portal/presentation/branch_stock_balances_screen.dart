@@ -9,6 +9,7 @@ import 'package:excel/excel.dart' as xl;
 import '../../../core/services/firebase_service.dart';
 import '../../../core/services/live_data_freshness.dart';
 import '../../../core/services/live_queries.dart';
+import '../../../core/services/pending_stock.dart';
 import '../../../core/widgets/live_queries_placeholder.dart';
 import '../../../core/widgets/saved_data_notice.dart';
 import '../../../core/utils/error_handler.dart';
@@ -98,6 +99,13 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
   /// TAG-194: every live query behind the numbers. Exports, saves and edits stay closed until
   /// the server confirmed all of them.
   late final LiveQueries _queries = LiveQueries(
+    onChanged: () {
+      if (mounted) setState(() {});
+    },
+  );
+
+  /// TAG-266: gifts handed out that the campaign document does not show yet.
+  late final PendingStock _pendingStock = PendingStock(
     onChanged: () {
       if (mounted) setState(() {});
     },
@@ -246,6 +254,7 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
   @override
   void dispose() {
     _queries.dispose();
+    _pendingStock.dispose();
     _searchController.dispose();
     _bulkQtyController.dispose();
     _matrixScrollController.dispose();
@@ -1056,7 +1065,11 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
     final selected = effectiveSelectedId != null && effectiveSelectedId.isNotEmpty
         ? allEvents.where((e) => e.id == effectiveSelectedId).toList()
         : const <EventModel>[];
-    final events = selected.isNotEmpty ? selected : allEvents;
+    final shown = selected.isNotEmpty ? selected : allEvents;
+    _pendingStock.follow(db, shown);
+    // For display: the save sends the edited cells only, and the settlement
+    // reads the campaign again.
+    final events = shown.map(_pendingStock.apply).toList();
 
     final rawSettlements = parse('settlements', CampaignStockSettlementModel.fromFirestore)
       ..sort((a, b) => b.settledAt.compareTo(a.settledAt));

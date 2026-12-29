@@ -12,6 +12,7 @@ import '../../../core/widgets/switch_point_branding.dart';
 import '../../../core/services/firebase_service.dart';
 import '../../../core/services/live_data_freshness.dart';
 import '../../../core/services/live_queries.dart';
+import '../../../core/services/pending_stock.dart';
 import '../../../core/widgets/live_queries_placeholder.dart';
 import '../../../core/widgets/saved_data_notice.dart';
 import '../../../core/utils/slug_utils.dart';
@@ -217,6 +218,13 @@ class _CompanyVouchersReportScreenState extends ConsumerState<CompanyVouchersRep
   String? _inspectedBranchName;
   final TextEditingController _branchSearchController = TextEditingController();
 
+  /// TAG-266: gifts handed out that the campaign document does not show yet.
+  late final PendingStock _pendingStock = PendingStock(
+    onChanged: () {
+      if (mounted) setState(() {});
+    },
+  );
+
   /// TAG-194: every live query behind the numbers. Exports stay closed until
   /// the server confirmed all of them.
   late final LiveQueries _queries = LiveQueries(
@@ -284,6 +292,7 @@ class _CompanyVouchersReportScreenState extends ConsumerState<CompanyVouchersRep
   @override
   void dispose() {
     _queries.dispose();
+    _pendingStock.dispose();
     _branchSearchController.dispose();
     super.dispose();
   }
@@ -571,6 +580,8 @@ class _CompanyVouchersReportScreenState extends ConsumerState<CompanyVouchersRep
           e.targetCompany.trim().toLowerCase() == effectiveCompanyName.toLowerCase();
       return matchSlug || matchName;
     }).toList();
+    _pendingStock.follow(db, companyEvents);
+    final liveEvents = companyEvents.map(_pendingStock.apply).toList();
     final rawTxDocs = _queries.docs('receipts') ?? const <QueryDocumentSnapshot>[];
     final txDocs = isCampaignLocked
         ? rawTxDocs.where((d) {
@@ -591,7 +602,7 @@ class _CompanyVouchersReportScreenState extends ConsumerState<CompanyVouchersRep
           strings: strings,
           isAr: isAr,
           isHi: isHi,
-          companyEvents: companyEvents,
+          companyEvents: liveEvents,
           masterGifts: _parse(_queries.docs('gifts'), CompanyGiftModel.fromFirestore),
           txDocs: txDocs,
           dbBranches: _cachedDbBranches ?? const [],

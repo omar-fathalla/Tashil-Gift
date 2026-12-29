@@ -74,6 +74,7 @@ function fakeDb(initial = {}) {
     return {
       doc: (id) => ref(`${name}/${id === undefined ? `auto${++autoId}` : id}`),
       where: (field, op, value) => query([[field, op, value]]),
+      select: () => query([]),
       get: async () => {
         const docs = [...store.keys()]
           .filter((p) => p.startsWith(name + "/") && !p.slice(name.length + 1).includes("/"))
