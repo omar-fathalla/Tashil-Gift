@@ -9,25 +9,26 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_storage/firebase_storage.dart' show FirebaseStorage;
 import 'package:intl/intl.dart' hide TextDirection;
 import 'package:csv/csv.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:fl_chart/fl_chart.dart';
 
 import '../../company_portal/domain/portal_branch_filter.dart';
+import '../../company_portal/domain/portal_scope.dart';
 import '../../company_portal/presentation/widgets/portal_branch_scope.dart';
 import '../../../core/utils/canonical_branch_resolver.dart';
 import '../../../core/services/live_data_freshness.dart';
+import '../../../core/services/live_pace.dart';
 import '../../../core/services/newest_first_source.dart';
 import '../../../core/widgets/portal_data_error_view.dart';
 import '../../../core/widgets/report_scope_line.dart';
 import '../../../core/widgets/saved_data_notice.dart';
 import '../../../core/services/firebase_service.dart';
-import '../../../core/services/company_gifts_service.dart';
 import '../../../core/services/ai_receipt_service.dart';
 import '../../../core/services/receipt_deduplication_helper.dart';
 import '../../../core/services/accepted_copy_lookup.dart';
+import '../../../core/services/receipt_deletion.dart';
 import '../../../core/services/company_products_service.dart';
 import '../../../core/services/retail_chains_service.dart';
 import '../../admin/domain/retail_chain_model.dart';
@@ -40,12 +41,12 @@ import '../../../core/utils/arabic_numbers_utils.dart';
 import '../../../core/utils/file_download_helper.dart';
 import '../../../core/utils/receipt_image_download.dart';
 import '../../../core/utils/receipt_photo_upload.dart';
-import '../../../core/utils/receipt_image_storage.dart';
 import '../../../core/widgets/portal_screen_header_card.dart';
 import '../../../core/widgets/interactive_receipt_viewer_dialog.dart';
 import '../../../core/services/multi_campaign_receipt_evaluator.dart';
 import '../../../core/utils/responsive.dart';
 import '../../../core/utils/superseded_refusals.dart';
+import 'widgets/repeated_number_badge.dart';
 import '../../../core/widgets/m3_adaptive_scaffold.dart';
 import '../../../core/widgets/m3_date_range_picker_dialog.dart';
 import '../../../core/widgets/m3_list_tile.dart';
@@ -81,7 +82,7 @@ class InvoicesLogScreen extends ConsumerStatefulWidget {
   ConsumerState<InvoicesLogScreen> createState() => _InvoicesLogScreenState();
 }
 
-class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> {
+class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> with LivePace {
   /// TAG-193: the brand portal's picked branch; null = all branches.
   PortalBranchFilter? _portalBranch;
 
@@ -123,11 +124,21 @@ class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> {
   Stream<QuerySnapshot>? _transactionsStream;
 
   // TAG-192: are the receipts on screen confirmed by the server?
-  late final LiveDataFreshness _freshness = LiveDataFreshness(
-    onChanged: () {
-      if (mounted) setState(() {});
-    },
-  );
+  late final LiveDataFreshness _freshness = LiveDataFreshness(onChanged: liveDataChanged);
+
+  // The admin's own screens act on what they show (refuse, re-check, delete),
+  // so there every update shows at once.
+  @override
+  bool get pacesUpdates => widget.isEmbedded;
+
+  @override
+  Object get liveStatus => (
+        _freshness.state,
+        _freshness.error,
+        _freshness.isRefreshing,
+        // The whole list replaced the newest receipts, or the other way round.
+        _newestOnlyKeys.contains(_lastStreamsKey),
+      );
 
   Future<void> _refreshFromServer(FirebaseFirestore firestore) async {
     final answered = await _freshness.refresh();
@@ -137,8 +148,20 @@ class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> {
   }
 
   // TAG-235 (admin screen only): keys whose list is still incomplete, because
-  // only the saved copy and the newest receipts arrived.
-  final Set<String> _newestOnlyKeys = {};
+  // only the saved copy and the newest receipts arrived. Static like the lists
+  // it describes, so a screen opened again does not take one for complete.
+  static final Set<String> _newestOnlyKeys = {};
+
+  // TAG-264 (portal): the newest receipts, listed until every receipt arrived.
+  NewestWindow? _window;
+  String? _windowKey;
+  bool _loadingOlder = false;
+
+  /// Keys whose whole list the server confirmed once.
+  static final Set<String> _wholeKeys = {};
+
+  /// The list on screen holds only the newest receipts.
+  bool _partialList = false;
 
   // TAG-235: receipts opened from the search by number, which may be outside
   // the loaded period. A live query, so an edit or a delete shows here too.
@@ -210,6 +233,69 @@ class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> {
     }, onError: (Object e) => debugPrint('Opened receipt not followed: $e'));
   }
 
+  /// The picked days when they ended before today; otherwise the newest receipts
+  /// are the right ones to start from.
+  DateTimeRange? _pastDays() {
+    final range = _serverDateRange();
+    final now = DateTime.now();
+    return range != null && range.end.isBefore(DateTime(now.year, now.month, now.day)) ? range : null;
+  }
+
+  String _windowKeyOf(String listKey) => '$listKey|${_pastDays() ?? ''}';
+
+  void _openWindow(LiveQuerySource source, Query receipts, String listKey) {
+    _window?.close();
+    final days = _pastDays();
+    var newest = receipts;
+    if (days != null) {
+      newest = newest
+          .where('timestamp', isGreaterThanOrEqualTo: Timestamp.fromDate(days.start))
+          .where('timestamp', isLessThanOrEqualTo: Timestamp.fromDate(days.end));
+    }
+    _windowKey = _windowKeyOf(listKey);
+    late final NewestWindow window;
+    window = NewestWindow(
+      source,
+      newest.orderBy('timestamp', descending: true),
+      onDocs: (docs) {
+        if (!mounted || _window != window || _wholeKeys.contains(listKey)) return;
+        final saved = _persistentInvoicesCache[listKey];
+        setState(() {
+          if (saved == null || _newestOnlyKeys.contains(listKey)) {
+            _newestOnlyKeys.add(listKey);
+            _persistentInvoicesCache[listKey] = docs;
+          } else {
+            _persistentInvoicesCache[listKey] = mergeDocs(saved, docs);
+          }
+          _invoicesRevisionCounter++;
+        });
+      },
+    );
+    _window = window..open();
+  }
+
+  Future<void> _loadOlder() async {
+    final window = _window;
+    if (window == null || _loadingOlder) return;
+    setState(() => _loadingOlder = true);
+    try {
+      await _withoutLargeDownload((_, _) => window.grow());
+      if (mounted) setState(() => _mobileLimit += _pageSize);
+    } catch (e) {
+      debugPrint('Older receipts not loaded: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(ref.read(localeProvider).languageCode == 'ar'
+              ? 'الفواتير الأقدم ما اتحمّلتش. حاول تاني.'
+              : 'Older receipts did not load. Try again.'),
+          behavior: SnackBarBehavior.floating,
+        ));
+      }
+    } finally {
+      if (mounted) setState(() => _loadingOlder = false);
+    }
+  }
+
   // Memoized computation caches
   String? _lastAllInvoicesCacheKey;
   List<Map<String, dynamic>>? _cachedAllInvoices;
@@ -222,7 +308,24 @@ class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> {
     final isCampaignLocked = widget.lockedEventId != null && widget.lockedEventId!.isNotEmpty;
     final effectiveCampaignId = isCampaignLocked ? widget.lockedEventId! : _selectedCampaignId;
     final periodOnly = _queriesPeriodOnly;
-    final effectiveKey = '${widget.lockedCompanySlug ?? 'all'}_${periodOnly ? 'all' : effectiveCampaignId}_${_serverDateKey()}';
+    // TAG-260: the days are part of the key only where they are part of the
+    // query. Elsewhere they filter on the device, and a new key would load the
+    // same receipts again.
+    final effectiveKey = '${widget.lockedCompanySlug ?? 'all'}_'
+        '${periodOnly ? 'all' : effectiveCampaignId}_${periodOnly ? _serverDateKey() : 'any'}';
+    if (isLocked && !WholeListSizes.isLoaded) {
+      _lastStreamsKey = effectiveKey;
+      _transactionsStream = null;
+      WholeListSizes.load().whenComplete(() {
+        if (mounted) setState(() {});
+      });
+      return;
+    }
+    // TAG-264: the portal starts from the newest receipts until the whole list
+    // was confirmed once on this device. After that only the changes are
+    // downloaded, and the saved list shows at once.
+    final windowed =
+        isLocked && !_wholeKeys.contains(effectiveKey) && !WholeListSizes.isKnown(effectiveKey);
     if (_smallTasks > 0 && _freshness.blocksExport) {
       _lastStreamsKey = effectiveKey;
       _transactionsStream = null;
@@ -247,13 +350,10 @@ class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> {
       // Company users may only list receipts of their own company, so the
       // query must always carry the companySlug filter when locked; the
       // campaign filter is added on top of it.
-      Query transactionsQuery = firestore.collection('receipts_transactions');
-      if (isLocked) {
-        transactionsQuery = transactionsQuery.where('companySlug', isEqualTo: lockedSlug);
-      }
-      if (!periodOnly && effectiveCampaignId != 'ALL' && effectiveCampaignId != 'all' && effectiveCampaignId.isNotEmpty) {
-        transactionsQuery = transactionsQuery.where('campaignId', isEqualTo: effectiveCampaignId);
-      }
+      final campaignId = periodOnly || effectiveCampaignId.toLowerCase() == 'all' ? null : effectiveCampaignId;
+      Query transactionsQuery = isLocked
+          ? PortalScope.receipts(firestore, lockedSlug, campaignId: campaignId)
+          : PortalScope.byCampaign(firestore.collection('receipts_transactions'), lockedEventId: campaignId);
       // 2.0.172: the unscoped super-admin view used to stream the WHOLE
       // receipts collection and filter dates client-side (>90s). Push the
       // date window to Firestore. Single-field range => no composite index.
@@ -266,9 +366,15 @@ class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> {
             .where('timestamp', isLessThanOrEqualTo: Timestamp.fromDate(range.end));
       }
       final source = ref.read(liveQuerySourceProvider);
+      if (!windowed) {
+        _window?.close();
+        _window = null;
+      } else if (_window == null || force || _windowKey != _windowKeyOf(effectiveKey)) {
+        _openWindow(source, transactionsQuery, effectiveKey);
+      }
       _transactionsStream = _freshness.watch(
         isLocked
-            ? source
+            ? (windowed ? AfterNewestSource(source, _window!) : source)
             : NewestFirstSource(
                 source,
                 orderField: 'timestamp',
@@ -284,6 +390,27 @@ class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> {
               ),
         transactionsQuery,
         onData: (snapshot) {
+          if (isLocked) {
+            final docs = snapshot.docs;
+            if (snapshot.metadata.isFromCache &&
+                !_wholeKeys.contains(effectiveKey) &&
+                !WholeListSizes.covers(effectiveKey, docs.length)) {
+              // Receipts other queries left on this device, not a saved copy
+              // of this list. Their totals would look final.
+              if (docs.isNotEmpty && !_persistentInvoicesCache.containsKey(effectiveKey)) {
+                _newestOnlyKeys.add(effectiveKey);
+                _persistentInvoicesCache[effectiveKey] = docs;
+              }
+              return;
+            }
+            _newestOnlyKeys.remove(effectiveKey);
+            if (!snapshot.metadata.isFromCache) {
+              _wholeKeys.add(effectiveKey);
+              WholeListSizes.save(effectiveKey, docs.length);
+              _window?.close();
+              _window = null;
+            }
+          }
           if (!snapshot.metadata.isFromCache) _newestOnlyKeys.remove(effectiveKey);
           // Zero-wipe invariant: an empty copy from the device never replaces
           // saved receipts, but an empty answer from the server does.
@@ -294,6 +421,24 @@ class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> {
           }
         },
       );
+    } else if (windowed && _smallTasks == 0 && _windowKey != _windowKeyOf(effectiveKey)) {
+      // Other days were picked while the whole list is still loading.
+      _windowKey = _windowKeyOf(effectiveKey);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || _lastStreamsKey != effectiveKey || _wholeKeys.contains(effectiveKey)) return;
+        _withoutLargeDownload((source, firestore) {
+          _openWindow(
+            source,
+            PortalScope.receipts(
+              firestore,
+              lockedSlug,
+              campaignId: effectiveCampaignId.toLowerCase() == 'all' ? null : effectiveCampaignId,
+            ),
+            effectiveKey,
+          );
+          return _window!.started;
+        });
+      });
     }
   }
 
@@ -331,6 +476,7 @@ class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> {
   @override
   void dispose() {
     _freshness.dispose();
+    _window?.close();
     _openedSubscription?.cancel();
     _searchController.dispose();
     _scrollController.removeListener(_onScroll);
@@ -1006,18 +1152,32 @@ class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> {
 
     try {
       // Read now: the page may be closed before the receipt is deleted.
-      final giftsService = ref.read(companyGiftsServiceProvider);
+      final deletion = ref.read(receiptDeletionProvider);
       final storage = ref.read(firebaseStorageProvider);
-      await _withoutLargeDownload(
-        (_, firestore) => _deleteInvoice(
-          firestore: firestore,
-          giftsService: giftsService,
-          storage: storage,
-          docId: docId,
-          storagePath: storagePath,
-          imageUrl: imageUrl,
-        ),
-      );
+      Future<void> delete({bool withoutReturn = false}) => _withoutLargeDownload(
+            (_, firestore) => deletion.run(
+              firestore: firestore,
+              deleteFile: (path) => storage.ref().child(path).delete(),
+              docId: docId,
+              storagePath: storagePath,
+              imageUrl: imageUrl,
+              withoutReturn: withoutReturn,
+              onDeleted: () {
+                // The live query drops it too, but it may still be loading (TAG-235).
+                _openedDocs = [for (final d in _openedDocs) if (d.id != docId) d];
+                _persistentInvoicesCache
+                    .updateAll((_, docs) => [for (final d in docs) if (d.id != docId) d]);
+              },
+            ),
+          );
+      try {
+        await delete();
+      } on ReceiptStockRowMissing catch (e) {
+        if (!mounted) return;
+        messenger.hideCurrentSnackBar();
+        if (!await _confirmDeleteWithoutReturn(e.gifts, strings, colorScheme)) return;
+        await delete(withoutReturn: true);
+      }
 
       if (!mounted) return;
 
@@ -1066,119 +1226,35 @@ class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> {
     }
   }
 
-  Future<void> _deleteInvoice({
-    required FirebaseFirestore firestore,
-    required CompanyGiftsService giftsService,
-    required FirebaseStorage storage,
-    required String docId,
-    required String? storagePath,
-    required String imageUrl,
-  }) async {
-    var imagePaths = <String>{};
-
-    // 1. Fetch document data to replenish campaign stock if prizes were claimed
-    try {
-      final docSnap = await firestore.collection('receipts_transactions').doc(docId).get();
-      if (docSnap.exists) {
-        final data = docSnap.data()!;
-        imagePaths = ReceiptImageStorage.pathsOf(data);
-        final eventId = (data['event_id'] ?? data['eventId'] ?? '').toString().trim();
-        final branchId = (data['branch_id'] ?? data['branchId'] ?? '').toString().trim();
-        final claimedGiftsRaw = data['claimed_gifts'] as List<dynamic>?;
-
-        if (eventId.isNotEmpty) {
-          if (claimedGiftsRaw != null && claimedGiftsRaw.isNotEmpty) {
-            for (final raw in claimedGiftsRaw) {
-              if (raw is Map<String, dynamic>) {
-                final giftId = (raw['giftId'] ?? '').toString().trim();
-                final giftName = (raw['giftName'] ?? '').toString().trim();
-                final quantity = (raw['quantity'] as num?)?.toInt() ?? 1;
-                final unitVal = (raw['unitValue'] as num?)?.toDouble() ?? 0.0;
-                final isVoucher = raw['isVoucher'] == true || unitVal > 0;
-
-                await giftsService.replenishCampaignPrize(
-                  eventId,
-                  giftId.isNotEmpty ? giftId : giftName,
-                  branchId: branchId.isNotEmpty ? branchId : null,
-                  count: quantity,
-                  unitValue: unitVal,
-                  isVoucher: isVoucher,
-                );
-              }
-            }
-          } else {
-            // Legacy fallback for records created without claimed_gifts list
-            final prizesWon = (data['prizes_won'] as List<dynamic>?)?.map((e) => e.toString()).toList() ?? [];
-            final prizeWon = (data['prize_won'] ?? '').toString().trim();
-
-            if (prizesWon.isNotEmpty) {
-              for (final pName in prizesWon) {
-                await giftsService.replenishCampaignPrize(
-                  eventId,
-                  pName,
-                  branchId: branchId.isNotEmpty ? branchId : null,
-                  count: 1,
-                );
-              }
-            } else if (prizeWon.isNotEmpty) {
-              await giftsService.replenishCampaignPrize(
-                eventId,
-                prizeWon,
-                branchId: branchId.isNotEmpty ? branchId : null,
-                count: 1,
-              );
-            }
-          }
-        }
-      }
-    } catch (e) {
-      debugPrint('Notice: Error replenishing stock on invoice delete: $e');
-    }
-
-    // 2. Delete document from Firestore
-    await firestore.collection('receipts_transactions').doc(docId).delete();
-    // The live query drops it too, but it may still be loading (TAG-235).
-    _openedDocs = [for (final d in _openedDocs) if (d.id != docId) d];
-    _persistentInvoicesCache.updateAll((_, docs) => [for (final d in docs) if (d.id != docId) d]);
-
-    try {
-      await PendingReceiptPhotos.deleteAll(firestore, docId);
-    } catch (e) {
-      debugPrint('Notice: pending photos not deleted: $e');
-    }
-
-    // TAG-207: refused attempts hidden behind this record show again.
-    try {
-      final hidden = await firestore
-          .collection('receipts_transactions')
-          .where('superseded_by', isEqualTo: docId)
-          .get();
-      for (final d in hidden.docs) {
-        await d.reference.update({'superseded_by': FieldValue.delete(), 'superseded_at': FieldValue.delete()});
-      }
-    } catch (e) {
-      debugPrint('Notice: hidden refused attempts not restored: $e');
-    }
-
-    // 3. Delete its image files, but only those no other receipt uses.
-    if (imagePaths.isEmpty) {
-      imagePaths = ReceiptImageStorage.pathsOf({
-        'storage_path': storagePath,
-        'image_url': imageUrl,
-      });
-    }
-    final unused = await ReceiptImageStorage.unusedPaths(
-      firestore,
-      imagePaths,
-      deletedDocId: docId,
+  /// The receipt's branch has no stock row for these gifts any more.
+  Future<bool> _confirmDeleteWithoutReturn(
+    List<String> gifts,
+    AppStrings strings,
+    ColorScheme colorScheme,
+  ) async {
+    final agreed = await showDialog<bool>(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        icon: Icon(Icons.inventory_2_rounded, color: colorScheme.error),
+        title: Text(strings.deleteInvoiceNoStockRowTitle, textAlign: TextAlign.center),
+        content: Text(strings.deleteInvoiceNoStockRowMsg(gifts.join('، ')), textAlign: TextAlign.center),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogCtx, false),
+            child: Text(strings.cancelBtn),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: colorScheme.error,
+              foregroundColor: colorScheme.onError,
+            ),
+            onPressed: () => Navigator.pop(dialogCtx, true),
+            child: Text(strings.deleteInvoiceBtn),
+          ),
+        ],
+      ),
     );
-    for (final path in unused) {
-      try {
-        await storage.ref().child(path).delete();
-      } catch (e) {
-        debugPrint('Notice: Storage image deletion ignored or already removed: $e');
-      }
-    }
+    return agreed == true;
   }
 
   // ===========================================================================
@@ -2299,6 +2375,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
         if (result.receiptNumber.isNotEmpty) 'receipt_number': result.receiptNumber,
         ...ReceiptDeduplicationHelper.componentFields(result.receiptNumber),
         if (result.receiptDate.trim().isNotEmpty) 'receipt_date': result.receiptDate,
+        if (result.receiptTime.isNotEmpty) 'receipt_time': result.receiptTime,
         if ((winningEval.resolvedBranchId ?? '').isNotEmpty) 'branch_id': winningEval.resolvedBranchId,
         if (result.storeChainDetected.isNotEmpty) 'store_chain_detected': result.storeChainDetected,
         if (canonical.trim().isNotEmpty) 'branch_detected': canonical,
@@ -3071,7 +3148,9 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => paced(context, () => _compute(context));
+
+  Widget _compute(BuildContext context) {
     FirebaseFirestore? firestore;
     try {
       firestore = ref.watch(firestoreProvider);
@@ -3115,7 +3194,8 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
     // Clean M3 Scaffold with NO duplicate AppBar & 0ms instant cached rendering
     return Scaffold(
       backgroundColor: colorScheme.surface,
-      body: StreamBuilder<QuerySnapshot>(
+      body: PacedStreamBuilder<QuerySnapshot>(
+        pacesUpdates: pacesUpdates,
         stream: _eventsStream,
         builder: (context, eventsSnapshot) {
           if (eventsSnapshot.hasData && eventsSnapshot.data!.docs.isNotEmpty) {
@@ -3136,7 +3216,8 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                 }
               : rawEventsMap;
 
-          return StreamBuilder<QuerySnapshot>(
+          return PacedStreamBuilder<QuerySnapshot>(
+            pacesUpdates: pacesUpdates,
             stream: _transactionsStream,
             builder: (context, _) {
               // The stream writes the receipts of its own query here, so a
@@ -3200,6 +3281,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
     bool newestOnly = false,
     VoidCallback? onRefresh,
   }) {
+    _partialList = newestOnly;
     final portalBranch = _portalBranch;
     var unknownBranch = 0, unknownBranchAccepted = 0;
     if (portalBranch != null) {
@@ -3211,8 +3293,10 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
         final ts = data['timestamp'];
         return _passesDateFilter(ts is Timestamp ? ts.toDate() : DateTime.tryParse(ts?.toString() ?? ''));
       }));
-      unknownBranch = shown.unknown;
-      unknownBranchAccepted = shown.unknownAccepted;
+      if (!newestOnly) {
+        unknownBranch = shown.unknown;
+        unknownBranchAccepted = shown.unknownAccepted;
+      }
       rawDocs = portalBranch.split(rawDocs).mine;
     }
     // 1. Scoped Events by locked company & locked campaign
@@ -3532,7 +3616,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                             context: context,
                             label: isAr ? 'تصدير جدول الفواتير (CSV)' : 'Export Invoices Table (CSV)',
                             icon: Icons.table_chart_rounded,
-                            onPressed: () => _exportInvoicesToCsv(filteredInvoices, strings),
+                            onPressed: withLatest('csv', () => _exportInvoicesToCsv(filteredInvoices, strings)),
                           ),
                           M3ActionMenu.submenu(
                             context: context,
@@ -3543,13 +3627,13 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                                 context: context,
                                 label: isAr ? 'ملف إكسيل شامل (Excel / CSV)' : 'Full Excel Data (.csv)',
                                 icon: Icons.description_rounded,
-                                onPressed: () => _exportInvoicesToCsv(filteredInvoices, strings),
+                                onPressed: withLatest('csv', () => _exportInvoicesToCsv(filteredInvoices, strings)),
                               ),
                               M3ActionMenu.item(
                                 context: context,
                                 label: isAr ? 'طباعة / حفظ بتنسيق PDF' : 'Print / Export PDF',
                                 icon: Icons.print_rounded,
-                                onPressed: () => _exportInvoicesToCsv(filteredInvoices, strings),
+                                onPressed: withLatest('csv', () => _exportInvoicesToCsv(filteredInvoices, strings)),
                               ),
                             ],
                           ),
@@ -3594,7 +3678,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                   totalItems: totalExtractedItems,
                   avgSpeed: avgAiSpeed,
                   pending: newestOnly,
-                  onExportCsv: () => _exportInvoicesToCsv(filteredInvoices, strings),
+                  onExportCsv: withLatest('csv', () => _exportInvoicesToCsv(filteredInvoices, strings)),
                 ),
               ],
             ),
@@ -3679,7 +3763,9 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
             SliverToBoxAdapter(child: PortalBranchMissing(strings: strings))
           else if (filteredInvoices.isEmpty)
             SliverToBoxAdapter(
-              child: _buildEmptyState(strings, colorScheme),
+              child: newestOnly && _window != null
+                  ? _buildNoneInNewest(isAr, theme)
+                  : _buildEmptyState(strings, colorScheme),
             )
           else
             SliverToBoxAdapter(
@@ -3693,11 +3779,43 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                 eventsMap: eventsMap,
               ),
             ),
+          if (!branchMissing &&
+              newestOnly &&
+              (_window?.isFull ?? false) &&
+              _isLastLoadedPage(filteredInvoices.length, isMobile: isMobile))
+            SliverToBoxAdapter(child: _buildOlderButton(isAr)),
         ],
       ),
     ),
   );
 }
+
+  bool _isLastLoadedPage(int count, {required bool isMobile}) =>
+      isMobile ? _mobileLimit >= count : (_currentPage + 1) * _pageSize >= count;
+
+  Widget _buildNoneInNewest(bool isAr, ThemeData theme) => Padding(
+        padding: const EdgeInsets.all(24),
+        child: Text(
+          isAr
+              ? 'مفيش فاتورة بالاختيارات دي في أحدث ${_window!.length} فاتورة. الباقي لسه بيتحمّل.'
+              : 'None of the newest ${_window!.length} receipts match. The rest is still loading.',
+          textAlign: TextAlign.center,
+          style: theme.textTheme.bodyLarge,
+        ),
+      );
+
+  Widget _buildOlderButton(bool isAr) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+        child: Center(
+          child: FilledButton.tonalIcon(
+            onPressed: _loadingOlder ? null : _loadOlder,
+            icon: _loadingOlder
+                ? const SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                : const Icon(Icons.expand_more_rounded),
+            label: Text(isAr ? 'فواتير أقدم' : 'Older receipts'),
+          ),
+        ),
+      );
 
   Widget _buildKpiSummaryBar({
     required ColorScheme colorScheme,
@@ -4237,7 +4355,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                 borderRadius: BorderRadius.circular(6),
               ),
               child: Text(
-                '${allInvoices.length} ${isAr ? "فاتورة" : ""}'.trim(),
+                _partialList ? '…' : '${allInvoices.length} ${isAr ? "فاتورة" : ""}'.trim(),
                 style: TextStyle(
                   fontSize: 10.5,
                   fontWeight: FontWeight.bold,
@@ -4367,7 +4485,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                         borderRadius: BorderRadius.circular(6),
                       ),
                       child: Text(
-                        '$count ${isAr ? "فاتورة" : ""}'.trim(),
+                        _partialList ? '…' : '$count ${isAr ? "فاتورة" : ""}'.trim(),
                         style: TextStyle(
                           fontSize: 10.5,
                           fontWeight: FontWeight.bold,
@@ -4514,7 +4632,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                 borderRadius: BorderRadius.circular(6),
               ),
               child: Text(
-                '${dateScopedInvoices.length}',
+                _partialList ? '…' : '${dateScopedInvoices.length}',
                 style: TextStyle(
                   fontSize: 10,
                   fontWeight: FontWeight.bold,
@@ -4546,7 +4664,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                     borderRadius: BorderRadius.circular(6),
                   ),
                   child: Text(
-                    '$count',
+                    _partialList ? '…' : '$count',
                     style: TextStyle(
                       fontSize: 10,
                       fontWeight: FontWeight.bold,
@@ -5474,7 +5592,8 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
             if (effectiveTrans.isEmpty && effectivePos.isEmpty) {
               matchingInvoices = [];
             } else {
-              matchingInvoices = allInvoices.where((inv) {
+              // The list may have grown since this window was opened.
+              matchingInvoices = (_cachedAllInvoices ?? allInvoices).where((inv) {
                 final receiptNum = (inv['receipt_number'] ?? '').toString();
                 final docId = (inv['id'] ?? '').toString();
                 final segments = receiptNum.split(RegExp(r'[/\\-_ ]+'));
@@ -5755,7 +5874,11 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                                         Icon(Icons.search_off_rounded, size: 40, color: colorScheme.secondary),
                                         const SizedBox(height: 8),
                                         Text(
-                                          isAr
+                                          _partialList
+                                              ? (isAr
+                                                  ? 'مش في الفواتير اللي ظهرت لحد دلوقتي. الباقي لسه بيتحمّل، جرّب تاني بعد شوية.'
+                                                  : 'Not in the receipts listed so far. The rest is still loading, try again shortly.')
+                                              : isAr
                                               ? 'لم يتم العثور على فاتورة برقم حركة ($effectiveTrans)${effectivePos.isNotEmpty ? " وكاشير ($effectivePos)" : ""}'
                                               : 'No receipt found matching Trans ($effectiveTrans)',
                                           style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: colorScheme.onSurface),
@@ -7131,6 +7254,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
             overflow: TextOverflow.ellipsis,
           ),
         ),
+        RepeatedNumberBadge(docId: docId, isAr: isAr),
         if (durationSec != null) ...[
           const SizedBox(width: 6),
           Container(
@@ -7865,6 +7989,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                               ),
                             ),
                           ),
+                          RepeatedNumberBadge(docId: docId, isAr: isAr),
                           if (durationSec != null) ...[
                             const SizedBox(width: 6),
                             Tooltip(
@@ -8740,6 +8865,8 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
     if (totalItems <= _pageSize) return const SizedBox.shrink();
 
     final hasMore = currentLimit < totalItems;
+    // The «older receipts» button follows instead.
+    if (!hasMore && _partialList) return const SizedBox.shrink();
     final remaining = totalItems - currentLimit;
 
     if (hasMore) {
@@ -8750,7 +8877,9 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
             onPressed: onLoadMore,
             icon: const Icon(Icons.expand_more_rounded, size: 18),
             label: Text(
-              isAr
+              _partialList
+                  ? (isAr ? 'عرض 25 فاتورة إضافية' : 'Load 25 More Invoices')
+                  : isAr
                   ? 'عرض 25 فاتورة إضافية (متبقي $remaining من $totalItems)'
                   : 'Load 25 More Invoices ($remaining of $totalItems remaining)',
               style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold),

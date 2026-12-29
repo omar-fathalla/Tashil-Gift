@@ -30,11 +30,13 @@ function withFreshRead(d, read) {
   if (!read || typeof read !== "object") return d;
   const number = text(read.receiptNumber, 200);
   const date = text(read.receiptDate, 40);
+  const time = text(read.receiptTime, 10);
   const branch = text(read.branchId, 128);
   return {
     ...d,
     ...(number ? { receipt_number: number, component_receipt_numbers: null } : {}),
     ...(date ? { receipt_date: date } : {}),
+    ...(time ? { receipt_time: time } : {}),
     ...(branch ? { branch_id: branch } : {}),
     ...(Number.isFinite(read.companyTotal) ? { target_company_total: read.companyTotal } : {}),
     ...(Array.isArray(read.lines)

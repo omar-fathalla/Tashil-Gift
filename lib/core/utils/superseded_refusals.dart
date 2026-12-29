@@ -1,4 +1,5 @@
 import '../services/receipt_deduplication_helper.dart';
+import 'receipt_print_time.dart';
 
 /// `trans/pos/store/ddmmyy`: the store and the day are part of the number.
 final RegExp _fullNumber = RegExp(r'^\d+/\d+/\d+/\d{6}$');
@@ -48,14 +49,25 @@ bool isSupersededRefusal(Map<String, dynamic> r) =>
 List<Map<String, dynamic>> withoutSupersededRefusals(
   List<Map<String, dynamic>> receipts,
 ) {
-  final accepted = {
-    for (final r in receipts)
-      if (_isAccepted(r)) ..._acceptedPaperKeys(r),
-  };
+  final accepted = <String, List<int?>>{};
+  for (final r in receipts.where(_isAccepted)) {
+    for (final key in _acceptedPaperKeys(r)) {
+      (accepted[key] ??= []).add(receiptTimeMinutes(r['receipt_time']));
+    }
+  }
+  // TAG-234: a number printed again two hours later may be another customer's.
+  bool hidden(Map<String, dynamic> r) {
+    final mine = receiptTimeMinutes(r['receipt_time']);
+    return accepted[_paperKey(r, _numberOf(r))]?.any(
+          (t) => t == null || mine == null || (t - mine).abs() < 120,
+        ) ??
+        false;
+  }
+
   return [
     for (final r in receipts)
       if (!isSupersededRefusal(r) &&
-          (!_isRefused(r) || !accepted.contains(_paperKey(r, _numberOf(r)))))
+          (!_isRefused(r) || !hidden(r)))
         r,
   ];
 }

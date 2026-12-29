@@ -1881,67 +1881,6 @@ class CompanyGiftsService {
     );
   }
 
-  /// Restores / Replenishes the remaining quantity of a prize in a campaign (e.g. when an invoice is deleted).
-  Future<void> replenishCampaignPrize(
-    String eventId,
-    String prizeIdentifier, {
-    String? branchId,
-    int count = 1,
-    double? unitValue,
-    bool? isVoucher,
-  }) async {
-    if (eventId.isEmpty || prizeIdentifier.isEmpty || count <= 0) return;
-
-    // 1. Revert distributed sharded counters by negative delta
-    try {
-      final cleanPrize = DistributedCounterService.sanitizeCounterKey(prizeIdentifier);
-      await _counterService?.incrementCampaignCounter(
-        eventId: eventId,
-        counterName: 'prize_$cleanPrize',
-        delta: -count,
-      );
-      await _counterService?.incrementCampaignCounter(
-        eventId: eventId,
-        counterName: 'claims_total',
-        delta: -count,
-      );
-    } catch (e) {
-      debugPrint('⚠️ CompanyGiftsService.replenishCampaignPrize sharded revert error: $e');
-    }
-
-    // 2. Replenish root event document
-    try {
-      final doc = await _firestore.collection('events').doc(eventId).get();
-      if (!doc.exists) return;
-
-      final data = doc.data()!;
-      final prizes = List<Map<String, dynamic>>.from(data['allocatedPrizes'] ?? []);
-      if (prizes.isEmpty) return;
-
-      final matchIndex = findBestPrizeMatchIndex(
-        prizes,
-        prizeIdentifier,
-        branchId: branchId,
-        unitValue: unitValue,
-        isVoucher: isVoucher,
-        preferWithRemaining: false,
-      );
-
-      if (matchIndex != -1) {
-        final allocated = (prizes[matchIndex]['allocatedQuantity'] as num?)?.toInt() ?? 0;
-        final remaining = (prizes[matchIndex]['remainingQuantity'] as num?)?.toInt() ?? 0;
-        final maxCapacity = allocated > 0 ? allocated : (remaining + count);
-        final newRemaining = (remaining + count).clamp(0, maxCapacity).toInt();
-        prizes[matchIndex]['remainingQuantity'] = newRemaining;
-        await _firestore.collection('events').doc(eventId).update({
-          'allocatedPrizes': prizes,
-        });
-      }
-    } catch (e) {
-      debugPrint('⚠️ CompanyGiftsService.replenishCampaignPrize root update fallback: $e');
-    }
-  }
-
   /// The stock rows of the wave that starts after a settlement: every row gets
   /// [quota]. TAG-210: the empty rows of a branch taken out of [event] stay
   /// empty, or that branch could give gifts again.
