@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:al_mraay/core/services/firebase_service.dart';
 import 'package:al_mraay/core/services/live_data_freshness.dart';
+import 'package:al_mraay/core/services/newest_first_source.dart';
 import 'package:al_mraay/core/widgets/portal_data_error_view.dart';
 import 'package:al_mraay/features/admin/presentation/campaign_reports_screen.dart';
 import 'package:al_mraay/features/company_portal/domain/portal_scope.dart';
@@ -12,6 +13,7 @@ import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// TAG-260: Firestore shares one download between queries that are identical,
 /// filter order included. fake_cloud_firestore cannot compare queries, so this
@@ -100,9 +102,18 @@ class _Source extends LiveQuerySource {
     if (query is _Query && query.text.startsWith('receipts')) receipts.add(query.text);
     return super.watch(query);
   }
+
+  /// TAG-264: the few newest receipts are a small query of their own.
+  @override
+  Stream<QuerySnapshot> watchNewest(Query query) => super.watch(query);
 }
 
 void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    WholeListSizes.clear();
+  });
+
   late _Db db;
   late _Source source;
 

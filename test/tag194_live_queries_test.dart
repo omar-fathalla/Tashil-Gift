@@ -17,6 +17,7 @@ import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 const _savedText = 'أرقام محفوظة على الجهاز، بنحدّثها…';
 const _slowText = 'الأرقام الجديدة لسه بتتحمّل من السيرفر…';
@@ -216,6 +217,8 @@ bool _canTap(WidgetTester tester, Finder target) {
 }
 
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
   group('LiveQueries', () {
     late FakeFirebaseFirestore db;
     late _FakeSource source;
