@@ -280,8 +280,10 @@ exports.onStockUsedWritten = onDocumentWritten(
 // Off until system_settings/daily_summary.write is true. It never writes the
 // receipt or the campaign, so a failure here cannot stop a save or a claim.
 const dailySummary = require("./daily_summary");
+// Receipts of one branch are counted in turn, so the last of 150 saved at once
+// waited 55 s on dev; the default limit is 60 s.
 exports.onReceiptWrittenDailySummary = onDocumentWritten(
-  { document: "receipts_transactions/{receiptId}", region: "us-central1", memory: "256MiB" },
+  { document: "receipts_transactions/{receiptId}", region: "us-central1", memory: "256MiB", timeoutSeconds: 300 },
   (event) => dailySummary.withRetry(async () => {
     if (await dailySummary.writeOn(db)) await dailySummary.applyReceipt(db, event.params.receiptId);
   }),
