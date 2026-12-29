@@ -320,7 +320,7 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
       if (_eventsStream == null || force) {
         Query eventsQuery = firestore.collection('events');
         if (widget.lockedCompanySlug != null && widget.lockedCompanySlug!.isNotEmpty) {
-          eventsQuery = eventsQuery.where('companySlug', isEqualTo: widget.lockedCompanySlug);
+          eventsQuery = eventsQuery.where('companySlug', isEqualTo: widget.lockedCompanySlug!.trim().toLowerCase());
         }
         _eventsStream = eventsQuery.snapshots();
       }
