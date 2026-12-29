@@ -6,6 +6,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:google_fonts/google_fonts.dart';
 
 import 'core/config/app_env.dart';
 import 'core/config/firebase_env_options.dart' show EnvConfigException;
@@ -28,6 +29,8 @@ import 'features/client_portal/presentation/rep_home_page.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // TAG-269: Cairo is in the app, so the first open with no network has it.
+  GoogleFonts.config.allowRuntimeFetching = false;
   startCairoPreload();
   enableE2eSemanticsIfRequested();
 
