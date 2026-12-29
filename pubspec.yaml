@@ -70,6 +70,16 @@ dependencies:
   dynamic_color: ^2.1.0
   # Tonal palette of the campaign brand colour on the wheel (TAG-169)
   material_color_utilities: ^0.13.0
+  # TAG-271: receipts kept on the phone with no network (rep app, Android).
+  # workmanager_android alone: the umbrella package also registers on the web.
+  path: ^1.9.1
+  path_provider: ^2.1.6
+  crypto: ^3.0.8
+  uuid: ^4.6.0
+  workmanager_android: 0.10.10
+  workmanager_platform_interface: 0.10.5
+  rep_queue_native:
+    path: packages/rep_queue_native
 
 dev_dependencies:
   flutter_test:

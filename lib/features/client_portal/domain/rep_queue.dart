@@ -1,0 +1,154 @@
+/// TAG-271: what the rep screen knows about receipts taken with no network.
+/// The rep app gives it a queue (lib/main_rep.dart); the web link has none,
+/// and never loads the code behind it (features/client_portal/offline).
+library;
+
+import 'dart:typed_data';
+
+import 'package:flutter/widgets.dart';
+
+/// Days after the campaign's last day in which a customer whose receipt
+/// arrived in time may still come back and play. Mohamed's decision is open
+/// (2026-12-29); 0 = the campaign's last day. The server closes the game with
+/// the campaign, so another number also needs the claim changed
+/// (functions/campaign_eligibility.js, campaignWindow).
+const int kPlayDaysAfterCampaignEnd = 0;
+
+/// A receipt to keep on the phone.
+class RepCapture {
+  const RepCapture({
+    required this.companySlug,
+    required this.campaignId,
+    required this.campaignName,
+    required this.auto,
+    required this.cutoff,
+    required this.name,
+    required this.phone,
+    required this.photos,
+  });
+
+  final String companySlug;
+  final String campaignId;
+  final String campaignName;
+
+  /// "Every offer of the company" is chosen.
+  final bool auto;
+
+  /// First instant after the campaign, or null when it has no end.
+  final DateTime? cutoff;
+  final String name;
+  final String phone;
+  final List<Uint8List> photos;
+}
+
+/// A receipt that reached the server, opened by the rep to be read or played.
+class RepOpenedReceipt {
+  const RepOpenedReceipt({
+    required this.captureId,
+    required this.companySlug,
+    required this.campaignId,
+    required this.auto,
+    required this.name,
+    required this.phone,
+    required this.photoPaths,
+    required this.photos,
+    this.receiptId,
+    this.customerIsHere = false,
+  });
+
+  final String captureId;
+  final String companySlug;
+  final String campaignId;
+  final bool auto;
+  final String name;
+  final String phone;
+
+  /// Where the photos already are in Storage: they are not sent again.
+  final List<String> photoPaths;
+  final Future<List<Uint8List>> Function() photos;
+
+  /// The receipt it was saved as, when it was read before.
+  final String? receiptId;
+
+  /// The rep already said the customer is there to play.
+  final bool customerIsHere;
+}
+
+/// How an opened receipt ended. Anything else (no network, a refusal that a
+/// new try may change) is not reported, and the receipt stays as it was.
+enum RepOpenedOutcome { accepted, played, refused, duplicate, waitingStock }
+
+class RepOpenedResult {
+  const RepOpenedResult(
+    this.outcome, {
+    this.reason,
+    this.receiptId,
+    this.chances,
+    this.counted,
+    this.required,
+    this.branch,
+  });
+
+  final RepOpenedOutcome outcome;
+  final String? reason;
+  final String? receiptId;
+  final int? chances;
+  final double? counted;
+  final double? required;
+  final String? branch;
+}
+
+/// "Photograph it again": the customer's data for a new photo.
+class RepRetake {
+  const RepRetake({required this.companySlug, required this.name, required this.phone});
+
+  final String companySlug;
+  final String name;
+  final String phone;
+}
+
+/// Notifies when [offline] or the receipts change.
+abstract class RepQueue implements Listenable {
+  /// The receipt the rep opened. The screen of its company takes it.
+  ValueNotifier<RepOpenedReceipt?> get opened;
+  ValueNotifier<RepRetake?> get retake;
+
+  /// Switched on, and the phone has no internet.
+  bool get offline;
+
+  /// Asks the phone again instead of the last known answer.
+  Future<bool> checkOffline();
+
+  /// Shows the photo to check, keeps the receipt and tells the rep what to
+  /// say to the customer. True when it was kept.
+  Future<bool> keep(BuildContext context, RepCapture capture);
+
+  /// Before any game of an opened receipt. False: the customer is not here.
+  Future<bool> askPlay(BuildContext context, RepOpenedReceipt receipt, {required int chances});
+
+  Future<void> report(String captureId, RepOpenedResult result);
+
+  /// Opens the same receipt again ("try again").
+  Future<void> reopen(BuildContext context, String captureId);
+
+  /// Drops the receipt and starts a new photo for the same customer.
+  Future<void> photographAgain(BuildContext context, String captureId);
+
+  /// Receipts that did not reach the server yet.
+  int get notSent;
+
+  /// The server just said these campaigns are running.
+  void campaignsRunning(Set<String> campaignIds);
+
+  /// A scan needs the network for itself.
+  void pause();
+  void resume();
+
+  /// Null when there is nothing to say.
+  Widget? banner(BuildContext context);
+  Widget? homeCard(BuildContext context, {required bool Function() formStarted});
+
+  /// The menu line's name with the number of receipts, or null to hide it.
+  String? menuLabel(BuildContext context);
+  void openList(BuildContext context, {required bool Function() formStarted});
+}

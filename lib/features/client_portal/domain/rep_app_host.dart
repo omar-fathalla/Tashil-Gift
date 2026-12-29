@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import 'campaign_load_state.dart';
+import 'rep_queue.dart';
 
 /// TAG-239: what the rep app (lib/main_rep.dart) adds to the rep screen. On
 /// the web there is no host: the link itself says which company it is.
@@ -9,6 +10,7 @@ class RepAppHost {
     required this.onLoadState,
     required this.onChangeCompany,
     this.activity,
+    this.queue,
   });
 
   /// The outcome of each campaign load, after the frame that shows it. A
@@ -20,6 +22,9 @@ class RepAppHost {
 
   /// Where the rep screen says if a receipt is open (TAG-244).
   final RepPageActivity? activity;
+
+  /// Receipts taken with no network (TAG-271).
+  final RepQueue? queue;
 }
 
 /// TAG-244: read when a link from another app wants to replace the page.
