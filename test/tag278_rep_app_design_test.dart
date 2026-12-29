@@ -19,6 +19,7 @@ import 'package:al_mraay/features/client_portal/presentation/widgets/campaign_gi
 import 'package:al_mraay/features/client_portal/presentation/widgets/promoter_invoices_dialog.dart';
 import 'package:al_mraay/features/client_portal/presentation/widgets/receipt_issue_dialog.dart';
 import 'package:al_mraay/features/client_portal/presentation/widgets/rep_stock_page.dart';
+import 'package:al_mraay/features/client_portal/presentation/widgets/rep_receipt_capture_view.dart';
 import 'package:al_mraay/features/company_portal/domain/portal_branch_filter.dart';
 import 'package:al_mraay/features/games/presentation/choose_gift_screen.dart';
 import 'package:al_mraay/features/games/presentation/scratch_card_screen.dart';
@@ -188,6 +189,18 @@ void main() {
       }
       // The header says the branch.
       expect(find.text('سموحة ميني'), findsOneWidget);
+    });
+
+    testWidgets('the page ends above the gesture bar', (t) async {
+      await _open(t);
+      t.view.padding = const FakeViewPadding(bottom: 48);
+      t.view.viewPadding = const FakeViewPadding(bottom: 48);
+      await _settle(t);
+      final page = find.descendant(
+        of: find.byType(RepReceiptCaptureView),
+        matching: find.byType(CustomScrollView),
+      );
+      expect(t.getRect(page).bottom, 860 - 48);
     });
 
     testWidgets('with animations removed everything is there at once', (t) async {
