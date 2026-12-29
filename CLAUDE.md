@@ -152,7 +152,7 @@ Hosting rewrites (`firebase.json`): `/waha/**` ← `wahaProxy`، روابط ال
 | `event_drafts` | مسودات الحملات (C-05) | محدش بيقراها غير شاشة الإنشاء |
 | `receipts_transactions/{id}` | كل فاتورة اترفعت (مقبولة أو مرفوضة) | ID ثابت `rcpt_{campaignId}_{receiptNo}` لمنع التكرار |
 | `receipts_transactions/{id}/pending_photos/{uploadId}_p{part}_{chunk}` | صورة فاتورة رفعها على Storage فشل، مستنية السيرفر ينقلها (TAG-221) | المندوب صاحب الفاتورة بس بيكتبها، والسيرفر بيمسحها بعد النقل. القراية زي الفاتورة |
-| `daily_campaign_branch_sales` | تجميعة مبيعات يومية لكل فرع | `DailySalesAggregationService` |
+| `daily_campaign_branch_sales` | ملخص جاهز لكل حملة وفرع ويوم (`schema: 2`، الشكل في `docs/03`) | السيرفر بس بيكتبه، ولا حتى الأدمن (TAG-267). لسه مفيش حاجة بتملاه ولا بتقراه (TAG-263). أي قارئ يفلتر بـ `companySlug` و`campaignId` و`schema == 2`. `DailySalesAggregationService` بيجمع في الذاكرة بس |
 | `campaign_stock_settlements` | تسويات «نهاية الأسبوع» للأرصدة | من شاشة أرصدة الفروع |
 | `chain_products_catalog` | أسعار المنتجات في السلاسل (من الفواتير) | ذكاء الأسعار |
 | `discovered_products_inbox` | منتجات جديدة لقاها الـ AI في الفواتير ومستنية اعتماد | |
