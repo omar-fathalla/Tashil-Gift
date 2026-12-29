@@ -20,6 +20,7 @@ class RepCompaniesScreen extends ConsumerWidget {
     required this.onOpen,
     required this.onRefresh,
     required this.onChangeBranch,
+    this.onBack,
   });
 
   final RepBranch branch;
@@ -30,6 +31,9 @@ class RepCompaniesScreen extends ConsumerWidget {
   final ValueChanged<RepCompany> onOpen;
   final VoidCallback onRefresh;
   final VoidCallback onChangeBranch;
+
+  /// Back to the company that was open; null when there was none.
+  final VoidCallback? onBack;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -78,6 +82,7 @@ class RepCompaniesScreen extends ConsumerWidget {
     }
     return RepAppPage(
       body: branch.name,
+      onBack: onBack,
       children: [
         ...content,
         const SizedBox(height: TashilSpacing.sm),

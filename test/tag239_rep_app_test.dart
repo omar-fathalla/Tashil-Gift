@@ -220,7 +220,11 @@ void main() {
     await _open(t);
     await _tapChange(t);
     expect(find.byType(RepStartScreen), findsOneWidget);
-    expect(await RepEntryStore().load(), isNull);
+    // Kept until another company opens (TAG-270): back returns to it.
+    expect(await RepEntryStore().load(), const RepEntry(slug: 'acme'));
+    expect(await t.binding.handlePopRoute(), isTrue);
+    await _settle(t);
+    expect(find.byType(RepReceiptCaptureView), findsOneWidget);
   });
 
   testWidgets('a started receipt asks first', (t) async {

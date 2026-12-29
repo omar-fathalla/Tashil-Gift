@@ -1,0 +1,640 @@
+{
+ "about": "TAG-263: receipts, and the summary documents functions/daily_summary.js makes of them (checked by functions/test/tag263_daily_summary.test.js). test/tag263_portal_summary_screens_test.dart shows both in the portal screens.",
+ "campaign": {
+  "id": "camp1",
+  "companySlug": "2027",
+  "eventName": "Camp",
+  "isAllBranches": false,
+  "branchIds": [
+   "fathalla_201",
+   "fathalla_202",
+   "fathalla_242"
+  ],
+  "branchNames": [
+   "فرع سموحة (الإسكندرية)",
+   "فرع سموحة ميني (الإسكندرية)",
+   "فرع أمواج (مطروح / الساحل الشمالي)"
+  ],
+  "allocatedPrizes": [
+   {
+    "giftId": "g1",
+    "name": "كوب",
+    "branchId": "fathalla_201",
+    "branchName": "فرع سموحة (الإسكندرية)",
+    "allocatedQuantity": 5,
+    "remainingQuantity": 5
+   },
+   {
+    "giftId": "g1",
+    "name": "كوب",
+    "branchId": "fathalla_250",
+    "branchName": "فرع مغلق",
+    "allocatedQuantity": 5,
+    "remainingQuantity": 5
+   }
+  ]
+ },
+ "receipts": [
+  {
+   "status": "accepted",
+   "is_valid": true,
+   "campaignId": "camp1",
+   "companySlug": "2027",
+   "store_chain_detected": "فتح الله",
+   "branch_id": "fathalla_201",
+   "branch_detected": "فرع سموحة (الإسكندرية)",
+   "receipt_number": "1/1/201/261226",
+   "receipt_date": "26/12/2026",
+   "target_company_total": 812.75,
+   "extracted_products": [
+    {
+     "name": "صنف أ",
+     "quantity": 2,
+     "price": 100.5,
+     "isTargetCompany": true,
+     "barcode": "622"
+    },
+    {
+     "name": "خبز",
+     "quantity": 1,
+     "price": 9,
+     "isTargetCompany": false,
+     "barcode": ""
+    }
+   ],
+   "claimed_gifts": [
+    {
+     "giftId": "v50",
+     "giftName": "فاوتشر 50 جنيه",
+     "giftType": "voucher",
+     "unitValue": 50,
+     "quantity": 1
+    },
+    {
+     "giftId": "g1",
+     "giftName": "كوب",
+     "giftType": "product",
+     "unitValue": 0,
+     "quantity": 2
+    }
+   ]
+  },
+  {
+   "status": "accepted",
+   "is_valid": true,
+   "campaignId": "camp1",
+   "companySlug": "2027",
+   "store_chain_detected": "فتح الله",
+   "branch_id": "fathalla_201",
+   "branch_detected": "فرع سموحة (الإسكندرية)",
+   "receipt_number": "2/1/201/271226",
+   "receipt_date": "27/12/2026",
+   "target_company_total": 350.1,
+   "extracted_products": [
+    {
+     "name": "صنف أ",
+     "quantity": 1,
+     "price": 100.5,
+     "isTargetCompany": true,
+     "barcode": "622"
+    },
+    {
+     "name": "صنف ب",
+     "quantity": 3,
+     "price": 83.2,
+     "isTargetCompany": true,
+     "barcode": "623"
+    }
+   ],
+   "claimed_gifts": [
+    {
+     "giftId": "v50",
+     "giftName": "فاوتشر 50 جنيه",
+     "giftType": "voucher",
+     "unitValue": 50,
+     "quantity": 1
+    }
+   ]
+  },
+  {
+   "status": "accepted",
+   "is_valid": true,
+   "campaignId": "camp1",
+   "companySlug": "2027",
+   "store_chain_detected": "فتح الله",
+   "branch_id": "fathalla_202",
+   "branch_detected": "فرع سموحة ميني (الإسكندرية)",
+   "receipt_number": "3/1/202/271226",
+   "receipt_date": "27/12/2026",
+   "target_company_total": 500,
+   "extracted_products": [
+    {
+     "name": "صنف ب",
+     "quantity": 5,
+     "price": 100,
+     "isTargetCompany": true,
+     "barcode": "623"
+    }
+   ],
+   "claimed_gifts": [
+    {
+     "giftId": "g1",
+     "giftName": "كوب",
+     "giftType": "product",
+     "unitValue": 0,
+     "quantity": 1
+    }
+   ]
+  },
+  {
+   "status": "accepted",
+   "is_valid": true,
+   "campaignId": "camp1",
+   "companySlug": "2027",
+   "store_chain_detected": "فتح الله",
+   "branch_id": "fathalla_242",
+   "branch_detected": "فرع أمواج (مطروح / الساحل الشمالي)",
+   "receipt_number": "4/1/242/271226",
+   "receipt_date": "",
+   "timestamp": "2026-12-26T23:30:00Z",
+   "target_company_total": 0,
+   "total_value": 90,
+   "extracted_products": []
+  },
+  {
+   "status": "accepted",
+   "is_valid": true,
+   "campaignId": "camp1",
+   "companySlug": "2027",
+   "store_chain_detected": "فتح الله",
+   "branch_id": "",
+   "branch_detected": "فرع غير معروف خالص",
+   "receipt_number": "6",
+   "receipt_date": "26/12/2026",
+   "target_company_total": 77,
+   "extracted_products": [
+    {
+     "name": "صنف أ",
+     "quantity": 1,
+     "price": 77,
+     "isTargetCompany": true,
+     "barcode": "622"
+    }
+   ]
+  },
+  {
+   "status": "rejected",
+   "is_valid": false,
+   "campaignId": "camp1",
+   "companySlug": "2027",
+   "store_chain_detected": "فتح الله",
+   "branch_id": "fathalla_202",
+   "branch_detected": "فرع سموحة ميني (الإسكندرية)",
+   "receipt_number": "5/1/202/271226",
+   "receipt_date": "27/12/2026",
+   "target_company_total": 120,
+   "unfulfilled_conditions": [
+    "أقل من الحد"
+   ]
+  },
+  {
+   "status": "fraud",
+   "campaignId": "camp1",
+   "companySlug": "2027",
+   "store_chain_detected": "فتح الله",
+   "branch_id": "fathalla_201",
+   "receipt_number": "7/1/201/271226",
+   "receipt_date": "27/12/2026",
+   "target_company_total": 1000,
+   "extracted_products": [
+    {
+     "name": "صنف أ",
+     "quantity": 9,
+     "price": 10,
+     "isTargetCompany": true,
+     "barcode": "622"
+    }
+   ]
+  },
+  {
+   "status": "deleted",
+   "campaignId": "camp1",
+   "companySlug": "2027",
+   "store_chain_detected": "فتح الله",
+   "branch_id": "fathalla_201",
+   "receipt_number": "8/1/201/271226",
+   "receipt_date": "27/12/2026",
+   "target_company_total": 2000
+  },
+  {
+   "status": "pending",
+   "campaignId": "camp1",
+   "companySlug": "2027",
+   "store_chain_detected": "فتح الله",
+   "is_fraud": true,
+   "branch_id": "",
+   "branch_detected": "فرع غير معروف خالص",
+   "receipt_number": "9",
+   "receipt_date": "27/12/2026",
+   "target_company_total": 4000
+  },
+  {
+   "status": "accepted",
+   "is_valid": true,
+   "campaignId": "camp1",
+   "companySlug": "2027",
+   "store_chain_detected": "فتح الله",
+   "is_fraud": true,
+   "branch_id": "fathalla_202",
+   "receipt_number": "10/1/202/261226",
+   "receipt_date": "26/12/2026",
+   "target_company_total": 60,
+   "extracted_products": [
+    {
+     "product_name": "صنف ج",
+     "quantity": 2,
+     "unit_price": 30,
+     "isTargetCompany": true
+    },
+    {
+     "quantity": 4,
+     "price": 5,
+     "isTargetCompany": true
+    }
+   ]
+  },
+  {
+   "status": "accepted",
+   "is_valid": true,
+   "campaignId": "camp1",
+   "companySlug": "2027",
+   "store_chain_detected": "",
+   "branch_id": "fathalla_242",
+   "branch_detected": "أمواج",
+   "receipt_number": "11/1/242/261226",
+   "receipt_date": "26/12/2026",
+   "target_company_total": 40,
+   "extracted_products": []
+  },
+  {
+   "status": "accepted",
+   "is_valid": true,
+   "campaignId": "camp1",
+   "companySlug": "2027",
+   "store_chain_detected": "",
+   "retail_chain_name": "فتح الله",
+   "branch_id": "fathalla_242",
+   "receipt_number": "12/1/242/261226",
+   "receipt_date": "26/12/2026",
+   "target_company_total": 30,
+   "extracted_products": []
+  }
+ ],
+ "docs": {
+  "v2_camp1_fathalla_201_2026-12-26": {
+   "receiptsCount": 1,
+   "invoicesCount": 1,
+   "rejectedCount": 0,
+   "totalSalesAmount": 812.75,
+   "totalUnits": 3,
+   "totalGiftsCount": 3,
+   "totalVouchersValue": 50,
+   "acceptedDurationSum": 0,
+   "acceptedDurationCount": 0,
+   "rejectedDurationSum": 0,
+   "rejectedDurationCount": 0,
+   "gifts": [
+    {
+     "key": "g1",
+     "giftId": "g1",
+     "name": "كوب",
+     "type": "gift",
+     "unitValue": 0,
+     "count": 2,
+     "totalValue": 0,
+     "rows": 1
+    },
+    {
+     "key": "v50",
+     "giftId": "v50",
+     "name": "فاوتشر 50 جنيه",
+     "type": "voucher",
+     "unitValue": 50,
+     "count": 1,
+     "totalValue": 50,
+     "rows": 1
+    }
+   ],
+   "products": [
+    {
+     "name": "خبز",
+     "barcode": "",
+     "isTarget": false,
+     "quantity": 1,
+     "totalSales": 9,
+     "rows": 1
+    },
+    {
+     "name": "صنف أ",
+     "barcode": "622",
+     "isTarget": true,
+     "quantity": 2,
+     "totalSales": 201,
+     "rows": 1
+    }
+   ],
+   "chains": [
+    {
+     "name": "فتح الله",
+     "invoicesCount": 1,
+     "totalSalesAmount": 812.75,
+     "rows": 1
+    }
+   ],
+   "schema": 2,
+   "dayType": "receipt",
+   "dateStr": "2026-12-26",
+   "campaignId": "camp1",
+   "companySlug": "2027",
+   "branchKey": "fathalla_201",
+   "branchId": "fathalla_201",
+   "branchName": "فرع سموحة (الإسكندرية)"
+  },
+  "v2_camp1_fathalla_201_2026-12-27": {
+   "receiptsCount": 3,
+   "invoicesCount": 1,
+   "rejectedCount": 2,
+   "totalSalesAmount": 350.1,
+   "totalUnits": 4,
+   "totalGiftsCount": 1,
+   "totalVouchersValue": 50,
+   "acceptedDurationSum": 0,
+   "acceptedDurationCount": 0,
+   "rejectedDurationSum": 0,
+   "rejectedDurationCount": 0,
+   "gifts": [
+    {
+     "key": "v50",
+     "giftId": "v50",
+     "name": "فاوتشر 50 جنيه",
+     "type": "voucher",
+     "unitValue": 50,
+     "count": 1,
+     "totalValue": 50,
+     "rows": 1
+    }
+   ],
+   "products": [
+    {
+     "name": "صنف أ",
+     "barcode": "622",
+     "isTarget": true,
+     "quantity": 1,
+     "totalSales": 100.5,
+     "rows": 1
+    },
+    {
+     "name": "صنف ب",
+     "barcode": "623",
+     "isTarget": true,
+     "quantity": 3,
+     "totalSales": 249.6,
+     "rows": 1
+    }
+   ],
+   "chains": [
+    {
+     "name": "فتح الله",
+     "invoicesCount": 1,
+     "totalSalesAmount": 350.1,
+     "rows": 1
+    }
+   ],
+   "schema": 2,
+   "dayType": "receipt",
+   "dateStr": "2026-12-27",
+   "campaignId": "camp1",
+   "companySlug": "2027",
+   "branchKey": "fathalla_201",
+   "branchId": "fathalla_201",
+   "branchName": "فرع سموحة (الإسكندرية)"
+  },
+  "v2_camp1_fathalla_202_2026-12-26": {
+   "receiptsCount": 1,
+   "invoicesCount": 1,
+   "rejectedCount": 0,
+   "totalSalesAmount": 60,
+   "totalUnits": 6,
+   "totalGiftsCount": 0,
+   "totalVouchersValue": 0,
+   "acceptedDurationSum": 0,
+   "acceptedDurationCount": 0,
+   "rejectedDurationSum": 0,
+   "rejectedDurationCount": 0,
+   "gifts": [],
+   "products": [
+    {
+     "name": "صنف ج",
+     "barcode": "",
+     "isTarget": true,
+     "quantity": 2,
+     "totalSales": 60,
+     "rows": 1
+    }
+   ],
+   "chains": [
+    {
+     "name": "فتح الله",
+     "invoicesCount": 1,
+     "totalSalesAmount": 60,
+     "rows": 1
+    }
+   ],
+   "schema": 2,
+   "dayType": "receipt",
+   "dateStr": "2026-12-26",
+   "campaignId": "camp1",
+   "companySlug": "2027",
+   "branchKey": "fathalla_202",
+   "branchId": "fathalla_202",
+   "branchName": "فرع سموحة ميني (الإسكندرية)"
+  },
+  "v2_camp1_fathalla_202_2026-12-27": {
+   "receiptsCount": 2,
+   "invoicesCount": 1,
+   "rejectedCount": 1,
+   "totalSalesAmount": 500,
+   "totalUnits": 5,
+   "totalGiftsCount": 1,
+   "totalVouchersValue": 0,
+   "acceptedDurationSum": 0,
+   "acceptedDurationCount": 0,
+   "rejectedDurationSum": 0,
+   "rejectedDurationCount": 0,
+   "gifts": [
+    {
+     "key": "g1",
+     "giftId": "g1",
+     "name": "كوب",
+     "type": "gift",
+     "unitValue": 0,
+     "count": 1,
+     "totalValue": 0,
+     "rows": 1
+    }
+   ],
+   "products": [
+    {
+     "name": "صنف ب",
+     "barcode": "623",
+     "isTarget": true,
+     "quantity": 5,
+     "totalSales": 500,
+     "rows": 1
+    }
+   ],
+   "chains": [
+    {
+     "name": "فتح الله",
+     "invoicesCount": 1,
+     "totalSalesAmount": 500,
+     "rows": 1
+    }
+   ],
+   "schema": 2,
+   "dayType": "receipt",
+   "dateStr": "2026-12-27",
+   "campaignId": "camp1",
+   "companySlug": "2027",
+   "branchKey": "fathalla_202",
+   "branchId": "fathalla_202",
+   "branchName": "فرع سموحة ميني (الإسكندرية)"
+  },
+  "v2_camp1_fathalla_242_2026-12-26": {
+   "receiptsCount": 2,
+   "invoicesCount": 2,
+   "rejectedCount": 0,
+   "totalSalesAmount": 70,
+   "totalUnits": 0,
+   "totalGiftsCount": 0,
+   "totalVouchersValue": 0,
+   "acceptedDurationSum": 0,
+   "acceptedDurationCount": 0,
+   "rejectedDurationSum": 0,
+   "rejectedDurationCount": 0,
+   "gifts": [],
+   "products": [],
+   "chains": [
+    {
+     "name": "فتح الله",
+     "invoicesCount": 1,
+     "totalSalesAmount": 30,
+     "rows": 1
+    }
+   ],
+   "schema": 2,
+   "dayType": "receipt",
+   "dateStr": "2026-12-26",
+   "campaignId": "camp1",
+   "companySlug": "2027",
+   "branchKey": "fathalla_242",
+   "branchId": "fathalla_242",
+   "branchName": "فرع أمواج (مطروح / الساحل الشمالي)"
+  },
+  "v2_camp1_fathalla_242_2026-12-27": {
+   "receiptsCount": 1,
+   "invoicesCount": 1,
+   "rejectedCount": 0,
+   "totalSalesAmount": 0,
+   "totalUnits": 0,
+   "totalGiftsCount": 0,
+   "totalVouchersValue": 0,
+   "acceptedDurationSum": 0,
+   "acceptedDurationCount": 0,
+   "rejectedDurationSum": 0,
+   "rejectedDurationCount": 0,
+   "gifts": [],
+   "products": [],
+   "chains": [
+    {
+     "name": "فتح الله",
+     "invoicesCount": 1,
+     "totalSalesAmount": 0,
+     "rows": 1
+    }
+   ],
+   "schema": 2,
+   "dayType": "receipt",
+   "dateStr": "2026-12-27",
+   "campaignId": "camp1",
+   "companySlug": "2027",
+   "branchKey": "fathalla_242",
+   "branchId": "fathalla_242",
+   "branchName": "فرع أمواج (مطروح / الساحل الشمالي)"
+  },
+  "v2_camp1_unknown_2026-12-26": {
+   "receiptsCount": 1,
+   "invoicesCount": 1,
+   "rejectedCount": 0,
+   "totalSalesAmount": 77,
+   "totalUnits": 1,
+   "totalGiftsCount": 0,
+   "totalVouchersValue": 0,
+   "acceptedDurationSum": 0,
+   "acceptedDurationCount": 0,
+   "rejectedDurationSum": 0,
+   "rejectedDurationCount": 0,
+   "gifts": [],
+   "products": [
+    {
+     "name": "صنف أ",
+     "barcode": "622",
+     "isTarget": true,
+     "quantity": 1,
+     "totalSales": 77,
+     "rows": 1
+    }
+   ],
+   "chains": [
+    {
+     "name": "فتح الله",
+     "invoicesCount": 1,
+     "totalSalesAmount": 77,
+     "rows": 1
+    }
+   ],
+   "schema": 2,
+   "dayType": "receipt",
+   "dateStr": "2026-12-26",
+   "campaignId": "camp1",
+   "companySlug": "2027",
+   "branchKey": "unknown",
+   "branchId": "",
+   "branchName": ""
+  },
+  "v2_camp1_unknown_2026-12-27": {
+   "receiptsCount": 1,
+   "invoicesCount": 0,
+   "rejectedCount": 1,
+   "totalSalesAmount": 0,
+   "totalUnits": 0,
+   "totalGiftsCount": 0,
+   "totalVouchersValue": 0,
+   "acceptedDurationSum": 0,
+   "acceptedDurationCount": 0,
+   "rejectedDurationSum": 0,
+   "rejectedDurationCount": 0,
+   "gifts": [],
+   "products": [],
+   "chains": [],
+   "schema": 2,
+   "dayType": "receipt",
+   "dateStr": "2026-12-27",
+   "campaignId": "camp1",
+   "companySlug": "2027",
+   "branchKey": "unknown",
+   "branchId": "",
+   "branchName": ""
+  }
+ }
+}
