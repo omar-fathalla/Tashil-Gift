@@ -196,13 +196,20 @@ void main() {
     await _open(tester, s);
     await _tapVisible(tester, find.text('الكل').first);
     final loaded = s.calls.length;
+    // Only in the first 100 minutes of a day: the first page then covers today,
+    // so opening the window did not read older receipts by itself.
     if (loaded == 1) {
-      expect(find.text('100+ فاتورة'), findsOneWidget);
+      // Since TAG-236 the rep's count is what is listed, without a "+".
+      expect(find.text('100 فاتورة'), findsOneWidget);
+      // The button is under the 100 rows, so it is built only once scrolled to.
+      final list = find.byType(Scrollable).first;
       s.down = true;
+      await tester.scrollUntilVisible(older, 2000, scrollable: list, maxScrolls: 200);
       await _tapVisible(tester, older);
       expect(find.textContaining('ما اتحمّلتش'), findsOneWidget);
       s.down = false;
       await _tapVisible(tester, older);
+      await tester.scrollUntilVisible(find.text('150 فاتورة'), -3000, scrollable: list, maxScrolls: 200);
     }
     expect(find.text('150 فاتورة'), findsOneWidget);
     expect(older, findsNothing);
