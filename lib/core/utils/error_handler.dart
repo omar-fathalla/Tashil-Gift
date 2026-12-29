@@ -1,6 +1,7 @@
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
+import '../services/firebase_scope.dart';
 import 'confirmed_write.dart';
 
 /// AppErrorHandler provides centralized, user-friendly Arabic error messaging
@@ -277,9 +278,26 @@ class AppErrorHandler {
     return null;
   }
 
+  static const String repDeviceCheckReloadMessage =
+      'التحقق من الجهاز ما تمش. حدّث الصفحة وصوّر نفس الفاتورة تاني علشان تكمّل.';
+  static const String repDeviceCheckRetryMessage =
+      'التحقق من الجهاز ما تمش. ما تقفلش الصفحة، واستنى شوية وأعد المحاولة.';
+
+  static bool get _currentUserIsAnonymous {
+    try {
+      return scopedAuth().currentUser?.isAnonymous ?? false;
+    } catch (_) {
+      return false; // Firebase is not initialized (tests).
+    }
+  }
+
   /// Real Arabic reason for a failed gift claim (server English messages
   /// are translated; Arabic server messages are shown as-is).
-  static String claimFailureMessage(dynamic error) {
+  ///
+  /// TAG-232: an `unauthenticated` refusal of a rep (anonymous session) is the
+  /// device check, not a login. Pass [reloadHelps] false where a page reload
+  /// would lose claims that can still be retried on the screen.
+  static String claimFailureMessage(dynamic error, {bool reloadHelps = true, bool? isAnonymousRep}) {
     if (error is FirebaseFunctionsException) {
       final msg = (error.message ?? '').trim();
       // Checked first: the English stock message embeds Arabic gift/branch names.
@@ -301,6 +319,9 @@ class AppErrorHandler {
       if (m.contains('cannot dispense')) return 'هذا الحساب غير مسموح له بصرف الهدايا.';
       if (m.contains('app check')) return 'فشل التحقق من التطبيق (App Check). أغلق التطبيق وافتحه ثم أعد المحاولة.';
       if (m.contains('nothing to claim')) return 'لا توجد هدية لصرفها لهذه الفاتورة.';
+      if (error.code == 'unauthenticated' && (isAnonymousRep ?? _currentUserIsAnonymous)) {
+        return reloadHelps ? repDeviceCheckReloadMessage : repDeviceCheckRetryMessage;
+      }
       if (error.code == 'unauthenticated') return 'انتهت جلسة الدخول. سجّل الدخول مرة أخرى ثم أعد المحاولة.';
       if (error.code == 'unavailable' || error.code == 'deadline-exceeded') return 'تعذر الاتصال بالخادم. تأكد من الإنترنت ثم أعد المحاولة.';
       return 'تعذر صرف الهدية (${error.code})${msg.isNotEmpty ? ': $msg' : ''}';
