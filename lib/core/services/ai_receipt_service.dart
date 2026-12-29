@@ -20,6 +20,7 @@ import 'company_gifts_service.dart';
 import 'ai_model_config_service.dart';
 import 'synthetic_receipt_fixture.dart';
 import 'product_set_membership.dart';
+import 'reading_product_names.dart';
 import 'catalog_barcode_fill.dart';
 import '../constants/known_brands.dart';
 
@@ -1911,22 +1912,10 @@ class AiReceiptService {
         }
       }
 
-      final Set<String> effectiveRequiredProducts = Set<String>.from(requiredProducts);
-      for (final r in promotionalRules) {
-        // TAG-101: a set-backed rule (50k products) gives the prompt its
-        // brand words only, never the product list.
-        if (r.isSetBacked) {
-          effectiveRequiredProducts.addAll(r.productSet!.brandHints);
-        } else {
-          for (final sp in r.selectedProductNames) {
-            if (sp.trim().isNotEmpty) effectiveRequiredProducts.add(sp.trim());
-          }
-        }
-        for (final rb in r.requiredBrands) {
-          if (rb.trim().isNotEmpty) effectiveRequiredProducts.add(rb.trim());
-        }
-      }
-      final resolvedRequiredProducts = effectiveRequiredProducts.toList();
+      // TAG-256: the reading gets one name per product; the added spellings
+      // stay in resolvedRequiredProducts (company detection and matching).
+      final productNames = ReadingProductNames.of(requiredProducts, promotionalRules);
+      final resolvedRequiredProducts = productNames.all;
 
       // Emulator fixture only. Production builds take the model path below.
       final syntheticModelText = SyntheticReceiptFixture.modelTextFor(imageBytes);
@@ -1976,11 +1965,7 @@ class AiReceiptService {
         }
       }
 
-      final productsCondition = resolvedRequiredProducts.isNotEmpty
-          ? (resolvedRequiredProducts.length <= 120
-              ? 'تنبيه خاص بالمنتجات المشروطة بالعرض: المنتجات المشمولة في هذا العرض هي: [${resolvedRequiredProducts.join("، ")}]. يجب أن تحتوي الفاتورة على واحد أو أكثر من هذه المنتجات المحددة، ويتم احتساب إجمالي (targetCompanyTotal) بناءً على أسعار منتجات شركة "$targetCompany" المشمولة بالعرض.'
-              : 'تنبيه خاص بالمنتجات المشروطة بالعرض: العرض يشمل ${resolvedRequiredProducts.length} صنفاً معتمداً لشركة "$targetCompany" (مثل: ${resolvedRequiredProducts.take(40).join("، ")}... إلخ). ابحث عن كافة أصناف وعلامات شركة "$targetCompany" بالفاتورة واحسب إجمالي (targetCompanyTotal) بناءً على المنتجات التابعة للشركة.')
-          : 'ابحث عن كافة الأصناف المشتراة، وقم بتصفيتها لتحديد المنتجات التابعة لشركة "$targetCompany" فقط وجمع أسعارها.';
+      final productsCondition = productNames.condition(targetCompany);
 
       String catalogCondition = '';
       // TAG-157: with the server catalog only its size is known before the
@@ -2214,7 +2199,10 @@ $branchSignaturesText
       if (customPrompt.trim().isNotEmpty) {
         String processedPrompt = customPrompt
             .replaceAll('{TARGET_COMPANY}', targetCompany)
-            .replaceAll('{REQUIRED_PRODUCTS}', requiredProducts.join(", "))
+            .replaceAll(
+              '{REQUIRED_PRODUCTS}',
+              productNames.withoutSpellings(requiredProducts).join(", "),
+            )
             .replaceAll('{RETAIL_CHAIN}', retailChainName)
             .replaceAll('{BRANCHES}', allowedBranches.join(", "));
 

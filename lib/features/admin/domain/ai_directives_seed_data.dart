@@ -2203,6 +2203,26 @@ class AiDirectivesSeedData {
           tags: ['catalog', 'barcode-fill', 'tag-214', 'air-108'],
           lastUpdated: '2026-12-27',
         ),
+        AiDirectiveModel(
+          id: 'AIR-109',
+          code: 'READING_GETS_ONE_NAME_PER_PRODUCT',
+          orderIndex: 109,
+          category: AiDirectiveCategory.promotionalRules,
+          titleAr: 'القراية بتاخد اسم واحد صحيح لكل صنف',
+          titleEn: 'The Reading Gets One Correct Name per Product',
+          descriptionAr:
+              'قايمة «مهرجان السعاده» زادت من 91 لـ 249 اسم بالكتابات المضافة، وفوق 120 اسم القراية كانت بتاخد أول 40 بس، فالمينيز بقت تتقري بأسماء تانية (TAG-256).',
+          descriptionEn:
+              'The «مهرجان السعاده» list grew from 91 to 249 names with added spellings. Above 120 names the reading was told only the first 40, and the minis started to be read under other names (TAG-256).',
+          logicAr:
+              '1. القراية بتاخد أول اسم لكل باركود في القاعدة، والكتابات التانية لنفس الباركود للمطابقة بس.\n2. الحد 300 صنف، وبيتعدّ بالأصناف مش بالكتابات. فوق كده أول 40 صنف والعدد.\n3. اسم من غير أي حرف («15225») سعر متقري غلط، ومش بيروح للقراية.\n4. قاعدة أسماؤها وباركوداتها مش بنفس الطول بتبعت كل أسمائها، والقاعدة الكبيرة (set-backed) بتبعت كلمات البراند بس.\n5. أول اسم في القايمة لازم يبقى الاسم الصح للصنف، والكتابات بعده.',
+          logicEn:
+              '1. The reading gets the first name of each barcode in the rule; other spellings of that barcode are for matching only.\n2. The limit is 300, counted in products, not spellings. Above it: the first 40 products and the count.\n3. A name with no letter («15225») is a misread price and is not sent.\n4. A rule whose names and barcodes do not line up sends all its names, and a set-backed rule sends its brand words only.\n5. The first name of a barcode in the list must be the correct one, with spellings after it.',
+          exampleInput: '«باونتى منتشيرز» اسمه الصح، و«باونتي مالتيزرز» كتابة مضافة لنفس الباركود.',
+          exampleOutput: 'القراية بتشوف «باونتى منتشيرز» بس، ولو كتبت «باونتي مالتيزرز» السطر لسه بيتحسب.',
+          tags: ['receipt-reading', 'prompt', 'tag-256', 'air-109'],
+          lastUpdated: '2026-12-29',
+        ),
       ];
 }
 

@@ -72,6 +72,7 @@ class RepReceiptCaptureView extends StatelessWidget {
     required this.onCampaignSelected,
     required this.nameController,
     required this.phoneController,
+    required this.showWhatsappHint,
     required this.phoneFormatters,
     required this.onFieldsChanged,
     required this.partCount,
@@ -118,6 +119,9 @@ class RepReceiptCaptureView extends StatelessWidget {
 
   final TextEditingController nameController;
   final TextEditingController phoneController;
+
+  /// TAG-259: false when the campaign's WhatsApp message is switched off.
+  final bool showWhatsappHint;
   final List<TextInputFormatter> phoneFormatters;
   final VoidCallback onFieldsChanged;
 
@@ -430,7 +434,9 @@ class RepReceiptCaptureView extends StatelessWidget {
             decoration: InputDecoration(
               labelText: strings.customerPhoneLabel,
               prefixIcon: const Icon(Icons.phone_outlined),
-              helperText: strings.repPhoneWhatsappHelper,
+              helperText: showWhatsappHint
+                  ? strings.repPhoneWhatsappHelper
+                  : null,
               helperMaxLines: 2,
               suffixIcon: phoneController.text.isEmpty
                   ? null

@@ -84,6 +84,39 @@
     start(null, 'fallback');
   }
 
+  // TAG-254: rep links wait for Firebase's device check (App Check) before the
+  // campaign shows, and Firebase asks for its reCAPTCHA script only once the
+  // whole app is running. Asking for the same script here saves that wait:
+  // Firebase uses window.grecaptcha.enterprise when it is already there.
+  //  - Only after the big files arrived, so it never slows their download. The
+  //    other start() calls come before main.dart.js, so they don't do this.
+  //  - Nothing waits for it. If it fails, Firebase loads its own as before.
+  var REP_ROOTS = ['c', 'client', 'promoter', 'submit', 'event', 'e']; // = kRepLinkRoots
+
+  // The same rule as entryRouteRoot in anonymous_session_policy.dart.
+  function routeRoot() {
+    var path = window.location.pathname || '';
+    var hash = (window.location.hash || '').slice(1);
+    if ((path === '' || path === '/') && hash) path = hash.replace(/^!/, '').split('?')[0];
+    return (path.split('/').filter(Boolean)[0] || '').toLowerCase();
+  }
+
+  function startDeviceCheckEarly() {
+    try {
+      if (REP_ROOTS.indexOf(routeRoot()) === -1 || window.grecaptcha) return;
+      var script = document.createElement('script');
+      script.src = 'https://www.google.com/recaptcha/enterprise.js?render=explicit';
+      script.async = true;
+      script.onload = function () {
+        // This small script adds the real one. If that one fails, drop the
+        // empty shell, or Firebase would wait on it instead of loading its own.
+        var real = document.querySelector('script[src^="https://www.gstatic.com/recaptcha/"]');
+        if (real) real.addEventListener('error', function () { window.grecaptcha = undefined; });
+      };
+      document.head.appendChild(script);
+    } catch (e) {}
+  }
+
   Promise.all([
     download(base + '/main.dart.js'),
     download(kit + 'canvaskit.wasm'),
@@ -98,6 +131,7 @@
     // A part the page can't open without: DeferredPart calls this and reloads.
     // Not for every failed part: the game sounds are optional (TAG-251).
     window.tashilSkipFileCopy = rememberFailure;
+    startDeviceCheckEarly();
     start({ entrypointBaseUrl: base + '/', canvasKitBaseUrl: base + '/canvaskit/' }, 'cdn');
   }).catch(fallBack);
 })();
