@@ -35,7 +35,7 @@
 | `event_drafts/{id}` | مسودات الحملات (C-05) | الأدمن | الأدمن |
 | `whatsapp_*` (inbound, status, outbox, sender_links, webhook_config, webhook_campaigns) | WhatsApp | الأدمن | السيرفر بس |
 | `rateLimits`, `loginThrottle` | حماية من الإساءة | محدش | السيرفر بس |
-| `receipt_claim_locks/{campaignId}_{branch}_{yyyymmdd}_{trans}` | قفل صرف نفس البون برقمين، كامل ومختصر (TAG-165) | محدش | السيرفر بس، جوه transaction الصرف |
+| `receipt_claim_locks/{campaignId}_{branch}_{yyyymmdd}_{trans}` | قفل صرف نفس البون برقمين، كامل ومختصر (TAG-165). وللرقم الكامل `print` = الوقت والإجمالي والسطور وقت أول صرف (TAG-234) | محدش | السيرفر بس، جوه transaction الصرف |
 | `events/{id}/stock_used/{bucket}` | هدايا اتصرفت ولسه ما اتخصمتش من `allocatedPrizes`، مستند لكل فرع (TAG-218) | محدش | السيرفر بس، جوه transaction الصرف |
 | `receipt_scan_results` | نتيجة فحص فاتورة لمدة 15 دقيقة عشان الاستكمال بعد قفل الشاشة (TAG-118) | محدش | السيرفر بس |
 | `shards`, `sharded_counters` (root) | عدادات قديمة | الأدمن | الأدمن |
