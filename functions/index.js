@@ -630,3 +630,14 @@ exports.sweepPendingReceiptPhotos = onSchedule(
     if (totals.receipts) console.log(JSON.stringify({ fn: "sweepPendingReceiptPhotos", ...totals }));
   },
 );
+
+// TAG-271: receipts photographed by the rep app. Customer data and photos go
+// a week after their campaign ends.
+const { cleanupReceiptInbox } = require("./receipt_inbox");
+exports.cleanupReceiptInbox = onSchedule(
+  { region: "us-central1", schedule: "30 3 * * *", timeZone: "Africa/Cairo", memory: "512MiB", timeoutSeconds: 540 },
+  async () => {
+    const totals = await cleanupReceiptInbox({ db, bucket: admin.storage().bucket() });
+    if (totals.scanned || totals.photos) console.log(JSON.stringify({ fn: "cleanupReceiptInbox", ...totals }));
+  },
+);

@@ -14,6 +14,7 @@ import '../domain/rep_app_links.dart';
 import '../domain/rep_branch_store.dart';
 import '../domain/rep_entry.dart';
 import '../domain/rep_entry_store.dart';
+import '../domain/rep_queue.dart';
 import 'client_receipt_upload_screen.dart';
 import 'rep_companies_screen.dart';
 import 'rep_sign_in_screen.dart';
@@ -91,12 +92,16 @@ class _RepHomePageState extends ConsumerState<RepHomePage> {
     super.initState();
     _lifecycle = AppLifecycleListener(onResume: _onResume);
     _links?.waiting.addListener(_followLink);
+    _queue?.opened.addListener(_openKeptCompany);
+    _queue?.retake.addListener(_openKeptCompany);
     unawaited(_load());
   }
 
   @override
   void dispose() {
     _links?.waiting.removeListener(_followLink);
+    _queue?.opened.removeListener(_openKeptCompany);
+    _queue?.retake.removeListener(_openKeptCompany);
     _linkTimer?.cancel();
     _lifecycle.dispose();
     _closeTimer?.cancel();
@@ -120,6 +125,20 @@ class _RepHomePageState extends ConsumerState<RepHomePage> {
     if (_signedIn) unawaited(_askStatus());
     unawaited(_followLink());
   }
+
+  late final RepQueue? _queue = ref.read(repQueueProvider);
+
+  /// TAG-271: a kept receipt of another company opens that company first.
+  /// The rep screen takes the receipt itself when it is of its own company.
+  void _openKeptCompany() => scheduleMicrotask(() {
+    if (!mounted) return;
+    // TAG-270: a phone that was signed out opens nothing.
+    if (!_signedIn && !widget.allowLink) return;
+    final slug =
+        _queue?.opened.value?.companySlug ?? _queue?.retake.value?.companySlug;
+    if (slug == null || slug.toLowerCase() == _entry?.slug) return;
+    _open(RepEntry(slug: slug.toLowerCase()), slug);
+  });
 
   // --- Branch sign-in (TAG-270) ---
 
@@ -295,6 +314,8 @@ class _RepHomePageState extends ConsumerState<RepHomePage> {
       _before = null;
       _keep(_store.save(entry));
     } else if (state == CampaignLoadState.noCampaign) {
+      _queue?.opened.value = null;
+      _queue?.retake.value = null;
       // A wrong code: back to the field, with what was typed still in it. After
       // a branch sign-in: back to the branch's companies.
       setState(() {
@@ -403,6 +424,7 @@ class _RepHomePageState extends ConsumerState<RepHomePage> {
       onChangeCompany: _changeCompany,
       page: _page,
       activity: _activity,
+      queue: _queue,
     );
     return widget.repScreen?.call(entry, host) ??
         ClientReceiptUploadScreen(

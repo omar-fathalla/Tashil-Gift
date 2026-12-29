@@ -2048,6 +2048,17 @@ class AppStrings {
     en: 'Change branch',
     hi: 'शाखा बदलें',
   );
+  // TAG-271: receipts kept without internet.
+  String get repQueueOpening => _t(
+    ar: 'بنفتح الفاتورة المحفوظة',
+    en: 'Opening the saved receipt',
+    hi: 'सहेजी गई रसीद खोली जा रही है',
+  );
+  String get repQueuePhoneHint => _t(
+    ar: 'مطلوب من غير نت، علشان نعرف نكلمه',
+    en: 'Needed with no internet, so we can call them',
+    hi: 'इंटरनेट न होने पर ज़रूरी, ताकि हम कॉल कर सकें',
+  );
   // TAG-278: the rep app's own menu, home and balance page.
   String get repMenu => _t(ar: 'القايمة', en: 'Menu', hi: 'मेनू');
   String get repMenuGuide => _t(ar: 'دليل الحملة', en: 'Campaign guide', hi: 'अभियान गाइड');

@@ -46,6 +46,7 @@ abstract final class E2eIds {
   static const repChangeCompany = 'e2e-rep-change-company';
   static const repMenu = 'e2e-rep-menu';
   static const repCamera = 'e2e-rep-camera';
+  static const repQueue = 'e2e-rep-queue';
 
   // TAG-270: the rep app's branch sign-in.
   static const repSignInChain = 'e2e-rep-sign-in-chain';
