@@ -22,6 +22,7 @@ import '../../../core/utils/file_download_helper.dart';
 import '../../../core/widgets/portal_screen_header_card.dart';
 import '../../../core/widgets/report_scope_line.dart';
 import '../domain/portal_branch_filter.dart';
+import '../domain/portal_scope.dart';
 import '../domain/receipt_gift.dart';
 import '../domain/removed_branches.dart';
 import '../domain/unique_branch_names.dart';
@@ -216,15 +217,16 @@ class _CompanyPrizesStockReportScreenState
     final oneCampaign = eventId != null && eventId != 'ALL' && eventId != 'all';
 
     Query events = db.collection('events');
-    Query receipts = db.collection('receipts_transactions');
+    final campaignId = oneCampaign ? eventId : null;
+    final Query receipts = slug.isNotEmpty
+        ? PortalScope.receipts(db, company, campaignId: campaignId)
+        : PortalScope.byCampaign(db.collection('receipts_transactions'), lockedEventId: campaignId);
     if (slug.isNotEmpty) {
       events = events.where('companySlug', isEqualTo: company);
-      receipts = receipts.where('companySlug', isEqualTo: company);
     }
     if (_isEventLocked) {
       events = events.where(FieldPath.documentId, isEqualTo: widget.lockedEventId!.trim());
     }
-    if (oneCampaign) receipts = receipts.where('campaignId', isEqualTo: eventId);
 
     _queries
       ..open(

@@ -14,6 +14,7 @@ import '../../../core/widgets/saved_data_notice.dart';
 import '../../../core/services/retail_chains_service.dart';
 import '../../../core/services/chain_products_intelligence_service.dart';
 import '../../company_portal/domain/portal_branch_filter.dart';
+import '../../company_portal/domain/portal_scope.dart';
 import '../../company_portal/presentation/widgets/portal_branch_scope.dart';
 import '../domain/retail_chain_model.dart';
 import '../../../core/localization/locale_provider.dart';
@@ -324,16 +325,11 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
         _eventsStream = eventsQuery.snapshots();
       }
 
-      Query transactionsQuery = firestore.collection('receipts_transactions');
-      if (effectiveEventId != 'all' && effectiveEventId != null && effectiveEventId.isNotEmpty) {
-        transactionsQuery = transactionsQuery.where('campaignId', isEqualTo: effectiveEventId);
-        // Partner reads must be constrained by companySlug to satisfy rules.
-        if (widget.lockedCompanySlug != null && widget.lockedCompanySlug!.isNotEmpty) {
-          transactionsQuery = transactionsQuery.where('companySlug', isEqualTo: widget.lockedCompanySlug);
-        }
-      } else if (widget.lockedCompanySlug != null && widget.lockedCompanySlug!.isNotEmpty) {
-        transactionsQuery = transactionsQuery.where('companySlug', isEqualTo: widget.lockedCompanySlug);
-      }
+      final campaignId = effectiveEventId == 'all' ? null : effectiveEventId;
+      // Partner reads must be constrained by companySlug to satisfy rules.
+      final Query transactionsQuery = (widget.lockedCompanySlug ?? '').isNotEmpty
+          ? PortalScope.receipts(firestore, widget.lockedCompanySlug!, campaignId: campaignId)
+          : PortalScope.byCampaign(firestore.collection('receipts_transactions'), lockedEventId: campaignId);
       _transactionsStream = _freshness.watch(
         ref.read(liveQuerySourceProvider),
         transactionsQuery,

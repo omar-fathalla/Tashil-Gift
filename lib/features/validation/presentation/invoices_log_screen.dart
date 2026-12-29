@@ -16,6 +16,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:fl_chart/fl_chart.dart';
 
 import '../../company_portal/domain/portal_branch_filter.dart';
+import '../../company_portal/domain/portal_scope.dart';
 import '../../company_portal/presentation/widgets/portal_branch_scope.dart';
 import '../../../core/utils/canonical_branch_resolver.dart';
 import '../../../core/services/live_data_freshness.dart';
@@ -222,7 +223,11 @@ class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> {
     final isCampaignLocked = widget.lockedEventId != null && widget.lockedEventId!.isNotEmpty;
     final effectiveCampaignId = isCampaignLocked ? widget.lockedEventId! : _selectedCampaignId;
     final periodOnly = _queriesPeriodOnly;
-    final effectiveKey = '${widget.lockedCompanySlug ?? 'all'}_${periodOnly ? 'all' : effectiveCampaignId}_${_serverDateKey()}';
+    // TAG-260: the days are part of the key only where they are part of the
+    // query. Elsewhere they filter on the device, and a new key would load the
+    // same receipts again.
+    final effectiveKey = '${widget.lockedCompanySlug ?? 'all'}_'
+        '${periodOnly ? 'all' : effectiveCampaignId}_${periodOnly ? _serverDateKey() : 'any'}';
     if (_smallTasks > 0 && _freshness.blocksExport) {
       _lastStreamsKey = effectiveKey;
       _transactionsStream = null;
@@ -247,13 +252,10 @@ class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> {
       // Company users may only list receipts of their own company, so the
       // query must always carry the companySlug filter when locked; the
       // campaign filter is added on top of it.
-      Query transactionsQuery = firestore.collection('receipts_transactions');
-      if (isLocked) {
-        transactionsQuery = transactionsQuery.where('companySlug', isEqualTo: lockedSlug);
-      }
-      if (!periodOnly && effectiveCampaignId != 'ALL' && effectiveCampaignId != 'all' && effectiveCampaignId.isNotEmpty) {
-        transactionsQuery = transactionsQuery.where('campaignId', isEqualTo: effectiveCampaignId);
-      }
+      final campaignId = periodOnly || effectiveCampaignId.toLowerCase() == 'all' ? null : effectiveCampaignId;
+      Query transactionsQuery = isLocked
+          ? PortalScope.receipts(firestore, lockedSlug, campaignId: campaignId)
+          : PortalScope.byCampaign(firestore.collection('receipts_transactions'), lockedEventId: campaignId);
       // 2.0.172: the unscoped super-admin view used to stream the WHOLE
       // receipts collection and filter dates client-side (>90s). Push the
       // date window to Firestore. Single-field range => no composite index.

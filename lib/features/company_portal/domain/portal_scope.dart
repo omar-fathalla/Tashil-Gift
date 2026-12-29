@@ -29,6 +29,22 @@ class PortalScope {
     return q;
   }
 
+  /// TAG-260: receipts of [companySlug], narrowed to [campaignId] when given.
+  ///
+  /// Firestore shares one download between identical queries only, and the
+  /// order of the filters is part of a query. Every portal screen builds its
+  /// receipts query here, so the same receipts are not downloaded twice.
+  /// Stored slugs are trimmed lowercase, as in [effectiveSlug].
+  static Query<Map<String, dynamic>> receipts(
+    FirebaseFirestore db,
+    String companySlug, {
+    String? campaignId,
+  }) =>
+      byCampaign(
+        db.collection('receipts_transactions').where('companySlug', isEqualTo: companySlug.trim().toLowerCase()),
+        lockedEventId: campaignId,
+      );
+
   /// TAG-146: the company the portal reads. The route slug first; `/ep/<id>`
   /// has none, so the signed-in portal session's slug (lowercase from the
   /// server token) is used.
