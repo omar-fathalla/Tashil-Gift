@@ -6,6 +6,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:excel/excel.dart' hide Border;
 import '../../../core/services/firebase_service.dart';
 import '../../../core/services/live_data_freshness.dart';
+import '../../../core/services/live_pace.dart';
 import '../../../core/services/live_queries.dart';
 import '../../../core/widgets/live_queries_placeholder.dart';
 import '../../../core/widgets/saved_data_notice.dart';
@@ -142,7 +143,7 @@ class CompanyPrizesStockReportScreen extends ConsumerStatefulWidget {
 }
 
 class _CompanyPrizesStockReportScreenState
-    extends ConsumerState<CompanyPrizesStockReportScreen> {
+    extends ConsumerState<CompanyPrizesStockReportScreen> with LivePace {
   ColorScheme get colorScheme => Theme.of(context).colorScheme;
 
   bool get _isEventLocked => (widget.lockedEventId?.trim() ?? '').isNotEmpty;
@@ -190,11 +191,13 @@ class _CompanyPrizesStockReportScreenState
 
   /// TAG-194: every live query behind the numbers. Exports and stock edits stay closed until
   /// the server confirmed all of them.
-  late final LiveQueries _queries = LiveQueries(
-    onChanged: () {
-      if (mounted) setState(() {});
-    },
-  );
+  late final LiveQueries _queries = LiveQueries(onChanged: liveDataChanged);
+
+  @override
+  Object get liveStatus => _queries.status;
+
+  @override
+  bool get pacesUpdates => widget.isReadOnly;
 
   /// The stock ledger of one gift, or of the whole company, with its own notice.
   Widget _stockMovements(
@@ -1746,7 +1749,9 @@ class _CompanyPrizesStockReportScreenState
 
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => paced(context, () => _compute(context));
+
+  Widget _compute(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final strings = AppStrings.of(ref);
@@ -2304,11 +2309,11 @@ class _CompanyPrizesStockReportScreenState
                   isMobile: isMobile,
                   actions: [
                     FilledButton.tonalIcon(
-                      onPressed: _queries.blocksExport ? null : () => _exportExcelReport(
+                      onPressed: _queries.blocksExport ? null : withLatest('header', () => _exportExcelReport(
                         gifts: allGiftsList,
                         strings: strings,
                         isAr: isAr,
-                      ),
+                      )),
                       icon: const Icon(Icons.table_chart_rounded, size: 18),
                       label: Text(
                         strings.exportExcelCsv,
@@ -2373,11 +2378,11 @@ class _CompanyPrizesStockReportScreenState
                   isMobile: isMobile,
                   companyEvents: allCompanyEvents,
                   distinctBranches: portalBranch == null ? distinctBranches.toList() : const [],
-                  onExport: _queries.blocksExport ? null : () => _exportExcelReport(
+                  onExport: _queries.blocksExport ? null : withLatest('filters', () => _exportExcelReport(
                     gifts: allGiftsList,
                     strings: strings,
                     isAr: isAr,
-                  ),
+                  )),
                 ),
 
                 const SizedBox(height: 16),
@@ -5811,12 +5816,11 @@ class _StockMovements extends ConsumerStatefulWidget {
   ConsumerState<_StockMovements> createState() => _StockMovementsState();
 }
 
-class _StockMovementsState extends ConsumerState<_StockMovements> {
-  late final LiveQueries _queries = LiveQueries(
-    onChanged: () {
-      if (mounted) setState(() {});
-    },
-  );
+class _StockMovementsState extends ConsumerState<_StockMovements> with LivePace {
+  late final LiveQueries _queries = LiveQueries(onChanged: liveDataChanged);
+
+  @override
+  Object get liveStatus => _queries.status;
 
   @override
   void initState() {
@@ -5831,7 +5835,9 @@ class _StockMovementsState extends ConsumerState<_StockMovements> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => paced(context, _compute);
+
+  Widget _compute() {
     if (!_queries.hasAll) return LiveQueriesPlaceholder(queries: _queries);
     final body = widget.builder(CompanyGiftsService.parseStockMovements(_queries.docs('movements')!));
     final notice = SavedDataNotice(
