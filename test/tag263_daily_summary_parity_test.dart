@@ -11,6 +11,17 @@ import 'package:al_mraay/features/company_portal/domain/portal_branch_filter.dar
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('a price or quantity that is not a number counts as the server counts it', () {
+    expect(
+      DailySalesAggregationService.productOf({'name': ' صنف ', 'price': '30', 'quantity': '2'}),
+      (name: 'صنف', price: 0.0, quantity: 1),
+    );
+    expect(
+      DailySalesAggregationService.productOf({'item_name': 'صنف', 'unit_price': 30, 'quantity': 2}),
+      (name: 'صنف', price: 30.0, quantity: 2),
+    );
+  });
+
   final fixture = jsonDecode(File('test/fixtures/daily_summary_cases.json').readAsStringSync()) as Map<String, dynamic>;
   final campaign = fixture['campaign'] as Map<String, dynamic>;
   final id = campaign['id'] as String;

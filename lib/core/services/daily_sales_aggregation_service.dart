@@ -95,8 +95,7 @@ class DailySalesAggregationService {
     return isExplicitlyValid || (!isExplicitlyRejected && ((data['unfulfilled_conditions'] as List?)?.isEmpty ?? true));
   }
 
-  /// The chain printed on a receipt, else its campaign's, or empty. As
-  /// `chain` in functions/daily_summary.js.
+  /// The chain printed on a receipt, or empty. As `chain` in functions/daily_summary.js.
   static String chainOf(Map<String, dynamic> data) {
     for (final k in const ['store_chain_detected', 'retail_chain', 'retail_chain_name']) {
       final chain = (data[k] ?? '').toString().trim();
@@ -105,12 +104,18 @@ class DailySalesAggregationService {
     return '';
   }
 
-  /// The name (empty when it has none) and unit price of a receipt line, as
-  /// functions/daily_summary.js reads them.
-  static ({String name, double price}) productOf(Map<dynamic, dynamic> line) => (
-        name: (line['name'] ?? line['product_name'] ?? line['item_name'] ?? '').toString().trim(),
-        price: ((line['price'] ?? line['unit_price']) as num?)?.toDouble() ?? 0,
-      );
+  /// The name (empty when it has none), unit price and quantity of a receipt
+  /// line, as functions/daily_summary.js reads them: a value that is not a
+  /// number is price 0, quantity 1.
+  static ({String name, double price, int quantity}) productOf(Map<dynamic, dynamic> line) {
+    final price = line['price'] ?? line['unit_price'];
+    final quantity = line['quantity'];
+    return (
+      name: (line['name'] ?? line['product_name'] ?? line['item_name'] ?? '').toString().trim(),
+      price: price is num ? price.toDouble() : 0,
+      quantity: quantity is num ? quantity.toInt() : 1,
+    );
+  }
 
   /// The day of a receipt with neither a printed nor an upload day.
   static const noDay = 'nodate';
@@ -549,8 +554,7 @@ class DailySalesAggregationService {
       final rawExtractedProducts = (data['extracted_products'] as List<dynamic>?) ?? [];
       for (final p in rawExtractedProducts) {
         if (p is Map) {
-          final (name: pName, price: pPrice) = productOf(p);
-          final pQty = (p['quantity'] as num?)?.toInt() ?? 1;
+          final (name: pName, price: pPrice, quantity: pQty) = productOf(p);
           if (pName.isNotEmpty) {
             acc.addProductSale(pName, pQty, pPrice * pQty);
           }

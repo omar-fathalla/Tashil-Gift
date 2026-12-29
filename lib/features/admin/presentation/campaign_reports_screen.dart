@@ -833,10 +833,9 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
         if (rawProducts is List) {
           for (final p in rawProducts) {
             if (p is Map) {
-              final (:name, :price) = DailySalesAggregationService.productOf(p);
+              final (:name, :price, quantity: qty) = DailySalesAggregationService.productOf(p);
               if (name.isEmpty) continue;
 
-              final qty = (p['quantity'] as num?)?.toInt() ?? 1;
               final isTarget = p['isTargetCompany'] == true;
               final barcode = p['barcode']?.toString().trim() ?? '';
 
