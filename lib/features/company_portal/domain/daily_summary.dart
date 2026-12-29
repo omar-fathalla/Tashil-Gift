@@ -66,11 +66,17 @@ class DailySummary {
     return (companySlug: slug, campaignId: id);
   }
 
-  static Query<Map<String, dynamic>> query(FirebaseFirestore db, DailySummaryScope scope) => db
-      .collection(collection)
-      .where('companySlug', isEqualTo: scope.companySlug)
-      .where('campaignId', isEqualTo: scope.campaignId)
-      .where('dayType', isEqualTo: 'receipt');
+  /// By the printed day, or with [byUploadDay] by the day of the upload.
+  static Query<Map<String, dynamic>> query(
+    FirebaseFirestore db,
+    DailySummaryScope scope, {
+    bool byUploadDay = false,
+  }) =>
+      db
+          .collection(collection)
+          .where('companySlug', isEqualTo: scope.companySlug)
+          .where('campaignId', isEqualTo: scope.campaignId)
+          .where('dayType', isEqualTo: byUploadDay ? 'upload' : 'receipt');
 
   static List<DailySummaryRow> rows(Iterable<DocumentSnapshot> docs) => [
         for (final d in docs)
@@ -108,6 +114,11 @@ class DailySummaryRow {
   int get accepted => _int('invoicesCount');
   int get rejected => _int('rejectedCount');
   double get sales => _double('totalSalesAmount');
+  int get units => _int('totalUnits');
+
+  /// The reading time of the accepted receipts that have one, in seconds.
+  double get acceptedSeconds => _double('acceptedDurationSum');
+  int get acceptedTimed => _int('acceptedDurationCount');
 
   /// Null when the receipts name no certain branch of the campaign.
   late final PortalBranchOption? branch =
