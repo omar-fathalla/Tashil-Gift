@@ -225,26 +225,34 @@ function createdMs(data) {
   return Date.UTC(2000, 0, 1);
 }
 
+/** The key two docs of the same branch share in RetailChainsService._deduplicateBranchList. */
+function branchKey(d) {
+  const chainId = s(d.retailChainId).trim().toLowerCase();
+  const cleanCode = toEnglishDigits(s(d.branchCode).trim().toLowerCase());
+  const cleanName = s(d.branchName).trim().toLowerCase();
+  const sig = signatureOf(d);
+  const storeId = sig ? toEnglishDigits(s(sig.storeId).trim().toLowerCase()) : "";
+  // 'DEF' never matches after toLowerCase; kept so the result equals the app's.
+  if (cleanCode && cleanCode !== "DEF" && cleanCode !== "0") return `${chainId}:code:${cleanCode}`;
+  if (storeId) return `${chainId}:store:${storeId}`;
+  return `${chainId}:name:${cleanName}`;
+}
+
+/** True when [cur] replaces [existing] as the doc that stands for the branch. */
+function preferBranch(existing, cur) {
+  const exHas = signatureOf(existing) != null;
+  const curHas = signatureOf(cur) != null;
+  if (exHas !== curHas) return curHas;
+  return createdMs(cur) > createdMs(existing);
+}
+
 /** Same as RetailChainsService._deduplicateBranchList (incl. its 'DEF' check after lowercase). */
 function dedupeBranches(list) {
   const unique = new Map();
   for (const b of list) {
-    const d = b.data;
-    const chainId = s(d.retailChainId).trim().toLowerCase();
-    const cleanCode = toEnglishDigits(s(d.branchCode).trim().toLowerCase());
-    const cleanName = s(d.branchName).trim().toLowerCase();
-    const sig = signatureOf(d);
-    const storeId = sig ? toEnglishDigits(s(sig.storeId).trim().toLowerCase()) : "";
-    let key;
-    if (cleanCode && cleanCode !== "DEF" && cleanCode !== "0") key = `${chainId}:code:${cleanCode}`;
-    else if (storeId) key = `${chainId}:store:${storeId}`;
-    else key = `${chainId}:name:${cleanName}`;
+    const key = branchKey(b.data);
     const existing = unique.get(key);
-    if (!existing) { unique.set(key, b); continue; }
-    const exHas = signatureOf(existing.data) != null;
-    const curHas = sig != null;
-    if (!exHas && curHas) unique.set(key, b);
-    else if (exHas === curHas && createdMs(d) > createdMs(existing.data)) unique.set(key, b);
+    if (!existing || preferBranch(existing.data, b.data)) unique.set(key, b);
   }
   const out = [...unique.values()];
   const name = (b) => s(b.data.branchName);
@@ -346,6 +354,8 @@ module.exports = {
   recomputePublicSlugs,
   reconcilePublicSlugs,
   toEnglishDigits,
+  branchKey,
+  preferBranch,
   dedupeBranches,
   branchesForEvent,
   projectBranch,
