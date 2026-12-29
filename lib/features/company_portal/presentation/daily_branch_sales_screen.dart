@@ -105,10 +105,7 @@ class _DailyBranchSalesScreenState extends ConsumerState<DailyBranchSalesScreen>
 
     Query receipts = db.collection('receipts_transactions');
     if (slug.isNotEmpty) {
-      receipts = PortalScope.byCampaign(
-        db.collection('receipts_transactions').where('companySlug', isEqualTo: slug),
-        lockedEventId: locked,
-      );
+      receipts = PortalScope.receipts(db, slug, campaignId: locked);
     }
     _queries
       ..open(

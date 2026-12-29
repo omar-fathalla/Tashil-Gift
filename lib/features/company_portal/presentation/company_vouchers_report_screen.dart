@@ -240,10 +240,7 @@ class _CompanyVouchersReportScreenState extends ConsumerState<CompanyVouchersRep
     Query receipts = db.collection('receipts_transactions');
     if (slug.isNotEmpty) {
       gifts = gifts.where('companySlug', isEqualTo: slug);
-      receipts = PortalScope.byCampaign(
-        db.collection('receipts_transactions').where('companySlug', isEqualTo: slug),
-        lockedEventId: locked,
-      );
+      receipts = PortalScope.receipts(db, slug, campaignId: locked);
     }
     _queries
       ..open(
