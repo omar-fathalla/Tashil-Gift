@@ -71,7 +71,7 @@ void main() {
 
       // Check campaign 1 title is visible
       expect(find.text('عرض كلير ودوف'), findsOneWidget); // TAG-105: name line
-      expect(find.textContaining('250'), findsOneWidget);
+      expect(find.textContaining('250 ج.م'), findsOneWidget);
 
       // Verify dropdown is not rendered because only 1 campaign exists
       expect(find.byType(kit.DropdownMenu<String>), findsNothing);

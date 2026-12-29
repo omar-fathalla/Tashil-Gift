@@ -61,6 +61,13 @@ test("731 of company items, 621 counted, one gift of one", async () => {
   assert.deepEqual(figures(r), [731, 621, 1, 1]);
   assert.equal(r.otherDevice, undefined);
 });
+test("the gift date is when it was claimed, not when the receipt was accepted", async () => {
+  const accepted = new Date("2026-12-27T16:22:00Z");
+  const claimed = new Date("2026-12-27T17:03:00Z");
+  const { summary } = await ask(receipt({ timestamp: accepted, claimedAt: { toDate: () => claimed } }));
+  assert.equal(summary.redeemedAt, claimed.toISOString());
+  assert.equal(summary.approvedAt, accepted.toISOString());
+});
 test("two gifts of two", async () => {
   const r = await ask(receipt({
     extracted_products: [line("1", 460.255), line("2", 245)], target_company_total: 705.26,
