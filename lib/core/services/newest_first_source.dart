@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
+import 'package:flutter/foundation.dart' show VoidCallback, debugPrint, visibleForTesting;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../utils/browser_online.dart';
@@ -77,7 +77,7 @@ class NewestFirstSource extends LiveQuerySource {
 /// it, so a new document never pushes another one out between two pages, and a
 /// change or a delete shows in the older ones too.
 class NewestWindow {
-  NewestWindow(this._source, this._newest, {required this.onDocs});
+  NewestWindow(this._source, this._newest, {required this.onDocs, this.onFailed});
 
   static const int step = 50;
 
@@ -93,9 +93,15 @@ class NewestWindow {
   final Query _newest;
   final void Function(List<QueryDocumentSnapshot> docs) onDocs;
 
+  /// The first documents could not be read, for example without their index.
+  final VoidCallback? onFailed;
+
   int _limit = step;
   List<QueryDocumentSnapshot> _docs = const [];
   StreamSubscription<QuerySnapshot>? _subscription;
+
+  /// A larger step that did not answer yet.
+  StreamSubscription<QuerySnapshot>? _growing;
   final Completer<void> _started = Completer<void>();
   Timer? _startTimer;
   bool _closed = false;
@@ -115,18 +121,26 @@ class NewestWindow {
     _listen(_limit).then((_) => _start(), onError: (Object e) {
       debugPrint('Newest documents not available: $e');
       _start();
+      if (!_closed) onFailed?.call();
     });
   }
 
   /// Lists [step] more. The current list stays when this fails.
   Future<void> grow() async {
-    await _listen(_limit + step).timeout(growTimeout);
+    try {
+      await _listen(_limit + step).timeout(growTimeout);
+    } catch (_) {
+      _growing?.cancel();
+      _growing = null;
+      rethrow;
+    }
   }
 
   void close() {
     _closed = true;
     _startTimer?.cancel();
     _subscription?.cancel();
+    _growing?.cancel();
     _start();
   }
 
@@ -148,6 +162,7 @@ class NewestWindow {
       if (_subscription != next) {
         before?.cancel();
         _subscription = next;
+        _growing = null;
       }
       _limit = limit;
       _docs = snapshot.docs;
@@ -160,7 +175,11 @@ class NewestWindow {
     }, onError: (Object e, StackTrace s) {
       if (!answered.isCompleted) answered.completeError(e, s);
     });
-    _subscription ??= next;
+    if (_subscription == null) {
+      _subscription = next;
+    } else if (_subscription != next) {
+      _growing = next;
+    }
     return answered.future;
   }
 }
