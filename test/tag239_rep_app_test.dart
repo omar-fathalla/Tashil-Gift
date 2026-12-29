@@ -132,7 +132,7 @@ Future<void> _open(
   );
   await _settle(tester);
   // TAG-270: the code or link page is one tap away, in dev builds only.
-  final link = find.text('الدخول بلينك (تجربة)');
+  final link = find.text('دخول بلينك');
   if (link.evaluate().isEmpty) return;
   await tester.tap(link);
   await _settle(tester);

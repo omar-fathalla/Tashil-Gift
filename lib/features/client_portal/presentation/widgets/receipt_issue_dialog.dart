@@ -3,6 +3,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../../../../core/localization/rep_label.dart';
+import '../../../../core/widgets/rep_app_scope.dart';
 import '../../../../core/utils/receipt_scan_checks.dart';
 import '../../../../core/localization/app_strings.dart';
 import '../../../games/presentation/widgets/chances_card.dart';
@@ -381,6 +383,15 @@ class ReceiptIssueDialog extends StatelessWidget {
     this.onPrimary,
   });
 
+  /// TAG-281: the texts name a button; the app's button is shorter.
+  static String _appWords(BuildContext context, String text) => !RepAppScope.of(context)
+      ? text
+      : text
+          .replaceAll('حاول مرة أخرى', RepLabel.retry.ar)
+          .replaceAll('العب الفرصة الباقية', RepLabel.playOn.ar)
+          .replaceAll('Play the remaining chance', RepLabel.playOn.en)
+          .replaceAll('"Continue"', '"${RepLabel.playOn.en}"');
+
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
@@ -394,12 +405,12 @@ class ReceiptIssueDialog extends StatelessWidget {
     final font = GoogleFonts.cairo;
     final moreUncounted = uncounted?.more ?? const <UncountedItem>[];
     final actionLabel = switch (spec.action) {
-      ReceiptIssueAction.retake => ar ? 'إعادة التصوير' : 'Retake photo',
-      ReceiptIssueAction.tryAgain => ar ? 'حاول مرة أخرى' : 'Try again',
-      ReceiptIssueAction.close => ar ? 'فهمت' : 'Got it',
-      ReceiptIssueAction.resume => ar ? 'كمّل اللعب' : 'Continue',
-      ReceiptIssueAction.playRemaining => ar ? 'العب الفرصة الباقية' : 'Play the remaining chance',
-      ReceiptIssueAction.reloadPage => ar ? 'حدّث الصفحة' : 'Refresh page',
+      ReceiptIssueAction.retake => RepLabel.retake.or(context, ar ? 'إعادة التصوير' : 'Retake photo'),
+      ReceiptIssueAction.tryAgain => RepLabel.retry.or(context, ar ? 'حاول مرة أخرى' : 'Try again'),
+      ReceiptIssueAction.close => RepLabel.understood.or(context, ar ? 'فهمت' : 'Got it'),
+      ReceiptIssueAction.resume => RepLabel.playOn.or(context, ar ? 'كمّل اللعب' : 'Continue'),
+      ReceiptIssueAction.playRemaining => RepLabel.playOn.or(context, ar ? 'العب الفرصة الباقية' : 'Play the remaining chance'),
+      ReceiptIssueAction.reloadPage => RepLabel.reload.or(context, ar ? 'حدّث الصفحة' : 'Refresh page'),
     };
     final actionIcon = switch (spec.action) {
       ReceiptIssueAction.retake => Icons.photo_camera_rounded,
@@ -440,7 +451,7 @@ class ReceiptIssueDialog extends StatelessWidget {
                       ),
                       const SizedBox(height: 16),
                       Text(
-                        titleOverride ?? (ar ? spec.titleAr : spec.titleEn),
+                        titleOverride ?? _appWords(context, ar ? spec.titleAr : spec.titleEn),
                         textAlign: TextAlign.center,
                         style: font(fontSize: 20, fontWeight: FontWeight.w800, color: cs.onSurface, height: 1.3),
                       ),
@@ -459,7 +470,7 @@ class ReceiptIssueDialog extends StatelessWidget {
                             const SizedBox(width: 10),
                             Expanded(
                               child: Text(
-                                subtitleOverride ?? (ar ? spec.hintAr : spec.hintEn),
+                                subtitleOverride ?? _appWords(context, ar ? spec.hintAr : spec.hintEn),
                                 style: font(fontSize: 14, color: cs.onSurfaceVariant, height: 1.5),
                               ),
                             ),
@@ -595,7 +606,7 @@ class ReceiptIssueDialog extends StatelessWidget {
                       const SizedBox(height: 6),
                       TextButton(
                         onPressed: () => Navigator.of(context).pop(),
-                        child: Text(ar ? 'إغلاق' : 'Close', style: font(fontWeight: FontWeight.w600)),
+                        child: Text(RepLabel.close.or(context, ar ? 'إغلاق' : 'Close'), style: font(fontWeight: FontWeight.w600)),
                       ),
                     ],
                   ],

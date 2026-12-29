@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/localization/rep_label.dart';
 import '../../../../core/widgets/report_scope_line.dart';
 import '../../../../core/design/m3_scope.dart';
 import '../../../../core/design/tokens.dart';
@@ -413,7 +414,7 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
                           // Not for all branches: that is every claim.
                           refreshOn: currentBranchKey == 'all' ? null : totalRemainingInBranch,
                           failedText: strings.repBalanceLogFailed,
-                          retryText: strings.wheelTryAgain,
+                          retryText: RepLabel.retry.or(context, strings.wheelTryAgain),
                           builder: (spend) {
                             final perRow = spend.perRow(activeBranchPrizes);
                             return [
@@ -515,12 +516,12 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
         items: [
           ButtonGroupItem(
             value: 0,
-            label: strings.promoterDailyDisbursalTab,
+            label: RepLabel.given.or(context, strings.promoterDailyDisbursalTab),
             icon: Icons.query_builder_rounded,
           ),
           ButtonGroupItem(
             value: 1,
-            label: strings.promoterStockBalanceTab,
+            label: RepLabel.stock.or(context, strings.promoterStockBalanceTab),
             icon: Icons.inventory_rounded,
           ),
         ],
@@ -537,7 +538,7 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
       child: FilledButton.tonalIcon(
         onPressed: () => Navigator.of(context).pop(),
         icon: const Icon(Icons.check_rounded),
-        label: Text(strings.closeInventoryDialog),
+        label: Text(RepLabel.close.or(context, strings.closeInventoryDialog)),
       ),
     );
 
@@ -684,7 +685,7 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
                 children: [
                   ActionChip(
                     avatar: Icon(Icons.today_rounded, color: scheme.primary),
-                    label: Text(strings.repBalanceBackToToday),
+                    label: Text(RepLabel.today.or(context, strings.repBalanceBackToToday)),
                     onPressed: () {
                       final now = DateTime.now();
                       setState(() {

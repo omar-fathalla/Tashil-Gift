@@ -2,6 +2,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/localization/rep_label.dart';
 import '../../../../core/design/m3_scope.dart';
 import '../../../../core/design/tokens.dart';
 import '../../../../core/design/widgets/loading_indicator.dart';
@@ -821,7 +822,7 @@ class RepReceiptCaptureView extends StatelessWidget {
   Widget _retakeButton(BuildContext context) => FilledButton.tonalIcon(
     onPressed: () => onRetake(context),
     icon: const Icon(Icons.cached_rounded),
-    label: Text(_isAr ? 'إعادة التقاط / تغيير' : 'Retake / Change'),
+    label: Text(RepLabel.retake.or(context, _isAr ? 'إعادة التقاط / تغيير' : 'Retake / Change')),
   );
 
   // 6. Parts strip: selectable thumbnails.

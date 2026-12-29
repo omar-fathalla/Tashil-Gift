@@ -9,6 +9,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../../../core/localization/rep_label.dart';
 import '../../../core/utils/firestore_same_data.dart';
 import '../../../core/utils/in_app_browser_detect.dart';
 import '../../../core/utils/leave_page_guard.dart' show browserUserAgent;
@@ -1915,8 +1916,8 @@ class _ClientReceiptUploadScreenState
       sheetContext,
       title:
           '${strings.addNextReceiptPartBtn} (${strings.partIndexLabel(nextPartIndex)})',
-      cameraLabel: strings.captureNextPartCamera,
-      galleryLabel: strings.pickNextPartGallery,
+      cameraLabel: RepLabel.camera.or(sheetContext, strings.captureNextPartCamera),
+      galleryLabel: RepLabel.gallery.or(sheetContext, strings.pickNextPartGallery),
     );
     if (source != null && mounted) await _pickImage(source, true);
   }
@@ -1952,8 +1953,8 @@ class _ClientReceiptUploadScreenState
     final source = await showReceiptSourceSheet(
       sheetContext,
       title: strings.isAr ? 'تغيير صورة الفاتورة' : 'Change Receipt Photo',
-      cameraLabel: strings.captureReceiptAction,
-      galleryLabel: strings.pickFromGalleryAction,
+      cameraLabel: RepLabel.camera.or(sheetContext, strings.captureReceiptAction),
+      galleryLabel: RepLabel.gallery.or(sheetContext, strings.pickFromGalleryAction),
     );
     if (source != null && mounted) await _pickImage(source);
   }
@@ -4417,7 +4418,7 @@ class _ClientReceiptUploadScreenState
       SnackBar(
         content: Text(
           _isAr
-              ? 'تعذر تحميل كتالوج منتجات الشركة ($status). لو الفاتورة ما اتقبلتش، دوس «حاول مرة أخرى».'
+              ? 'تعذر تحميل كتالوج منتجات الشركة ($status). لو الفاتورة ما اتقبلتش، دوس «${RepLabel.retry.or(context, 'حاول مرة أخرى')}».'
               : 'The company product catalog could not be loaded ($status). If the receipt is not accepted, tap «Try again».',
         ),
         duration: const Duration(seconds: 6),
@@ -4944,9 +4945,12 @@ class _ClientReceiptUploadScreenState
               : null,
           scanLabel: _isAiLoading
               ? strings.auditingProgressText
-              : (_receiptImages.length > 1
-                    ? strings.analyzeMultiPartsBtn(_receiptImages.length)
-                    : strings.auditReceiptActionBtn),
+              : RepLabel.check.or(
+                  context,
+                  _receiptImages.length > 1
+                      ? strings.analyzeMultiPartsBtn(_receiptImages.length)
+                      : strings.auditReceiptActionBtn,
+                ),
           onScan: _submitAndValidateReceipt,
           terms: event.termsAndConditions,
           footer: isMobile ? null : const SwitchPointFooter(),

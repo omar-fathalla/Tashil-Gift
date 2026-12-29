@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../../../core/localization/rep_label.dart';
 import '../../../core/services/claim_callable_fallback.dart';
 import '../../../core/services/claim_ledger_resume.dart';
 import '../../../core/services/firebase_service.dart';
@@ -683,7 +684,7 @@ class _ChooseGiftScreenState extends ConsumerState<ChooseGiftScreen>
                 TextButton(
                   onPressed: () => Navigator.of(dialogCtx).pop(false),
                   child: Text(
-                    isAr ? 'البقاء واختيار هدية' : 'Stay & Pick Gift',
+                    RepLabel.pickGift.or(context, isAr ? 'البقاء واختيار هدية' : 'Stay & Pick Gift'),
                     style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
                   ),
                 ),
@@ -695,7 +696,7 @@ class _ChooseGiftScreenState extends ConsumerState<ChooseGiftScreen>
                   onPressed: () => Navigator.of(dialogCtx).pop(true),
                   icon: const Icon(Icons.exit_to_app_rounded, size: 18),
                   label: Text(
-                    isAr ? 'نعم، إلغاء والعودة' : 'Yes, Cancel & Return',
+                    RepLabel.cancel.or(context, isAr ? 'نعم، إلغاء والعودة' : 'Yes, Cancel & Return'),
                     style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
                   ),
                 ),
@@ -754,14 +755,14 @@ class _ChooseGiftScreenState extends ConsumerState<ChooseGiftScreen>
                 TextButton(
                   onPressed: () => Navigator.of(dialogCtx).pop(false),
                   child: Text(
-                    isAr ? 'متابعة بقية الهدايا' : 'Continue Picking',
+                    RepLabel.goOn.or(context, isAr ? 'متابعة بقية الهدايا' : 'Continue Picking'),
                     style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
                   ),
                 ),
                 FilledButton(
                   onPressed: () => Navigator.of(dialogCtx).pop(true),
                   child: Text(
-                    isAr ? 'نعم، اكتفيت بالهدايا' : 'Yes, Exit Now',
+                    RepLabel.enough.or(context, isAr ? 'نعم، اكتفيت بالهدايا' : 'Yes, Exit Now'),
                     style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
                   ),
                 ),
@@ -827,7 +828,7 @@ class _ChooseGiftScreenState extends ConsumerState<ChooseGiftScreen>
                 onPressed: _handleBackNavigation,
                 icon: const Icon(Icons.close_rounded, size: 18),
                 label: Text(
-                  isAr ? 'إلغاء والعودة' : 'Cancel',
+                  RepLabel.cancel.or(context, isAr ? 'إلغاء والعودة' : 'Cancel'),
                   style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 13),
                 ),
                 style: TextButton.styleFrom(
@@ -900,8 +901,8 @@ class _ChooseGiftScreenState extends ConsumerState<ChooseGiftScreen>
                             : Icon(Icons.check_circle_rounded, size: isMobile ? 18 : 20),
                         label: Text(
                           _isConfirming
-                              ? (isAr ? 'جاري التأكيد...' : 'Confirming...')
-                              : (totalChances > 1
+                              ? RepLabel.confirming.or(context, isAr ? 'جاري التأكيد...' : 'Confirming...')
+                              : RepLabel.confirmGift.or(context, totalChances > 1
                                   ? (_remainingChances > 1
                                       ? (isAr
                                           ? 'تأكيد الهدية ($_currentRound من $totalChances) ➔'
@@ -953,7 +954,7 @@ class _ChooseGiftScreenState extends ConsumerState<ChooseGiftScreen>
                             const SizedBox(height: 16),
                             FilledButton(
                               onPressed: _retryAuthoritativeLedger,
-                              child: Text(isAr ? 'إعادة قراءة السجل' : 'Read the ledger again'),
+                              child: Text(RepLabel.retry.or(context, isAr ? 'إعادة قراءة السجل' : 'Read the ledger again')),
                             ),
                           ],
                         ),

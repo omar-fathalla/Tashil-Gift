@@ -3,6 +3,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:intl/intl.dart' hide TextDirection;
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/localization/rep_label.dart';
 import '../../../../core/design/layout.dart';
 import '../../../../core/design/m3_scope.dart';
 import '../../../../core/design/tokens.dart';
@@ -296,7 +297,7 @@ class _CampaignBriefDialogState extends ConsumerState<CampaignBriefDialog> {
           FilledButton.tonalIcon(
             onPressed: () => Navigator.of(context).pop(),
             icon: const Icon(Icons.check_rounded),
-            label: Text(strings.closeBriefDialog),
+            label: Text(RepLabel.close.or(context, strings.closeBriefDialog)),
           ),
         ],
       ),

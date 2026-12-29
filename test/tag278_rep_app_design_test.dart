@@ -181,7 +181,7 @@ void main() {
 
     testWidgets('the camera fills the phone, no web buttons', (t) async {
       await _open(t);
-      final gallery = t.getRect(find.text('اختار من المعرض'));
+      final gallery = t.getRect(find.text('المعرض'));
       expect(gallery.bottom, inInclusiveRange(800, 860));
       expect(t.getSize(_key(E2eIds.repCamera)).height, greaterThan(200));
       for (final id in [E2eIds.promoterBrief, E2eIds.promoterGiftBalance, E2eIds.promoterInvoices, E2eIds.promoterBranch]) {
@@ -443,7 +443,7 @@ void main() {
       await t.tap(find.text('go'));
       await _settle(t);
       expect(find.text('لسه ليك فرصة تانية'), findsOneWidget);
-      expect(t.getRect(find.textContaining('سحب الفرصة التالية')).bottom, lessThan(860));
+      expect(t.getRect(find.text('الفرصة التالية')).bottom, lessThan(860));
       expect(t.takeException(), isNull);
     });
 

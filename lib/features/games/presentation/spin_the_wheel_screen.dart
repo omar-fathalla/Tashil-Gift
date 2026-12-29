@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/localization/rep_label.dart';
 import '../../../core/services/firebase_service.dart';
 import '../../../core/services/branch_stock_gate.dart';
 import '../../../core/services/company_gifts_service.dart';
@@ -1028,7 +1029,9 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
         child: Container(
           constraints: const BoxConstraints(maxWidth: 320),
           child: M3ActionButton(
-            label: _isSpinning ? 'العجلة تدور الآن...' : 'لف العجلة واربح!',
+            label: _isSpinning
+                ? RepLabel.spinning.or(context, 'العجلة تدور الآن...')
+                : RepLabel.spin.or(context, 'لف العجلة واربح!'),
             icon: _isSpinning ? Icons.refresh_rounded : Icons.play_arrow_rounded,
             isLoading: _isSpinning,
             variant: M3ButtonVariant.filled,
@@ -1078,7 +1081,7 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
               FilledButton.icon(
                 onPressed: () => Navigator.of(context).pop(),
                 icon: const Icon(Icons.arrow_back_rounded),
-                label: const Text('الرجوع للشاشة السابقة'),
+                label: Text(RepLabel.back.or(context, 'الرجوع للشاشة السابقة')),
               ),
             ],
           ),

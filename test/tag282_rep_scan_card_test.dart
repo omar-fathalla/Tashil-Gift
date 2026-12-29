@@ -155,7 +155,7 @@ void main() {
     page.set(() => page.scanning = true);
     await _run(t);
     expect(find.text('افحص'), findsNothing);
-    expect(find.text('الجزء اللي بعده'), findsNothing);
+    expect(find.text('جزء تاني'), findsNothing);
     expect(find.byIcon(Icons.close_rounded), findsNothing);
     expect(find.byType(RepScanLine), findsOneWidget);
     expect(find.text('بنقرا الفاتورة'), findsOneWidget);

@@ -266,7 +266,7 @@ void main() {
     expect(find.text('اختار فرعك واكتب الكود. مرة واحدة بس.'), findsOneWidget);
     expect(_shown(t, _chainMenu), 'Fathalla Market');
     expect(_canSubmit(t), isFalse);
-    expect(find.text('الدخول بلينك (تجربة)'), findsNothing);
+    expect(find.text('دخول بلينك'), findsNothing);
     await _pick(t, _branchMenu('fathalla'), 'سموحة');
     expect(_canSubmit(t), isFalse);
     await _enter(t, '٤٨٢١ ٧٣٥٠');
@@ -601,7 +601,7 @@ void main() {
 
   testWidgets('the link page is in dev builds only', (t) async {
     await _open(t, _Server(), allowLink: true);
-    await t.tap(find.text('الدخول بلينك (تجربة)'));
+    await t.tap(find.text('دخول بلينك'));
     await _settle(t);
     expect(find.byType(RepStartScreen), findsOneWidget);
     await t.tap(find.byType(BackButton));

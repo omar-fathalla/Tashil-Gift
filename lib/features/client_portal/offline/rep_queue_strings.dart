@@ -63,8 +63,8 @@ class RepQueueStrings {
   String get checkItems => _('كل الأصناف والأسعار', 'Every item and price');
   String get checkNote =>
       _('من غير نت مش هنقدر نقراها دلوقتي.', 'With no internet we cannot read it now.');
-  String get checkYes => _('أيوه، احفظها', 'Yes, keep it');
-  String get photographAgain => _('صوّر تاني', 'Take it again');
+  String get checkYes => _('أيوه، احفظها', 'Keep');
+  String get photographAgain => _('صوّر تاني', 'Retake');
 
   // Kept.
   String get keptTitle => _('محفوظة على الموبايل', 'Kept on the phone');
@@ -85,7 +85,7 @@ class RepQueueStrings {
   String get tellCall =>
       _('لو اتقبلت هنكلمك ترجع الفرع', 'If it is accepted we will call you to come back');
   String get tellPaper => _('خلّي ورقة الفاتورة معاك', 'Keep the paper receipt');
-  String get told => _('قلت للعميل', 'I told the customer');
+  String get told => _('قلت للعميل', 'Told');
 
   // List.
   String get listTitle => _('الفواتير المستنية', 'Waiting receipts');
@@ -103,7 +103,7 @@ class RepQueueStrings {
     'فيه ${_count(n, one: 'محفوظة مش بتفتح', two: 'محفوظين مش بيفتحوا', many: 'محفوظة مش بتفتح')}. صوّرها تاني من الورقة لو العميل معاه.',
     '$n kept receipt(s) can no longer be opened. Take them again from the paper if the customer has it.',
   );
-  String get unreadableOk => _('تمام، شيلها', 'OK, remove');
+  String get unreadableOk => _('تمام، شيلها', 'Remove');
   String get customer => _('عميل', 'Customer');
   String tail(String digits) => _('آخر 3 أرقام ${Bidi.ltr(digits)}', 'Phone ends with $digits');
 
@@ -111,7 +111,7 @@ class RepQueueStrings {
   String get statusWaitingNet => _('مستنية النت', 'Waits for the internet');
   String get statusSending => _('بتتبعت دلوقتي', 'Being sent now');
   String get statusPaused =>
-      _('الحملة واقفة، هنجرّب تاني', 'The campaign is paused, we will try again');
+      _('لسه ما اتقبلتش، هنجرّب تاني', 'Not taken yet, we will try again');
   String get statusArrived => _('وصلت', 'Arrived');
   String get statusAccepted => _('اتقبلت، مستنية العميل', 'Accepted, waits for the customer');
   String get statusStock => _('مستنية رصيد', 'Waits for stock');
@@ -132,8 +132,8 @@ class RepQueueStrings {
       _('اللعبة ما بتفتحش غير لما تدوس الزرار', 'The game opens only when you tap the button');
   String get noGiftWithout =>
       _('مفيش هدية بتتصرف والعميل مش موجود', 'No gift is given while the customer is away');
-  String get customerHere => _('العميل هنا، يلعب', 'The customer is here to play');
-  String get call => _('اتصل بالعميل', 'Call the customer');
+  String get customerHere => _('يلعب دلوقتي', 'Play now');
+  String get call => _('اتصل بالعميل', 'Call');
   String get counted => _('المحسوب', 'Counted');
   String get needed => _('المطلوب', 'Needed');
   String get refusedTitle => _('الفاتورة ما اتقبلتش', 'The receipt was not accepted');
@@ -145,7 +145,7 @@ class RepQueueStrings {
     'لما تقفلها، بيانات العميل تتمسح من الموبايل',
     'Closing it removes the customer\'s data from the phone',
   );
-  String get close => _('اقفل الفاتورة', 'Close the receipt');
+  String get close => _('اقفل الفاتورة', 'Close');
   String get photographed => _('اتصورت', 'Taken');
   String get arrivedAt => _('وصلت', 'Arrived');
   String get endedTitle => _('الحملة خلصت قبل ما توصل', 'The campaign ended before it arrived');

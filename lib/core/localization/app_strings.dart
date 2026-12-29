@@ -2022,12 +2022,12 @@ class AppStrings {
   String get repSignInRetry => _t(
     ar: 'حاول تاني',
     en: 'Try again',
-    hi: 'फिर कोशिश करें',
+    hi: 'पुनः प्रयास',
   );
   String get repSignInByLink => _t(
-    ar: 'الدخول بلينك (تجربة)',
-    en: 'Enter with a link (test)',
-    hi: 'लिंक से प्रवेश (परीक्षण)',
+    ar: 'دخول بلينك',
+    en: 'Use link',
+    hi: 'लिंक से',
   );
   String get repCompaniesTitle => _t(
     ar: 'اختار الشركة',
@@ -2077,8 +2077,8 @@ class AppStrings {
     hi: 'लंबी रसीद? ऊपर से नीचे भागों में फ़ोटो लें',
   );
   String get repAppGallery =>
-      _t(ar: 'اختار من المعرض', en: 'Choose from gallery', hi: 'गैलरी से चुनें');
-  String get repAppNextPart => _t(ar: 'الجزء اللي بعده', en: 'Next part', hi: 'अगला भाग');
+      _t(ar: 'المعرض', en: 'Gallery', hi: 'गैलरी');
+  String get repAppNextPart => _t(ar: 'جزء تاني', en: 'Next part', hi: 'अगला भाग');
   String get repAppClear => _t(ar: 'مسح', en: 'Clear', hi: 'साफ़ करें');
   String repStockGifts(int n) =>
       _t(ar: _arabicGifts(n), en: n == 1 ? '1 gift' : '$n gifts', hi: '$n उपहार');
@@ -2177,11 +2177,11 @@ class AppStrings {
   );
   String get repOpenLinkStay => _t(
     ar: 'كمّل الفاتورة',
-    en: 'Stay on the receipt',
-    hi: 'रसीद पर रहें',
+    en: 'Stay here',
+    hi: 'यहीं रहें',
   );
   String get repOpenLinkGo =>
-      _t(ar: 'افتح اللينك', en: 'Open the link', hi: 'लिंक खोलें');
+      _t(ar: 'افتح اللينك', en: 'Open link', hi: 'लिंक खोलें');
   // TAG-243: the back button while a receipt is being read or saved.
   String get repLeaveScanTitle => _t(
     ar: 'الفاتورة لسه بتتفحص',
@@ -2196,7 +2196,7 @@ class AppStrings {
   String get repLeaveScanLeave =>
       _t(ar: 'اخرج', en: 'Leave', hi: 'बाहर जाएँ');
   String get repLeaveScanStay =>
-      _t(ar: 'استنى النتيجة', en: 'Wait for the result', hi: 'नतीजे का इंतज़ार करें');
+      _t(ar: 'استنى النتيجة', en: 'Keep waiting', hi: 'इंतज़ार करें');
   // TAG-143: the rep page's auto mode (every company offer is checked).
   String get repAutoAllCampaigns => _t(
     ar: 'كل عروض الشركة',

@@ -2,6 +2,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../../../core/localization/rep_label.dart';
 import '../../../core/animations/m3_motion.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/services/game_audio_service.dart';
@@ -722,7 +723,10 @@ class _WinnerCelebrationDialogState extends ConsumerState<WinnerCelebrationDialo
                         // Action Buttons: Mandatory Multi-Chance Draw Enforcement
                         if (widget.remainingChances > 0) ...[
                           M3ActionButton(
-                            label: widget.nextChanceLabel ?? 'سحب الفرصة التالية (متبقي ${widget.remainingChances})',
+                            label: RepLabel.nextChance.or(
+                              context,
+                              widget.nextChanceLabel ?? 'سحب الفرصة التالية (متبقي ${widget.remainingChances})',
+                            ),
                             icon: widget.nextChanceLabel != null ? Icons.card_giftcard_rounded : Icons.casino_rounded,
                             variant: M3ButtonVariant.filled,
                             onPressed: () async {
@@ -744,7 +748,10 @@ class _WinnerCelebrationDialogState extends ConsumerState<WinnerCelebrationDialo
                               widget.onNextCustomer();
                             },
                             child: Text(
-                              AppStrings.fromLocale(ref.read(localeProvider).languageCode).leaveChancesButton,
+                              RepLabel.leave.or(
+                                context,
+                                AppStrings.fromLocale(ref.read(localeProvider).languageCode).leaveChancesButton,
+                              ),
                               style: GoogleFonts.cairo(
                                 fontSize: 13,
                                 fontWeight: FontWeight.w600,
@@ -754,7 +761,7 @@ class _WinnerCelebrationDialogState extends ConsumerState<WinnerCelebrationDialo
                           ),
                         ] else ...[
                           M3ActionButton(
-                            label: 'تم (العميل التالي)',
+                            label: RepLabel.done.or(context, 'تم (العميل التالي)'),
                             icon: Icons.check_circle_rounded,
                             variant: M3ButtonVariant.filled,
                             onPressed: () async {
