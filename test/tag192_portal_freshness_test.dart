@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:al_mraay/core/services/firebase_service.dart';
 import 'package:al_mraay/core/services/live_data_freshness.dart';
+import 'package:al_mraay/core/services/newest_first_source.dart';
 import 'package:al_mraay/core/utils/browser_online.dart';
 import 'package:al_mraay/features/admin/domain/event_model.dart';
 import 'package:al_mraay/features/admin/presentation/campaign_reports_screen.dart';
@@ -221,7 +222,10 @@ void _expectExports(WidgetTester tester, {required bool open}) {
 }
 
 void main() {
-  setUp(() => SharedPreferences.setMockInitialValues({}));
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    WholeListSizes.clear();
+  });
 
   group('CampaignReportsScreen', () {
     testWidgets('saved 18/0 is marked and not exportable until the server says 174/55', (tester) async {

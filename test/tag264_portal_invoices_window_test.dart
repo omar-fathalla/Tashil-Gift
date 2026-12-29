@@ -314,7 +314,7 @@ void main() {
     await w.addMany(60);
     w.savedBefore(60);
     await w.open(tester);
-    expect(w.line.calls, ['newest', 'whole']);
+    expect(w.line.calls, ['whole']);
     w.line.saved((await w.receipts.get()).docs);
     await w.settle(tester);
     expect(find.text('60'), findsWidgets);
@@ -349,7 +349,7 @@ void main() {
     final w = _World()..savedBefore(120);
     await w.addMany(120);
     await w.open(tester);
-    expect(find.text('…'), findsAtLeastNWidgets(4));
+    expect(w.line.calls, ['whole'], reason: 'only the changes are downloaded');
     w.line.saved((await w.receipts.limit(119).get()).docs);
     await w.settle(tester);
     expect(find.text('…'), findsAtLeastNWidgets(4), reason: 'smaller than the list saved before');

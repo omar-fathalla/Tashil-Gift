@@ -36,6 +36,7 @@ Map<String, dynamic> acceptedReceiptCore({
     'total_value': invoiceNet,
     'target_company_total': eligible,
     'receipt_date': result.receiptDate,
+    if (result.receiptTime.isNotEmpty) 'receipt_time': result.receiptTime,
     'extracted_products': result.extractedProducts.map((item) => item.toJson()).toList(),
     'store_chain_detected': result.storeChainDetected,
     ...branchFields,

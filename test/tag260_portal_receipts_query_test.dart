@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:al_mraay/core/services/firebase_service.dart';
 import 'package:al_mraay/core/services/live_data_freshness.dart';
+import 'package:al_mraay/core/services/newest_first_source.dart';
 import 'package:al_mraay/core/widgets/portal_data_error_view.dart';
 import 'package:al_mraay/features/admin/presentation/campaign_reports_screen.dart';
 import 'package:al_mraay/features/company_portal/domain/portal_scope.dart';
@@ -108,7 +109,10 @@ class _Source extends LiveQuerySource {
 }
 
 void main() {
-  setUp(() => SharedPreferences.setMockInitialValues({}));
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    WholeListSizes.clear();
+  });
 
   late _Db db;
   late _Source source;

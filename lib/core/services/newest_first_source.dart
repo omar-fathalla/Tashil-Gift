@@ -167,18 +167,14 @@ class NewestWindow {
 
 /// Opens the whole query after the newest documents of [window] arrived.
 class AfterNewestSource extends LiveQuerySource {
-  const AfterNewestSource(this.base, this.window, {this.ready});
+  const AfterNewestSource(this.base, this.window);
 
   final LiveQuerySource base;
   final NewestWindow window;
 
-  /// Also waited for, so the first copy from the device can be judged.
-  final Future<void>? ready;
-
   @override
   Stream<QuerySnapshot> watch(Query query) async* {
     await window.started;
-    await ready;
     yield* base.watch(query);
   }
 
@@ -232,7 +228,13 @@ class WholeListSizes {
   static const String _prefix = 'portal_whole_list_';
   static final Map<String, int> _sizes = {};
 
-  static Future<void> load() async {
+  static Future<void>? _loading;
+  static bool _loaded = false;
+  static bool get isLoaded => _loaded;
+
+  static Future<void> load() => _loading ??= _read();
+
+  static Future<void> _read() async {
     try {
       // The receipts never wait long for this.
       final prefs = await SharedPreferences.getInstance().timeout(const Duration(seconds: 1));
@@ -244,7 +246,10 @@ class WholeListSizes {
     } catch (e) {
       debugPrint('Sizes of the saved lists not read: $e');
     }
+    _loaded = true;
   }
+
+  static bool isKnown(String key) => _sizes.containsKey(key);
 
   /// Whether a copy of [length] documents is the whole list saved before.
   static bool covers(String key, int length) {
@@ -263,5 +268,9 @@ class WholeListSizes {
   }
 
   @visibleForTesting
-  static void clear() => _sizes.clear();
+  static void clear() {
+    _sizes.clear();
+    _loading = null;
+    _loaded = false;
+  }
 }

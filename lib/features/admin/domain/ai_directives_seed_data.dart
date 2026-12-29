@@ -2223,6 +2223,26 @@ class AiDirectivesSeedData {
           tags: ['receipt-reading', 'prompt', 'tag-256', 'air-109'],
           lastUpdated: '2026-12-29',
         ),
+        AiDirectiveModel(
+          id: 'AIR-110',
+          code: 'PRINTED_TIME_TELLS_TWO_PAPERS_APART',
+          orderIndex: 110,
+          category: AiDirectiveCategory.fraudSecurity,
+          titleAr: 'وقت الطباعة بيفرّق بين فاتورتين بنفس الرقم',
+          titleEn: 'The Printed Time Tells Two Receipts With One Number Apart',
+          descriptionAr:
+              'عداد الماكينة ممكن يرجع من الأول في نفس اليوم. الرقم 337/7/268/271226 اتطبع الساعة 01:11 والساعة 21:58 لعميلين، والتاني اترفض «اترفعت قبل كده» (TAG-234).',
+          descriptionEn:
+              'A till counter can restart within one day. 337/7/268/271226 was printed at 01:11 and at 21:58 for two customers, and the second was refused as already uploaded (TAG-234).',
+          logicAr:
+              '1. القراية بتكتب وقت الطباعة في receiptTime بنظام 24 ساعة، ولو مش واضح بتسيبه فاضي ومن غير تخمين.\n2. نفس الرقم الكامل فاتورتين بس لو الإجمالي مختلف، وأقل من نص السطور مشترك، وبين الوقتين ساعتين أو أكتر.\n3. لو السجل القديم من غير وقت، لازم الفاتورة الجديدة تكون مطبوعة بعد ما هو اتحفظ (توقيت القاهرة، بهامش 15 دقيقة).\n4. أي حاجة ناقصة = نفس الفاتورة، وبتترفض زي الأول.\n5. السيرفر هو اللي بيقرر، والفاتورة التانية ليها مستند لوحدها آخره وقت الطباعة.',
+          logicEn:
+              '1. The reading writes the printed time in receiptTime as 24-hour, and leaves it empty when unclear, never guessed.\n2. One full number is two receipts only when the totals differ, fewer than half of the lines are shared, and the times are two hours or more apart.\n3. When the older record has no time, the new receipt must be printed after that record was saved (Cairo time, 15 minutes of margin).\n4. Anything missing means the same receipt, refused as before.\n5. The server decides, and the second receipt gets its own document ending with the printed time.',
+          exampleInput: '337/7/268/271226 الساعة 21:58 بـ 348.50، والسجل القديم بنفس الرقم الساعة 01:11 بـ 369 وأصناف تانية.',
+          exampleOutput: 'الفاتورة التانية بتتقبل على مستند لوحدها، وكل فاتورة بتاخد هديتها مرة واحدة.',
+          tags: ['receipt-reading', 'duplicate-check', 'tag-234', 'air-110'],
+          lastUpdated: '2026-12-29',
+        ),
       ];
 }
 
