@@ -2069,7 +2069,6 @@ class AppStrings {
   String get repMenuDarkMode => _t(ar: 'الوضع الداكن', en: 'Dark mode', hi: 'डार्क मोड');
   String get repMenuCountry =>
       _t(ar: 'الدولة والعملة', en: 'Country and currency', hi: 'देश और मुद्रा');
-  String get repMenuVersion => _t(ar: 'الإصدار', en: 'Version', hi: 'संस्करण');
   String get repAppCapture => _t(ar: 'صوّر الفاتورة', en: 'Take a photo of the receipt', hi: 'रसीद की फ़ोटो लें');
   String get repAppCaptureTip => _t(
     ar: 'الفاتورة طويلة؟ صوّرها على أجزاء من فوق لتحت',

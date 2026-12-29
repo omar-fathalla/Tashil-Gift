@@ -62,57 +62,77 @@ class RepAppMenu extends ConsumerWidget {
       child: Drawer(
         width: 320,
         child: SafeArea(
-          child: ListView(
-            padding: const EdgeInsets.only(bottom: TashilSpacing.lg),
+          child: Column(
             children: [
-              Padding(
-                padding: const EdgeInsets.all(TashilSpacing.xl),
-                child: Row(
-                  spacing: TashilSpacing.lg,
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsets.only(bottom: TashilSpacing.lg),
                   children: [
-                    const TashilGiftLogo(size: 56),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                    Padding(
+                      padding: const EdgeInsets.all(TashilSpacing.xl),
+                      child: Row(
+                        spacing: TashilSpacing.lg,
                         children: [
-                          Text(
-                            SwitchPointInfo.platformName,
-                            style: theme.textTheme.titleLarge,
-                          ),
-                          if (branchName != null)
-                            Text(
-                              branchName!,
-                              style: theme.textTheme.bodyMedium?.copyWith(
-                                color: cs.onSurfaceVariant,
-                              ),
+                          const TashilGiftLogo(size: 56),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  SwitchPointInfo.platformName,
+                                  style: theme.textTheme.titleLarge,
+                                ),
+                                if (branchName != null)
+                                  Text(
+                                    branchName!,
+                                    style: theme.textTheme.bodyMedium?.copyWith(
+                                      color: cs.onSurfaceVariant,
+                                    ),
+                                  ),
+                              ],
                             ),
+                          ),
                         ],
+                      ),
+                    ),
+                    for (final (i, item) in items.indexed) _tile(context, i, item),
+                    const Divider(
+                      height: TashilSpacing.lg,
+                      indent: TashilSpacing.xl,
+                      endIndent: TashilSpacing.xl,
+                    ),
+                    _tile(context, items.length, change),
+                    EnterMotion(
+                      order: items.length + 1,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: TashilSpacing.md,
+                        ),
+                        child: ExpansionTile(
+                          shape: const Border(),
+                          leading: const Icon(Icons.settings_outlined),
+                          title: Text(
+                            strings.repMenuSettings,
+                            style: theme.textTheme.titleMedium,
+                          ),
+                          children: _settings(context, ref, strings),
+                        ),
                       ),
                     ),
                   ],
                 ),
               ),
-              for (final (i, item) in items.indexed) _tile(context, i, item),
-              const Divider(
-                height: TashilSpacing.lg,
-                indent: TashilSpacing.xl,
-                endIndent: TashilSpacing.xl,
-              ),
-              _tile(context, items.length, change),
-              EnterMotion(
-                order: items.length + 1,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: TashilSpacing.md,
-                  ),
-                  child: ExpansionTile(
-                    shape: const Border(),
-                    leading: const Icon(Icons.settings_outlined),
-                    title: Text(
-                      strings.repMenuSettings,
-                      style: theme.textTheme.titleMedium,
-                    ),
-                    children: _settings(context, ref, strings),
+              // Always on screen, whatever is open above it.
+              Padding(
+                padding: const EdgeInsets.all(TashilSpacing.md),
+                child: Text(
+                  AppVersionConfig.fullBuildDisplay,
+                  key: const ValueKey('rep_menu_version'),
+                  textDirection: TextDirection.ltr,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: cs.onSurfaceVariant,
                   ),
                 ),
               ),
@@ -202,10 +222,6 @@ class RepAppMenu extends ConsumerWidget {
             ref.read(activeCountryProvider.notifier).state = picked;
           }
         },
-      ),
-      ListTile(
-        title: Text(strings.repMenuVersion),
-        subtitle: Text(AppVersionConfig.fullBuildDisplay),
       ),
     ];
   }

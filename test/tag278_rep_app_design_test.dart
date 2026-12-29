@@ -2,6 +2,7 @@
 // and chances card. The web link keeps its look.
 import 'dart:io';
 
+import 'package:al_mraay/core/constants/app_version_config.dart';
 import 'package:al_mraay/core/localization/app_strings.dart';
 import 'package:al_mraay/core/services/e2e_semantics.dart';
 import 'package:al_mraay/core/services/firebase_service.dart';
@@ -31,6 +32,7 @@ import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:firebase_auth_mocks/firebase_auth_mocks.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -276,7 +278,27 @@ void main() {
       expect(find.text('تغيّر الفرع؟'), findsOneWidget);
     });
 
-    testWidgets('settings: dark mode, language and version', (t) async {
+    for (final (size, lang) in const [(Size(412, 860), 'ar'), (Size(360, 640), 'en'), (Size(320, 480), 'hi')]) {
+      testWidgets('TAG-283: the version stays at the bottom at $size in $lang', (t) async {
+        await _open(t, size: size, lang: lang, text: size.width < 400 ? 1.5 : 1);
+        await _menu(t);
+        final version = find.text(AppVersionConfig.fullBuildDisplay);
+        final bottom = t.getRect(version).bottom;
+        expect(size.height - bottom, inInclusiveRange(0, 24));
+        expect(t.renderObject<RenderParagraph>(version).didExceedMaxLines, isFalse);
+        final list = find.descendant(of: find.byType(Drawer), matching: find.byType(Scrollable)).first;
+        await t.scrollUntilVisible(find.byIcon(Icons.settings_outlined), 80, scrollable: list);
+        await t.tap(find.byIcon(Icons.settings_outlined));
+        await _settle(t);
+        await t.drag(list, const Offset(0, -600));
+        await _settle(t);
+        expect(version, findsOneWidget);
+        expect(t.getRect(version).bottom, bottom);
+        expect(t.takeException(), isNull);
+      });
+    }
+
+    testWidgets('settings: dark mode and language', (t) async {
       final c = await _open(t);
       await _menu(t);
       await t.tap(find.text('الإعدادات'));
@@ -284,7 +306,7 @@ void main() {
       await t.tap(find.text('الوضع الداكن'));
       await _settle(t);
       expect(c.read(themeModeProvider), ThemeMode.dark);
-      expect(find.text('الإصدار'), findsOneWidget);
+      expect(find.text('الإصدار'), findsNothing);
       await t.tap(find.text('English'));
       await _settle(t);
       expect(c.read(localeProvider).languageCode, 'en');
