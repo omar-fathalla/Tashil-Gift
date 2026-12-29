@@ -13,6 +13,7 @@ import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 const _savedText = 'أرقام محفوظة على الجهاز، بنحدّثها…';
 const _slowText = 'الأرقام الجديدة لسه بتتحمّل من السيرفر…';
@@ -150,12 +151,16 @@ class _World {
     );
   }
 
-  Widget invoices() => _app(InvoicesLogScreen(
+  /// A whole list was confirmed on this device before, so a copy shows (TAG-264).
+  Widget invoices() {
+    SharedPreferences.setMockInitialValues({'portal_whole_list_${slug}_${campaign}_any': 1});
+    return _app(InvoicesLogScreen(
         lockedCompanySlug: slug,
         lockedCompanyName: slug,
         initialEventId: campaign,
         isEmbedded: true,
       ));
+  }
 }
 
 /// Rows older than TAG-192 overflow with the wide test font. An overflow in the
@@ -216,6 +221,8 @@ void _expectExports(WidgetTester tester, {required bool open}) {
 }
 
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
   group('CampaignReportsScreen', () {
     testWidgets('saved 18/0 is marked and not exportable until the server says 174/55', (tester) async {
       final w = await _pump(tester, (w) => w.reports());

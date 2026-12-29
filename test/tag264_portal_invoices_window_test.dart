@@ -10,6 +10,7 @@ import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 const _newestOnlyText = 'دي أحدث الفواتير بس. الباقي لسه بيتحمّل، والإجماليات هتظهر لما يكمل.';
 const _older = 'فواتير أقدم';
@@ -137,6 +138,10 @@ class _World {
     await settle(tester);
   }
 
+  /// The server confirmed a whole list of [size] on this device before.
+  void savedBefore(int size) =>
+      SharedPreferences.setMockInitialValues({'portal_whole_list_${slug}_$slug-a_any': size});
+
   Future<void> settle(WidgetTester tester) async {
     for (var i = 0; i < 10; i++) {
       await tester.pump(const Duration(milliseconds: 50));
@@ -156,6 +161,11 @@ Future<void> _older50(WidgetTester tester, _World w) async {
 }
 
 void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    WholeListSizes.clear();
+  });
+
   group('NewestWindow', () {
     late _World w;
     late List<String> listed;
@@ -302,6 +312,7 @@ void main() {
     addTearDown(() => browserOnline.value = true);
     final w = _World()..line.newestSilent = true;
     await w.addMany(60);
+    w.savedBefore(60);
     await w.open(tester);
     expect(w.line.calls, ['newest', 'whole']);
     w.line.saved((await w.receipts.get()).docs);
@@ -311,21 +322,63 @@ void main() {
     await w.close(tester);
   });
 
-  testWidgets('a device copy of the 50 only is never shown as the total', (tester) async {
+  testWidgets('receipts other queries left on the device never make a total', (tester) async {
     final w = _World();
     await w.addMany(120);
     await w.open(tester);
-    final newest = await w.receipts.orderBy('timestamp', descending: true).limit(50).get();
-    w.line.saved(newest.docs);
+    // More than the newest 50, but not the whole list: the server never
+    // confirmed one on this device.
+    final left = await w.receipts.orderBy('timestamp', descending: true).limit(70).get();
+    w.line.saved(left.docs);
     await w.settle(tester);
-    expect(find.text('50'), findsNothing);
+    expect(find.text('70'), findsNothing);
+    expect(find.text('…'), findsAtLeastNWidgets(4));
+    expect(find.text(_newestOnlyText), findsOneWidget);
+    // Still not after the "slow" notice.
+    await tester.pump(LiveDataFreshness.slowAfter);
     expect(find.text('…'), findsAtLeastNWidgets(4));
 
-    // A copy that holds more was saved before, so its totals show as saved.
+    await w.line.release();
+    await w.settle(tester);
+    expect(find.text('120'), findsWidgets);
+    expect((await SharedPreferences.getInstance()).getInt('portal_whole_list_${w.slug}_${w.slug}-a_any'), 120);
+    await w.close(tester);
+  });
+
+  testWidgets('a whole list saved before shows its totals as saved', (tester) async {
+    final w = _World()..savedBefore(120);
+    await w.addMany(120);
+    await w.open(tester);
+    expect(find.text('…'), findsAtLeastNWidgets(4));
+    w.line.saved((await w.receipts.limit(119).get()).docs);
+    await w.settle(tester);
+    expect(find.text('…'), findsAtLeastNWidgets(4), reason: 'smaller than the list saved before');
     w.line.saved((await w.receipts.get()).docs);
     await w.settle(tester);
     expect(find.text('120'), findsWidgets);
     expect(find.text('أرقام محفوظة على الجهاز، بنحدّثها…'), findsOneWidget);
+    await w.close(tester);
+  });
+
+  testWidgets('leftovers without the newest are listed without totals', (tester) async {
+    final w = _World()..line.newestFails = true;
+    await w.addMany(9);
+    await w.open(tester);
+    w.line.saved((await w.receipts.limit(4).get()).docs);
+    await w.settle(tester);
+    expect(find.text('…'), findsAtLeastNWidgets(4));
+    expect(find.textContaining('n1'), findsWidgets);
+    await w.close(tester);
+  });
+
+  testWidgets('a screen opened again does not take the newest for the whole list', (tester) async {
+    final w = _World();
+    await w.addMany(120);
+    await w.open(tester);
+    await w.close(tester);
+    await w.open(tester);
+    expect(find.text('50'), findsNothing);
+    expect(find.text('…'), findsAtLeastNWidgets(4));
     await w.close(tester);
   });
 

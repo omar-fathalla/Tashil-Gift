@@ -138,18 +138,14 @@ class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> {
   }
 
   // TAG-235 (admin screen only): keys whose list is still incomplete, because
-  // only the saved copy and the newest receipts arrived.
-  final Set<String> _newestOnlyKeys = {};
+  // only the saved copy and the newest receipts arrived. Static like the lists
+  // it describes, so a screen opened again does not take one for complete.
+  static final Set<String> _newestOnlyKeys = {};
 
   // TAG-264 (portal): the newest receipts, listed until every receipt arrived.
   NewestWindow? _window;
   String? _windowKey;
   bool _loadingOlder = false;
-
-  // What the windows brought to this device for the current key, to tell it
-  // from an older saved copy of the whole list.
-  final Set<String> _windowIds = {};
-  bool _windowsPartial = false;
 
   /// Keys whose whole list the server confirmed once.
   static final Set<String> _wholeKeys = {};
@@ -245,7 +241,6 @@ class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> {
       newest = newest
           .where('timestamp', isGreaterThanOrEqualTo: Timestamp.fromDate(days.start))
           .where('timestamp', isLessThanOrEqualTo: Timestamp.fromDate(days.end));
-      _windowsPartial = true;
     }
     _windowKey = _windowKeyOf(listKey);
     late final NewestWindow window;
@@ -256,8 +251,6 @@ class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> {
         if (!mounted || _window != window || _wholeKeys.contains(listKey)) return;
         final saved = _persistentInvoicesCache[listKey];
         setState(() {
-          _windowIds.addAll(docs.map((d) => d.id));
-          _windowsPartial |= window.isFull;
           if (saved == null || _newestOnlyKeys.contains(listKey)) {
             _newestOnlyKeys.add(listKey);
             _persistentInvoicesCache[listKey] = docs;
@@ -270,13 +263,6 @@ class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> {
     );
     _window = window..open();
   }
-
-  /// A copy from the device that holds nothing more than the windows brought is
-  /// not the whole list.
-  bool _isWindowCopy(QuerySnapshot snapshot) =>
-      snapshot.metadata.isFromCache &&
-      _windowsPartial &&
-      snapshot.docs.every((d) => _windowIds.contains(d.id));
 
   Future<void> _loadOlder() async {
     final window = _window;
@@ -364,15 +350,11 @@ class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> {
         _window?.close();
         _window = null;
       } else if (_window == null || force || _windowKey != _windowKeyOf(effectiveKey)) {
-        if (_windowKey?.startsWith('$effectiveKey|') != true) {
-          _windowIds.clear();
-          _windowsPartial = false;
-        }
         _openWindow(source, transactionsQuery, effectiveKey);
       }
       _transactionsStream = _freshness.watch(
         isLocked
-            ? (windowed ? AfterNewestSource(source, _window!) : source)
+            ? (windowed ? AfterNewestSource(source, _window!, ready: WholeListSizes.load()) : source)
             : NewestFirstSource(
                 source,
                 orderField: 'timestamp',
@@ -389,10 +371,22 @@ class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> {
         transactionsQuery,
         onData: (snapshot) {
           if (isLocked) {
-            if (_newestOnlyKeys.contains(effectiveKey) && _isWindowCopy(snapshot)) return;
+            final docs = snapshot.docs;
+            if (snapshot.metadata.isFromCache &&
+                !_wholeKeys.contains(effectiveKey) &&
+                !WholeListSizes.covers(effectiveKey, docs.length)) {
+              // Receipts other queries left on this device, not a saved copy
+              // of this list. Their totals would look final.
+              if (docs.isNotEmpty && !_persistentInvoicesCache.containsKey(effectiveKey)) {
+                _newestOnlyKeys.add(effectiveKey);
+                _persistentInvoicesCache[effectiveKey] = docs;
+              }
+              return;
+            }
             _newestOnlyKeys.remove(effectiveKey);
             if (!snapshot.metadata.isFromCache) {
               _wholeKeys.add(effectiveKey);
+              WholeListSizes.save(effectiveKey, docs.length);
               _window?.close();
               _window = null;
             }

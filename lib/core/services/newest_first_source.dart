@@ -1,7 +1,8 @@
 import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../utils/browser_online.dart';
 import 'live_data_freshness.dart';
@@ -166,14 +167,18 @@ class NewestWindow {
 
 /// Opens the whole query after the newest documents of [window] arrived.
 class AfterNewestSource extends LiveQuerySource {
-  const AfterNewestSource(this.base, this.window);
+  const AfterNewestSource(this.base, this.window, {this.ready});
 
   final LiveQuerySource base;
   final NewestWindow window;
 
+  /// Also waited for, so the first copy from the device can be judged.
+  final Future<void>? ready;
+
   @override
   Stream<QuerySnapshot> watch(Query query) async* {
     await window.started;
+    await ready;
     yield* base.watch(query);
   }
 
@@ -217,4 +222,46 @@ List<Query> receiptNumberQueries(
     if (pos.isEmpty)
       receipts.where('receipt_number', isEqualTo: trans).limit(limit),
   ];
+}
+
+/// How many documents each whole list had when the server last confirmed it on
+/// this device (TAG-264). A copy from the device is every matching document
+/// that any query left there, so without this a few leftovers look like the
+/// whole list.
+class WholeListSizes {
+  static const String _prefix = 'portal_whole_list_';
+  static final Map<String, int> _sizes = {};
+
+  static Future<void> load() async {
+    try {
+      // The receipts never wait long for this.
+      final prefs = await SharedPreferences.getInstance().timeout(const Duration(seconds: 1));
+      for (final key in prefs.getKeys()) {
+        if (!key.startsWith(_prefix)) continue;
+        final size = prefs.getInt(key);
+        if (size != null) _sizes.putIfAbsent(key.substring(_prefix.length), () => size);
+      }
+    } catch (e) {
+      debugPrint('Sizes of the saved lists not read: $e');
+    }
+  }
+
+  /// Whether a copy of [length] documents is the whole list saved before.
+  static bool covers(String key, int length) {
+    final size = _sizes[key];
+    return size != null && length >= size;
+  }
+
+  static Future<void> save(String key, int length) async {
+    if (_sizes[key] == length) return;
+    _sizes[key] = length;
+    try {
+      await (await SharedPreferences.getInstance()).setInt('$_prefix$key', length);
+    } catch (e) {
+      debugPrint('Size of the saved list not kept: $e');
+    }
+  }
+
+  @visibleForTesting
+  static void clear() => _sizes.clear();
 }
