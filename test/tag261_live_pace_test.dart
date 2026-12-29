@@ -10,6 +10,7 @@ import 'package:al_mraay/features/company_portal/presentation/campaigns_comparis
 import 'package:al_mraay/features/company_portal/presentation/company_prizes_stock_report_screen.dart';
 import 'package:al_mraay/features/company_portal/presentation/company_vouchers_report_screen.dart';
 import 'package:al_mraay/features/company_portal/presentation/daily_branch_sales_screen.dart';
+import 'package:al_mraay/features/validation/presentation/invoices_log_screen.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter/material.dart';
@@ -215,6 +216,9 @@ final _screens = [
           lockedCompanySlug: w.slug, lockedCompanyName: w.slug, isEmbedded: true, isReadOnly: true)),
   _Screen('comparison', 1,
       (w) => CampaignsComparisonAnalyticsScreen(lockedCompanySlug: w.slug, lockedCompanyName: w.slug, isEmbedded: true)),
+  _Screen('invoices', 1,
+      (w) => InvoicesLogScreen(lockedCompanySlug: w.slug, initialEventId: w.campaign, isEmbedded: true),
+      oneTotal: '7,319', twoTotal: '7,419'),
 ];
 
 class _Open {
@@ -258,6 +262,8 @@ Future<_Open> _open(WidgetTester tester, Widget Function(_World) screen) async {
   await _settle(tester);
   for (var i = 0; i < w.source.opened.length; i++) {
     await w.source.answer(i, fromCache: false);
+    // One query may open only after another answered.
+    await _settle(tester);
   }
   await _settle(tester);
   // Nothing of the opening is left to wait for.
