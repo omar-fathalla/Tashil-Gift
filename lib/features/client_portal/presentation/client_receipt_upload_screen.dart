@@ -4255,11 +4255,7 @@ class _ClientReceiptUploadScreenState
             .map((p) => p.toJson())
             .toList(),
         'store_chain_detected': result.storeChainDetected,
-        ...ReceiptBranchResolver.firestoreFields(
-          _activeEvent ?? widget.event,
-          detectedName: result.branchDetected,
-          receiptNumber: result.receiptNumber,
-        ),
+        ...scannedBranchFields(result, _activeEvent ?? widget.event),
         'is_branch_matched': result.isBranchMatched,
         if (_lastBranchLoad.isNotEmpty) 'branch_load': _lastBranchLoad,
         if (_lastCatalogLoad.isNotEmpty) 'catalog_load': _lastCatalogLoad,
