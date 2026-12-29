@@ -38,18 +38,33 @@ Future<void> activateFirebaseAppCheck({FirebaseApp? app}) async {
   }
 
   try {
-    await (app == null ? FirebaseAppCheck.instance : FirebaseAppCheck.instanceFor(app: app)).activate(
-      providerAndroid: kDebugMode
-          ? const AndroidDebugProvider()
-          : const AndroidPlayIntegrityProvider(),
-      providerApple: kDebugMode
-          ? const AppleDebugProvider()
-          : const AppleAppAttestProvider(),
-      providerWeb: kAppCheckRecaptchaSiteKey.isEmpty
-          ? null
-          : ReCaptchaEnterpriseProvider(kAppCheckRecaptchaSiteKey),
+    await startAppCheck(
+      app == null
+          ? FirebaseAppCheck.instance
+          : FirebaseAppCheck.instanceFor(app: app),
     );
   } catch (e) {
     debugPrint('App Check activation failed: $e');
   }
+}
+
+/// TAG-258: the web plugin never turns the SDK's own token refresh on, so a
+/// token was only replaced after it had expired, in the middle of a scan.
+/// With it on, the SDK renews the token around half of its lifetime, while the
+/// old one still works. Both calls must be on the same instance: the portals
+/// run on their own Firebase app.
+@visibleForTesting
+Future<void> startAppCheck(FirebaseAppCheck appCheck) async {
+  await appCheck.activate(
+    providerAndroid: kDebugMode
+        ? const AndroidDebugProvider()
+        : const AndroidPlayIntegrityProvider(),
+    providerApple: kDebugMode
+        ? const AppleDebugProvider()
+        : const AppleAppAttestProvider(),
+    providerWeb: kAppCheckRecaptchaSiteKey.isEmpty
+        ? null
+        : ReCaptchaEnterpriseProvider(kAppCheckRecaptchaSiteKey),
+  );
+  await appCheck.setTokenAutoRefreshEnabled(true);
 }
