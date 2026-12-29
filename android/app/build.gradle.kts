@@ -45,6 +45,8 @@ android {
             dimension = "env"
             applicationId = "com.tashil.gift.dev"
             manifestPlaceholders["appLabel"] = "Tashil Gift"
+            // TAG-244: src/dev/AndroidManifest.xml
+            manifestPlaceholders["appLinkHost"] = "tashil-gift-dev.web.app"
         }
         create("prod") {
             dimension = "env"

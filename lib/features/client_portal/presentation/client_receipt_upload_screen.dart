@@ -384,7 +384,23 @@ class _ClientReceiptUploadScreenState
     _watchRepSession();
     _watchDeviceCheck();
     unawaited(_restoreLostPhoto());
+    widget.appHost?.activity?.attach(
+      this,
+      started: () => _isAiLoading || _receiptStarted,
+      saving: () =>
+          _isAiLoading &&
+          !const {
+            ReceiptSaveStep.session,
+            ReceiptSaveStep.lookup,
+            ReceiptSaveStep.ai,
+          }.contains(_run.step),
+    );
   }
+
+  bool get _receiptStarted =>
+      _receiptImages.isNotEmpty ||
+      _customerNameController.text.trim().isNotEmpty ||
+      _customerPhoneController.text.trim().isNotEmpty;
 
   late final CameraRecovery? _cameraRecovery = widget.isPortalPreview
       ? null
@@ -861,6 +877,7 @@ class _ClientReceiptUploadScreenState
   @override
   void dispose() {
     _repStock.dispose();
+    widget.appHost?.activity?.detach(this);
     _authSubscription?.cancel();
     _deviceCheckVisibility?.cancel();
     _eventSubscription?.cancel();
@@ -1098,11 +1115,7 @@ class _ClientReceiptUploadScreenState
   }
 
   Future<void> _changeCompany() async {
-    final started =
-        _receiptImages.isNotEmpty ||
-        _customerNameController.text.trim().isNotEmpty ||
-        _customerPhoneController.text.trim().isNotEmpty;
-    if (started && !await confirmChangeCompany(context, AppStrings.of(ref))) {
+    if (_receiptStarted && !await confirmChangeCompany(context, AppStrings.of(ref))) {
       return;
     }
     // A scan may have started from a dialog above this page meanwhile.

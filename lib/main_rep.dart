@@ -27,12 +27,15 @@ import 'core/widgets/env_badge.dart';
 import 'core/widgets/env_config_error_app.dart';
 import 'core/widgets/rep_app_scope.dart';
 import 'core/widgets/tashil_gift_logo.dart';
+import 'features/client_portal/domain/rep_app_links.dart';
 import 'features/client_portal/presentation/rep_home_page.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   // TAG-269: Cairo is in the app, so the first open with no network has it.
   GoogleFonts.config.allowRuntimeFetching = false;
+  // TAG-244: before anything waits, so no link is missed.
+  final links = RepAppLinks()..start();
   startCairoPreload();
   enableE2eSemanticsIfRequested();
   // TAG-242: only Android closes the app behind the camera.
@@ -57,7 +60,10 @@ Future<void> main() async {
   await awaitCairoFonts();
   runApp(
     ProviderScope(
-      overrides: [cameraRecoveryProvider.overrideWithValue(recovery)],
+      overrides: [
+        cameraRecoveryProvider.overrideWithValue(recovery),
+        repAppLinksProvider.overrideWithValue(links),
+      ],
       child: const RepApp(),
     ),
   );
@@ -102,7 +108,11 @@ class RepApp extends ConsumerWidget {
           ),
         ),
       ),
-      home: home,
+      // One page. The first route may be a link, which RepAppLinks reads.
+      onGenerateInitialRoutes: (_) => [
+        MaterialPageRoute<void>(builder: (_) => home),
+      ],
+      onGenerateRoute: (_) => MaterialPageRoute<void>(builder: (_) => home),
     );
   }
 }
