@@ -6,10 +6,22 @@ import '../../../../core/utils/receipt_branch_resolver.dart';
 import '../../../admin/domain/event_model.dart';
 import 'receipt_issue_dialog.dart';
 
+/// The branch fields saved on a refused receipt. The refusal message shows the
+/// same value, so both must come from here.
+Map<String, String> scannedBranchFields(
+  AiReceiptAnalysisResult scan,
+  EventModel? event,
+) => ReceiptBranchResolver.firestoreFields(
+  event,
+  detectedName: scan.branchDetected,
+  receiptNumber: scan.receiptNumber,
+);
+
 /// TAG-255: the number and branch of a refused receipt, so the supervisor can
 /// look it up from a photo of the message. The values are the ones saved on
-/// the refused receipt, so a search by them finds it. Empty when neither was
-/// read.
+/// the refused receipt, so a search by them finds it. No receipt is saved
+/// when the branch has no gift stock or the number could not be read: there the
+/// rows are for information only. Empty when neither value was read.
 List<ReceiptIssueDetail> scannedReceiptDetails(
   AiReceiptAnalysisResult scan, {
   required EventModel? event,
@@ -18,11 +30,7 @@ List<ReceiptIssueDetail> scannedReceiptDetails(
   final number = isUnusableReceiptNumber(scan.receiptNumber)
       ? ''
       : scan.receiptNumber.trim();
-  final saved = ReceiptBranchResolver.firestoreFields(
-    event,
-    detectedName: scan.branchDetected,
-    receiptNumber: scan.receiptNumber,
-  )['branch_detected']!;
+  final saved = scannedBranchFields(scan, event)['branch_detected']!;
   // The reading can write «UNKNOWN» for a branch it did not find.
   final branch =
       const {'UNKNOWN', 'N/A', 'NULL', 'NONE'}.contains(saved.toUpperCase())

@@ -3,7 +3,7 @@
 import 'dart:io';
 
 import 'package:al_mraay/core/services/ai_receipt_service.dart';
-import 'package:al_mraay/core/utils/receipt_branch_resolver.dart';
+import 'package:al_mraay/core/utils/receipt_scan_checks.dart';
 import 'package:al_mraay/features/admin/domain/event_model.dart';
 import 'package:al_mraay/features/client_portal/presentation/widgets/receipt_issue_dialog.dart';
 import 'package:al_mraay/features/client_portal/presentation/widgets/scanned_receipt_details.dart';
@@ -19,6 +19,39 @@ final event = EventModel.fromFirestoreMap('ev', {
   'branchIds': ['fathalla_225', 'fathalla_211'],
   'branchNames': [branch, 'فرع سموحة (الإسكندرية)'],
 });
+
+final uncounted = UncountedItems.of(
+  products: [
+    ExtractedProductItem(
+      name: 'باونتى باندل 5ق',
+      price: 100,
+      quantity: 1,
+      isTargetCompany: true,
+      barcode: '',
+    ),
+  ],
+  ruleGroups: [
+    [
+      PromotionalRuleItem(
+        id: 'r',
+        ruleTitle: 'r',
+        triggerProduct: '',
+        minQuantity: 1,
+        conditionType: 'by_spend',
+        minSpend: 350,
+        matchMode: 'OR',
+        matchBrandWords: false,
+        requiredBrands: const [],
+        selectedBarcodes: const ['1'],
+        selectedProductNames: const ['سيليبريشن'],
+        rewardType: 'voucher',
+        rewardValue: '50',
+        rewardAmount: 50,
+      ),
+    ],
+  ],
+  catalogFailed: false,
+);
 
 AiReceiptAnalysisResult scan({String no = number, String at = 'الابراهيمية'}) =>
     AiReceiptAnalysisResult.fromJson({
@@ -44,12 +77,9 @@ void main() {
   test('number and campaign branch name, as saved on the receipt', () {
     final r = scan();
     expect(values(r), [number, branch]);
-    final saved = ReceiptBranchResolver.firestoreFields(
-      event,
-      detectedName: r.branchDetected,
-      receiptNumber: r.receiptNumber,
-    );
-    expect(values(r).last, saved['branch_detected']);
+    expect(values(r).last, scannedBranchFields(r, event)['branch_detected']);
+    // A receipt of several campaigns shows the selected one's branch, as saved.
+    expect(scannedBranchFields(r, null)['branch_detected'], 'الابراهيمية');
   });
 
   test('a branch outside the campaign keeps the name that was read', () {
@@ -96,11 +126,14 @@ void main() {
                   event: event,
                   isAr: ar,
                 ),
+                uncounted: uncounted,
+                extraReasons: const ['سبب إضافي'],
                 chips: const [ReceiptCheckChip('السلسلة', 'Chain', true)],
               ),
             ),
           ),
         );
+        expect(uncounted, isNotNull);
         expect(tester.takeException(), isNull);
         final no = find.text(shown);
         expect(tester.widget<Text>(no).textDirection, TextDirection.ltr);
