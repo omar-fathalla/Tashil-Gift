@@ -9,7 +9,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_storage/firebase_storage.dart' show FirebaseStorage;
 import 'package:intl/intl.dart' hide TextDirection;
 import 'package:csv/csv.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -24,10 +23,10 @@ import '../../../core/widgets/portal_data_error_view.dart';
 import '../../../core/widgets/report_scope_line.dart';
 import '../../../core/widgets/saved_data_notice.dart';
 import '../../../core/services/firebase_service.dart';
-import '../../../core/services/company_gifts_service.dart';
 import '../../../core/services/ai_receipt_service.dart';
 import '../../../core/services/receipt_deduplication_helper.dart';
 import '../../../core/services/accepted_copy_lookup.dart';
+import '../../../core/services/receipt_deletion.dart';
 import '../../../core/services/company_products_service.dart';
 import '../../../core/services/retail_chains_service.dart';
 import '../../admin/domain/retail_chain_model.dart';
@@ -40,7 +39,6 @@ import '../../../core/utils/arabic_numbers_utils.dart';
 import '../../../core/utils/file_download_helper.dart';
 import '../../../core/utils/receipt_image_download.dart';
 import '../../../core/utils/receipt_photo_upload.dart';
-import '../../../core/utils/receipt_image_storage.dart';
 import '../../../core/widgets/portal_screen_header_card.dart';
 import '../../../core/widgets/interactive_receipt_viewer_dialog.dart';
 import '../../../core/services/multi_campaign_receipt_evaluator.dart';
@@ -1007,18 +1005,32 @@ class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> {
 
     try {
       // Read now: the page may be closed before the receipt is deleted.
-      final giftsService = ref.read(companyGiftsServiceProvider);
+      final deletion = ref.read(receiptDeletionProvider);
       final storage = ref.read(firebaseStorageProvider);
-      await _withoutLargeDownload(
-        (_, firestore) => _deleteInvoice(
-          firestore: firestore,
-          giftsService: giftsService,
-          storage: storage,
-          docId: docId,
-          storagePath: storagePath,
-          imageUrl: imageUrl,
-        ),
-      );
+      Future<void> delete({bool withoutReturn = false}) => _withoutLargeDownload(
+            (_, firestore) => deletion.run(
+              firestore: firestore,
+              deleteFile: (path) => storage.ref().child(path).delete(),
+              docId: docId,
+              storagePath: storagePath,
+              imageUrl: imageUrl,
+              withoutReturn: withoutReturn,
+              onDeleted: () {
+                // The live query drops it too, but it may still be loading (TAG-235).
+                _openedDocs = [for (final d in _openedDocs) if (d.id != docId) d];
+                _persistentInvoicesCache
+                    .updateAll((_, docs) => [for (final d in docs) if (d.id != docId) d]);
+              },
+            ),
+          );
+      try {
+        await delete();
+      } on ReceiptStockRowMissing catch (e) {
+        if (!mounted) return;
+        messenger.hideCurrentSnackBar();
+        if (!await _confirmDeleteWithoutReturn(e.gifts, strings, colorScheme)) return;
+        await delete(withoutReturn: true);
+      }
 
       if (!mounted) return;
 
@@ -1067,119 +1079,35 @@ class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> {
     }
   }
 
-  Future<void> _deleteInvoice({
-    required FirebaseFirestore firestore,
-    required CompanyGiftsService giftsService,
-    required FirebaseStorage storage,
-    required String docId,
-    required String? storagePath,
-    required String imageUrl,
-  }) async {
-    var imagePaths = <String>{};
-
-    // 1. Fetch document data to replenish campaign stock if prizes were claimed
-    try {
-      final docSnap = await firestore.collection('receipts_transactions').doc(docId).get();
-      if (docSnap.exists) {
-        final data = docSnap.data()!;
-        imagePaths = ReceiptImageStorage.pathsOf(data);
-        final eventId = (data['event_id'] ?? data['eventId'] ?? '').toString().trim();
-        final branchId = (data['branch_id'] ?? data['branchId'] ?? '').toString().trim();
-        final claimedGiftsRaw = data['claimed_gifts'] as List<dynamic>?;
-
-        if (eventId.isNotEmpty) {
-          if (claimedGiftsRaw != null && claimedGiftsRaw.isNotEmpty) {
-            for (final raw in claimedGiftsRaw) {
-              if (raw is Map<String, dynamic>) {
-                final giftId = (raw['giftId'] ?? '').toString().trim();
-                final giftName = (raw['giftName'] ?? '').toString().trim();
-                final quantity = (raw['quantity'] as num?)?.toInt() ?? 1;
-                final unitVal = (raw['unitValue'] as num?)?.toDouble() ?? 0.0;
-                final isVoucher = raw['isVoucher'] == true || unitVal > 0;
-
-                await giftsService.replenishCampaignPrize(
-                  eventId,
-                  giftId.isNotEmpty ? giftId : giftName,
-                  branchId: branchId.isNotEmpty ? branchId : null,
-                  count: quantity,
-                  unitValue: unitVal,
-                  isVoucher: isVoucher,
-                );
-              }
-            }
-          } else {
-            // Legacy fallback for records created without claimed_gifts list
-            final prizesWon = (data['prizes_won'] as List<dynamic>?)?.map((e) => e.toString()).toList() ?? [];
-            final prizeWon = (data['prize_won'] ?? '').toString().trim();
-
-            if (prizesWon.isNotEmpty) {
-              for (final pName in prizesWon) {
-                await giftsService.replenishCampaignPrize(
-                  eventId,
-                  pName,
-                  branchId: branchId.isNotEmpty ? branchId : null,
-                  count: 1,
-                );
-              }
-            } else if (prizeWon.isNotEmpty) {
-              await giftsService.replenishCampaignPrize(
-                eventId,
-                prizeWon,
-                branchId: branchId.isNotEmpty ? branchId : null,
-                count: 1,
-              );
-            }
-          }
-        }
-      }
-    } catch (e) {
-      debugPrint('Notice: Error replenishing stock on invoice delete: $e');
-    }
-
-    // 2. Delete document from Firestore
-    await firestore.collection('receipts_transactions').doc(docId).delete();
-    // The live query drops it too, but it may still be loading (TAG-235).
-    _openedDocs = [for (final d in _openedDocs) if (d.id != docId) d];
-    _persistentInvoicesCache.updateAll((_, docs) => [for (final d in docs) if (d.id != docId) d]);
-
-    try {
-      await PendingReceiptPhotos.deleteAll(firestore, docId);
-    } catch (e) {
-      debugPrint('Notice: pending photos not deleted: $e');
-    }
-
-    // TAG-207: refused attempts hidden behind this record show again.
-    try {
-      final hidden = await firestore
-          .collection('receipts_transactions')
-          .where('superseded_by', isEqualTo: docId)
-          .get();
-      for (final d in hidden.docs) {
-        await d.reference.update({'superseded_by': FieldValue.delete(), 'superseded_at': FieldValue.delete()});
-      }
-    } catch (e) {
-      debugPrint('Notice: hidden refused attempts not restored: $e');
-    }
-
-    // 3. Delete its image files, but only those no other receipt uses.
-    if (imagePaths.isEmpty) {
-      imagePaths = ReceiptImageStorage.pathsOf({
-        'storage_path': storagePath,
-        'image_url': imageUrl,
-      });
-    }
-    final unused = await ReceiptImageStorage.unusedPaths(
-      firestore,
-      imagePaths,
-      deletedDocId: docId,
+  /// The receipt's branch has no stock row for these gifts any more.
+  Future<bool> _confirmDeleteWithoutReturn(
+    List<String> gifts,
+    AppStrings strings,
+    ColorScheme colorScheme,
+  ) async {
+    final agreed = await showDialog<bool>(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        icon: Icon(Icons.inventory_2_rounded, color: colorScheme.error),
+        title: Text(strings.deleteInvoiceNoStockRowTitle, textAlign: TextAlign.center),
+        content: Text(strings.deleteInvoiceNoStockRowMsg(gifts.join('، ')), textAlign: TextAlign.center),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogCtx, false),
+            child: Text(strings.cancelBtn),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: colorScheme.error,
+              foregroundColor: colorScheme.onError,
+            ),
+            onPressed: () => Navigator.pop(dialogCtx, true),
+            child: Text(strings.deleteInvoiceBtn),
+          ),
+        ],
+      ),
     );
-    for (final path in unused) {
-      try {
-        await storage.ref().child(path).delete();
-      } catch (e) {
-        debugPrint('Notice: Storage image deletion ignored or already removed: $e');
-      }
-    }
+    return agreed == true;
   }
 
   // ===========================================================================

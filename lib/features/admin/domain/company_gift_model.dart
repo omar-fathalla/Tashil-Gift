@@ -101,7 +101,7 @@ class GiftStockMovement {
   final String companySlug;
   final String giftId;
   final String giftName;
-  final String movementType; // 'supply_batch' | 'adjustment_add' | 'adjustment_deduct' | 'campaign_allocation' | 'campaign_return' | 'receipt_claim'
+  final String movementType; // 'supply_batch' | 'adjustment_add' | 'adjustment_deduct' | 'campaign_allocation' | 'campaign_return' | 'receipt_claim' | 'receipt_delete_return'
   final int quantityChange; // +100, -10, etc.
   final int previousTotal;
   final int newTotal;
@@ -151,6 +151,8 @@ class GiftStockMovement {
         return 'استرجاع متبقي من حملة';
       case 'receipt_claim':
         return 'صرف هدية بفاتورة معتمدة';
+      case 'receipt_delete_return':
+        return 'رجوع هدية بعد مسح فاتورة';
       default:
         return isAddition ? 'إضافة رصيد' : 'خصم رصيد';
     }
@@ -170,6 +172,8 @@ class GiftStockMovement {
         return 'Campaign Stock Return';
       case 'receipt_claim':
         return 'Customer Claim Handover';
+      case 'receipt_delete_return':
+        return 'Returned by Receipt Deletion';
       default:
         return isAddition ? 'Stock Inward' : 'Stock Outward';
     }
