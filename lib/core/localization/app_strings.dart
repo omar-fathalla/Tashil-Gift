@@ -4551,4 +4551,21 @@ class AppStrings {
       hi: '${hiDays[d]}, ${dt.day} ${hiMonths[m]} ${dt.year}',
     );
   }
+
+  /// TAG-250: the admin or portal code is downloaded on its own.
+  String get pagePartSlowMsg => _t(
+        ar: 'التحميل بياخد وقت أطول من المعتاد. سيب الصفحة مفتوحة لحد ما يخلص.',
+        en: 'This is taking longer than usual. Keep the page open until it finishes.',
+        hi: 'इसमें सामान्य से ज़्यादा समय लग रहा है। पूरा होने तक पेज खुला रखें।',
+      );
+  String get pagePartFailedMsg => _t(
+        ar: 'الصفحة ما كملتش تحميل. راجع النت وحاول تاني.',
+        en: 'The page did not finish loading. Check your connection and try again.',
+        hi: 'पेज पूरा लोड नहीं हुआ। इंटरनेट जाँचें और फिर कोशिश करें।',
+      );
+  String get pagePartRetryBtn => _t(
+        ar: 'حاول تاني',
+        en: 'Try again',
+        hi: 'फिर कोशिश करें',
+      );
 }

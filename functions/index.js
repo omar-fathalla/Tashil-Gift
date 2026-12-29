@@ -42,6 +42,13 @@ exports.sharePreview = onRequest(
   (req, res) => handleSharePreview(req, res, db),
 );
 
+const { handleBootLog, BOOT_LOG_MAX_INSTANCES } = require("./boot_log");
+/** TAG-249: log-only report of how long the page took to open. */
+exports.logBootTime = onRequest(
+  { ...httpsOptions, maxInstances: BOOT_LOG_MAX_INSTANCES },
+  (req, res) => handleBootLog(req, res),
+);
+
 /**
  * Cloud Function: analyzeReceipt
  * Gateway cache, rate limit, and the shared Gemini callback in receipt_verification.js.

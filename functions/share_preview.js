@@ -624,6 +624,65 @@ function buildPreviewHtml({ pageTitle, pageDescription, companyLogoUrl }) {
       setTimeout(check, 40000);
     })();
     // tashil-watchdog:end
+
+    // tashil-boot-log:start (the same text in web/index.html and
+    // functions/share_preview.js; a test compares them)
+    // TAG-249: how long the page took to open, one line in the server log. Sent
+    // on the first frame, or once with done=false if the page is hidden or
+    // closed before it. No slug and no personal data. Must never break the boot.
+    (function () {
+      try {
+        var host = window.location.hostname;
+        var project = /^(tashil-gift-dev|gift-dev)[.-]/.test(host) ? 'tashil-gift-dev'
+          : /^(tashil-gift\\.(web|firebaseapp)\\.(app|com)|(www\\.)?gift\\.sw-point\\.com)$/.test(host) ? 'tashil-gift' : '';
+        if (!project || !navigator.sendBeacon || !window.performance) return;
+        var url = 'https://us-central1-' + project + '.cloudfunctions.net/logBootTime';
+        var id = Math.random().toString(36).slice(2, 12);
+        var page = (window.location.pathname.split('/')[1] || 'root').toLowerCase();
+        var hid = document.visibilityState === 'hidden';
+        var finished = false;
+        var gaveUp = false;
+        var send = function (done) {
+          try {
+            var r = { id: id, done: done, ms: performance.now(), page: page, hid: hid };
+            var nav = performance.getEntriesByType('navigation')[0];
+            if (nav) r.html = nav.responseEnd;
+            var files = performance.getEntriesByType('resource');
+            for (var i = 0; i < files.length; i++) {
+              if (files[i].name.indexOf('main.dart.js') !== -1) {
+                // TAG-249: fetched once, then asked for again from the cache.
+                if (r.jsStart === undefined) r.jsStart = files[i].startTime;
+                r.jsEnd = files[i].responseEnd;
+                r.jsSent = (r.jsSent || 0) + files[i].transferSize;
+                r.jsSize = files[i].decodedBodySize;
+              } else if (files[i].name.indexOf('canvaskit.wasm') !== -1) {
+                r.wasmEnd = files[i].responseEnd;
+              }
+            }
+            r.files = window.__tashilFiles;
+            if (navigator.connection) r.net = navigator.connection.effectiveType;
+            navigator.sendBeacon(url, JSON.stringify(r));
+          } catch (e) {}
+        };
+        var giveUp = function () {
+          if (finished || gaveUp) return;
+          gaveUp = true;
+          send(false);
+        };
+        window.addEventListener('flutter-first-frame', function () {
+          if (finished) return;
+          finished = true;
+          send(true);
+        });
+        window.addEventListener('pagehide', giveUp);
+        document.addEventListener('visibilitychange', function () {
+          if (document.visibilityState !== 'hidden') return;
+          if (!finished) hid = true;
+          giveUp();
+        });
+      } catch (e) {}
+    })();
+    // tashil-boot-log:end
   </script>
   <!-- Flutter Web Bootstrap -->
   <script src="/flutter_bootstrap.js" async></script>
