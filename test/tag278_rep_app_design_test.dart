@@ -434,16 +434,15 @@ void main() {
       expect(t.takeException(), isNull);
     });
 
-    testWidgets('a receipt played in part shows the card, in Hindi too', (t) async {
-      for (final (lang, text) in [
-        ('ar', 'لسه ليك فرصة تانية'),
-        ('en', 'You still have 1 more chance'),
-        ('hi', 'आपके पास 1 मौका और है'),
-      ]) {
+    for (final (lang, text) in [
+      ('ar', 'لسه ليك فرصة تانية'),
+      ('en', 'You still have 1 more chance'),
+      ('hi', 'आपके पास 1 मौका और है'),
+    ]) {
+      testWidgets('a receipt played in part shows the card ($lang)', (t) async {
         await _open(
           t,
           home: ReceiptIssueDialog(
-            key: UniqueKey(),
             kind: ReceiptIssueKind.resumePartial,
             isArabic: lang == 'ar',
             chances: (won: const ['مج'], left: 1, strings: AppStrings.fromLocale(lang)),
@@ -451,8 +450,8 @@ void main() {
         );
         expect(find.text(text), findsOneWidget);
         expect(t.takeException(), isNull);
-      }
-    });
+      });
+    }
   });
 
   test('a snapshot is new only when its data changed', () {
