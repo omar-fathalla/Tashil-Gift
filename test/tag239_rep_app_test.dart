@@ -10,9 +10,11 @@ import 'package:al_mraay/core/theme/app_theme.dart';
 import 'package:al_mraay/core/widgets/campaign_suspended_screen.dart';
 import 'package:al_mraay/core/widgets/portal_data_error_view.dart';
 import 'package:al_mraay/core/widgets/tashil_gift_logo.dart';
+import 'package:al_mraay/features/client_portal/domain/rep_access.dart';
 import 'package:al_mraay/features/client_portal/domain/rep_entry.dart';
 import 'package:al_mraay/features/client_portal/domain/rep_entry_store.dart';
 import 'package:al_mraay/features/client_portal/presentation/client_receipt_upload_screen.dart';
+import 'package:al_mraay/features/client_portal/presentation/rep_home_page.dart';
 import 'package:al_mraay/features/client_portal/presentation/rep_start_screen.dart';
 import 'package:al_mraay/features/client_portal/presentation/widgets/rep_receipt_capture_view.dart';
 import 'package:al_mraay/main_rep.dart';
@@ -121,10 +123,18 @@ Future<void> _open(
       overrides: [
         firestoreProvider.overrideWithValue(firestore ?? await _firestore()),
         firebaseAuthProvider.overrideWithValue(auth),
+        repAccessServiceProvider.overrideWithValue(
+          RepAccessService(auth, call: (_, _) async => {'chains': <Object>[]}),
+        ),
       ],
-      child: home == null ? const RepApp() : RepApp(home: home),
+      child: RepApp(home: home ?? const RepHomePage(allowLink: true)),
     ),
   );
+  await _settle(tester);
+  // TAG-270: the code or link page is one tap away, in dev builds only.
+  final link = find.text('الدخول بلينك (تجربة)');
+  if (link.evaluate().isEmpty) return;
+  await tester.tap(link);
   await _settle(tester);
 }
 

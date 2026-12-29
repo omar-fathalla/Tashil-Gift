@@ -2,9 +2,15 @@ import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'rep_access.dart';
 import 'rep_entry.dart';
 
-/// TAG-239: the company the rep app opens on, kept on the phone.
+/// TAG-270: the branch this phone signed in with. [signedIn] is false once the
+/// super admin signed it out; the branch stays, so only the code is typed again.
+typedef RepSignIn = ({RepBranch branch, bool signedIn});
+
+/// TAG-239: the company the rep app opens on, kept on the phone. TAG-270 adds
+/// the branch sign-in to the same record.
 class RepEntryStore {
   RepEntryStore({Future<SharedPreferences> Function()? prefs})
     : _prefs = prefs ?? SharedPreferences.getInstance;
@@ -13,28 +19,65 @@ class RepEntryStore {
 
   static const String key = 'rep_app_entry_v1';
 
-  /// Null when nothing usable is saved.
-  Future<RepEntry?> load() async {
+  Future<Map<String, dynamic>> _read() async {
     try {
       final raw = (await _prefs()).getString(key);
-      if (raw == null) return null;
-      final map = jsonDecode(raw) as Map<String, dynamic>;
-      final entry = RepEntry(
-        slug: map['slug'] as String? ?? '',
-        eventId: map['eventId'] as String? ?? '',
-      );
-      return entry.isEmpty ? null : entry;
+      return raw == null ? {} : jsonDecode(raw) as Map<String, dynamic>;
     } catch (_) {
-      return null;
+      return {};
     }
   }
 
-  Future<void> save(RepEntry entry) async {
-    await (await _prefs()).setString(
-      key,
-      jsonEncode({'slug': entry.slug, 'eventId': entry.eventId}),
-    );
+  Future<void> _last = Future.value();
+
+  /// One change at a time: each reads what the one before it wrote.
+  Future<void> _change(void Function(Map<String, dynamic> map) edit) {
+    final change = _last.then((_) async {
+      final map = await _read();
+      edit(map);
+      final prefs = await _prefs();
+      await (map.isEmpty
+          ? prefs.remove(key)
+          : prefs.setString(key, jsonEncode(map)));
+    });
+    _last = change.catchError((Object _) {});
+    return change;
   }
 
-  Future<void> clear() async => (await _prefs()).remove(key);
+  /// Null when nothing usable is saved.
+  Future<RepEntry?> load() async {
+    final map = await _read();
+    final slug = map['slug'], eventId = map['eventId'];
+    final entry = RepEntry(
+      slug: slug is String ? slug : '',
+      eventId: eventId is String ? eventId : '',
+    );
+    return entry.isEmpty ? null : entry;
+  }
+
+  Future<void> save(RepEntry entry) => _change(
+    (map) => map.addAll({'slug': entry.slug, 'eventId': entry.eventId}),
+  );
+
+  /// Forgets the company; the branch sign-in stays.
+  Future<void> clear() => _change(
+    (map) => map
+      ..remove('slug')
+      ..remove('eventId'),
+  );
+
+  Future<RepSignIn?> loadSignIn() async {
+    final map = await _read();
+    final raw = map['branch'];
+    if (raw is! Map) return null;
+    final branch = RepBranch.fromJson(raw);
+    if (branch.id.isEmpty) return null;
+    return (branch: branch, signedIn: map['signedIn'] == true);
+  }
+
+  Future<void> saveSignIn(RepBranch branch, {required bool signedIn}) =>
+      _change(
+        (map) =>
+            map.addAll({'branch': branch.toJson(), 'signedIn': signedIn}),
+      );
 }

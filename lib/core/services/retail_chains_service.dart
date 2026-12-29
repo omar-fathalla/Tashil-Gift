@@ -168,6 +168,12 @@ class RetailChainsService {
     );
   }
 
+  /// TAG-270: the chain's name in the rep app. Changes nothing else.
+  Future<void> setChainNameEn(String chainId, String nameEn) async {
+    final ref = _chainsCollection.doc(chainId);
+    await confirmedWrite(ref.update({'nameEn': nameEn.trim()}), ref.path);
+  }
+
   Future<void> deleteRetailChain(String chainId) async {
     // Delete all branches associated with this chain
     final branchesSnap = await _branchesCollection.where('retailChainId', isEqualTo: chainId).get();

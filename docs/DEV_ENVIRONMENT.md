@@ -84,6 +84,7 @@ Functions بتعرّف 3 secrets، والنشر بيفشل لو أي واحد م
 | `GEMINI_API_KEY` | مفتاح Gemini جديد للتطوير بحد استخدام قليل (https://aistudio.google.com/apikey) |
 | `WAHA_API_KEY` | قيمة وهمية زي `dev-disabled`، عشان الواتساب يقفل في dev. **ممنوع** نستخدم جلسة واتساب الإنتاج، لأنها هتبعت رسايل لعملاء حقيقيين. |
 | `WAHA_WEBHOOK_SECRET` | أي قيمة عشوائية |
+| `REP_CODE_SECRET` | أي قيمة عشوائية طويلة (أكواد الفروع، TAG-270) |
 
 https://console.cloud.google.com/security/secret-manager?project=tashil-gift-dev
 

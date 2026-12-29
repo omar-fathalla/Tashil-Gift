@@ -102,6 +102,9 @@ class RepBranchStore {
     } catch (_) {}
   }
 
+  /// TAG-270: the branch the rep app signed in with becomes the last choice.
+  Future<void> remember(PortalBranchOption branch) => save(branch, PortalBranchIndex.build(const []), const []);
+
   /// Forgets [branch] for [events], and as the last choice when it is that.
   Future<void> clear(PortalBranchOption branch, List<EventModel> events) async {
     try {

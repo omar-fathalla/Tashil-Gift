@@ -117,7 +117,9 @@ docs/                 # التوثيق المرجعي (عربي)
 | مسار فاضي بعد البادئة | `CampaignSuspendedScreen` |
 | `EmulatorFixtureGiftClaimScreen.route`, `EmulatorMissingLedgerProbeScreen.route` | شاشات اختبار للـ emulator بس |
 
-**أبلكيشن المناديب (TAG-239، أندرويد على dev بس لحد دلوقتي):** نقطة تشغيل لوحدها `lib/main_rep.dart` فيها شاشات المندوب بس؛ ما تعملش import منها لشاشة أدمن أو بوابة (`test/tag239_rep_app_test.dart` بيفشل). `RepHomePage` بيفتح `RepStartScreen` أول مرة: المندوب بيكتب كود الشركة أو يلصق لينك المندوب، والقراية كلها في `parseRepEntry` (`features/client_portal/domain/rep_entry.dart`، والمواقع المقبولة لكل بيئة في `kRepLinkHosts`). الاختيار بيتحفظ على الموبايل (`RepEntryStore`) بعد ما الحملة تفتح صح بس. شاشة المندوب نفسها مشتركة مع الويب، واللي بيزيد في الأبلكيشن بس (زرار «تغيير الشركة»، وفتحة من غير نت ما بتتحسبش «مفيش حملة») جاي من `RepAppHost` وقيمته null على الويب. الجلسة من `startRepAppSession`: نفس الـ uid طول ما الأبلكيشن متسطّب. لون الأبلكيشن بنفسجي Material 3 الافتراضي (`baselineSeed` من الـ kit، قرار محمد)، ولينك الويب بلونه زي ما هو.
+**أبلكيشن المناديب (TAG-239، أندرويد على dev بس لحد دلوقتي):** نقطة تشغيل لوحدها `lib/main_rep.dart` فيها شاشات المندوب بس؛ ما تعملش import منها لشاشة أدمن أو بوابة (`test/tag239_rep_app_test.dart` بيفشل). `RepHomePage` بيفتح الدخول بكود الفرع (TAG-270، تحت). `RepStartScreen` (كود الشركة أو لينك المندوب) بقى في نسخة dev بس (`allowLink`)، والقراية كلها في `parseRepEntry` (`features/client_portal/domain/rep_entry.dart`، والمواقع المقبولة لكل بيئة في `kRepLinkHosts`). الاختيار بيتحفظ على الموبايل (`RepEntryStore`) بعد ما الحملة تفتح صح بس. شاشة المندوب نفسها مشتركة مع الويب، واللي بيزيد في الأبلكيشن بس (زرار «تغيير الشركة»، وفتحة من غير نت ما بتتحسبش «مفيش حملة») جاي من `RepAppHost` وقيمته null على الويب. الجلسة من `startRepAppSession`: نفس الـ uid طول ما الأبلكيشن متسطّب. لون الأبلكيشن بنفسجي Material 3 الافتراضي (`baselineSeed` من الـ kit، قرار محمد)، ولينك الويب بلونه زي ما هو.
+
+**الدخول بكود الفرع (TAG-270، الأبلكيشن بس):** `RepSignInScreen`: السلسلة (الافتراضية من `rep_app_config/sign_in`، بالاسم الإنجليزي `nameEn`)، ثم الفرع، ثم كود 8 أرقام، مرة واحدة على الموبايل. السيرفر في `functions/rep_access.js` والعميل في `client_portal/domain/rep_access.dart`. الكود بيعرّف الموبايل ويخلّي السوبر أدمن يقدر يخرّجه بس: **عمره ما بيحدد فرع الفاتورة ولا قبولها ولا رصيدها، ولا بيغيّر الـ uid الـ anonymous** (الفواتير متربوطة بيه)، وبيملا «فرعك» بس (`RepBranchStore.remember`). الشركة ما بتتسألش: شركة واحدة ليها حملة في الفرع بتفتح على طول، وأكتر من واحدة أو ولا واحدة ← `RepCompaniesScreen`. الحالة بتتسأل مع كل فتحة ورجوع للأبلكيشن؛ من غير رد المندوب بيكمّل، ولو اتوقف بيخرج لما الصفحة تفضى بس (`RepPageProbe`، مش وسط فحص أو لعبة أو عميل مكتوب) والسلسلة والفرع بيفضلوا مختارين. «تغيير الشركة» (`onChangeCompany`) غير «تغيير الفرع» (`onChangeBranch`، بيفضل داخل لحد ما كود تاني يشتغل).
 
 **العنوان ما يتقلبش `/` (TAG-178):** Flutter بيكتب سجل زيادة في الـ history تحت الصفحة بعنوان فاضي، والـ `PathUrlStrategy` الأصلية بتحوّله لـ `/` (دخول الأدمن)، فـ«رجوع» ثم reload على `/c/<slug>` كان بيفتح دخول الأدمن. `url_strategy_web.dart` بيسيب نفس العنوان (`historyUrlFor` في `core/utils/app_url_paths.dart`)؛ ما ترجعش لـ `usePathUrlStrategy()`. وأول جزء من العنوان بيتقارن بحروف صغيرة (`/C/2027` = `/c/2027`)، والـ slug زي ما هو.
 
@@ -148,7 +150,8 @@ Hosting rewrites (`firebase.json`): `/waha/**` ← `wahaProxy`، روابط ال
 | `company_products` | كتالوج الشركة: اسم، باركود، براند، مجموعة، حجم، `chainAliases` (اسم الصنف في كاشير كل سلسلة) | منع تكرار الاسم/الباركود للشركة |
 | `company_gifts/{giftId}` | مخزون الهدايا والفواتشر (`CompanyGiftModel`): منتج مادي أو فاوتشر بقيمة فئة، دفعات توريد | `syncCompanyGiftsAvailableQuantities` بعد حفظ الحملة |
 | `gift_stock_movements` | سجل حركات المخزون | |
-| `retail_chains` / `branches` | السلاسل والفروع (`BranchModel`: كود المتجر، POS، رقم ضريبي، سجل تجاري، خط ساخن، عنوان، «توقيع» الفاتورة) | تحديد الفرع من الفاتورة بيعتمد عليها |
+| `rep_branch_access/{branchId}`, `rep_device_links/{uid}`, `rep_app_config/sign_in` | TAG-270: كود دخول كل فرع (HMAC بس، الكود نفسه مش متخزن)، والموبايلات الداخلة (TTL على `expireAt`)، والسلسلة اللي الأبلكيشن بيفتح عليها | السيرفر بس، ولا حتى الأدمن. الفروع المكررة بتتعامل كمجموعة واحدة (`branchKey`) |
+| `retail_chains` / `branches` | السلاسل (`nameEn` = الاسم في الأبلكيشن، TAG-270) والفروع (`BranchModel`: كود المتجر، POS، رقم ضريبي، سجل تجاري، خط ساخن، عنوان، «توقيع» الفاتورة) | تحديد الفرع من الفاتورة بيعتمد عليها |
 | `events/{eventId}` | الحملة (`EventModel`، `features/admin/domain/event_model.dart`) | شوف تحت |
 | `events/{id}/content/{products,products_N,prompt}` | منتجات وبرومبت الحملة لما يكبروا (TAG-62) | `CampaignContentRepository` (عميل) و`campaign_content.js` (سيرفر) |
 | `event_drafts` | مسودات الحملات (C-05) | محدش بيقراها غير شاشة الإنشاء |
@@ -334,6 +337,9 @@ Hosting rewrites (`firebase.json`): `/waha/**` ← `wahaProxy`، روابط ال
 | 9 | عقل الـ AI | `AiBrainRulesScreen` |
 | 10 | اكتشاف المنتجات | `AiProductDiscoveryScreen` (عليه عداد المنتظر) |
 | 11 | تسويق WhatsApp | `CompanyCustomersMarketingScreen(isEmbedded: true)` |
+| 12 | أكواد الفروع (`super_admin` بس، بيظهر جنب السلاسل) | `BranchCodesScreen` |
+
+ترتيب القايمة من `_railTabs`، ورقم التبويب مش هو مكانه في القايمة.
 
 * **تبويب الحملات (0)** — كروت كل الحملات (فلترة بالحالة وعدّادات)، إنشاء حملة، المسودات (`CampaignDraftsSheet`). كل كارت: الفروع، الـ slug، الحد الأدنى، الفترة، عدد الأصناف، نسخ البرومبت، نسخ الروابط الثلاثة، معاينة حية لكل بوابة، `PortalCredentialsDialog` (يوزرات البوابات + كارت WhatsApp جاهز للإرسال)، تعديل (`CreateEventScreen(eventToEdit)`)، `VoucherSerialsManagementDialog` (سجل أرقام كروت الفواتشر وإعادة تعيينها)، وحذف الحملة (وبعدها مسح `content/` best effort).
 
@@ -358,6 +364,8 @@ Hosting rewrites (`firebase.json`): `/waha/**` ← `wahaProxy`، روابط ال
 * **`CompanyCatalogScreen`** (دليل الشركات) — تسجيل الشركات بكود (slug) فريد وتعديلها وحذفها، وكتالوج منتجات كل شركة: إدخال يدوي، استيراد Excel/CSV بأي ترتيب أعمدة (Gemini بيكتشف الأعمدة، `AiProductCatalogService`)، قائمة معاينة قبل الحفظ، منع تكرار الاسم/الباركود، تدقيق وإزالة المكرر، مسح كل منتجات شركة، «aliases» الكاشير لكل سلسلة، مراجعة المنتجات المكتشفة من الفواتير (`AiDiscoveredProductsDialog`)، والدخول على يوزرات البوابات. بتكتب `companies` و`company_products`.
 
 * **`RetailChainsScreen`** (السلاسل والفروع) — CRUD للسلاسل والفروع، بحث، seed للسلاسل المعروفة، تنظيف التكرار، و«مسح فاتورة بالـ AI» لاستخراج بصمة الفرع (Store ID، POS، رقم ضريبي، سجل تجاري، خط ساخن، عنوان) ومقارنة الفرق قبل التحديث (`_showBranchUpdateDiffDialog`)، ودمج بيانات الفروع المرصودة من الفواتير. بتكتب `retail_chains` و`branches` عن طريق `RetailChainsService`.
+
+* **`BranchCodesScreen`** (أكواد الفروع، TAG-270، `super_admin` بس) — السلاسل وفروعها وحالة كود كل فرع (شغال، موقوف، من غير كود) والموبايلات اللي دخلت في آخر 30 يوم. كود جديد لفرع (الموبايلات تفضل أو تخرج كلها)، إيقاف (بيخرّج الكل)، أكواد الفروع الناقصة مرة واحدة، السلسلة الافتراضية، والاسم الإنجليزي. الكود بيظهر مرة واحدة بس. كل حاجة من الـ callable `setRepBranchCode`.
 
 * **`ChainProductsIntelligenceScreen`** (ذكاء المنتجات والأسعار) — مقارنة أسعار نفس المنتج بين السلاسل (رادار شامل، مقارنة سلسلتين، الأرخص/الأغلى، كسر الأسعار، عروض المنافسين، «فرص توريد» لمنتجات مش موجودة عند فتح الله)، مصفوفة `ChainProductsMatrixTable`، تاريخ السعر (`ProductPriceHistoryDialog`)، «تدقيق جديد» (healing: إعادة فحص الفواتير بالـ AI)، تصدير. البيانات في `chain_products_catalog` (`ChainProductsIntelligenceService`). المقارنة دايمًا بين السلاسل الأم (`normalizeRetailChain`)، وسعر الوحدة مش إجمالي السطر (AGENTS.md #4).
 
@@ -400,7 +408,7 @@ Hosting rewrites (`firebase.json`): `/waha/**` ← `wahaProxy`، روابط ال
 
 ## 8. Cloud Functions (`functions/`)
 
-34 دالة منشورة. التفاصيل في `docs/05-cloud-functions.md`. كل الـ callables عليها `enforceAppCheck: true`، `us-central1`، 256MiB.
+37 دالة منشورة. التفاصيل في `docs/05-cloud-functions.md`. كل الـ callables عليها `enforceAppCheck: true`، `us-central1`، 256MiB.
 
 | الدالة | النوع | الدور |
 |---|---|---|
@@ -432,6 +440,8 @@ Hosting rewrites (`firebase.json`): `/waha/**` ← `wahaProxy`، روابط ال
 | `onReceiptPhotoPending` / `sweepPendingReceiptPhotos` | Firestore trigger على `receipts_transactions/{id}/pending_photos/{photoId}` / schedule كل 30 دقيقة | TAG-221 (`receipt_photo_store.js`): نقل صورة الفاتورة اللي رفعها فشل لـ Storage |
 | `onStockUsedWritten` | Firestore trigger على `events/{id}/stock_used/{bucket}` | TAG-218: بيستنى 5 ثواني بعد الصرف وينقل خصم كل الفروع على `allocatedPrizes` في كتابة واحدة. المفتاح والمتابعة: `functions/scripts/stock_used_status.js` (`--on`/`--off`/`--fold`). قبل الرجوع لـ functions أقدم من TAG-218: `--off`، دقيقة، `--fold`، وتأكد إن مفيش حاجة مستنية |
 | `listCampaignBranches` | callable | TAG-71: فروع حملة «كل الفروع» من غير سلسلة للمندوب الـ anonymous (بحقول الفحص بس) |
+| `repSignInDirectory` / `repAccess` | callable | TAG-270: سلاسل وفروع ليها كود شغال / دخول الأبلكيشن بالكود (`activate` بحد محاولات، و`status`) |
+| `setRepBranchCode` | callable (`super_admin` بس) | TAG-270: صفحة «أكواد الفروع» |
 | `saveCampaignProductSet` | callable (staff، 1GiB، 540s) | TAG-101: يكتب منتجات القواعد الكبيرة في `events/{id}/products` كـ version جديد (`write`)، أو يمسح الـ versions اللي الحملة مش بتقراها (`prune`) |
 | `resolveReceiptProductSets` | callable | TAG-101: لصفحة المندوب: أعضاء كل قاعدة من سطور الفاتورة دي بس (نفس استعلامات الصرف، ≤80 سطر) |
 
@@ -514,6 +524,7 @@ feature branch ──PR──► dev ──(version PR)──► release PR ─�
 | `GEMINI_API_KEY` | Secret Manager (لكل مشروع) | Gemini |
 | `WAHA_API_KEY` | Secret Manager | WAHA (dummy في dev) |
 | `WAHA_WEBHOOK_SECRET` | Secret Manager | HMAC للـ webhook |
+| `REP_CODE_SECRET` | Secret Manager | HMAC لأكواد الفروع (TAG-270). لازم يكون موجود على المشروع **قبل** نشر الـ functions، وإلا النشر بيفشل. تغييره بيوقف كل الأكواد |
 | `WAHA_BACKEND_URL` | env (افتراضي `https://waha.sw-point.com`) | عنوان WAHA |
 | `TASHIL_ENV`, `PUBLIC_SITE_ORIGIN` | `functions/.env.tashil-gift-dev` | قيم dev غير سرية |
 | `FIREBASE_SERVICE_ACCOUNT_TASHIL_GIFT` | GitHub secret | نشر الإنتاج |

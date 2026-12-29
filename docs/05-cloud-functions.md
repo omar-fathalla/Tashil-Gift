@@ -2,7 +2,7 @@
 
 * Node 22، CommonJS، `firebase-functions` v7 (gen2)، `firebase-admin` v14.
 * كلها في `us-central1` بـ 256MiB. الـ callables عليها `enforceAppCheck: true`.
-* الأسرار (Secret Manager): `GEMINI_API_KEY`, `WAHA_API_KEY`, `WAHA_WEBHOOK_SECRET`.
+* الأسرار (Secret Manager): `GEMINI_API_KEY`, `WAHA_API_KEY`, `WAHA_WEBHOOK_SECRET`, `REP_CODE_SECRET` (TAG-270، لازم يتعمل قبل النشر).
 * نقطة الدخول: `functions/index.js`، و`security_functions.js` بيتدمج فيه بـ `Object.assign`.
 
 ## الدوال المنشورة
@@ -42,6 +42,9 @@
 | `listCampaignBranches` | callable (rate limit `campaignBranches`) | `public_company_slugs.js` | TAG-71: فروع حملة شغالة مالهاش `branchIds` ولا سلسلة (نفس نتيجة `getBranchesForEvent`) بالحقول اللي الفحص بيستعملها بس (من غير السجل التجاري)، للمندوب الـ anonymous |
 | `saveCampaignProductSet` | callable (staff، 1GiB، 540s) | `campaign_product_set.js`, `product_set.js` | TAG-101: `write` يكتب version جديد لمنتجات القواعد (BulkWriter، مستند `_meta_` آخر حاجة، ويرفض لو التساويين ما اتحققوش) ويرجّع الملخصات. `prune` يمسح الـ versions اللي الحملة مش بتقراها |
 | `resolveReceiptProductSets` | callable | `campaign_product_set.js` | TAG-101: صفحة المندوب تبعت سطور الفاتورة (≤80) وترجع أعضاء كل قاعدة set-backed اللي السطور دي لمستهم بس (2 إلى 6 استعلامات). الحملة لازم تكون نشطة لغير الـ staff |
+| `repSignInDirectory` | callable (rate limit `repDirectory`) | `rep_access.js` | TAG-270: السلاسل والفروع اللي ليها كود شغال، والسلسلة الافتراضية |
+| `repAccess` | callable | `rep_access.js` | TAG-270: `activate` (كود الفرع، بحد محاولات لكل موبايل وشبكة) بيربط الـ uid بالفرع ويرجّع الشركات والحملات الشغالة فيه، و`status` بيقول لسه داخل ولا اتخرّج. ما بيأثرش على قبول الفواتير ولا الرصيد |
+| `setRepBranchCode` | callable (`super_admin` بس) | `rep_access.js` | TAG-270: `status` / `create` (الكود بيرجع مرة واحدة) / `createMissing` / `disable` / `setDefaultChain` |
 
 على فرع `feat/tag18-auto-activate` (TAG-18، In Review): `auto_activate_campaigns.js` للتفعيل التلقائي يوم البداية.
 

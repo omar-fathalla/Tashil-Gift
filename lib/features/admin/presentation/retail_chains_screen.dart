@@ -29,6 +29,7 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
   // Card 1: Chain Form Controllers
   final _chainFormKey = GlobalKey<FormState>();
   final _chainNameController = TextEditingController();
+  final _chainNameEnController = TextEditingController();
   final _chainSlugController = TextEditingController();
   final _chainNameFocusNode = FocusNode();
   final _chainSlugFocusNode = FocusNode();
@@ -84,6 +85,7 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
   @override
   void dispose() {
     _chainNameController.dispose();
+    _chainNameEnController.dispose();
     _chainSlugController.dispose();
     _chainNameFocusNode.dispose();
     _chainSlugFocusNode.dispose();
@@ -155,6 +157,7 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
       final chain = RetailChainModel(
         id: _editingChainId ?? '',
         name: name,
+        nameEn: _chainNameEnController.text.trim(),
         slug: slug.isNotEmpty ? slug : name.toLowerCase().replaceAll(RegExp(r'\s+'), '-'),
       );
 
@@ -189,6 +192,7 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
       }
 
       _chainNameController.clear();
+      _chainNameEnController.clear();
       _chainSlugController.clear();
       setState(() {
         _editingChainId = null;
@@ -216,6 +220,7 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
     setState(() {
       _editingChainId = chain.id;
       _chainNameController.text = chain.name;
+      _chainNameEnController.text = chain.nameEn ?? '';
       _chainSlugController.text = chain.slug;
     });
     _chainNameFocusNode.requestFocus();
@@ -2106,6 +2111,7 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                         setState(() {
                           _editingChainId = null;
                           _chainNameController.clear();
+                          _chainNameEnController.clear();
                           _chainSlugController.clear();
                         });
                       },
@@ -2140,6 +2146,24 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                   if (val == null || val.trim().isEmpty) return 'يرجى كتابة اسم السلسلة';
                   return null;
                 },
+              ),
+              const SizedBox(height: 12),
+
+              // TAG-270: the name in the rep app's list.
+              TextFormField(
+                controller: _chainNameEnController,
+                textDirection: TextDirection.ltr,
+                textInputAction: TextInputAction.next,
+                onFieldSubmitted: (_) => _chainSlugFocusNode.requestFocus(),
+                decoration: InputDecoration(
+                  labelText: 'الاسم بالإنجليزي',
+                  hintText: 'Fathalla Market',
+                  helperText: 'بيظهر للمندوب في الأبلكيشن. لو فاضي بيظهر الاسم العربي',
+                  prefixIcon: const Icon(Icons.translate_rounded),
+                  filled: true,
+                  fillColor: colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                ),
               ),
               const SizedBox(height: 12),
 

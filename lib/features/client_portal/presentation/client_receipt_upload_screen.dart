@@ -369,6 +369,7 @@ class _ClientReceiptUploadScreenState
   @override
   void initState() {
     super.initState();
+    widget.appHost?.page?.isIdle = () => _isPageIdle;
     _initCustomerDraft();
     if (widget.event != null) {
       _activeEvent = widget.event;
