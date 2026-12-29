@@ -1195,6 +1195,26 @@ class EventModel {
     return false;
   }
 
+  /// The stock [rows] of each of [branches], by [rowIsBranch]. TAG-257: what a
+  /// branch name resolves to is worked out once per branch, not once per row;
+  /// with 37 branches and 350 rows that froze the page for seconds.
+  Map<String, List<AllocatedPrize>> rowsByBranch(Iterable<AllocatedPrize> rows, Iterable<String> branches) {
+    final own = [for (final p in rows) if (!p.isGeneral) p];
+    return {
+      for (final b in branches) b: _rowsOf(own, b),
+    };
+  }
+
+  List<AllocatedPrize> _rowsOf(List<AllocatedPrize> rows, String branch) {
+    final id = branchIdOf(branch);
+    // Names are only compared when an id is missing.
+    late final aliases = resolveBranchAliases(branch);
+    return [
+      for (final p in rows)
+        if (rowIsBranch(p, branch, id.isEmpty || p.branchId.trim().isEmpty ? aliases : const {}, id)) p,
+    ];
+  }
+
   /// Returns allocated prizes that still have remaining stock (remainingQuantity > 0),
   /// strictly filtered for [branch] if specified.
   ///
