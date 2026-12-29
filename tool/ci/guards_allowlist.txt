@@ -24,6 +24,7 @@ prod-project | tool/dev/deploy_dev.sh | grep -q '"tashil-gift.firebasestorage.ap
 prod-project | tool/dev/render_firebase_dev_json.py | PROD_BUCKET = "tashil-gift.firebasestorage.app" | the prod bucket it swaps for dev
 prod-project | tool/dev/render_firebase_dev_json.py | (tashil-gift.firebasestorage.app). Deploying `storage` with it | docstring explaining why it swaps the bucket
 prod-project | tool/dev/render_firebase_dev_json.py | "https://us-central1-tashil-gift.cloudfunctions.net | the prod functions host it swaps in the CSP
+prod-project | tool/ci/test_dev_app_links.py | "https://us-central1-tashil-gift.cloudfunctions.net | the same host, to check that the dev copy of firebase.json adds dev next to it (text only, no request)
 prod-project | functions/scripts/run_hosting_cache_emulator.sh | *tashil-gift*) | emulator script refuses prod
 prod-project | functions/scripts/check_hosting_cache_emulator.js | if (PROJECT === "tashil-gift" | emulator check refuses prod
 
