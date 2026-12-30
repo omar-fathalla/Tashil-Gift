@@ -1,10 +1,12 @@
 """TAG-244: only the dev site says that rep links belong to the dev app."""
-import json, os, re, shutil, subprocess, sys, tempfile, unittest
+import contextlib, http.server, io, json, os, re, shutil, subprocess, sys, tempfile, threading, unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "tool/dev/render_firebase_dev_json.py"
 LINKS = ROOT / "tool/dev/assetlinks.dev.json"
+sys.path.insert(0, str(ROOT / "tool/dev"))
+import check_dev_app_links
 
 
 class DevAppLinksTest(unittest.TestCase):
@@ -33,6 +35,9 @@ class DevAppLinksTest(unittest.TestCase):
                 "https://us-central1-tashil-gift.cloudfunctions.net https://us-central1-tashil-gift-dev.cloudfunctions.net"))
             for h in prod["headers"]])
         self.assertNotIn("assetlinks", (ROOT / "firebase.json").read_text("utf-8"))
+        # TAG-291: else Hosting answers `[]` itself, before the rewrite.
+        self.assertEqual(dev["appAssociation"], "NONE")
+        self.assertNotIn("appAssociation", prod)
 
     def test_no_web_build_no_copy(self):
         self.assertIsNone(self.render(web=False)[1])
@@ -45,6 +50,35 @@ class DevAppLinksTest(unittest.TestCase):
         for f in target["sha256_cert_fingerprints"]:
             self.assertTrue(re.fullmatch(r"([0-9A-F]{2}:){31}[0-9A-F]{2}", f), f)
         self.assertTrue(target["sha256_cert_fingerprints"])
+
+    def check_answer(self, status, kind, body):
+        class Site(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(status if self.path == "/.well-known/assetlinks.json" else 404)
+                self.send_header("Content-Type", kind)
+                self.send_header("Location", "/elsewhere")
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *args):
+                pass
+
+        with http.server.HTTPServer(("127.0.0.1", 0), Site) as site:
+            threading.Thread(target=site.serve_forever, daemon=True).start()
+            try:
+                with contextlib.redirect_stdout(io.StringIO()):
+                    return check_dev_app_links.main(f"http://127.0.0.1:{site.server_port}", tries=2, wait=0)
+            finally:
+                site.shutdown()
+
+    def test_the_deployed_answer_is_checked(self):
+        good = LINKS.read_bytes()
+        self.assertEqual(self.check_answer(200, "application/json", good), 0)
+        self.assertEqual(self.check_answer(200, "application/json; charset=utf-8", good), 0)
+        for bad in [(200, "application/json", b"[]"), (200, "text/html", good),
+                    (200, "application/json", b"<html>"), (302, "application/json", good),
+                    (404, "application/json", good)]:
+            self.assertEqual(self.check_answer(*bad), 1, bad)
 
 
 if __name__ == "__main__":
