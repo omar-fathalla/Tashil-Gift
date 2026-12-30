@@ -4,7 +4,7 @@ const path = require("path");
 const { assertFails, assertSucceeds, initializeTestEnvironment } = require("@firebase/rules-unit-testing");
 const { doc, getDoc, setDoc, deleteDoc, collection, getDocs } = require("firebase/firestore");
 
-const PATHS = ["rep_branch_access/b1", "rep_device_links/u", "rep_app_config/sign_in"];
+const PATHS = ["rep_branch_access/b1__acme", "rep_device_links/u", "rep_app_config/sign_in"];
 const ANON = { firebase: { sign_in_provider: "anonymous", identities: {} } };
 
 let testEnv;

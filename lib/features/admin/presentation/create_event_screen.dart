@@ -31,6 +31,7 @@ import '../../../core/services/campaign_ai_assistant_service.dart';
 import '../../../core/services/partner_portal_auth_service.dart';
 import '../../../core/services/firestore_pending_writes.dart';
 import '../../../core/update/page_reload.dart';
+import '../../../core/theme/admin_theme.dart';
 import '../../../core/utils/leave_page_guard.dart';
 import '../data/campaign_content_repository.dart';
 import '../domain/company_model.dart';
@@ -10277,8 +10278,8 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
             key: const ValueKey('edit_campaign_open_balances'),
             onPressed: edited.companySlug.isEmpty
                 ? null
-                : () => Navigator.of(context).push(MaterialPageRoute<void>(
-                      builder: (_) => BranchStockBalancesScreen(
+                : () => Navigator.of(context).push(adminRoute<void>(
+                      (_) => BranchStockBalancesScreen(
                         lockedCompanySlug: edited.companySlug,
                         lockedCompanyName: edited.targetCompany,
                         initialEventId: edited.id,

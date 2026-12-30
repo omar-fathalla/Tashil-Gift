@@ -7,8 +7,14 @@ import 'rep_entry.dart';
 
 /// TAG-270: the branch this phone signed in with. [signedIn] is false once the
 /// phone was signed out; the branch stays, so only the code is typed again.
-/// [byRep]: the rep chose it, the super admin did not (TAG-314).
-typedef RepSignIn = ({RepBranch branch, bool signedIn, bool byRep});
+/// [byRep]: the rep chose it, the super admin did not (TAG-314). [company]: the
+/// code's (TAG-317); null when it is not known yet.
+typedef RepSignIn = ({
+  RepBranch branch,
+  bool signedIn,
+  bool byRep,
+  RepSignInCompany? company,
+});
 
 /// TAG-239: the company the rep app opens on, kept on the phone. TAG-270 adds
 /// the branch sign-in to the same record.
@@ -73,27 +79,39 @@ class RepEntryStore {
     if (raw is! Map) return null;
     final branch = RepBranch.fromJson(raw);
     if (branch.id.isEmpty) return null;
+    final company = map['company'];
     return (
       branch: branch,
       signedIn: map['signedIn'] == true,
       byRep: map['signedOutByRep'] == true,
+      company: company is Map
+          ? (slug: '${company['slug']}', name: '${company['name']}')
+          : null,
     );
   }
 
   /// [campaigns]: the running campaigns of the branch by company (TAG-277);
-  /// null keeps the saved ones. A phone that was signed out keeps none.
+  /// null keeps the saved ones. A phone that was signed out keeps neither them
+  /// nor the [company].
   Future<void> saveSignIn(
     RepBranch branch, {
     required bool signedIn,
     bool byRep = false,
+    RepSignInCompany? company,
     Map<String, List<String>>? campaigns,
   }) => _change((map) {
     map.addAll({
       'branch': branch.toJson(),
       'signedIn': signedIn,
       'campaigns': ?campaigns,
+      if (company != null)
+        'company': {'slug': company.slug, 'name': company.name},
     });
-    if (!signedIn) map.remove('campaigns');
+    if (!signedIn) {
+      map
+        ..remove('campaigns')
+        ..remove('company');
+    }
     if (byRep) {
       map['signedOutByRep'] = true;
     } else {

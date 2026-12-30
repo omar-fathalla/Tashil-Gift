@@ -25,12 +25,14 @@ import '../../../core/widgets/portal_screen_header_card.dart';
 import '../../../core/widgets/report_scope_line.dart';
 import '../domain/given_gifts.dart';
 import '../domain/portal_branch_filter.dart';
+import '../domain/campaign_choice.dart';
 import '../domain/portal_scope.dart';
 import '../domain/receipt_gift.dart';
 import '../domain/removed_branches.dart';
 import '../domain/unique_branch_names.dart';
 import '../domain/voucher_text.dart';
 import 'widgets/portal_branch_scope.dart';
+import 'widgets/deleted_campaign_view.dart';
 
 /// Data structure representing aggregated prize stock metrics across events & branches
 class AggregatedGiftStock {
@@ -152,6 +154,7 @@ class _CompanyPrizesStockReportScreenState
   /// Campaign selection entry point; ignored in a locked single-campaign session.
   void _selectEvent(String? eventId) {
     if (_isEventLocked) return;
+    if (CampaignChoice.id(eventId) == null) _campaign.pickAll();
     setState(() => _selectedEventId = eventId);
   }
 
@@ -182,6 +185,9 @@ class _CompanyPrizesStockReportScreenState
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
   String? _selectedEventId; // null = all campaigns
+
+  /// TAG-310: another default campaign never replaces the user's choice.
+  final _campaign = CampaignChoice();
   String? _selectedBranch; // null = all branches
   String _stockStatusFilter = 'ALL'; // 'ALL', 'AVAILABLE', 'LOW', 'OUT'
   int _viewMode = 0; // 0: Itemized SKU, 1: Branch Breakdown, 2: Campaign Breakdown, 3: Supply & Movements Ledger
@@ -313,13 +319,13 @@ class _CompanyPrizesStockReportScreenState
       }
       return;
     }
-    if (widget.initialEventId != oldWidget.initialEventId &&
-        widget.initialEventId != null &&
-        widget.initialEventId!.isNotEmpty) {
-      setState(() {
-        _selectedEventId = widget.initialEventId;
-      });
-    }
+    final next = _campaign.next(
+      selected: _selectedEventId,
+      oldLocked: oldWidget.lockedEventId,
+      locked: widget.lockedEventId,
+      initial: widget.initialEventId,
+    );
+    if (next != null) setState(() => _selectedEventId = next);
   }
 
   @override
@@ -1839,6 +1845,20 @@ class _CompanyPrizesStockReportScreenState
     if (!_queries.hasAll) return LiveQueriesPlaceholder(queries: _queries);
 
     final allEventDocs = _queries.docs('events') ?? const <QueryDocumentSnapshot>[];
+    if (_campaign.isDeleted(
+      _selectedEventId,
+      allEventDocs.map((d) => d.id),
+      confirmed: !_queries.blocksExport,
+    )) {
+      return DeletedCampaignView(
+        onShowOthers: _isEventLocked
+            ? null
+            : () => setState(() {
+                  _campaign.pickAll();
+                  _selectedEventId = null;
+                }),
+      );
+    }
     final companyEvents = allEventDocs
         .map((doc) {
           try {

@@ -321,4 +321,27 @@ void main() {
       }
     });
   }
+
+  // TAG-318: a long gift name wraps under the reward line.
+  for (final app in [true, false]) {
+    for (final (lang, name) in [
+      ('ar', 'طقم هدايا تجربة كبير فيه مج وشنطة وقلم ونوت بوك وعلبة شوكولاتة بالبندق 200 جم'),
+      ('en', 'Large trial gift set with a mug, a bag, a pen, a notebook and a 200 g hazelnut chocolate box'),
+    ]) {
+      testWidgets('a long gift name is shown whole (app: $app, $lang)', (t) async {
+        PromotionalRuleItem gifts(String gift) =>
+            _rule(names: ['P1']).copyWith(linkedGifts: [LinkedGiftAllocation(giftId: 'g', giftName: gift)]);
+        const size = Size(360, 2600);
+        await _show(t, _event(rule: gifts('Mug')), app: app, lang: lang, size: size, textScale: 1.3);
+        final oneLine = t.getSize(find.text('1 × Mug')).height;
+        await _show(t, _event(rule: gifts(name)), app: app, lang: lang, size: size, textScale: 1.3);
+        expect(t.takeException(), isNull);
+        final text = find.text('1 × $name');
+        final box = t.getRect(text);
+        expect(box.left, greaterThanOrEqualTo(0));
+        expect(box.right, lessThanOrEqualTo(360));
+        expect(box.height, greaterThan(oneLine));
+      });
+    }
+  }
 }

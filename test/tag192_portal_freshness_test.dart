@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:al_mraay/core/widgets/portal_screen_header_card.dart';
 import 'package:al_mraay/core/services/firebase_service.dart';
 import 'package:al_mraay/core/services/live_data_freshness.dart';
 import 'package:al_mraay/core/services/newest_first_source.dart';
@@ -123,10 +124,10 @@ class _World {
         child: MaterialApp(home: Scaffold(body: home)),
       );
 
-  Widget reports({String? campaignId}) => _app(CampaignReportsScreen(
+  Widget reports() => _app(CampaignReportsScreen(
         lockedCompanySlug: slug,
         lockedCompanyName: slug,
-        initialEventId: campaignId ?? campaign,
+        initialEventId: campaign,
         isEmbedded: true,
       ));
 
@@ -362,7 +363,8 @@ void main() {
       await tester.pump(const Duration(seconds: 8));
       final old = w.source.last;
 
-      await tester.pumpWidget(w.reports(campaignId: w.otherCampaign));
+      // Only the user changes the campaign of an open tab (TAG-310).
+      tester.widget<PortalScreenHeaderCard>(find.byType(PortalScreenHeaderCard)).onEventChanged(w.otherCampaign);
       await _settle(tester);
       // Nothing saved for this campaign: loading, not «0 of 0».
       expect(_scanned(0), findsNothing);

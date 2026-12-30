@@ -4,8 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/services/firebase_scope.dart';
 
-/// TAG-270: the branch codes of the rep app (`setRepBranchCode`, super admin
-/// only). A code is returned once, when it is made; nothing can read it again.
+/// TAG-270: the codes of the rep app (`setRepBranchCode`, super admin only).
+/// TAG-317: each company has its own in every branch. A code is returned once, when it is made; nothing can read it again.
 enum BranchCodeState { active, disabled, none }
 
 @immutable
@@ -26,11 +26,28 @@ class CodesChain {
 }
 
 @immutable
+class CodesCompany {
+  const CodesCompany({
+    required this.slug,
+    required this.name,
+    required this.running,
+  });
+
+  final String slug;
+  final String name;
+
+  /// It has a running campaign, in any branch.
+  final bool running;
+}
+
+/// The codes of one company in one branch.
+@immutable
 class CodesBranch {
   const CodesBranch({
     required this.id,
     required this.name,
     required this.state,
+    required this.running,
     required this.phones,
     required this.activeCodes,
   });
@@ -38,6 +55,9 @@ class CodesBranch {
   final String id;
   final String name;
   final BranchCodeState state;
+
+  /// The company has a campaign running in this branch.
+  final bool running;
 
   /// Phones that used the app in the last 30 days.
   final int phones;
@@ -52,12 +72,23 @@ class BranchCodes {
     required this.defaultChainId,
     required this.chains,
     required this.chainId,
+    required this.companies,
+    required this.companySlug,
     required this.rows,
   });
 
   factory BranchCodes.fromJson(Map<dynamic, dynamic> json) => BranchCodes(
     defaultChainId: json['defaultChainId'] as String?,
     chainId: '${json['chainId'] ?? ''}',
+    companySlug: '${json['companySlug'] ?? ''}',
+    companies: [
+      for (final c in (json['companies'] as List).cast<Map<dynamic, dynamic>>())
+        CodesCompany(
+          slug: c['slug'] as String,
+          name: c['name'] as String,
+          running: c['running'] == true,
+        ),
+    ],
     chains: [
       for (final c in (json['chains'] as List).cast<Map<dynamic, dynamic>>())
         CodesChain(
@@ -73,6 +104,7 @@ class BranchCodes {
           id: r['id'] as String,
           name: r['name'] as String,
           state: BranchCodeState.values.byName(r['state'] as String),
+          running: r['running'] == true,
           phones: (r['phones'] as num).toInt(),
           activeCodes: (r['activeCodes'] as num).toInt(),
         ),
@@ -82,8 +114,12 @@ class BranchCodes {
   final String? defaultChainId;
   final List<CodesChain> chains;
 
-  /// The chain that [rows] belong to.
+  /// Those with a running campaign first.
+  final List<CodesCompany> companies;
+
+  /// The chain and the company that [rows] belong to.
   final String chainId;
+  final String companySlug;
   final List<CodesBranch> rows;
 }
 
@@ -109,25 +145,37 @@ class BranchCodesService {
   Future<Map<dynamic, dynamic>> _ask(Map<String, Object?> data) async =>
       await _call(data) as Map;
 
-  Future<BranchCodes> status({String? chainId}) async => BranchCodes.fromJson(
-    await _ask({'action': 'status', 'chainId': ?chainId}),
-  );
+  Future<BranchCodes> status({String? chainId, String? companySlug}) async =>
+      BranchCodes.fromJson(
+        await _ask({
+          'action': 'status',
+          'chainId': ?chainId,
+          'companySlug': ?companySlug,
+        }),
+      );
 
   Future<NewBranchCode> create(
     String branchId, {
+    required String companySlug,
     required bool signOutAll,
   }) async => _code(
     await _ask({
       'action': 'create',
       'branchId': branchId,
+      'companySlug': companySlug,
       'signOutAll': signOutAll,
     }),
   );
 
   Future<({List<NewBranchCode> codes, int failed})> createMissing(
-    String chainId,
-  ) async {
-    final json = await _ask({'action': 'createMissing', 'chainId': chainId});
+    String chainId, {
+    required String companySlug,
+  }) async {
+    final json = await _ask({
+      'action': 'createMissing',
+      'chainId': chainId,
+      'companySlug': companySlug,
+    });
     return (
       codes: [
         for (final c in (json['codes'] as List).cast<Map<dynamic, dynamic>>())
@@ -137,8 +185,11 @@ class BranchCodesService {
     );
   }
 
-  Future<void> disable(String branchId) =>
-      _ask({'action': 'disable', 'branchId': branchId});
+  Future<void> disable(String branchId, {required String companySlug}) => _ask({
+    'action': 'disable',
+    'branchId': branchId,
+    'companySlug': companySlug,
+  });
 
   Future<void> setDefaultChain(String chainId) =>
       _ask({'action': 'setDefaultChain', 'chainId': chainId});

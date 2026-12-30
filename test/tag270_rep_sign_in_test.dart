@@ -43,6 +43,9 @@ class _Server {
   Object? directoryError;
   List<Map<String, Object?>> companies = [_company('acme')];
 
+  /// The code's company (TAG-317); null like a server of before it.
+  Map<String, Object?>? company = {'slug': 'acme', 'name': 'شركة acme'};
+
   /// The state `status` gives, or an error it throws.
   Object status = 'active';
   Object? activateError;
@@ -94,7 +97,7 @@ class _Server {
     } else if (status != 'active') {
       return {'state': status};
     }
-    return {'state': 'active', 'branch': branch, 'companies': companies};
+    return {'state': 'active', 'branch': branch, 'company': company, 'companies': companies};
   }
 }
 
@@ -466,7 +469,11 @@ void main() {
     final server = _Server()..companies = [];
     await _open(t, server);
     await _signIn(t);
-    expect(find.text('مفيش حملة شغالة في فرعك دلوقتي'), findsOneWidget);
+    expect(
+      find.text('مفيش حملة شغالة في فرعك دلوقتي (شركة acme)'),
+      findsOneWidget,
+    );
+    expect((await RepEntryStore().loadSignIn())!.company!.slug, 'acme');
     server.companies = [_company('acme')];
     await t.tap(find.text('تحديث'));
     await _settle(t);

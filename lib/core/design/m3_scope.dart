@@ -30,8 +30,8 @@ class M3Scope extends StatelessWidget {
 
   final Widget child;
 
-  /// Builds the kit theme for the app theme around [context]. Also used by
-  /// `main.dart` so routes (sheets, menus) opened from a kit page get it.
+  /// Builds the kit theme for the app theme around the scope. Dialogs, sheets
+  /// and menus opened from inside carry it; a pushed page needs its own scope.
   static ThemeData themeFor(legacy.ThemeData outer) {
     final key = (outer.brightness, outer.colorScheme.primary);
     final cached = _cache[key];

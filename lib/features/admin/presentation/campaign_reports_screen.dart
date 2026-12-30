@@ -18,7 +18,9 @@ import '../../../core/services/retail_chains_service.dart';
 import '../../../core/services/chain_products_intelligence_service.dart';
 import '../../company_portal/domain/daily_summary.dart';
 import '../../company_portal/domain/portal_branch_filter.dart';
+import '../../company_portal/domain/campaign_choice.dart';
 import '../../company_portal/domain/portal_scope.dart';
+import '../../company_portal/presentation/widgets/deleted_campaign_view.dart';
 import '../../company_portal/presentation/widgets/portal_branch_scope.dart';
 import '../domain/retail_chain_model.dart';
 import '../../../core/localization/locale_provider.dart';
@@ -122,6 +124,11 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
   // Selected Event: null means "All Campaigns / جميع الحملات"
   EventModel? _selectedEvent;
   String? _selectedEventId;
+
+  /// TAG-310: another default campaign never replaces the user's choice.
+  final _campaign = CampaignChoice();
+
+  bool get _inPortal => (widget.lockedCompanySlug ?? '').isNotEmpty;
   int _selectedTab = 0; // 0: Products, 1: Branches
 
   final TextEditingController _productSearchController = TextEditingController();
@@ -351,6 +358,21 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
   @override
   void didUpdateWidget(covariant CampaignReportsScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (_inPortal) {
+      final next = _campaign.next(
+        selected: _selectedEvent?.id ?? _selectedEventId,
+        oldLocked: null,
+        locked: null,
+        initial: widget.initialEventId ?? widget.initialEvent?.id,
+      );
+      if (next == null) return;
+      setState(() {
+        _selectedEventId = next;
+        _selectedEvent = widget.initialEvent?.id == next ? widget.initialEvent : null;
+      });
+      return;
+    }
+    // The admin opens the reports of a campaign from its card.
     if (widget.initialEvent != oldWidget.initialEvent || widget.initialEventId != oldWidget.initialEventId) {
       setState(() {
         _selectedEvent = widget.initialEvent;
@@ -486,6 +508,23 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
               _persistentEventsCache[eventsKey] = eventsSnapshot.data!.docs
                   .map((doc) => EventModel.fromFirestore(doc))
                   .toList();
+            }
+
+            final eventsAnswer = eventsSnapshot.data;
+            if (_inPortal &&
+                eventsAnswer != null &&
+                _campaign.isDeleted(
+                  _selectedEvent?.id ?? _selectedEventId,
+                  eventsAnswer.docs.map((d) => d.id),
+                  confirmed: !eventsAnswer.metadata.isFromCache,
+                )) {
+              return DeletedCampaignView(
+                onShowOthers: () => setState(() {
+                  _campaign.pickAll();
+                  _selectedEventId = null;
+                  _selectedEvent = null;
+                }),
+              );
             }
 
             final allEvents = _persistentEventsCache[eventsKey] ?? (eventsSnapshot.data?.docs ?? [])
@@ -1181,6 +1220,7 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
           _cachedMetrics = null;
           _lastMetricsCacheKey = null;
           if (val == null || val == 'ALL' || val == 'all') {
+            _campaign.pickAll();
             _selectedEventId = null;
             _selectedEvent = null;
           } else {

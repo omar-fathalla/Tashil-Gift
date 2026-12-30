@@ -18,18 +18,21 @@ const staff = (data, role = "super_admin") => ({
   data,
 });
 
-/** Actions bound to one db; `now` can be moved. */
+/** Actions bound to one db; `now` can be moved. The company is acme unless said. */
 function actions(db) {
   const a = {
     now: Date.now(),
-    opts: () => ({ secret: SECRET, now: a.now }),
+    makeCode: undefined,
+    opts: () => ({ secret: SECRET, now: a.now, makeCode: a.makeCode }),
     directory: (uid) => repSignInDirectoryHandler(db, rep(uid)),
     activate: (branchId, code, uid, ip) =>
       repAccessHandler(db, rep(uid, ip, { action: "activate", branchId, code }), a.opts()),
     status: (uid) => repAccessHandler(db, rep(uid, undefined, { action: "status" }), a.opts()),
-    admin: (data, role) => setRepBranchCodeHandler(db, staff(data, role), a.opts()),
-    create: (branchId, signOutAll = false) => a.admin({ action: "create", branchId, signOutAll }),
-    page: (chainId = "fath") => a.admin({ action: "status", chainId }),
+    admin: (data, role) =>
+      setRepBranchCodeHandler(db, staff({ companySlug: "acme", ...data }, role), a.opts()),
+    create: (branchId, signOutAll = false, companySlug = "acme") =>
+      a.admin({ action: "create", branchId, signOutAll, companySlug }),
+    page: (chainId = "fath", companySlug = "acme") => a.admin({ action: "status", chainId, companySlug }),
   };
   return a;
 }
