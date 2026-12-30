@@ -16,9 +16,10 @@ import 'marketing_screen.dart';
 /// reaches may call `scoped*()`: those give the rep's Firebase app. The
 /// screens take Firebase from the providers (tag324).
 ///
-/// [extra] is the page picked in the menu: see [accountMenuItems].
-Widget accountScreen(OpenAccount account, AccountExtra extra) => switch (account.choice) {
-  AccountChoice.product => CompanyPhonePage(account.company!.slug, extra: extra),
+/// [extra] is the page picked in the menu, for a company: see
+/// [accountMenuItems].
+Widget accountScreen(OpenAccount account, {AccountExtra? extra}) => switch (account.choice) {
+  AccountChoice.product => CompanyPhonePage(account.company!.slug, extra: extra!),
   AccountChoice.marketing => const MarketingScreen(),
   // TAG-327 puts its screens here.
   AccountChoice.agency ||

@@ -67,7 +67,6 @@ abstract final class E2eIds {
   static const accountSubmit = 'e2e-account-submit';
   static const accountNew = 'e2e-account-new';
   static const accountOtherType = 'e2e-account-other-type';
-  static const accountSwitch = 'e2e-account-switch';
   static const accountMenu = 'e2e-account-menu';
   static const accountPlace = 'e2e-account-place';
   static const accountSignOut = 'e2e-account-sign-out';

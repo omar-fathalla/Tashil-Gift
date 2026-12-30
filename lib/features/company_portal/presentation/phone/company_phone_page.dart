@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/material.dart' as flutter show Scaffold;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -145,7 +146,9 @@ class _CompanyPhonePageState extends ConsumerState<CompanyPhonePage> with LivePa
     return PopScope(
       canPop: !_hasBack,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _back();
+        // With the menu open, back closes the menu only.
+        final menuOpen = flutter.Scaffold.maybeOf(context)?.isDrawerOpen ?? false;
+        if (!didPop && !menuOpen) _back();
       },
       child: Scaffold(
         body: _bar.listener(child: paced(context, () => _body(context, text))),
@@ -242,7 +245,10 @@ class _CompanyPhonePageState extends ConsumerState<CompanyPhonePage> with LivePa
               // Each page has its own place in its list.
               key: PageStorageKey('phone/$_tab/$title'),
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.all(TashilSpacing.page),
+              // The bar hides while scrolling: the last line stays above the
+              // phone's own.
+              padding: const EdgeInsets.all(TashilSpacing.page) +
+                  EdgeInsets.only(bottom: MediaQuery.viewPaddingOf(context).bottom),
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
             ),
           ),
