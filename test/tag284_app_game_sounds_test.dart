@@ -4,6 +4,7 @@ import 'package:al_mraay/core/deferred/deferred_part.dart';
 import 'package:al_mraay/core/services/game_audio_data.dart';
 import 'package:al_mraay/core/services/game_audio_service.dart';
 import 'package:audioplayers/audioplayers.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -64,6 +65,16 @@ void main() {
   Future<void> settle() => Future<void>.delayed(const Duration(milliseconds: 100));
   List<MethodCall> named(String method) => calls.where((c) => c.method == method).toList();
 
+  /// Waits for the sound itself: writing its file takes longer on a busy
+  /// machine than any fixed wait.
+  Future<void> started([int times = 1]) async {
+    final wait = Stopwatch()..start();
+    while (named('resume').length < times && wait.elapsed < const Duration(seconds: 10)) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    await pumpEventQueue();
+  }
+
   test('every sound plays from a file with the same bytes as the web', () async {
     final expected = {
       GameSoundEffect.wheelTick: GameAudioData.wheelTickBytes,
@@ -77,7 +88,7 @@ void main() {
     for (final MapEntry(key: effect, value: bytes) in expected.entries) {
       calls.clear();
       await audio.play(effect, triggerHaptic: false);
-      await settle();
+      await started();
       final source = named('setSourceUrl').single.arguments as Map;
       expect(source['isLocal'], isTrue);
       expect(File(source['url'] as String).readAsBytesSync(), bytes, reason: '$effect');
@@ -86,13 +97,21 @@ void main() {
     }
   });
 
+  // TAG-295: like Android's low latency player, this one never says it ended.
+  test('a sound that was played asks for no more frames', () async {
+    await audio.playWheelTick();
+    await started();
+    expect(named('resume'), hasLength(1));
+    expect(SchedulerBinding.instance.transientCallbackCount, 0);
+  });
+
   test('a file Android cleaned away is written again', () async {
     await audio.playWheelTick();
-    await settle();
+    await started();
     final path = (named('setSourceUrl').single.arguments as Map)['url'] as String;
     File(path).deleteSync();
     await audio.playWheelTick();
-    await settle();
+    await started(2);
     expect(File(path).existsSync(), isTrue);
     expect(players, 1);
   });
@@ -110,8 +129,9 @@ void main() {
     noSpace = false;
     now = now.add(const Duration(seconds: 11));
     await audio.playWheelTick();
-    await settle();
+    await started();
     expect(players, 2);
     expect(named('resume'), hasLength(1));
+    expect(SchedulerBinding.instance.transientCallbackCount, 0, reason: 'the player made after a failure too');
   });
 }
