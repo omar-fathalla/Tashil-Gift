@@ -105,6 +105,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
   final ScrollController _wizardScroll = ScrollController();
   final List<GlobalKey> _wizardStepKeys = List.generate(CampaignWizard.steps.length, (_) => GlobalKey());
   late final TextEditingController _eventNameController;
+  late final TextEditingController _agencyNameController;
   late final TextEditingController _targetCompanyController;
   late final TextEditingController _companySlugController;
   late final TextEditingController _minimumSpendController;
@@ -262,6 +263,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
     _draftId = widget.resumeDraft?.id;
     final e = _prefill;
     _eventNameController = TextEditingController(text: e?.eventName ?? '');
+    _agencyNameController = TextEditingController(text: e?.agencyName ?? '');
     _targetCompanyController = TextEditingController(text: e?.targetCompany ?? '');
     _companySlugController = TextEditingController(text: e?.companySlug ?? '');
     _companyLogoUrl = e?.companyLogoUrl ?? '';
@@ -1933,6 +1935,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
       controller.dispose();
     }
     _eventNameController.dispose();
+    _agencyNameController.dispose();
     _targetCompanyController.dispose();
     _companySlugController.dispose();
     _minimumSpendController.dispose();
@@ -4348,6 +4351,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
         companyLogoUrl: finalLogoUrl,
         brandColor: _brandColor,
         wheelLogoUrls: _wheelLogoUrls,
+        agencyName: EventModel.cleanAgencyName(_agencyNameController.text),
         minimumSpend: _minimumSpendController.text.trim().toDoubleOrNull() ?? 0,
         requiredProducts: productsList,
         // TAG-156: the prompt's branch line follows the saved branches.
@@ -5853,6 +5857,19 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                               setState(() => _companySlugController.text = auto);
                             }
                           },
+                        ),
+                        const SizedBox(height: 16),
+                        TextFormField(
+                          controller: _agencyNameController,
+                          style: GoogleFonts.cairo(),
+                          decoration: _m3InputDecoration(
+                            context: context,
+                            labelText: 'شركة الدعاية (اختياري)',
+                            prefixIcon: Icons.campaign_rounded,
+                          ),
+                          validator: (value) => EventModel.isAgencyNameTooLong(value)
+                              ? 'اسم شركة الدعاية ${EventModel.maxAgencyNameLength} حرف بالكتير'
+                              : null,
                         ),
                         const SizedBox(height: 16),
 

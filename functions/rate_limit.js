@@ -75,6 +75,11 @@ const LIMITS = {
     { name: "min", windowMs: MINUTE, max: 60 },
     { name: "day", windowMs: DAY, max: 2000 },
   ],
+  // TAG-323: what a branch marketing user reads (marketingView callable).
+  marketingView: [
+    { name: "min", windowMs: MINUTE, max: 60 },
+    { name: "day", windowMs: DAY, max: 3000 },
+  ],
   // Winner WhatsApp sends (sendWinnerWhatsApp) per uid/IP and per company.
   branchAlloc: [
     { name: "min", windowMs: MINUTE, max: 20 },

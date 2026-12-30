@@ -32,9 +32,9 @@
 | `portal_credentials/{id}` | بيانات دخول البوابات (مش مستخدمة في الكود) | super_admin | super_admin |
 | `portal_secrets/{company__slug__role \| event__id}` | hash باسورد البوابة (scrypt) + اليوزر + `credentialVersion` + `sessionUid` (TAG-70) | ممنوع | ممنوع (السيرفر بس) |
 | `portal_secrets_by_user/{sha256(slug\|role\|user)}` | lookup بيشاور على `portal_secrets` | ممنوع | ممنوع (السيرفر بس) |
-| `portal_people/{uid}` | TAG-319: شخص بحساب لوحده: `name`, `phone` (E.164), `status` = `pending`/`approved`/`disabled`, `credVersion`, `companies: {slug: {role, access}}` | ممنوع | ممنوع (السيرفر بس) |
+| `portal_people/{uid}` | TAG-319: شخص بحساب لوحده: `name`, `phone` (E.164), `status` = `pending`/`approved`/`disabled`, `credVersion`, `companies: {slug: {role, access}}`. TAG-323: تسويق الفرع `kind: 'marketing'` و`branchIds` ومن غير شركات | ممنوع | ممنوع (السيرفر بس) |
 | `portal_people_secrets/{uid}` | TAG-319: hash كلمة السر (scrypt) | ممنوع | ممنوع (السيرفر بس) |
-| `portal_join_requests/{id}` | TAG-319: طلب لكل شخص وشركة ونوع: `personId`, `status` = `pending`/`approved`/`rejected`, `approvedSlugs`, `trackHash`. الرقم بيتمسح مع الرفض | ممنوع | ممنوع (السيرفر بس) |
+| `portal_join_requests/{id}` | TAG-319: طلب لكل شخص وشركة ونوع: `personId`, `status` = `pending`/`approved`/`rejected`, `approvedSlugs`, `trackHash`. طلب التسويق (TAG-323) `role: 'marketing'` و`branchId` و`approvedBranchIds`. الرقم بيتمسح مع الرفض | ممنوع | ممنوع (السيرفر بس) |
 | `portal_invites/{sha256(token)}` | TAG-319: لينك دعوة: `companySlug`, `role`, `status`, `expiresAt`, `requests` | ممنوع | ممنوع (السيرفر بس) |
 | `portal_access_logs/{id}` | سجل دخول البوابات | الأدمن | الأدمن/الشريك create |
 | `event_drafts/{id}` | مسودات الحملات (C-05) | الأدمن | الأدمن |
@@ -86,6 +86,7 @@
 
 * الهوية: `id`, `eventName`, `targetCompany`, `companySlug`, `companyLogoUrl`.
 * شكل صفحة العجلة (اختياري، TAG-169): `brandColor` (`#RRGGBB` أو فاضي)، `wheelLogoUrls` (لحد 8 روابط https).
+* شركة الدعاية (اختياري، TAG-323): `agencyName` (لحد 80 حرف، والفاضي = مش مكتوبة). مش بيتنسخ في `rep_view`.
 * الوقت والحالة: `startDate`, `endDate`, `isActive`، وتشغيل كل بوابة: `isPromoterActive`, `isAgencyActive`, `isManagerActive`. الحملة بتتقفل تلقائي بعد يوم النهاية بتوقيت القاهرة (`autoCloseExpiredCampaigns`).
 * الشروط: `minimumSpend`, `requiredProducts`, `customPrompt` (برومبت الـ AI)، `promotionalIdea`, `aiValidationSummary`.
 * `promotionalRules: List<PromotionalRuleItem>`: كل قاعدة ليها `conditionType` (`by_quantity` | `by_spend` | `combo_spend`)، `minQuantity`/`minSpend`/`maxSpend`, `matchMode` (`OR`/`AND`)، `requiredBrands`, `selectedProductIds/Barcodes/Names`، `rewardType` (`voucher` | `free_product` | `game_spin`)، `allowMultipliers`، `linkedGifts: List<LinkedGiftAllocation>` (الكميات نهائية ومش بتتضرب تاني)، `gameType` خاص بالقاعدة، و`rewardOptions` (العميل يختار واحدة).

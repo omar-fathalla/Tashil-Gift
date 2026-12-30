@@ -16,6 +16,7 @@ const { guardClaim } = require("./receipt_identity");
 const { guardCapture } = require("./receipt_inbox");
 const { ClaimStock, LIVE_STALE_MS, stockLiveOn, stockQueueOn } = require("./stock_used");
 const admin = require("./admin_sdk");
+const { refusePeople } = require("./caller_guard");
 const crypto = require("crypto");
 
 const callableOptions = {
@@ -1855,6 +1856,7 @@ exports.decrementCampaignPrize = onCall(callableOptions, async (request) => {
 async function decrementCampaignPrizeImpl(request) {
   assertAppCheck(request);
   assertSignedIn(request);
+  refusePeople(request.auth);
   const data = request.data || {};
   const token = request.auth.token || {};
   const role = callerRole(request);

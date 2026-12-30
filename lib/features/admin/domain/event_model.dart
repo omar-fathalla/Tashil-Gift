@@ -928,6 +928,10 @@ class EventModel {
 
   /// TAG-169: logos shown under the wheel of this campaign only.
   final List<String> wheelLogoUrls;
+
+  /// TAG-323: the agency that runs the campaign, shown to branch marketing;
+  /// empty = not written.
+  final String agencyName;
   final double minimumSpend;
   final List<String> requiredProducts;
   final String customPrompt;
@@ -1047,6 +1051,7 @@ class EventModel {
     this.companyLogoUrl = '',
     this.brandColor = '',
     this.wheelLogoUrls = const [],
+    this.agencyName = '',
     required this.minimumSpend,
     this.requiredProducts = const [],
     this.customPrompt = '',
@@ -1755,6 +1760,7 @@ class EventModel {
       companyLogoUrl: data['companyLogoUrl'] ?? data['logoUrl'] ?? '',
       brandColor: CampaignBranding.normalizeColor(data['brandColor']),
       wheelLogoUrls: CampaignBranding.normalizeLogos(data['wheelLogoUrls']),
+      agencyName: cleanAgencyName(data['agencyName']),
       minimumSpend: (data['minimumSpend'] as num?)?.toDouble() ?? 0.0,
       requiredProducts: List<String>.from(data['requiredProducts'] ?? []),
       customPrompt: data['customPrompt'] ?? '',
@@ -1844,6 +1850,15 @@ class EventModel {
     return result;
   }
 
+  /// MAX_AGENCY_NAME in functions/campaign_edit_save.js, counted the same way.
+  static const int maxAgencyNameLength = 80;
+
+  static String cleanAgencyName(Object? value) =>
+      value is String ? value.replaceAll(RegExp(r'\s+'), ' ').trim() : '';
+
+  static bool isAgencyNameTooLong(String? value) =>
+      cleanAgencyName(value).runes.length > maxAgencyNameLength;
+
   /// Firestore keys the campaign editor is allowed to overwrite.
   /// An edit copies every other persisted field from the campaign being
   /// edited, so a control this screen does not show cannot be reset.
@@ -1854,6 +1869,7 @@ class EventModel {
     'companyLogoUrl',
     'brandColor',
     'wheelLogoUrls',
+    'agencyName',
     'minimumSpend',
     'requiredProducts',
     'customPrompt',
@@ -1900,6 +1916,7 @@ class EventModel {
       'companyLogoUrl': companyLogoUrl,
       'brandColor': brandColor,
       'wheelLogoUrls': wheelLogoUrls,
+      'agencyName': agencyName,
       'minimumSpend': minimumSpend,
       'requiredProducts': requiredProducts,
       'customPrompt': customPrompt,
@@ -1961,6 +1978,7 @@ class EventModel {
     String? companyLogoUrl,
     String? brandColor,
     List<String>? wheelLogoUrls,
+    String? agencyName,
     double? minimumSpend,
     List<String>? requiredProducts,
     String? customPrompt,
@@ -2009,6 +2027,7 @@ class EventModel {
       companyLogoUrl: companyLogoUrl ?? this.companyLogoUrl,
       brandColor: brandColor ?? this.brandColor,
       wheelLogoUrls: wheelLogoUrls ?? this.wheelLogoUrls,
+      agencyName: agencyName ?? this.agencyName,
       minimumSpend: minimumSpend ?? this.minimumSpend,
       requiredProducts: requiredProducts ?? this.requiredProducts,
       customPrompt: customPrompt ?? this.customPrompt,
