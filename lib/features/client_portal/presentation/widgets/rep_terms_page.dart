@@ -5,11 +5,13 @@ import '../../../../core/design/bidi.dart';
 import '../../../../core/design/m3_scope.dart';
 import '../../../../core/design/tokens.dart';
 import '../../../../core/localization/app_strings.dart';
+import '../../../../core/services/e2e_semantics.dart';
 import '../../../../core/utils/receipt_date_window.dart';
 import '../../../admin/domain/event_model.dart';
 import '../../domain/rep_consent.dart';
 import '../../domain/rep_gift_pick.dart';
 import 'campaign_brief_dialog.dart' show ruleConditionText;
+import 'privacy_policy_tile.dart';
 
 /// How the gifts of [event] are given, by the games its receipts can open.
 Set<RepGiftPick> repGiftPicks(EventModel event) {
@@ -27,8 +29,8 @@ Set<RepGiftPick> repGiftPicks(EventModel event) {
   };
 }
 
-/// TAG-272, the rep app: the terms of the running offers and what happens to
-/// the customer's data. A temporary text until a lawyer has approved it.
+/// TAG-272, TAG-365, the rep app: the official terms of the running offers and
+/// what happens to the customer's data.
 class RepTermsPage extends ConsumerWidget {
   const RepTermsPage({super.key, required this.events, required this.currency});
 
@@ -59,23 +61,19 @@ class RepTermsPage extends ConsumerWidget {
                   child: ListView(
                     padding: const EdgeInsets.all(TashilSpacing.page),
                     children: [
-                      Card.filled(
-                        margin: EdgeInsets.zero,
-                        color: cs.tertiaryContainer,
-                        child: ListTile(
-                          textColor: cs.onTertiaryContainer,
-                          iconColor: cs.onTertiaryContainer,
-                          leading: const Icon(Icons.info_outline_rounded),
-                          title: Text(strings.repTermsDraft),
-                        ),
-                      ),
                       for (final event in events) ..._offer(context, strings, event),
                       const SizedBox(height: TashilSpacing.md),
                       _part(
                         context,
                         strings.repTermsEveryOffer,
-                        strings.repTermsGeneral(
-                          {for (final e in events) e.targetCompany}.map(Bidi.auto).join(' • '),
+                        strings.repTermsGeneral,
+                      ),
+                      const SizedBox(height: TashilSpacing.md),
+                      const Card.filled(
+                        margin: EdgeInsets.zero,
+                        clipBehavior: Clip.antiAlias,
+                        child: PrivacyPolicyTile(
+                          identifier: E2eIds.repTermsPrivacy,
                         ),
                       ),
                       const SizedBox(height: TashilSpacing.lg),
@@ -106,6 +104,7 @@ class RepTermsPage extends ConsumerWidget {
     final amount = event.minimumSpend == event.minimumSpend.roundToDouble()
         ? event.minimumSpend.toInt().toString()
         : event.minimumSpend.toStringAsFixed(2);
+    final units = event.giftUnits;
     final own = event.termsAndConditions.trim();
     return [
       const SizedBox(height: TashilSpacing.md),
@@ -122,6 +121,7 @@ class RepTermsPage extends ConsumerWidget {
           ruleConditionText(strings, rule, currency, app: true),
         for (final pick in repGiftPicks(event)) strings.repTermsPick(pick),
         if (gifts.isNotEmpty) strings.repTermsGifts(gifts.map(Bidi.auto).join(' • ')),
+        if (units != null && units > 0) strings.repTermsGiftUnits(Bidi.ltr('$units')),
       ]),
       if (own.isNotEmpty) ...[
         const SizedBox(height: TashilSpacing.md),

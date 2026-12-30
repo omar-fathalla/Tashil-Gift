@@ -7,13 +7,15 @@
  *
  *   events/{id}/rep_view/base            the campaign without allocatedPrizes, plus
  *     repView: { schemaVersion, tracksStock, strictBranchStock, anyStockLeft,
- *                gifts, stockBranches, sourceUpdatedAt }
+ *                giftUnits, gifts, stockBranches, sourceUpdatedAt }
  *   events/{id}/rep_view/{bucketOf(branch)}   strict campaign: one per branch
  *     { schemaVersion, branchId, branchName, rows }
  *   events/{id}/rep_view/general         one stock for all branches: its rows
  *
  * `gifts` is every gift of every branch once and `stockBranches` every branch
- * that has a row, both without balances. The rows already have the counts that
+ * that has a row, both without balances. `giftUnits` is how many gifts the
+ * campaign has been given in all its branches, for the offer terms (TAG-365;
+ * a doc from before it has none). The rows already have the counts that
  * wait in stock_used taken off, so a page must not subtract them again.
  *
  * It is a copy to show, never a source: a claim does not read it, and nothing
@@ -83,11 +85,16 @@ function buildRepView(event, rows, { chain = [], sourceUpdatedAt = null } = {}) 
     for (const k of ["giftId", "name", "giftType", "unitValue", "imageUrl"]) if (r[k] !== undefined && r[k] !== null) out[k] = r[k];
     return out;
   };
+  const own = campaignBranches(event);
+  const whole = wholeChain(event);
+  // A branch taken out of the campaign keeps its rows (TAG-210): not counted.
+  const counts = (r) => (isGeneral(r) ? !strict : whole || own.some((b) => sameBranch(r, b)));
   base.repView = {
     schemaVersion: SCHEMA,
     tracksStock: all.length > 0,
     strictBranchStock: strict,
     anyStockLeft: all.some((r) => !(strict && isGeneral(r)) && left(r) > 0),
+    giftUnits: all.filter(counts).reduce((n, r) => n + Math.max(0, Number(r.allocatedQuantity) || 0), 0),
     gifts: distinct(all.map(gift), (g) => JSON.stringify([s(g.giftId), s(g.name), s(g.giftType), Number(g.unitValue) || 0])),
     stockBranches: distinct(
       all.filter((r) => !isGeneral(r)).map((r) => ({ id: s(r.branchId), name: s(r.branchName) })),
@@ -98,9 +105,8 @@ function buildRepView(event, rows, { chain = [], sourceUpdatedAt = null } = {}) 
   if (!all.length) return docs;
   if (!strict) return docs.set(GENERAL, { schemaVersion: SCHEMA, branchId: "", branchName: "", rows: all });
 
-  const own = campaignBranches(event);
   const branches = [...own];
-  if (wholeChain(event)) {
+  if (whole) {
     branches.push(...chain, ...base.repView.stockBranches);
   }
   for (const branch of branches) {

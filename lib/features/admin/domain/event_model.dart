@@ -1130,6 +1130,19 @@ class EventModel {
   /// [allocatedPrizes] says what is left.
   List<AllocatedPrize> get stockGifts => repStock?.gifts ?? allocatedPrizes;
 
+  /// How many gifts all branches were given for this campaign, or null when it
+  /// tracks no stock or that is not known (TAG-365). Same as `giftUnits` in
+  /// functions/rep_view.js.
+  int? get giftUnits {
+    final stock = repStock;
+    if (stock != null) return stock.giftUnits;
+    if (allocatedPrizes.isEmpty) return null;
+    final strict = strictBranchStock;
+    return allocatedPrizes
+        .where((p) => !(strict && p.isGeneral) && !isRemovedBranchRow(p))
+        .fold<int>(0, (n, p) => n + (p.allocatedQuantity > 0 ? p.allocatedQuantity : 0));
+  }
+
   /// The branches that have a stock row.
   Iterable<StockBranch> get stockBranches =>
       repStock?.stockBranches ??

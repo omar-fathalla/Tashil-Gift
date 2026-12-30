@@ -13,6 +13,7 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/enter_motion.dart';
 import '../../../../core/widgets/switch_point_branding.dart';
 import '../../../../core/widgets/tashil_gift_logo.dart';
+import 'privacy_policy_tile.dart';
 
 /// One line of the rep app's menu.
 class RepMenuItem {
@@ -298,6 +299,10 @@ class RepAppMenu extends ConsumerWidget {
             },
           ),
         ),
+      const PrivacyPolicyTile(
+        identifier: E2eIds.repPrivacy,
+        contentPadding: _settingPadding,
+      ),
     ];
   }
 

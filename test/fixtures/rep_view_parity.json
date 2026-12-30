@@ -91,6 +91,7 @@
      "tracksStock": true,
      "strictBranchStock": true,
      "anyStockLeft": true,
+     "giftUnits": 80,
      "gifts": [
       {
        "giftId": "cup",
@@ -252,6 +253,7 @@
      "tracksStock": true,
      "strictBranchStock": true,
      "anyStockLeft": false,
+     "giftUnits": 40,
      "gifts": [
       {
        "giftId": "cup",
@@ -386,6 +388,7 @@
      "tracksStock": true,
      "strictBranchStock": true,
      "anyStockLeft": true,
+     "giftUnits": 20,
      "gifts": [
       {
        "giftId": "cup",
@@ -512,6 +515,7 @@
      "tracksStock": true,
      "strictBranchStock": true,
      "anyStockLeft": false,
+     "giftUnits": 20,
      "gifts": [
       {
        "giftId": "cup",
@@ -620,6 +624,7 @@
      "tracksStock": true,
      "strictBranchStock": false,
      "anyStockLeft": true,
+     "giftUnits": 40,
      "gifts": [
       {
        "giftId": "cup",
@@ -718,6 +723,7 @@
      "tracksStock": false,
      "strictBranchStock": false,
      "anyStockLeft": false,
+     "giftUnits": 0,
      "gifts": [],
      "stockBranches": [],
      "sourceUpdatedAt": null
@@ -797,6 +803,7 @@
      "tracksStock": true,
      "strictBranchStock": true,
      "anyStockLeft": true,
+     "giftUnits": 40,
      "gifts": [
       {
        "giftId": "cup",
@@ -926,6 +933,7 @@
      "tracksStock": true,
      "strictBranchStock": true,
      "anyStockLeft": true,
+     "giftUnits": 40,
      "gifts": [
       {
        "giftId": "cup",
@@ -1050,6 +1058,7 @@
      "tracksStock": true,
      "strictBranchStock": true,
      "anyStockLeft": true,
+     "giftUnits": 20,
      "gifts": [
       {
        "giftId": "cup",
@@ -1168,6 +1177,7 @@
      "tracksStock": true,
      "strictBranchStock": true,
      "anyStockLeft": true,
+     "giftUnits": 40,
      "gifts": [
       {
        "giftId": "cup",
@@ -1300,6 +1310,7 @@
      "tracksStock": true,
      "strictBranchStock": true,
      "anyStockLeft": true,
+     "giftUnits": 40,
      "gifts": [
       {
        "giftId": "cup",
@@ -1523,6 +1534,7 @@
      "tracksStock": true,
      "strictBranchStock": true,
      "anyStockLeft": true,
+     "giftUnits": 80,
      "gifts": [
       {
        "giftId": "cup",
@@ -1712,6 +1724,7 @@
      "tracksStock": true,
      "strictBranchStock": true,
      "anyStockLeft": true,
+     "giftUnits": 40,
      "gifts": [
       {
        "giftId": "cup",

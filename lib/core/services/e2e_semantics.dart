@@ -48,6 +48,8 @@ abstract final class E2eIds {
   static const repCamera = 'e2e-rep-camera';
   static const repQueue = 'e2e-rep-queue';
   static const repTerms = 'e2e-rep-terms';
+  static const repPrivacy = 'e2e-rep-privacy';
+  static const repTermsPrivacy = 'e2e-rep-terms-privacy';
   static const repLanguage = 'e2e-rep-language';
   static const repCountry = 'e2e-rep-country';
   static const repDarkMode = 'e2e-rep-dark-mode';

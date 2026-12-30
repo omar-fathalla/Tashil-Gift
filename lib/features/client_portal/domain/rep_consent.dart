@@ -1,8 +1,8 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 /// TAG-272: the version of the text in `RepTermsPage`. Change it with every
-/// change of that text. «draft» until a lawyer has approved it.
-const String kRepTermsVersion = 'draft-2026-12-30-2';
+/// change of that text.
+const String kRepTermsVersion = '2026-12-31';
 
 /// What a customer agreed to in an older app version. The app does not ask any
 /// more, so this is only read back from receipts that version kept offline.
