@@ -21,6 +21,18 @@ typedef BranchSalesNumbers = ({
 /// the receipts or from the ready totals (TAG-263). The web portal and the
 /// product company's phone screens (TAG-326) both read them from here.
 abstract final class BranchSalesReport {
+  /// The company's campaigns, or [lockedEventId] alone.
+  static List<EventModel> companyEvents(List<QueryDocumentSnapshot> docs, String? lockedEventId) {
+    final events = <EventModel>[];
+    for (final d in docs) {
+      if ((lockedEventId ?? '').isNotEmpty && d.id != lockedEventId) continue;
+      try {
+        events.add(EventModel.fromFirestore(d));
+      } catch (_) {}
+    }
+    return events;
+  }
+
   /// [fromSummary]: [receiptDocs] are the ready totals of one campaign, not
   /// receipts. [day] is `yyyy-MM-dd`, null for every day.
   static BranchSalesNumbers compute({
@@ -32,24 +44,11 @@ abstract final class BranchSalesReport {
     required String? eventId,
     required String? day,
     required PortalBranchFilter? portalBranch,
-    required PortalBranchIndex? portalIndex,
+    required PortalBranchIndex portalIndex,
     String? lockedEventId,
   }) {
     final isCampaignLocked = lockedEventId != null && lockedEventId.isNotEmpty;
-    final rawCompanyEvents = eventDocs
-        .map((d) {
-          try {
-            return EventModel.fromFirestore(d);
-          } catch (_) {
-            return null;
-          }
-        })
-        .whereType<EventModel>()
-        .toList();
-
-    final companyEvents = isCampaignLocked
-        ? rawCompanyEvents.where((e) => e.id == lockedEventId).toList()
-        : rawCompanyEvents;
+    final companyEvents = BranchSalesReport.companyEvents(eventDocs, lockedEventId);
     // Selected Campaign Scoping
     final isAllCampaigns = !isCampaignLocked &&
         (eventId == null || eventId == 'all' || eventId == 'ALL');
@@ -84,30 +83,19 @@ abstract final class BranchSalesReport {
         .map((d) => d.targetCompany.trim())
         .where((t) => t.isNotEmpty)
         .toSet();
-    final Set<String> companyBranches = {};
-    if (currentEvent != null && currentEvent.branchNames.isNotEmpty) {
-      companyBranches.addAll(currentEvent.branchNames);
-    } else {
-      for (final d in companyEvents) {
-        companyBranches.addAll(d.branchNames);
-      }
-    }
     List<DailyBranchSalesModel> aggregate(List<Map<String, dynamic>> transactions) =>
         DailySalesAggregationService.aggregateTransactionsData(
             rawTransactions: transactions,
             companySlug: slug,
             campaignId: targetEventId,
             targetDateStr: day,
-            companyBranches: companyBranches,
             companyEventIds: companyEventIds,
             companyEventNames: companyEventNames,
             companyTargetNames: companyTargetNames,
-            resolveBranch: portalIndex == null
-                ? null
-                : (tx) {
-                    final b = branch?.branch ?? portalIndex.companyBranchOf(tx);
-                    return b == null ? null : (id: b.id, name: b.name);
-                  },
+            resolveBranch: (tx) {
+              final b = branch?.branch ?? portalIndex.companyBranchOf(tx);
+              return b == null ? null : (id: b.id, name: b.name);
+            },
           );
     final summary = fromSummary ? _summaryRecords(receiptDocs, day, currentEvent, portalBranch, portalIndex) : null;
     final displayRecords = summary?.records ?? aggregate(rawTransactions);
@@ -131,7 +119,7 @@ abstract final class BranchSalesReport {
     String? day,
     EventModel? event,
     PortalBranchFilter? portalBranch,
-    PortalBranchIndex? portalIndex,
+    PortalBranchIndex portalIndex,
   ) {
     final rows = [
       for (final r in DailySummary.rows(docs))
@@ -140,7 +128,7 @@ abstract final class BranchSalesReport {
     final split = portalBranch == null ? null : DailySummary.split(rows, portalBranch);
     String nameOf(PortalBranchOption? b) => b == null
         ? DailySalesAggregationService.normalizeBranchName('', const [])
-        : portalBranch?.branch.name ?? portalIndex?.refresh(b).name ?? b.name;
+        : portalBranch?.branch.name ?? portalIndex.refresh(b).name;
     return (
       records: [
         for (final r in split?.mine ?? rows)
@@ -150,19 +138,15 @@ abstract final class BranchSalesReport {
     );
   }
 
-  /// One record per branch out of every day of [records]. [byBranchId]: the id
-  /// is the certain one (the brand portal), so two branches with one name stay
-  /// two rows.
+  /// One record per branch out of every day of [records]. The id is the
+  /// certain one, so two branches with one name stay two rows.
   static List<DailyBranchSalesModel> consolidate(
     List<DailyBranchSalesModel> records, {
     required bool isAr,
-    required bool byBranchId,
   }) {
     final Map<String, _ConsolidatedBranchAccumulator> branchAccs = {};
     for (final r in records) {
-      // In the brand portal the id is already the certain one, so two
-      // branches with one name stay two rows.
-      final bKey = byBranchId && r.branchId.isNotEmpty ? r.branchId : r.branchName;
+      final bKey = r.branchId.isNotEmpty ? r.branchId : r.branchName;
       final acc = branchAccs.putIfAbsent(
         bKey,
         () => _ConsolidatedBranchAccumulator(

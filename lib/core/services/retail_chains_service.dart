@@ -375,12 +375,12 @@ class RetailChainsService {
   }
 
   /// TAG-96: see [getBranchesForChain] for [fromServer].
-  Future<List<BranchModel>> getAllBranches({bool fromServer = false}) async {
+  Future<List<BranchModel>> getAllBranches({bool fromServer = false, bool withDuplicates = false}) async {
     final snapshot = await _branchesCollection.get(_getOptions(fromServer));
     final rawList = snapshot.docs
         .map((doc) => BranchModel.fromFirestore(doc))
         .toList();
-    return _deduplicateBranchList(rawList);
+    return withDuplicates ? rawList : _deduplicateBranchList(rawList);
   }
 
   /// Adds a branch with strict deduplication validation.

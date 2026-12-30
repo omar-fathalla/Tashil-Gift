@@ -170,8 +170,6 @@ List<Widget> _sales(CompanyPhoneData data, EventModel event, PhoneFilters filter
   final branches = BranchSalesReport.consolidate(
     data.sales(event, branch: filters.branch, day: phoneDayKey(filters.day)).records,
     isAr: s.isAr,
-    // As on the product company's portal, one row per branch code.
-    byBranchId: true,
   );
   if (branches.isEmpty) return [_empty(s.phoneNothing)];
   return [
