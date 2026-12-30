@@ -19,6 +19,7 @@ const { autoActivateCampaigns } = require("./auto_activate_campaigns");
 const geminiApiKey = defineSecret("GEMINI_API_KEY");
 const wahaApiKey = defineSecret("WAHA_API_KEY");
 const wahaWebhookSecret = defineSecret("WAHA_WEBHOOK_SECRET");
+const repCodeSecret = defineSecret("REP_CODE_SECRET");
 
 // Production functions are already 2nd gen in us-central1 with 256MiB.
 // These options keep a deploy as an in-place update of the same Cloud Run services.
@@ -313,6 +314,19 @@ exports.checkDailySummaries = onSchedule(
 /** TAG-71: branches of a running campaign with no branchIds/chain (anonymous reps). */
 exports.listCampaignBranches = onCall(callableOptions, (request) =>
   listCampaignBranchesHandler(db, request));
+
+// TAG-270: rep app sign-in with a branch code, and the super admin's codes page.
+const {
+  repSignInDirectoryHandler, repAccessHandler, setRepBranchCodeHandler,
+} = require("./rep_access");
+exports.repSignInDirectory = onCall(callableOptions, (request) =>
+  repSignInDirectoryHandler(db, request));
+exports.repAccess = onCall({ ...callableOptions, secrets: [repCodeSecret] }, (request) =>
+  repAccessHandler(db, request, { secret: repCodeSecret.value() }));
+exports.setRepBranchCode = onCall(
+  { ...callableOptions, secrets: [repCodeSecret], timeoutSeconds: 120 },
+  (request) => setRepBranchCodeHandler(db, request, { secret: repCodeSecret.value() }),
+);
 
 const { updateBranchAllocationsHandler } = require("./branch_allocations");
 /** Branch balances save + weekend settlement (company portal ops users and staff). */
@@ -616,5 +630,16 @@ exports.sweepPendingReceiptPhotos = onSchedule(
   async () => {
     const totals = await sweepPendingPhotos({ db, bucket: admin.storage().bucket() });
     if (totals.receipts) console.log(JSON.stringify({ fn: "sweepPendingReceiptPhotos", ...totals }));
+  },
+);
+
+// TAG-271: receipts photographed by the rep app. Customer data and photos go
+// a week after their campaign ends.
+const { cleanupReceiptInbox } = require("./receipt_inbox");
+exports.cleanupReceiptInbox = onSchedule(
+  { region: "us-central1", schedule: "30 3 * * *", timeZone: "Africa/Cairo", memory: "512MiB", timeoutSeconds: 540 },
+  async () => {
+    const totals = await cleanupReceiptInbox({ db, bucket: admin.storage().bucket() });
+    if (totals.scanned || totals.photos) console.log(JSON.stringify({ fn: "cleanupReceiptInbox", ...totals }));
   },
 );

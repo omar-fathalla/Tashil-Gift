@@ -13,6 +13,7 @@ import '../../../core/services/game_audio_service.dart';
 import '../../../core/widgets/game_sound_controls.dart';
 import '../../../core/utils/error_handler.dart';
 import '../../../core/widgets/switch_point_branding.dart';
+import '../../../core/widgets/rep_app_scope.dart';
 import '../../company_portal/domain/whatsapp_gateway_service.dart';
 import '../../company_portal/domain/whatsapp_winner_notification_service.dart';
 import 'winner_celebration_dialog.dart';
@@ -20,6 +21,7 @@ import 'game_demo_banner.dart';
 import '../../../core/localization/app_strings.dart';
 import '../../../core/localization/locale_provider.dart';
 import 'widgets/leave_with_chances_dialog.dart';
+import 'widgets/chances_card.dart';
 
 class ScratchCardScreen extends ConsumerStatefulWidget {
   final String transactionId;
@@ -198,6 +200,7 @@ class _ScratchCardScreenState extends ConsumerState<ScratchCardScreen> {
         context: context,
         prizeName: _prize,
         remainingChances: _remainingChances,
+        wonPrizes: _wonPrizes,
         imageUrl: imgUrl,
         recipientPhone: effectivePhone.isNotEmpty ? effectivePhone : null,
         whatsappEnabled: _isWhatsAppEnabled,
@@ -290,6 +293,12 @@ class _ScratchCardScreenState extends ConsumerState<ScratchCardScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final chancesCard = widget.totalChances > 1 && RepAppScope.of(context);
+    // The rep app fills the phone's width; the web keeps its card.
+    final cardWidth = RepAppScope.of(context)
+        ? (MediaQuery.sizeOf(context).width - 72).clamp(240.0, 420.0)
+        : 280.0;
+    final cardHeight = RepAppScope.of(context) ? cardWidth * 0.95 : 280.0;
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
 
@@ -341,6 +350,14 @@ class _ScratchCardScreenState extends ConsumerState<ScratchCardScreen> {
                             ),
                             child: Column(
                               children: [
+                                if (chancesCard)
+                                  ChancesCard(
+                                    strings: AppStrings.fromLocale(ref.watch(localeProvider).languageCode),
+                                    won: _wonPrizes,
+                                    left: _remainingChances,
+                                    boxed: false,
+                                  )
+                                else
                                 Row(
                                   mainAxisAlignment: MainAxisAlignment.center,
                                   children: [
@@ -359,7 +376,7 @@ class _ScratchCardScreenState extends ConsumerState<ScratchCardScreen> {
                                     ),
                                   ],
                                 ),
-                                if (widget.totalChances > 1) ...[
+                                if (widget.totalChances > 1 && !chancesCard) ...[
                                   const SizedBox(height: 8),
                                   Container(
                                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
@@ -379,7 +396,7 @@ class _ScratchCardScreenState extends ConsumerState<ScratchCardScreen> {
                                 ],
                                 const SizedBox(height: 6),
                                 Text(
-                                  widget.totalChances > 1
+                                  widget.totalChances > 1 && !chancesCard
                                       ? 'قم بحك البطاقة الفضية لاستخدام الفرصة رقم ($_currentRound)'
                                       : 'قم بحك البطاقة الفضية بيدك لاكتشاف هديتك الفورية',
                                   textAlign: TextAlign.center,
@@ -424,8 +441,8 @@ class _ScratchCardScreenState extends ConsumerState<ScratchCardScreen> {
                                     });
                                   },
                                   child: Container(
-                                  height: 280,
-                                  width: 280,
+                                  height: cardHeight,
+                                  width: cardWidth,
                                   decoration: BoxDecoration(
                                     gradient: LinearGradient(
                                       colors: [

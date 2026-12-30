@@ -28,6 +28,7 @@ import '../../company_portal/presentation/company_customers_marketing_screen.dar
 import 'company_gifts_screen.dart';
 import '../../games/presentation/game_types_screen.dart';
 import 'retail_chains_screen.dart';
+import 'branch_codes_screen.dart';
 import 'chain_products_intelligence_screen.dart';
 import 'ai_speed_benchmark_screen.dart';
 import 'ai_brain_rules_screen.dart';
@@ -84,6 +85,17 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
     }
   }
 
+  static const int _branchCodesTab = 12;
+
+  /// The tabs in the order the side bar shows them. «أكواد الفروع» (TAG-270) is
+  /// for the super admin only, next to the chains; its index is the last one
+  /// so the other tabs keep theirs.
+  List<int> get _railTabs => [
+        0, 1, 2, 3,
+        if (ref.watch(isSuperAdminProvider)) _branchCodesTab,
+        for (var i = 4; i <= 11; i++) i,
+      ];
+
   void _selectTab(int index) {
     if (_selectedIndex != index) {
       setState(() {
@@ -110,6 +122,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
         final colorScheme = Theme.of(ctx).colorScheme;
         final items = [
           (3, Icons.storefront_rounded, strings.navRetailChains),
+          if (ref.read(isSuperAdminProvider)) (_branchCodesTab, Icons.key_rounded, strings.navBranchCodes),
           (4, Icons.inventory_2_rounded, strings.navProductsIntelligence),
           (6, Icons.card_giftcard_rounded, strings.navCompanyGifts),
           (7, Icons.casino_rounded, strings.navGameTypes),
@@ -650,8 +663,8 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                                 ),
                                 child: IntrinsicHeight(
                                   child: NavigationRail(
-                                    selectedIndex: _selectedIndex,
-                                    onDestinationSelected: _selectTab,
+                                    selectedIndex: _railTabs.contains(_selectedIndex) ? _railTabs.indexOf(_selectedIndex) : null,
+                                    onDestinationSelected: (i) => _selectTab(_railTabs[i]),
                                     labelType: NavigationRailLabelType.all,
                                     minWidth: 80,
                                     backgroundColor: Colors.transparent,
@@ -691,6 +704,12 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                                         selectedIcon: const Icon(Icons.storefront_rounded),
                                         label: Text(strings.navRetailChains, maxLines: 1, overflow: TextOverflow.ellipsis),
                                       ),
+                                      if (_railTabs.contains(_branchCodesTab))
+                                        NavigationRailDestination(
+                                          icon: const Icon(Icons.key_outlined),
+                                          selectedIcon: const Icon(Icons.key_rounded),
+                                          label: Text(strings.navBranchCodes, maxLines: 1, overflow: TextOverflow.ellipsis),
+                                        ),
                                       NavigationRailDestination(
                                         icon: const Icon(Icons.inventory_2_outlined),
                                         selectedIcon: const Icon(Icons.inventory_2_rounded),
@@ -848,7 +867,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
     return Stack(
       fit: StackFit.expand,
       children: [
-        for (int i = 0; i <= 11; i++)
+        for (int i = 0; i <= _branchCodesTab; i++)
           Offstage(
             offstage: _selectedIndex != i,
             child: TickerMode(
@@ -894,6 +913,8 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
         return const AiProductDiscoveryScreen();
       case 11:
         return const CompanyCustomersMarketingScreen(isEmbedded: true);
+      case _branchCodesTab:
+        return const BranchCodesScreen();
       default:
         return _buildCampaignsDashboard(firestore, strings, isAr);
     }

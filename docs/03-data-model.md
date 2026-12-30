@@ -16,7 +16,7 @@
 | `company_products/{id}` | كتالوج منتجات الشركة (باركود، اسم، براند) | الأدمن، والشريك لشركته، والمجهول لشركة في `public_company_slugs` بس، والاستعلام لازم يحدد `companySlug` (TAG-71) | الأدمن |
 | `company_gifts/{giftId}` | مخزون الهدايا والفواتشر (`CompanyGiftModel`، دفعات توريد) | الأدمن والشريك | الأدمن |
 | `gift_stock_movements/{id}` | حركات المخزون | الأدمن والشريك | الأدمن |
-| `retail_chains/{id}` | السلاسل (`RetailChainModel`) | الأدمن والشريك؛ المجهول `get` بالـ id بس (TAG-71) | الأدمن |
+| `retail_chains/{id}` | السلاسل (`RetailChainModel`؛ `nameEn` اختياري: الاسم في أبلكيشن المندوب، TAG-270) | الأدمن والشريك؛ المجهول `get` بالـ id بس (TAG-71) | الأدمن |
 | `branches/{id}` | الفروع (`BranchModel`، توقيع الفاتورة، كود الفرع) | الأدمن والشريك؛ المجهول `get` بالـ id، و`list` بس بفلتر `retailChainId` (`==`/`in`). حملة «كل الفروع» من غير سلسلة: callable `listCampaignBranches` (TAG-71) | الأدمن |
 | `chain_products_catalog/{id}` | أسعار المنتجات في السلاسل | الأدمن | الأدمن |
 | `daily_campaign_branch_sales/{id}` | ملخص جاهز لكل حملة وفرع ويوم (الشكل تحت الجدول). TAG-267 | الأدمن، والشريك لشركته، ويوزر الحملة لحملته بس | السيرفر بس، ولا حتى الأدمن |
@@ -37,6 +37,9 @@
 | `whatsapp_*` (inbound, status, outbox, sender_links, webhook_config, webhook_campaigns) | WhatsApp | الأدمن | السيرفر بس |
 | `rateLimits`, `loginThrottle` | حماية من الإساءة | محدش | السيرفر بس |
 | `receipt_claim_locks/{campaignId}_{branch}_{yyyymmdd}_{trans}` | قفل صرف نفس البون برقمين، كامل ومختصر (TAG-165). وللرقم الكامل `print` = الوقت والإجمالي والسطور وقت أول صرف (TAG-234) | محدش | السيرفر بس، جوه transaction الصرف |
+| `rep_branch_access/{branchId}` | TAG-270: كود دخول الفرع (`codeHmac`, `codeVersion`, `sessionEpoch`, `status`: `active`/`disabled`/`replaced`). الكود نفسه مش متخزن | محدش | السيرفر بس (`setRepBranchCode`) |
+| `rep_device_links/{uid}` | TAG-270: الموبايل اللي دخل بكود فرع (`branchId`, `sessionEpoch`, `lastSeenAt`, `expireAt` بـ TTL) | محدش | السيرفر بس (`repAccess`) |
+| `rep_app_config/sign_in` | TAG-270: `defaultChainId`، السلسلة اللي الأبلكيشن بيفتح عليها | محدش | السيرفر بس |
 | `events/{id}/stock_used/{bucket}` | هدايا اتصرفت ولسه ما اتخصمتش من `allocatedPrizes`، مستند لكل فرع (TAG-218) | محدش | السيرفر بس، جوه transaction الصرف |
 | `receipt_scan_results` | نتيجة فحص فاتورة لمدة 15 دقيقة عشان الاستكمال بعد قفل الشاشة (TAG-118) | محدش | السيرفر بس |
 | `shards`, `sharded_counters` (root) | عدادات قديمة | الأدمن | الأدمن |

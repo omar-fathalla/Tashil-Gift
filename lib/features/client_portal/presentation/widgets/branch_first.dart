@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/localization/rep_label.dart';
 import '../../../../core/design/tokens.dart';
 import '../../../../core/localization/app_strings.dart';
 import '../../../company_portal/domain/portal_branch_filter.dart';
@@ -94,7 +95,7 @@ class _BranchPickViewState extends State<BranchPickView> {
             key: const ValueKey('branch_first_all'),
             onPressed: () => widget.onPicked(null),
             icon: const Icon(Icons.apps_rounded),
-            label: Text(widget.allLabel),
+            label: Text(RepLabel.allBranches.or(context, widget.allLabel)),
           ),
         ),
         const SizedBox(height: TashilSpacing.lg),

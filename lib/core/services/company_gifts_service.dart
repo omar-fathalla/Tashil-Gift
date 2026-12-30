@@ -1579,6 +1579,24 @@ class CompanyGiftsService {
 
   /// Calls `decrementCampaignPrize` and returns its result map.
   Future<Map<String, dynamic>> _invokeDecrementCallable(Map<String, dynamic> body) async {
+    return trackClaim(() => _sendDecrement(body));
+  }
+
+  /// Public for tests.
+  static Future<T> trackClaim<T>(Future<T> Function() send) async {
+    _claimsOnTheWay++;
+    try {
+      return await send();
+    } finally {
+      _claimsOnTheWay--;
+    }
+  }
+
+  /// TAG-244: a gift is being claimed right now, on any screen.
+  static bool get claimOnTheWay => _claimsOnTheWay > 0;
+  static int _claimsOnTheWay = 0;
+
+  Future<Map<String, dynamic>> _sendDecrement(Map<String, dynamic> body) async {
     if (kFirebaseEmulator) {
       return await _callDecrementOnLoopback(body);
     }

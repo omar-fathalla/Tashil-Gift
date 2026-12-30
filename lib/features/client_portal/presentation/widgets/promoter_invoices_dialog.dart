@@ -10,6 +10,7 @@ import 'package:http/http.dart' as http;
 
 import '../../../../core/utils/receipt_photo_upload.dart';
 import '../../../../core/widgets/report_scope_line.dart';
+import '../../../../core/widgets/rep_app_scope.dart';
 import '../../../../core/widgets/saved_data_notice.dart';
 import '../../../../core/design/m3_scope.dart';
 import '../../../../core/design/tokens.dart';
@@ -26,6 +27,7 @@ import '../../../../core/services/accepted_copy_lookup.dart';
 import '../../../../core/services/company_products_service.dart';
 import '../../../../core/services/retail_chains_service.dart';
 import '../../../../core/localization/app_strings.dart';
+import '../../../../core/localization/rep_label.dart';
 import '../../../../core/constants/country_currency_config.dart';
 import '../../../../core/utils/arabic_numbers_utils.dart';
 import '../../../../core/utils/canonical_branch_resolver.dart';
@@ -511,6 +513,11 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
     // and never the first campaign branch when the text is still uncertain.
     return CanonicalBranchResolver.pickCampaignName(clean, canonicalBranches) ?? clean;
   }
+
+  /// TAG-278, the rep app: the branch was chosen at sign-in, so the log shows
+  /// that branch and offers no other.
+  bool get _onOwnBranch =>
+      RepAppScope.of(context) && _pinnedBranch != null && _pinnedBranch == _selectedBranch;
 
   // TAG-198: the same saved choice as the page and «الرصيد».
   final RepBranchStore _branchStore = RepBranchStore();
@@ -1167,7 +1174,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(strings.promoterInvoicesDialogTitle, maxLines: 1, overflow: TextOverflow.ellipsis),
+        Text(RepAppScope.of(context) ? strings.repMenuInvoices : strings.promoterInvoicesDialogTitle, maxLines: 1, overflow: TextOverflow.ellipsis),
         Text(
           '${widget.event.eventName} — ${widget.event.targetCompany}',
           maxLines: 1,
@@ -1378,7 +1385,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
                 ),
             ]),
             const SizedBox(height: TashilSpacing.md),
-          ] else if (_pickable.isNotEmpty) ...[
+          ] else if (_pickable.isNotEmpty && !_onOwnBranch) ...[
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.lg),
               child: BranchHeader(
@@ -1987,7 +1994,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
                               : null,
                         ),
                         icon: const Icon(Icons.zoom_in_rounded),
-                        label: Text(strings.receiptZoomImage),
+                        label: Text(RepLabel.photo.or(context, strings.receiptZoomImage)),
                       ),
                     ),
                   ),
@@ -3142,7 +3149,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
                       onViewAccepted();
                     },
                     icon: const Icon(Icons.visibility_outlined),
-                    label: Text(isAr ? 'عرض في المقبولة' : 'View in Accepted'),
+                    label: Text(RepLabel.accepted.or(ctx, isAr ? 'عرض في المقبولة' : 'View in Accepted')),
                   ),
                 // Primary Action Button (Game / Choice / Direct Claim)
                 if (noRuleStock)
@@ -3178,7 +3185,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
                         );
                       },
                       icon: const Icon(Icons.card_giftcard_rounded),
-                      label: Text(isAr ? 'اختيار وتسليم الهدية للعميل الآن' : 'Pick & Claim Gift Now'),
+                      label: Text(RepLabel.pick.or(ctx, isAr ? 'اختيار وتسليم الهدية للعميل الآن' : 'Pick & Claim Gift Now')),
                     )
                   else if (!consumingLadder && isWheel)
                     FilledButton.icon(
@@ -3202,7 +3209,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
                         );
                       },
                       icon: const Icon(Icons.rotate_right_rounded),
-                      label: Text(isAr ? 'تدوير العجلة لتحديد الهدية' : 'Spin Wheel for Gift'),
+                      label: Text(RepLabel.spin.or(ctx, isAr ? 'تدوير العجلة لتحديد الهدية' : 'Spin Wheel for Gift')),
                     )
                   else if (!consumingLadder && isScratch)
                     FilledButton.icon(
@@ -3221,7 +3228,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
                         );
                       },
                       icon: const Icon(Icons.auto_awesome_rounded),
-                      label: Text(isAr ? 'خربشة الكارت لكشف الهدية' : 'Scratch Card for Gift'),
+                      label: Text(RepLabel.scratch.or(ctx, isAr ? 'خربشة الكارت لكشف الهدية' : 'Scratch Card for Gift')),
                     )
                   else if (!consumingLadder && isDirect)
                     FilledButton.icon(
@@ -3245,7 +3252,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
                         );
                       },
                       icon: const Icon(Icons.check_circle_outline_rounded),
-                      label: Text(isAr ? 'صرف وتسليم الهدية للعميل' : 'Deliver Gift to Customer'),
+                      label: Text(RepLabel.handOver.or(ctx, isAr ? 'صرف وتسليم الهدية للعميل' : 'Deliver Gift to Customer')),
                     ),
                 ],
               ],

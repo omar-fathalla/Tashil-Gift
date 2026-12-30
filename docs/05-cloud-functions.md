@@ -2,7 +2,7 @@
 
 * Node 22، CommonJS، `firebase-functions` v7 (gen2)، `firebase-admin` v14.
 * كلها في `us-central1` بـ 256MiB. الـ callables عليها `enforceAppCheck: true`.
-* الأسرار (Secret Manager): `GEMINI_API_KEY`, `WAHA_API_KEY`, `WAHA_WEBHOOK_SECRET`.
+* الأسرار (Secret Manager): `GEMINI_API_KEY`, `WAHA_API_KEY`, `WAHA_WEBHOOK_SECRET`, `REP_CODE_SECRET` (TAG-270، لازم يتعمل قبل النشر).
 * نقطة الدخول: `functions/index.js`، و`security_functions.js` بيتدمج فيه بـ `Object.assign`.
 
 ## الدوال المنشورة
@@ -39,6 +39,7 @@
 | `onEventWrittenBranchStockAlerts` | Firestore `onDocumentWritten` على `events/{id}` | `branch_stock_alerts.js` | TAG-152: بيحسب رصيد كل فرع (من غير الصفوف العامة لو الحملة فيها صفوف فروع) ويكتب/يقفل `branch_stock_alerts/{eventId}__{branchKey}`. بيكتب بس لو رصيد الفرع اتغير وهو تحت الحد، أو اترجع فوقه، أو الحملة وقفت، أو الفرع اتشال؛ الفرع اللي متخصصلوش حاجة (`allocated` = 0) ما بيتنبهش. الحد: `events.lowBranchStockThreshold` ← `system_settings/stock_alerts.lowBranchStockThreshold` (كاش 60 ثانية) ← 10. أي خطأ بيتسجّل في اللوج بس وما بيأثرش على الصرف |
 | `onReceiptPhotoPending` | Firestore `onDocumentCreated` على `receipts_transactions/{receiptId}/pending_photos/{photoId}` (512MiB، إعادة محاولة جوه الدالة) | `receipt_photo_store.js` | TAG-221: يجمّع أجزاء الصورة، يرفعها (`ifGenerationMatch: 0`)، يحط اللينك في الفاتورة في transaction، وبعدين يمسح الأجزاء |
 | `sweepPendingReceiptPhotos` | schedule `every 30 minutes` (512MiB) | `receipt_photo_store.js` | TAG-221: الفواتير اللي لسه `photo_upload.pending` بعد ما الـ trigger فشل |
+| `cleanupReceiptInbox` | schedule كل يوم 3:30 الفجر Africa/Cairo (512MiB) | `receipt_inbox.js` | TAG-271: مسح `receipt_inbox` بعد 7 أيام من آخر الحملة، ومعاه الصور اللي مفيش فاتورة بتستعملها |
 | `onStockUsedWritten` | Firestore `onDocumentWritten` على `events/{id}/stock_used/{bucket}` | `stock_used.js` | TAG-218: بيستنى 5 ثواني بعد الصرف وينقل خصم كل الفروع على `allocatedPrizes` في كتابة واحدة. شغال مع مفتاح `system_settings/claims.branchStockQueue` |
 | `onReceiptWrittenDailySummary` | Firestore `onDocumentWritten` على `receipts_transactions/{id}` | `daily_summary.js` | TAG-263: بيحدّث ملخص «حملة × فرع × يوم» في `daily_campaign_branch_sales`. بيطرح اللي الفاتورة ضافته قبل كده (`daily_summary_receipts/{receiptId}`) ويضيف الحالي في transaction، والترتيب بـ `updateTime`. الفاتورة بتتقري برّه الـ transaction علشان الصرف ما يستناش. مقفول لحد ما `system_settings/daily_summary.write` يبقى `true` |
 | `onEventWrittenDailySummary` | Firestore `onDocumentWritten` على `events/{id}` | `daily_summary.js` | TAG-263: لما قايمة فروع الحملة تتغيّر بس، بيعيد حساب الفواتير اللي فرعها اتغيّر |
@@ -46,6 +47,9 @@
 | `listCampaignBranches` | callable (rate limit `campaignBranches`) | `public_company_slugs.js` | TAG-71: فروع حملة شغالة مالهاش `branchIds` ولا سلسلة (نفس نتيجة `getBranchesForEvent`) بالحقول اللي الفحص بيستعملها بس (من غير السجل التجاري)، للمندوب الـ anonymous |
 | `saveCampaignProductSet` | callable (staff، 1GiB، 540s) | `campaign_product_set.js`, `product_set.js` | TAG-101: `write` يكتب version جديد لمنتجات القواعد (BulkWriter، مستند `_meta_` آخر حاجة، ويرفض لو التساويين ما اتحققوش) ويرجّع الملخصات. `prune` يمسح الـ versions اللي الحملة مش بتقراها |
 | `resolveReceiptProductSets` | callable | `campaign_product_set.js` | TAG-101: صفحة المندوب تبعت سطور الفاتورة (≤80) وترجع أعضاء كل قاعدة set-backed اللي السطور دي لمستهم بس (2 إلى 6 استعلامات). الحملة لازم تكون نشطة لغير الـ staff |
+| `repSignInDirectory` | callable (rate limit `repDirectory`) | `rep_access.js` | TAG-270: السلاسل والفروع اللي ليها كود شغال، والسلسلة الافتراضية |
+| `repAccess` | callable | `rep_access.js` | TAG-270: `activate` (كود الفرع، بحد محاولات لكل موبايل وشبكة) بيربط الـ uid بالفرع ويرجّع الشركات والحملات الشغالة فيه، و`status` بيقول لسه داخل ولا اتخرّج. ما بيأثرش على قبول الفواتير ولا الرصيد |
+| `setRepBranchCode` | callable (`super_admin` بس) | `rep_access.js` | TAG-270: `status` / `create` (الكود بيرجع مرة واحدة) / `createMissing` / `disable` / `setDefaultChain` |
 
 على فرع `feat/tag18-auto-activate` (TAG-18، In Review): `auto_activate_campaigns.js` للتفعيل التلقائي يوم البداية.
 

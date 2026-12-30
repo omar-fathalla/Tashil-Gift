@@ -13,6 +13,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'core/config/app_env.dart';
 import 'core/config/firebase_env_options.dart';
 import 'core/services/app_check_bootstrap.dart';
 import 'core/services/e2e_semantics.dart';
@@ -28,6 +29,7 @@ import 'core/services/firebase_service.dart';
 import 'core/utils/app_url_paths.dart';
 import 'core/utils/app_url_strategy.dart';
 import 'core/widgets/env_badge.dart';
+import 'core/widgets/env_config_error_app.dart';
 import 'core/widgets/campaign_suspended_screen.dart';
 import 'features/auth/presentation/auth_screen.dart';
 import 'features/games/presentation/emulator_fixture_gift_claim_screen.dart';
@@ -67,15 +69,16 @@ void main() async {
   // App Check activation and the device id are bounded (they are optional).
   // FIREBASE_EMULATOR uses a demo- project and localhost ports only.
   // APP_ENV picks the project: prod (default, tashil-gift) or dev
-  // (tashil-gift-dev). A dev build without its config stops here instead of
-  // falling back to production.
+  // (tashil-gift-dev). A dev build without its config, or an Android build
+  // whose flavor does not match (TAG-238), stops here instead of falling back
+  // to production.
   final FirebaseOptions firebaseOptions;
   try {
     firebaseOptions = kFirebaseEmulator
         ? kFirebaseEmulatorOptions
         : currentEnvFirebaseOptions;
-  } on DevFirebaseConfigMissing catch (e) {
-    runApp(_EnvConfigErrorApp(message: e.toString()));
+  } on EnvConfigException catch (e) {
+    runApp(EnvConfigErrorApp(error: e));
     return;
   }
   if (kFirebaseEmulator) {
@@ -477,6 +480,8 @@ class MyApp extends ConsumerWidget {
     _updateChecker.start();
     return MaterialApp(
       title: 'Tashil Gift',
+      // On a debug dev build Flutter's DEBUG ribbon would cover the DEV one.
+      debugShowCheckedModeBanner: !kIsDevEnv,
       scaffoldMessengerKey: _updateMessengerKey,
       theme: AppTheme.getLightTheme(),
       darkTheme: AppTheme.getDarkTheme(),
@@ -561,32 +566,5 @@ class AdminAuthGuard extends ConsumerWidget {
     } catch (_) {
       return const AuthScreen();
     }
-  }
-}
-
-
-
-
-/// Shown only by an APP_ENV=dev build whose dev Firebase config is missing.
-class _EnvConfigErrorApp extends StatelessWidget {
-  const _EnvConfigErrorApp({required this.message});
-  final String message;
-
-  @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      debugShowCheckedModeBanner: false,
-      home: Scaffold(
-        body: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: SelectableText(
-              'بيئة التطوير (dev) لسه ما اتظبطتش.\n\n$message',
-              textAlign: TextAlign.center,
-            ),
-          ),
-        ),
-      ),
-    );
   }
 }

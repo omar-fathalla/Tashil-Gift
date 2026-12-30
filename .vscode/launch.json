@@ -28,11 +28,24 @@
             ]
         },
         {
-            "name": "Tashil Gift DEV (Auto Device)",
+            "name": "Tashil Gift DEV (Android)",
             "request": "launch",
             "type": "dart",
             "program": "lib/main.dart",
             "args": [
+                "--flavor",
+                "dev",
+                "--dart-define=APP_ENV=dev"
+            ]
+        },
+        {
+            "name": "Tashil Gift Reps DEV (Android)",
+            "request": "launch",
+            "type": "dart",
+            "program": "lib/main_rep.dart",
+            "args": [
+                "--flavor",
+                "dev",
                 "--dart-define=APP_ENV=dev"
             ]
         },
