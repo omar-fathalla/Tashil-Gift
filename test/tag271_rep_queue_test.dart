@@ -16,13 +16,25 @@ import 'package:flutter_test/flutter_test.dart';
 /// Reversible, and the plain text is not in the file. [lost]: a new key.
 class FakeCipher implements RepQueueCipher {
   bool lost = false;
+
+  /// The next seal waits for this, or fails with it.
+  Completer<void>? hold;
+  void failNext() => hold = Completer<void>()
+    ..future.ignore()
+    ..completeError(StateError('disk'));
   @override
-  Future<Uint8List> seal(Uint8List plain) async =>
-      Uint8List.fromList([for (final b in plain) b ^ 0x5a]);
+  Future<Uint8List> seal(Uint8List plain) async {
+    final wait = hold;
+    hold = null;
+    await wait?.future;
+    return _flip(plain);
+  }
+
+  Uint8List _flip(Uint8List bytes) => Uint8List.fromList([for (final b in bytes) b ^ 0x5a]);
   @override
   Future<Uint8List> open(Uint8List sealed) async {
     if (lost) throw const RepQueueUnreadable();
-    return seal(sealed);
+    return _flip(sealed);
   }
 }
 
@@ -129,6 +141,39 @@ void main() {
       await store.removeUnreadable();
       expect(files(), isEmpty);
     });
+
+    test('TAG-294: a receipt removed during a change stays removed', () async {
+      await add('a-1');
+      final hold = cipher.hold = Completer<void>();
+      final updated = store.update('a-1', (i) => i.seenAtMs = 1);
+      while (cipher.hold != null) {
+        await Future<void>.delayed(Duration.zero);
+      }
+      // Another store of the same folder waits too.
+      final removed = RepQueueStore(dir, cipher).remove('a-1');
+      final late = store.update('a-1', (i) => i.seenAtMs = 2);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      hold.complete();
+      expect((await updated)!.seenAtMs, 1);
+      await removed;
+      expect(await late, isNull);
+      expect(files(), isEmpty);
+    });
+
+    test('TAG-294: a failed change does not stop the next ones', () async {
+      await add('a-1');
+      cipher.failNext();
+      final failed = expectLater(store.update('a-1', (i) => i.seenAtMs = 1), throwsStateError);
+      expect((await store.update('a-1', (i) => i.seenAtMs = 2))!.seenAtMs, 2);
+      await failed;
+
+      // add cleans up after itself while it holds the turn.
+      cipher.failNext();
+      await expectLater(add('b-2', parts: 2), throwsStateError);
+      expect(files(), ['a-1.item', 'a-1_0.photo']);
+      await add('c-3');
+      expect((await store.load()).map((i) => i.id), ['a-1', 'c-3']);
+    }, timeout: const Timeout(Duration(seconds: 10)));
 
     test('sweep takes orphans and half files, only when old', () async {
       await add('a-1');
