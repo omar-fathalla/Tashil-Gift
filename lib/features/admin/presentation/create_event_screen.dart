@@ -5458,7 +5458,7 @@ alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.ce
                     children: [
                       Row(
                         children: [
-                          Icon(Icons.storefront_rounded, size: 18, color: colorScheme.onPrimaryFixedVariant),
+                          Icon(Icons.storefront_rounded, size: 18, color: colorScheme.primary),
                           const SizedBox(width: 6),
                           Expanded(
                             child: Text(

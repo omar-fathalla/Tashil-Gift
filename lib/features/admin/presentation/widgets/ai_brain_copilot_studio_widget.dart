@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:http/http.dart' as http;
 import 'package:audioplayers/audioplayers.dart';
@@ -18,6 +17,7 @@ import '../../../../core/utils/responsive.dart';
 import '../../domain/ai_directive_model.dart';
 import 'ai_model_switcher_dialog.dart';
 import '../../../../core/services/firebase_scope.dart';
+import '../../../../core/theme/admin_look.dart';
 
 class AiBrainCoPilotStudioWidget extends ConsumerStatefulWidget {
   final String? initialInvoiceContext;
@@ -38,7 +38,7 @@ class AiBrainCoPilotStudioWidget extends ConsumerStatefulWidget {
 }
 
 class _AiBrainCoPilotStudioWidgetState extends ConsumerState<AiBrainCoPilotStudioWidget> {
-  ColorScheme get colorScheme => Theme.of(context).colorScheme;
+  ColorScheme get colorScheme => adminColors(context);
 
   final TextEditingController _promptController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
@@ -207,7 +207,7 @@ class _AiBrainCoPilotStudioWidgetState extends ConsumerState<AiBrainCoPilotStudi
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(strings.micPermissionDenied, style: GoogleFonts.cairo()),
+            content: Text(strings.micPermissionDenied, style: adminText(context)),
             backgroundColor: colorScheme.onErrorContainer,
           ),
         );
@@ -259,8 +259,7 @@ class _AiBrainCoPilotStudioWidgetState extends ConsumerState<AiBrainCoPilotStudi
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(strings.recordingTooShort, style: GoogleFonts.cairo()),
-            backgroundColor: colorScheme.onSecondaryFixedVariant,
+            content: Text(strings.recordingTooShort, style: adminText(context)),
           ),
         );
       }
@@ -368,20 +367,18 @@ class _AiBrainCoPilotStudioWidgetState extends ConsumerState<AiBrainCoPilotStudi
       SnackBar(
         content: Row(
           children: [
-            const Icon(Icons.paste_rounded, color: Colors.white, size: 18),
+            Icon(Icons.paste_rounded, color: adminColors(context).onInverseSurface, size: 18),
             const SizedBox(width: 8),
             Expanded(
               child: Text(
                 strings.pasteImageSuccess,
-                style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 12.5),
+                style: adminText(context, fontWeight: FontWeight.bold, fontSize: 12.5),
               ),
             ),
           ],
         ),
-        backgroundColor: colorScheme.primary,
         duration: const Duration(seconds: 2),
         behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
       ),
     );
   }
@@ -400,8 +397,7 @@ class _AiBrainCoPilotStudioWidgetState extends ConsumerState<AiBrainCoPilotStudi
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(strings.recordingTooShort, style: GoogleFonts.cairo()),
-            backgroundColor: colorScheme.onSecondaryFixedVariant,
+            content: Text(strings.recordingTooShort, style: adminText(context)),
           ),
         );
       }
@@ -416,22 +412,20 @@ class _AiBrainCoPilotStudioWidgetState extends ConsumerState<AiBrainCoPilotStudi
         SnackBar(
           content: Row(
             children: [
-              const Icon(Icons.check_circle_rounded, color: Colors.white, size: 18),
+              Icon(Icons.check_circle_rounded, color: adminColors(context).onInverseSurface, size: 18),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
                   strings.isAr
                       ? 'تم إيقاف التسجيل وحفظ الفويس كمسودة مرفقة جاهزة للإرسال مع الرسالة 🎙️'
                       : 'Voice recording saved as draft attachment 🎙️',
-                  style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 12.5),
+                  style: adminText(context, fontWeight: FontWeight.bold, fontSize: 12.5),
                 ),
               ),
             ],
           ),
-          backgroundColor: colorScheme.tertiary,
           duration: const Duration(seconds: 2),
           behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
         ),
       );
     }
@@ -628,17 +622,15 @@ class _AiBrainCoPilotStudioWidgetState extends ConsumerState<AiBrainCoPilotStudi
 
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            backgroundColor: colorScheme.tertiary,
             behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
             content: Row(
               children: [
-                const Icon(Icons.check_circle_rounded, color: Colors.white, size: 20),
+                Icon(Icons.check_circle_rounded, color: adminColors(context).onInverseSurface, size: 20),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
                     'تم اعتماد وتثبيت المعيار (${directive.id}) بنجاح في عقل الذكاء الاصطناعي!',
-                    style: GoogleFonts.cairo(fontWeight: FontWeight.bold, color: Colors.white),
+                    style: adminText(context, fontWeight: FontWeight.bold),
                   ),
                 ),
               ],
@@ -654,8 +646,8 @@ class _AiBrainCoPilotStudioWidgetState extends ConsumerState<AiBrainCoPilotStudi
         });
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            backgroundColor: Theme.of(context).colorScheme.error,
-            content: Text('تعذر اعتماد المعيار: $e', style: GoogleFonts.cairo()),
+            backgroundColor: adminColors(context).error,
+            content: Text('تعذر اعتماد المعيار: $e', style: adminText(context)),
           ),
         );
       }
@@ -705,8 +697,8 @@ class _AiBrainCoPilotStudioWidgetState extends ConsumerState<AiBrainCoPilotStudi
         });
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            backgroundColor: Theme.of(context).colorScheme.error,
-            content: Text('تعذر إتمام المحاكاة التجريبية: $e', style: GoogleFonts.cairo()),
+            backgroundColor: adminColors(context).error,
+            content: Text('تعذر إتمام المحاكاة التجريبية: $e', style: adminText(context)),
           ),
         );
       }
@@ -792,8 +784,7 @@ class _AiBrainCoPilotStudioWidgetState extends ConsumerState<AiBrainCoPilotStudi
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
+    final colorScheme = adminColors(context);
     final isAr = ref.isArabic;
     final currentDirectives = ref.watch(aiDirectivesStreamProvider).value ?? [];
 
@@ -844,7 +835,8 @@ class _AiBrainCoPilotStudioWidgetState extends ConsumerState<AiBrainCoPilotStudi
                       isAr
                           ? 'جاري جلب صورة البون للاستوديو...'
                           : 'Fetching receipt image...',
-                      style: GoogleFonts.cairo(
+                      style: adminText(
+                        context,
                         fontSize: 12,
                         color: colorScheme.onSurfaceVariant,
                       ),
@@ -882,7 +874,8 @@ class _AiBrainCoPilotStudioWidgetState extends ConsumerState<AiBrainCoPilotStudi
                     const SizedBox(width: M3Spacing.xs),
                     Text(
                       AppStrings.of(ref).transcribingAudio,
-                      style: GoogleFonts.cairo(
+                      style: adminText(
+                        context,
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
                         color: colorScheme.primary,
@@ -913,17 +906,10 @@ class _AiBrainCoPilotStudioWidgetState extends ConsumerState<AiBrainCoPilotStudi
           child: Container(
             decoration: BoxDecoration(
               color: colorScheme.surfaceContainerLowest,
-              borderRadius: BorderRadius.circular(20),
+              borderRadius: BorderRadius.circular(16),
               border: Border.all(
                 color: colorScheme.outlineVariant.withValues(alpha: 0.5),
               ),
-              boxShadow: [
-                BoxShadow(
-                  color: colorScheme.shadow.withValues(alpha: 0.03),
-                  blurRadius: 12,
-                  offset: const Offset(0, 4),
-                ),
-              ],
             ),
             clipBehavior: Clip.antiAlias,
             child: studioColumn,
@@ -949,63 +935,74 @@ class _AiBrainCoPilotStudioWidgetState extends ConsumerState<AiBrainCoPilotStudi
         children: [
           Row(
             children: [
-              // Dynamic AI Model & Agent Mode interactive badge
-              Tooltip(
-                message: isAr ? 'انقر لتبديل نموذج الذكاء الاصطناعي ونمط الوكيل' : 'Click to switch AI model & agent mode',
-                child: InkWell(
-                  onTap: () => AiModelSwitcherDialog.show(context),
-                  borderRadius: BorderRadius.circular(20),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: colorScheme.tertiaryContainer,
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: colorScheme.tertiaryFixedDim),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          width: 8,
-                          height: 8,
+              Expanded(
+                child: Wrap(
+                  spacing: 10,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    // Dynamic AI Model & Agent Mode interactive badge
+                    Tooltip(
+                      message: isAr ? 'انقر لتبديل نموذج الذكاء الاصطناعي ونمط الوكيل' : 'Click to switch AI model & agent mode',
+                      child: InkWell(
+                        onTap: () => AiModelSwitcherDialog.show(context),
+                        borderRadius: BorderRadius.circular(16),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                           decoration: BoxDecoration(
-                            color: colorScheme.tertiary,
-                            shape: BoxShape.circle,
+                            color: colorScheme.tertiaryContainer,
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(color: colorScheme.tertiaryFixedDim),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Container(
+                                width: 8,
+                                height: 8,
+                                decoration: BoxDecoration(
+                                  color: colorScheme.tertiary,
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              Flexible(
+                                child: Text(
+                                  '$activeModelName • ${isAr ? activeMode.labelAr : activeMode.labelEn}',
+                                  style: adminText(
+                                    context,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.bold,
+                                    color: colorScheme.onTertiaryContainer,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              Icon(Icons.tune_rounded, size: 13, color: colorScheme.onTertiaryContainer),
+                            ],
                           ),
                         ),
-                        const SizedBox(width: 6),
-                        Text(
-                          '$activeModelName • ${isAr ? activeMode.labelAr : activeMode.labelEn}',
-                          style: GoogleFonts.cairo(
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
-                            color: colorScheme.onTertiaryContainer,
-                          ),
-                        ),
-                        const SizedBox(width: 4),
-                        Icon(Icons.tune_rounded, size: 13, color: colorScheme.onTertiaryContainer),
-                      ],
+                      ),
                     ),
-                  ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: colorScheme.primaryContainer.withValues(alpha: 0.5),
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: Text(
+                        isAr ? '$directivesCount معياراً معتمداً' : '$directivesCount Active Directives',
+                        style: adminText(
+                          context,
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                          color: colorScheme.primary,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(width: 10),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: colorScheme.primaryContainer.withValues(alpha: 0.5),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Text(
-                  isAr ? '$directivesCount معياراً معتمداً' : '$directivesCount Active Directives',
-                  style: GoogleFonts.cairo(
-                    fontSize: 11,
-                    fontWeight: FontWeight.bold,
-                    color: colorScheme.primary,
-                  ),
-                ),
-              ),
-              const Spacer(),
               IconButton(
                 icon: const Icon(Icons.delete_outline_rounded, size: 20),
                 tooltip: isAr ? 'مسح المحادثة' : 'Clear Chat',
@@ -1034,7 +1031,7 @@ class _AiBrainCoPilotStudioWidgetState extends ConsumerState<AiBrainCoPilotStudi
                   avatar: Icon(Icons.analytics_rounded, size: 15, color: colorScheme.primary),
                   label: Text(
                     isAr ? '📊 تحليل اتجاهات الرفض (Trends)' : '📊 Rejection Trends',
-                    style: GoogleFonts.cairo(fontSize: 11.5, fontWeight: FontWeight.bold, color: colorScheme.primary),
+                    style: adminText(context, fontSize: 11.5, fontWeight: FontWeight.bold, color: colorScheme.primary),
                   ),
                   backgroundColor: colorScheme.primary.withValues(alpha: 0.08),
                   side: BorderSide(color: colorScheme.primary.withValues(alpha: 0.3)),
@@ -1059,7 +1056,7 @@ class _AiBrainCoPilotStudioWidgetState extends ConsumerState<AiBrainCoPilotStudi
 
   Widget _buildQuickActionChip(String label, String promptText, ColorScheme colorScheme) {
     return ActionChip(
-      label: Text(label, style: GoogleFonts.cairo(fontSize: 11.5, fontWeight: FontWeight.bold)),
+      label: Text(label, style: adminText(context, fontSize: 11.5, fontWeight: FontWeight.bold)),
       backgroundColor: colorScheme.surface,
       side: BorderSide(color: colorScheme.outlineVariant.withValues(alpha: 0.6)),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
@@ -1080,21 +1077,10 @@ class _AiBrainCoPilotStudioWidgetState extends ConsumerState<AiBrainCoPilotStudi
             Container(
               padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [colorScheme.primary, colorScheme.onPrimaryFixedVariant],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
+                color: colorScheme.primary,
                 shape: BoxShape.circle,
-                boxShadow: [
-                  BoxShadow(
-                    color: colorScheme.primary.withValues(alpha: 0.3),
-                    blurRadius: 8,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
               ),
-              child: const Icon(Icons.psychology_rounded, size: 20, color: Colors.white),
+              child: Icon(Icons.psychology_rounded, size: 20, color: colorScheme.onPrimary),
             ),
             const SizedBox(width: 12),
           ],
@@ -1109,7 +1095,7 @@ class _AiBrainCoPilotStudioWidgetState extends ConsumerState<AiBrainCoPilotStudi
                     runSpacing: 8,
                     children: msg.attachedImages.map((img) {
                       return ClipRRect(
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius: BorderRadius.circular(12),
                         child: Container(
                           width: 100,
                           height: 120,
@@ -1157,7 +1143,8 @@ class _AiBrainCoPilotStudioWidgetState extends ConsumerState<AiBrainCoPilotStudi
                                   msg.text.startsWith('🎙️ Voice note')))) ...[
                         SelectableText(
                           msg.text,
-                          style: GoogleFonts.cairo(
+                          style: adminText(
+                            context,
                             fontSize: 13.5,
                             height: 1.6,
                             color: isUser ? colorScheme.onPrimary : colorScheme.onSurface,
@@ -1181,16 +1168,15 @@ class _AiBrainCoPilotStudioWidgetState extends ConsumerState<AiBrainCoPilotStudi
                               const SizedBox(width: 4),
                               Text(
                                 '${msg.modelNameUsed ?? "Gemini"} • ${msg.durationSeconds != null ? "${msg.durationSeconds!.toStringAsFixed(1)}s" : "< 1s"}',
-                                style: GoogleFonts.sourceCodePro(
-                                  fontSize: 10,
+                                style: adminStyle(context, TextStyle(fontFamily: 'monospace', fontSize: 10,
                                   fontWeight: FontWeight.w600,
-                                  color: colorScheme.onSurfaceVariant,
-                                ),
+                                  color: colorScheme.onSurfaceVariant)),
                               ),
                               const SizedBox(width: 5),
                               Text(
                                 isAr ? '• فحص مباشر' : '• live telemetry',
-                                style: GoogleFonts.cairo(
+                                style: adminText(
+                                  context,
                                   fontSize: 9.5,
                                   color: colorScheme.onSurfaceVariant.withValues(alpha: 0.8),
                                 ),
@@ -1238,13 +1224,6 @@ class _AiBrainCoPilotStudioWidgetState extends ConsumerState<AiBrainCoPilotStudi
         color: colorScheme.surface,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: colorScheme.primary.withValues(alpha: 0.5), width: 1.5),
-        boxShadow: [
-          BoxShadow(
-            color: colorScheme.primary.withValues(alpha: 0.08),
-            blurRadius: 16,
-            offset: const Offset(0, 4),
-          ),
-        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1270,10 +1249,11 @@ class _AiBrainCoPilotStudioWidgetState extends ConsumerState<AiBrainCoPilotStudi
                   ),
                   child: Text(
                     directive.id,
-                    style: GoogleFonts.cairo(
+                    style: adminText(
+                      context,
                       fontSize: 12,
                       fontWeight: FontWeight.bold,
-                      color: Colors.white,
+                      color: colorScheme.onPrimary,
                     ),
                   ),
                 ),
@@ -1281,21 +1261,22 @@ class _AiBrainCoPilotStudioWidgetState extends ConsumerState<AiBrainCoPilotStudi
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                   decoration: BoxDecoration(
-                    color: cat.color.withValues(alpha: 0.12),
+                    color: cat.resolveColor(colorScheme).withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: cat.color.withValues(alpha: 0.3)),
+                    border: Border.all(color: cat.resolveColor(colorScheme).withValues(alpha: 0.3)),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(cat.icon, size: 13, color: cat.color),
+                      Icon(cat.icon, size: 13, color: cat.resolveColor(colorScheme)),
                       const SizedBox(width: 4),
                       Text(
                         cat.getLabel(isAr),
-                        style: GoogleFonts.cairo(
+                        style: adminText(
+                          context,
                           fontSize: 11,
                           fontWeight: FontWeight.bold,
-                          color: cat.color,
+                          color: cat.resolveColor(colorScheme),
                         ),
                       ),
                     ],
@@ -1304,11 +1285,9 @@ class _AiBrainCoPilotStudioWidgetState extends ConsumerState<AiBrainCoPilotStudi
                 const Spacer(),
                 Text(
                   directive.code,
-                  style: GoogleFonts.sourceCodePro(
-                    fontSize: 10.5,
+                  style: adminStyle(context, TextStyle(fontFamily: 'monospace', fontSize: 10.5,
                     fontWeight: FontWeight.bold,
-                    color: colorScheme.onSurfaceVariant,
-                  ),
+                    color: colorScheme.onSurfaceVariant)),
                 ),
               ],
             ),
@@ -1322,12 +1301,12 @@ class _AiBrainCoPilotStudioWidgetState extends ConsumerState<AiBrainCoPilotStudi
                 // Title
                 Text(
                   directive.getTitle(isAr),
-                  style: GoogleFonts.cairo(fontSize: 15, fontWeight: FontWeight.bold),
+                  style: adminText(context, fontSize: 15, fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 6),
                 Text(
                   directive.getDescription(isAr),
-                  style: GoogleFonts.cairo(fontSize: 13, height: 1.5, color: colorScheme.onSurfaceVariant),
+                  style: adminText(context, fontSize: 13, height: 1.5, color: colorScheme.onSurfaceVariant),
                 ),
                 const SizedBox(height: 12),
 
@@ -1338,19 +1317,19 @@ class _AiBrainCoPilotStudioWidgetState extends ConsumerState<AiBrainCoPilotStudi
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
                       color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: BorderRadius.circular(12),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
                           isAr ? 'خطوات المعالجة المنطقية الخوارزمية:' : 'Algorithmic Logic Steps:',
-                          style: GoogleFonts.cairo(fontSize: 11.5, fontWeight: FontWeight.bold, color: colorScheme.primary),
+                          style: adminText(context, fontSize: 11.5, fontWeight: FontWeight.bold, color: colorScheme.primary),
                         ),
                         const SizedBox(height: 4),
                         Text(
                           directive.getLogic(isAr),
-                          style: GoogleFonts.cairo(fontSize: 12, height: 1.5),
+                          style: adminText(context, fontSize: 12, height: 1.5),
                         ),
                       ],
                     ),
@@ -1376,10 +1355,10 @@ class _AiBrainCoPilotStudioWidgetState extends ConsumerState<AiBrainCoPilotStudi
                             children: [
                               Text(
                                 isAr ? 'قبل تطبيق القاعدة (مدخل):' : 'Before / Input:',
-                                style: GoogleFonts.cairo(fontSize: 11, fontWeight: FontWeight.bold, color: colorScheme.onSecondaryContainer),
+                                style: adminText(context, fontSize: 11, fontWeight: FontWeight.bold, color: colorScheme.onSecondaryContainer),
                               ),
                               const SizedBox(height: 2),
-                              Text(directive.exampleInput, style: GoogleFonts.cairo(fontSize: 11.5)),
+                              Text(directive.exampleInput, style: adminText(context, fontSize: 11.5)),
                             ],
                           ),
                         ),
@@ -1398,10 +1377,10 @@ class _AiBrainCoPilotStudioWidgetState extends ConsumerState<AiBrainCoPilotStudi
                             children: [
                               Text(
                                 isAr ? 'بعد تطبيق القاعدة (المخرج):' : 'After / Output:',
-                                style: GoogleFonts.cairo(fontSize: 11, fontWeight: FontWeight.bold, color: colorScheme.onTertiaryContainer),
+                                style: adminText(context, fontSize: 11, fontWeight: FontWeight.bold, color: colorScheme.onTertiaryContainer),
                               ),
                               const SizedBox(height: 2),
-                              Text(directive.exampleOutput, style: GoogleFonts.cairo(fontSize: 11.5)),
+                              Text(directive.exampleOutput, style: adminText(context, fontSize: 11.5)),
                             ],
                           ),
                         ),
@@ -1435,13 +1414,12 @@ class _AiBrainCoPilotStudioWidgetState extends ConsumerState<AiBrainCoPilotStudi
                           msg.isSimulating
                               ? (isAr ? 'جاري الفحص...' : 'Simulating...')
                               : (isAr ? 'محاكاة فحص البون 🧪' : 'Dry-Run Test 🧪'),
-                          style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold),
+                          style: adminText(context, fontSize: 12, fontWeight: FontWeight.bold),
                         ),
                         style: OutlinedButton.styleFrom(
                           foregroundColor: colorScheme.primary,
                           side: BorderSide(color: colorScheme.primary),
                           padding: const EdgeInsets.symmetric(vertical: 12),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                         ),
                       ),
                     ),
@@ -1454,7 +1432,7 @@ class _AiBrainCoPilotStudioWidgetState extends ConsumerState<AiBrainCoPilotStudi
                               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
                               decoration: BoxDecoration(
                                 color: colorScheme.tertiaryContainer,
-                                borderRadius: BorderRadius.circular(10),
+                                borderRadius: BorderRadius.circular(12),
                                 border: Border.all(color: colorScheme.tertiaryFixedDim),
                               ),
                               child: Row(
@@ -1464,7 +1442,8 @@ class _AiBrainCoPilotStudioWidgetState extends ConsumerState<AiBrainCoPilotStudi
                                   const SizedBox(width: 6),
                                   Text(
                                     isAr ? 'معتمد في السحابة ✅' : 'Deployed ✅',
-                                    style: GoogleFonts.cairo(
+                                    style: adminText(
+                                      context,
                                       fontSize: 12,
                                       fontWeight: FontWeight.bold,
                                       color: colorScheme.onTertiaryContainer,
@@ -1479,19 +1458,17 @@ class _AiBrainCoPilotStudioWidgetState extends ConsumerState<AiBrainCoPilotStudi
                                   ? const SizedBox(
                                       width: 16,
                                       height: 16,
-                                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                                    child: CircularProgressIndicator(strokeWidth: 2),
                                     )
                                   : const Icon(Icons.cloud_upload_rounded, size: 18),
                               label: Text(
                                 isAr
                                     ? 'اعتماد سحابي فوراً'
                                     : 'Deploy to Cloud',
-                                style: GoogleFonts.cairo(fontSize: 12.5, fontWeight: FontWeight.bold),
+                                style: adminText(context, fontSize: 12.5, fontWeight: FontWeight.bold),
                               ),
                               style: FilledButton.styleFrom(
-                                backgroundColor: colorScheme.primary,
                                 padding: const EdgeInsets.symmetric(vertical: 12),
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                               ),
                             ),
                     ),
@@ -1533,7 +1510,8 @@ class _AiBrainCoPilotStudioWidgetState extends ConsumerState<AiBrainCoPilotStudi
                 isAr
                     ? (isEligible ? 'نتيجة المحاكاة: مؤهل ومستوفٍ للشروط ✅' : 'نتيجة المحاكاة: غير مؤهل ⚠️')
                     : (isEligible ? 'Dry-Run: Eligible & Verified ✅' : 'Dry-Run: Not Eligible ⚠️'),
-                style: GoogleFonts.cairo(
+                style: adminText(
+                  context,
                   fontSize: 12.5,
                   fontWeight: FontWeight.bold,
                   color: statusColor,
@@ -1544,22 +1522,22 @@ class _AiBrainCoPilotStudioWidgetState extends ConsumerState<AiBrainCoPilotStudi
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                 decoration: BoxDecoration(
                   color: statusColor.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(6),
+                  borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(
                   'Dry-Run In-Memory',
-                  style: GoogleFonts.sourceCodePro(fontSize: 10, fontWeight: FontWeight.bold, color: statusColor),
+                  style: adminStyle(context, TextStyle(fontFamily: 'monospace', fontSize: 10, fontWeight: FontWeight.bold, color: statusColor)),
                 ),
               ),
             ],
           ),
           if (summary.isNotEmpty) ...[
             const SizedBox(height: 6),
-            Text(summary, style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold)),
+            Text(summary, style: adminText(context, fontSize: 12, fontWeight: FontWeight.bold)),
           ],
           if (explanation.isNotEmpty) ...[
             const SizedBox(height: 4),
-            Text(explanation, style: GoogleFonts.cairo(fontSize: 11.5, color: colorScheme.onSurfaceVariant)),
+            Text(explanation, style: adminText(context, fontSize: 11.5, color: colorScheme.onSurfaceVariant)),
           ],
           if (estimatedPrize.isNotEmpty && estimatedPrize != 'غير محدد') ...[
             const SizedBox(height: 6),
@@ -1567,18 +1545,18 @@ class _AiBrainCoPilotStudioWidgetState extends ConsumerState<AiBrainCoPilotStudi
               children: [
                 Text(
                   isAr ? 'الهدية التقديرية:' : 'Estimated Prize:',
-                  style: GoogleFonts.cairo(fontSize: 11, fontWeight: FontWeight.bold, color: colorScheme.primary),
+                  style: adminText(context, fontSize: 11, fontWeight: FontWeight.bold, color: colorScheme.primary),
                 ),
                 const SizedBox(width: 6),
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                   decoration: BoxDecoration(
                     color: colorScheme.primaryContainer,
-                    borderRadius: BorderRadius.circular(6),
+                    borderRadius: BorderRadius.circular(8),
                   ),
                   child: Text(
                     estimatedPrize,
-                    style: GoogleFonts.cairo(fontSize: 11, fontWeight: FontWeight.bold, color: colorScheme.onPrimaryContainer),
+                    style: adminText(context, fontSize: 11, fontWeight: FontWeight.bold, color: colorScheme.onPrimaryContainer),
                   ),
                 ),
               ],
@@ -1598,7 +1576,7 @@ class _AiBrainCoPilotStudioWidgetState extends ConsumerState<AiBrainCoPilotStudi
                   ),
                   child: Text(
                     item,
-                    style: GoogleFonts.cairo(fontSize: 10.5, fontWeight: FontWeight.bold, color: colorScheme.onTertiaryContainer),
+                    style: adminText(context, fontSize: 10.5, fontWeight: FontWeight.bold, color: colorScheme.onTertiaryContainer),
                   ),
                 );
               }).toList(),
@@ -1641,7 +1619,7 @@ class _AiBrainCoPilotStudioWidgetState extends ConsumerState<AiBrainCoPilotStudi
                 const SizedBox(width: 10),
                 Text(
                   isAr ? 'عقل الذكاء الاصطناعي يقوم بالفحص والتفكير...' : 'AI Brain is analyzing and reasoning...',
-                  style: GoogleFonts.cairo(fontSize: 12, color: colorScheme.onSurfaceVariant),
+                  style: adminText(context, fontSize: 12, color: colorScheme.onSurfaceVariant),
                 ),
               ],
             ),
@@ -1685,11 +1663,11 @@ class _AiBrainCoPilotStudioWidgetState extends ConsumerState<AiBrainCoPilotStudi
                   onTap: () => _removeSelectedImage(index),
                   child: Container(
                     padding: const EdgeInsets.all(2),
-                    decoration: const BoxDecoration(
-                      color: Colors.black87,
+                    decoration: BoxDecoration(
+                      color: colorScheme.inverseSurface,
                       shape: BoxShape.circle,
                     ),
-                    child: const Icon(Icons.close_rounded, size: 12, color: Colors.white),
+                    child: Icon(Icons.close_rounded, size: 12, color: colorScheme.onInverseSurface),
                   ),
                 ),
               ),
@@ -1724,12 +1702,12 @@ class _AiBrainCoPilotStudioWidgetState extends ConsumerState<AiBrainCoPilotStudi
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
         color: isUser
-            ? Colors.white.withValues(alpha: 0.15)
+            ? colorScheme.onPrimary.withValues(alpha: 0.15)
             : colorScheme.surface,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
           color: isUser
-              ? Colors.white.withValues(alpha: 0.3)
+              ? colorScheme.onPrimary.withValues(alpha: 0.3)
               : colorScheme.outlineVariant.withValues(alpha: 0.6),
         ),
       ),
@@ -1740,9 +1718,8 @@ class _AiBrainCoPilotStudioWidgetState extends ConsumerState<AiBrainCoPilotStudi
             children: [
               // Play / Pause circular action button
               Material(
-                color: isUser ? Colors.white : colorScheme.primary,
+                color: isUser ? colorScheme.onPrimary : colorScheme.primary,
                 shape: const CircleBorder(),
-                elevation: 1,
                 child: InkWell(
                   customBorder: const CircleBorder(),
                   onTap: () => _playPauseVoiceMessage(msg),
@@ -1751,7 +1728,7 @@ class _AiBrainCoPilotStudioWidgetState extends ConsumerState<AiBrainCoPilotStudi
                     child: Icon(
                       isThisPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
                       size: 20,
-                      color: isUser ? colorScheme.primary : Colors.white,
+                      color: isUser ? colorScheme.primary : colorScheme.onPrimary,
                     ),
                   ),
                 ),
@@ -1767,25 +1744,24 @@ class _AiBrainCoPilotStudioWidgetState extends ConsumerState<AiBrainCoPilotStudi
                         Icon(
                           Icons.graphic_eq_rounded,
                           size: 16,
-                          color: isUser ? Colors.white : colorScheme.primary,
+                          color: isUser ? colorScheme.onPrimary : colorScheme.primary,
                         ),
                         const SizedBox(width: 6),
                         Text(
                           isAr ? 'تسجيل صوتي' : 'Voice Note',
-                          style: GoogleFonts.cairo(
+                          style: adminText(
+                            context,
                             fontSize: 11,
                             fontWeight: FontWeight.bold,
-                            color: isUser ? Colors.white : colorScheme.primary,
+                            color: isUser ? colorScheme.onPrimary : colorScheme.primary,
                           ),
                         ),
                         const Spacer(),
                         Text(
                           '$minStr:$secStr / $totalMinStr:$totalSecStr',
-                          style: GoogleFonts.sourceCodePro(
-                            fontSize: 10.5,
-                            color: isUser ? Colors.white70 : colorScheme.onSurfaceVariant,
-                            fontWeight: FontWeight.w600,
-                          ),
+                          style: adminStyle(context, TextStyle(fontFamily: 'monospace', fontSize: 10.5,
+                            color: isUser ? colorScheme.onPrimary : colorScheme.onSurfaceVariant,
+                            fontWeight: FontWeight.w600)),
                         ),
                       ],
                     ),
@@ -1796,10 +1772,10 @@ class _AiBrainCoPilotStudioWidgetState extends ConsumerState<AiBrainCoPilotStudi
                         value: progress,
                         minHeight: 4,
                         backgroundColor: isUser
-                            ? Colors.white.withValues(alpha: 0.25)
+                            ? colorScheme.onPrimary.withValues(alpha: 0.25)
                             : colorScheme.outlineVariant.withValues(alpha: 0.3),
                         valueColor: AlwaysStoppedAnimation<Color>(
-                          isUser ? Colors.white : colorScheme.primary,
+                          isUser ? colorScheme.onPrimary : colorScheme.primary,
                         ),
                       ),
                     ),
@@ -1814,12 +1790,12 @@ class _AiBrainCoPilotStudioWidgetState extends ConsumerState<AiBrainCoPilotStudi
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
                 color: isUser
-                    ? Colors.black.withValues(alpha: 0.15)
+                    ? colorScheme.onPrimary.withValues(alpha: 0.12)
                     : colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(12),
                 border: Border.all(
                   color: isUser
-                      ? Colors.white.withValues(alpha: 0.2)
+                      ? colorScheme.onPrimary.withValues(alpha: 0.2)
                       : colorScheme.outlineVariant.withValues(alpha: 0.5),
                 ),
               ),
@@ -1832,7 +1808,8 @@ class _AiBrainCoPilotStudioWidgetState extends ConsumerState<AiBrainCoPilotStudi
                       const SizedBox(width: 6),
                       Text(
                         isAr ? 'تفريغ الصوت الذكي (Gemini Transcription):' : 'Spoken Voice Transcription:',
-                        style: GoogleFonts.cairo(
+                        style: adminText(
+                          context,
                           fontSize: 10.5,
                           fontWeight: FontWeight.bold,
                           color: colorScheme.tertiary,
@@ -1843,11 +1820,12 @@ class _AiBrainCoPilotStudioWidgetState extends ConsumerState<AiBrainCoPilotStudi
                   const SizedBox(height: 4),
                   SelectableText(
                     '"${msg.voiceTranscription}"',
-                    style: GoogleFonts.cairo(
+                    style: adminText(
+                      context,
                       fontSize: 12,
                       fontStyle: FontStyle.italic,
                       height: 1.4,
-                      color: isUser ? Colors.white.withValues(alpha: 0.95) : colorScheme.onSurface,
+                      color: isUser ? colorScheme.onPrimary.withValues(alpha: 0.95) : colorScheme.onSurface,
                     ),
                   ),
                 ],
@@ -1868,13 +1846,6 @@ class _AiBrainCoPilotStudioWidgetState extends ConsumerState<AiBrainCoPilotStudi
       decoration: BoxDecoration(
         color: colorScheme.surface,
         border: Border(top: BorderSide(color: colorScheme.error.withValues(alpha: 0.4))),
-        boxShadow: [
-          BoxShadow(
-            color: colorScheme.error.withValues(alpha: 0.08),
-            blurRadius: 12,
-            offset: const Offset(0, -3),
-          ),
-        ],
       ),
       child: SafeArea(
         child: Row(
@@ -1884,7 +1855,7 @@ class _AiBrainCoPilotStudioWidgetState extends ConsumerState<AiBrainCoPilotStudi
               message: strings.cancelRecording,
               child: InkWell(
                 onTap: _cancelVoiceRecording,
-                borderRadius: BorderRadius.circular(20),
+                borderRadius: BorderRadius.circular(16),
                 child: Container(
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
@@ -1903,7 +1874,7 @@ class _AiBrainCoPilotStudioWidgetState extends ConsumerState<AiBrainCoPilotStudi
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                 decoration: BoxDecoration(
                   color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.6),
-                  borderRadius: BorderRadius.circular(24),
+                  borderRadius: BorderRadius.circular(16),
                   border: Border.all(color: colorScheme.error.withValues(alpha: 0.3)),
                 ),
                 child: Row(
@@ -1920,13 +1891,6 @@ class _AiBrainCoPilotStudioWidgetState extends ConsumerState<AiBrainCoPilotStudi
                           decoration: BoxDecoration(
                             color: colorScheme.error,
                             shape: BoxShape.circle,
-                            boxShadow: [
-                              BoxShadow(
-                                color: colorScheme.error.withValues(alpha: val * 0.6),
-                                blurRadius: 6,
-                                spreadRadius: 2,
-                              ),
-                            ],
                           ),
                         );
                       },
@@ -1936,11 +1900,9 @@ class _AiBrainCoPilotStudioWidgetState extends ConsumerState<AiBrainCoPilotStudi
                     // Timer
                     Text(
                       '$minStr:$secStr',
-                      style: GoogleFonts.sourceCodePro(
-                        fontSize: 14,
+                      style: adminStyle(context, TextStyle(fontFamily: 'monospace', fontSize: 14,
                         fontWeight: FontWeight.bold,
-                        color: colorScheme.onErrorContainer,
-                      ),
+                        color: colorScheme.onErrorContainer)),
                     ),
                     const SizedBox(width: 14),
 
@@ -1966,7 +1928,8 @@ class _AiBrainCoPilotStudioWidgetState extends ConsumerState<AiBrainCoPilotStudi
                     // Recording status
                     Text(
                       isAr ? 'تحدث بوضوح...' : 'Speak now...',
-                      style: GoogleFonts.cairo(
+                      style: adminText(
+                        context,
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
                         color: colorScheme.onSurfaceVariant,
@@ -1986,14 +1949,10 @@ class _AiBrainCoPilotStudioWidgetState extends ConsumerState<AiBrainCoPilotStudi
                 icon: const Icon(Icons.stop_circle_rounded, size: 18),
                 label: Text(
                   isAr ? 'إيقاف وحفظ' : 'Stop & Keep',
-                  style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold),
+                  style: adminText(context, fontSize: 12, fontWeight: FontWeight.bold),
                 ),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: colorScheme.secondary,
-                  foregroundColor: Colors.white,
                   padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-                  elevation: 1,
                 ),
               ),
             ),
@@ -2007,13 +1966,12 @@ class _AiBrainCoPilotStudioWidgetState extends ConsumerState<AiBrainCoPilotStudi
                 icon: const Icon(Icons.translate_rounded, size: 16),
                 label: Text(
                   isAr ? 'تحويل لنص' : 'To Text',
-                  style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold),
+                  style: adminText(context, fontSize: 12, fontWeight: FontWeight.bold),
                 ),
                 style: OutlinedButton.styleFrom(
                   foregroundColor: colorScheme.primary,
                   side: BorderSide(color: colorScheme.primary),
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
                 ),
               ),
             ),
@@ -2025,10 +1983,6 @@ class _AiBrainCoPilotStudioWidgetState extends ConsumerState<AiBrainCoPilotStudi
               child: IconButton.filled(
                 icon: const Icon(Icons.send_rounded, size: 20),
                 onPressed: _finishRecordingAndSendVoiceNote,
-                style: IconButton.styleFrom(
-                  backgroundColor: colorScheme.primary,
-                  foregroundColor: Colors.white,
-                ),
               ),
             ),
           ],
@@ -2068,7 +2022,6 @@ class _AiBrainCoPilotStudioWidgetState extends ConsumerState<AiBrainCoPilotStudi
           Material(
             color: colorScheme.primary,
             shape: const CircleBorder(),
-            elevation: 1,
             child: InkWell(
               customBorder: const CircleBorder(),
               onTap: _playPauseDraftVoiceNote,
@@ -2077,7 +2030,7 @@ class _AiBrainCoPilotStudioWidgetState extends ConsumerState<AiBrainCoPilotStudi
                 child: Icon(
                   isThisPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
                   size: 18,
-                  color: Colors.white,
+                  color: colorScheme.onPrimary,
                 ),
               ),
             ),
@@ -2097,7 +2050,8 @@ class _AiBrainCoPilotStudioWidgetState extends ConsumerState<AiBrainCoPilotStudi
                     Expanded(
                       child: Text(
                         strings.draftVoiceNoteLabel,
-                        style: GoogleFonts.cairo(
+                        style: adminText(
+                          context,
                           fontSize: 11.5,
                           fontWeight: FontWeight.bold,
                           color: colorScheme.primary,
@@ -2109,11 +2063,9 @@ class _AiBrainCoPilotStudioWidgetState extends ConsumerState<AiBrainCoPilotStudi
                     const SizedBox(width: 8),
                     Text(
                       '$minStr:$secStr / $totalMinStr:$totalSecStr',
-                      style: GoogleFonts.sourceCodePro(
-                        fontSize: 11,
+                      style: adminStyle(context, TextStyle(fontFamily: 'monospace', fontSize: 11,
                         fontWeight: FontWeight.bold,
-                        color: colorScheme.primary,
-                      ),
+                        color: colorScheme.primary)),
                     ),
                   ],
                 ),
@@ -2182,19 +2134,19 @@ class _AiBrainCoPilotStudioWidgetState extends ConsumerState<AiBrainCoPilotStudi
               child: Container(
                 decoration: BoxDecoration(
                   color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
-                  borderRadius: BorderRadius.circular(24),
+                  borderRadius: BorderRadius.circular(16),
                   border: Border.all(color: colorScheme.outlineVariant.withValues(alpha: 0.6)),
                 ),
                 child: TextField(
                   controller: _promptController,
                   maxLines: 4,
                   minLines: 1,
-                  style: GoogleFonts.cairo(fontSize: 13.5),
+                  style: adminText(context, fontSize: 13.5),
                   decoration: InputDecoration(
                     hintText: isAr
                         ? 'اكتب، أو الصق صورة بالماوس/الكيبورد 📋، أو تحدث بالصوت 🎙️...'
                         : 'Type, paste image (Ctrl+V) 📋, or speak 🎙️ to describe rule...',
-                    hintStyle: GoogleFonts.cairo(fontSize: 12.5, color: colorScheme.onSurfaceVariant),
+                    hintStyle: adminText(context, fontSize: 12.5, color: colorScheme.onSurfaceVariant),
                     border: InputBorder.none,
                     contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                   ),
@@ -2208,14 +2160,10 @@ class _AiBrainCoPilotStudioWidgetState extends ConsumerState<AiBrainCoPilotStudi
                   ? const SizedBox(
                       width: 18,
                       height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                    child: CircularProgressIndicator(strokeWidth: 2),
                     )
                   : const Icon(Icons.send_rounded, size: 20),
               onPressed: (_isLoading || _isTranscribingVoice) ? null : () => _handleSendMessage(),
-              style: IconButton.styleFrom(
-                backgroundColor: colorScheme.primary,
-                foregroundColor: Colors.white,
-              ),
             ),
           ],
         ),
