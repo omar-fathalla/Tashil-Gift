@@ -1,0 +1,1772 @@
+[
+ {
+  "name": "own stock per branch, one branch empty",
+  "event": {
+   "eventName": "x",
+   "targetCompany": "Acme",
+   "companySlug": "acme",
+   "isActive": true,
+   "isPromoterActive": true,
+   "isAllBranches": false,
+   "retailChainId": "fathalla",
+   "gameType": "wheel",
+   "branchIds": [
+    "fathalla_214",
+    "fathalla_219"
+   ],
+   "branchNames": [
+    "سموحة",
+    "سموحة ميني"
+   ],
+   "promotionalRules": []
+  },
+  "rows": [
+   {
+    "giftId": "cup",
+    "name": "كوب",
+    "branchId": "fathalla_214",
+    "branchName": "سموحة",
+    "giftType": "product",
+    "unitValue": 0,
+    "allocatedQuantity": 20,
+    "remainingQuantity": 0
+   },
+   {
+    "giftId": "pen",
+    "name": "قلم",
+    "branchId": "fathalla_214",
+    "branchName": "سموحة",
+    "giftType": "product",
+    "unitValue": 0,
+    "allocatedQuantity": 20,
+    "remainingQuantity": 0
+   },
+   {
+    "giftId": "cup",
+    "name": "كوب",
+    "branchId": "fathalla_219",
+    "branchName": "سموحة ميني",
+    "giftType": "product",
+    "unitValue": 0,
+    "allocatedQuantity": 20,
+    "remainingQuantity": 4
+   },
+   {
+    "giftId": "v50",
+    "name": "فاوتشر",
+    "branchId": "fathalla_219",
+    "branchName": "سموحة ميني",
+    "giftType": "voucher",
+    "unitValue": 50,
+    "allocatedQuantity": 20,
+    "remainingQuantity": 2
+   }
+  ],
+  "left": {
+   "fathalla_214": 0,
+   "fathalla_219": 6
+  },
+  "anyLeft": true,
+  "docs": {
+   "base": {
+    "eventName": "x",
+    "targetCompany": "Acme",
+    "companySlug": "acme",
+    "isActive": true,
+    "isPromoterActive": true,
+    "isAllBranches": false,
+    "retailChainId": "fathalla",
+    "gameType": "wheel",
+    "branchIds": [
+     "fathalla_214",
+     "fathalla_219"
+    ],
+    "branchNames": [
+     "سموحة",
+     "سموحة ميني"
+    ],
+    "promotionalRules": [],
+    "repView": {
+     "schemaVersion": 1,
+     "tracksStock": true,
+     "strictBranchStock": true,
+     "anyStockLeft": true,
+     "gifts": [
+      {
+       "giftId": "cup",
+       "name": "كوب",
+       "giftType": "product",
+       "unitValue": 0
+      },
+      {
+       "giftId": "pen",
+       "name": "قلم",
+       "giftType": "product",
+       "unitValue": 0
+      },
+      {
+       "giftId": "v50",
+       "name": "فاوتشر",
+       "giftType": "voucher",
+       "unitValue": 50
+      }
+     ],
+     "stockBranches": [
+      {
+       "id": "fathalla_214",
+       "name": "سموحة"
+      },
+      {
+       "id": "fathalla_219",
+       "name": "سموحة ميني"
+      }
+     ],
+     "sourceUpdatedAt": null
+    }
+   },
+   "b_fathalla_214": {
+    "schemaVersion": 1,
+    "branchId": "fathalla_214",
+    "branchName": "سموحة",
+    "rows": [
+     {
+      "giftId": "cup",
+      "name": "كوب",
+      "branchId": "fathalla_214",
+      "branchName": "سموحة",
+      "giftType": "product",
+      "unitValue": 0,
+      "allocatedQuantity": 20,
+      "remainingQuantity": 0
+     },
+     {
+      "giftId": "pen",
+      "name": "قلم",
+      "branchId": "fathalla_214",
+      "branchName": "سموحة",
+      "giftType": "product",
+      "unitValue": 0,
+      "allocatedQuantity": 20,
+      "remainingQuantity": 0
+     }
+    ]
+   },
+   "b_fathalla_219": {
+    "schemaVersion": 1,
+    "branchId": "fathalla_219",
+    "branchName": "سموحة ميني",
+    "rows": [
+     {
+      "giftId": "cup",
+      "name": "كوب",
+      "branchId": "fathalla_219",
+      "branchName": "سموحة ميني",
+      "giftType": "product",
+      "unitValue": 0,
+      "allocatedQuantity": 20,
+      "remainingQuantity": 4
+     },
+     {
+      "giftId": "v50",
+      "name": "فاوتشر",
+      "branchId": "fathalla_219",
+      "branchName": "سموحة ميني",
+      "giftType": "voucher",
+      "unitValue": 50,
+      "allocatedQuantity": 20,
+      "remainingQuantity": 2
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "everything is out",
+  "event": {
+   "eventName": "x",
+   "targetCompany": "Acme",
+   "companySlug": "acme",
+   "isActive": true,
+   "isPromoterActive": true,
+   "isAllBranches": false,
+   "retailChainId": "fathalla",
+   "gameType": "wheel",
+   "branchIds": [
+    "fathalla_214",
+    "fathalla_219"
+   ],
+   "branchNames": [
+    "سموحة",
+    "سموحة ميني"
+   ],
+   "promotionalRules": []
+  },
+  "rows": [
+   {
+    "giftId": "cup",
+    "name": "كوب",
+    "branchId": "fathalla_214",
+    "branchName": "سموحة",
+    "giftType": "product",
+    "unitValue": 0,
+    "allocatedQuantity": 20,
+    "remainingQuantity": 0
+   },
+   {
+    "giftId": "cup",
+    "name": "كوب",
+    "branchId": "fathalla_219",
+    "branchName": "سموحة ميني",
+    "giftType": "product",
+    "unitValue": 0,
+    "allocatedQuantity": 20,
+    "remainingQuantity": 0
+   }
+  ],
+  "left": {
+   "fathalla_214": 0,
+   "fathalla_219": 0
+  },
+  "anyLeft": false,
+  "docs": {
+   "base": {
+    "eventName": "x",
+    "targetCompany": "Acme",
+    "companySlug": "acme",
+    "isActive": true,
+    "isPromoterActive": true,
+    "isAllBranches": false,
+    "retailChainId": "fathalla",
+    "gameType": "wheel",
+    "branchIds": [
+     "fathalla_214",
+     "fathalla_219"
+    ],
+    "branchNames": [
+     "سموحة",
+     "سموحة ميني"
+    ],
+    "promotionalRules": [],
+    "repView": {
+     "schemaVersion": 1,
+     "tracksStock": true,
+     "strictBranchStock": true,
+     "anyStockLeft": false,
+     "gifts": [
+      {
+       "giftId": "cup",
+       "name": "كوب",
+       "giftType": "product",
+       "unitValue": 0
+      }
+     ],
+     "stockBranches": [
+      {
+       "id": "fathalla_214",
+       "name": "سموحة"
+      },
+      {
+       "id": "fathalla_219",
+       "name": "سموحة ميني"
+      }
+     ],
+     "sourceUpdatedAt": null
+    }
+   },
+   "b_fathalla_214": {
+    "schemaVersion": 1,
+    "branchId": "fathalla_214",
+    "branchName": "سموحة",
+    "rows": [
+     {
+      "giftId": "cup",
+      "name": "كوب",
+      "branchId": "fathalla_214",
+      "branchName": "سموحة",
+      "giftType": "product",
+      "unitValue": 0,
+      "allocatedQuantity": 20,
+      "remainingQuantity": 0
+     }
+    ]
+   },
+   "b_fathalla_219": {
+    "schemaVersion": 1,
+    "branchId": "fathalla_219",
+    "branchName": "سموحة ميني",
+    "rows": [
+     {
+      "giftId": "cup",
+      "name": "كوب",
+      "branchId": "fathalla_219",
+      "branchName": "سموحة ميني",
+      "giftType": "product",
+      "unitValue": 0,
+      "allocatedQuantity": 20,
+      "remainingQuantity": 0
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "a branch without rows, and a general row that serves nobody",
+  "event": {
+   "eventName": "x",
+   "targetCompany": "Acme",
+   "companySlug": "acme",
+   "isActive": true,
+   "isPromoterActive": true,
+   "isAllBranches": false,
+   "retailChainId": "fathalla",
+   "gameType": "wheel",
+   "branchIds": [
+    "fathalla_214",
+    "fathalla_219",
+    "fathalla_230"
+   ],
+   "branchNames": [
+    "سموحة",
+    "سموحة ميني",
+    "نيس"
+   ],
+   "promotionalRules": []
+  },
+  "rows": [
+   {
+    "giftId": "cup",
+    "name": "كوب",
+    "branchId": "fathalla_214",
+    "branchName": "سموحة",
+    "giftType": "product",
+    "unitValue": 0,
+    "allocatedQuantity": 20,
+    "remainingQuantity": 3
+   },
+   {
+    "giftId": "pen",
+    "name": "قلم",
+    "branchId": "",
+    "branchName": "",
+    "giftType": "product",
+    "unitValue": 0,
+    "allocatedQuantity": 20,
+    "remainingQuantity": 9
+   }
+  ],
+  "left": {
+   "fathalla_214": 3,
+   "fathalla_219": 0,
+   "fathalla_230": 0
+  },
+  "anyLeft": true,
+  "docs": {
+   "base": {
+    "eventName": "x",
+    "targetCompany": "Acme",
+    "companySlug": "acme",
+    "isActive": true,
+    "isPromoterActive": true,
+    "isAllBranches": false,
+    "retailChainId": "fathalla",
+    "gameType": "wheel",
+    "branchIds": [
+     "fathalla_214",
+     "fathalla_219",
+     "fathalla_230"
+    ],
+    "branchNames": [
+     "سموحة",
+     "سموحة ميني",
+     "نيس"
+    ],
+    "promotionalRules": [],
+    "repView": {
+     "schemaVersion": 1,
+     "tracksStock": true,
+     "strictBranchStock": true,
+     "anyStockLeft": true,
+     "gifts": [
+      {
+       "giftId": "cup",
+       "name": "كوب",
+       "giftType": "product",
+       "unitValue": 0
+      },
+      {
+       "giftId": "pen",
+       "name": "قلم",
+       "giftType": "product",
+       "unitValue": 0
+      }
+     ],
+     "stockBranches": [
+      {
+       "id": "fathalla_214",
+       "name": "سموحة"
+      }
+     ],
+     "sourceUpdatedAt": null
+    }
+   },
+   "b_fathalla_214": {
+    "schemaVersion": 1,
+    "branchId": "fathalla_214",
+    "branchName": "سموحة",
+    "rows": [
+     {
+      "giftId": "cup",
+      "name": "كوب",
+      "branchId": "fathalla_214",
+      "branchName": "سموحة",
+      "giftType": "product",
+      "unitValue": 0,
+      "allocatedQuantity": 20,
+      "remainingQuantity": 3
+     }
+    ]
+   },
+   "b_fathalla_219": {
+    "schemaVersion": 1,
+    "branchId": "fathalla_219",
+    "branchName": "سموحة ميني",
+    "rows": []
+   },
+   "b_fathalla_230": {
+    "schemaVersion": 1,
+    "branchId": "fathalla_230",
+    "branchName": "نيس",
+    "rows": []
+   }
+  }
+ },
+ {
+  "name": "only the general row of a strict campaign is left",
+  "event": {
+   "eventName": "x",
+   "targetCompany": "Acme",
+   "companySlug": "acme",
+   "isActive": true,
+   "isPromoterActive": true,
+   "isAllBranches": false,
+   "retailChainId": "fathalla",
+   "gameType": "wheel",
+   "branchIds": [
+    "fathalla_214",
+    "fathalla_219"
+   ],
+   "branchNames": [
+    "سموحة",
+    "سموحة ميني"
+   ],
+   "promotionalRules": []
+  },
+  "rows": [
+   {
+    "giftId": "cup",
+    "name": "كوب",
+    "branchId": "fathalla_214",
+    "branchName": "سموحة",
+    "giftType": "product",
+    "unitValue": 0,
+    "allocatedQuantity": 20,
+    "remainingQuantity": 0
+   },
+   {
+    "giftId": "pen",
+    "name": "قلم",
+    "branchId": "",
+    "branchName": "",
+    "giftType": "product",
+    "unitValue": 0,
+    "allocatedQuantity": 20,
+    "remainingQuantity": 9
+   }
+  ],
+  "left": {
+   "fathalla_214": 0,
+   "fathalla_219": 0
+  },
+  "anyLeft": false,
+  "docs": {
+   "base": {
+    "eventName": "x",
+    "targetCompany": "Acme",
+    "companySlug": "acme",
+    "isActive": true,
+    "isPromoterActive": true,
+    "isAllBranches": false,
+    "retailChainId": "fathalla",
+    "gameType": "wheel",
+    "branchIds": [
+     "fathalla_214",
+     "fathalla_219"
+    ],
+    "branchNames": [
+     "سموحة",
+     "سموحة ميني"
+    ],
+    "promotionalRules": [],
+    "repView": {
+     "schemaVersion": 1,
+     "tracksStock": true,
+     "strictBranchStock": true,
+     "anyStockLeft": false,
+     "gifts": [
+      {
+       "giftId": "cup",
+       "name": "كوب",
+       "giftType": "product",
+       "unitValue": 0
+      },
+      {
+       "giftId": "pen",
+       "name": "قلم",
+       "giftType": "product",
+       "unitValue": 0
+      }
+     ],
+     "stockBranches": [
+      {
+       "id": "fathalla_214",
+       "name": "سموحة"
+      }
+     ],
+     "sourceUpdatedAt": null
+    }
+   },
+   "b_fathalla_214": {
+    "schemaVersion": 1,
+    "branchId": "fathalla_214",
+    "branchName": "سموحة",
+    "rows": [
+     {
+      "giftId": "cup",
+      "name": "كوب",
+      "branchId": "fathalla_214",
+      "branchName": "سموحة",
+      "giftType": "product",
+      "unitValue": 0,
+      "allocatedQuantity": 20,
+      "remainingQuantity": 0
+     }
+    ]
+   },
+   "b_fathalla_219": {
+    "schemaVersion": 1,
+    "branchId": "fathalla_219",
+    "branchName": "سموحة ميني",
+    "rows": []
+   }
+  }
+ },
+ {
+  "name": "one stock for all branches",
+  "event": {
+   "eventName": "x",
+   "targetCompany": "Acme",
+   "companySlug": "acme",
+   "isActive": true,
+   "isPromoterActive": true,
+   "isAllBranches": true,
+   "retailChainId": "fathalla",
+   "gameType": "wheel",
+   "branchIds": [],
+   "branchNames": [],
+   "promotionalRules": []
+  },
+  "rows": [
+   {
+    "giftId": "cup",
+    "name": "كوب",
+    "branchId": "",
+    "branchName": "",
+    "giftType": "product",
+    "unitValue": 0,
+    "allocatedQuantity": 20,
+    "remainingQuantity": 5
+   },
+   {
+    "giftId": "v50",
+    "name": "فاوتشر",
+    "branchId": "",
+    "branchName": "",
+    "giftType": "voucher",
+    "unitValue": 50,
+    "allocatedQuantity": 20,
+    "remainingQuantity": 0
+   }
+  ],
+  "left": {
+   "fathalla_214": 5,
+   "fathalla_230": 5
+  },
+  "anyLeft": true,
+  "docs": {
+   "base": {
+    "eventName": "x",
+    "targetCompany": "Acme",
+    "companySlug": "acme",
+    "isActive": true,
+    "isPromoterActive": true,
+    "isAllBranches": true,
+    "retailChainId": "fathalla",
+    "gameType": "wheel",
+    "branchIds": [],
+    "branchNames": [],
+    "promotionalRules": [],
+    "repView": {
+     "schemaVersion": 1,
+     "tracksStock": true,
+     "strictBranchStock": false,
+     "anyStockLeft": true,
+     "gifts": [
+      {
+       "giftId": "cup",
+       "name": "كوب",
+       "giftType": "product",
+       "unitValue": 0
+      },
+      {
+       "giftId": "v50",
+       "name": "فاوتشر",
+       "giftType": "voucher",
+       "unitValue": 50
+      }
+     ],
+     "stockBranches": [],
+     "sourceUpdatedAt": null
+    }
+   },
+   "general": {
+    "schemaVersion": 1,
+    "branchId": "",
+    "branchName": "",
+    "rows": [
+     {
+      "giftId": "cup",
+      "name": "كوب",
+      "branchId": "",
+      "branchName": "",
+      "giftType": "product",
+      "unitValue": 0,
+      "allocatedQuantity": 20,
+      "remainingQuantity": 5
+     },
+     {
+      "giftId": "v50",
+      "name": "فاوتشر",
+      "branchId": "",
+      "branchName": "",
+      "giftType": "voucher",
+      "unitValue": 50,
+      "allocatedQuantity": 20,
+      "remainingQuantity": 0
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "no stock numbers",
+  "event": {
+   "eventName": "x",
+   "targetCompany": "Acme",
+   "companySlug": "acme",
+   "isActive": true,
+   "isPromoterActive": true,
+   "isAllBranches": false,
+   "retailChainId": "fathalla",
+   "gameType": "wheel",
+   "branchIds": [
+    "fathalla_214",
+    "fathalla_219"
+   ],
+   "branchNames": [
+    "سموحة",
+    "سموحة ميني"
+   ],
+   "promotionalRules": []
+  },
+  "rows": [],
+  "left": {
+   "fathalla_214": null,
+   "fathalla_219": null
+  },
+  "anyLeft": null,
+  "docs": {
+   "base": {
+    "eventName": "x",
+    "targetCompany": "Acme",
+    "companySlug": "acme",
+    "isActive": true,
+    "isPromoterActive": true,
+    "isAllBranches": false,
+    "retailChainId": "fathalla",
+    "gameType": "wheel",
+    "branchIds": [
+     "fathalla_214",
+     "fathalla_219"
+    ],
+    "branchNames": [
+     "سموحة",
+     "سموحة ميني"
+    ],
+    "promotionalRules": [],
+    "repView": {
+     "schemaVersion": 1,
+     "tracksStock": false,
+     "strictBranchStock": false,
+     "anyStockLeft": false,
+     "gifts": [],
+     "stockBranches": [],
+     "sourceUpdatedAt": null
+    }
+   }
+  }
+ },
+ {
+  "name": "rows with a branch name only",
+  "event": {
+   "eventName": "x",
+   "targetCompany": "Acme",
+   "companySlug": "acme",
+   "isActive": true,
+   "isPromoterActive": true,
+   "isAllBranches": false,
+   "retailChainId": "fathalla",
+   "gameType": "wheel",
+   "branchIds": [
+    "fathalla_214",
+    "fathalla_219"
+   ],
+   "branchNames": [
+    "سموحة",
+    "سموحة ميني"
+   ],
+   "promotionalRules": []
+  },
+  "rows": [
+   {
+    "giftId": "cup",
+    "name": "كوب",
+    "branchId": "",
+    "branchName": "فرع سموحة (الإسكندرية)",
+    "giftType": "product",
+    "unitValue": 0,
+    "allocatedQuantity": 20,
+    "remainingQuantity": 3
+   },
+   {
+    "giftId": "cup",
+    "name": "كوب",
+    "branchId": "",
+    "branchName": "سموحة ميني",
+    "giftType": "product",
+    "unitValue": 0,
+    "allocatedQuantity": 20,
+    "remainingQuantity": 8
+   }
+  ],
+  "left": {
+   "fathalla_214": 3,
+   "fathalla_219": 8
+  },
+  "anyLeft": true,
+  "docs": {
+   "base": {
+    "eventName": "x",
+    "targetCompany": "Acme",
+    "companySlug": "acme",
+    "isActive": true,
+    "isPromoterActive": true,
+    "isAllBranches": false,
+    "retailChainId": "fathalla",
+    "gameType": "wheel",
+    "branchIds": [
+     "fathalla_214",
+     "fathalla_219"
+    ],
+    "branchNames": [
+     "سموحة",
+     "سموحة ميني"
+    ],
+    "promotionalRules": [],
+    "repView": {
+     "schemaVersion": 1,
+     "tracksStock": true,
+     "strictBranchStock": true,
+     "anyStockLeft": true,
+     "gifts": [
+      {
+       "giftId": "cup",
+       "name": "كوب",
+       "giftType": "product",
+       "unitValue": 0
+      }
+     ],
+     "stockBranches": [
+      {
+       "id": "",
+       "name": "فرع سموحة (الإسكندرية)"
+      },
+      {
+       "id": "",
+       "name": "سموحة ميني"
+      }
+     ],
+     "sourceUpdatedAt": null
+    }
+   },
+   "b_fathalla_214": {
+    "schemaVersion": 1,
+    "branchId": "fathalla_214",
+    "branchName": "سموحة",
+    "rows": [
+     {
+      "giftId": "cup",
+      "name": "كوب",
+      "branchId": "",
+      "branchName": "فرع سموحة (الإسكندرية)",
+      "giftType": "product",
+      "unitValue": 0,
+      "allocatedQuantity": 20,
+      "remainingQuantity": 3
+     }
+    ]
+   },
+   "b_fathalla_219": {
+    "schemaVersion": 1,
+    "branchId": "fathalla_219",
+    "branchName": "سموحة ميني",
+    "rows": [
+     {
+      "giftId": "cup",
+      "name": "كوب",
+      "branchId": "",
+      "branchName": "سموحة ميني",
+      "giftType": "product",
+      "unitValue": 0,
+      "allocatedQuantity": 20,
+      "remainingQuantity": 8
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "the id wins over the name",
+  "event": {
+   "eventName": "x",
+   "targetCompany": "Acme",
+   "companySlug": "acme",
+   "isActive": true,
+   "isPromoterActive": true,
+   "isAllBranches": false,
+   "retailChainId": "fathalla",
+   "gameType": "wheel",
+   "branchIds": [
+    "fathalla_214",
+    "fathalla_219"
+   ],
+   "branchNames": [
+    "سموحة",
+    "سموحة ميني"
+   ],
+   "promotionalRules": []
+  },
+  "rows": [
+   {
+    "giftId": "cup",
+    "name": "كوب",
+    "branchId": "fathalla_214",
+    "branchName": "سموحة ميني",
+    "giftType": "product",
+    "unitValue": 0,
+    "allocatedQuantity": 20,
+    "remainingQuantity": 3
+   },
+   {
+    "giftId": "cup",
+    "name": "كوب",
+    "branchId": "fathalla_219",
+    "branchName": "سموحة ميني",
+    "giftType": "product",
+    "unitValue": 0,
+    "allocatedQuantity": 20,
+    "remainingQuantity": 8
+   }
+  ],
+  "left": {
+   "fathalla_214": 3,
+   "fathalla_219": 8
+  },
+  "anyLeft": true,
+  "docs": {
+   "base": {
+    "eventName": "x",
+    "targetCompany": "Acme",
+    "companySlug": "acme",
+    "isActive": true,
+    "isPromoterActive": true,
+    "isAllBranches": false,
+    "retailChainId": "fathalla",
+    "gameType": "wheel",
+    "branchIds": [
+     "fathalla_214",
+     "fathalla_219"
+    ],
+    "branchNames": [
+     "سموحة",
+     "سموحة ميني"
+    ],
+    "promotionalRules": [],
+    "repView": {
+     "schemaVersion": 1,
+     "tracksStock": true,
+     "strictBranchStock": true,
+     "anyStockLeft": true,
+     "gifts": [
+      {
+       "giftId": "cup",
+       "name": "كوب",
+       "giftType": "product",
+       "unitValue": 0
+      }
+     ],
+     "stockBranches": [
+      {
+       "id": "fathalla_214",
+       "name": "سموحة ميني"
+      },
+      {
+       "id": "fathalla_219",
+       "name": "سموحة ميني"
+      }
+     ],
+     "sourceUpdatedAt": null
+    }
+   },
+   "b_fathalla_214": {
+    "schemaVersion": 1,
+    "branchId": "fathalla_214",
+    "branchName": "سموحة",
+    "rows": [
+     {
+      "giftId": "cup",
+      "name": "كوب",
+      "branchId": "fathalla_214",
+      "branchName": "سموحة ميني",
+      "giftType": "product",
+      "unitValue": 0,
+      "allocatedQuantity": 20,
+      "remainingQuantity": 3
+     }
+    ]
+   },
+   "b_fathalla_219": {
+    "schemaVersion": 1,
+    "branchId": "fathalla_219",
+    "branchName": "سموحة ميني",
+    "rows": [
+     {
+      "giftId": "cup",
+      "name": "كوب",
+      "branchId": "fathalla_219",
+      "branchName": "سموحة ميني",
+      "giftType": "product",
+      "unitValue": 0,
+      "allocatedQuantity": 20,
+      "remainingQuantity": 8
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "a removed branch keeps rows",
+  "event": {
+   "eventName": "x",
+   "targetCompany": "Acme",
+   "companySlug": "acme",
+   "isActive": true,
+   "isPromoterActive": true,
+   "isAllBranches": false,
+   "retailChainId": "fathalla",
+   "gameType": "wheel",
+   "branchIds": [
+    "fathalla_214"
+   ],
+   "branchNames": [
+    "سموحة"
+   ],
+   "promotionalRules": []
+  },
+  "rows": [
+   {
+    "giftId": "cup",
+    "name": "كوب",
+    "branchId": "fathalla_214",
+    "branchName": "سموحة",
+    "giftType": "product",
+    "unitValue": 0,
+    "allocatedQuantity": 20,
+    "remainingQuantity": 3
+   },
+   {
+    "giftId": "mug",
+    "name": "مج",
+    "branchId": "fathalla_230",
+    "branchName": "نيس",
+    "giftType": "product",
+    "unitValue": 0,
+    "allocatedQuantity": 20,
+    "remainingQuantity": 7
+   }
+  ],
+  "left": {
+   "fathalla_214": 3
+  },
+  "anyLeft": true,
+  "docs": {
+   "base": {
+    "eventName": "x",
+    "targetCompany": "Acme",
+    "companySlug": "acme",
+    "isActive": true,
+    "isPromoterActive": true,
+    "isAllBranches": false,
+    "retailChainId": "fathalla",
+    "gameType": "wheel",
+    "branchIds": [
+     "fathalla_214"
+    ],
+    "branchNames": [
+     "سموحة"
+    ],
+    "promotionalRules": [],
+    "repView": {
+     "schemaVersion": 1,
+     "tracksStock": true,
+     "strictBranchStock": true,
+     "anyStockLeft": true,
+     "gifts": [
+      {
+       "giftId": "cup",
+       "name": "كوب",
+       "giftType": "product",
+       "unitValue": 0
+      },
+      {
+       "giftId": "mug",
+       "name": "مج",
+       "giftType": "product",
+       "unitValue": 0
+      }
+     ],
+     "stockBranches": [
+      {
+       "id": "fathalla_214",
+       "name": "سموحة"
+      },
+      {
+       "id": "fathalla_230",
+       "name": "نيس"
+      }
+     ],
+     "sourceUpdatedAt": null
+    }
+   },
+   "b_fathalla_214": {
+    "schemaVersion": 1,
+    "branchId": "fathalla_214",
+    "branchName": "سموحة",
+    "rows": [
+     {
+      "giftId": "cup",
+      "name": "كوب",
+      "branchId": "fathalla_214",
+      "branchName": "سموحة",
+      "giftType": "product",
+      "unitValue": 0,
+      "allocatedQuantity": 20,
+      "remainingQuantity": 3
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "an id with symbols",
+  "event": {
+   "eventName": "x",
+   "targetCompany": "Acme",
+   "companySlug": "acme",
+   "isActive": true,
+   "isPromoterActive": true,
+   "isAllBranches": false,
+   "retailChainId": "fathalla",
+   "gameType": "wheel",
+   "branchIds": [
+    "fathalla/214 a",
+    "fathalla_219"
+   ],
+   "branchNames": [
+    "سموحة",
+    "سموحة ميني"
+   ],
+   "promotionalRules": []
+  },
+  "rows": [
+   {
+    "giftId": "cup",
+    "name": "كوب",
+    "branchId": "fathalla/214 a",
+    "branchName": "سموحة",
+    "giftType": "product",
+    "unitValue": 0,
+    "allocatedQuantity": 20,
+    "remainingQuantity": 3
+   },
+   {
+    "giftId": "cup",
+    "name": "كوب",
+    "branchId": "fathalla_219",
+    "branchName": "سموحة ميني",
+    "giftType": "product",
+    "unitValue": 0,
+    "allocatedQuantity": 20,
+    "remainingQuantity": 1
+   }
+  ],
+  "left": {
+   "fathalla/214 a": 3,
+   "fathalla_219": 1
+  },
+  "anyLeft": true,
+  "docs": {
+   "base": {
+    "eventName": "x",
+    "targetCompany": "Acme",
+    "companySlug": "acme",
+    "isActive": true,
+    "isPromoterActive": true,
+    "isAllBranches": false,
+    "retailChainId": "fathalla",
+    "gameType": "wheel",
+    "branchIds": [
+     "fathalla/214 a",
+     "fathalla_219"
+    ],
+    "branchNames": [
+     "سموحة",
+     "سموحة ميني"
+    ],
+    "promotionalRules": [],
+    "repView": {
+     "schemaVersion": 1,
+     "tracksStock": true,
+     "strictBranchStock": true,
+     "anyStockLeft": true,
+     "gifts": [
+      {
+       "giftId": "cup",
+       "name": "كوب",
+       "giftType": "product",
+       "unitValue": 0
+      }
+     ],
+     "stockBranches": [
+      {
+       "id": "fathalla/214 a",
+       "name": "سموحة"
+      },
+      {
+       "id": "fathalla_219",
+       "name": "سموحة ميني"
+      }
+     ],
+     "sourceUpdatedAt": null
+    }
+   },
+   "h_3d47516f3458559ab8499c2d4d96bc22": {
+    "schemaVersion": 1,
+    "branchId": "fathalla/214 a",
+    "branchName": "سموحة",
+    "rows": [
+     {
+      "giftId": "cup",
+      "name": "كوب",
+      "branchId": "fathalla/214 a",
+      "branchName": "سموحة",
+      "giftType": "product",
+      "unitValue": 0,
+      "allocatedQuantity": 20,
+      "remainingQuantity": 3
+     }
+    ]
+   },
+   "b_fathalla_219": {
+    "schemaVersion": 1,
+    "branchId": "fathalla_219",
+    "branchName": "سموحة ميني",
+    "rows": [
+     {
+      "giftId": "cup",
+      "name": "كوب",
+      "branchId": "fathalla_219",
+      "branchName": "سموحة ميني",
+      "giftType": "product",
+      "unitValue": 0,
+      "allocatedQuantity": 20,
+      "remainingQuantity": 1
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "a whole chain with rows per branch",
+  "event": {
+   "eventName": "x",
+   "targetCompany": "Acme",
+   "companySlug": "acme",
+   "isActive": true,
+   "isPromoterActive": true,
+   "isAllBranches": true,
+   "retailChainId": "fathalla",
+   "gameType": "wheel",
+   "branchIds": [],
+   "branchNames": [],
+   "promotionalRules": []
+  },
+  "chain": [
+   {
+    "id": "fathalla_214",
+    "name": "سموحة"
+   },
+   {
+    "id": "fathalla_219",
+    "name": "سموحة ميني"
+   },
+   {
+    "id": "fathalla_230",
+    "name": "نيس"
+   }
+  ],
+  "rows": [
+   {
+    "giftId": "cup",
+    "name": "كوب",
+    "branchId": "fathalla_214",
+    "branchName": "سموحة",
+    "giftType": "product",
+    "unitValue": 0,
+    "allocatedQuantity": 20,
+    "remainingQuantity": 3
+   },
+   {
+    "giftId": "cup",
+    "name": "كوب",
+    "branchId": "fathalla_219",
+    "branchName": "سموحة ميني",
+    "giftType": "product",
+    "unitValue": 0,
+    "allocatedQuantity": 20,
+    "remainingQuantity": 8
+   }
+  ],
+  "left": {
+   "fathalla_214": 3,
+   "fathalla_219": 8,
+   "fathalla_230": 0
+  },
+  "anyLeft": true,
+  "docs": {
+   "base": {
+    "eventName": "x",
+    "targetCompany": "Acme",
+    "companySlug": "acme",
+    "isActive": true,
+    "isPromoterActive": true,
+    "isAllBranches": true,
+    "retailChainId": "fathalla",
+    "gameType": "wheel",
+    "branchIds": [],
+    "branchNames": [],
+    "promotionalRules": [],
+    "repView": {
+     "schemaVersion": 1,
+     "tracksStock": true,
+     "strictBranchStock": true,
+     "anyStockLeft": true,
+     "gifts": [
+      {
+       "giftId": "cup",
+       "name": "كوب",
+       "giftType": "product",
+       "unitValue": 0
+      }
+     ],
+     "stockBranches": [
+      {
+       "id": "fathalla_214",
+       "name": "سموحة"
+      },
+      {
+       "id": "fathalla_219",
+       "name": "سموحة ميني"
+      }
+     ],
+     "sourceUpdatedAt": null
+    }
+   },
+   "b_fathalla_214": {
+    "schemaVersion": 1,
+    "branchId": "fathalla_214",
+    "branchName": "سموحة",
+    "rows": [
+     {
+      "giftId": "cup",
+      "name": "كوب",
+      "branchId": "fathalla_214",
+      "branchName": "سموحة",
+      "giftType": "product",
+      "unitValue": 0,
+      "allocatedQuantity": 20,
+      "remainingQuantity": 3
+     }
+    ]
+   },
+   "b_fathalla_219": {
+    "schemaVersion": 1,
+    "branchId": "fathalla_219",
+    "branchName": "سموحة ميني",
+    "rows": [
+     {
+      "giftId": "cup",
+      "name": "كوب",
+      "branchId": "fathalla_219",
+      "branchName": "سموحة ميني",
+      "giftType": "product",
+      "unitValue": 0,
+      "allocatedQuantity": 20,
+      "remainingQuantity": 8
+     }
+    ]
+   },
+   "b_fathalla_230": {
+    "schemaVersion": 1,
+    "branchId": "fathalla_230",
+    "branchName": "نيس",
+    "rows": []
+   }
+  }
+ },
+ {
+  "name": "gifts per spend tier",
+  "event": {
+   "eventName": "x",
+   "targetCompany": "Acme",
+   "companySlug": "acme",
+   "isActive": true,
+   "isPromoterActive": true,
+   "isAllBranches": false,
+   "retailChainId": "fathalla",
+   "gameType": "wheel",
+   "branchIds": [
+    "fathalla_214",
+    "fathalla_219"
+   ],
+   "branchNames": [
+    "سموحة",
+    "سموحة ميني"
+   ],
+   "promotionalRules": [
+    {
+     "id": "r1",
+     "ruleTitle": "r1",
+     "conditionType": "by_spend",
+     "minSpend": 200,
+     "rewardType": "game_spin",
+     "linkedGifts": [
+      {
+       "giftId": "cup",
+       "giftName": "كوب",
+       "quantity": 1
+      }
+     ]
+    },
+    {
+     "id": "r2",
+     "ruleTitle": "r2",
+     "conditionType": "by_spend",
+     "minSpend": 500,
+     "rewardType": "game_spin",
+     "linkedGifts": [
+      {
+       "giftId": "v50",
+       "giftName": "فاوتشر",
+       "quantity": 1
+      },
+      {
+       "giftId": "pen",
+       "giftName": "قلم",
+       "quantity": 1
+      }
+     ]
+    }
+   ]
+  },
+  "rows": [
+   {
+    "giftId": "cup",
+    "name": "كوب",
+    "branchId": "fathalla_214",
+    "branchName": "سموحة",
+    "giftType": "product",
+    "unitValue": 0,
+    "allocatedQuantity": 20,
+    "remainingQuantity": 1
+   },
+   {
+    "giftId": "v50",
+    "name": "فاوتشر",
+    "branchId": "fathalla_214",
+    "branchName": "سموحة",
+    "giftType": "voucher",
+    "unitValue": 50,
+    "allocatedQuantity": 20,
+    "remainingQuantity": 0
+   },
+   {
+    "giftId": "pen",
+    "name": "قلم",
+    "branchId": "fathalla_219",
+    "branchName": "سموحة ميني",
+    "giftType": "product",
+    "unitValue": 0,
+    "allocatedQuantity": 20,
+    "remainingQuantity": 5
+   },
+   {
+    "giftId": "cup",
+    "name": "كوب",
+    "branchId": "fathalla_219",
+    "branchName": "سموحة ميني",
+    "giftType": "product",
+    "unitValue": 0,
+    "allocatedQuantity": 20,
+    "remainingQuantity": 2
+   }
+  ],
+  "left": {
+   "fathalla_214": 1,
+   "fathalla_219": 7
+  },
+  "anyLeft": true,
+  "docs": {
+   "base": {
+    "eventName": "x",
+    "targetCompany": "Acme",
+    "companySlug": "acme",
+    "isActive": true,
+    "isPromoterActive": true,
+    "isAllBranches": false,
+    "retailChainId": "fathalla",
+    "gameType": "wheel",
+    "branchIds": [
+     "fathalla_214",
+     "fathalla_219"
+    ],
+    "branchNames": [
+     "سموحة",
+     "سموحة ميني"
+    ],
+    "promotionalRules": [
+     {
+      "id": "r1",
+      "ruleTitle": "r1",
+      "conditionType": "by_spend",
+      "minSpend": 200,
+      "rewardType": "game_spin",
+      "linkedGifts": [
+       {
+        "giftId": "cup",
+        "giftName": "كوب",
+        "quantity": 1
+       }
+      ]
+     },
+     {
+      "id": "r2",
+      "ruleTitle": "r2",
+      "conditionType": "by_spend",
+      "minSpend": 500,
+      "rewardType": "game_spin",
+      "linkedGifts": [
+       {
+        "giftId": "v50",
+        "giftName": "فاوتشر",
+        "quantity": 1
+       },
+       {
+        "giftId": "pen",
+        "giftName": "قلم",
+        "quantity": 1
+       }
+      ]
+     }
+    ],
+    "repView": {
+     "schemaVersion": 1,
+     "tracksStock": true,
+     "strictBranchStock": true,
+     "anyStockLeft": true,
+     "gifts": [
+      {
+       "giftId": "cup",
+       "name": "كوب",
+       "giftType": "product",
+       "unitValue": 0
+      },
+      {
+       "giftId": "v50",
+       "name": "فاوتشر",
+       "giftType": "voucher",
+       "unitValue": 50
+      },
+      {
+       "giftId": "pen",
+       "name": "قلم",
+       "giftType": "product",
+       "unitValue": 0
+      }
+     ],
+     "stockBranches": [
+      {
+       "id": "fathalla_214",
+       "name": "سموحة"
+      },
+      {
+       "id": "fathalla_219",
+       "name": "سموحة ميني"
+      }
+     ],
+     "sourceUpdatedAt": null
+    }
+   },
+   "b_fathalla_214": {
+    "schemaVersion": 1,
+    "branchId": "fathalla_214",
+    "branchName": "سموحة",
+    "rows": [
+     {
+      "giftId": "cup",
+      "name": "كوب",
+      "branchId": "fathalla_214",
+      "branchName": "سموحة",
+      "giftType": "product",
+      "unitValue": 0,
+      "allocatedQuantity": 20,
+      "remainingQuantity": 1
+     },
+     {
+      "giftId": "v50",
+      "name": "فاوتشر",
+      "branchId": "fathalla_214",
+      "branchName": "سموحة",
+      "giftType": "voucher",
+      "unitValue": 50,
+      "allocatedQuantity": 20,
+      "remainingQuantity": 0
+     }
+    ]
+   },
+   "b_fathalla_219": {
+    "schemaVersion": 1,
+    "branchId": "fathalla_219",
+    "branchName": "سموحة ميني",
+    "rows": [
+     {
+      "giftId": "pen",
+      "name": "قلم",
+      "branchId": "fathalla_219",
+      "branchName": "سموحة ميني",
+      "giftType": "product",
+      "unitValue": 0,
+      "allocatedQuantity": 20,
+      "remainingQuantity": 5
+     },
+     {
+      "giftId": "cup",
+      "name": "كوب",
+      "branchId": "fathalla_219",
+      "branchName": "سموحة ميني",
+      "giftType": "product",
+      "unitValue": 0,
+      "allocatedQuantity": 20,
+      "remainingQuantity": 2
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "gifts waiting to be taken off",
+  "event": {
+   "eventName": "x",
+   "targetCompany": "Acme",
+   "companySlug": "acme",
+   "isActive": true,
+   "isPromoterActive": true,
+   "isAllBranches": false,
+   "retailChainId": "fathalla",
+   "gameType": "wheel",
+   "branchIds": [
+    "fathalla_214",
+    "fathalla_219"
+   ],
+   "branchNames": [
+    "سموحة",
+    "سموحة ميني"
+   ],
+   "promotionalRules": []
+  },
+  "rows": [
+   {
+    "giftId": "cup",
+    "name": "كوب",
+    "branchId": "fathalla_214",
+    "branchName": "سموحة",
+    "giftType": "product",
+    "unitValue": 0,
+    "allocatedQuantity": 20,
+    "remainingQuantity": 3
+   },
+   {
+    "giftId": "cup",
+    "name": "كوب",
+    "branchId": "fathalla_219",
+    "branchName": "سموحة ميني",
+    "giftType": "product",
+    "unitValue": 0,
+    "allocatedQuantity": 20,
+    "remainingQuantity": 1
+   }
+  ],
+  "used": [
+   {
+    "bucket": "b_fathalla_214",
+    "units": 1,
+    "used": {
+     "g:cup#0": {
+      "n": 1,
+      "giftId": "cup",
+      "name": "كوب",
+      "branchId": "fathalla_214",
+      "branchName": "سموحة"
+     }
+    }
+   },
+   {
+    "bucket": "b_fathalla_219",
+    "units": 1,
+    "used": {
+     "g:cup#0": {
+      "n": 1,
+      "giftId": "cup",
+      "name": "كوب",
+      "branchId": "fathalla_219",
+      "branchName": "سموحة ميني"
+     }
+    }
+   }
+  ],
+  "left": {
+   "fathalla_214": 2,
+   "fathalla_219": 0
+  },
+  "anyLeft": true,
+  "docs": {
+   "base": {
+    "eventName": "x",
+    "targetCompany": "Acme",
+    "companySlug": "acme",
+    "isActive": true,
+    "isPromoterActive": true,
+    "isAllBranches": false,
+    "retailChainId": "fathalla",
+    "gameType": "wheel",
+    "branchIds": [
+     "fathalla_214",
+     "fathalla_219"
+    ],
+    "branchNames": [
+     "سموحة",
+     "سموحة ميني"
+    ],
+    "promotionalRules": [],
+    "repView": {
+     "schemaVersion": 1,
+     "tracksStock": true,
+     "strictBranchStock": true,
+     "anyStockLeft": true,
+     "gifts": [
+      {
+       "giftId": "cup",
+       "name": "كوب",
+       "giftType": "product",
+       "unitValue": 0
+      }
+     ],
+     "stockBranches": [
+      {
+       "id": "fathalla_214",
+       "name": "سموحة"
+      },
+      {
+       "id": "fathalla_219",
+       "name": "سموحة ميني"
+      }
+     ],
+     "sourceUpdatedAt": null
+    }
+   },
+   "b_fathalla_214": {
+    "schemaVersion": 1,
+    "branchId": "fathalla_214",
+    "branchName": "سموحة",
+    "rows": [
+     {
+      "giftId": "cup",
+      "name": "كوب",
+      "branchId": "fathalla_214",
+      "branchName": "سموحة",
+      "giftType": "product",
+      "unitValue": 0,
+      "allocatedQuantity": 20,
+      "remainingQuantity": 2
+     }
+    ]
+   },
+   "b_fathalla_219": {
+    "schemaVersion": 1,
+    "branchId": "fathalla_219",
+    "branchName": "سموحة ميني",
+    "rows": [
+     {
+      "giftId": "cup",
+      "name": "كوب",
+      "branchId": "fathalla_219",
+      "branchName": "سموحة ميني",
+      "giftType": "product",
+      "unitValue": 0,
+      "allocatedQuantity": 20,
+      "remainingQuantity": 0
+     }
+    ]
+   }
+  }
+ }
+]

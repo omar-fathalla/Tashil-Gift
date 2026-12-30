@@ -21,7 +21,9 @@ import 'core/localization/rep_app_language.dart';
 import 'core/services/camera_recovery.dart';
 import 'core/services/e2e_semantics.dart';
 import 'core/services/firebase_scope.dart';
+import 'core/services/firebase_service.dart';
 import 'core/services/rep_app_session.dart';
+import 'core/services/rep_campaign_source.dart';
 import 'core/services/rep_device_id.dart';
 import 'core/services/rep_firebase_start.dart';
 import 'core/theme/app_theme.dart';
@@ -75,6 +77,11 @@ Future<void> main() async {
         cameraRecoveryProvider.overrideWithValue(recovery),
         repAppLinksProvider.overrideWithValue(links),
         repQueueProvider.overrideWithValue(queue),
+        repCampaignSourceProvider.overrideWith((ref) {
+          final source = RepCampaignSource(ref.watch(firestoreProvider));
+          ref.onDispose(source.dispose);
+          return source;
+        }),
         // TAG-245: the settings document is the Android app's.
         if (defaultTargetPlatform == TargetPlatform.android)
           repAppUpdateProvider.overrideWithValue(

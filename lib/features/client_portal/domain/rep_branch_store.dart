@@ -158,7 +158,7 @@ String repBranchKey(EventModel event, PortalBranchOption branch) {
   final id = branch.id.toLowerCase();
   final known = id.isNotEmpty &&
       (event.branchIds.any((b) => b.trim().toLowerCase() == id) ||
-          event.allocatedPrizes.any((p) => p.branchId.trim().toLowerCase() == id));
+          event.stockBranches.any((b) => b.id.toLowerCase() == id));
   return known ? branch.id : branch.nameIn(event) ?? branch.name;
 }
 

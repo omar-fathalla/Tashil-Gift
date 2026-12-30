@@ -681,7 +681,7 @@ async function dailyCheck(db, options) {
 
 module.exports = {
   SUMMARIES, PARTS, SETTINGS, REV,
-  isValidInvoice, receiptDay, uploadDay, giftsOf, voucherValueIn, branchToken, branchOptions, resolveBranch, branchSignature,
+  isValidInvoice, receiptDay, uploadDay, giftsOf, voucherValueIn, branchToken, sameName, branchOptions, resolveBranch, branchSignature,
   contribution, count, versionOf, writeOn, setReady, stateRef,
   applyReceipt, withRetry, reassignBranches, repairCampaign, resetCampaign, compareCampaign, checkCampaign, dailyCheck,
 };

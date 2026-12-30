@@ -236,14 +236,14 @@ const switches = new WeakMap();
 async function readSwitches(db) {
   const hit = switches.get(db);
   if (hit && Date.now() - hit.at < 30000) return hit;
-  let data = {};
+  let data = {}, failed = false;
   try {
     const snap = await db.collection("system_settings").doc("claims").get();
     data = (snap.exists && snap.data()) || {};
   } catch (_) {
-    data = {};
+    failed = true;
   }
-  const next = { on: data.branchStockQueue === true, live: data.branchStockLive === true, at: Date.now() };
+  const next = { on: data.branchStockQueue === true, live: data.branchStockLive === true, view: data.repBranchView === true, failed, at: Date.now() };
   switches.set(db, next);
   return next;
 }
@@ -254,6 +254,17 @@ const stockQueueOn = async (db) => (await readSwitches(db)).on;
 const stockLiveOn = async (db) => {
   const { on, live } = await readSwitches(db);
   return on && live;
+};
+
+/**
+ * TAG-277: the server keeps events/{id}/rep_view (rep_view.js). A switch that
+ * could not be read is not "off" here: that would leave an old copy in place.
+ */
+const repViewOn = async (db) => {
+  const { view, failed } = await readSwitches(db);
+  if (!failed) return view;
+  switches.delete(db);
+  throw new Error("the switches could not be read");
 };
 
 /**
@@ -368,10 +379,10 @@ class ClaimStock {
 module.exports = {
   SUBCOLLECTION, FOLD_DELAY_MS, STALE_MS, LIVE_STALE_MS, ClaimStock, normBranch, bucketOf, rowSlots, takeUsedOff,
   readUsed, clearUsed, foldStockUsed, foldSoon, sweepStockUsed, stockAfterCount, addedUnits,
-  stockQueueOn, stockLiveOn, usedCollection,
+  stockQueueOn, stockLiveOn, repViewOn, usedCollection,
   _test: {
     forgetSwitch: (db) => switches.delete(db),
     /** For this process only: test files share one emulator, so none may write the real switch. */
-    fixSwitch: (db, on, live = false) => switches.set(db, { on, live, at: Infinity }),
+    fixSwitch: (db, on, live = false, view = false) => switches.set(db, { on, live, view, at: Infinity }),
   },
 };

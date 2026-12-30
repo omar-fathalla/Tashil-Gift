@@ -107,8 +107,8 @@ class PortalBranchIndex {
           }
         }
       }
-      for (final p in e.allocatedPrizes) {
-        _add(options, p.branchId, p.branchName);
+      for (final b in e.stockBranches) {
+        _add(options, b.id, b.name);
       }
       byEvent[e.id] = List.unmodifiable(options);
     }
@@ -135,7 +135,7 @@ class PortalBranchIndex {
     final b = StringBuffer();
     for (final e in events) {
       b.write('${e.id}|${e.isAllBranches}|${e.retailChainId}|${e.branchIds.join(',')}|${e.branchNames.join(',')}|');
-      final rows = {for (final p in e.allocatedPrizes) '${p.branchId}~${p.branchName}'}.toList()..sort();
+      final rows = {for (final s in e.stockBranches) '${s.id}~${s.name}'}.toList()..sort();
       b.write('${rows.join(',')};');
     }
     for (final c in chainBranches.entries) {

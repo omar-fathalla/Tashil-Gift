@@ -957,23 +957,27 @@ class CompanyGiftsService {
   Future<Map<String, String>> resolvePrizeImagesForEvent({
     String? eventId,
     String? companySlug,
+    Map<String, dynamic>? eventData,
   }) async {
     final Map<String, String> nameToImageMap = {};
     final cleanSlug = (companySlug ?? '').trim().toLowerCase();
     String resolvedSlug = cleanSlug;
     DocumentSnapshot<Map<String, dynamic>>? eventDoc;
 
-    if (eventId != null && eventId.isNotEmpty) {
+    if (eventData != null || (eventId != null && eventId.isNotEmpty)) {
       try {
-        eventDoc = await _firestore.collection('events').doc(eventId).get();
-        if (eventDoc.exists) {
-          final data = eventDoc.data() ?? {};
+        // TAG-277: [eventData] is what the rep app already holds of the
+        // campaign. It may lack stock rows, so it is never written back.
+        if (eventData == null) eventDoc = await _firestore.collection('events').doc(eventId).get();
+        final data = eventData ?? eventDoc?.data();
+        if (data != null) {
           if (resolvedSlug.isEmpty) {
             resolvedSlug = (data['companySlug'] ?? '').toString().trim().toLowerCase();
           }
 
           // 1. Direct from event allocatedPrizes
-          final rawAllocated = data['allocatedPrizes'] as List<dynamic>? ?? [];
+          final view = data[RepStock.key];
+          final rawAllocated = (view is Map ? view['gifts'] : data['allocatedPrizes']) as List<dynamic>? ?? [];
           for (final p in rawAllocated) {
             if (p is Map<String, dynamic>) {
               final name = (p['name'] ?? '').toString().trim();

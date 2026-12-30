@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/config/app_env.dart';
 import '../../../core/localization/app_strings.dart';
 import '../../../core/services/company_gifts_service.dart';
+import '../../../core/services/rep_campaign_source.dart';
 import '../../company_portal/domain/portal_branch_filter.dart';
 import '../domain/campaign_load_state.dart';
 import '../domain/rep_access.dart';
@@ -96,6 +97,10 @@ class _RepHomePageState extends ConsumerState<RepHomePage> {
     _links?.waiting.addListener(_followLink);
     _queue?.opened.addListener(_openKeptCompany);
     _queue?.retake.addListener(_openKeptCompany);
+    // TAG-277: a campaign was stopped, so the saved list is old.
+    _source?.onRefused = () {
+      if (mounted && _signedIn) unawaited(_askStatus());
+    };
     unawaited(_load());
   }
 
@@ -104,6 +109,7 @@ class _RepHomePageState extends ConsumerState<RepHomePage> {
     _links?.waiting.removeListener(_followLink);
     _queue?.opened.removeListener(_openKeptCompany);
     _queue?.retake.removeListener(_openKeptCompany);
+    _source?.onRefused = null;
     _linkTimer?.cancel();
     _lifecycle.dispose();
     _closeTimer?.cancel();
@@ -114,8 +120,10 @@ class _RepHomePageState extends ConsumerState<RepHomePage> {
   Future<void> _load() async {
     final entry = await _store.load();
     final signIn = await _store.loadSignIn();
+    final campaigns = await _store.loadCampaigns();
     await _update?.load();
     if (!mounted) return;
+    if (signIn != null && signIn.signedIn) _tellSource(signIn.branch, campaigns);
     setState(() {
       _mustUpdate = _update?.required ?? false;
       _branch = signIn?.branch;
@@ -164,6 +172,12 @@ class _RepHomePageState extends ConsumerState<RepHomePage> {
     unawaited(_askStatus());
   }
 
+  /// TAG-277: the campaigns the rep page follows, with this branch's stock.
+  late final RepCampaignSource? _source = ref.read(repCampaignSourceProvider);
+
+  void _tellSource(RepBranch branch, Map<String, List<String>> campaigns) =>
+      _source?.signedIn((id: branch.id, name: branch.name), campaigns);
+
   /// No answer never closes an open rep screen.
   Future<void> _askStatus() async {
     final session = _session;
@@ -184,6 +198,8 @@ class _RepHomePageState extends ConsumerState<RepHomePage> {
 
   void _onActive(RepAccess access) {
     final open = _entry == null && _companies == null && !_wantsList;
+    final campaigns = {for (final c in access.companies) c.slug: c.campaignIds};
+    _tellSource(access.branch!, campaigns);
     setState(() {
       _branch = access.branch;
       _companies = access.companies;
@@ -192,7 +208,7 @@ class _RepHomePageState extends ConsumerState<RepHomePage> {
         _setCompany(access.companies.single);
       }
     });
-    _keep(_store.saveSignIn(access.branch!, signedIn: true));
+    _keep(_store.saveSignIn(access.branch!, signedIn: true, campaigns: campaigns));
   }
 
   void _refreshCompanies() {
@@ -259,6 +275,7 @@ class _RepHomePageState extends ConsumerState<RepHomePage> {
   void _leaveBranch({required bool byRep}) {
     final branch = _branch;
     _session++;
+    _source?.signedOut();
     _closeTimer?.cancel();
     setState(() {
       _signedIn = false;
