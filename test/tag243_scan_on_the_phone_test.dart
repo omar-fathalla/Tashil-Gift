@@ -165,6 +165,70 @@ void main() {
     );
   });
 
+  group('TAG-293: the stack trace does not pick the message', () {
+    final stack = StackTrace.fromString(
+      '#0      StandardMethodCodec.decodeEnvelope (package:flutter/message_codecs.dart:503)\n'
+      '#1      HttpsCallable.call (package:cloud_functions/https_callable.dart:51)\n'
+      '#2      Future.timeout (dart:async/future_impl.dart:1034)\n'
+      '#3      internal connection network',
+    );
+    FirebaseFunctionsException error(String code, String message) =>
+        FirebaseFunctionsException(
+          code: code,
+          message: message,
+          stackTrace: stack,
+        );
+
+    test('each error keeps the kind of its own message', () {
+      final offline = error('unavailable', 'UNAVAILABLE');
+      expect('$offline', contains('timeout'));
+      for (final (e, kind) in <(Object, ReceiptIssueKind)>[
+        (offline, ReceiptIssueKind.network),
+        (Exception('$offline'), ReceiptIssueKind.network),
+        (
+          error('unavailable', 'The service is unavailable now.'),
+          ReceiptIssueKind.aiUnavailable,
+        ),
+        (
+          error('deadline-exceeded', 'DEADLINE_EXCEEDED'),
+          ReceiptIssueKind.timeout,
+        ),
+        (TimeoutException('scan'), ReceiptIssueKind.timeout),
+        // Only the stack names a service: nothing is known about this error.
+        (StateError('no element\n$stack'), ReceiptIssueKind.generic),
+      ]) {
+        expect(classifyReceiptException(e), kind, reason: '$e');
+      }
+    });
+
+    test('the error the M31 logged in airplane mode', () {
+      // The word «timeout» is in a function name of ours.
+      const text =
+          '[firebase_functions/unavailable] UNAVAILABLE\n\n'
+          '#0      _extractReplyValueOrThrow (package:cloud_functions_platform_interface/messages.pigeon.dart)\n'
+          '#3      HttpsCallable.call (package:cloud_functions/https_callable.dart)\n'
+          '#4      CloudGenerativeModel._callResumable (package:al_mraay/core/services/gemini_cloud_model.dart:155)\n'
+          '#7      PageVisibility.visibleTimeout (package:al_mraay/core/utils/screen_wake_lock.dart:199)';
+      final e = FirebaseFunctionsException(
+        code: 'unavailable',
+        message: 'UNAVAILABLE',
+        stackTrace: StackTrace.fromString(text.split('\n\n').last),
+      );
+      expect('$e'.trim(), text);
+      expect(classifyReceiptException(e), ReceiptIssueKind.network);
+      expect(classifyReceiptException(text), ReceiptIssueKind.network);
+    });
+
+    test('the web text is unchanged', () {
+      final e = error('unavailable', 'UNAVAILABLE');
+      expect(receiptErrorText(e, web: true), '$e');
+      expect(
+        receiptErrorText(e, web: false),
+        '[firebase_functions/unavailable] UNAVAILABLE',
+      );
+    });
+  });
+
   testWidgets('the question on a 360dp phone', (t) async {
     debugDefaultTargetPlatformOverride = null;
     t.view.physicalSize = const Size(360, 640);

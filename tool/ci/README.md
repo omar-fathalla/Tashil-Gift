@@ -22,6 +22,10 @@ file not in `known_failing_tests.txt`; the listed files run non-blocking),
 `functions` `npm ci` + `npm test` on Node 22, `flutter build web --release`,
 and the built `version.json` must equal the repo version.
 
+Time zone (TAG-286): the Flutter tests, Patrol and Maestro run in a zone where
+it is about noon (`noon_tz.sh`), so a run at midnight UTC does not lose the
+receipts it created «today».
+
 Version: CI never bumps or commits. The release PR must bump `patch` +
 `buildNumber` in `lib/core/constants/app_version_config.dart`, `pubspec.yaml`
 and `web/version.json` (all three equal). Production refuses a version that is

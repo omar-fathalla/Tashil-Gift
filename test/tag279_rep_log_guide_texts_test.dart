@@ -8,6 +8,7 @@ import 'package:al_mraay/core/widgets/rep_app_scope.dart';
 import 'package:al_mraay/features/admin/domain/event_model.dart';
 import 'package:al_mraay/features/client_portal/presentation/widgets/campaign_brief_dialog.dart';
 import 'package:al_mraay/features/client_portal/presentation/widgets/promoter_invoices_dialog.dart';
+import 'package:al_mraay/features/client_portal/presentation/widgets/receipt_issue_dialog.dart' show refusalTitles;
 import 'package:al_mraay/features/client_portal/presentation/widgets/rep_app_menu.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
@@ -38,8 +39,8 @@ final _event = EventModel(
   targetCompany: 'Co',
   companySlug: 'co',
   minimumSpend: 100,
-  startDate: DateTime(2026, 12, 1),
-  endDate: DateTime(2027, 1, 9),
+  startDate: DateTime.utc(2026, 12, 1),
+  endDate: DateTime.utc(2027, 1, 9),
   branchIds: const ['b1'],
   branchNames: const ['Smouha'],
   promotionalRules: [
@@ -52,7 +53,33 @@ final _event = EventModel(
 final _yesterday = DateTime.now().subtract(const Duration(days: 1));
 final _older = DateTime(_yesterday.year, _yesterday.month, _yesterday.day, 19, 52);
 
-Future<void> _show(WidgetTester t, String lang, Widget child, {bool app = true, bool rows = true}) async {
+// TAG-289: a wheel offer, with branches named and with all of them.
+EventModel _wheel({required bool allBranches, String chain = 'Fathalla'}) => EventModel(
+      id: 'ev',
+      eventName: 'Winter',
+      targetCompany: 'Co',
+      companySlug: 'co',
+      minimumSpend: 100,
+      startDate: DateTime.utc(2026, 12, 1),
+      endDate: DateTime.utc(2027, 1, 9),
+      retailChainName: chain,
+      branchNames: const ['Smouha', 'Agami'],
+      isAllBranches: allBranches,
+      promotionalRules: [
+        PromotionalRuleItem(
+          id: 'w',
+          ruleTitle: 'Offer w',
+          conditionType: 'by_spend',
+          triggerProduct: 'Clear 360',
+          minSpend: 150,
+          rewardType: 'game_spin',
+          rewardValue: ' لفة على عجلة الحظ ',
+        ),
+      ],
+    );
+
+Future<void> _show(WidgetTester t, String lang, Widget child,
+    {bool app = true, bool rows = true, List<String> reasons = const []}) async {
   SharedPreferences.setMockInitialValues({});
   t.view.physicalSize = const Size(412, 2600);
   t.view.devicePixelRatio = 1;
@@ -81,7 +108,7 @@ Future<void> _show(WidgetTester t, String lang, Widget child, {bool app = true, 
       ],
     });
     await add('R2', {'is_valid': true, 'game_played': true});
-    await add('R3', {'is_valid': false});
+    await add('R3', {'is_valid': false, if (reasons.isNotEmpty) 'unfulfilled_conditions': reasons});
   }
   await t.pumpWidget(
     ProviderScope(
@@ -231,6 +258,104 @@ void main() {
     await _show(t, 'ar', CampaignBriefDialog(event: _event), app: false);
     expect(find.text('بنود وشروط العروض الترويجية المعتمدة'), findsOneWidget);
     expect(find.text('بقيمة 150 ج.م أو أكثر من (5 صنف محدد من الكتالوج)'), findsOneWidget);
+  });
+
+  testWidgets('guide: branches, reward and dates in the app (TAG-289)', (t) async {
+    for (final lang in ['ar', 'en', 'hi']) {
+      final s = AppStrings(lang);
+      for (final chain in ['Fathalla', '']) {
+        await _show(t, lang, CampaignBriefDialog(event: _wheel(allBranches: true, chain: chain)));
+        if (lang != 'ar') expect([for (final x in _texts(t)) if (_arabic.hasMatch(x)) x], isEmpty);
+        expect(find.text(s.repGuideBranches(app: true)), findsOneWidget);
+        expect(find.text(s.repGuideAllBranches), findsOneWidget, reason: '$lang «$chain»');
+        expect(find.textContaining('Smouha'), findsNothing, reason: 'an old list under «all branches»');
+        expect(find.text(s.repGuideGet(app: true)), findsOneWidget);
+        expect(find.text(s.repGuideWheelSpin), findsOneWidget);
+        expect(find.text(s.campaignGeneralConditions), findsNothing);
+        expect(find.text('\u206601/12/2026\u2069'), findsOneWidget);
+        expect(find.text('\u206609/01/2027\u2069'), findsOneWidget);
+      }
+      await _show(t, lang, CampaignBriefDialog(event: _wheel(allBranches: false)));
+      expect(find.text('Smouha • Agami'), findsOneWidget);
+    }
+    await _show(t, 'ar', CampaignBriefDialog(event: _wheel(allBranches: true)), app: false);
+    for (final x in [
+      'الجهات والفروع المشاركة', '2026/12/01', '2027/01/09', 'Smouha • Agami',
+      'الحد الأدنى لقيمة الفاتورة: 100 ج.م',
+      'فحص الفواتير: يتم التدقيق آلياً بواسطة الذكاء الاصطناعي مع منع التكرار.',
+    ]) {
+      expect(find.text(x), findsOneWidget, reason: x);
+    }
+    expect(find.textContaining('المكافأة المستحقة'), findsOneWidget);
+  });
+
+  testWidgets('only the exact wheel text is translated, in the app (TAG-289, TAG-292)', (t) async {
+    PromotionalRuleItem rule(String type, String value) => PromotionalRuleItem(
+        id: 'x', ruleTitle: 'x', conditionType: 'by_spend', triggerProduct: '', rewardType: type, rewardValue: value);
+    final en = AppStrings('en');
+    expect(ruleRewardText(en, rule('game_spin', 'لفة على عجلة الحظ'), app: true), 'A spin of the prize wheel');
+    expect(ruleRewardText(en, rule('free_product', 'لفة على عجلة الحظ'), app: true), 'A spin of the prize wheel');
+    expect(ruleRewardText(en, rule('free_product', 'لفة على عجلة الحظ + شنطة'), app: true), 'لفة على عجلة الحظ + شنطة');
+    expect(ruleRewardText(en, rule('game_spin', 'لفتين على العجلة'), app: true), 'لفتين على العجلة');
+    expect(ruleRewardText(en, rule('game_spin', 'لفة على عجلة الحظ')), 'لفة على عجلة الحظ');
+  });
+
+  testWidgets('a saved refusal reason has the app language (TAG-289)', (t) async {
+    const reasons = ['الفاتورة مكتوبة بخط اليد', 'إيصال يدوي', 'استوفت الحد الأدنى', 'سبب جديد'];
+    for (final lang in ['en', 'hi']) {
+      final s = AppStrings(lang);
+      await _show(t, lang, PromoterInvoicesDialog(event: _event), reasons: reasons);
+      await _allDays(t, lang);
+      _expectTranslated(t, lang);
+      expect(find.text('• ${s.repLogHandwritten}'), findsOneWidget);
+      expect(find.text('• ${s.repLogNoReason}'), findsOneWidget);
+    }
+    for (final app in [true, false]) {
+      await _show(t, 'ar', PromoterInvoicesDialog(event: _event), reasons: reasons, app: app);
+      await _allDays(t, 'ar');
+      for (final x in reasons) {
+        expect(find.text('• $x'), findsOneWidget);
+      }
+    }
+  });
+
+  test('refusal titles by kind (TAG-289)', () {
+    for (final lang in ['en', 'hi']) {
+      final s = AppStrings(lang);
+      for (final (reason, title) in [
+        ('الفاتورة بها شطب', s.repLogTampered),
+        ('الصورة من شاشة موبايل', s.repLogScreenPhoto),
+        ('الصورة ليست فاتورة', s.repLogNotReceipt),
+        ('الخط غير واضح', s.repLogUnreadable),
+        ('الفاتورة غير كاملة', s.repLogIncomplete),
+        ('تاريخ الفاتورة خارج الفترة', s.repLogOutOfDate),
+        ('الفرع غير معتمد في الحملة', s.repLogWrongBranch),
+        ('السلسلة غير معتمدة في الحملة', s.repLogWrongChain),
+        ('إجمالي المشتريات أقل من الحد الأدنى', s.repLogNoReason),
+        ('مفيش منتجات للشركة', s.repLogNoReason),
+        // Known limit: the classifier goes by a word, so a reason that only
+        // mentions the branch or the date gets that title.
+        ('المنتجات مش موجودة في الفرع', s.repLogWrongBranch),
+        ('المنتج ده مش محسوب في تاريخ العرض', s.repLogOutOfDate),
+      ]) {
+        expect(refusalTitles(s, [reason]), [title], reason: '$lang $reason');
+        expect(_arabic.hasMatch(title), isFalse);
+      }
+    }
+  });
+
+  test('receipt counts (TAG-289)', () {
+    String c(String lang, int n, {bool app = true}) => AppStrings(lang).repLogCount('$n', app: app);
+    expect([for (final n in [0, 1, 2, 3, 11]) c('ar', n)], ['0 فاتورة', 'فاتورة واحدة', 'فاتورتين', '3 فواتير', '11 فاتورة']);
+    expect([for (final n in [0, 1, 2, 3, 11]) c('en', n)], ['0 receipts', '1 receipt', '2 receipts', '3 receipts', '11 receipts']);
+    expect([for (final n in [0, 1, 2, 3, 11]) c('hi', n)], ['0 रसीदें', '1 रसीद', '2 रसीदें', '3 रसीदें', '11 रसीदें']);
+    expect(c('ar', 3, app: false), '3 فاتورة');
+    for (final lang in ['en', 'hi']) {
+      final s = AppStrings(lang);
+      for (final x in [s.repInvoicesAction, s.repGuideInvoicesBtn, s.repGuideReceiptAuditCondition, s.repGuideMinInvoiceCondition(5, 'EGP')]) {
+        expect(x.toLowerCase(), isNot(anyOf(contains('invoice'), contains('बिल'))));
+      }
+    }
   });
 
   testWidgets('the menu names what the change opens', (t) async {

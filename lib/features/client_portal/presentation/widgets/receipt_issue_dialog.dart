@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:firebase_core/firebase_core.dart' show FirebaseException;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -135,9 +136,22 @@ String deviceCheckRepeatedHint({required bool isArabic}) => isArabic
     ? 'الصفحة اتحدّثت ولسه التحقق مش بيتم. جرّب نت تاني (باقة الموبايل بدل الواي فاي)، وبعدها دوس "حدّث الصفحة" وصوّر الفاتورة تاني.'
     : 'The page was refreshed and the check still fails. Try another connection (mobile data instead of Wi-Fi), then tap "Refresh page" and take the photo again.';
 
+/// TAG-293: [error] as text without its stack trace. On the phone a Firebase
+/// error prints its stack after the message, and words in the stack (such as
+/// "timeout") used to pick the wrong kind. The web text stays as it was.
+@visibleForTesting
+String receiptErrorText(Object error, {bool web = kIsWeb}) {
+  if (web) return '$error';
+  if (error is FirebaseException) {
+    return '[${error.plugin}/${error.code}] ${error.message}';
+  }
+  return '$error'.split(RegExp(r'\n\s*#0\s')).first;
+}
+
 /// Maps any exception (Firebase, network, AI) to a rep-friendly kind.
 ReceiptIssueKind classifyReceiptException(Object error) {
-  final s = error.toString().toLowerCase();
+  final text = receiptErrorText(error);
+  final s = text.toLowerCase();
   bool has(List<String> k) => k.any(s.contains);
   if (has(['app-check', 'app check', 'appcheck', 'app_check'])) return ReceiptIssueKind.appCheck;
   if (has(['resource-exhausted', 'resource_exhausted', 'rate limit', '429', 'too many'])) return ReceiptIssueKind.rateLimit;
@@ -148,7 +162,7 @@ ReceiptIssueKind classifyReceiptException(Object error) {
   }
   // TAG-243: in the app, a call that never left the phone has this exact text
   // (the plugin's own; the server's `unavailable` always says why).
-  if (!kIsWeb && RegExp(r'\[firebase_functions/unavailable\] UNAVAILABLE\s*$').hasMatch('$error')) {
+  if (!kIsWeb && RegExp(r'\[firebase_functions/unavailable\] UNAVAILABLE\s*$').hasMatch(text)) {
     return ReceiptIssueKind.network;
   }
   if (has(['network', 'failed to fetch', 'xmlhttprequest', 'socket', 'connection', 'offline', 'unavailable'])) {
@@ -178,6 +192,25 @@ ReceiptIssueKind classifyConditionText(String text) {
   if (has(['منتجات', 'منتج', 'أصناف', 'products'])) return ReceiptIssueKind.noProducts;
   return ReceiptIssueKind.promoNotMet;
 }
+
+/// TAG-289: saved refusal reasons as translated titles, each once. A reason
+/// whose kind is a guess (products, spend, anything unknown) gets the general
+/// text, so «استوفت الحد الأدنى» never reads as «below the minimum».
+List<String> refusalTitles(AppStrings strings, List<String> reasons) => {
+      for (final reason in reasons)
+        switch (classifyConditionText(reason)) {
+          ReceiptIssueKind.handwritten => strings.repLogHandwritten,
+          ReceiptIssueKind.tampered => strings.repLogTampered,
+          ReceiptIssueKind.screenCapture => strings.repLogScreenPhoto,
+          ReceiptIssueKind.notReceipt => strings.repLogNotReceipt,
+          ReceiptIssueKind.unreadable => strings.repLogUnreadable,
+          ReceiptIssueKind.incomplete => strings.repLogIncomplete,
+          ReceiptIssueKind.outOfDate => strings.repLogOutOfDate,
+          ReceiptIssueKind.wrongBranch => strings.repLogWrongBranch,
+          ReceiptIssueKind.wrongChain => strings.repLogWrongChain,
+          _ => strings.repLogNoReason,
+        },
+    }.toList();
 
 /// TAG-125: the rep-facing reason for an invalid receipt, in a fixed order.
 /// Pure (no widget state): the screen passes the chain/date checks it

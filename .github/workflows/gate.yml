@@ -142,7 +142,7 @@ jobs:
 
       - name: Patrol web on the emulators (headless Chrome)
         if: steps.plan.outputs.run == 'true'
-        run: GATE_OUT="$RUNNER_TEMP/gate" bash tool/ci/run_gate.sh --ci --only patrol
+        run: TZ=$(bash tool/ci/noon_tz.sh) GATE_OUT="$RUNNER_TEMP/gate" bash tool/ci/run_gate.sh --ci --only patrol
 
       - name: Patrol report
         if: always() && steps.plan.outputs.run == 'true'
@@ -226,7 +226,7 @@ jobs:
 
       - name: Maestro web on the emulators (headless Chrome)
         if: steps.plan.outputs.run == 'true'
-        run: GATE_OUT="$RUNNER_TEMP/gate" bash tool/ci/run_gate.sh --ci --only maestro
+        run: TZ=$(bash tool/ci/noon_tz.sh) GATE_OUT="$RUNNER_TEMP/gate" bash tool/ci/run_gate.sh --ci --only maestro
 
       - name: Maestro report
         if: always() && steps.plan.outputs.run == 'true'
