@@ -42,7 +42,7 @@ service cloud.firestore {
     // the server functions only, where its status is checked on every write.
     // The claim alone decides, so nothing extra is read.
     function sharedPartner() {
-      return isPartner() && request.auth.token.get('personId', '') == '';
+      return isPartner() && !('personId' in request.auth.token);
     }
 
     function sameCompany(slug) {

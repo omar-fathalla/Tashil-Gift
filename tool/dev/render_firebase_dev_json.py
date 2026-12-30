@@ -9,7 +9,7 @@ firebase.json itself is never changed (production stays byte-for-byte the same).
 
   python3 tool/dev/render_firebase_dev_json.py   # -> firebase.dev.json (gitignored)
 """
-import json, os, shutil, sys
+import json, os, re, shutil, sys
 
 # The repo root: the current directory when it holds firebase.json (CI runs
 # the scripts from a separate checkout), else this script's repository.
@@ -48,6 +48,14 @@ web = os.path.join(ROOT, "build", "web")
 if os.path.isdir(web):  # Absent when only rules or functions are deployed.
     shutil.copyfile(os.path.join(os.path.dirname(os.path.abspath(__file__)), ASSETLINKS),
                     os.path.join(web, ASSETLINKS))
+    # TAG-320: WhatsApp needs an absolute picture URL, and the page is one file
+    # for both sites.
+    join = os.path.join(web, "join.html")
+    if os.path.isfile(join):
+        with open(join, encoding="utf-8") as f:
+            page = f.read()
+        with open(join, "w", encoding="utf-8") as f:
+            f.write(re.sub(r'(og:image" content="https://)[^/"]+', r"\1tashil-gift-dev.web.app", page))
 
 text = json.dumps(cfg, indent=2, ensure_ascii=False)
 # The CSP allows *.cloudfunctions.net already; list the dev functions origin
