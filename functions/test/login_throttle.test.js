@@ -157,3 +157,19 @@ test("expired docs are ignored even if TTL has not deleted them", async () => {
   await attempt(db, "z", T0 + 2000, "1.1.1.1");
   assert.strictEqual(db.store.get(key).level, 0);
 });
+
+const contended = () => ({
+  collection: (c) => ({ doc: (id) => ({ path: `${c}/${id}` }) }),
+  runTransaction: async () => { throw Object.assign(new Error("10 ABORTED: contention"), { code: 10 }); },
+});
+
+test("TAG-354: a right password still signs in when the counters are too busy", async () => {
+  await recordLoginSuccess({ db: contended(), userIpKey: "a", userKey: "b" });
+  const broken = { ...contended(), runTransaction: async () => { throw Object.assign(new Error("no"), { code: 7 }); } };
+  await assert.rejects(recordLoginSuccess({ db: broken, userIpKey: "a", userKey: "b" }), { code: 7 });
+});
+
+test("TAG-354: an attempt that could not be counted is refused, never let through", async () => {
+  const { beginAttempt } = require("../partner_portal");
+  await assert.rejects(beginAttempt({ rawRequest: { headers: {}, ip: "1.1.1.1" } }, contended(), "u"), { code: "unavailable" });
+});

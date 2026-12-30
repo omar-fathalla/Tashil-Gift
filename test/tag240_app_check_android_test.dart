@@ -112,6 +112,41 @@ void main() {
       expect(problem!.code, 'timeout');
       expect(g.stopsScan(problem), isTrue);
     });
+
+    // TAG-373: an exchange that always takes longer than the limit. Its token
+    // is stored when it comes, and only an unforced request returns it.
+    test('after a slow answer the next try takes the token that came', () async {
+      String? stored;
+      final requests = <bool>[];
+      final g = AppCheckGuard(
+        isApp: true,
+        limit: const Duration(milliseconds: 20),
+        getToken: (force) async {
+          requests.add(force);
+          if (!force && stored != null) return stored;
+          await Future<void>.delayed(const Duration(milliseconds: 60));
+          return stored = 'token';
+        },
+      );
+      final problem = await g.ensureToken();
+      expect(problem!.isUnanswered, isTrue);
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(await g.ensureToken(forceRefresh: !problem.isUnanswered), isNull);
+      expect(requests, [false, false]);
+    });
+
+    test('only a request without an answer is unanswered', () {
+      for (final e in ['Too many attempts.', 'code: 403 body: x', 'boom', 'network error']) {
+        expect(AppCheckProblem.ofAndroid(Exception(e)).isUnanswered, isFalse);
+      }
+    });
+
+    test('the pause of the SDK does not hide the first cause (TAG-373)', () async {
+      final g = guard(['code: 403 body: x', 'Too many attempts.'], []);
+      expect((await g.ensureToken())!.logCode, 'appcheck:not-registered:403');
+      final other = guard(['Too many attempts.', 'code: 500 body: x'], []);
+      expect((await other.ensureToken())!.logCode, 'appcheck:server:500');
+    });
   });
 
   testWidgets('the app message tries again and never says "refresh the page"', (tester) async {
@@ -147,11 +182,11 @@ void main() {
     expect(taps, 1);
   });
 
-  test('the button forces a new token once, then runs the same scan', () {
+  test('the button runs the same scan, with a new token unless the last one was still coming (TAG-373)', () {
     final src = File(
       'lib/features/client_portal/presentation/client_receipt_upload_screen.dart',
     ).readAsStringSync();
-    expect(src, contains('_forceDeviceCheck = true;\n                _submitAndValidateReceipt();'));
+    expect(src, contains('_forceDeviceCheck = !(_appCheckProblem?.isUnanswered ?? false);\n                _submitAndValidateReceipt();'));
     expect(src, contains('_checkDevice(forceRefresh: forceDeviceCheck)'));
   });
 }

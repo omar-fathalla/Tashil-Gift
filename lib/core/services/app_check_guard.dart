@@ -139,6 +139,10 @@ class AppCheckProblem {
   }
 
   bool get isOffline => code == 'offline';
+
+  /// The SDK had not answered yet. Its token may have come since, so the next
+  /// try must take that one: a forced one starts the same slow request again.
+  bool get isUnanswered => code == 'timeout';
 }
 
 class AppCheckGuard {
@@ -192,7 +196,9 @@ class AppCheckGuard {
     }
     // Any other HTTP error makes the SDK refuse for about a second.
     if (first.isThrottle) await _wait(const Duration(seconds: 2));
-    return _tryOnce(true);
+    final second = await _tryOnce(true);
+    // The phone SDK's own pause after a refusal says nothing about its cause.
+    return second?.code == 'too-many-attempts' ? first : second;
   }
 
   Future<AppCheckProblem?> _tryOnce(bool forceRefresh) async {
