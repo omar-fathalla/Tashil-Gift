@@ -10,6 +10,7 @@ import '../../../core/localization/app_strings.dart';
 import '../../../core/services/e2e_semantics.dart';
 import '../domain/rep_access.dart';
 import 'widgets/rep_app_page.dart';
+import 'widgets/rep_branch_field.dart';
 import 'widgets/rep_message.dart';
 import 'widgets/rep_pick_menu.dart';
 
@@ -52,7 +53,6 @@ class RepSignInScreen extends ConsumerStatefulWidget {
 
 class _RepSignInScreenState extends ConsumerState<RepSignInScreen> {
   final _code = TextEditingController();
-  final _branchText = TextEditingController();
   RepDirectory? _directory;
   RepAccessException? _loadError;
   RepChain? _chain;
@@ -64,14 +64,12 @@ class _RepSignInScreenState extends ConsumerState<RepSignInScreen> {
   @override
   void initState() {
     super.initState();
-    _branchText.addListener(_onBranchText);
     unawaited(_load());
   }
 
   @override
   void dispose() {
     _code.dispose();
-    _branchText.dispose();
     super.dispose();
   }
 
@@ -117,30 +115,12 @@ class _RepSignInScreenState extends ConsumerState<RepSignInScreen> {
       _error = null;
       _badLength = false;
     });
-    _branchText.clear();
   }
 
   void _pickBranch(String? id) => setState(() {
     _branch = _chain?.branches.where((b) => b.id == id).firstOrNull;
     _error = null;
   });
-
-  /// The field is typed in to search: a branch counts only while its whole
-  /// name is there.
-  void _onBranchText() {
-    final text = _branchText.text.trim();
-    if (text == (_branch?.name ?? '')) return;
-    final hits = _chain?.branches.where((b) => b.name == text).toList();
-    final branch = hits?.length == 1 ? hits!.single : null;
-    if (branch?.id == _branch?.id) return;
-    // The menu also writes its text while it is being built.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || _branchText.text.trim() != text) return;
-      if (text == _branch?.name) return;
-      setState(() => _branch = branch);
-    });
-    WidgetsBinding.instance.ensureVisualUpdate();
-  }
 
   Future<void> _submit() async {
     final branch = _branch;
@@ -241,18 +221,12 @@ class _RepSignInScreenState extends ConsumerState<RepSignInScreen> {
         onSelected: _pickChain,
       ),
       const SizedBox(height: TashilSpacing.lg),
-      // One menu per chain: [selected] only counts when the menu is created,
-      // or a rebuild would wipe what is being typed.
-      RepPickMenu(
+      RepBranchField(
         id: E2eIds.repSignInBranch,
-        key: ValueKey('${E2eIds.repSignInBranch}-${chain?.id}'),
+        key: const ValueKey(E2eIds.repSignInBranch),
+        strings: strings,
         enabled: !_busy,
-        label: strings.repSignInBranch,
-        icon: Icons.location_on_outlined,
-        controller: _branchText,
-        selected: chain?.id == widget.lastBranch?.chainId
-            ? widget.lastBranch?.id
-            : null,
+        selected: _branch?.id,
         options: [
           for (final b in chain?.branches ?? const <RepBranch>[])
             (b.id, b.name),
@@ -272,7 +246,11 @@ class _RepSignInScreenState extends ConsumerState<RepSignInScreen> {
           textDirection: TextDirection.ltr,
           supportingText: strings.repSignInCodeHint,
           errorText: _codeError(strings),
-          onChanged: (_) => _clearError(),
+          onChanged: (text) {
+            _clearError();
+            // The iPhone number pad has no «done» key and covers the button.
+            if (cleanRepCode(text) != null) FocusScope.of(context).unfocus();
+          },
         ),
       ),
       if (error != null && error.problem != RepAccessProblem.wrongCode) ...[
