@@ -24,6 +24,12 @@ test("the marketing token is only for an approved marketing person", () => {
   assert.equal(p.marketingTokenSpec("", person()), null);
 });
 
+test("an approved marketing person writes for no company (TAG-322's check)", async () => {
+  const db = fakeDb({ "portal_people/u1": person({ name: "منى" }) });
+  const token = p.marketingTokenSpec("u1", person()).claims;
+  await assert.rejects(p.assertActivePerson(db, { uid: "u1", token }, "acme"), (e) => e.details.reason === "person_inactive");
+});
+
 const sessions = {
   marketing: { role: "marketing", personId: "u1", credVersion: 1 },
   noCompanyYet: { personId: "u1" },

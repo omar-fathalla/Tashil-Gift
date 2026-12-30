@@ -145,6 +145,31 @@ async function personSessionState(db, auth, slug) {
   };
 }
 
+/**
+ * TAG-322: a token with personId writes only while its person may write now
+ * for [slug]. The claims alone stay valid for up to an hour after a stop.
+ * Fails closed. Returns { uid, name } from the server's own copy, or null for
+ * a shared portal user, an admin or a rep (nothing is read for them).
+ */
+async function assertActivePerson(db, auth, slug) {
+  const token = (auth && auth.token) || {};
+  if (token.personId === undefined || token.personId === null) return null;
+  const refuse = () => {
+    throw new HttpsError("permission-denied", "الحساب ده مش مفعّل للتعديل. سجّل الدخول من جديد.", {
+      reason: "person_inactive",
+    });
+  };
+  if (!auth.uid || token.personId !== auth.uid) refuse();
+  const snap = await db.collection(PEOPLE).doc(auth.uid).get();
+  const person = snap.exists ? snap.data() || {} : null;
+  const grant = person && companyGrant(person, slug);
+  if (!grant || person.status !== "approved" || grant.role !== ROLE_AGENCY || grant.access !== "ops"
+    || Number(token.credVersion) !== credVersion(person)) refuse();
+  const name = s(person.name);
+  if (!name) refuse();
+  return { uid: auth.uid, name };
+}
+
 function assertSuperAdmin(request) {
   const auth = request.auth;
   const token = (auth && auth.token) || {};
@@ -173,5 +198,5 @@ async function limitCalls(db, scope, request) {
 module.exports = {
   PEOPLE, PEOPLE_SECRETS, REQUESTS, INVITES, MIN_PERSON_PASSWORD,
   s, isRole, egyptMobile, personName, validPersonPassword, accessFor, companyGrant, credVersion,
-  MARKETING, isMarketing, marketingTokenSpec, verifyPersonLogin, personTokenSpec, personSessionState, assertSuperAdmin, limitCalls,
+  MARKETING, isMarketing, marketingTokenSpec, verifyPersonLogin, personTokenSpec, personSessionState, assertActivePerson, assertSuperAdmin, limitCalls,
 };
