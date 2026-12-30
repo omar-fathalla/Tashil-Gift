@@ -803,16 +803,7 @@ class RetailChainsService {
       found = named.single;
     }
 
-    if (StoreCodeBranchResolver.contradicts(storeId, found)) return null;
-    final printed = StoreCodeBranchResolver.printedStoreCode(storeId);
-    final code = printed.isNotEmpty ? printed : storeId.trim().toEnglishDigits().toUpperCase();
-    if (code.isEmpty || StoreCodeBranchResolver.codes(found).contains(code)) return found;
-    final match = found;
-    final ownedByAnother = branches.any((b) =>
-        b.id != match.id &&
-        b.retailChainId == match.retailChainId &&
-        StoreCodeBranchResolver.codes(b).contains(code));
-    return ownedByAnother ? null : match;
+    return StoreCodeBranchResolver.mayBelongTo(storeId, found, branches) ? found : null;
   }
 
   /// Finds an existing branch that matches the detected chain and branch name (or direct branchId),
@@ -907,7 +898,13 @@ class RetailChainsService {
     final pe = branch.pendingEnrichment;
     if (pe == null) return false;
     // Read from another branch's receipt: none of it belongs here (TAG-343).
-    if (StoreCodeBranchResolver.contradicts(pe.storeId, branch)) {
+    // Asked again here because older suggestions were matched by part of the
+    // name, and another branch may have taken the number since.
+    final chain = await _branchesCollection
+        .where('retailChainId', isEqualTo: branch.retailChainId)
+        .get();
+    if (!StoreCodeBranchResolver.mayBelongTo(
+        pe.storeId, branch, chain.docs.map(BranchModel.fromFirestore))) {
       await dismissBranchEnrichment(branchId);
       return false;
     }
@@ -967,15 +964,16 @@ class RetailChainsService {
     });
   }
 
-  /// Bulk merges all pending enrichments across all branches
-  Future<int> applyAllPendingEnrichments() async {
+  /// Bulk merges all pending enrichments across all branches. `removed` counts
+  /// the suggestions read from another branch's receipt.
+  Future<({int merged, int removed})> applyAllPendingEnrichments() async {
     final branches = await getAllBranches();
-    int count = 0;
+    int merged = 0, removed = 0;
     for (final b in branches) {
       if (b.pendingEnrichment != null && b.pendingEnrichment!.hasActionableData) {
-        if (await applyBranchEnrichment(b.id)) count++;
+        await applyBranchEnrichment(b.id) ? merged++ : removed++;
       }
     }
-    return count;
+    return (merged: merged, removed: removed);
   }
 }

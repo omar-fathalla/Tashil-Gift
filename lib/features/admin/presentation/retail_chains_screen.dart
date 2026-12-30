@@ -1595,14 +1595,20 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
             FilledButton(
               onPressed: () async {
                 Navigator.of(ctx).pop();
-                final count = await ref.read(retailChainsServiceProvider).applyAllPendingEnrichments();
+                final done = await ref.read(retailChainsServiceProvider).applyAllPendingEnrichments();
                 if (mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
                       content: Text(
-                        isAr
-                            ? '✅ تم بنجاح دمج وتحديث بيانات $count فرع في قاعدة البيانات!'
-                            : '✅ Successfully merged metadata for $count branches!',
+                        [
+                          isAr
+                              ? '✅ تم بنجاح دمج وتحديث بيانات ${done.merged} فرع في قاعدة البيانات!'
+                              : '✅ Successfully merged metadata for ${done.merged} branches!',
+                          if (done.removed > 0)
+                            isAr
+                                ? 'واتشال ${done.removed} اقتراح لأنه من فاتورة فرع تاني.'
+                                : '${done.removed} suggestions came from another branch and were removed.',
+                        ].join('\n'),
                         style: adminText(context, fontWeight: FontWeight.bold),
                       ),
                     ),

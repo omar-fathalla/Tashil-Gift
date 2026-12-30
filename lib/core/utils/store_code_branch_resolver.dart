@@ -138,14 +138,27 @@ class StoreCodeBranchResolver {
   static String printedStoreCode(String storeId) =>
       RegExp(r'^\D*0*([1-9]\d{2,5})$').firstMatch(storeId.toEnglishDigits().trim())?.group(1) ?? '';
 
-  /// TAG-343: the printed store number is not one of the store numbers [b] is
-  /// known by, so the receipt is another branch's even when no branch owns
-  /// that number yet. A code without digits (`ZAH-RSH`) is not a store number.
-  static bool contradicts(String storeId, BranchModel b) {
+  /// `0245` and `245` are the same store number.
+  static String _plain(String code) =>
+      RegExp(r'^\d+$').hasMatch(code) ? code.replaceFirst(RegExp(r'^0+(?=\d)'), '') : code;
+
+  static Set<String> _plainCodes(BranchModel b) => {for (final c in codes(b)) _plain(c)};
+
+  /// TAG-343: may a receipt that prints [storeId] be [b]'s own?
+  ///
+  /// No when the printed store number is not one of the numbers [b] is known
+  /// by, even if no branch owns that number yet, and no when another branch of
+  /// the chain in [branches] owns it. A code without digits (`ZAH-RSH`) is not
+  /// a store number, and an empty [storeId] rules nothing out.
+  static bool mayBelongTo(String storeId, BranchModel b, Iterable<BranchModel> branches) {
     final printed = printedStoreCode(storeId);
-    if (printed.isEmpty) return false;
-    final known = codes(b).where((c) => RegExp(r'^\d+$').hasMatch(c));
-    return known.isNotEmpty && !known.contains(printed);
+    final code =
+        printed.isNotEmpty ? printed : _plain(storeId.trim().toEnglishDigits().toUpperCase());
+    final own = _plainCodes(b);
+    if (code.isEmpty || own.contains(code)) return true;
+    if (printed.isNotEmpty && own.any((c) => RegExp(r'^\d+$').hasMatch(c))) return false;
+    return !branches.any((o) =>
+        o.id != b.id && o.retailChainId == b.retailChainId && _plainCodes(o).contains(code));
   }
 
   /// TAG-225: the single branch that owns the printed store code, or null.

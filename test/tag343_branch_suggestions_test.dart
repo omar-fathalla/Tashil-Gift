@@ -184,5 +184,43 @@ void main() {
       expect(b['address'], 'new address');
       expect((b['receiptSignature'] as Map)['storeId'], '245');
     });
+
+    test('a number another branch owns is not written on a branch without one', () async {
+      final db = FakeFirebaseFirestore();
+      final branches = db.collection('branches');
+      Map<String, dynamic> doc(String name, String code, [String? pending]) => {
+            'retailChainId': 'fathalla',
+            'retailChainName': 'فتح الله',
+            'branchName': name,
+            'branchCode': code,
+            if (pending != null)
+              'pendingEnrichment': {'storeId': pending, 'taxNumber': 'new-tax'},
+          };
+      await branches.doc('short').set(doc('كفر الدوار', '0116'));
+      await branches.doc('mall').set(doc('كفر الدوار مول', '', '116'));
+      await branches.doc('fine').set(doc('لوران', '', '300'));
+      // The same number read for two branches: only the first one takes it.
+      await branches.doc('later').set(doc('سموحة', '', '300'));
+
+      final done = await RetailChainsService(db).applyAllPendingEnrichments();
+      expect(done, (merged: 1, removed: 2));
+      Future<Map<String, dynamic>> read(String id) async =>
+          (await branches.doc(id).get()).data()!;
+      final mall = await read('mall');
+      expect(mall['branchCode'], '');
+      expect(mall['receiptSignature'], isNull);
+      expect(mall.containsKey('pendingEnrichment'), isFalse);
+      expect([(await read('fine'))['branchCode'], (await read('later'))['branchCode']]..sort(),
+          ['', '300']);
+    });
+
+    test('a zero in front is the same store number', () async {
+      const zero = (id: 'fathalla_z', chain: 'فتح الله', name: 'لوران', code: '0245');
+      expect(await _suggest([zero], name: 'لوران', storeId: '0245'), [zero.id]);
+      expect(await _suggest([zero], name: 'لوران', storeId: '245'), [zero.id]);
+      final b = await merge({'branchCode': '0245'}, storeId: '0245');
+      expect((b['receiptSignature'] as Map)['taxNumber'], 'new-tax');
+      expect(b['branchCode'], '0245');
+    });
   });
 }
