@@ -79,9 +79,10 @@ async function readMarketing(db, { auth, rawRequest }) {
 }
 
 const branchCache = new WeakMap();
-async function readDirectory(db, wantedId) {
+/** The kept copy serves only while it knows one of [wantedIds]; a branch it has not seen is read again. */
+async function readDirectory(db, wantedIds) {
   const hit = branchCache.get(db);
-  if (hit && Date.now() - hit.at < BRANCHES_MS && groupOf(hit.groups, wantedId)) return hit;
+  if (hit && Date.now() - hit.at < BRANCHES_MS && wantedIds.some((id) => groupOf(hit.groups, id))) return hit;
   const [branches, chains] = await Promise.all([readBranches(db), readChains(db)]);
   const byId = new Map(branches.map((b) => [b.id, s(b.data.branchName)]));
   const groups = branchGroups(branches).map((g) => ({
@@ -325,16 +326,35 @@ async function marketingViewHandler(db, request, { now = Date.now() } = {}) {
   }
 }
 
+/** The person's branches, each once under the id that is asked with. A deleted one is left out. */
+function branchesOf(ids, { groups, chains }) {
+  const seen = new Set();
+  const out = [];
+  for (const id of ids) {
+    const group = groupOf(groups, id);
+    if (!group || seen.has(group)) continue;
+    seen.add(group);
+    out.push({ ...branchView(group, groups, chains), id });
+  }
+  return out;
+}
+
 async function answer(db, person, request, now) {
   const data = request.data || {};
   const action = Object.prototype.hasOwnProperty.call(ACTIONS, data.action) ? ACTIONS[data.action] : null;
   if (!action) throw new HttpsError("invalid-argument", "Unknown action.");
-  const branchId = cleanId(data.branchId);
-  if (!branchId || !list(person.branchIds).includes(branchId)) throw denied("not_your_branch");
-  const directory = await readDirectory(db, branchId);
-  const group = groupOf(directory.groups, branchId);
+  const own = list(person.branchIds).map(cleanId).filter(Boolean);
+  // The app learns the person's branches from the answer, so its first call
+  // names none and gets the first of them.
+  const first = data.action === "campaigns" && data.branchId == null;
+  const branchId = first ? own[0] : cleanId(data.branchId);
+  if (!branchId || !own.includes(branchId)) throw denied("not_your_branch");
+  const directory = await readDirectory(db, first ? own : [branchId]);
+  const branches = branchesOf(own, directory);
+  const group = groupOf(directory.groups, first && branches.length ? branches[0].id : branchId);
   if (!group) throw denied("not_your_branch");
-  return action(db, { data, group, directory, now });
+  const result = await action(db, { data, group, directory, now });
+  return data.action === "campaigns" ? { ...result, branches } : result;
 }
 
 module.exports = { marketingViewHandler, runsIn, branchIn, stateOf, ENDED_DAYS };

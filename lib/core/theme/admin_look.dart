@@ -51,6 +51,8 @@ TextStyle adminText(
   Color? color,
   double? letterSpacing,
   double? height,
+  TextDecoration? decoration,
+  List<FontFeature>? fontFeatures,
 }) {
   if (!AdminScope.of(context)) {
     return GoogleFonts.cairo(
@@ -60,6 +62,8 @@ TextStyle adminText(
       color: color,
       letterSpacing: letterSpacing,
       height: height,
+      decoration: decoration,
+      fontFeatures: fontFeatures,
     );
   }
   return adminStyle(
@@ -69,6 +73,8 @@ TextStyle adminText(
       fontWeight: fontWeight,
       fontStyle: fontStyle,
       color: color,
+      decoration: decoration,
+      fontFeatures: fontFeatures,
     ),
   );
 }
@@ -87,6 +93,7 @@ ColorScheme adminColors(BuildContext context) {
     tertiaryContainer: scheme.primaryContainer,
     onTertiaryContainer: scheme.onPrimaryContainer,
     tertiaryFixedDim: scheme.outlineVariant,
+    onPrimaryFixedVariant: scheme.primary,
     onTertiaryFixedVariant: scheme.primary,
     onSecondaryFixedVariant: scheme.secondary,
   );

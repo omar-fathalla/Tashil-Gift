@@ -7,7 +7,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import '../../../core/services/ai_receipt_service.dart';
 import '../../../core/constants/country_currency_config.dart';
@@ -15,6 +14,7 @@ import '../../../core/localization/locale_provider.dart';
 import '../../../core/widgets/m3_button_groups.dart';
 import '../../../core/widgets/m3_progress_indicators.dart';
 import '../../../core/animations/m3_motion.dart';
+import '../../../core/theme/admin_look.dart';
 
 enum BenchmarkMode {
   instantSample,
@@ -69,7 +69,7 @@ class AiSpeedBenchmarkScreen extends ConsumerStatefulWidget {
 
 class _AiSpeedBenchmarkScreenState extends ConsumerState<AiSpeedBenchmarkScreen>
     with SingleTickerProviderStateMixin {
-  ColorScheme get colorScheme => Theme.of(context).colorScheme;
+      ColorScheme get colorScheme => adminColors(context);
 
   final ImagePicker _picker = ImagePicker();
   BenchmarkMode _selectedMode = BenchmarkMode.instantSample;
@@ -159,11 +159,11 @@ class _AiSpeedBenchmarkScreenState extends ConsumerState<AiSpeedBenchmarkScreen>
     void drawText(String text, double x, double y, {double fontSize = 16, bool isBold = false, Color color = Colors.black}) {
       final textSpan = TextSpan(
         text: text,
-        style: TextStyle(
+        style: adminStyle(context, TextStyle(
           color: color,
           fontSize: fontSize,
           fontWeight: isBold ? FontWeight.bold : FontWeight.normal,
-        ),
+        )),
       );
       final textPainter = TextPainter(
         text: textSpan,
@@ -386,8 +386,7 @@ class _AiSpeedBenchmarkScreenState extends ConsumerState<AiSpeedBenchmarkScreen>
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
+    final colorScheme = adminColors(context);
     final isAr = ref.isArabic;
     final activeCountry = ref.watch(activeCountryProvider);
 
@@ -398,23 +397,12 @@ class _AiSpeedBenchmarkScreenState extends ConsumerState<AiSpeedBenchmarkScreen>
     return Scaffold(
       backgroundColor: colorScheme.surface,
       appBar: AppBar(
-        title: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: colorScheme.primaryContainer,
-                borderRadius: BorderRadius.circular(10),
+        title: Text(
+          isAr ? 'أداة قياس واختبار سرعة الذكاء الاصطناعي (KPI Benchmark)' : 'AI Latency & Speed Benchmark',
+          style: adminText(context, fontWeight: FontWeight.bold, fontSize: MediaQuery.sizeOf(context).width < 600 ? 16 : 18),
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
               ),
-              child: Icon(Icons.speed_rounded, color: colorScheme.onPrimaryContainer, size: 22),
-            ),
-            const SizedBox(width: 12),
-            Text(
-              isAr ? 'أداة قياس واختبار سرعة الذكاء الاصطناعي (KPI Benchmark)' : 'AI Latency & Speed Benchmark',
-              style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 18),
-            ),
-          ],
-        ),
         actions: [
           if (_history.isNotEmpty)
             Tooltip(
@@ -475,14 +463,14 @@ class _AiSpeedBenchmarkScreenState extends ConsumerState<AiSpeedBenchmarkScreen>
                         children: [
                           Text(
                             isAr ? 'نظام قياس زمن الاستجابة الفعلي وتحليل الفواتير' : 'Real-time AI Latency & Inference Tracker',
-                            style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 15, color: colorScheme.onSurface),
+                            style: adminText(context, fontWeight: FontWeight.bold, fontSize: 15, color: colorScheme.onSurface),
                           ),
                           const SizedBox(height: 4),
                           Text(
                             isAr
                                 ? 'يقيس هذا النظام بالمللي ثانية زمن المعالجة وضغط الصورة واستجابة محرك Gemini لضمان عدم انتظار العميل أمام الكاشير.'
                                 : 'Measures end-to-end image compression and Gemini inference time down to the millisecond.',
-                            style: GoogleFonts.cairo(fontSize: 12, color: colorScheme.onSurfaceVariant, height: 1.4),
+                            style: adminText(context, fontSize: 12, color: colorScheme.onSurfaceVariant, height: 1.4),
                           ),
                         ],
                       ),
@@ -496,8 +484,7 @@ class _AiSpeedBenchmarkScreenState extends ConsumerState<AiSpeedBenchmarkScreen>
 
             // 2. Hero Latency & Speedometer Card (Material Design 3)
             Card(
-              elevation: 2,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
               color: colorScheme.surfaceContainerLow,
               child: Padding(
                 padding: const EdgeInsets.all(28.0),
@@ -505,7 +492,7 @@ class _AiSpeedBenchmarkScreenState extends ConsumerState<AiSpeedBenchmarkScreen>
                   children: [
                     Text(
                       isAr ? 'زمن الاستجابة للعملية (Response Duration)' : 'Response Duration',
-                      style: GoogleFonts.cairo(fontSize: 14, color: colorScheme.onSurfaceVariant, fontWeight: FontWeight.w600),
+                      style: adminText(context, fontSize: 14, color: colorScheme.onSurfaceVariant, fontWeight: FontWeight.w600),
                     ),
                     const SizedBox(height: 16),
 
@@ -529,13 +516,6 @@ class _AiSpeedBenchmarkScreenState extends ConsumerState<AiSpeedBenchmarkScreen>
                             decoration: BoxDecoration(
                               color: pillBgColor,
                               borderRadius: BorderRadius.circular(36),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: colorScheme.primary.withValues(alpha: _isRunningTest ? 0.25 : 0.08),
-                                  blurRadius: 16,
-                                  offset: const Offset(0, 6),
-                                ),
-                              ],
                             ),
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
@@ -554,15 +534,15 @@ class _AiSpeedBenchmarkScreenState extends ConsumerState<AiSpeedBenchmarkScreen>
                                   Icon(Icons.bolt_rounded, color: pillTextColor, size: 28),
                                   const SizedBox(width: 8),
                                 ],
-                                Text(
-                                  '${_elapsedSeconds.toStringAsFixed(2)} ${isAr ? "ثانية" : "s"}',
-                                  style: GoogleFonts.spaceMono(
-                                    fontSize: 34,
-                                    fontWeight: FontWeight.bold,
-                                    color: pillTextColor,
-                                    letterSpacing: 1.2,
+                                Flexible(child: FittedBox(
+                                  child: Text(
+                                    '${_elapsedSeconds.toStringAsFixed(2)} ${isAr ? "ثانية" : "s"}',
+                                    style: adminStyle(context, TextStyle(fontFamily: 'monospace', fontSize: 34,
+                                      fontWeight: FontWeight.bold,
+                                      color: pillTextColor,
+                                      letterSpacing: 1.2)),
                                   ),
-                                ),
+                                )),
                               ],
                             ),
                           ),
@@ -574,7 +554,8 @@ class _AiSpeedBenchmarkScreenState extends ConsumerState<AiSpeedBenchmarkScreen>
                       const SizedBox(height: 16),
                       Text(
                         _currentPhaseText,
-                        style: GoogleFonts.cairo(
+                        style: adminText(
+                          context,
                           fontSize: 13,
                           fontWeight: FontWeight.w600,
                           color: colorScheme.primary,
@@ -595,7 +576,7 @@ class _AiSpeedBenchmarkScreenState extends ConsumerState<AiSpeedBenchmarkScreen>
                         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
                         decoration: BoxDecoration(
                           color: colorScheme.secondaryContainer,
-                          borderRadius: BorderRadius.circular(20),
+                          borderRadius: BorderRadius.circular(16),
                           border: Border.all(color: colorScheme.outlineVariant),
                         ),
                         child: Row(
@@ -605,7 +586,8 @@ class _AiSpeedBenchmarkScreenState extends ConsumerState<AiSpeedBenchmarkScreen>
                             const SizedBox(width: 6),
                             Text(
                               _lastResult!.kpiRating,
-                              style: GoogleFonts.cairo(
+                              style: adminText(
+                                context,
                                 fontSize: 13,
                                 fontWeight: FontWeight.bold,
                                 color: colorScheme.onSecondaryContainer,
@@ -626,7 +608,7 @@ class _AiSpeedBenchmarkScreenState extends ConsumerState<AiSpeedBenchmarkScreen>
                               color: _lastResult!.pipelineTierUsed == 'fast_tier'
                                   ? colorScheme.primary.withValues(alpha: 0.15)
                                   : colorScheme.primary.withValues(alpha: 0.15),
-                              borderRadius: BorderRadius.circular(20),
+                              borderRadius: BorderRadius.circular(16),
                               border: Border.all(
                                 color: _lastResult!.pipelineTierUsed == 'fast_tier'
                                     ? colorScheme.secondary
@@ -650,7 +632,8 @@ class _AiSpeedBenchmarkScreenState extends ConsumerState<AiSpeedBenchmarkScreen>
                                   _lastResult!.pipelineTierUsed == 'fast_tier'
                                       ? (isAr ? 'المسار السريع الفوري (Fast Tier)' : 'Fast Flash Tier')
                                       : (isAr ? 'مسار الاستدلال والتدقيق العميق (Deep Tier)' : 'Deep Audit Tier'),
-                                  style: GoogleFonts.cairo(
+                                  style: adminText(
+                                    context,
                                     fontSize: 12,
                                     fontWeight: FontWeight.bold,
                                     color: _lastResult!.pipelineTierUsed == 'fast_tier'
@@ -666,16 +649,14 @@ class _AiSpeedBenchmarkScreenState extends ConsumerState<AiSpeedBenchmarkScreen>
                               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
                               decoration: BoxDecoration(
                                 color: colorScheme.surfaceContainerHighest,
-                                borderRadius: BorderRadius.circular(20),
+                                borderRadius: BorderRadius.circular(16),
                                 border: Border.all(color: colorScheme.outlineVariant),
                               ),
                               child: Text(
                                 '🤖 AI: ${_lastResult!.aiDurationMs}ms | 🎯 Dart: ${_lastResult!.dartDurationMs}ms',
-                                style: GoogleFonts.spaceMono(
-                                  fontSize: 12,
+                                style: adminStyle(context, TextStyle(fontFamily: 'monospace', fontSize: 12,
                                   fontWeight: FontWeight.bold,
-                                  color: colorScheme.onSurfaceVariant,
-                                ),
+                                  color: colorScheme.onSurfaceVariant)),
                               ),
                             ),
                         ],
@@ -729,8 +710,7 @@ class _AiSpeedBenchmarkScreenState extends ConsumerState<AiSpeedBenchmarkScreen>
 
             // 3. Test Mode Selector & Actions Card (M3 Button Groups)
             Card(
-              elevation: 1,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
               child: Padding(
                 padding: const EdgeInsets.all(20.0),
                 child: Column(
@@ -738,7 +718,7 @@ class _AiSpeedBenchmarkScreenState extends ConsumerState<AiSpeedBenchmarkScreen>
                   children: [
                     Text(
                       isAr ? 'نمط وبيئة اختبار السرعة' : 'Benchmark Mode & Controls',
-                      style: GoogleFonts.cairo(fontSize: 15, fontWeight: FontWeight.bold, color: colorScheme.onSurface),
+                      style: adminText(context, fontSize: 15, fontWeight: FontWeight.bold, color: colorScheme.onSurface),
                     ),
                     const SizedBox(height: 14),
 
@@ -815,8 +795,7 @@ class _AiSpeedBenchmarkScreenState extends ConsumerState<AiSpeedBenchmarkScreen>
             // 4. Latest Result Scorecard & Data Inspector
             if (_lastResult != null) ...[
               Card(
-                elevation: 2,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                 child: Padding(
                   padding: const EdgeInsets.all(20.0),
                   child: Column(
@@ -831,7 +810,7 @@ class _AiSpeedBenchmarkScreenState extends ConsumerState<AiSpeedBenchmarkScreen>
                               const SizedBox(width: 8),
                               Text(
                                 isAr ? 'تقرير نتيجة الفحص الأخير' : 'Latest Benchmark Result',
-                                style: GoogleFonts.cairo(fontSize: 16, fontWeight: FontWeight.bold),
+                                style: adminText(context, fontSize: 16, fontWeight: FontWeight.bold),
                               ),
                             ],
                           ),
@@ -845,11 +824,11 @@ class _AiSpeedBenchmarkScreenState extends ConsumerState<AiSpeedBenchmarkScreen>
                               _lastResult!.isValid
                                   ? (isAr ? 'فاتورة مقبولة ومطابقة' : 'Valid Receipt')
                                   : (isAr ? 'فاتورة غير مطابقة' : 'Invalid Receipt'),
-                              style: TextStyle(
+                              style: adminStyle(context, TextStyle(
                                 fontWeight: FontWeight.bold,
                                 fontSize: 12,
                                 color: _lastResult!.isValid ? colorScheme.onPrimaryContainer : colorScheme.onErrorContainer,
-                              ),
+                              )),
                             ),
                           ),
                         ],
@@ -911,12 +890,12 @@ class _AiSpeedBenchmarkScreenState extends ConsumerState<AiSpeedBenchmarkScreen>
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
                           color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
-                          borderRadius: BorderRadius.circular(10),
+                          borderRadius: BorderRadius.circular(12),
                           border: Border.all(color: colorScheme.outlineVariant.withValues(alpha: 0.4)),
                         ),
                         child: Text(
                           _lastResult!.message,
-                          style: GoogleFonts.cairo(fontSize: 13, height: 1.4, color: colorScheme.onSurface),
+                          style: adminText(context, fontSize: 13, height: 1.4, color: colorScheme.onSurface),
                         ),
                       ),
                       const SizedBox(height: 12),
@@ -929,7 +908,7 @@ class _AiSpeedBenchmarkScreenState extends ConsumerState<AiSpeedBenchmarkScreen>
                             icon: Icon(_showRawJson ? Icons.code_off_rounded : Icons.code_rounded, size: 18),
                             label: Text(
                               _showRawJson ? (isAr ? 'إخفاء كود JSON' : 'Hide JSON') : (isAr ? 'عرض بيانات JSON الخام' : 'View Raw JSON'),
-                              style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold),
+                              style: adminText(context, fontSize: 12, fontWeight: FontWeight.bold),
                             ),
                           ),
                           if (_showRawJson) ...[
@@ -960,7 +939,7 @@ class _AiSpeedBenchmarkScreenState extends ConsumerState<AiSpeedBenchmarkScreen>
                           ),
                           child: SelectableText(
                             const JsonEncoder.withIndent('  ').convert(_lastResult!.toJson()),
-                            style: GoogleFonts.firaCode(fontSize: 11, color: colorScheme.onSurface),
+                            style: adminStyle(context, TextStyle(fontFamily: 'monospace', fontSize: 11, color: colorScheme.onSurface)),
                           ),
                         ),
                       ],
@@ -974,8 +953,7 @@ class _AiSpeedBenchmarkScreenState extends ConsumerState<AiSpeedBenchmarkScreen>
             // 5. Benchmark Session History Table
             if (_history.isNotEmpty) ...[
               Card(
-                elevation: 2,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                 child: Padding(
                   padding: const EdgeInsets.all(20.0),
                   child: Column(
@@ -990,7 +968,7 @@ class _AiSpeedBenchmarkScreenState extends ConsumerState<AiSpeedBenchmarkScreen>
                               const SizedBox(width: 8),
                               Text(
                                 isAr ? 'سجل اختبارات الجلسة الحالية' : 'Benchmark Session History',
-                                style: GoogleFonts.cairo(fontSize: 16, fontWeight: FontWeight.bold),
+                                style: adminText(context, fontSize: 16, fontWeight: FontWeight.bold),
                               ),
                             ],
                           ),
@@ -998,15 +976,15 @@ class _AiSpeedBenchmarkScreenState extends ConsumerState<AiSpeedBenchmarkScreen>
                             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                             decoration: BoxDecoration(
                               color: colorScheme.primaryContainer,
-                              borderRadius: BorderRadius.circular(10),
+                              borderRadius: BorderRadius.circular(12),
                             ),
                             child: Text(
                               '${isAr ? "متوسط السرعة: " : "Avg Latency: "}${avgSeconds.toStringAsFixed(2)}s',
-                              style: TextStyle(
+                              style: adminStyle(context, TextStyle(
                                 fontWeight: FontWeight.bold,
                                 fontSize: 12,
                                 color: colorScheme.onPrimaryContainer,
-                              ),
+                              )),
                             ),
                           ),
                         ],
@@ -1038,17 +1016,17 @@ class _AiSpeedBenchmarkScreenState extends ConsumerState<AiSpeedBenchmarkScreen>
                                       color: h.pipelineTier == 'Deep Tier'
                                           ? colorScheme.tertiaryContainer
                                           : colorScheme.secondaryContainer,
-                                      borderRadius: BorderRadius.circular(6),
+                                      borderRadius: BorderRadius.circular(8),
                                     ),
                                     child: Text(
                                       h.pipelineTier,
-                                      style: TextStyle(
+                                      style: adminStyle(context, TextStyle(
                                         fontSize: 10,
                                         fontWeight: FontWeight.bold,
                                         color: h.pipelineTier == 'Deep Tier'
                                             ? colorScheme.onTertiaryContainer
                                             : colorScheme.onSecondaryContainer,
-                                      ),
+                                      )),
                                     ),
                                   ),
                                 ),
@@ -1066,10 +1044,10 @@ class _AiSpeedBenchmarkScreenState extends ConsumerState<AiSpeedBenchmarkScreen>
                                 DataCell(
                                   Text(
                                     'AI: ${h.aiDurationMs}ms | Dart: ${h.dartDurationMs}ms',
-                                    style: const TextStyle(fontSize: 11),
+                                    style: adminStyle(context, const TextStyle(fontSize: 11)),
                                   ),
                                 ),
-                                DataCell(Text(h.kpiRating, style: const TextStyle(fontSize: 12))),
+                                DataCell(Text(h.kpiRating, style: adminStyle(context, const TextStyle(fontSize: 12)))),
                                 DataCell(Text('${(h.imageBytesSize / 1024).toStringAsFixed(1)} KB')),
                                 DataCell(Text(h.receiptNumber.isNotEmpty ? h.receiptNumber : 'N/A')),
                                 DataCell(Text('${h.targetTotal} ${activeCountry.currencySymbol}')),
@@ -1080,7 +1058,7 @@ class _AiSpeedBenchmarkScreenState extends ConsumerState<AiSpeedBenchmarkScreen>
                                        final period = h.timestamp.hour >= 12 ? 'PM' : 'AM';
                                        return Text(
                                          '${hour.toString().padLeft(2, '0')}:${h.timestamp.minute.toString().padLeft(2, '0')}:${h.timestamp.second.toString().padLeft(2, '0')} $period',
-                                         style: const TextStyle(fontSize: 11),
+                                         style: adminStyle(context, const TextStyle(fontSize: 11)),
                                        );
                                      },
                                    ),
@@ -1108,7 +1086,7 @@ class _AiSpeedBenchmarkScreenState extends ConsumerState<AiSpeedBenchmarkScreen>
     required IconData icon,
     required String tooltip,
   }) {
-    final colorScheme = Theme.of(context).colorScheme;
+    final colorScheme = adminColors(context);
     return Tooltip(
       message: tooltip,
       waitDuration: const Duration(milliseconds: 400),
@@ -1116,7 +1094,7 @@ class _AiSpeedBenchmarkScreenState extends ConsumerState<AiSpeedBenchmarkScreen>
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         decoration: BoxDecoration(
           color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(12),
           border: Border.all(color: colorScheme.outlineVariant.withValues(alpha: 0.6)),
         ),
         child: Row(
@@ -1126,12 +1104,12 @@ class _AiSpeedBenchmarkScreenState extends ConsumerState<AiSpeedBenchmarkScreen>
             const SizedBox(width: 6),
             Text(
               label,
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11, color: colorScheme.onSurface),
+              style: adminStyle(context, TextStyle(fontWeight: FontWeight.bold, fontSize: 11, color: colorScheme.onSurface)),
             ),
             const SizedBox(width: 4),
             Text(
               '($desc)',
-              style: TextStyle(fontSize: 11, color: colorScheme.onSurfaceVariant),
+              style: adminStyle(context, TextStyle(fontSize: 11, color: colorScheme.onSurfaceVariant)),
             ),
           ],
         ),
@@ -1145,14 +1123,14 @@ class _AiSpeedBenchmarkScreenState extends ConsumerState<AiSpeedBenchmarkScreen>
     required String label,
     required String value,
   }) {
-    final colorScheme = Theme.of(context).colorScheme;
+    final colorScheme = adminColors(context);
     return Expanded(
       child: Container(
         padding: const EdgeInsets.all(12),
         margin: const EdgeInsets.symmetric(horizontal: 4),
         decoration: BoxDecoration(
           color: colorScheme.surfaceContainerLowest,
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(12),
           border: Border.all(color: colorScheme.outlineVariant.withValues(alpha: 0.5)),
         ),
         child: Row(
@@ -1163,10 +1141,10 @@ class _AiSpeedBenchmarkScreenState extends ConsumerState<AiSpeedBenchmarkScreen>
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(label, style: GoogleFonts.cairo(fontSize: 11, color: colorScheme.onSurfaceVariant)),
+                  Text(label, style: adminText(context, fontSize: 11, color: colorScheme.onSurfaceVariant)),
                   Text(
                     value,
-                    style: GoogleFonts.cairo(fontSize: 13, fontWeight: FontWeight.bold, color: colorScheme.onSurface),
+                    style: adminText(context, fontSize: 13, fontWeight: FontWeight.bold, color: colorScheme.onSurface),
                     overflow: TextOverflow.ellipsis,
                   ),
                 ],
