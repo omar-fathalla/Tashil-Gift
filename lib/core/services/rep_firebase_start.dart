@@ -36,7 +36,9 @@ Future<void> _start() async {
     await attachFirebaseEmulators();
     return;
   }
+  final activation = Stopwatch()..start();
   try {
     await activateFirebaseAppCheck().timeout(const Duration(seconds: 8));
   } catch (_) {}
+  debugPrint('App Check activation: ${activation.elapsedMilliseconds} ms');
 }

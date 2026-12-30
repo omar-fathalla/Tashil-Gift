@@ -87,6 +87,8 @@ class _Back implements RepQueueBack {
   @override
   Future<String?> uid() async => 'rep-anon';
   @override
+  Future<bool> signIn() async => true;
+  @override
   Future<void> uploadPhoto(RepQueueItem item, int part, Uint8List bytes) async {}
   @override
   Future<void> createRecord(RepQueueItem item) async => records.add('${item.id} ${item.phone}');

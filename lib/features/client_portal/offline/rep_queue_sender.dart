@@ -17,6 +17,10 @@ abstract class RepQueueServer {
   /// not own a receipt photographed by the old one.
   Future<String?> uid();
 
+  /// Makes the session ready to send, so the first photo does not wait for it.
+  /// False without a session.
+  Future<bool> signIn();
+
   /// Safe to repeat for the same photo.
   Future<void> uploadPhoto(RepQueueItem item, int part, Uint8List bytes);
 
@@ -37,6 +41,17 @@ const Duration kRepQueueKeepNoEnd = Duration(days: 60);
 
 /// A finished receipt leaves the phone this long after the rep saw it.
 const Duration kRepQueueKeepSeen = Duration(hours: 24);
+
+/// TAG-344: how long each step takes, in the phone's log. The step's name and
+/// the time only: this log is also there in the store app.
+Future<T> repQueueStep<T>(String step, Future<T> Function() run) async {
+  final time = Stopwatch()..start();
+  try {
+    return await run();
+  } finally {
+    debugPrint('[RepQueue] $step: ${time.elapsedMilliseconds} ms');
+  }
+}
 
 class RepQueueSender {
   RepQueueSender({
@@ -111,10 +126,11 @@ class RepQueueSender {
         await _change(item.id, (i) => i.status = RepQueueStatus.waiting);
         return false;
       }
-      await server.uploadPhoto(item, part, await store.photo(item.id, part));
+      final photo = await store.photo(item.id, part);
+      await repQueueStep('photo', () => server.uploadPhoto(item, part, photo));
       await _change(item.id, (i) => i.sentParts = part + 1);
     }
-    await server.createRecord(item);
+    await repQueueStep('record', () => server.createRecord(item));
     // From here the server has the photos. The customer's name and phone stay
     // for the list, until the receipt is closed (TAG-314).
     await _change(item.id, (i) {

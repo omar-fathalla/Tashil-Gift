@@ -53,6 +53,8 @@ class FakeServer implements RepQueueServer {
   @override
   Future<String?> uid() async => session;
   @override
+  Future<bool> signIn() async => session != null;
+  @override
   Future<void> uploadPhoto(RepQueueItem item, int part, Uint8List bytes) =>
       _call('photo ${item.id} $part ${utf8.decode(bytes)}');
   @override
