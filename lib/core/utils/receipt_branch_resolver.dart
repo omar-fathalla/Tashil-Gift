@@ -55,18 +55,16 @@ class ReceiptBranchResolver {
     // the campaign names. An ambiguous sibling (طنطا inside طنطا اوت ليت)
     // must not fall through to a prize list that contains only the short name.
     // A campaign with one branch is not a reason to assign that branch.
-    if (event.allocatedPrizes.isNotEmpty &&
+    if (event.tracksStock &&
         !CanonicalBranchResolver.hasAnyNameOverlap(
           detectedRaw,
           event.branchNames,
         )) {
       final ids = <String>[];
       final names = <String>[];
-      for (final p in event.allocatedPrizes) {
-        final name = p.branchName.trim();
-        if (name.isEmpty && p.branchId.trim().isEmpty) continue;
-        ids.add(p.branchId.trim().isNotEmpty ? p.branchId.trim() : name);
-        names.add(name.isNotEmpty ? name : p.branchId.trim());
+      for (final b in event.stockBranches) {
+        ids.add(b.id.isNotEmpty ? b.id : b.name);
+        names.add(b.name.isNotEmpty ? b.name : b.id);
       }
       final prize = CanonicalBranchResolver.resolve(
         branchIds: ids,

@@ -100,7 +100,7 @@ class RepTermsPage extends ConsumerWidget {
     final last = campaignLastDayLabel(event.endDate);
     final first = day == null ? '' : '${day.day}/${day.month}/${day.year}';
     final gifts = {
-      for (final p in event.allocatedPrizes)
+      for (final p in event.stockGifts)
         if (p.name.trim().isNotEmpty) p.name.trim(),
     };
     final amount = event.minimumSpend == event.minimumSpend.roundToDouble()

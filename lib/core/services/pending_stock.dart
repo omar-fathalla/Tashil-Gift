@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 
 import '../../features/admin/domain/event_model.dart';
@@ -60,7 +62,8 @@ class PendingStock {
     }
     final ids = {
       for (final e in events)
-        if (e.id.isNotEmpty && e.allocatedPrizes.isNotEmpty) e.id,
+        // A campaign from its small copy has the counts off already (TAG-277).
+        if (e.id.isNotEmpty && e.allocatedPrizes.isNotEmpty && e.repStock == null) e.id,
     };
     for (final id in _following.keys.where((id) => !ids.contains(id)).toList()) {
       _following.remove(id)?.cancel();
@@ -106,6 +109,7 @@ class PendingStock {
 
   /// [event], as read from its document, with the waiting counts taken off.
   EventModel apply(EventModel event) {
+    if (event.repStock != null) return event;
     final before = _rows[event.id];
     _rows[event.id] = event.allocatedPrizes;
     if (before != null) _markMoved(event.id, before, event.allocatedPrizes);
@@ -157,7 +161,7 @@ class PendingStock {
   /// A campaign that already went through [apply], with the counts of now.
   EventModel again(EventModel event) {
     final rows = _rows[event.id];
-    if (rows == null) return event;
+    if (rows == null || event.repStock != null) return event;
     final moved = _moved[event.id] ?? const <String>{};
     final waiting = [
       for (final doc in _used[event.id] ?? const <Map<String, dynamic>>[])
@@ -205,6 +209,17 @@ class PendingStock {
       .trim();
 
   static String _gift(String giftId, String name) => _s(giftId.isNotEmpty ? giftId : name).toLowerCase();
+
+  /// The doc of a branch: `bucketOf` in functions/stock_used.js.
+  static String docIdOf(String branchId, String branchName) {
+    String hash(String text) => 'h_${sha256.convert(utf8.encode(text)).toString().substring(0, 32)}';
+    final id = _s(branchId);
+    if (id.isNotEmpty) return _plainId.hasMatch(id) ? 'b_$id' : hash('id:$id');
+    final name = _normBranch(branchName);
+    return name.isEmpty ? 'general' : hash('name:$name');
+  }
+
+  static final _plainId = RegExp(r'^[A-Za-z0-9_-]{1,200}$');
 
   /// Which branch doc a row is counted in: `bucketOf` without the hashing.
   static String _bucket(String branchId, String branchName) {

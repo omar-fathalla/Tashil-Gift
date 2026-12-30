@@ -278,8 +278,9 @@ class MultiCampaignReceiptEvaluator {
     }
 
     // 6. Campaign is QUALIFIED! Resolve prizes and bundles
-    final prizeNames = campaign.allocatedPrizes
-        .where((p) => p.remainingQuantity > 0)
+    final prizeNames = (campaign.repStock == null
+            ? campaign.allocatedPrizes.where((p) => p.remainingQuantity > 0)
+            : campaign.availablePrizes)
         .map((p) => p.name)
         .toList();
 
@@ -294,7 +295,7 @@ class MultiCampaignReceiptEvaluator {
 
     final designatedPrizeObj = campaign.availablePrizes.isNotEmpty
         ? campaign.availablePrizes.first
-        : (campaign.allocatedPrizes.isNotEmpty ? campaign.allocatedPrizes.first : null);
+        : campaign.stockGifts.firstOrNull;
 
     String designatedPrize;
     List<LinkedGiftAllocation> resolvedLinkedGifts = [];
@@ -304,7 +305,7 @@ class MultiCampaignReceiptEvaluator {
     if (compositeBundle != null && matchedRulesList.isNotEmpty) {
       resolvedLinkedGifts = LinkedGiftAllocation.fillFromAllocatedPrizes(
         compositeBundle.combinedLinkedGifts,
-        campaign.allocatedPrizes,
+        campaign.stockGifts,
       );
       designatedPrize = compositeBundle.compositePrizeTitle;
 
@@ -427,7 +428,9 @@ class MultiCampaignReceiptEvaluator {
   /// or a name). An empty [branch] counts any allocation.
   @visibleForTesting
   static bool hasPrizeForBranch(EventModel campaign, String branch) =>
-      campaign.allocatedPrizes.any((p) => campaign.rowIsBranch(p, branch));
+      campaign.coversBranch(branch)
+          ? campaign.allocatedPrizes.any((p) => campaign.rowIsBranch(p, branch))
+          : campaign.tracksStock;
 
   static _BranchResolution _resolveBranch({
     required String detectedBranch,

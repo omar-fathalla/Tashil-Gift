@@ -5,6 +5,8 @@ import 'linked_gift_cleanup.dart';
 import 'playable_chances.dart';
 import 'campaign_branding.dart';
 
+part 'rep_stock.dart';
+
 /// Represents a specific quantity of an inventory gift allocated to a promotional rule
 class LinkedGiftAllocation {
   final String giftId;
@@ -963,6 +965,10 @@ class EventModel {
   /// Prizes allocated to this specific campaign/branch from the company's master inventory.
   final List<AllocatedPrize> allocatedPrizes;
 
+  /// TAG-277: set only when [allocatedPrizes] holds the rows of some branches
+  /// and not of all (the rep app). Never written back.
+  final RepStock? repStock;
+
   /// Target Retail Chain / Hypermarket Organization (e.g. أسواق فتح الله, كارفور, سبينس, سعودي)
   final String retailChainId;
   final String retailChainName;
@@ -1060,6 +1066,7 @@ class EventModel {
     this.promotionalRules = const [],
     this.gameType = 'wheel',
     this.allocatedPrizes = const [],
+    this.repStock,
     this.retailChainId = '',
     this.retailChainName = '',
     this.branchIds = const [],
@@ -1111,6 +1118,63 @@ class EventModel {
     return '$retailChainName (${branchNames.length} فروع: ${branchNames.join('، ')})';
   }
 
+  /// The campaign has stock numbers (a legacy campaign has none).
+  bool get tracksStock => repStock?.tracksStock ?? allocatedPrizes.isNotEmpty;
+
+  /// The gifts of the whole campaign, for their names, types and values. Only
+  /// [allocatedPrizes] says what is left.
+  List<AllocatedPrize> get stockGifts => repStock?.gifts ?? allocatedPrizes;
+
+  /// The branches that have a stock row.
+  Iterable<StockBranch> get stockBranches =>
+      repStock?.stockBranches ??
+      allocatedPrizes.where((p) => !p.isGeneral).map((p) => (id: p.branchId.trim(), name: p.branchName.trim()));
+
+  /// TAG-277: the branches with stock rows that [branch] names and that were
+  /// not loaded. A branch with no stock row anywhere is not missing: it has
+  /// nothing.
+  List<StockBranch> missingBranches(String branch) {
+    final stock = repStock;
+    if (stock == null || !stock.strict) return const [];
+    final missing = [
+      for (final s in stock.stockBranches)
+        if (!stock.loaded.any((l) => _sameBranch(s, l)))
+          AllocatedPrize(
+            giftId: '',
+            name: '',
+            allocatedQuantity: 0,
+            remainingQuantity: 0,
+            branchId: s.id,
+            branchName: s.name,
+          ),
+    ];
+    if (missing.isEmpty) return const [];
+    return [for (final p in _rowsOf(missing, branch.trim())) (id: p.branchId, name: p.branchName)];
+  }
+
+  static bool _sameBranch(StockBranch a, StockBranch b) => CompanyGiftsService.isSameBranch(
+        rowBranchId: a.id,
+        rowBranchName: a.name,
+        branchId: b.id,
+        branchName: b.name,
+      );
+
+  /// TAG-277: false when stock rows of [branch] were not loaded, so nothing
+  /// here may say what it has left and the server decides. No branch means all
+  /// of them.
+  bool coversBranch(String? branch) {
+    final stock = repStock;
+    if (stock == null || !stock.strict) return true;
+    final b = (branch ?? '').trim();
+    return b.isNotEmpty && missingBranches(b).isEmpty;
+  }
+
+  /// This campaign with the stock numbers of [other], a newer read of it. What
+  /// a scan worked out on the rules stays.
+  EventModel withStockOf(EventModel other) => other.repStock == null
+      ? this
+      : copyWith(allocatedPrizes: other.allocatedPrizes, repStock: other.repStock);
+
   /// Returns only prizes that still have remaining stock (> 0) for the given [branch] (branchId or branchName).
   /// Resolves any branch query (branchId, branchName, store code, normalized token)
   /// against event.branchIds, event.branchNames, and allocatedPrizes to discover all synonyms.
@@ -1144,10 +1208,10 @@ class EventModel {
       }
     }
 
-    // 2. Cross-reference with allocatedPrizes
-    for (final p in allocatedPrizes) {
-      final pId = p.branchId.trim().toLowerCase();
-      final pName = p.branchName.trim();
+    // 2. Cross-reference with the branches of the stock rows
+    for (final p in stockBranches) {
+      final pId = p.id.toLowerCase();
+      final pName = p.name;
       final pNameNorm = CompanyGiftsService.normalizeBranchToken(pName).toLowerCase();
 
       final matchesId = pId.isNotEmpty &&
@@ -1179,20 +1243,20 @@ class EventModel {
     for (final id in branchIds) {
       if (id.trim().toLowerCase() == ql) return id.trim();
     }
-    for (final p in allocatedPrizes) {
-      if (p.branchId.trim().toLowerCase() == ql) return p.branchId.trim();
+    for (final p in stockBranches) {
+      if (p.id.toLowerCase() == ql) return p.id;
     }
     final fromList = CompanyGiftsService.branchIdForName(q, branchNames, branchIds);
     if (fromList.isNotEmpty) return fromList;
     final rowNames = {
-      for (final p in allocatedPrizes)
-        if (p.branchName.trim().isNotEmpty && p.branchId.trim().isNotEmpty) p.branchName.trim(),
+      for (final p in stockBranches)
+        if (p.name.isNotEmpty && p.id.isNotEmpty) p.name,
     };
     final hit = CompanyGiftsService.resolveBranchName(q, rowNames);
     if (hit == null) return '';
     final ids = {
-      for (final p in allocatedPrizes)
-        if (p.branchName.trim() == hit && p.branchId.trim().isNotEmpty) p.branchId.trim(),
+      for (final p in stockBranches)
+        if (p.name == hit && p.id.isNotEmpty) p.id,
     };
     return ids.length == 1 ? ids.first : '';
   }
@@ -1244,7 +1308,7 @@ class EventModel {
   /// draws only from its own rows. General (branchless) rows never back a
   /// branch, and a branch without rows has no stock. Campaigns whose rows are
   /// all general (the "all branches" pool) keep that pool.
-  bool get strictBranchStock => allocatedPrizes.any((p) => !p.isGeneral);
+  bool get strictBranchStock => repStock?.strict ?? allocatedPrizes.any((p) => !p.isGeneral);
 
   /// TAG-210: a stock row of a branch that was taken out of the campaign's
   /// branch list. Saving a campaign never touches its stock rows (TAG-155), so
@@ -1265,10 +1329,17 @@ class EventModel {
   }
 
   List<AllocatedPrize> availablePrizesForBranch([String? branch]) {
-    if (allocatedPrizes.isEmpty) return const [];
+    if (!tracksStock) return const [];
 
     final strict = strictBranchStock;
     final targetBranch = (branch ?? '').trim();
+    if (!coversBranch(targetBranch)) {
+      // TAG-277: what is left there is not known. Every gift of the campaign
+      // may be offered, and the server hands out only what the branch has.
+      return targetBranch.isEmpty && !repStock!.anyStockLeft
+          ? const []
+          : [for (final g in repStock!.gifts) g.copyWith(remainingQuantity: 1)];
+    }
     if (targetBranch.isEmpty) {
       return allocatedPrizes
           .where((p) => p.remainingQuantity > 0 && !(strict && p.isGeneral))
@@ -1303,9 +1374,14 @@ class EventModel {
 
   /// TAG-152: gift units left for [branch] (sum of remainingQuantity of the
   /// rows that branch may draw from), or null when the campaign tracks no
-  /// stock (legacy campaign without allocatedPrizes).
+  /// stock (legacy campaign without allocatedPrizes) or the branch's rows were
+  /// not loaded (TAG-277). A campaign that is out everywhere gives 0 for no
+  /// branch either way.
   int? remainingUnitsForBranch([String? branch]) {
-    if (allocatedPrizes.isEmpty) return null;
+    if (!tracksStock) return null;
+    if (!coversBranch(branch)) {
+      return (branch ?? '').trim().isEmpty && !repStock!.anyStockLeft ? 0 : null;
+    }
     return availablePrizesForBranch(branch)
         .fold<int>(0, (total, p) => total + (p.remainingQuantity > 0 ? p.remainingQuantity : 0));
   }
@@ -1393,7 +1469,7 @@ class EventModel {
 
     // Only if NO allocated prizes are configured for the entire campaign (legacy/promotional-only campaign),
     // fallback to promotional rules reward values.
-    if (allocatedPrizes.isEmpty && promotionalRules.isNotEmpty) {
+    if (!tracksStock && promotionalRules.isNotEmpty) {
       return promotionalRules
           .map((r) => r.rewardValue.isNotEmpty ? r.rewardValue : r.linkedGiftsSummary)
           .where((n) => n.trim().isNotEmpty)
@@ -1413,7 +1489,7 @@ class EventModel {
     String? branch,
   }) {
     // If the campaign has no inventory management configured, return raw candidates
-    if (allocatedPrizes.isEmpty) {
+    if (!tracksStock) {
       return candidateGifts.where((g) => g.trim().isNotEmpty).toSet().toList();
     }
 
@@ -1432,7 +1508,7 @@ class EventModel {
     // Find all allocations relevant to this branch (general ones only when
     // the campaign is not strict, TAG-152).
     final strict = strictBranchStock;
-    final relevantAllocations = allocatedPrizes.where((p) {
+    final relevantAllocations = !coversBranch(targetBranch) ? availablePrizesForBranch(targetBranch) : allocatedPrizes.where((p) {
       if (strict && p.isGeneral) return false;
       if (targetBranch.isEmpty) return true;
       if (p.isGeneral) return true;
@@ -1499,11 +1575,11 @@ class EventModel {
       final t = g.trim();
       if (t.isNotEmpty && seen.add(t)) shown.add(t);
     }
-    if (allocatedPrizes.isEmpty || !strictBranchStock) return shown;
+    if (!tracksStock || !strictBranchStock) return shown;
 
     final aliases = resolveBranchAliases((branch ?? '').trim());
     final targetId = branchIdOf((branch ?? '').trim());
-    final branchRows = allocatedPrizes.where((p) {
+    final branchRows = !coversBranch(branch) ? stockGifts : allocatedPrizes.where((p) {
       if (p.isGeneral) return false;
       return rowIsBranch(p, (branch ?? '').trim(), aliases, targetId);
     }).toList();
@@ -1567,7 +1643,7 @@ class EventModel {
     List<PromotionalRuleItem> appliedRules = const [],
     String? branch,
   }) {
-    if (allocatedPrizes.isEmpty) return const [];
+    if (!tracksStock) return const [];
 
     List<AllocatedPrize> giftsOf(PromotionalRuleItem rule) =>
         _giftsOfRule(rule).where((g) => g.name.isNotEmpty).toList();
@@ -1575,7 +1651,7 @@ class EventModel {
     final linking = promotionalRules.where((r) => giftsOf(r).isNotEmpty).toList();
     final List<AllocatedPrize> wanted;
     if (linking.isEmpty) {
-      wanted = allocatedPrizes;
+      wanted = stockGifts;
     } else if (appliedRules.isNotEmpty) {
       wanted = appliedRules.expand(giftsOf).toList();
     } else {
@@ -1596,13 +1672,17 @@ class EventModel {
     for (final gift in wanted) {
       final id = gift.giftId.trim();
       if (!done.add(id.isNotEmpty ? id : 'name:${norm(wheelLabelOf(gift))}')) continue;
-      final rows = allocatedPrizes.where((p) {
+      bool sameGift(AllocatedPrize p) {
         final rowId = p.giftId.trim();
         return id.isNotEmpty && rowId.isNotEmpty ? rowId == id : norm(p.name) == norm(gift.name);
-      }).toList();
+      }
+
+      final rows = stockGifts.where(sameGift).toList();
       final own = target.isEmpty
           ? null
-          : rows.where((p) => !p.isGeneral && rowIsBranch(p, target, aliases, targetId)).firstOrNull;
+          : allocatedPrizes
+              .where((p) => sameGift(p) && !p.isGeneral && rowIsBranch(p, target, aliases, targetId))
+              .firstOrNull;
       final label = wheelLabelOf(own ?? rows.firstOrNull ?? gift);
       final names = {
         norm(label),
@@ -1715,6 +1795,7 @@ class EventModel {
               ?.map((e) => AllocatedPrize.fromMap(Map<String, dynamic>.from(e as Map)))
               .toList() ??
           []),
+      repStock: RepStock.fromEventData(data),
       retailChainId: (data['retailChainId'] ?? '').toString(),
       retailChainName: (data['retailChainName'] ?? '').toString(),
       branchIds: _deduplicateStrings(List<String>.from(data['branchIds'] ?? [])),
@@ -1899,6 +1980,7 @@ class EventModel {
     List<PromotionalRuleItem>? promotionalRules,
     String? gameType,
     List<AllocatedPrize>? allocatedPrizes,
+    RepStock? repStock,
     String? retailChainId,
     String? retailChainName,
     List<String>? branchIds,
@@ -1946,6 +2028,7 @@ class EventModel {
       promotionalRules: promotionalRules ?? this.promotionalRules,
       gameType: gameType ?? this.gameType,
       allocatedPrizes: allocatedPrizes ?? this.allocatedPrizes,
+      repStock: repStock ?? this.repStock,
       retailChainId: retailChainId ?? this.retailChainId,
       retailChainName: retailChainName ?? this.retailChainName,
       branchIds: branchIds ?? this.branchIds,
