@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -452,6 +453,7 @@ class _ChainProductsMatrixTableState extends ConsumerState<ChainProductsMatrixTa
           ListenableBuilder(
             listenable: _horizontalScrollController,
             builder: (context, _) => _buildTopScrollControlBar(
+              phone: phone,
               cs: cs,
               isAr: isAr,
               totalPinnedWidth: totalPinnedWidth,
@@ -896,6 +898,7 @@ class _ChainProductsMatrixTableState extends ConsumerState<ChainProductsMatrixTa
   Widget _sidePane({required bool phone, required Widget child}) => phone ? child : Expanded(child: child);
 
   Widget _buildTopScrollControlBar({
+    required bool phone,
     required ColorScheme cs,
     required bool isAr,
     required double totalPinnedWidth,
@@ -918,7 +921,7 @@ class _ChainProductsMatrixTableState extends ConsumerState<ChainProductsMatrixTa
       child: Row(
         children: [
           // Pinned Reference Info (aligns exactly with PANE A)
-          if (MediaQuery.sizeOf(context).width >= 700) Container(
+          if (!phone) Container(
             width: totalPinnedWidth,
             padding: const EdgeInsets.symmetric(horizontal: 12),
             child: Row(
@@ -1040,7 +1043,7 @@ class _ChainProductsMatrixTableState extends ConsumerState<ChainProductsMatrixTa
                                 child: LayoutBuilder(
                                   builder: (context, innerConstraints) {
                                     final double actualTrackWidth = innerConstraints.maxWidth;
-                                    final double actualThumbWidth = (actualTrackWidth * visibleRatio).clamp(36.0, actualTrackWidth);
+                                    final double actualThumbWidth = (actualTrackWidth * visibleRatio).clamp(math.min(36.0, actualTrackWidth), actualTrackWidth);
                                     final double actualTravel = (actualTrackWidth - actualThumbWidth).clamp(0.0, actualTrackWidth);
                                     final double actualThumbOffset = (actualTravel * progressRatio).clamp(0.0, actualTravel);
 

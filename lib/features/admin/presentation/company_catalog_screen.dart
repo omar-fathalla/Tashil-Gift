@@ -1395,13 +1395,8 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
             const SizedBox(height: 16),
 
             // Dropdown & Search for selecting company
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: colorScheme.outlineVariant.withValues(alpha: 0.6)),
-              ),
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -1635,13 +1630,8 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
   }
 
   Widget _buildManualEntryWorkspace(ColorScheme colorScheme, CompanyModel? currentCompany) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: colorScheme.outlineVariant.withValues(alpha: 0.5)),
-      ),
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
