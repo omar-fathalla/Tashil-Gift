@@ -83,11 +83,10 @@ async function personByPhone(db, phone) {
 }
 
 /**
- * Phone + password for one company and role. null = not a person's login (the
- * caller goes on to the shared users). A reason is given only after the
- * password matched.
+ * Phone + password: the approved person, null when they do not match, or a
+ * reason, given only after the password matched.
  */
-async function verifyPersonLogin(db, { phone, password, slug, role }) {
+async function verifyPerson(db, { phone, password }) {
   const person = await personByPhone(db, phone);
   if (!person) {
     await dummyVerify(password);
@@ -97,6 +96,16 @@ async function verifyPersonLogin(db, { phone, password, slug, role }) {
   if (!(await verifyPassword(secret.exists ? secret.data() : null, password))) return null;
   if (person.data.status === "pending") return { error: "person_pending" };
   if (person.data.status !== "approved") return { error: "person_stopped" };
+  return person;
+}
+
+/**
+ * The same for one company and role. null = not a person's login (the caller
+ * goes on to the shared users).
+ */
+async function verifyPersonLogin(db, { phone, password, slug, role }) {
+  const person = await verifyPerson(db, { phone, password });
+  if (!person || person.error) return person;
   const grant = companyGrant(person.data, slug);
   if (!grant) return { error: role === ROLE_BRAND ? "invalid_brand" : "invalid_agency" };
   if (grant.role !== role) {
@@ -173,5 +182,5 @@ async function limitCalls(db, scope, request) {
 module.exports = {
   PEOPLE, PEOPLE_SECRETS, REQUESTS, INVITES, MIN_PERSON_PASSWORD,
   s, isRole, egyptMobile, personName, validPersonPassword, accessFor, companyGrant, credVersion,
-  MARKETING, isMarketing, marketingTokenSpec, verifyPersonLogin, personTokenSpec, personSessionState, assertSuperAdmin, limitCalls,
+  MARKETING, isMarketing, marketingTokenSpec, verifyPerson, verifyPersonLogin, personTokenSpec, personSessionState, assertSuperAdmin, limitCalls,
 };

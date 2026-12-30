@@ -75,6 +75,12 @@ const LIMITS = {
     { name: "min", windowMs: MINUTE, max: 60 },
     { name: "day", windowMs: DAY, max: 2000 },
   ],
+  // TAG-324: the app asks for the person's companies on every start and
+  // return, and once per switch. Password tries have login_throttle.js.
+  portalSession: [
+    { name: "min", windowMs: MINUTE, max: 30 },
+    { name: "day", windowMs: DAY, max: 1000 },
+  ],
   // TAG-323: what a branch marketing user reads (marketingView callable).
   marketingView: [
     { name: "min", windowMs: MINUTE, max: 60 },
