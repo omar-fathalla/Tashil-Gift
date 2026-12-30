@@ -32,6 +32,10 @@ class PartnerPortalSession {
   final bool isCampaignTier;
   final DateTime authenticatedAt;
 
+  /// TAG-321: set when one person signed in with their own phone. Their state
+  /// and version then decide, not the company's shared user.
+  final String? personId;
+
   const PartnerPortalSession({
     required this.companySlug,
     required this.role,
@@ -40,7 +44,20 @@ class PartnerPortalSession {
     this.lockedEventId,
     this.isCampaignTier = false,
     required this.authenticatedAt,
+    this.personId,
   });
+
+  bool get isPerson => (personId ?? '').isNotEmpty;
+
+  /// The one campaign the portal shows, or null for all of them. A person who
+  /// may see every campaign still gets only the one in a campaign link; the
+  /// permission itself ([lockedEventId]) never comes from the link.
+  String? shownEventId(String? linkEventId) {
+    final locked = (lockedEventId ?? '').trim();
+    if (locked.isNotEmpty) return locked;
+    final link = (linkEventId ?? '').trim();
+    return isPerson && role == PartnerPortalRole.agencyOps && link.isNotEmpty ? link : null;
+  }
 
   Map<String, dynamic> toJson() => {
         'companySlug': companySlug,
@@ -50,6 +67,7 @@ class PartnerPortalSession {
         'lockedEventId': lockedEventId,
         'isCampaignTier': isCampaignTier,
         'authenticatedAt': authenticatedAt.toIso8601String(),
+        if (isPerson) 'personId': personId,
       };
 
   factory PartnerPortalSession.fromJson(Map<String, dynamic> json) {
@@ -61,6 +79,7 @@ class PartnerPortalSession {
       lockedEventId: json['lockedEventId']?.toString(),
       isCampaignTier: json['isCampaignTier'] == true,
       authenticatedAt: DateTime.tryParse(json['authenticatedAt']?.toString() ?? '') ?? DateTime.now(),
+      personId: json['personId']?.toString(),
     );
   }
 }
@@ -315,7 +334,8 @@ class PartnerPortalAuthService {
       return role == 'partner' &&
           (claims['companySlug'] ?? '').toString().toLowerCase() == session.companySlug.toLowerCase() &&
           claims['portalRole'] == session.role.value &&
-          _asInt(claims['credVersion'], -1) == session.credentialVersion;
+          _asInt(claims['credVersion'], -1) == session.credentialVersion &&
+          (claims['personId'] ?? '').toString() == (session.personId ?? '');
     } catch (_) {
       return false;
     }
@@ -410,6 +430,18 @@ class PartnerPortalAuthService {
       'يوزر الحملة لسه ما اتعملّوش باسورد. كلّم الأدمن يعمل «باسورد جديد» للحملة.',
       'This campaign\'s login has no password yet. Ask the admin to set a new password for it.',
     ],
+    'person_pending': [
+      'طلبك وصل ولسه مستني الموافقة.',
+      'Your request arrived and is waiting for approval.',
+    ],
+    'person_stopped': [
+      'حسابك موقوف. كلّم الإدارة.',
+      'Your account is stopped. Please contact the administrator.',
+    ],
+    'person_other_campaign': [
+      'حسابك مش على الحملة دي. افتح لينك الشركة أو لينك حملتك.',
+      'Your account is not on this campaign. Open the company link or your own campaign link.',
+    ],
   };
 
   Future<PortalAuthResult> _authenticateViaServer({
@@ -427,6 +459,7 @@ class PartnerPortalAuthService {
         'role': requiredRole.value,
         'username': username,
         'password': password,
+        'personSessions': true, // this version keeps a person's session
       });
       if (m['ok'] == true && m['session'] is Map) {
         final sm = Map<String, dynamic>.from(m['session'] as Map);
@@ -439,6 +472,7 @@ class PartnerPortalAuthService {
           lockedEventId: (locked != null && locked.isNotEmpty) ? locked : null,
           isCampaignTier: sm['isCampaignTier'] == true,
           authenticatedAt: DateTime.now(),
+          personId: sm['personId']?.toString(),
         );
         if (eventId != null && eventId.trim().isNotEmpty && session.companySlug.isNotEmpty) {
           _eventSlugs[eventId.trim()] = session.companySlug;
@@ -709,6 +743,20 @@ class PartnerPortalAuthService {
     return session;
   }
 
+  /// True only when the server says so. Without an answer the session stays:
+  /// the rules and the server functions are the real limit.
+  Future<bool> _personSessionEnded(PartnerPortalSession session) async {
+    if (!_hasServer) return false;
+    try {
+      final m = await _call('partnerPortalInfo', {'companySlug': session.companySlug});
+      final person = m['person'];
+      if (person is! Map) return false; // not asked as this person: the identity check decides
+      return person['active'] != true || _asInt(person['credentialVersion'], -1) != session.credentialVersion;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<PartnerPortalSession?> _getValidStoredSession({
     required String companySlug,
     required PartnerPortalRole requiredRole,
@@ -753,6 +801,23 @@ class PartnerPortalAuthService {
     // Enforce company slug match
     if (candidate.companySlug.toLowerCase() != resolved.companySlug.toLowerCase()) {
       return null;
+    }
+
+    // TAG-321: a person's session is never compared with the shared users.
+    if (candidate.isPerson) {
+      final link = (eventId ?? '').trim();
+      final ops = requiredRole == PartnerPortalRole.agencyOps;
+      // A campaign with its own user still needs that user, and a person with
+      // one campaign opens no other. Their session stays for their own links.
+      if (ops && link.isNotEmpty && resolved.hasCustomAgencyCredentials) return null;
+      final locked = (candidate.lockedEventId ?? '').trim();
+      if (locked.isNotEmpty && link.isNotEmpty && locked != link) return null;
+      if (await _personSessionEnded(candidate)) {
+        await signOut(companySlug: resolved.companySlug, role: requiredRole, eventId: eventId);
+        return null;
+      }
+      _memorySessions[key] = candidate;
+      return candidate;
     }
 
     // Verify credentialVersion for instant revocation on password change

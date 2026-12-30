@@ -6,7 +6,7 @@ const { assertFails, assertSucceeds, initializeTestEnvironment } = require("@fir
 const { doc, getDoc, setDoc, deleteDoc, collection, getDocs } = require("firebase/firestore");
 const { ref, getBytes, uploadBytes } = require("firebase/storage");
 
-const COLLECTIONS = ["portal_invites", "portal_join_requests", "portal_people", "portal_people_secrets"];
+const COLLECTIONS = ["portal_invites", "portal_join_requests", "portal_people", "portal_people_secrets", "portal_people_log"];
 const PHONE = { phone_number: "+201013190000", firebase: { sign_in_provider: "phone", identities: {} } };
 const read = (f) => fs.readFileSync(path.resolve(__dirname, "..", f), "utf8");
 const png = new Uint8Array([1, 2, 3]);

@@ -50,6 +50,15 @@ test("open from a company session switches, with no password", async () => {
   assert.strictEqual(minted.pop().claims.companySlug, "beta");
 });
 
+test("a person given one campaign gets it, and only it, in the token", async () => {
+  const one = { ...AGENT, companies: { beta: { ...AGENT.companies.beta, eventId: "e9" } } };
+  const list = await call({ u1: one }, { action: "companies" }, agent);
+  assert.strictEqual(list.companies[0].eventId, "e9");
+  const r = await call({ u1: one }, { action: "open", companySlug: "beta", eventId: "other" }, agent);
+  assert.strictEqual(r.eventId, "e9");
+  assert.strictEqual(minted.pop().claims.lockedEventId, "e9");
+});
+
 test("a company that is not theirs is refused", async () => {
   // "gone" is theirs, but its company document was deleted.
   for (const companySlug of ["other", "gone", "odd", "__proto__", "constructor", "", undefined]) {

@@ -24,7 +24,7 @@ const {
   SECRETS, LOOKUP, companySecretId, campaignSecretId, lookupKey,
   verifyPassword, dummyVerify, safeEqual,
 } = require("./portal_secrets");
-const { egyptMobile, verifyPersonLogin, personTokenSpec, personSessionState } = require("./portal_people");
+const { egyptMobile, verifyPersonLogin, markPersonLogin, personTokenSpec, personSessionState } = require("./portal_people");
 
 const MINUTE = 60 * 1000;
 const DAY = 24 * 60 * MINUTE;
@@ -376,10 +376,11 @@ const partnerPortalLogin = onCall(callableOptions, async (request) => {
 
   const ownUserOnly = ctx.eventId && campaignLive(ctx.event, ctx.slug); // /ep/ with its own user
   const person = phone && data.personSessions === true && !ownUserOnly
-    ? await verifyPersonLogin(db, { phone, password, slug: ctx.slug, role })
+    ? await verifyPersonLogin(db, { phone, password, slug: ctx.slug, role, eventId: ctx.eventId })
     : null;
   if (person && !person.error) {
     await recordLoginSuccess({ db, ...attempt });
+    await markPersonLogin(db, person.uid);
     const spec = personTokenSpec(ctx.slug, role, person);
     return {
       ok: true,
@@ -388,7 +389,7 @@ const partnerPortalLogin = onCall(callableOptions, async (request) => {
       session: {
         companySlug: ctx.slug, role, username: person.name || phone,
         credentialVersion: person.credentialVersion, isCampaignTier: false,
-        lockedEventId: role === ROLE_AGENCY ? ctx.eventId : null, personId: person.uid,
+        lockedEventId: person.eventId || null, personId: person.uid,
       },
     };
   }
