@@ -23,74 +23,15 @@ import '../../admin/domain/company_gift_model.dart';
 import '../../../core/utils/file_download_helper.dart';
 import '../../../core/widgets/portal_screen_header_card.dart';
 import '../../../core/widgets/report_scope_line.dart';
-import '../domain/given_gifts.dart';
+import '../domain/gift_stock_report.dart';
+export '../domain/gift_stock_report.dart' show AggregatedGiftStock;
 import '../domain/portal_branch_filter.dart';
 import '../domain/campaign_choice.dart';
 import '../domain/portal_scope.dart';
 import '../domain/receipt_gift.dart';
-import '../domain/removed_branches.dart';
-import '../domain/unique_branch_names.dart';
 import '../domain/voucher_text.dart';
 import 'widgets/portal_branch_scope.dart';
 import 'widgets/deleted_campaign_view.dart';
-
-/// Data structure representing aggregated prize stock metrics across events & branches
-class AggregatedGiftStock {
-  final String giftId;
-  final String giftName;
-  final String sku;
-  final int totalAllocated;
-  final int totalClaimed;
-  final int totalRemaining;
-  final Map<String, int> branchRemainingMap; // branchName -> remaining
-  final Map<String, int> branchAllocatedMap; // branchName -> allocated
-  final List<String> eventNames;
-  final String giftType;
-  final double unitValue;
-
-  AggregatedGiftStock({
-    required this.giftId,
-    required this.giftName,
-    this.sku = '',
-    required this.totalAllocated,
-    required this.totalClaimed,
-    required this.totalRemaining,
-    required this.branchRemainingMap,
-    required this.branchAllocatedMap,
-    required this.eventNames,
-    this.giftType = 'product',
-    this.unitValue = 0.0,
-  });
-
-  bool get isVoucher {
-    if (giftType == 'voucher') return true;
-    if (giftType == 'product') return false;
-    final clean = giftName.toLowerCase();
-    return unitValue > 0 &&
-        (clean.contains('فواتشر') ||
-            clean.contains('فاوتشر') ||
-            clean.contains('فوتشر') ||
-            clean.contains('قسيمة') ||
-            clean.contains('قسائم') ||
-            clean.contains('كارت مشتريات') ||
-            clean.contains('كوبون') ||
-            clean.contains('voucher') ||
-            clean.contains('coupon'));
-  }
-
-  double get totalMonetaryBudget => isVoucher ? (totalAllocated * unitValue) : 0.0;
-  double get claimedMonetaryValue => isVoucher ? (totalClaimed * unitValue) : 0.0;
-  double get remainingMonetaryValue => isVoucher ? (totalRemaining * unitValue) : 0.0;
-
-  double get depletionRate => totalAllocated > 0
-      ? (totalClaimed / totalAllocated).clamp(0.0, 1.0)
-      : 0.0;
-
-  bool get isOutOfStock => totalRemaining <= 0;
-  bool get isLowStock => !isOutOfStock && (totalRemaining <= 5 || (totalAllocated > 0 && totalRemaining / totalAllocated < 0.20));
-  bool get isHealthy => !isOutOfStock && !isLowStock;
-}
-
 /// Enterprise-grade real-time Prizes & Stock Balance System (منظومة رصيد وجرد الهدايا والمخزون اللحظي)
 class CompanyPrizesStockReportScreen extends ConsumerStatefulWidget {
   final String lockedCompanySlug;
@@ -124,7 +65,7 @@ class CompanyPrizesStockReportScreen extends ConsumerStatefulWidget {
   /// True when [gift] of a receipt is the gift of the stock row [prize]: same
   /// id, or name, or voucher value, or brand spelling at the same size.
   static bool matchesPrizeStrict(AllocatedPrize prize, ReceiptGift gift) =>
-      _CompanyPrizesStockReportScreenState._matchesPrizeStrict(prize, gift);
+      GiftStockReport.matches(prize, gift);
 
   /// Keeps only the locked campaign when [lockedEventId] is set.
   @visibleForTesting
@@ -138,7 +79,7 @@ class CompanyPrizesStockReportScreen extends ConsumerStatefulWidget {
     AllocatedPrize prize,
     List<CompanyGiftModel> masterGifts,
   ) =>
-      _CompanyPrizesStockReportScreenState.findMatchingMasterGift(prize, masterGifts);
+      GiftStockReport.masterGiftOf(prize, masterGifts);
 
   @override
   ConsumerState<CompanyPrizesStockReportScreen> createState() =>
@@ -1889,24 +1830,7 @@ class _CompanyPrizesStockReportScreenState
 
     // Live receipts, to check the claimed gifts against them.
     final allDocs = _queries.docs('receipts') ?? const <QueryDocumentSnapshot>[];
-    final companyEventIds = scopedEvents.map((e) => e.id).toSet();
-    final targetCompAr = scopedEvents.isNotEmpty ? scopedEvents.first.targetCompany.trim() : '';
-    final transactionDocs = allDocs.where((doc) {
-      final data = doc.data() as Map<String, dynamic>? ?? {};
-      final tSlug = (data['companySlug'] ?? data['company_slug'] ?? '').toString().trim();
-      if (slug.isNotEmpty && tSlug.isNotEmpty && tSlug.toLowerCase() == slug.toLowerCase()) {
-        return true;
-      }
-      final tComp = (data['targetCompany'] ?? data['target_company'] ?? '').toString().trim();
-      if (targetCompAr.isNotEmpty && tComp.isNotEmpty && tComp == targetCompAr) {
-        return true;
-      }
-      final tEventId = (data['campaignId'] ?? data['event_id'] ?? data['campaign_id'] ?? '').toString().trim();
-      if (tEventId.isNotEmpty && companyEventIds.contains(tEventId)) {
-        return true;
-      }
-      return false;
-    }).toList();
+    final transactionDocs = GiftStockReport.receiptsOf(allDocs, slug: slug, events: scopedEvents);
     return _buildAnalyzedView(
       context: context,
       colorScheme: colorScheme,
@@ -1919,109 +1843,6 @@ class _CompanyPrizesStockReportScreenState
       transactionDocs: transactionDocs,
     );
   }
-
-  static String _normalizePrizeKey(String text) {
-    return text
-        .toLowerCase()
-        .replaceAll(RegExp(r'[\u064B-\u065F\u0670]'), '')
-        .replaceAll('أ', 'ا')
-        .replaceAll('إ', 'ا')
-        .replaceAll('آ', 'ا')
-        .replaceAll('ة', 'ه')
-        .replaceAll('ى', 'ي')
-        .replaceAll('٠', '0')
-        .replaceAll('١', '1')
-        .replaceAll('٢', '2')
-        .replaceAll('٣', '3')
-        .replaceAll('٤', '4')
-        .replaceAll('٥', '5')
-        .replaceAll('٦', '6')
-        .replaceAll('٧', '7')
-        .replaceAll('٨', '8')
-        .replaceAll('٩', '9')
-        .replaceAll('\u0640', '')
-        // `\w` is ASCII only: the Arabic letters must be named to be kept.
-        .replaceAll(RegExp(r'[^\w\s\u0621-\u064A\u066E-\u06D3]'), ' ')
-        .replaceAll(RegExp(r'\s+'), ' ')
-        .trim();
-  }
-
-  static bool _isVoucherText(String text) => VoucherText.isVoucher(text);
-
-  static double _extractDenomination(String name, double rawUnitValue, {String giftType = 'product'}) {
-    // If explicitly product and name has no voucher words, denomination is strictly 0.0
-    if (giftType == 'product' && !_isVoucherText(name)) return 0.0;
-
-    // If unit value is explicitly passed and item is a voucher
-    if (rawUnitValue > 0 && (giftType == 'voucher' || _isVoucherText(name))) {
-      return rawUnitValue;
-    }
-
-    // Only extract denomination from text if it is explicitly a voucher text
-    if (!_isVoucherText(name)) return 0.0;
-
-    return VoucherText.valueIn(name);
-  }
-
-  static CompanyGiftModel? findMatchingMasterGift(
-    AllocatedPrize prize,
-    List<CompanyGiftModel> masterGifts,
-  ) {
-    if (masterGifts.isEmpty) return null;
-
-    // 1. Direct ID Match
-    if (prize.giftId.isNotEmpty) {
-      final direct = masterGifts.where((mg) => mg.id == prize.giftId).firstOrNull;
-      if (direct != null) return direct;
-    }
-
-    final pNameNorm = _normalizePrizeKey(prize.name);
-    final pIsVoucher = prize.giftType == 'voucher' || prize.isVoucher || _isVoucherText(prize.name);
-    final pDenom = _extractDenomination(prize.name, prize.unitValue, giftType: prize.giftType);
-
-    // 2. Exact Normalized Name Match
-    final exactName = pNameNorm.isEmpty
-        ? null
-        : masterGifts.where((mg) => _normalizePrizeKey(mg.giftName) == pNameNorm).firstOrNull;
-    if (exactName != null) return exactName;
-
-    // 3. For Vouchers: Match by EXACT denomination & voucher status
-    if (pIsVoucher && pDenom > 0) {
-      final denomMatch = masterGifts.where((mg) {
-        final mgIsVoucher = mg.giftType == 'voucher' || mg.isVoucher || _isVoucherText(mg.giftName);
-        if (!mgIsVoucher) return false;
-        final mgDenom = _extractDenomination(mg.giftName, mg.unitValue, giftType: mg.giftType);
-        return mgDenom == pDenom;
-      }).firstOrNull;
-      if (denomMatch != null) return denomMatch;
-    }
-
-    // 4. For Physical Products: Match by normalized name and ensure volume numbers don't conflict
-    if (!pIsVoucher) {
-      final productMatch = masterGifts.where((mg) {
-        final mgIsVoucher = mg.giftType == 'voucher' || mg.isVoucher || _isVoucherText(mg.giftName);
-        if (mgIsVoucher) return false;
-        final mgNameNorm = _normalizePrizeKey(mg.giftName);
-        if (mgNameNorm == pNameNorm) return true;
-        // Verify numbers/volumes (e.g., 250 ml vs 90 ml) do not conflict
-        final pNums = RegExp(r'\d+').allMatches(pNameNorm).map((m) => m.group(0)).toList();
-        final mgNums = RegExp(r'\d+').allMatches(mgNameNorm).map((m) => m.group(0)).toList();
-        if (pNums.isNotEmpty && mgNums.isNotEmpty && pNums.first != mgNums.first) {
-          return false;
-        }
-        return (mgNameNorm.isNotEmpty && pNameNorm.isNotEmpty &&
-            (mgNameNorm.contains(pNameNorm) || pNameNorm.contains(mgNameNorm)));
-      }).firstOrNull;
-      if (productMatch != null) return productMatch;
-    }
-
-    return null;
-  }
-
-  static CompanyGiftModel? _findMatchingMasterGift(
-    AllocatedPrize prize,
-    List<CompanyGiftModel> masterGifts,
-  ) => findMatchingMasterGift(prize, masterGifts);
 
   static String _formatMoney(num amount, {bool isAr = true}) {
     final isWhole = amount == amount.roundToDouble();
@@ -2045,213 +1866,27 @@ class _CompanyPrizesStockReportScreenState
     required List<CompanyGiftModel> masterGifts,
     required List<QueryDocumentSnapshot> transactionDocs,
   }) {
-    // TAG-195: the branch comes from the shared index, never from part of a name.
-    final branchIndex = _indexFor(companyEvents);
-    if (_portalBranch == null) companyEvents = withUniqueBranchNames(companyEvents);
-    companyEvents = withoutEmptyRemovedBranches(
-      companyEvents,
-      transactionDocs.map((d) => d.data() as Map<String, dynamic>),
+    final numbers = GiftStockReport.compute(
+      companyEvents: companyEvents,
+      masterGifts: masterGifts,
+      transactionDocs: transactionDocs,
+      eventId: _selectedEventId,
+      portalBranch: _portalBranch,
+      sharedIndex: _indexFor(companyEvents),
+      selectedBranch: _selectedBranch,
+      isAr: isAr,
     );
-    // 1. Filter events if specific event selected
-    List<EventModel> filteredEvents = companyEvents;
-    if (_selectedEventId != null && _selectedEventId!.isNotEmpty) {
-      filteredEvents =
-          companyEvents.where((e) => e.id == _selectedEventId).toList();
-    }
-    final allCompanyEvents = companyEvents;
-    final portalBranch = _portalBranch;
-    final bool branchMissing = PortalBranchMissing.applies(portalBranch, filteredEvents);
-    final bool sharedStock = portalBranch != null && filteredEvents.any(PortalBranchFilter.sharesStock);
-    var unknownBranch = 0, unknownBranchAccepted = 0;
-    if (portalBranch != null) {
-      // The portal's branch replaces this screen's own branch filter.
-      _selectedBranch = null;
-      final shownEvents = filteredEvents;
-      final split = portalBranch.split(transactionDocs.where((d) {
-        final data = d.data() as Map<String, dynamic>? ?? {};
-        final id = (data['campaignId'] ?? data['event_id'] ?? data['campaign_id'] ?? '').toString().trim();
-        return id.isEmpty || shownEvents.any((e) => e.id == id);
-      }));
-      transactionDocs = split.mine;
-      unknownBranch = split.unknown;
-      unknownBranchAccepted = split.unknownAccepted;
-      filteredEvents = filteredEvents.where(portalBranch.hasBranch).map(portalBranch.narrow).toList();
-      companyEvents = companyEvents.where(portalBranch.hasBranch).map(portalBranch.narrow).toList();
-    }
-
-    // 2. Build verified live claimed reconciliation function
-    final given = GivenGifts(
-      transactionDocs.map((d) => d.data() as Map<String, dynamic>? ?? const <String, dynamic>{}),
-      branchOf: portalBranch != null ? null : branchIndex.branchOf,
-      matches: _matchesPrizeStrict,
-    );
-
-    int getReconciledClaimed(
-      String giftId,
-      String giftName,
-      int rawClaimed,
-      String branchName,
-      String branchId,
-      EventModel event,
-      double unitValue,
-      bool isVoucher,
-    ) {
-      final txClaimed = given.countFor(
-        event,
-        AllocatedPrize(
-          name: giftName,
-          giftId: giftId,
-          allocatedQuantity: 1,
-          remainingQuantity: 1,
-          unitValue: unitValue,
-          giftType: (isVoucher || _isVoucherText(giftName)) ? 'voucher' : 'product',
-          branchName: branchName,
-          branchId: branchId,
-        ),
-      );
-      return rawClaimed > txClaimed ? rawClaimed : txClaimed;
-    }
-
-    // Each stock row's master gift, looked up once per build.
-    final masterByRow = Map<AllocatedPrize, CompanyGiftModel?>.identity();
-    CompanyGiftModel? masterOf(AllocatedPrize prize) =>
-        masterByRow.putIfAbsent(prize, () => _findMatchingMasterGift(prize, masterGifts));
-
-    // 3. Extract distinct branches across filtered events
-    final Set<String> distinctBranches = {};
-    for (final event in companyEvents) {
-      for (final bName in event.branchNames) {
-        if (bName.trim().isNotEmpty) distinctBranches.add(bName.trim());
-      }
-      for (final prize in event.allocatedPrizes) {
-        if (prize.branchName.trim().isNotEmpty) {
-          distinctBranches.add(prize.branchName.trim());
-        }
-      }
-    }
-
-    // 4. Aggregate all prizes across filtered events & branches
-    final Map<String, AggregatedGiftStock> aggregatedMap = {};
-
-    // 4a. Initialize from master gifts so every company gift is present seamlessly
-    for (final mg in masterGifts) {
-      final key = mg.id.isNotEmpty ? mg.id : _normalizePrizeKey(mg.giftName);
-      aggregatedMap[key] = AggregatedGiftStock(
-        giftId: mg.id,
-        giftName: mg.giftName,
-        sku: mg.id,
-        totalAllocated: 0,
-        totalClaimed: 0,
-        totalRemaining: 0,
-        branchRemainingMap: {},
-        branchAllocatedMap: {},
-        eventNames: [],
-        giftType: mg.giftType,
-        unitValue: mg.unitValue,
-      );
-    }
-
-    for (final event in filteredEvents) {
-      for (final prize in event.allocatedPrizes) {
-        // If master company gifts are present, ignore deleted/orphaned gifts
-        final matchingMasterGift = masterOf(prize);
-        if (masterGifts.isNotEmpty && matchingMasterGift == null) {
-          continue; // Skip deleted/orphaned gift
-        }
-
-        // If branch filter is applied, skip prizes not in that branch
-        if (_selectedBranch != null && _selectedBranch!.isNotEmpty) {
-          final prizeBranch = prize.branchName.trim();
-          if (prizeBranch.isNotEmpty && prizeBranch != _selectedBranch) {
-            continue;
-          }
-        }
-
-        final canonicalGiftName = matchingMasterGift?.giftName ?? prize.name.trim();
-        final canonicalGiftId = matchingMasterGift?.id ?? (prize.giftId.isNotEmpty ? prize.giftId : canonicalGiftName);
-        final canonicalGiftType = matchingMasterGift?.giftType ?? prize.giftType;
-        final rawVal = canonicalGiftType == 'voucher' ? (matchingMasterGift?.unitValue ?? prize.unitValue) : 0.0;
-        final canonicalUnitValue = _extractDenomination(
-          canonicalGiftName,
-          rawVal,
-          giftType: canonicalGiftType,
-        );
-        final key = canonicalGiftId.isNotEmpty ? canonicalGiftId : _normalizePrizeKey(canonicalGiftName);
-        final branchKey = prize.branchName.isNotEmpty
-            ? prize.branchName.trim()
-            : (prize.branchId.isNotEmpty ? prize.branchId : (isAr ? 'الفرع الرئيسي' : 'Main Branch'));
-
-        final branchAllocated = prize.allocatedQuantity;
-        final rawBranchRemaining = prize.remainingQuantity.clamp(0, prize.allocatedQuantity);
-        final rawBranchClaimed = (prize.allocatedQuantity - rawBranchRemaining).clamp(0, prize.allocatedQuantity);
-        final txBranchClaimed = getReconciledClaimed(
-          canonicalGiftId,
-          canonicalGiftName,
-          rawBranchClaimed,
-          prize.branchName,
-          prize.branchId,
-          event,
-          canonicalUnitValue,
-          canonicalGiftType == 'voucher',
-        );
-        // Never above the allocation, so allocated = claimed + remaining. Receipts
-        // of a wave that was already settled can add up to more.
-        final branchClaimed = txBranchClaimed.clamp(rawBranchClaimed, prize.allocatedQuantity);
-        final branchRemaining = (prize.allocatedQuantity - branchClaimed).clamp(0, prize.allocatedQuantity);
-
-        final existing = aggregatedMap[key];
-        if (existing == null) {
-          final branchRem = branchKey.isNotEmpty ? <String, int>{branchKey: branchRemaining} : <String, int>{};
-          final branchAlloc = branchKey.isNotEmpty ? <String, int>{branchKey: branchAllocated} : <String, int>{};
-
-          aggregatedMap[key] = AggregatedGiftStock(
-            giftId: canonicalGiftId,
-            giftName: canonicalGiftName,
-            sku: canonicalGiftId,
-            totalAllocated: branchAllocated,
-            totalClaimed: branchClaimed,
-            totalRemaining: branchRemaining,
-            branchRemainingMap: branchRem,
-            branchAllocatedMap: branchAlloc,
-            eventNames: branchAllocated > 0 ? [event.eventName] : [],
-            giftType: canonicalGiftType,
-            unitValue: canonicalUnitValue,
-          );
-        } else {
-          final newAllocated = existing.totalAllocated + branchAllocated;
-          final newClaimed = existing.totalClaimed + branchClaimed;
-          final newRemaining = existing.totalRemaining + branchRemaining;
-
-          if (branchKey.isNotEmpty && branchAllocated > 0) {
-            existing.branchRemainingMap[branchKey] =
-                (existing.branchRemainingMap[branchKey] ?? 0) + branchRemaining;
-            existing.branchAllocatedMap[branchKey] =
-                (existing.branchAllocatedMap[branchKey] ?? 0) + branchAllocated;
-          }
-
-          if (!existing.eventNames.contains(event.eventName) && branchAllocated > 0) {
-            existing.eventNames.add(event.eventName);
-          }
-
-          aggregatedMap[key] = AggregatedGiftStock(
-            giftId: existing.giftId,
-            giftName: existing.giftName,
-            sku: existing.sku,
-            totalAllocated: newAllocated,
-            totalClaimed: newClaimed,
-            totalRemaining: newRemaining,
-            branchRemainingMap: existing.branchRemainingMap,
-            branchAllocatedMap: existing.branchAllocatedMap,
-            eventNames: existing.eventNames,
-            giftType: existing.giftType,
-            unitValue: existing.unitValue,
-          );
-        }
-      }
-    }
-
+    // The portal's branch replaces this screen's own branch filter.
+    if (_portalBranch != null) _selectedBranch = null;
+    final allCompanyEvents = numbers.allEvents;
+    final filteredEvents = numbers.filteredEvents;
+    transactionDocs = numbers.receipts;
+    final branchMissing = numbers.branchMissing;
+    final sharedStock = numbers.sharedStock;
+    final unknownBranch = numbers.unknownBranch;
+    final unknownBranchAccepted = numbers.unknownBranchAccepted;
     // 4. Filter by search query & stock status
-    List<AggregatedGiftStock> allGiftsList = aggregatedMap.values.toList();
+    List<AggregatedGiftStock> allGiftsList = List.of(numbers.gifts);
 
     if (_searchQuery.isNotEmpty) {
       allGiftsList = allGiftsList.where((g) {
@@ -2278,7 +1913,7 @@ class _CompanyPrizesStockReportScreenState
     int grandTotalClaimed = 0;
     int grandTotalRemaining = 0;
 
-    for (final g in aggregatedMap.values) {
+    for (final g in numbers.gifts) {
       grandTotalAllocated += g.totalAllocated;
       grandTotalClaimed += g.totalClaimed;
       grandTotalRemaining += g.totalRemaining;
@@ -2288,17 +1923,15 @@ class _CompanyPrizesStockReportScreenState
         ? (grandTotalClaimed / grandTotalAllocated).clamp(0.0, 1.0)
         : 0.0;
 
-    final coveredBranchesCount = distinctBranches.isNotEmpty
-        ? distinctBranches.length
-        : (companyEvents.isNotEmpty ? companyEvents.length : 1);
+    final coveredBranchesCount = numbers.coveredBranches;
 
     final branchCards = _viewMode == 1 && !branchMissing && allGiftsList.isNotEmpty
         ? _branchBreakdownRows(
             isAr: isAr,
             filteredEvents: filteredEvents,
             masterGifts: masterGifts,
-            getReconciledClaimed: getReconciledClaimed,
-            masterOf: masterOf,
+            getReconciledClaimed: numbers.claimedOf,
+            masterOf: numbers.masterOf,
           ).entries.toList()
         : const <MapEntry<String, List<Map<String, dynamic>>>>[];
     Widget pageWidth(Widget child) => Center(
@@ -2404,7 +2037,7 @@ class _CompanyPrizesStockReportScreenState
                   isHi: isHi,
                   isMobile: isMobile,
                   companyEvents: allCompanyEvents,
-                  distinctBranches: portalBranch == null ? distinctBranches.toList() : const [],
+                  distinctBranches: _portalBranch == null ? numbers.branches.toList() : const [],
                   onExport: _queries.blocksExport ? null : withLatest('filters', () => _exportExcelReport(
                     gifts: allGiftsList,
                     strings: strings,
@@ -2426,7 +2059,7 @@ class _CompanyPrizesStockReportScreenState
                 const SizedBox(height: 20),
 
                 // 4. Main Dynamic View Content
-                if (_viewMode == 3 && portalBranch != null)
+                if (_viewMode == 3 && _portalBranch != null)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 12),
                     child: ReportScopeLine(text: strings.portalBranchCompanyLevel),
@@ -3589,16 +3222,16 @@ class _CompanyPrizesStockReportScreenState
 
     final masterGift = masterGifts.where((mg) {
       return mg.id == gift.giftId ||
-          _normalizePrizeKey(mg.giftName) == _normalizePrizeKey(gift.giftName);
+          GiftStockReport.normalizeKey(mg.giftName) == GiftStockReport.normalizeKey(gift.giftName);
     }).firstOrNull;
 
     final canonicalType = masterGift?.giftType ?? gift.giftType;
     final isExplicitVoucher = (masterGift?.isVoucher == true) ||
         gift.isVoucher ||
-        _isVoucherText(masterGift?.giftName ?? gift.giftName);
+        VoucherText.isVoucher(masterGift?.giftName ?? gift.giftName);
 
     final rawVal = isExplicitVoucher ? (masterGift?.unitValue ?? gift.unitValue) : 0.0;
-    final denom = _extractDenomination(
+    final denom = GiftStockReport.denominationOf(
       masterGift?.giftName ?? gift.giftName,
       rawVal,
       giftType: canonicalType,
@@ -4232,8 +3865,8 @@ class _CompanyPrizesStockReportScreenState
       final gName = (p['giftName'] as String? ?? '');
       final gType = (p['giftType'] as String? ?? 'product');
       final rawUnitVal = (p['unitValue'] as num?)?.toDouble() ?? 0.0;
-      final isExplicitVoucher = gType == 'voucher' || _isVoucherText(gName);
-      final denom = _extractDenomination(gName, rawUnitVal, giftType: gType);
+      final isExplicitVoucher = gType == 'voucher' || VoucherText.isVoucher(gName);
+      final denom = GiftStockReport.denominationOf(gName, rawUnitVal, giftType: gType);
       if (isExplicitVoucher && denom > 0) {
         branchVoucherAllocated += alloc;
         branchVoucherClaimed += clm;
@@ -4385,8 +4018,8 @@ class _CompanyPrizesStockReportScreenState
                     final gName = (p['giftName'] as String? ?? '');
                     final gType = (p['giftType'] as String? ?? 'product');
                     final rawUnitVal = (p['unitValue'] as num?)?.toDouble() ?? 0.0;
-                    final isExplicitVoucher = gType == 'voucher' || _isVoucherText(gName);
-                    final denom = _extractDenomination(gName, rawUnitVal, giftType: gType);
+                    final isExplicitVoucher = gType == 'voucher' || VoucherText.isVoucher(gName);
+                    final denom = GiftStockReport.denominationOf(gName, rawUnitVal, giftType: gType);
                     final isVoucher = isExplicitVoucher && denom > 0;
                     final rem = p['remaining'] as int? ?? 0;
                     final alloc = p['allocated'] as int? ?? 0;
@@ -4680,39 +4313,6 @@ class _CompanyPrizesStockReportScreenState
   static bool _isDateToday(DateTime dt) {
     final now = DateTime.now();
     return dt.year == now.year && dt.month == now.month && dt.day == now.day;
-  }
-
-  static bool _matchesPrizeStrict(AllocatedPrize prize, ReceiptGift gift) {
-    if (gift.id.isNotEmpty && gift.id.toLowerCase() == prize.giftId.trim().toLowerCase()) {
-      return true;
-    }
-
-    final gName = gift.name;
-    final normG = _normalizePrizeKey(gName);
-    final normP = _normalizePrizeKey(prize.name);
-
-    if (normG.isNotEmpty && normG == normP) {
-      return true;
-    }
-
-    final cgIsVoucher = gift.isVoucher || _isVoucherText(gName);
-    final cgVal = cgIsVoucher ? _extractDenomination(gName, gift.unitValue, giftType: 'voucher') : gift.unitValue;
-
-    // Strict voucher denomination matching
-    if (prize.isVoucher && cgIsVoucher && prize.unitValue > 0 && cgVal > 0) {
-      if (prize.unitValue.toInt() == cgVal.toInt()) {
-        return true;
-      }
-    }
-
-    // The same brand under two spellings, only at the same size.
-    bool sameBrand(List<String> names) => names.any(normP.contains) && names.any(normG.contains);
-    if (sameBrand(const ['كلير', 'clear']) || sameBrand(const ['تريزيمي', 'تريزمي', 'tresemme'])) {
-      String size(String s) => RegExp(r'\d+').allMatches(s).map((m) => m.group(0)).join('x');
-      return size(normP).isNotEmpty && size(normP) == size(normG);
-    }
-
-    return false;
   }
 
   Widget _buildDateFilterBar({
@@ -5025,10 +4625,10 @@ class _CompanyPrizesStockReportScreenState
           if (cg is Map) {
             final gift = ReceiptGift.fromMap(cg);
             final qty = gift.quantity;
-            final isVoucher = gift.isVoucher || _isVoucherText(gift.name);
+            final isVoucher = gift.isVoucher || VoucherText.isVoucher(gift.name);
             // Some receipts hold a voucher with value 0; its name has the value.
             final uVal = isVoucher
-                ? _extractDenomination(gift.name, gift.unitValue, giftType: 'voucher')
+                ? GiftStockReport.denominationOf(gift.name, gift.unitValue, giftType: 'voucher')
                 : gift.unitValue;
 
             overallGiftsOnDate += qty;
@@ -5159,10 +4759,10 @@ class _CompanyPrizesStockReportScreenState
           if (cg is Map) {
             final gift = ReceiptGift.fromMap(cg);
             final qty = gift.quantity;
-            final isVoucher = gift.isVoucher || _isVoucherText(gift.name);
+            final isVoucher = gift.isVoucher || VoucherText.isVoucher(gift.name);
             // Some receipts hold a voucher with value 0; its name has the value.
             final uVal = isVoucher
-                ? _extractDenomination(gift.name, gift.unitValue, giftType: 'voucher')
+                ? GiftStockReport.denominationOf(gift.name, gift.unitValue, giftType: 'voucher')
                 : gift.unitValue;
 
             campaignGiftsOnDate += qty;
@@ -5172,7 +4772,7 @@ class _CompanyPrizesStockReportScreenState
 
             for (final prize in event.allocatedPrizes) {
               if (onRow(prize) &&
-                  _matchesPrizeStrict(prize, gift)) {
+                  GiftStockReport.matches(prize, gift)) {
                 final pKey = '${prize.giftId.isNotEmpty ? prize.giftId : prize.name}__${prize.branchName}';
                 disbursedPerPrizeBranch[pKey] = (disbursedPerPrizeBranch[pKey] ?? 0) + qty;
                 if (isVoucher && uVal > 0) {
@@ -5196,7 +4796,7 @@ class _CompanyPrizesStockReportScreenState
             campaignGiftsOnDate += 1;
             for (final prize in event.allocatedPrizes) {
               if (onRow(prize) &&
-                  _matchesPrizeStrict(prize, ReceiptGift(name: p))) {
+                  GiftStockReport.matches(prize, ReceiptGift(name: p))) {
                 final pKey = '${prize.giftId.isNotEmpty ? prize.giftId : prize.name}__${prize.branchName}';
                 disbursedPerPrizeBranch[pKey] = (disbursedPerPrizeBranch[pKey] ?? 0) + 1;
                 final bKey = prize.branchName.trim();
@@ -5228,7 +4828,7 @@ class _CompanyPrizesStockReportScreenState
 
     // 3. Filter valid prizes according to search and branch filters
     final validPrizes = event.allocatedPrizes.where((prize) {
-      if (masterGifts.isNotEmpty && _findMatchingMasterGift(prize, masterGifts) == null) {
+      if (masterGifts.isNotEmpty && GiftStockReport.masterGiftOf(prize, masterGifts) == null) {
         return false;
       }
       if (_selectedBranch != null && _selectedBranch!.isNotEmpty) {

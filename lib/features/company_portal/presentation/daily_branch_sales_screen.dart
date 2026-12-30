@@ -12,16 +12,15 @@ import '../../../core/services/live_queries.dart';
 import '../../../core/utils/memo.dart';
 import '../../../core/widgets/live_queries_placeholder.dart';
 import '../../../core/widgets/saved_data_notice.dart';
-import '../../../core/services/daily_sales_aggregation_service.dart';
 import '../../../core/utils/error_handler.dart';
 import '../../../core/utils/branch_chain_resolver.dart';
 import '../../../core/services/retail_chains_service.dart';
 import '../../../core/utils/file_download_helper.dart';
-import '../../../core/utils/slug_utils.dart';
 import '../../../core/localization/locale_provider.dart';
 import '../../../core/localization/app_strings.dart';
 import '../../admin/domain/event_model.dart';
 import '../../admin/domain/company_gift_model.dart';
+import '../domain/branch_sales_report.dart';
 import '../domain/daily_branch_sales_model.dart';
 import '../domain/daily_summary.dart';
 import '../domain/campaign_choice.dart';
@@ -48,14 +47,6 @@ class DailyBranchSalesScreen extends ConsumerStatefulWidget {
   @override
   ConsumerState<DailyBranchSalesScreen> createState() => _DailyBranchSalesScreenState();
 }
-
-typedef _DailyNumbers = ({
-  List<EventModel> events,
-  EventModel? currentEvent,
-  List<CompanyGiftModel> masterGifts,
-  List<DailyBranchSalesModel> records,
-  int unknownBranch,
-});
 
 class _DailyBranchSalesScreenState extends ConsumerState<DailyBranchSalesScreen>
     with AutomaticKeepAliveClientMixin, LivePace {
@@ -204,27 +195,14 @@ class _DailyBranchSalesScreenState extends ConsumerState<DailyBranchSalesScreen>
   }
 
   /// Normalizes Arabic strings for deterministic comparison
-  static String _normalizeGiftStatic(String name) {
-    if (name.isEmpty) return '';
-    var s = name.trim().toLowerCase();
-    s = s.replaceAll(RegExp(r'[\u064B-\u065F\u0670]'), '');
-    s = s.replaceAll(RegExp(r'[أإآٱ]'), 'ا');
-    s = s.replaceAll('ة', 'ه');
-    s = s.replaceAll('ى', 'ي');
-    s = s.replaceAll('ـ', '');
-    s = s.replaceAll(RegExp(r'[()\[\]{}،,.:\-_]'), ' ');
-    s = s.replaceAll(RegExp(r'\s+'), ' ').trim();
-    return s;
-  }
-
   static bool _belongsToAnotherColumn(
     DailyGiftDisbursalItem item,
     CompanyGiftModel gift,
     List<CompanyGiftModel> columns,
   ) {
-    final name = _normalizeGiftStatic(item.giftName);
+    final name = BranchSalesReport.normalizeGift(item.giftName);
     bool names(CompanyGiftModel g) =>
-        g.isVoucher == item.isVoucher && (g.id == item.giftKey || _normalizeGiftStatic(g.giftName) == name);
+        g.isVoucher == item.isVoucher && (g.id == item.giftKey || BranchSalesReport.normalizeGift(g.giftName) == name);
     if (columns.any(names)) return !names(gift);
     bool sameValue(CompanyGiftModel g) =>
         g.isVoucher && item.isVoucher && item.unitValue > 0 && (g.unitValue - item.unitValue).abs() < 0.01;
@@ -268,13 +246,13 @@ class _DailyBranchSalesScreenState extends ConsumerState<DailyBranchSalesScreen>
     }
 
     // 3. Normalized comparison across all disbursed entries in record
-    final normMaster = _normalizeGiftStatic(gift.giftName);
+    final normMaster = BranchSalesReport.normalizeGift(gift.giftName);
     for (final entry in record.giftsDisbursed.entries) {
       if (matchedKeys.contains(entry.key)) continue;
 
       final item = entry.value;
-      final normKey = _normalizeGiftStatic(entry.key);
-      final normName = _normalizeGiftStatic(item.giftName);
+      final normKey = BranchSalesReport.normalizeGift(entry.key);
+      final normName = BranchSalesReport.normalizeGift(item.giftName);
 
       // Exact normalized equality
       if (normMaster.isNotEmpty && (normKey == normMaster || normName == normMaster)) {
@@ -291,7 +269,7 @@ class _DailyBranchSalesScreenState extends ConsumerState<DailyBranchSalesScreen>
         bool moreSpecificMatchExists = false;
         for (final otherGift in allMasterGifts) {
           if (otherGift.id == gift.id) continue;
-          final normOther = _normalizeGiftStatic(otherGift.giftName);
+          final normOther = BranchSalesReport.normalizeGift(otherGift.giftName);
           if (normOther.isNotEmpty &&
               normOther.length > normMaster.length &&
               (normName.contains(normOther) || normKey.contains(normOther))) {
@@ -586,7 +564,18 @@ class _DailyBranchSalesScreenState extends ConsumerState<DailyBranchSalesScreen>
       _isAllDays ? null : _formatDateStr(_selectedDate),
       _portalBranch?.cacheKey,
       _portalIndex?.signature,
-    ], () => _computeNumbers(effectiveSlug, isCampaignLocked));
+    ], () => BranchSalesReport.compute(
+          eventDocs: _queries.docs('events') ?? const [],
+          giftDocs: _queries.docs('gifts') ?? const [],
+          receiptDocs: _queries.docs('receipts') ?? const [],
+          fromSummary: _fromSummary,
+          slug: effectiveSlug,
+          lockedEventId: widget.lockedEventId,
+          eventId: _selectedEventId,
+          day: _isAllDays ? null : _formatDateStr(_selectedDate),
+          portalBranch: _portalBranch,
+          portalIndex: _portalIndex,
+        ));
     return _buildContent(
       context: context,
       colorScheme: colorScheme,
@@ -601,118 +590,7 @@ class _DailyBranchSalesScreenState extends ConsumerState<DailyBranchSalesScreen>
     );
   }
 
-  final _numbers = Memo<_DailyNumbers>();
-
-  /// Everything read here must be an input of [_numbers].
-  _DailyNumbers _computeNumbers(String effectiveSlug, bool isCampaignLocked) {
-    final rawCompanyEvents = (_queries.docs('events') ?? const [])
-        .map((d) {
-          try {
-            return EventModel.fromFirestore(d);
-          } catch (_) {
-            return null;
-          }
-        })
-        .whereType<EventModel>()
-        .toList();
-
-    final companyEvents = isCampaignLocked
-        ? rawCompanyEvents.where((e) => e.id == widget.lockedEventId).toList()
-        : rawCompanyEvents;
-    // Selected Campaign Scoping
-    final isAllCampaigns = !isCampaignLocked &&
-        (_selectedEventId == null || _selectedEventId == 'all' || _selectedEventId == 'ALL');
-    EventModel? currentEvent;
-    if (!isAllCampaigns) {
-      final targetId = isCampaignLocked ? widget.lockedEventId : _selectedEventId;
-      currentEvent = companyEvents.where((e) => e.id == targetId).firstOrNull;
-    }
-    final targetEventId = isAllCampaigns ? null : (currentEvent?.id ?? (isCampaignLocked ? widget.lockedEventId : null));
-    final targetDateStr = _isAllDays ? null : _formatDateStr(_selectedDate);
-
-    final masterGifts = [
-      for (final d in _queries.docs('gifts') ?? const <QueryDocumentSnapshot>[]) CompanyGiftModel.fromFirestore(d),
-    ];
-    final unFilteredTransactions = [
-      if (!_fromSummary)
-        for (final d in _queries.docs('receipts') ?? const <QueryDocumentSnapshot>[]) d.data() as Map<String, dynamic>,
-    ];
-    final scopedTransactions = isCampaignLocked
-        ? unFilteredTransactions.where((tx) => tx['campaignId']?.toString() == widget.lockedEventId).toList()
-        : unFilteredTransactions;
-    // TAG-193: the receipts are read once; what is counted
-    // from them depends on the branch and the branch list.
-    final branch = _portalBranch;
-    final rawTransactions =
-        branch == null ? scopedTransactions : scopedTransactions.where(branch.belongs).toList();
-
-    final companyEventIds = companyEvents.map((d) => d.id).toSet();
-    final companyEventNames = <String, String>{
-      for (var d in companyEvents) d.id: d.eventName
-    };
-    final companyTargetNames = companyEvents
-        .map((d) => d.targetCompany.trim())
-        .where((t) => t.isNotEmpty)
-        .toSet();
-    final Set<String> companyBranches = {};
-    if (currentEvent != null && currentEvent.branchNames.isNotEmpty) {
-      companyBranches.addAll(currentEvent.branchNames);
-    } else {
-      for (final d in companyEvents) {
-        companyBranches.addAll(d.branchNames);
-      }
-    }
-    List<DailyBranchSalesModel> aggregate(List<Map<String, dynamic>> transactions) =>
-        DailySalesAggregationService.aggregateTransactionsData(
-            rawTransactions: transactions,
-            companySlug: effectiveSlug,
-            campaignId: targetEventId,
-            targetDateStr: targetDateStr,
-            companyBranches: companyBranches,
-            companyEventIds: companyEventIds,
-            companyEventNames: companyEventNames,
-            companyTargetNames: companyTargetNames,
-            resolveBranch: _portalIndex == null
-                ? null
-                : (tx) {
-                    final b = branch?.branch ?? _portalIndex!.companyBranchOf(tx);
-                    return b == null ? null : (id: b.id, name: b.name);
-                  },
-          );
-    final summary = _fromSummary ? _summaryRecords(targetDateStr, currentEvent) : null;
-    final displayRecords = summary?.records ?? aggregate(rawTransactions);
-    // Same campaign, period and accepted-only rule as the numbers above.
-    final unknownBranch = summary?.unknown ?? (branch == null
-        ? 0
-        : aggregate(scopedTransactions.where((tx) => branch.index.branchOf(tx) == null).toList())
-            .fold<int>(0, (n, r) => n + r.invoicesCount));
-    return (
-      events: companyEvents,
-      currentEvent: currentEvent,
-      masterGifts: masterGifts,
-      records: displayRecords,
-      unknownBranch: unknownBranch,
-    );
-  }
-
-  /// The ready totals as the table shows them, for the picked day and branch.
-  ({List<DailyBranchSalesModel> records, int unknown}) _summaryRecords(String? day, EventModel? event) {
-    final rows = [
-      for (final r in DailySummary.rows(_queries.docs('receipts') ?? const []))
-        if (r.accepted > 0 && (day == null || r.day == day)) r,
-    ];
-    final split = _portalBranch == null ? null : DailySummary.split(rows, _portalBranch!);
-    String nameOf(PortalBranchOption? b) => b == null
-        ? DailySalesAggregationService.normalizeBranchName('', const [])
-        : _portalBranch?.branch.name ?? _portalIndex?.refresh(b).name ?? b.name;
-    return (
-      records: [
-        for (final r in split?.mine ?? rows)
-          r.toDailySales(campaignName: event?.eventName ?? '', branchName: nameOf(r.branch)),
-      ],
-      unknown: split?.unknownAccepted ?? 0,
-    );
-  }
+  final _numbers = Memo<BranchSalesNumbers>();
 
   Widget _buildContent({
     required BuildContext context,
@@ -740,17 +618,17 @@ class _DailyBranchSalesScreenState extends ConsumerState<DailyBranchSalesScreen>
       if (g.id.isNotEmpty) knownGiftKeysAndNames.add(g.id);
       if (g.giftName.isNotEmpty) {
         knownGiftKeysAndNames.add(g.giftName);
-        knownGiftKeysAndNames.add(_normalizeGiftStatic(g.giftName));
+        knownGiftKeysAndNames.add(BranchSalesReport.normalizeGift(g.giftName));
       }
     }
 
     final disbursed = [for (final r in records) ...r.giftsDisbursed.values];
-    final voucherNames = {for (final g in disbursed) if (g.isVoucher) _normalizeGiftStatic(g.giftName)};
-    final giftNames = {for (final g in disbursed) if (!g.isVoucher) _normalizeGiftStatic(g.giftName)};
+    final voucherNames = {for (final g in disbursed) if (g.isVoucher) BranchSalesReport.normalizeGift(g.giftName)};
+    final giftNames = {for (final g in disbursed) if (!g.isVoucher) BranchSalesReport.normalizeGift(g.giftName)};
     for (final r in records) {
       for (final gEntry in r.giftsDisbursed.entries) {
         final gItem = gEntry.value;
-        final normName = _normalizeGiftStatic(gItem.giftName);
+        final normName = BranchSalesReport.normalizeGift(gItem.giftName);
         // A voucher is already counted in the column of its value.
         if (gItem.isVoucher &&
             gItem.unitValue > 0 &&
@@ -761,7 +639,7 @@ class _DailyBranchSalesScreenState extends ConsumerState<DailyBranchSalesScreen>
         final otherKind = voucherNames.contains(normName) &&
             giftNames.contains(normName) &&
             !effectiveMasterGifts.any(
-                (g) => g.isVoucher == gItem.isVoucher && _normalizeGiftStatic(g.giftName) == normName);
+                (g) => g.isVoucher == gItem.isVoucher && BranchSalesReport.normalizeGift(g.giftName) == normName);
         if (otherKind || !knownGiftKeysAndNames.contains(gEntry.key) &&
                 !knownGiftKeysAndNames.contains(gItem.giftName) &&
                 !knownGiftKeysAndNames.contains(normName)) {
@@ -792,55 +670,21 @@ class _DailyBranchSalesScreenState extends ConsumerState<DailyBranchSalesScreen>
     // If _isAllDays is active, consolidate records by branchName into a single summary row per branch
     final List<DailyBranchSalesModel> consolidatedRecords;
     if (_isAllDays) {
-      final Map<String, _ConsolidatedBranchAccumulator> branchAccs = {};
-      for (final r in filteredRecords) {
-        // In the brand portal the id is already the certain one, so two
-        // branches with one name stay two rows.
-        final bKey = _portalIndex != null && r.branchId.isNotEmpty ? r.branchId : r.branchName;
-        final acc = branchAccs.putIfAbsent(
-          bKey,
-          () => _ConsolidatedBranchAccumulator(
-            id: 'consolidated_${SlugUtils.generateSlug(bKey)}',
-            companySlug: r.companySlug,
-            campaignId: 'all',
-            campaignName: isAr ? 'إجمالي الحملات' : 'All Campaigns',
-            dateStr: isAr ? 'إجمالي الفترة' : 'All Dates',
-            date: DateTime.now(),
-            branchName: r.branchName,
-            branchId: r.branchId,
-            retailChain: r.retailChain,
-          ),
-        );
-        acc.invoicesCount += r.invoicesCount;
-        acc.totalSalesAmount += r.totalSalesAmount;
-        r.giftsDisbursed.forEach((k, g) {
-          acc.addGiftDisbursal(
-            giftKey: g.giftKey,
-            giftName: g.giftName,
-            quantity: g.quantity,
-            isVoucher: g.isVoucher,
-            unitValue: g.unitValue,
-            totalValue: g.totalValue,
-          );
-        });
-      }
-      consolidatedRecords = branchAccs.values.map((a) => a.toModel()).toList();
+      consolidatedRecords = BranchSalesReport.consolidate(
+        filteredRecords,
+        isAr: isAr,
+        byBranchId: _portalIndex != null,
+      );
     } else {
       consolidatedRecords = filteredRecords;
     }
 
     // Aggregate totals for KPI cards from filtered records
-    int totalInvoices = 0;
-    double totalSales = 0.0;
-    int totalGifts = 0;
-    double totalVouchers = 0.0;
-
-    for (final r in consolidatedRecords) {
-      totalInvoices += r.invoicesCount;
-      totalSales += r.totalSalesAmount;
-      totalGifts += r.totalGiftsCount;
-      totalVouchers += r.totalVouchersValue;
-    }
+    final totals = BranchSalesReport.totals(consolidatedRecords);
+    final totalInvoices = totals.invoices;
+    final totalSales = totals.sales;
+    final totalGifts = totals.gifts;
+    final totalVouchers = totals.vouchers;
 
     final mainBody = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2495,108 +2339,6 @@ class _DailyBranchSalesScreenState extends ConsumerState<DailyBranchSalesScreen>
         ),
       ),
       children: cells,
-    );
-  }
-}
-
-/// Helper accumulator for consolidating multiple date records by branch
-class _ConsolidatedBranchAccumulator {
-  final String id;
-  final String companySlug;
-  final String campaignId;
-  final String campaignName;
-  final String dateStr;
-  final DateTime date;
-  final String branchName;
-  final String branchId;
-  final String retailChain;
-
-  int invoicesCount = 0;
-  double totalSalesAmount = 0.0;
-  int totalGiftsCount = 0;
-  double totalVouchersValue = 0.0;
-  final Map<String, DailyGiftDisbursalItem> giftsDisbursed = {};
-
-  _ConsolidatedBranchAccumulator({
-    required this.id,
-    required this.companySlug,
-    required this.campaignId,
-    required this.campaignName,
-    required this.dateStr,
-    required this.date,
-    required this.branchName,
-    required this.branchId,
-    required this.retailChain,
-  });
-
-  void addGiftDisbursal({
-    required String giftKey,
-    required String giftName,
-    required int quantity,
-    required bool isVoucher,
-    required double unitValue,
-    required double totalValue,
-  }) {
-    totalGiftsCount += quantity;
-    if (isVoucher) {
-      totalVouchersValue += totalValue;
-    }
-
-    final normNew = _DailyBranchSalesScreenState._normalizeGiftStatic(giftName);
-    String targetKey = giftKey;
-    DailyGiftDisbursalItem? existing = giftsDisbursed[giftKey];
-    if (existing != null && existing.isVoucher != isVoucher) {
-      giftKey = '$giftKey|${isVoucher ? 'voucher' : 'gift'}|$giftName';
-      targetKey = giftKey;
-      existing = giftsDisbursed[giftKey];
-    }
-    if (existing == null && normNew.isNotEmpty) {
-      for (final e in giftsDisbursed.entries) {
-        if (e.value.isVoucher != isVoucher) continue;
-        if (_DailyBranchSalesScreenState._normalizeGiftStatic(e.value.giftName) == normNew ||
-            _DailyBranchSalesScreenState._normalizeGiftStatic(e.key) == normNew) {
-          existing = e.value;
-          targetKey = e.key;
-          break;
-        }
-      }
-    }
-
-    if (existing != null) {
-      giftsDisbursed[targetKey] = existing.copyWith(
-        quantity: existing.quantity + quantity,
-        totalValue: existing.totalValue + totalValue,
-      );
-    } else {
-      giftsDisbursed[giftKey] = DailyGiftDisbursalItem(
-        giftKey: giftKey,
-        giftName: giftName,
-        quantity: quantity,
-        isVoucher: isVoucher,
-        unitValue: unitValue,
-        totalValue: totalValue,
-      );
-    }
-  }
-
-  DailyBranchSalesModel toModel() {
-    return DailyBranchSalesModel(
-      id: id,
-      companySlug: companySlug,
-      campaignId: campaignId,
-      campaignName: campaignName,
-      dateStr: dateStr,
-      date: date,
-      branchName: branchName,
-      branchId: branchId,
-      retailChain: retailChain,
-      invoicesCount: invoicesCount,
-      totalSalesAmount: totalSalesAmount,
-      totalGiftsCount: totalGiftsCount,
-      totalVouchersValue: totalVouchersValue,
-      giftsDisbursed: Map.from(giftsDisbursed),
-      topProducts: const [],
-      lastUpdatedAt: DateTime.now(),
     );
   }
 }

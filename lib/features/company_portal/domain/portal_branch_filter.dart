@@ -335,6 +335,10 @@ class PortalBranchFilter {
     return index._optionsOf(event).where(row.isSame).length <= 1;
   }
 
+  /// True when a branch is picked and none of [events] has it.
+  static bool missingIn(PortalBranchFilter? filter, Iterable<EventModel> events) =>
+      filter != null && events.isNotEmpty && !events.any(filter.hasBranch);
+
   /// All its stock rows are shared by every branch (no row names a branch).
   static bool sharesStock(EventModel event) =>
       event.allocatedPrizes.isNotEmpty && event.allocatedPrizes.every((p) => p.isGeneral);
