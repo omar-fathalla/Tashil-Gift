@@ -8,10 +8,8 @@ import '../../../core/constants/country_currency_config.dart';
 import '../../../core/design/bidi.dart';
 import '../../../core/design/tokens.dart';
 import '../../../core/design/widgets/loading_indicator.dart';
-import '../../../core/design/widgets/sheets.dart';
 import '../../../core/localization/app_strings.dart';
 import '../../../core/localization/locale_provider.dart';
-import '../../../core/services/e2e_semantics.dart';
 import '../../client_portal/presentation/widgets/rep_message.dart';
 import '../domain/marketing_models.dart';
 import '../domain/marketing_store.dart';
@@ -210,59 +208,6 @@ class MarketingNote extends StatelessWidget {
           ),
         ),
       ],
-    );
-  }
-}
-
-/// TAG-325: the branch in the page's title. With more than one it opens the
-/// list; the server gives the branches of the account and no others.
-class MarketingBranchTitle extends ConsumerWidget {
-  const MarketingBranchTitle({super.key});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final strings = AppStrings.of(ref);
-    final store = ref.watch(marketingStoreProvider);
-    final branch = store.branch;
-    final name = Text(
-      branch?.name ?? strings.accountMarketing,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-    );
-    if (branch == null || store.branches.length < 2) return name;
-    return Semantics(
-      identifier: E2eIds.marketingBranch,
-      button: true,
-      hint: strings.marketingPickBranch,
-      child: InkWell(
-        key: const ValueKey(E2eIds.marketingBranch),
-        borderRadius: BorderRadius.circular(TashilRadius.small),
-        onTap: () async {
-          final id = await showActionSheet<String>(
-            context: context,
-            title: strings.marketingPickBranch,
-            groups: [
-              [
-                for (final b in store.branches)
-                  SheetAction(
-                    label: b.name,
-                    value: b.id,
-                    supportingText: b.chainName.isEmpty ? null : b.chainName,
-                    selected: b.id == branch.id,
-                  ),
-              ],
-            ],
-          );
-          if (id != null) store.pickBranch(id);
-        },
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Flexible(child: name),
-            const Icon(Icons.arrow_drop_down),
-          ],
-        ),
-      ),
     );
   }
 }
