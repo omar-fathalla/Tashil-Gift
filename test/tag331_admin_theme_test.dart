@@ -283,6 +283,22 @@ void main() {
     ]);
   });
 
+  test('the rules page opened from the shared invoices log keeps the look in '
+      'the admin only; the prize pages there stay plain', () {
+    final text = File(
+            'lib/features/validation/presentation/invoices_log_screen.dart')
+        .readAsStringSync();
+    expect('AiBrainRulesScreen('.allMatches(text).length, 1);
+    expect(
+      text,
+      matches(RegExp(r'Widget studio\(BuildContext _\) => AiBrainRulesScreen\('
+          r'[\s\S]*?AdminScope\.of\(context\)\s*'
+          r'\? adminRoute\(studio\)\s*'
+          r': MaterialPageRoute\(builder: studio\)')),
+    );
+    expect('adminRoute('.allMatches(text).length, 1);
+  });
+
   testWidgets('AdminPageHeader fits a phone with its actions', (tester) async {
     tester.view.physicalSize = const Size(360, 640);
     tester.view.devicePixelRatio = 1;
