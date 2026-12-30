@@ -196,6 +196,11 @@ class RepQueueController extends ChangeNotifier with WidgetsBindingObserver impl
   @override
   int get notSent => _items.where((i) => i.status.notSent).length;
 
+  /// Nothing is being sent: the server took none of the unsent ones yet (TAG-302).
+  bool get allPaused =>
+      notSent > 0 &&
+      _items.every((i) => !i.status.notSent || i.status == RepQueueStatus.campaignPaused);
+
   /// One round while the app is open. The switch only stops new receipts:
   /// the ones already kept are always sent.
   Future<void> send({bool force = false}) async {
@@ -487,6 +492,7 @@ class RepQueueController extends ChangeNotifier with WidgetsBindingObserver impl
     final (IconData icon, String title, String body) = switch (0) {
       _ when !_online && waiting > 0 => (Icons.schedule, s.waitingTitle(waiting), s.waitingBody(waiting)),
       _ when ready > 0 => (Icons.redeem, s.readyTitle(ready), s.readyBody),
+      _ when allPaused => (Icons.pause_circle_outline, s.pausedTitle(waiting), s.pausedBody),
       _ when waiting > 0 => (Icons.sync, s.sendingTitle(waiting), s.sendingBody),
       _ when other + unreadable > 0 => (
         Icons.info_outline,

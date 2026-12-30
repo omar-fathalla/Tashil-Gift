@@ -38,6 +38,10 @@ class RepQueueStrings {
       ? _count(n, one: 'بتتبعت', two: 'بيتبعتوا', many: 'بتتبعت')
       : (n == 1 ? '1 receipt is being sent' : '$n receipts are being sent');
   String get sendingBody => _('تقدر تكمّل شغلك عادي', 'You can keep working');
+  String pausedTitle(int n) => isAr
+      ? _count(n, one: 'لسه ما اتقبلتش', two: 'لسه ما اتقبلوش', many: 'لسه ما اتقبلتش')
+      : (n == 1 ? '1 receipt is not taken yet' : '$n receipts are not taken yet');
+  String get pausedBody => _('هنجرّب تاني لوحدنا', 'We will try again on our own');
   String readyTitle(int n) => isAr
       ? _count(n, one: 'وصلت ومستنياك', two: 'وصلوا ومستنيينك', many: 'وصلت ومستنياك')
       : (n == 1 ? '1 receipt arrived and waits for you' : '$n receipts arrived and wait for you');
@@ -98,6 +102,11 @@ class RepQueueStrings {
   String get listSending => _(
     'النت رجع. بنبعتهم واحدة واحدة، وتقدر تقفل الأبلكيشن.',
     'The internet is back. We send them one by one, and you can close the app.',
+  );
+  // Any refusal before the campaign's end comes here, not only a pause.
+  String get listPaused => _(
+    'النت شغال، بس الفواتير دي لسه ما اتقبلتش. هنجرّب تاني لوحدنا.',
+    'The internet works, but these receipts are not taken yet. We will try again on our own.',
   );
   String unreadable(int n) => _(
     'فيه ${_count(n, one: 'محفوظة مش بتفتح', two: 'محفوظين مش بيفتحوا', many: 'محفوظة مش بتفتح')}. صوّرها تاني من الورقة لو العميل معاه.',

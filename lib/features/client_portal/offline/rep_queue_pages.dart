@@ -342,7 +342,14 @@ class RepQueueListPage extends StatelessWidget {
           if (items.isEmpty && queue.unreadable == 0)
             _note(context, s.listEmpty)
           else if (queue.notSent > 0) ...[
-            _note(context, queue.online ? s.listSending : s.listOffline),
+            _note(
+              context,
+              !queue.online
+                  ? s.listOffline
+                  : queue.allPaused
+                  ? s.listPaused
+                  : s.listSending,
+            ),
             _gap,
           ],
           for (final item in items)
