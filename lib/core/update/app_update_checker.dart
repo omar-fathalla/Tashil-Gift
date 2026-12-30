@@ -315,12 +315,7 @@ class AppUpdateChecker {
     if (_reloading || !reloadReady || !idle()) return false;
     _reloading = true;
     try {
-      final saves = beforeReload != null
-          ? [beforeReload]
-          : [for (final c in _idleChecks) ?c.beforeReload];
-      for (final save in saves) {
-        if (!await save()) return false;
-      }
+      if (!await _saveWork(beforeReload)) return false;
       final prefs = await SharedPreferences.getInstance();
       // The work above took time: ask again before writing anything.
       if (!reloadReady || !idle()) return false;
@@ -334,6 +329,17 @@ class AppUpdateChecker {
     } finally {
       _reloading = false;
     }
+  }
+
+  /// Saves with [only], or with every registered page. False: do not reload.
+  Future<bool> _saveWork([Future<bool> Function()? only]) async {
+    final saves = only != null
+        ? [only]
+        : [for (final c in _idleChecks) ?c.beforeReload];
+    for (final save in saves) {
+      if (!await save()) return false;
+    }
+    return true;
   }
 
   void _showPrompt(BuildId remote, SharedPreferences prefs) {
@@ -353,8 +359,10 @@ class AppUpdateChecker {
         action: SnackBarAction(
           label: 'تحديث',
           onPressed: () async {
-            if (UpdatePromptGuard.isBusy) {
-              // Never lose a scan/save: keep the banner for the next tick.
+            // The same questions as the automatic reload, asked again after
+            // the save, which takes time.
+            if (!_isIdle || !await _saveWork() || !_isIdle) {
+              // Never lose a scan, a photo or a customer: keep the banner for the next tick.
               _prompted = false;
               messenger.showSnackBar(const SnackBar(
                 content: Text('استنى لحد ما الفاتورة تتحفظ، وبعدين حدّث'),
@@ -362,7 +370,7 @@ class AppUpdateChecker {
               return;
             }
             await markHandled();
-            reloadPage();
+            _reload();
           },
         ),
       ),
