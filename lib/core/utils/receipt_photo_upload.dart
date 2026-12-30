@@ -7,6 +7,8 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/foundation.dart';
 
+import '../update/app_update_checker.dart' show UpdatePromptGuard;
+
 /// A photo part Storage did not take.
 class FailedReceiptPhoto {
   const FailedReceiptPhoto({
@@ -205,16 +207,27 @@ class ReceiptPhotoUpload {
     final size = pending.fold(0, (sum, photo) => sum + photo.bytes.length);
     if (size == 0 || size > togetherBytes) {
       await receipt.set(data);
-      unawaited(
-        savePending(receipt).catchError(
-          (Object e) => debugPrint('Pending receipt photos not saved: $e'),
-        ),
-      );
+      if (size > 0) unawaited(_saveInBackground(receipt));
       return;
     }
     final batch = receipt.firestore.batch()..set(receipt, data);
     _addPending(batch, receipt);
     await batch.commit();
+  }
+
+  /// The page must not update itself while these are on their way (TAG-300).
+  /// The limit is there because a write without a network never ends.
+  Future<void> _saveInBackground(
+    DocumentReference<Map<String, dynamic>> receipt,
+  ) async {
+    UpdatePromptGuard.begin();
+    try {
+      await savePending(receipt).timeout(const Duration(minutes: 3));
+    } catch (e) {
+      debugPrint('Pending receipt photos not saved: $e');
+    } finally {
+      UpdatePromptGuard.end();
+    }
   }
 
   /// Saves only the pending photos, for a receipt the server just wrote.

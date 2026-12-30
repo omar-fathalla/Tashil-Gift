@@ -1507,6 +1507,12 @@ class AppStrings {
     en: "Couldn't open the camera or the photo. Try again or pick from the gallery.",
     hi: 'कैमरा या फ़ोटो नहीं खुल सका। दोबारा कोशिश करें या गैलरी से चुनें।',
   );
+  // TAG-300: a newer version is live and the page updates before the photo.
+  String get updatingPageNotice => _t(
+    ar: 'فيه نسخة أحدث، بنحدّث الصفحة. اسم ورقم العميل محفوظين، صوّر الفاتورة بعد ما تفتح.',
+    en: 'A newer version is out, updating the page. The customer name and phone are saved, take the receipt photo once it opens.',
+    hi: 'नया वर्ज़न आया है, पेज अपडेट हो रहा है। ग्राहक का नाम और नंबर सुरक्षित हैं, पेज खुलने पर रसीद की फ़ोटो लें।',
+  );
   String get maxPartsReachedAlert => _t(
     ar: 'الحد الأقصى لأجزاء الفاتورة الواحدة هو 4 أجزاء متتالية.',
     en: 'Maximum number of parts for a single receipt is 4 consecutive images.',
