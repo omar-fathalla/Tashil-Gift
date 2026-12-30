@@ -1050,9 +1050,11 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
       return dtB.compareTo(dtA);
     });
 
-    // Compute Summary Stats
+    // TAG-287: only accepted receipts are sales. A refused receipt, or one
+    // still under review, is listed but not added.
     double totalSales = 0.0;
     for (final inv in filteredInvoices) {
+      if (inv['is_computed_valid'] != true) continue;
       final val = (inv['target_company_total'] ?? inv['total_value'] as num?)?.toDouble() ?? 0.0;
       totalSales += val;
     }
@@ -1087,10 +1089,12 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
         strings: strings,
         filteredCount: shown(filteredInvoices.length, staff == null ? '' : more),
         rejected: rejectedCount == 0 ? null : shown(rejectedCount, staff == null ? '' : more),
-        sales: shown(
-          totalSales.toStringAsFixed(totalSales == totalSales.roundToDouble() ? 0 : 2),
-          staff == null ? '' : more,
-        ),
+        sales: _statusFilter == PromoterStatusFilter.rejected
+            ? null
+            : shown(
+                totalSales.toStringAsFixed(totalSales == totalSales.roundToDouble() ? 0 : 2),
+                staff == null ? '' : more,
+              ),
         currencySymbol: currencySymbol,
         isAr: isAr,
       ),
@@ -1279,13 +1283,14 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
     );
   }
 
-  /// Count, rejected and sales for the current filters (P-07 facts).
+  /// Count, rejected and sales for the current filters (P-07 facts). [sales]
+  /// is null on «المرفوضة», where nothing is a sale.
   Widget _buildSummary({
     required BuildContext context,
     required AppStrings strings,
     required String filteredCount,
     required String? rejected,
-    required String sales,
+    required String? sales,
     required String currencySymbol,
     required bool isAr,
   }) {
@@ -1316,11 +1321,12 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
               value: isAr ? '$rejected مرفوضة' : '$rejected Rejected',
               icon: Icons.cancel_rounded,
             ),
-          SummaryFact(
-            label: isAr ? 'المبيعات' : 'Sales',
-            value: '$sales $currencySymbol',
-            icon: Icons.payments_rounded,
-          ),
+          if (sales != null)
+            SummaryFact(
+              label: isAr ? 'المبيعات' : 'Sales',
+              value: '$sales $currencySymbol',
+              icon: Icons.payments_rounded,
+            ),
         ],
         margin: EdgeInsets.zero,
       ),
