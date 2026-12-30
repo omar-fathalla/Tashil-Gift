@@ -149,19 +149,19 @@ class _CompanyManagerPortalScreenState extends ConsumerState<CompanyManagerPorta
   /// holds no branch list then.
   void _loadChainBranches(String key) {
     if (key.isEmpty || _chainBranches.containsKey(key) || !_chainBranchesLoading.add(key)) return;
-    final ids = key.split(RegExp(r'[,،]')).map((s) => s.trim()).where((s) => s.isNotEmpty).take(30).toList();
+    final ids = PortalBranchIndex.chainIdsOf(key);
     if (ids.isEmpty) return;
     () async {
       try {
         final snap = await ref.read(firestoreProvider).collection('branches').where('retailChainId', whereIn: ids).get();
         final out = <PortalBranchOption>[];
         for (final d in snap.docs) {
-          final name = (d.data()['branchName'] ?? '').toString().trim();
-          final city = (d.data()['city'] ?? '').toString().trim();
-          if (name.isEmpty) continue;
-          // Same display name the campaign editor saves in branchNames.
-          final display = city.isNotEmpty && !name.contains(city) && !name.contains('(') ? '$name ($city)' : name;
-          out.add(PortalBranchOption(id: d.id, name: display));
+          final option = PortalBranchIndex.chainOption(
+            id: d.id,
+            branchName: (d.data()['branchName'] ?? '').toString(),
+            city: (d.data()['city'] ?? '').toString(),
+          );
+          if (option != null) out.add(option);
         }
         if (mounted) setState(() => _chainBranches[key] = out);
       } catch (_) {
@@ -193,7 +193,7 @@ class _CompanyManagerPortalScreenState extends ConsumerState<CompanyManagerPorta
   Stream<QuerySnapshot>? _ensureEventsStream(FirebaseFirestore? firestore, {PartnerPortalSession? session}) {
     if (firestore == null) return null;
     // TAG-135: a session locked to one campaign queries that campaign only.
-    final locked = PortalScope.lockedId(session?.lockedEventId);
+    final locked = PortalScope.lockedId(session?.shownEventId(widget.initialEventId));
     // TAG-146: /ep/<id> has no slug in the route; use the session's company.
     final slug = PortalScope.effectiveSlug(widget.companySlug, session?.companySlug);
     // An admin (preview bypass) may still read every campaign unfiltered.
@@ -668,9 +668,7 @@ class _CompanyManagerPortalScreenState extends ConsumerState<CompanyManagerPorta
       );
     }
 
-    final lockedEventId = (portalSession?.lockedEventId != null && portalSession!.lockedEventId!.isNotEmpty)
-        ? portalSession.lockedEventId
-        : null;
+    final lockedEventId = portalSession?.shownEventId(widget.initialEventId);
     final activeEventId = lockedEventId ?? initialEvent?.id ?? widget.initialEventId;
     final navItems = _getNavItems(strings, isAr, isHi);
     final isSystemAdmin = ref.watch(isAdminProvider);
@@ -2430,8 +2428,8 @@ class _CompanyManagerPortalScreenState extends ConsumerState<CompanyManagerPorta
             }
             if (snapshot.hasData) _campaignsWait?.cancel();
             final rawDocs = snapshot.data?.docs ?? [];
-            final lockedId = session?.lockedEventId;
-            final allDocs = (lockedId != null && lockedId.isNotEmpty)
+            final lockedId = session?.shownEventId(widget.initialEventId);
+            final allDocs = (lockedId != null)
                 ? rawDocs.where((d) => d.id == lockedId).toList()
                 : rawDocs;
             return _buildScaffoldContent(

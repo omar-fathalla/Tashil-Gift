@@ -8,9 +8,12 @@ import '../../../core/design/widgets/loading_indicator.dart';
 import '../../../core/design/widgets/text_fields.dart';
 import '../../../core/localization/app_strings.dart';
 import '../../../core/services/e2e_semantics.dart';
-import '../../company_portal/domain/portal_branch_filter.dart';
 import '../domain/rep_access.dart';
 import 'widgets/rep_app_page.dart';
+import 'widgets/rep_message.dart';
+import 'widgets/rep_pick_menu.dart';
+
+export 'widgets/rep_message.dart';
 
 /// TAG-270: chain, branch, branch code. Once per phone, until the super admin
 /// signs it out or the rep changes the branch.
@@ -22,6 +25,7 @@ class RepSignInScreen extends ConsumerStatefulWidget {
     this.signedOut = false,
     this.onBack,
     this.onUseLink,
+    this.choices,
   });
 
   /// Called once, with an active access.
@@ -38,6 +42,9 @@ class RepSignInScreen extends ConsumerStatefulWidget {
 
   /// Dev builds only: the company code or link page.
   final VoidCallback? onUseLink;
+
+  /// TAG-324: the other kinds of accounts. The fields here stay the same.
+  final Widget? choices;
 
   @override
   ConsumerState<RepSignInScreen> createState() => _RepSignInScreenState();
@@ -180,6 +187,7 @@ class _RepSignInScreenState extends ConsumerState<RepSignInScreen> {
           ? strings.repSignInRevoked
           : strings.repSignInBody,
       onBack: widget.onBack,
+      choices: widget.choices,
       children: [
         ..._content(strings),
         if (widget.onUseLink != null) ...[
@@ -222,9 +230,10 @@ class _RepSignInScreenState extends ConsumerState<RepSignInScreen> {
     final error = _error;
     final chain = _chain;
     return [
-      _menu(
+      RepPickMenu(
         id: E2eIds.repSignInChain,
         key: const ValueKey(E2eIds.repSignInChain),
+        enabled: !_busy,
         label: strings.repSignInChain,
         icon: Icons.storefront_outlined,
         selected: chain?.id,
@@ -234,9 +243,10 @@ class _RepSignInScreenState extends ConsumerState<RepSignInScreen> {
       const SizedBox(height: TashilSpacing.lg),
       // One menu per chain: [selected] only counts when the menu is created,
       // or a rebuild would wipe what is being typed.
-      _menu(
+      RepPickMenu(
         id: E2eIds.repSignInBranch,
         key: ValueKey('${E2eIds.repSignInBranch}-${chain?.id}'),
+        enabled: !_busy,
         label: strings.repSignInBranch,
         icon: Icons.location_on_outlined,
         controller: _branchText,
@@ -287,74 +297,6 @@ class _RepSignInScreenState extends ConsumerState<RepSignInScreen> {
         ),
       ),
     ];
-  }
-
-  Widget _menu({
-    required String id,
-    required Key key,
-    required String label,
-    required IconData icon,
-    required String? selected,
-    required List<(String, String)> options,
-    required ValueChanged<String?> onSelected,
-    TextEditingController? controller,
-  }) {
-    final search = controller != null;
-    return Semantics(
-      identifier: id,
-      child: DropdownMenu<String>(
-        key: key,
-        controller: controller,
-        expandedInsets: EdgeInsets.zero,
-        enabled: !_busy && options.isNotEmpty,
-        enableFilter: search,
-        requestFocusOnTap: search,
-        menuHeight: TashilSizes.posButtonHeight * 6,
-        leadingIcon: Icon(icon),
-        label: Text(label),
-        initialSelection: selected,
-        filterCallback: search
-            ? (entries, query) => [
-                for (final e in entries)
-                  if (PortalBranchOption(
-                    id: e.value,
-                    name: e.label,
-                  ).matchesQuery(query))
-                    e,
-              ]
-            : null,
-        onSelected: onSelected,
-        dropdownMenuEntries: [
-          for (final (value, name) in options)
-            DropdownMenuEntry(value: value, label: name),
-        ],
-      ),
-    );
-  }
-}
-
-/// A short problem or empty message under the logo.
-class RepMessage extends StatelessWidget {
-  const RepMessage(this.text, {super.key, this.isError = true});
-
-  final String text;
-  final bool isError;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Semantics(
-      liveRegion: true,
-      child: Text(
-        text,
-        textAlign: TextAlign.center,
-        style: theme.textTheme.bodyLarge?.copyWith(
-          color: isError
-              ? theme.colorScheme.error
-              : theme.colorScheme.onSurfaceVariant,
-        ),
-      ),
-    );
   }
 }
 

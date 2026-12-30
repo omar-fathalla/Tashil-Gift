@@ -32,6 +32,8 @@ import 'core/widgets/env_badge.dart';
 import 'core/widgets/env_config_error_app.dart';
 import 'core/widgets/rep_app_scope.dart';
 import 'core/widgets/tashil_gift_logo.dart';
+import 'features/app_account/domain/account_controller.dart';
+import 'features/app_account/presentation/app_root.dart';
 import 'features/client_portal/domain/rep_app_links.dart';
 import 'features/client_portal/domain/rep_app_update.dart';
 import 'features/client_portal/domain/rep_queue.dart';
@@ -46,6 +48,12 @@ Future<void> main() async {
   // TAG-244: before anything waits, so no link is missed.
   final links = RepAppLinks()..start();
   final savedLocale = RepAppLanguage.load();
+  // TAG-324: reads the phone only. Its Firebase app starts when it is used.
+  final account = AccountController();
+  final savedAccount = account.load().timeout(
+    const Duration(seconds: 1),
+    onTimeout: () {},
+  );
   startCairoPreload();
   enableE2eSemanticsIfRequested();
   // TAG-242: only Android closes the app behind the camera.
@@ -70,6 +78,7 @@ Future<void> main() async {
   final queue = await _startQueue();
   await awaitCairoFonts();
   final locale = await savedLocale;
+  await savedAccount;
   runApp(
     ProviderScope(
       overrides: [
@@ -77,6 +86,7 @@ Future<void> main() async {
         cameraRecoveryProvider.overrideWithValue(recovery),
         repAppLinksProvider.overrideWithValue(links),
         repQueueProvider.overrideWithValue(queue),
+        accountControllerProvider.overrideWithValue(account),
         repCampaignSourceProvider.overrideWith((ref) {
           final source = RepCampaignSource(ref.watch(firestoreProvider));
           ref.onDispose(source.dispose);
@@ -90,7 +100,10 @@ Future<void> main() async {
             ),
           ),
       ],
-      child: const RepApp(),
+      child: AppRoot(
+        rep: (_) => const RepApp(),
+        account: (home) => RepApp(home: home),
+      ),
     ),
   );
 }

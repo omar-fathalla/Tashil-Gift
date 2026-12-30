@@ -39,8 +39,8 @@ test("every callable refuses a marketing token and a person with no company, exc
   const functions = require("../index");
   // Their own checks: the marketing page itself, signing up and in, and a log line.
   const open = {
-    marketing: ["marketingView", "portalJoin", "partnerPortalInfo", "partnerPortalLogin", "logReceiptSaveFailure"],
-    noCompanyYet: ["portalJoin", "partnerPortalInfo", "partnerPortalLogin", "logReceiptSaveFailure"],
+    marketing: ["marketingView", "portalJoin", "partnerPortalInfo", "partnerPortalLogin", "portalSession", "logReceiptSaveFailure"],
+    noCompanyYet: ["portalJoin", "partnerPortalInfo", "partnerPortalLogin", "portalSession", "logReceiptSaveFailure"],
   };
   const names = Object.keys(functions).filter((n) => functions[n].__endpoint && functions[n].__endpoint.callableTrigger);
   assert.ok(names.length > 20, `${names.length} callables`);
@@ -71,9 +71,8 @@ test("a portal reads the branch history of its own company's campaigns only", as
   await assert.rejects(call({ role: "partner", companySlug: "beta" }), other);
   await assert.rejects(call({ role: "partner" }), other);
   await assert.rejects(call({ role: "partner", companySlug: "acme", lockedEventId: "e2" }), other);
-  // The fake has no orderBy: getting that far means the campaign was opened.
   for (const token of [{}, { role: "partner", companySlug: "ACME" }, { role: "partner", companySlug: "acme", lockedEventId: "e1" }]) {
-    await assert.rejects(call(token), /orderBy/);
+    await assert.doesNotReject(call(token));
   }
 });
 

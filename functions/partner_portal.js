@@ -24,7 +24,7 @@ const {
   SECRETS, LOOKUP, companySecretId, campaignSecretId, lookupKey,
   verifyPassword, dummyVerify, safeEqual,
 } = require("./portal_secrets");
-const { egyptMobile, verifyPersonLogin, personTokenSpec, personSessionState } = require("./portal_people");
+const { egyptMobile, verifyPersonLogin, markPersonLogin, personTokenSpec, personSessionState } = require("./portal_people");
 
 const MINUTE = 60 * 1000;
 const DAY = 24 * 60 * MINUTE;
@@ -297,15 +297,21 @@ function portalTokenSpec(slug, session) {
   return { uid, claims };
 }
 
+/** The public name and logo of a company document. */
+function companyBrand(company) {
+  const c = company || {};
+  const logo = str(c.logoUrl);
+  return { name: str(c.name), logoUrl: /^https:\/\//i.test(logo) ? logo : "" };
+}
+
 function publicInfo({ slug, eventId, event, company }) {
   const c = company || {};
   const e = event || {};
-  let logo = str(c.logoUrl);
-  if (logo && !/^https:\/\//i.test(logo)) logo = "";
+  const { name, logoUrl } = companyBrand(c);
   return {
     companySlug: slug,
-    companyName: str(c.name) || str(e.targetCompany),
-    logoUrl: logo,
+    companyName: name || str(e.targetCompany),
+    logoUrl,
     eventId: eventId,
     eventName: event ? str(e.eventName) || null : null,
     brandCredentialVersion: ver(c.brandCredentialVersion),
@@ -320,6 +326,16 @@ function tooManyAttempts(request, retryAfterSec) {
   const res = request.rawRequest && request.rawRequest.res;
   if (res && !res.headersSent) res.set("Retry-After", String(retryAfterSec));
   return new HttpsError("resource-exhausted", "Too many attempts. Please wait and try again.", { retryAfterSec });
+}
+
+/** Counts a password try before anything else is read, or refuses it. */
+async function beginAttempt(request, db, identifier) {
+  try {
+    return await beginLoginAttempt({ db, identifier, ip: loginClientIp(request.rawRequest) });
+  } catch (err) {
+    if (err instanceof LoginThrottledError) throw tooManyAttempts(request, err.retryAfterSec);
+    throw err;
+  }
 }
 
 async function limit(request, db, scope, key, limits) {
@@ -354,22 +370,17 @@ const partnerPortalLogin = onCall(callableOptions, async (request) => {
   const phone = egyptMobile(username);
 
   // Lockout / IP cap is decided before any company, event or credential read.
-  let attempt;
-  try {
-    attempt = await beginLoginAttempt({ db, identifier: phone || username, ip: loginClientIp(request.rawRequest) });
-  } catch (err) {
-    if (err instanceof LoginThrottledError) throw tooManyAttempts(request, err.retryAfterSec);
-    throw err;
-  }
+  const attempt = await beginAttempt(request, db, phone || username);
   const ctx = await loadContext(db, data.companySlug, data.eventId);
   if (!ctx.slug) throw new HttpsError("invalid-argument", "companySlug or eventId is required.");
 
   const ownUserOnly = ctx.eventId && campaignLive(ctx.event, ctx.slug); // /ep/ with its own user
   const person = phone && data.personSessions === true && !ownUserOnly
-    ? await verifyPersonLogin(db, { phone, password, slug: ctx.slug, role })
+    ? await verifyPersonLogin(db, { phone, password, slug: ctx.slug, role, eventId: ctx.eventId })
     : null;
   if (person && !person.error) {
     await recordLoginSuccess({ db, ...attempt });
+    await markPersonLogin(db, person.uid);
     const spec = personTokenSpec(ctx.slug, role, person);
     return {
       ok: true,
@@ -378,7 +389,7 @@ const partnerPortalLogin = onCall(callableOptions, async (request) => {
       session: {
         companySlug: ctx.slug, role, username: person.name || phone,
         credentialVersion: person.credentialVersion, isCampaignTier: false,
-        lockedEventId: role === ROLE_AGENCY ? ctx.eventId : null, personId: person.uid,
+        lockedEventId: person.eventId || null, personId: person.uid,
       },
     };
   }
@@ -410,6 +421,8 @@ const partnerPortalLogin = onCall(callableOptions, async (request) => {
 });
 
 module.exports = {
+  beginAttempt,
+  companyBrand,
   partnerPortalInfo,
   partnerPortalLogin,
   portalTokenSpec,

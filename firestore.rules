@@ -15,6 +15,13 @@ service cloud.firestore {
       return isSignedIn() ? request.auth.token.get('role', '') : '';
     }
 
+    // TAG-323, TAG-324: a person's own account that has opened no company:
+    // branch marketing, or signed in and still choosing. The server answers
+    // them; nothing here opens or takes a write.
+    function personWithoutCompany() {
+      return isSignedIn() && request.auth.token.get('personId', '') != '' && role() != 'partner';
+    }
+
     function isSuperAdmin() {
       return isSignedIn() && !isAnonymous() && role() == 'super_admin';
     }
@@ -266,7 +273,7 @@ service cloud.firestore {
             && receipt.photo_upload.id == request.resource.data.uploadId;
         }
         allow read: if isAdmin() || (isSignedIn() && receiptReadable(get(receiptPath()).data));
-        allow create: if isSignedIn() && role() != 'marketing'
+        allow create: if isSignedIn() && !personWithoutCompany()
           && request.resource.data.keys().hasOnly(['uploadId', 'part', 'chunk', 'chunks', 'size', 'bytes'])
           && request.resource.data.bytes is bytes
           && request.resource.data.part is int
@@ -363,6 +370,10 @@ service cloud.firestore {
     }
 
     match /portal_people_secrets/{docId} {
+      allow read, write: if false;
+    }
+    // TAG-321: read through portalApprovals (super admin) only.
+    match /portal_people_log/{docId} {
       allow read, write: if false;
     }
 

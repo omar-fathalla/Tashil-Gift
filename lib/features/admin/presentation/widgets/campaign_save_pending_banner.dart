@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import '../../domain/campaign_save_confirmation.dart';
+import '../../../../core/theme/admin_look.dart';
 
 /// N-01: shown while a campaign save has not been confirmed by the server.
 /// The links and QR stay hidden until [onVerify] confirms the save (or the
@@ -30,7 +30,7 @@ class CampaignSavePendingBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
+    final cs = adminColors(context);
     return Card(
       key: const ValueKey('n01-save-pending'),
       elevation: 0,
@@ -48,19 +48,19 @@ class CampaignSavePendingBanner extends StatelessWidget {
                 Expanded(
                   child: Text(
                     CampaignSaveTexts.unconfirmedTitle,
-                    style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 16, color: cs.onTertiaryContainer),
+                    style: adminText(context, fontWeight: FontWeight.bold, fontSize: 16, color: cs.onTertiaryContainer),
                   ),
                 ),
               ],
             ),
             const SizedBox(height: 8),
-            Text(CampaignSaveTexts.unconfirmedBody, style: GoogleFonts.cairo(fontSize: 13, color: cs.onTertiaryContainer)),
+            Text(CampaignSaveTexts.unconfirmedBody, style: adminText(context, fontSize: 13, color: cs.onTertiaryContainer)),
             if (message != null) ...[
               const SizedBox(height: 8),
               Text(
                 message!,
                 key: const ValueKey('n01-verify-message'),
-                style: GoogleFonts.cairo(fontSize: 13, fontWeight: FontWeight.w600, color: cs.onTertiaryContainer),
+                style: adminText(context, fontSize: 13, fontWeight: FontWeight.w600, color: cs.onTertiaryContainer),
               ),
             ],
             if (errorDetail != null && errorDetail!.isNotEmpty) ...[
@@ -68,7 +68,7 @@ class CampaignSavePendingBanner extends StatelessWidget {
               SelectableText(
                 errorDetail!,
                 key: const ValueKey('tag43-pending-error'),
-                style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+                style: adminStyle(context, const TextStyle(fontFamily: 'monospace', fontSize: 12)),
               ),
             ],
             const SizedBox(height: 12),
@@ -82,14 +82,14 @@ class CampaignSavePendingBanner extends StatelessWidget {
                   icon: verifying
                       ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
                       : const Icon(Icons.verified_rounded, size: 18),
-                  label: Text(CampaignSaveTexts.verifyButton, style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
+                  label: Text(CampaignSaveTexts.verifyButton, style: adminText(context, fontWeight: FontWeight.bold)),
                 ),
                 if (onClearPending != null)
                   TextButton.icon(
                     key: const ValueKey('tag43-clear-pending'),
                     onPressed: onClearPending,
                     icon: const Icon(Icons.delete_sweep_rounded, size: 18),
-                    label: Text(CampaignSaveTexts.clearPendingButton, style: GoogleFonts.cairo()),
+                    label: Text(CampaignSaveTexts.clearPendingButton, style: adminText(context)),
                   ),
               ],
             ),
@@ -128,18 +128,18 @@ class CampaignSaveFailedBanner extends StatelessWidget {
                 Expanded(
                   child: Text(
                     CampaignSaveTexts.failedTitle,
-                    style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 16, color: cs.onErrorContainer),
+                    style: adminText(context, fontWeight: FontWeight.bold, fontSize: 16, color: cs.onErrorContainer),
                   ),
                 ),
               ],
             ),
             const SizedBox(height: 8),
-            Text(CampaignSaveTexts.failedBody, style: GoogleFonts.cairo(fontSize: 13, color: cs.onErrorContainer)),
+            Text(CampaignSaveTexts.failedBody, style: adminText(context, fontSize: 13, color: cs.onErrorContainer)),
             const SizedBox(height: 8),
             SelectableText(
               failure.display,
               key: const ValueKey('tag43-failed-code'),
-              style: TextStyle(fontFamily: 'monospace', fontSize: 12, color: cs.onErrorContainer),
+              style: adminStyle(context, TextStyle(fontFamily: 'monospace', fontSize: 12, color: cs.onErrorContainer)),
             ),
             if (onClearPending != null) ...[
               const SizedBox(height: 8),
@@ -149,7 +149,7 @@ class CampaignSaveFailedBanner extends StatelessWidget {
                   key: const ValueKey('tag43-clear-pending'),
                   onPressed: onClearPending,
                   icon: const Icon(Icons.delete_sweep_rounded, size: 18),
-                  label: Text(CampaignSaveTexts.clearPendingButton, style: GoogleFonts.cairo()),
+                  label: Text(CampaignSaveTexts.clearPendingButton, style: adminText(context)),
                 ),
               ),
             ],

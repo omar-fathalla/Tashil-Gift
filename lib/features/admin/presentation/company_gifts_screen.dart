@@ -5,7 +5,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:google_fonts/google_fonts.dart';
 import '../../../core/services/firebase_service.dart';
 import '../../../core/utils/error_handler.dart';
 import '../../../core/utils/arabic_numbers_utils.dart';
@@ -14,6 +13,8 @@ import '../../../core/localization/app_strings.dart';
 import '../../../core/services/company_gifts_service.dart';
 import '../domain/campaign_wording.dart';
 import '../domain/company_gift_model.dart';
+import '../../../core/theme/admin_look.dart';
+import 'package:al_mraay/features/admin/presentation/widgets/admin_page_header.dart';
 
 /// Master Company Gifts & Prizes Catalog Screen (كتالوج هدايا وجوائز الشركات المعتمدة)
 /// Exclusively for Super Admin to define, standardize, and maintain official master gifts
@@ -26,7 +27,7 @@ class CompanyGiftsScreen extends ConsumerStatefulWidget {
 }
 
 class _CompanyGiftsScreenState extends ConsumerState<CompanyGiftsScreen> {
-  ColorScheme get colorScheme => Theme.of(context).colorScheme;
+  ColorScheme get colorScheme => adminColors(context);
 
   String? _selectedCompanySlug;
   String? _selectedCompanyName;
@@ -96,7 +97,7 @@ class _CompanyGiftsScreenState extends ConsumerState<CompanyGiftsScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('خطأ أثناء اختيار الصورة: ${AppErrorHandler.getFriendlyMessage(e)}'),
-            backgroundColor: Theme.of(context).colorScheme.error,
+            backgroundColor: adminColors(context).error,
           ),
         );
       }
@@ -150,15 +151,8 @@ class _CompanyGiftsScreenState extends ConsumerState<CompanyGiftsScreen> {
               Container(
                 constraints: const BoxConstraints(maxWidth: 450, maxHeight: 450),
                 decoration: BoxDecoration(
-                  color: Theme.of(context).colorScheme.surface,
-                  borderRadius: BorderRadius.circular(20),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.25),
-                      blurRadius: 20,
-                      offset: const Offset(0, 8),
-                    ),
-                  ],
+                  color: adminColors(context).surface,
+                  borderRadius: BorderRadius.circular(16),
                 ),
                 padding: const EdgeInsets.all(16),
                 child: Column(
@@ -166,13 +160,13 @@ class _CompanyGiftsScreenState extends ConsumerState<CompanyGiftsScreen> {
                   children: [
                     Text(
                       title,
-                      style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 16),
+                      style: adminText(context, fontWeight: FontWeight.bold, fontSize: 16),
                       textAlign: TextAlign.center,
                     ),
                     const SizedBox(height: 12),
                     Flexible(
                       child: ClipRRect(
-                        borderRadius: BorderRadius.circular(14),
+                        borderRadius: BorderRadius.circular(12),
                         child: Image.network(
                           imageUrl,
                           fit: BoxFit.contain,
@@ -197,8 +191,8 @@ class _CompanyGiftsScreenState extends ConsumerState<CompanyGiftsScreen> {
                   icon: const Icon(Icons.close, size: 20),
                   onPressed: () => Navigator.of(ctx).pop(),
                   style: IconButton.styleFrom(
-                    backgroundColor: Colors.black54,
-                    foregroundColor: Colors.white,
+                    backgroundColor: Theme.of(ctx).colorScheme.inverseSurface,
+                    foregroundColor: Theme.of(ctx).colorScheme.onInverseSurface,
                   ),
                 ),
               ),
@@ -217,7 +211,7 @@ class _CompanyGiftsScreenState extends ConsumerState<CompanyGiftsScreen> {
           : (isAr ? 'إرفاق صورة المنتج (اختياري)' : 'Upload product image (optional)'),
       child: InkWell(
         onTap: _pickGiftImage,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(12),
         child: Container(
           width: 58,
           height: 58,
@@ -225,7 +219,7 @@ class _CompanyGiftsScreenState extends ConsumerState<CompanyGiftsScreen> {
             color: hasImage
                 ? colorScheme.surfaceContainerHighest.withValues(alpha: 0.5)
                 : colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(12),
             border: Border.all(
               color: hasImage
                   ? colorScheme.primary
@@ -258,7 +252,8 @@ class _CompanyGiftsScreenState extends ConsumerState<CompanyGiftsScreen> {
                     const SizedBox(height: 2),
                     Text(
                       isAr ? 'صورة' : 'Image',
-                      style: GoogleFonts.cairo(
+                      style: adminText(
+                        context,
                         fontSize: 9.5,
                         fontWeight: FontWeight.bold,
                         color: colorScheme.onSurfaceVariant,
@@ -278,7 +273,7 @@ class _CompanyGiftsScreenState extends ConsumerState<CompanyGiftsScreen> {
                         color: colorScheme.error,
                         shape: BoxShape.circle,
                       ),
-                      child: const Icon(Icons.close, size: 12, color: Colors.white),
+                      child: Icon(Icons.close, size: 12, color: colorScheme.onError),
                     ),
                   ),
                 ),
@@ -306,7 +301,7 @@ class _CompanyGiftsScreenState extends ConsumerState<CompanyGiftsScreen> {
         SnackBar(
           content: Text(
             isAr ? 'يرجى اختيار الشركة أولاً' : 'Please select a company first',
-            style: GoogleFonts.cairo(),
+            style: adminText(context),
           ),
           behavior: SnackBarBehavior.floating,
         ),
@@ -326,7 +321,7 @@ class _CompanyGiftsScreenState extends ConsumerState<CompanyGiftsScreen> {
               isAr
                   ? 'يرجى تحديد القيمة المالية للكارت الواحد (فئة كارت المشتريات مثل 25، 50، 100 ج.م)'
                   : 'Please specify the voucher face value (e.g. 25, 50, 100 EGP)',
-              style: GoogleFonts.cairo(),
+              style: adminText(context),
             ),
             behavior: SnackBarBehavior.floating,
           ),
@@ -343,7 +338,7 @@ class _CompanyGiftsScreenState extends ConsumerState<CompanyGiftsScreen> {
           SnackBar(
             content: Text(
               isAr ? 'يرجى إدخال اسم الهدية / المنتج' : 'Please enter the gift / product name',
-              style: GoogleFonts.cairo(),
+              style: adminText(context),
             ),
             behavior: SnackBarBehavior.floating,
           ),
@@ -391,21 +386,19 @@ class _CompanyGiftsScreenState extends ConsumerState<CompanyGiftsScreen> {
           SnackBar(
             content: Row(
               children: [
-                const Icon(Icons.check_circle, color: Colors.white, size: 20),
+                Icon(Icons.check_circle, color: adminColors(context).onInverseSurface, size: 20),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
                     _selectedGiftType == 'voucher'
                         ? (isAr ? 'تمت إضافة كارت "$name" إلى الكتالوج المعتمد بنجاح' : 'Voucher "$name" added to catalog successfully')
                         : (isAr ? 'تمت إضافة الهدية "$name" إلى الكتالوج المعتمد بنجاح' : 'Gift "$name" added to catalog successfully'),
-                    style: GoogleFonts.cairo(color: Colors.white, fontWeight: FontWeight.w600),
+                    style: adminText(context, fontWeight: FontWeight.w600),
                   ),
                 ),
               ],
             ),
-            backgroundColor: colorScheme.onTertiaryFixedVariant,
             behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
             duration: const Duration(seconds: 3),
           ),
         );
@@ -416,9 +409,9 @@ class _CompanyGiftsScreenState extends ConsumerState<CompanyGiftsScreen> {
           SnackBar(
             content: Text(
               isAr ? 'خطأ أثناء الإضافة: ${AppErrorHandler.getFriendlyMessage(e)}' : 'Error adding gift: ${AppErrorHandler.getFriendlyMessage(e)}',
-              style: GoogleFonts.cairo(),
+              style: adminText(context),
             ),
-            backgroundColor: Theme.of(context).colorScheme.error,
+            backgroundColor: adminColors(context).error,
             behavior: SnackBarBehavior.floating,
           ),
         );
@@ -441,7 +434,7 @@ class _CompanyGiftsScreenState extends ConsumerState<CompanyGiftsScreen> {
           ? (rawUnitVal == rawUnitVal.roundToDouble() ? rawUnitVal.toInt().toString() : rawUnitVal.toString())
           : '',
     );
-    final colorScheme = Theme.of(context).colorScheme;
+    final colorScheme = adminColors(context);
     final isAr = ref.isArabic;
 
     Uint8List? editImageBytes;
@@ -480,7 +473,7 @@ class _CompanyGiftsScreenState extends ConsumerState<CompanyGiftsScreen> {
                   Expanded(
                     child: Text(
                       isAr ? 'تعديل بيانات الصنف في الكتالوج' : 'Edit Catalog Gift',
-                      style: GoogleFonts.cairo(fontWeight: FontWeight.bold, color: colorScheme.onSurface, fontSize: 16),
+                      style: adminText(context, fontWeight: FontWeight.bold, color: colorScheme.onSurface, fontSize: 16),
                     ),
                   ),
                 ],
@@ -502,7 +495,7 @@ class _CompanyGiftsScreenState extends ConsumerState<CompanyGiftsScreen> {
                                 height: 88,
                                 decoration: BoxDecoration(
                                   color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
-                                  borderRadius: BorderRadius.circular(18),
+                                  borderRadius: BorderRadius.circular(16),
                                   border: Border.all(
                                     color: colorScheme.outlineVariant.withValues(alpha: 0.6),
                                     width: 1.5,
@@ -533,7 +526,8 @@ class _CompanyGiftsScreenState extends ConsumerState<CompanyGiftsScreen> {
                                                 const SizedBox(height: 2),
                                                 Text(
                                                   isAr ? 'صورة المنتج' : 'Product Image',
-                                                  style: GoogleFonts.cairo(
+                                                  style: adminText(
+                                                    context,
                                                     fontSize: 10,
                                                     color: colorScheme.onSurfaceVariant,
                                                   ),
@@ -560,7 +554,7 @@ class _CompanyGiftsScreenState extends ConsumerState<CompanyGiftsScreen> {
                                         color: colorScheme.error,
                                         shape: BoxShape.circle,
                                       ),
-                                      child: const Icon(Icons.close, size: 14, color: Colors.white),
+                                      child: Icon(Icons.close, size: 14, color: colorScheme.onError),
                                     ),
                                   ),
                                 ),
@@ -589,11 +583,10 @@ class _CompanyGiftsScreenState extends ConsumerState<CompanyGiftsScreen> {
                               hasAnyImage
                                   ? (isAr ? 'تغيير صورة الصنف' : 'Change Image')
                                   : (isAr ? 'رفع صورة الصنف (اختياري)' : 'Upload Image (Optional)'),
-                              style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold),
+                              style: adminText(context, fontSize: 12, fontWeight: FontWeight.bold),
                             ),
                             style: OutlinedButton.styleFrom(
                               visualDensity: VisualDensity.compact,
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                             ),
                           ),
                         ],
@@ -603,16 +596,10 @@ class _CompanyGiftsScreenState extends ConsumerState<CompanyGiftsScreen> {
 
                     TextField(
                       controller: editNameController,
-                      style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+                      style: adminText(context, fontWeight: FontWeight.bold),
                       decoration: InputDecoration(
                         labelText: isAr ? 'اسم الهدية / المنتج المعتمد *' : 'Gift / Product Name *',
-                        labelStyle: GoogleFonts.cairo(color: colorScheme.onSurfaceVariant),
-                        filled: true,
-                        fillColor: colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(14),
-                          borderSide: BorderSide.none,
-                        ),
+                        labelStyle: adminText(context, color: colorScheme.onSurfaceVariant),
                       ),
                     ),
                     if (isVoucher) ...[
@@ -621,18 +608,12 @@ class _CompanyGiftsScreenState extends ConsumerState<CompanyGiftsScreen> {
                         controller: editUnitValController,
                         keyboardType: TextInputType.number,
                         inputFormatters: [const ArabicToEnglishDigitsFormatter.digitsOnly()],
-                        style: GoogleFonts.cairo(),
+                        style: adminText(context),
                         decoration: InputDecoration(
                           labelText: isAr ? 'قيمة الكارت الواحد (فئة كارت المشتريات)' : 'Voucher Face Value',
                           hintText: 'مثال: 50',
                           prefixText: 'ج.م ',
-                          labelStyle: GoogleFonts.cairo(color: colorScheme.onSurfaceVariant),
-                          filled: true,
-                          fillColor: colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(14),
-                            borderSide: BorderSide.none,
-                          ),
+                          labelStyle: adminText(context, color: colorScheme.onSurfaceVariant),
                         ),
                       ),
                     ],
@@ -642,15 +623,12 @@ class _CompanyGiftsScreenState extends ConsumerState<CompanyGiftsScreen> {
               actions: [
                 TextButton(
                   onPressed: isSavingEdit ? null : () => Navigator.of(dialogCtx).pop(),
-                  child: Text(isAr ? 'إلغاء' : 'Cancel', style: GoogleFonts.cairo()),
+                  child: Text(isAr ? 'إلغاء' : 'Cancel', style: adminText(context)),
                 ),
                 FilledButton.icon(
                   icon: isSavingEdit
-                      ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                      ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
                       : const Icon(Icons.check_rounded, size: 18),
-                  style: FilledButton.styleFrom(
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                  ),
                   onPressed: isSavingEdit
                       ? null
                       : () async {
@@ -698,7 +676,7 @@ class _CompanyGiftsScreenState extends ConsumerState<CompanyGiftsScreen> {
                         },
                   label: Text(
                     isSavingEdit ? (isAr ? 'جاري الحفظ...' : 'Saving...') : (isAr ? 'حفظ التعديلات' : 'Save Changes'),
-                    style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+                    style: adminText(context, fontWeight: FontWeight.bold),
                   ),
                 ),
               ],
@@ -711,7 +689,7 @@ class _CompanyGiftsScreenState extends ConsumerState<CompanyGiftsScreen> {
 
   void _deleteGift(String giftId) async {
     final isAr = ref.isArabic;
-    final colorScheme = Theme.of(context).colorScheme;
+    final colorScheme = adminColors(context);
     final confirm = await showDialog<bool>(
       context: context,
       builder: (dialogContext) {
@@ -720,27 +698,26 @@ class _CompanyGiftsScreenState extends ConsumerState<CompanyGiftsScreen> {
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
           title: Text(
             isAr ? 'تأكيد حذف الهدية من الكتالوج' : 'Confirm Catalog Deletion',
-            style: GoogleFonts.cairo(fontWeight: FontWeight.bold, color: colorScheme.onSurface),
+            style: adminText(context, fontWeight: FontWeight.bold, color: colorScheme.onSurface),
           ),
           content: Text(
             isAr
                 ? 'هل أنت متأكد من رغبتك في حذف هذا الصنف من الكتالوج المعتمد؟ سيتم مسح مخصصاته من الفعاليات التابعة للشركة.'
                 : 'Are you sure you want to delete this item from the master catalog? All related campaign allocations will be removed.',
-            style: GoogleFonts.cairo(color: colorScheme.onSurfaceVariant),
+            style: adminText(context, color: colorScheme.onSurfaceVariant),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: Text(isAr ? 'إلغاء' : 'Cancel', style: GoogleFonts.cairo()),
+              child: Text(isAr ? 'إلغاء' : 'Cancel', style: adminText(context)),
             ),
             FilledButton(
               style: FilledButton.styleFrom(
                 backgroundColor: colorScheme.error,
                 foregroundColor: colorScheme.onError,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
               ),
               onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: Text(isAr ? 'حذف الصنف' : 'Delete Item', style: GoogleFonts.cairo()),
+              child: Text(isAr ? 'حذف الصنف' : 'Delete Item', style: adminText(context)),
             ),
           ],
         );
@@ -761,9 +738,8 @@ class _CompanyGiftsScreenState extends ConsumerState<CompanyGiftsScreen> {
             SnackBar(
               content: Text(
                 isAr ? 'تم حذف الصنف من الكتالوج المعتمد بنجاح' : 'Gift deleted from catalog successfully',
-                style: GoogleFonts.cairo(),
+                style: adminText(context),
               ),
-              backgroundColor: colorScheme.tertiary,
             ),
           );
         }
@@ -775,7 +751,7 @@ class _CompanyGiftsScreenState extends ConsumerState<CompanyGiftsScreen> {
                 e is GiftDeleteException
                     ? e.message
                     : 'خطأ أثناء الحذف: ${AppErrorHandler.getFriendlyMessage(e)}',
-                style: GoogleFonts.cairo(),
+                style: adminText(context),
               ),
               backgroundColor: colorScheme.error,
             ),
@@ -789,7 +765,7 @@ class _CompanyGiftsScreenState extends ConsumerState<CompanyGiftsScreen> {
   Widget build(BuildContext context) {
     final strings = AppStrings.of(ref);
     final isAr = ref.isArabic;
-    final colorScheme = Theme.of(context).colorScheme;
+    final colorScheme = adminColors(context);
     FirebaseFirestore? firestore;
     try {
       firestore = ref.watch(firestoreProvider);
@@ -806,41 +782,9 @@ class _CompanyGiftsScreenState extends ConsumerState<CompanyGiftsScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               // 1. Page Header Card
-              Center(
-                child: Column(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: colorScheme.primaryContainer.withValues(alpha: 0.6),
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                      child: Icon(
-                        Icons.card_giftcard_rounded,
-                        size: 32,
-                        color: colorScheme.primary,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      strings.giftsTitle,
-                      style: GoogleFonts.cairo(
-                        fontSize: 22,
-                        fontWeight: FontWeight.bold,
-                        color: colorScheme.onSurface,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      strings.giftsSubtitle,
-                      style: GoogleFonts.cairo(
-                        fontSize: 13,
-                        color: colorScheme.onSurfaceVariant,
-                      ),
-                      textAlign: TextAlign.center,
-                    ),
-                  ],
-                ),
+              AdminPageHeader(
+                title: strings.giftsTitle,
+                subtitle: strings.giftsSubtitle,
               ),
 
               const SizedBox(height: 24),
@@ -851,10 +795,7 @@ class _CompanyGiftsScreenState extends ConsumerState<CompanyGiftsScreen> {
                 padding: const EdgeInsets.all(20),
                 decoration: BoxDecoration(
                   color: colorScheme.surfaceContainerLow,
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(
-                    color: colorScheme.outlineVariant.withValues(alpha: 0.5),
-                  ),
+                  borderRadius: BorderRadius.circular(24),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -865,7 +806,7 @@ class _CompanyGiftsScreenState extends ConsumerState<CompanyGiftsScreen> {
                           padding: const EdgeInsets.all(8),
                           decoration: BoxDecoration(
                             color: colorScheme.secondaryContainer,
-                            borderRadius: BorderRadius.circular(10),
+                            borderRadius: BorderRadius.circular(12),
                           ),
                           child: Icon(
                             Icons.business_rounded,
@@ -874,25 +815,29 @@ class _CompanyGiftsScreenState extends ConsumerState<CompanyGiftsScreen> {
                           ),
                         ),
                         const SizedBox(width: 12),
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              isAr ? 'تحديد الشركة' : 'Select Company',
-                              style: GoogleFonts.cairo(
-                                fontWeight: FontWeight.bold,
-                                fontSize: 15,
-                                color: colorScheme.onSurface,
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                isAr ? 'تحديد الشركة' : 'Select Company',
+                                style: adminText(
+                                  context,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 15,
+                                  color: colorScheme.onSurface,
+                                ),
                               ),
-                            ),
-                            Text(
-                              isAr ? 'اختر الشركة بالبحث عن طريق الاسم أو كود الشركة (Slug) أو من القائمة' : 'Select company by searching name or slug',
-                              style: GoogleFonts.cairo(
-                                fontSize: 12,
-                                color: colorScheme.onSurfaceVariant,
+                              Text(
+                                isAr ? 'اختر الشركة بالبحث عن طريق الاسم أو كود الشركة (Slug) أو من القائمة' : 'Select company by searching name or slug',
+                                style: adminText(
+                                  context,
+                                  fontSize: 12,
+                                  color: colorScheme.onSurfaceVariant,
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ],
                     ),
@@ -902,7 +847,7 @@ class _CompanyGiftsScreenState extends ConsumerState<CompanyGiftsScreen> {
                       stream: _getCompaniesStream(firestore),
                       builder: (context, snapshot) {
                         if (snapshot.hasError) {
-                          return Text('Error: ${snapshot.error}', style: GoogleFonts.cairo(color: colorScheme.error));
+                          return Text('Error: ${snapshot.error}', style: adminText(context, color: colorScheme.error));
                         }
 
                         final docs = snapshot.data?.docs ?? [];
@@ -928,7 +873,7 @@ class _CompanyGiftsScreenState extends ConsumerState<CompanyGiftsScreen> {
                             TextField(
                               controller: _companySearchController,
                               onChanged: (_) => setState(() {}),
-                              style: GoogleFonts.cairo(),
+                              style: adminText(context),
                               decoration: InputDecoration(
                                 hintText: isAr ? 'ابحث باسم الشركة أو كود الشركة (مثال: juhayna أو جهينة)...' : 'Search company name or slug...',
                                 prefixIcon: Icon(Icons.search, color: colorScheme.primary),
@@ -941,12 +886,6 @@ class _CompanyGiftsScreenState extends ConsumerState<CompanyGiftsScreen> {
                                         },
                                       )
                                     : null,
-                                filled: true,
-                                fillColor: colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
-                                border: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(14),
-                                  borderSide: BorderSide.none,
-                                ),
                               ),
                             ),
 
@@ -961,7 +900,7 @@ class _CompanyGiftsScreenState extends ConsumerState<CompanyGiftsScreen> {
                                 filteredCompanies.isEmpty
                                     ? (isAr ? 'لا توجد نتائج مطابقة' : 'No matching companies')
                                     : (isAr ? 'أو اختر من القائمة المنسدلة (${filteredCompanies.length} شركة متاحة)' : 'Or pick from dropdown (${filteredCompanies.length} available)'),
-                                style: GoogleFonts.cairo(color: colorScheme.onSurfaceVariant),
+                                style: adminText(context, color: colorScheme.onSurfaceVariant),
                               ),
                               isExpanded: true,
                               items: filteredCompanies.map((c) {
@@ -970,9 +909,11 @@ class _CompanyGiftsScreenState extends ConsumerState<CompanyGiftsScreen> {
                                   child: Row(
                                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                     children: [
-                                      Text(
-                                        c['name']!,
-                                        style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+                                      Expanded(
+                                        child: Text(
+                                          c['name']!,
+                                          style: adminText(context, fontWeight: FontWeight.bold),
+                                        ),
                                       ),
                                       Container(
                                         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
@@ -982,7 +923,7 @@ class _CompanyGiftsScreenState extends ConsumerState<CompanyGiftsScreen> {
                                         ),
                                         child: Text(
                                           c['slug']!,
-                                          style: GoogleFonts.cairo(fontSize: 11, color: colorScheme.onSurfaceVariant),
+                                          style: adminText(context, fontSize: 11, color: colorScheme.onSurfaceVariant),
                                         ),
                                       ),
                                     ],
@@ -999,12 +940,6 @@ class _CompanyGiftsScreenState extends ConsumerState<CompanyGiftsScreen> {
                                 }
                               },
                               decoration: InputDecoration(
-                                filled: true,
-                                fillColor: colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
-                                border: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(14),
-                                  borderSide: BorderSide.none,
-                                ),
                               ),
                             ),
 
@@ -1021,17 +956,19 @@ class _CompanyGiftsScreenState extends ConsumerState<CompanyGiftsScreen> {
                                   children: [
                                     Icon(Icons.check_circle_rounded, color: colorScheme.primary, size: 18),
                                     const SizedBox(width: 8),
-                                    Text(
-                                      isAr
-                                          ? 'الشركة المحددة حالياً: ${_selectedCompanyName ?? _selectedCompanySlug} (كود: $_selectedCompanySlug)'
-                                          : 'Selected Company: ${_selectedCompanyName ?? _selectedCompanySlug} (Slug: $_selectedCompanySlug)',
-                                      style: GoogleFonts.cairo(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.bold,
-                                        color: colorScheme.onPrimaryContainer,
+                                    Expanded(
+                                      child: Text(
+                                        isAr
+                                            ? 'الشركة المحددة حالياً: ${_selectedCompanyName ?? _selectedCompanySlug} (كود: $_selectedCompanySlug)'
+                                            : 'Selected Company: ${_selectedCompanyName ?? _selectedCompanySlug} (Slug: $_selectedCompanySlug)',
+                                        style: adminText(
+                                          context,
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.bold,
+                                          color: colorScheme.onPrimaryContainer,
+                                        ),
                                       ),
                                     ),
-                                    const Spacer(),
                                     IconButton(
                                       icon: const Icon(Icons.close, size: 16),
                                       tooltip: isAr ? 'إلغاء التحديد' : 'Clear selection',
@@ -1063,10 +1000,7 @@ class _CompanyGiftsScreenState extends ConsumerState<CompanyGiftsScreen> {
                   padding: const EdgeInsets.all(20),
                   decoration: BoxDecoration(
                     color: colorScheme.surfaceContainerLow,
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(
-                      color: colorScheme.outlineVariant.withValues(alpha: 0.5),
-                    ),
+                    borderRadius: BorderRadius.circular(24),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -1077,7 +1011,7 @@ class _CompanyGiftsScreenState extends ConsumerState<CompanyGiftsScreen> {
                             padding: const EdgeInsets.all(8),
                             decoration: BoxDecoration(
                               color: colorScheme.primaryContainer,
-                              borderRadius: BorderRadius.circular(10),
+                              borderRadius: BorderRadius.circular(12),
                             ),
                             child: Icon(
                               Icons.add_box_rounded,
@@ -1086,27 +1020,31 @@ class _CompanyGiftsScreenState extends ConsumerState<CompanyGiftsScreen> {
                             ),
                           ),
                           const SizedBox(width: 12),
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                strings.addGiftCardTitle,
-                                style: GoogleFonts.cairo(
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 15,
-                                  color: colorScheme.onSurface,
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  strings.addGiftCardTitle,
+                                  style: adminText(
+                                    context,
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 15,
+                                    color: colorScheme.onSurface,
+                                  ),
                                 ),
-                              ),
-                              Text(
-                                isAr
-                                    ? 'قم بتعريف هدية مادية أو كارت مشتريات نقدي لكتالوج الشركة المعتمد'
-                                    : 'Define a physical gift or cash voucher for the master catalog',
-                                style: GoogleFonts.cairo(
-                                  fontSize: 12,
-                                  color: colorScheme.onSurfaceVariant,
+                                Text(
+                                  isAr
+                                      ? 'قم بتعريف هدية مادية أو كارت مشتريات نقدي لكتالوج الشركة المعتمد'
+                                      : 'Define a physical gift or cash voucher for the master catalog',
+                                  style: adminText(
+                                    context,
+                                    fontSize: 12,
+                                    color: colorScheme.onSurfaceVariant,
+                                  ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                         ],
                       ),
@@ -1122,14 +1060,14 @@ class _CompanyGiftsScreenState extends ConsumerState<CompanyGiftsScreen> {
                               value: 'product',
                               label: Text(
                                 isAr ? '🎁 منتج مادي (Product)' : '🎁 Physical Product',
-                                style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+                                style: adminText(context, fontWeight: FontWeight.bold),
                               ),
                             ),
                             ButtonSegment<String>(
                               value: 'voucher',
                               label: Text(
                                 isAr ? '💳 كارت مشتريات نقدي' : '💳 Cash Voucher',
-                                style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+                                style: adminText(context, fontWeight: FontWeight.bold),
                               ),
                             ),
                           ],
@@ -1161,12 +1099,12 @@ class _CompanyGiftsScreenState extends ConsumerState<CompanyGiftsScreen> {
                           children: [
                             Text(
                               isAr ? 'فئات سريعة للكارت الواحد:' : 'Quick Denominations:',
-                              style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 13, color: colorScheme.primary),
+                              style: adminText(context, fontWeight: FontWeight.bold, fontSize: 13, color: colorScheme.primary),
                             ),
                             ...[25, 50, 100, 200, 500].map((val) {
                               final isSel = _voucherUnitValueController.text == val.toString();
                               return ChoiceChip(
-                                label: Text('$val ج.م', style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
+                                label: Text('$val ج.م', style: adminText(context, fontWeight: FontWeight.bold)),
                                 selected: isSel,
                                 selectedColor: colorScheme.primaryContainer,
                                 checkmarkColor: colorScheme.onPrimaryContainer,
@@ -1178,135 +1116,140 @@ class _CompanyGiftsScreenState extends ConsumerState<CompanyGiftsScreen> {
                         const SizedBox(height: 14),
 
                         // Input fields for voucher
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            _buildGiftImagePickerBox(isAr, colorScheme),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              flex: 3,
-                              child: TextField(
-                                controller: _voucherUnitValueController,
-                                focusNode: _voucherUnitValueFocusNode,
-                                keyboardType: TextInputType.number,
-                                inputFormatters: [const ArabicToEnglishDigitsFormatter.digitsOnly()],
-                                textInputAction: TextInputAction.next,
-                                onSubmitted: (_) => _giftNameFocusNode.requestFocus(),
-                                onChanged: (val) {
-                                  if (_giftNameController.text.isEmpty || _giftNameController.text.startsWith('فواتشر')) {
-                                    if (val.trim().isNotEmpty) {
-                                      _giftNameController.text = 'فواتشر ${val.trim()} جنيه'; // C-06: stored value
-                                    }
+                        LayoutBuilder(
+                          builder: (context, box) {
+                            final image = _buildGiftImagePickerBox(isAr, colorScheme);
+                            final value = TextField(
+                              controller: _voucherUnitValueController,
+                              focusNode: _voucherUnitValueFocusNode,
+                              keyboardType: TextInputType.number,
+                              inputFormatters: [const ArabicToEnglishDigitsFormatter.digitsOnly()],
+                              textInputAction: TextInputAction.next,
+                              onSubmitted: (_) => _giftNameFocusNode.requestFocus(),
+                              onChanged: (val) {
+                                if (_giftNameController.text.isEmpty || _giftNameController.text.startsWith('فواتشر')) {
+                                  if (val.trim().isNotEmpty) {
+                                    _giftNameController.text = 'فواتشر ${val.trim()} جنيه'; // C-06: stored value
                                   }
-                                  setState(() {});
-                                },
-                                style: GoogleFonts.cairo(),
-                                decoration: InputDecoration(
-                                  labelText: isAr ? 'قيمة الكارت الواحد (الفئة) *' : 'Voucher Face Value *',
-                                  hintText: 'مثال: 50',
-                                  prefixText: 'ج.م ',
-                                  labelStyle: GoogleFonts.cairo(color: colorScheme.onSurfaceVariant),
-                                  filled: true,
-                                  fillColor: colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
-                                  border: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(14),
-                                    borderSide: BorderSide.none,
-                                  ),
-                                ),
+                                }
+                                setState(() {});
+                              },
+                              style: adminText(context),
+                              decoration: InputDecoration(
+                                labelText: isAr ? 'قيمة الكارت الواحد (الفئة) *' : 'Voucher Face Value *',
+                                hintText: 'مثال: 50',
+                                prefixText: 'ج.م ',
+                                labelStyle: adminText(context, color: colorScheme.onSurfaceVariant),
                               ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              flex: 5,
-                              child: TextField(
-                                controller: _giftNameController,
-                                focusNode: _giftNameFocusNode,
-                                textInputAction: TextInputAction.done,
-                                onSubmitted: (_) => _isLoading ? null : _addGiftToCatalog(),
-                                style: GoogleFonts.cairo(),
-                                decoration: InputDecoration(
-                                  labelText: isAr ? 'اسم كارت المشتريات المعتمد' : 'Voucher Display Name',
-                                  hintText: isAr ? 'مثال: فواتشر 50 جنيه' : 'e.g. Voucher 50 EGP', // C-06: stored value (the saved name)
-                                  labelStyle: GoogleFonts.cairo(color: colorScheme.onSurfaceVariant),
-                                  filled: true,
-                                  fillColor: colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
-                                  border: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(14),
-                                    borderSide: BorderSide.none,
-                                  ),
-                                ),
+                            );
+                            final name = TextField(
+                              controller: _giftNameController,
+                              focusNode: _giftNameFocusNode,
+                              textInputAction: TextInputAction.done,
+                              onSubmitted: (_) => _isLoading ? null : _addGiftToCatalog(),
+                              style: adminText(context),
+                              decoration: InputDecoration(
+                                labelText: isAr ? 'اسم كارت المشتريات المعتمد' : 'Voucher Display Name',
+                                hintText: isAr ? 'مثال: فواتشر 50 جنيه' : 'e.g. Voucher 50 EGP', // C-06: stored value (the saved name)
+                                labelStyle: adminText(context, color: colorScheme.onSurfaceVariant),
                               ),
-                            ),
-                            const SizedBox(width: 12),
-                            FilledButton.icon(
+                            );
+                            final add = FilledButton.icon(
                               onPressed: _isLoading ? null : _addGiftToCatalog,
                               icon: _isLoading
                                   ? const SizedBox(
-                                      width: 18,
-                                      height: 18,
-                                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                                    )
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(strokeWidth: 2),
+                              )
                                   : const Icon(Icons.add_card_rounded, size: 20),
                               label: Text(
                                 _isLoading ? (isAr ? 'جاري...' : 'Saving...') : (isAr ? 'إضافة كارت المشتريات للكتالوج' : 'Add to Catalog'),
-                                style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+                                style: adminText(context, fontWeight: FontWeight.bold),
                               ),
                               style: FilledButton.styleFrom(
                                 padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                               ),
-                            ),
-                          ],
+                            );
+                            if (box.maxWidth < 640) {
+                              return Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Row(children: [image, const SizedBox(width: 12), Expanded(child: value)]),
+                                  const SizedBox(height: 12),
+                                  name,
+                                  const SizedBox(height: 12),
+                                  add,
+                                ],
+                              );
+                            }
+                            return Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                image,
+                                const SizedBox(width: 12),
+                                Expanded(flex: 3, child: value),
+                                const SizedBox(width: 12),
+                                Expanded(flex: 5, child: name),
+                                const SizedBox(width: 12),
+                                add,
+                              ],
+                            );
+                          },
                         ),
                       ] else ...[
                         // Input fields for standard physical product
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.center,
-                          children: [
-                            _buildGiftImagePickerBox(isAr, colorScheme),
-                            const SizedBox(width: 14),
-                            Expanded(
-                              flex: 6,
-                              child: TextField(
-                                controller: _giftNameController,
-                                focusNode: _giftNameFocusNode,
-                                textInputAction: TextInputAction.done,
-                                onSubmitted: (_) => _isLoading ? null : _addGiftToCatalog(),
-                                style: GoogleFonts.cairo(),
-                                decoration: InputDecoration(
-                                  labelText: isAr ? 'اسم الهدية / المنتج المعتمد *' : 'Master Gift / Product Name *',
-                                  hintText: isAr ? 'مثال: شامبو كلير 90 مل، تريزيمي 250 مل...' : 'e.g. Clear Shampoo 90ml...',
-                                  labelStyle: GoogleFonts.cairo(color: colorScheme.onSurfaceVariant),
-                                  hintStyle: GoogleFonts.cairo(color: colorScheme.onSurfaceVariant.withValues(alpha: 0.5)),
-                                  filled: true,
-                                  fillColor: colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
-                                  border: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(14),
-                                    borderSide: BorderSide.none,
+                        LayoutBuilder(
+                          builder: (context, box) {
+                            final fields = [
+                              _buildGiftImagePickerBox(isAr, colorScheme),
+                              const SizedBox(width: 14),
+                              Expanded(
+                                flex: 6,
+                                child: TextField(
+                                  controller: _giftNameController,
+                                  focusNode: _giftNameFocusNode,
+                                  textInputAction: TextInputAction.done,
+                                  onSubmitted: (_) => _isLoading ? null : _addGiftToCatalog(),
+                                  style: adminText(context),
+                                  decoration: InputDecoration(
+                                    labelText: isAr ? 'اسم الهدية / المنتج المعتمد *' : 'Master Gift / Product Name *',
+                                    hintText: isAr ? 'مثال: شامبو كلير 90 مل، تريزيمي 250 مل...' : 'e.g. Clear Shampoo 90ml...',
+                                    labelStyle: adminText(context, color: colorScheme.onSurfaceVariant),
+                                    hintStyle: adminText(context, color: colorScheme.onSurfaceVariant.withValues(alpha: 0.5)),
                                   ),
                                 ),
                               ),
-                            ),
-                            const SizedBox(width: 16),
-                            FilledButton.icon(
+                            ];
+                            final add = FilledButton.icon(
                               onPressed: _isLoading ? null : _addGiftToCatalog,
                               icon: _isLoading
                                   ? const SizedBox(
-                                      width: 18,
-                                      height: 18,
-                                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                                    )
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(strokeWidth: 2),
+                              )
                                   : const Icon(Icons.add_circle_rounded, size: 20),
                               label: Text(
                                 _isLoading ? (isAr ? 'جاري...' : 'Saving...') : (isAr ? 'إضافة الهدية للكتالوج' : 'Add to Catalog'),
-                                style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+                                style: adminText(context, fontWeight: FontWeight.bold),
                               ),
                               style: FilledButton.styleFrom(
                                 padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 18),
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                               ),
-                            ),
-                          ],
+                            );
+                            if (box.maxWidth < 560) {
+                              return Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Row(children: fields),
+                                  const SizedBox(height: 12),
+                                  add,
+                                ],
+                              );
+                            }
+                            return Row(children: [...fields, const SizedBox(width: 16), add]);
+                          },
                         ),
                       ],
                     ],
@@ -1321,10 +1264,7 @@ class _CompanyGiftsScreenState extends ConsumerState<CompanyGiftsScreen> {
                   padding: const EdgeInsets.all(20),
                   decoration: BoxDecoration(
                     color: colorScheme.surfaceContainerLow,
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(
-                      color: colorScheme.outlineVariant.withValues(alpha: 0.5),
-                    ),
+                    borderRadius: BorderRadius.circular(24),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -1335,7 +1275,7 @@ class _CompanyGiftsScreenState extends ConsumerState<CompanyGiftsScreen> {
                             padding: const EdgeInsets.all(8),
                             decoration: BoxDecoration(
                               color: colorScheme.tertiaryContainer,
-                              borderRadius: BorderRadius.circular(10),
+                              borderRadius: BorderRadius.circular(12),
                             ),
                             child: Icon(
                               Icons.inventory_2_rounded,
@@ -1350,7 +1290,8 @@ class _CompanyGiftsScreenState extends ConsumerState<CompanyGiftsScreen> {
                               children: [
                                 Text(
                                   strings.registeredGiftsTableTitle,
-                                  style: GoogleFonts.cairo(
+                                  style: adminText(
+                                    context,
                                     fontWeight: FontWeight.bold,
                                     fontSize: 15,
                                     color: colorScheme.onSurface,
@@ -1360,7 +1301,8 @@ class _CompanyGiftsScreenState extends ConsumerState<CompanyGiftsScreen> {
                                   isAr
                                       ? 'الأصناف والجوائز المعرفة رسمياً (اسحب الصنف لإعادة ترتيب الظهور)'
                                       : 'Official master gifts & prizes (drag to reorder appearance)',
-                                  style: GoogleFonts.cairo(
+                                  style: adminText(
+                                    context,
                                     fontSize: 12,
                                     color: colorScheme.onSurfaceVariant,
                                   ),
@@ -1389,7 +1331,7 @@ class _CompanyGiftsScreenState extends ConsumerState<CompanyGiftsScreen> {
                             return Center(
                               child: Text(
                                 'Error: ${snapshot.error}',
-                                style: GoogleFonts.cairo(color: colorScheme.error),
+                                style: adminText(context, color: colorScheme.error),
                               ),
                             );
                           }
@@ -1407,7 +1349,7 @@ class _CompanyGiftsScreenState extends ConsumerState<CompanyGiftsScreen> {
                                       isAr
                                           ? 'لا توجد هدايا مضافة لكتالوج هذه الشركة بعد، يمكنك إضافة هدية من النموذج أعلاه'
                                           : 'No gifts added to master catalog yet. You can add a gift using the form above',
-                                      style: GoogleFonts.cairo(color: colorScheme.onSurfaceVariant),
+                                      style: adminText(context, color: colorScheme.onSurfaceVariant),
                                       textAlign: TextAlign.center,
                                     ),
                                   ],
@@ -1497,13 +1439,6 @@ class _CompanyGiftsScreenState extends ConsumerState<CompanyGiftsScreen> {
                                             : colorScheme.outlineVariant.withValues(alpha: 0.4),
                                         width: isVoucher ? 1.5 : 1,
                                       ),
-                                      boxShadow: [
-                                        BoxShadow(
-                                          color: colorScheme.shadow.withValues(alpha: 0.03),
-                                          blurRadius: 8,
-                                          offset: const Offset(0, 2),
-                                        ),
-                                      ],
                                     ),
                                     child: Row(
                                       children: [
@@ -1518,7 +1453,7 @@ class _CompanyGiftsScreenState extends ConsumerState<CompanyGiftsScreen> {
                                                 padding: const EdgeInsets.all(8),
                                                 decoration: BoxDecoration(
                                                   color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.6),
-                                                  borderRadius: BorderRadius.circular(10),
+                                                  borderRadius: BorderRadius.circular(12),
                                                 ),
                                                 child: Icon(
                                                   Icons.drag_indicator_rounded,
@@ -1550,13 +1485,6 @@ class _CompanyGiftsScreenState extends ConsumerState<CompanyGiftsScreen> {
                                                           : colorScheme.outlineVariant.withValues(alpha: 0.6),
                                                       width: 1.2,
                                                     ),
-                                                    boxShadow: [
-                                                      BoxShadow(
-                                                        color: Colors.black.withValues(alpha: 0.04),
-                                                        blurRadius: 4,
-                                                        offset: const Offset(0, 1),
-                                                      ),
-                                                    ],
                                                   ),
                                                   child: ClipRRect(
                                                     borderRadius: BorderRadius.circular(11),
@@ -1614,53 +1542,58 @@ class _CompanyGiftsScreenState extends ConsumerState<CompanyGiftsScreen> {
                                           child: Column(
                                             crossAxisAlignment: CrossAxisAlignment.start,
                                             children: [
-                                              Row(
+                                              Wrap(
+                                                spacing: 8,
+                                                runSpacing: 4,
+                                                crossAxisAlignment: WrapCrossAlignment.center,
                                                 children: [
-                                                  Flexible(
+                                                  Text(
+                                                    giftTitle,
+                                                    style: adminText(
+                                                      context,
+                                                      fontWeight: FontWeight.bold,
+                                                      fontSize: 15,
+                                                      color: colorScheme.onSurface,
+                                                    ),
+                                                    maxLines: 2,
+                                                    overflow: TextOverflow.ellipsis,
+                                                  ),
+                                                  
+                                                  if (isVoucher)
+                                                  Container(
+                                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                                    decoration: BoxDecoration(
+                                                      color: colorScheme.primaryContainer,
+                                                      borderRadius: BorderRadius.circular(8),
+                                                      border: Border.all(color: colorScheme.primary.withValues(alpha: 0.3)),
+                                                    ),
                                                     child: Text(
-                                                      giftTitle,
-                                                      style: GoogleFonts.cairo(
+                                                      'فئة ${rawUnitVal == rawUnitVal.roundToDouble() ? rawUnitVal.toInt() : rawUnitVal} ج.م',
+                                                      style: adminText(
+                                                        context,
+                                                        fontSize: 11,
                                                         fontWeight: FontWeight.bold,
-                                                        fontSize: 15,
-                                                        color: colorScheme.onSurface,
+                                                        color: colorScheme.onPrimaryContainer,
                                                       ),
-                                                      overflow: TextOverflow.ellipsis,
+                                                    ),
+                                                  )
+                                                  else
+                                                  Container(
+                                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                                    decoration: BoxDecoration(
+                                                      color: colorScheme.surfaceContainerHighest,
+                                                      borderRadius: BorderRadius.circular(8),
+                                                    ),
+                                                    child: Text(
+                                                      isAr ? 'منتج مادي معتمد' : 'Physical Product',
+                                                      style: adminText(
+                                                        context,
+                                                        fontSize: 11,
+                                                        fontWeight: FontWeight.w600,
+                                                        color: colorScheme.onSurfaceVariant,
+                                                      ),
                                                     ),
                                                   ),
-                                                  const SizedBox(width: 8),
-                                                  if (isVoucher)
-                                                    Container(
-                                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                                                      decoration: BoxDecoration(
-                                                        color: colorScheme.primaryContainer,
-                                                        borderRadius: BorderRadius.circular(8),
-                                                        border: Border.all(color: colorScheme.primary.withValues(alpha: 0.3)),
-                                                      ),
-                                                      child: Text(
-                                                        'فئة ${rawUnitVal == rawUnitVal.roundToDouble() ? rawUnitVal.toInt() : rawUnitVal} ج.م',
-                                                        style: GoogleFonts.cairo(
-                                                          fontSize: 11,
-                                                          fontWeight: FontWeight.bold,
-                                                          color: colorScheme.onPrimaryContainer,
-                                                        ),
-                                                      ),
-                                                    )
-                                                  else
-                                                    Container(
-                                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                                                      decoration: BoxDecoration(
-                                                        color: colorScheme.surfaceContainerHighest,
-                                                        borderRadius: BorderRadius.circular(8),
-                                                      ),
-                                                      child: Text(
-                                                        isAr ? 'منتج مادي معتمد' : 'Physical Product',
-                                                        style: GoogleFonts.cairo(
-                                                          fontSize: 11,
-                                                          fontWeight: FontWeight.w600,
-                                                          color: colorScheme.onSurfaceVariant,
-                                                        ),
-                                                      ),
-                                                    ),
                                                 ],
                                               ),
                                             ],
@@ -1672,9 +1605,6 @@ class _CompanyGiftsScreenState extends ConsumerState<CompanyGiftsScreen> {
                                           icon: const Icon(Icons.edit_rounded, size: 18),
                                           tooltip: isAr ? 'تعديل بيانات الصنف بالكتالوج' : 'Edit Catalog Item',
                                           onPressed: () => _showEditGiftDialog(gift),
-                                          style: IconButton.styleFrom(
-                                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                                          ),
                                         ),
                                         const SizedBox(width: 6),
                                         IconButton.filledTonal(
@@ -1684,7 +1614,6 @@ class _CompanyGiftsScreenState extends ConsumerState<CompanyGiftsScreen> {
                                           style: IconButton.styleFrom(
                                             backgroundColor: colorScheme.errorContainer,
                                             foregroundColor: colorScheme.onErrorContainer,
-                                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                                           ),
                                         ),
                                       ],

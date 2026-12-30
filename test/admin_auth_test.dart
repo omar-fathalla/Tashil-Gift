@@ -1,3 +1,7 @@
+import 'package:al_mraay/features/admin/presentation/campaign_reports_screen.dart';
+import 'package:al_mraay/features/admin/presentation/company_catalog_screen.dart';
+import 'package:al_mraay/features/admin/presentation/retail_chains_screen.dart';
+import 'package:al_mraay/features/validation/presentation/invoices_log_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -180,9 +184,9 @@ void main() {
           await tester.pump(const Duration(milliseconds: 500));
         }
 
-        expect(find.descendant(of: rail, matching: find.text('الأكواد')), superAdmin ? findsOneWidget : findsNothing);
+        expect(find.descendant(of: rail, matching: find.text('المستخدمين')), superAdmin ? findsOneWidget : findsNothing);
         if (superAdmin) {
-          await open('الأكواد');
+          await open('المستخدمين');
           expect(find.byType(BranchCodesScreen), findsOneWidget);
           expect(tester.widget<NavigationRail>(rail).selectedIndex, 4);
         }
@@ -191,6 +195,68 @@ void main() {
         expect(find.byType(GameTypesScreen), findsOneWidget);
         expect(find.byType(BranchCodesScreen), findsNothing);
         expect(tester.widget<NavigationRail>(rail).selectedIndex, superAdmin ? 8 : 7);
+      });
+    }
+
+    for (final superAdmin in [true, false]) {
+      testWidgets('TAG-342: each phone bar button opens its own page, super admin: $superAdmin', (tester) async {
+        final original = FlutterError.onError;
+        FlutterError.onError = (d) {
+          // Rows of the pages overflow with the wide test font.
+          if (!d.toString().contains('A RenderFlex overflowed by')) original?.call(d);
+        };
+        addTearDown(() => FlutterError.onError = original);
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              adminSessionEmailProvider.overrideWith((ref) => 'support@switchpoint.com'),
+              isAdminProvider.overrideWithValue(true),
+              isSuperAdminProvider.overrideWithValue(superAdmin),
+              firestoreProvider.overrideWithValue(FakeFirebaseFirestore()),
+              firebaseAuthProvider.overrideWithValue(MockFirebaseAuth()),
+              aiProductDiscoveryServiceProvider.overrideWithValue(_FakeDiscovery()),
+            ],
+            child: const MaterialApp(home: AdminDashboardScreen()),
+          ),
+        );
+        await tester.pump();
+        final bar = find.byType(NavigationBar);
+        int selected() => tester.widget<NavigationBar>(bar).selectedIndex;
+        Future<void> tap(int button) async {
+          await tester.tap(find.descendant(of: bar, matching: find.byType(NavigationDestination)).at(button));
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 500));
+        }
+
+        const pages = [null, CampaignReportsScreen, CompanyCatalogScreen, InvoicesLogScreen];
+        for (final button in [3, 2, 1, 0]) {
+          await tap(button);
+          expect(selected(), button);
+          // Pages not on show stay offstage, so only the open one is found.
+          for (final page in pages.nonNulls) {
+            expect(find.byType(page), page == pages[button] ? findsOneWidget : findsNothing);
+          }
+          expect(find.byType(RetailChainsScreen), findsNothing);
+        }
+
+        for (final (label, page) in [
+          ('السلاسل', RetailChainsScreen),
+          ('الألعاب', GameTypesScreen),
+        ]) {
+          await tap(4);
+          final sheet = find.byType(BottomSheet);
+          expect(find.descendant(of: sheet, matching: find.text('المستخدمين')), superAdmin ? findsOneWidget : findsNothing);
+          await tester.tap(find.descendant(of: sheet, matching: find.text(label)));
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 500));
+          expect(find.byType(page), findsOneWidget);
+          expect(selected(), 4);
+        }
+        await tester.pumpWidget(const SizedBox());
+        await tester.pump(const Duration(seconds: 15));
       });
     }
 

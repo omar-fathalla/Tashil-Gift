@@ -8,6 +8,7 @@
  *   token, never from the form. A request opens nothing by itself.
  *   TAG-323: branches | submitMarketing: branch marketing signs up with no
  *   invitation, for a branch they pick; the super admin still approves.
+ *   TAG-328: resetPassword | deleteSelf are in portal_self.js.
  */
 const crypto = require("node:crypto");
 const { HttpsError } = require("firebase-functions/v2/https");
@@ -16,7 +17,8 @@ const logger = require("firebase-functions/logger");
 const { hashPassword } = require("./portal_secrets");
 const {
   PEOPLE, PEOPLE_SECRETS, REQUESTS, INVITES,
-  MARKETING, isMarketing, s, isRole, egyptMobile, personName, validPersonPassword, companyGrant, assertSuperAdmin, limitCalls,
+  MARKETING, isMarketing,
+  s, isRole, egyptMobile, personName, validPersonPassword, companyGrant, logPersonChange, assertSuperAdmin, limitCalls,
 } = require("./portal_people");
 const { cleanId, branchGroups, groupOf, branchLabels, readBranches, readChains } = require("./rep_access");
 
@@ -46,6 +48,10 @@ function inviteState(invite, now) {
 
 // ------------------------------------------------------------- super admin
 
+/** An invitation is for a company, not for a person yet. The link stays out. */
+const logInvite = (tx, db, action, { companySlug, role }, by) =>
+  logPersonChange(tx, db, { action, personId: "", name: "", by, after: { companySlug, role } });
+
 async function createInvite(db, data, { by, now, origin }) {
   const slug = slugOf(data.companySlug);
   if (!slug || !isRole(data.role)) throw bad("companySlug and role are required.");
@@ -66,6 +72,7 @@ async function createInvite(db, data, { by, now, origin }) {
       companySlug: slug, role: data.role, status: "active", requests: 0,
       createdAt: FieldValue.serverTimestamp(), createdBy: by, expiresAt,
     });
+    logInvite(tx, db, "invite", { companySlug: slug, role: data.role }, by);
   });
   return { ok: true, id, url: `${origin}/join/${token}`, expiresAt: expiresAt.toMillis() };
 }
@@ -79,22 +86,41 @@ async function stopInvite(db, data, { by }) {
     if (!snap.exists) throw new HttpsError("not-found", "الدعوة مش موجودة.");
     if (snap.data().status === "stopped") return;
     tx.update(ref, { status: "stopped", stoppedAt: FieldValue.serverTimestamp(), stoppedBy: by });
+    logInvite(tx, db, "stopInvite", snap.data(), by);
   });
   return { ok: true };
+}
+
+/** invite id -> the people who signed up with it, newest first. Names only. */
+async function whoUsed(db, ids) {
+  const groups = [];
+  for (let i = 0; i < ids.length; i += 30) groups.push(ids.slice(i, i + 30)); // the "in" limit
+  const found = await Promise.all(groups.map((g) => db.collection(REQUESTS).where("inviteId", "in", g)
+    .select("inviteId", "name", "status", "createdAt").get()));
+  const out = new Map();
+  for (const d of found.flatMap((q) => q.docs)) {
+    const r = d.data() || {};
+    const line = { name: s(r.name), status: r.status, createdAt: ms(r.createdAt) };
+    out.set(r.inviteId, (out.get(r.inviteId) || []).concat(line));
+  }
+  for (const people of out.values()) people.sort((a, b) => b.createdAt - a.createdAt);
+  return out;
 }
 
 async function listInvites(db, data, { now }) {
   const slug = slugOf(data.companySlug);
   const col = db.collection(INVITES);
-  const q = await (slug ? col.where("companySlug", "==", slug) : col.orderBy("createdAt", "desc")).limit(200).get();
+  const q = await (slug ? col.where("companySlug", "==", slug) : col).orderBy("createdAt", "desc").limit(200).get();
+  const used = await whoUsed(db, q.docs.filter((d) => Number(d.data().requests || 0) > 0).map((d) => d.id));
   const invites = q.docs.map((d) => {
     const x = d.data() || {};
     return {
       id: d.id, companySlug: x.companySlug, role: x.role, state: inviteState(x, now),
       requests: Number(x.requests || 0), createdAt: ms(x.createdAt), expiresAt: ms(x.expiresAt),
+      people: used.get(d.id) || [],
     };
   });
-  return { ok: true, invites: invites.sort((a, b) => b.createdAt - a.createdAt) };
+  return { ok: true, invites };
 }
 
 async function portalInviteHandler(db, request, { origin, now = Date.now() }) {
@@ -264,7 +290,7 @@ async function submitMarketing(db, request, { now, auth }) {
 
 /**
  * The new account waits locked. Not fatal when it fails: without claims it can
- * do no more than a visitor, and approve/reject set the lock again.
+ * do no more than a visitor (approve unlocks it, reject deletes it).
  */
 async function lockNewAccount(db, auth, uid) {
   try {
@@ -286,7 +312,7 @@ async function requestStatus(db, data) {
   const out = { ok: true, status: r.status };
   // The company may have been changed at approval: the login link follows it.
   if (r.role === MARKETING) return { ...out, role: MARKETING };
-  if (r.status === "approved") Object.assign(out, { companySlug: r.approvedSlugs[0], role: r.role });
+  if (r.status === "approved") Object.assign(out, { companySlug: (r.approvedSlugs || [r.companySlug])[0], role: r.role });
   return out;
 }
 
@@ -308,6 +334,6 @@ async function portalJoinHandler(db, request, { auth, now = Date.now() }) {
 }
 
 module.exports = {
-  portalInviteHandler, portalJoinHandler,
+  portalInviteHandler, portalJoinHandler, phoneSignIn,
   INVITE_DAYS, MAX_REQUESTS, inviteState, requestId, sha256, slugOf,
 };

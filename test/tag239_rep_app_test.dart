@@ -339,12 +339,13 @@ void main() {
     expect(auth.currentUser!.uid, uid);
   });
 
-  test('the rep app does not contain the admin or portal screens', () {
+  test('the rep app has no admin screen, and company screens by one door', () {
     final directive = RegExp(
       r'''^(?:import|export|part)\s+['"]([^'"]+)['"]([^;]*);''',
       multiLine: true,
     );
     final found = <String, String>{'lib/main_rep.dart': ''};
+    final directly = <(String, String)>[];
     final queue = ['lib/main_rep.dart'];
     while (queue.isNotEmpty) {
       final file = queue.removeLast();
@@ -354,6 +355,7 @@ void main() {
         final path = uri.startsWith('package:al_mraay/')
             ? 'lib/${uri.substring('package:al_mraay/'.length)}'
             : 'lib${Uri.parse(file.substring(3)).resolve(uri).path}';
+        directly.add((file, path));
         if (found.containsKey(path)) continue;
         found[path] = file;
         queue.add(path);
@@ -363,18 +365,44 @@ void main() {
       found.keys,
       contains('lib/features/client_portal/presentation/rep_home_page.dart'),
     );
-    // A small file the rep page shares with the portals.
-    const shared =
-        'lib/features/company_portal/presentation/widgets/portal_branch_scope.dart';
+    // The campaign and gift models the rep's scan and games run on. They sit in
+    // the admin folder, and have no screen. Nothing else of that folder.
+    const adminModels = {
+      'lib/features/admin/data/campaign_content_repository.dart',
+      'lib/features/admin/domain/campaign_branding.dart',
+      'lib/features/admin/domain/campaign_status_toggle.dart',
+      'lib/features/admin/domain/chain_product_model.dart',
+      'lib/features/admin/domain/company_gift_model.dart',
+      'lib/features/admin/domain/event_model.dart',
+      'lib/features/admin/domain/linked_gift_cleanup.dart',
+      'lib/features/admin/domain/playable_chances.dart',
+      'lib/features/admin/domain/rep_stock.dart',
+      'lib/features/admin/domain/retail_chain_model.dart',
+    };
+    // Never, whoever imports them.
     expect({
       for (final e in found.entries)
-        if (e.key != shared &&
-            (e.key == 'lib/main.dart' ||
-                e.key.startsWith('lib/features/admin/presentation/') ||
-                e.key.startsWith('lib/features/auth/') ||
-                e.key.startsWith('lib/features/company_portal/presentation/')))
+        if (e.key == 'lib/main.dart' ||
+            (e.key.startsWith('lib/features/admin/') &&
+                !adminModels.contains(e.key)) ||
+            e.key.startsWith('lib/features/auth/'))
           e.key: e.value,
     }, isEmpty, reason: 'file: imported by');
+    // TAG-324: company screens come in through accountScreen() only.
+    const door =
+        'lib/features/app_account/presentation/account_screens.dart';
+    const portal = 'lib/features/company_portal/presentation/';
+    // A small file the rep page shares with the portals.
+    const shared = '${portal}widgets/portal_branch_scope.dart';
+    expect(found.keys, contains(door));
+    expect([
+      for (final (file, path) in directly)
+        if (path.startsWith(portal) &&
+            path != shared &&
+            file != door &&
+            !file.startsWith(portal))
+          '$path imported by $file',
+    ], isEmpty);
   });
 
   test('the name under the icon is exactly "Tashil Gift" in every flavor', () {
