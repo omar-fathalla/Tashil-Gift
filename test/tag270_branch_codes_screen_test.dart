@@ -252,6 +252,18 @@ void main() {
     expect(_in('عجمي ستار', 'من غير كود'), findsOneWidget);
   });
 
+  testWidgets('a refused request is not called a network problem', (t) async {
+    final server = _Server()
+      ..error = FirebaseFunctionsException(message: '', code: 'unauthenticated');
+    await _open(t, server);
+    expect(find.textContaining('حدّث الصفحة وجرّب تاني'), findsOneWidget);
+    expect(find.textContaining('اتأكد من النت'), findsNothing);
+
+    server.error = FirebaseFunctionsException(message: '', code: 'unavailable');
+    await _tap(t, find.text('حاول تاني'));
+    expect(find.textContaining('اتأكد من النت'), findsOneWidget);
+  });
+
   testWidgets('an admin who is not super admin sees nothing', (t) async {
     await _open(t, _Server(), superAdmin: false);
     expect(find.byType(Scaffold), findsNothing);

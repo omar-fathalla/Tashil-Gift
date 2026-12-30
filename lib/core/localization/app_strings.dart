@@ -1779,11 +1779,7 @@ class AppStrings {
     hi: 'समय मिलने पर ऐप अपडेट करें। यह वर्शन अभी भी काम करता है।',
   );
   // TAG-270: the super admin's branch codes page.
-  String get navBranchCodes => _t(
-    ar: 'أكواد الفروع',
-    en: 'Branch codes',
-    hi: 'शाखा कोड',
-  );
+  String get navBranchCodes => _t(ar: 'الأكواد', en: 'Codes', hi: 'कोड');
   String get branchCodesTitle => _t(
     ar: 'أكواد دخول الفروع',
     en: 'Branch sign-in codes',
@@ -1948,6 +1944,11 @@ class AppStrings {
     ar: 'مفيش رد من السيرفر. حدّث الصفحة وشوف حالة الفرع قبل ما تعيد.',
     en: 'No answer from the server. Refresh and check the branch before trying again.',
     hi: 'सर्वर से जवाब नहीं मिला। दोबारा करने से पहले रीफ़्रेश करके शाखा की स्थिति देखें।',
+  );
+  String get branchCodesRefused => _t(
+    ar: 'السيرفر ما قبلش الطلب. حدّث الصفحة وجرّب تاني',
+    en: 'The server refused the request. Reload the page and try again',
+    hi: 'सर्वर ने अनुरोध स्वीकार नहीं किया। पेज रीलोड करके फिर कोशिश करें',
   );
   String get branchCodesFailed => _t(
     ar: 'ما نفعش. جرّب تاني.',

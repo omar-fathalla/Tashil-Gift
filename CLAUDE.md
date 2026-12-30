@@ -378,7 +378,7 @@ Hosting rewrites (`firebase.json`): `/waha/**` ← `wahaProxy`، روابط ال
 | 9 | عقل الـ AI | `AiBrainRulesScreen` |
 | 10 | اكتشاف المنتجات | `AiProductDiscoveryScreen` (عليه عداد المنتظر) |
 | 11 | تسويق WhatsApp | `CompanyCustomersMarketingScreen(isEmbedded: true)` |
-| 12 | أكواد الفروع (`super_admin` بس، بيظهر جنب السلاسل) | `BranchCodesScreen` |
+| 12 | «الأكواد» = أكواد الفروع (`super_admin` بس، بيظهر جنب السلاسل) | `BranchCodesScreen` |
 
 ترتيب القايمة من `_railTabs`، ورقم التبويب مش هو مكانه في القايمة.
 
