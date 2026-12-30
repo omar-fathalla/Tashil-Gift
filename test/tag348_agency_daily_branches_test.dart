@@ -19,6 +19,13 @@ import 'package:flutter_test/flutter_test.dart';
 const _unknown = 'فرع غير محدد';
 var _runs = 0;
 
+/// Noon of the day the screen opens on: "now" is already the next day in Cairo
+/// on a machine in UTC after 22:00.
+Timestamp _noonToday() {
+  final now = DateTime.now();
+  return Timestamp.fromDate(DateTime(now.year, now.month, now.day, 12));
+}
+
 class _BranchesFail extends RetailChainsService {
   _BranchesFail(super.db);
   @override
@@ -63,7 +70,7 @@ class _World {
       'status': 'accepted',
       'is_valid': true,
       'receipt_number': number ?? 'n$n',
-      'timestamp': Timestamp.now(),
+      'timestamp': _noonToday(),
       'target_company_total': total,
       'branch_detected': branch,
       'branch_id': ?id,
