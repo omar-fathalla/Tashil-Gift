@@ -15,13 +15,12 @@ const logger = require("firebase-functions/logger");
 const { ROLE_BRAND, hashPassword, generatePassword } = require("./portal_secrets");
 const {
   PEOPLE, PEOPLE_SECRETS, REQUESTS, PEOPLE_LOG, EP_LOCK, MARKETING, isMarketing,
-  s, isRole, accessFor, companyGrant, credVersion, rolesOf, logPersonChange, assertSuperAdmin, limitCalls,
+  s, isManager, isRole, accessFor, companyGrant, credVersion, rolesOf, logPersonChange, assertSuperAdmin, limitCalls,
 } = require("./portal_people");
 const { slugOf } = require("./portal_join");
 const { cleanId, branchGroups, groupOf, branchView, readBranches, readChains } = require("./rep_access");
 
 const MAX_COMPANIES = 50;
-const MAX_BRANCHES = 20;
 const PAGE = 200;
 const ms = (t) => (t && typeof t.toMillis === "function" ? t.toMillis() : 0);
 const stamp = () => FieldValue.serverTimestamp();
@@ -85,14 +84,22 @@ function idOf(data) {
   return id;
 }
 
-/** 1 to 20 branch ids, each once. */
+/** One branch: the one marketing staff see, or the home branch of a manager (TAG-367). */
 function branchIdsOf(raw) {
   const ids = Array.isArray(raw) ? [...new Set(raw.map(cleanId))] : [];
-  if (!ids.length || ids.length > MAX_BRANCHES || ids.includes("")) {
-    throw new HttpsError("invalid-argument", "branchIds is not valid.");
-  }
+  if (ids.length !== 1 || !ids[0]) throw new HttpsError("invalid-argument", "branchIds is one branch.");
   return ids;
 }
+
+/** true, false, or null when the caller says nothing about it. */
+function managerOf(raw) {
+  if (raw == null) return null;
+  if (typeof raw !== "boolean") throw new HttpsError("invalid-argument", "manager is not valid.");
+  return raw;
+}
+
+/** What the log keeps of a marketing person. */
+const marketingOf = (person) => ({ role: MARKETING, branchIds: person.branchIds || [], manager: isManager(person) });
 
 async function assertBranches(db, tx, ids) {
   const docs = await Promise.all(ids.map((x) => tx.get(db.collection("branches").doc(x))));
@@ -106,6 +113,7 @@ async function approve(db, data, { by, auth }) {
     throw new HttpsError("invalid-argument", "companySlugs is not valid.");
   }
   const branches = data.branchIds === undefined ? null : branchIdsOf(data.branchIds);
+  const manager = managerOf(data.manager);
   const uid = await db.runTransaction(async (tx) => {
     const snap = await tx.get(reqRef);
     if (!snap.exists) throw missing("الطلب مش موجود.");
@@ -118,16 +126,17 @@ async function approve(db, data, { by, auth }) {
     if (!person) throw refuse("حساب الشخص مش موجود.");
     if (person.status === "disabled") throw refuse("الحساب موقوف. رجّعه الأول.");
     if (isMarketing(person) !== (r.role === MARKETING)) throw refuse("نوع الحساب مش نفس نوع الطلب.");
-    if (r.role === MARKETING ? chosen : branches) throw refuse("بيانات الموافقة مش مناسبة لنوع الطلب.");
+    if (r.role === MARKETING ? chosen : branches || manager !== null) throw refuse("بيانات الموافقة مش مناسبة لنوع الطلب.");
     if (r.role === MARKETING) {
       const ids = branches || [r.branchId];
       await assertBranches(db, tx, ids);
       tx.update(personRef, {
-        branchIds: ids, roles: [MARKETING], status: "approved", approvedAt: stamp(), approvedBy: by,
+        branchIds: ids, manager: manager === true, roles: [MARKETING], status: "approved", approvedAt: stamp(), approvedBy: by,
       });
       tx.update(reqRef, { status: "approved", approvedBranchIds: ids, decidedAt: stamp(), decidedBy: by });
       logPersonChange(tx, db, {
-        action: "approve", personId: r.personId, name: person.name, by, after: { role: MARKETING, branchIds: ids },
+        action: "approve", personId: r.personId, name: person.name, by,
+        after: marketingOf({ ...person, branchIds: ids, manager: manager === true }),
       });
       return r.personId;
     }
@@ -307,17 +316,21 @@ async function update(db, data, { by, auth }) {
   return { ok: true, accountUpdated: await endSessions(auth, uid) };
 }
 
-/** The whole new list of a marketing person's branches. Open sessions end. */
+/** A marketing person's branch and kind (left as it is when not sent). Open sessions end. */
 async function updateBranches(db, data, { by, auth }) {
-  const next = branchIdsOf(data.branchIds);
+  const branchIds = branchIdsOf(data.branchIds);
+  const manager = managerOf(data.manager);
   const uid = await changePerson(db, data, { action: "updateBranches", by }, async (p, tx) => {
     if (!isMarketing(p)) throw refuse("الفروع لموظف التسويق بس.");
-    const now = p.branchIds || [];
-    if (now.length === next.length && next.every((x) => now.includes(x))) return null;
-    await assertBranches(db, tx, next);
+    const before = marketingOf(p);
+    const after = { ...before, branchIds, manager: manager ?? before.manager };
+    if (JSON.stringify(before) === JSON.stringify(after)) return null;
+    await assertBranches(db, tx, branchIds);
     return {
-      change: { branchIds: next, credVersion: credVersion(p) + 1, updatedAt: stamp(), updatedBy: by },
-      before: { role: MARKETING, branchIds: now }, after: { role: MARKETING, branchIds: next },
+      change: {
+        branchIds, manager: after.manager, credVersion: credVersion(p) + 1, updatedAt: stamp(), updatedBy: by,
+      },
+      before, after,
     };
   });
   return { ok: true, accountUpdated: await endSessions(auth, uid) };
@@ -349,7 +362,7 @@ async function removePerson(db, auth, personId, { action, by, check = () => {} }
         phone: FieldValue.delete(), status: "disabled", credVersion: credVersion(p) + 1,
         disabledAt: stamp(), disabledBy: by,
       },
-      before: isMarketing(p) ? { role: MARKETING, branchIds: p.branchIds || [] } : { companies: p.companies || {} },
+      before: isMarketing(p) ? marketingOf(p) : { companies: p.companies || {} },
     };
   });
   const done = await syncAccount(auth, uid, () => auth.deleteUser(uid));
@@ -395,7 +408,7 @@ async function people(db, data) {
       }
       return {
         id: d.id, name: s(p.name), phone: s(p.phone), status: p.status, companies,
-        ...(viewOf ? { branches: (p.branchIds || []).map(viewOf) } : {}),
+        ...(viewOf ? { branches: (p.branchIds || []).map(viewOf), manager: isManager(p) } : {}),
         createdAt: ms(p.createdAt), lastLoginAt: ms(p.lastLoginAt),
       };
     }),

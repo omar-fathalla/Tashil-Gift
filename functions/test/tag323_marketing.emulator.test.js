@@ -218,12 +218,59 @@ test("TAG-325: the first call names no branch and gets the person's branches", o
   const token = await marketing("t325-m1", ["t323-gone", "t323-b1", "t323-a1"]);
   const first = await view(token, "campaigns", { branchId: undefined });
   assert.deepEqual(first.branches.map((b) => b.id), ["t323-b1", "t323-a1"]);
+  assert.equal(first.manager, false);
   assert.ok(first.branches.every((b) => b.name && b.chainId === "t323"));
   assert.deepEqual(first, await view(token, "campaigns", { branchId: "t323-b1" }));
   assert.equal("branches" in (await view(token, "receipts", { branchId: "t323-a1" })), false);
 
   const none = await marketing("t325-m2", ["t323-gone"]);
   await refused(none, { action: "campaigns", branchId: undefined }, "not_your_branch");
+});
+
+test("TAG-367: a manager opens every branch of the home branch's chain, and no other", opts, async () => {
+  const branch = (id, more) => db.collection("branches").doc(id).set({ branchName: id, createdAt: new Date(2026, 0, 1), ...more });
+  await Promise.all([
+    branch("t367-x", { retailChainId: "t367-other", branchCode: "990" }),
+    branch("t367-alone", { branchCode: "991" }), branch("t367-alone2", { branchCode: "992" }),
+  ]);
+  const token = await marketing("t367-m1", ["t323-b1"], { manager: true });
+  const first = await view(token, "campaigns", { branchId: undefined });
+  assert.equal(first.manager, true);
+  assert.equal(first.branches[0].id, "t323-b1"); // home first
+  const mate = first.branches[1].id;
+  assert.ok(["t323-a1", "t323-a2"].includes(mate));
+  assert.equal(first.branches.length, 2); // two docs are one branch
+  // The other branch answers as it does to its own staff.
+  const staff = await marketing("t367-m2", ["t323-a1"]);
+  for (const [action, more] of [["receipts", { campaignId: "t323-both" }], ["receipt", { receiptId: "t323-r2" }], ["spend", { campaignId: "t323-both", period: "all" }]]) {
+    assert.deepEqual(await view(token, action, { ...more, branchId: "t323-a1" }), await view(staff, action, more));
+    for (const branchId of ["t367-x", "t367-alone", "nope", undefined]) await refused(token, { action, ...more, branchId }, "not_your_branch");
+  }
+  const moved = await view(token, "campaigns", { branchId: mate });
+  assert.deepEqual(moved.branches, first.branches);
+  assert.deepEqual(moved.campaigns, (await view(staff, "campaigns")).campaigns);
+  await refused(token, { action: "campaigns", branchId: "t367-x" }, "not_your_branch");
+  await refused(token, { action: "receipt", receiptId: "t323-r5" }, "not_in_branch"); // of the branch that is open only
+
+  // A branch opened after the list was kept, asked for by its id.
+  await branch("t367-new", { retailChainId: "t323", branchCode: "993" });
+  const grown = await view(token, "campaigns", { branchId: "t367-new" });
+  assert.deepEqual(grown.branches.map((b) => b.id), ["t323-b1", ...grown.branches.slice(1).map((b) => b.id)]);
+  assert.ok(grown.branches.some((b) => b.id === "t367-new"));
+
+  // A home without a chain opens itself only; one that is gone opens nothing.
+  const alone = await marketing("t367-m3", ["t367-alone"], { manager: true });
+  assert.deepEqual((await view(alone, "campaigns", { branchId: undefined })).branches.map((b) => b.id), ["t367-alone"]);
+  await refused(alone, { action: "campaigns", branchId: "t367-alone2" }, "not_your_branch");
+  const gone = await marketing("t367-m4", ["t367-gone"], { manager: true });
+  await refused(gone, { action: "campaigns", branchId: undefined }, "not_your_branch");
+  await refused(gone, { action: "campaigns" }, "not_your_branch");
+
+  // Only a real true counts, and staff again means one branch again.
+  await refused(await marketing("t367-m5", ["t323-b1"], { manager: "true" }), { action: "campaigns" }, "not_your_branch");
+  await db.collection("portal_people").doc("t367-m1").update({ manager: false });
+  await refused(token, { action: "campaigns" }, "not_your_branch");
+  for (const id of ["t367-x", "t367-alone", "t367-alone2", "t367-new"]) await db.collection("branches").doc(id).delete();
 });
 
 test("a changed branch, a new password and a stopped account count from the next call", opts, async () => {
@@ -299,7 +346,8 @@ test("sign-up: pick a branch, wait, approved for the branch the super admin says
   assert.deepEqual(Object.keys(chain.branches[0]).sort(), ["id", "name"]);
 
   const user = await phoneSignIn("+201032300001");
-  const send = (more, token = user.idToken) => ok("portalJoin", form(more), token);
+  // TAG-367: nobody makes themself a manager.
+  const send = (more, token = user.idToken) => ok("portalJoin", form({ manager: true, ...more }), token);
   assert.equal((await call("portalJoin", form(), { token: rep() })).status, 401);
   assert.equal((await send({ password: "12345678" })).reason, "weak_password");
   assert.equal((await send({ branchId: "nope" })).reason, "bad_branch");
@@ -321,6 +369,7 @@ test("sign-up: pick a branch, wait, approved for the branch the super admin says
   assert.deepEqual((await approve()).result, { ok: true, accountUpdated: true });
   const doc = await person(user.localId);
   assert.deepEqual([doc.kind, doc.status, doc.branchIds, doc.companies], ["marketing", "approved", ["t323-a1"], {}]);
+  assert.equal(doc.manager, false);
   assert.deepEqual(await ok("portalJoin", { action: "status", requestId: second.requestId, track: second.track }),
     { ok: true, status: "approved", role: "marketing" });
   assert.equal((await send()).reason, "already_member");

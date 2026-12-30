@@ -11,8 +11,8 @@ import '../data/portal_people_service.dart';
 import 'branch_codes_screen.dart';
 import 'widgets/admin_page_header.dart';
 import 'widgets/portal_invite_dialog.dart';
-import 'widgets/user_branches_dialog.dart';
 import 'widgets/user_edit_dialog.dart';
+import 'widgets/user_marketing_dialog.dart';
 import 'widgets/user_panel.dart';
 import 'widgets/user_parts.dart';
 
@@ -54,7 +54,7 @@ class _UsersScreenState extends ConsumerState<UsersScreen> with SingleTickerProv
 
   /// The company each request will be approved for, when it was changed.
   final Map<String, String> _approveFor = {};
-  final Map<String, List<PortalBranch>> _approveBranches = {};
+  final Map<String, MarketingPlace> _approvePlace = {};
 
   AppStrings get _strings => AppStrings.of(ref);
   PortalPeopleService get _service => ref.read(portalPeopleServiceProvider);
@@ -210,21 +210,33 @@ class _UsersScreenState extends ConsumerState<UsersScreen> with SingleTickerProv
     if (next != null) await _change(() => _service.update(person.id, next));
   }
 
-  Future<List<PortalBranch>?> _pickBranches(String name, List<PortalBranch> now, {String? note}) =>
-      showDialog<List<PortalBranch>>(
+  Future<MarketingPlace?> _pickPlace(
+    String name,
+    PortalBranch? branch, {
+    required bool manager,
+    String? note,
+  }) =>
+      showDialog<MarketingPlace>(
         context: context,
-        builder: (_) => UserBranchesDialog(
+        builder: (_) => UserMarketingDialog(
           strings: _strings,
           name: name,
-          branches: now,
+          branch: branch,
+          manager: manager,
           chains: _service.chains,
           note: note,
         ),
       );
 
-  Future<void> _editBranches(PortalPerson person) async {
-    final next = await _pickBranches(person.name, person.branches, note: _strings.usersEditNote);
-    if (next != null) await _change(() => _service.updateBranches(person.id, next));
+  Future<void> _editMarketing(PortalPerson person) async {
+    final next = await _pickPlace(
+      person.name,
+      // Accounts of before TAG-367 may have several: one has to be picked.
+      person.branches.length == 1 ? person.branches.single : null,
+      manager: person.manager,
+      note: _strings.usersEditNote,
+    );
+    if (next != null) await _change(() => _service.updateMarketing(person.id, next));
   }
 
   Future<void> _password(PortalPerson person) async {
@@ -559,12 +571,20 @@ class _UsersScreenState extends ConsumerState<UsersScreen> with SingleTickerProv
     ],
   );
 
+  /// Marketing only looks, so the kind says more than «عرض بس».
+  Widget _accessPill(PortalPerson p) => _section == _Section.marketing
+      ? UserPill(
+          _strings.usersMarketingKindShort(p.manager),
+          tone: p.manager ? PillTone.strong : PillTone.plain,
+        )
+      : UserPill.access(_strings, p.canEdit);
+
   Widget _row(PortalPerson p) => UsersCard(
     onTap: () => _open(p, wide: true),
     child: _cells([
       _who(p),
       Text(_placesLine(p), maxLines: 2, overflow: TextOverflow.ellipsis),
-      UserPill.access(_strings, p.canEdit),
+      _accessPill(p),
       Text(_lastLogin(p)),
       UserPill.status(_strings, p.active),
     ]),
@@ -590,7 +610,7 @@ class _UsersScreenState extends ConsumerState<UsersScreen> with SingleTickerProv
               child: Text('${_placesLine(p)} · ${_lastLogin(p)}', maxLines: 2, overflow: TextOverflow.ellipsis),
             ),
             const SizedBox(width: 8),
-            UserPill.access(_strings, p.canEdit),
+            _accessPill(p),
           ],
         ),
       ],
@@ -624,11 +644,11 @@ class _UsersScreenState extends ConsumerState<UsersScreen> with SingleTickerProv
     return UserPanel(
       strings: _strings,
       person: p,
-      kind: role == null ? _strings.usersMarketing : usersRoleName(_strings, role),
+      kind: role == null ? _strings.usersMarketingKind(p.manager) : usersRoleName(_strings, role),
       companies: _companies!,
       service: _service,
       busy: _busy,
-      onEdit: act(() => role == null ? _editBranches(p) : _edit(p, role)),
+      onEdit: act(() => role == null ? _editMarketing(p) : _edit(p, role)),
       onPassword: act(() => _password(p)),
       onStop: act(() => _stop(p)),
       onDelete: act(() => _delete(p)),
@@ -664,8 +684,9 @@ class _UsersScreenState extends ConsumerState<UsersScreen> with SingleTickerProv
 
   Widget _request(JoinRequest r) {
     final company = _approveFor[r.id] ?? r.companySlug;
-    final branches = _approveBranches[r.id] ?? [?r.branch];
-    final kind = r.marketing ? _strings.usersMarketing : usersRoleName(_strings, r.role);
+    // Whoever signs up is staff until the super admin says otherwise.
+    final place = _approvePlace[r.id] ?? (r.branch == null ? null : (branch: r.branch!, manager: false));
+    final kind = r.marketing ? _strings.usersMarketingKind(place?.manager ?? false) : usersRoleName(_strings, r.role);
     return UsersCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -701,13 +722,13 @@ class _UsersScreenState extends ConsumerState<UsersScreen> with SingleTickerProv
           if (r.marketing)
             Row(
               children: [
-                Expanded(child: Text('${_strings.usersBranches}: ${branches.map((b) => b.name).join('، ')}')),
+                Expanded(child: Text('${_strings.usersBranch}: ${place?.branch.name ?? '—'}')),
                 TextButton(
                   onPressed: _busy
                       ? null
                       : () async {
-                          final next = await _pickBranches(r.name, branches);
-                          if (next != null && mounted) setState(() => _approveBranches[r.id] = next);
+                          final next = await _pickPlace(r.name, place?.branch, manager: place?.manager ?? false);
+                          if (next != null && mounted) setState(() => _approvePlace[r.id] = next);
                         },
                   child: Text(_strings.usersEdit),
                 ),
@@ -732,11 +753,11 @@ class _UsersScreenState extends ConsumerState<UsersScreen> with SingleTickerProv
               const SizedBox(width: 8),
               Expanded(
                 child: FilledButton(
-                  onPressed: _busy
+                  onPressed: _busy || (r.marketing && place == null)
                       ? null
                       : () => _change(
                           () => r.marketing
-                              ? _service.approveMarketing(r.id, branches)
+                              ? _service.approveMarketing(r.id, place!)
                               : _service.approve(r.id, company),
                           done: _strings.usersApproved,
                         ),
@@ -1001,11 +1022,16 @@ class _LogViewState extends State<_LogView> {
       final (was, now) = (l.before[slug], l.after[slug]);
       if (was != now) yield '${nameOf(widget.companies, slug)}: ${show(was)} ← ${show(now)}';
     }
+    final (staff, manager) = (l.managerBefore, l.managerAfter);
+    if (manager != null && (l.action == 'approve' || (staff != null && staff != manager))) {
+      yield '${_strings.usersKind}: ${[?staff, manager].map(_strings.usersMarketingKind).join(' ← ')}';
+    }
     String names(List<PortalBranch> all) => all.isEmpty ? '—' : all.map((b) => b.name).join('، ');
-    if (l.branchesBefore.isEmpty && l.branchesAfter.isEmpty) return;
+    final (was, now) = (names(l.branchesBefore), names(l.branchesAfter));
+    if (was == now) return;
     // A refused request never had the branch.
     yield l.action == 'reject'
-        ? '${_strings.usersBranches}: ${names(l.branchesAfter)}'
-        : '${_strings.usersBranches}: ${names(l.branchesBefore)} ← ${names(l.branchesAfter)}';
+        ? '${_strings.usersBranches}: $now'
+        : '${_strings.usersBranches}: $was ← $now';
   }
 }
