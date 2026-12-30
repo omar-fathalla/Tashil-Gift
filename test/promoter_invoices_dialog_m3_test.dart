@@ -7,6 +7,7 @@ import 'package:al_mraay/core/localization/locale_provider.dart';
 import 'package:flutter_localizations/flutter_localizations.dart' as fl;
 import 'package:al_mraay/core/services/ai_receipt_service.dart';
 import 'package:al_mraay/core/services/firebase_service.dart';
+import 'package:al_mraay/core/widgets/rep_app_scope.dart';
 import 'package:al_mraay/features/admin/domain/event_model.dart';
 import 'package:al_mraay/features/client_portal/presentation/widgets/promoter_invoices_dialog.dart';
 import 'package:al_mraay/features/games/presentation/choose_gift_screen.dart';
@@ -76,6 +77,7 @@ Widget _host(
   FakeFirebaseFirestore db, {
   bool admin = false,
   bool dark = false,
+  bool app = false,
   legacy.NavigatorObserver? observer,
 }) =>
     ProviderScope(
@@ -97,6 +99,7 @@ Widget _host(
         ],
         supportedLocales: const [Locale('ar'), Locale('en')],
         locale: const Locale('ar'),
+        builder: (_, c) => app ? RepAppScope(child: c!) : c!,
         home: legacy.Scaffold(body: child),
       ),
     );
@@ -306,6 +309,34 @@ void main() {
             .builder(tester.element(find.byType(legacy.Scaffold).first)) as SpinTheWheelScreen;
         expect(page.prizes, ['الذهب']);
       });
+    }
+
+    // TAG-281: the same actions are one or two words in the rep app.
+    for (final (name, web, short) in [
+      ('choosegift', 'اختيار وتسليم الهدية للعميل الآن', 'اختار'),
+      ('wheel', 'تدوير العجلة لتحديد الهدية', 'لف العجلة'),
+      ('scratch', 'خربشة الكارت لكشف الهدية', 'اكشط'),
+      ('directgift', 'صرف وتسليم الهدية للعميل', 'سلّم الهدية'),
+    ]) {
+      for (final app in [true, false]) {
+        testWidgets('$name: ${app ? 'short in the app' : 'the web text'}', (tester) async {
+          await _size(tester, const Size(360, 780));
+          await tester.pumpWidget(_host(PromoterInvoicesDialog(event: _event()), await _db(), app: app));
+          await tester.pumpAndSettle();
+          _state(tester).debugShowRecheckSuccess(
+            winningCampaign: _event(gameType: name),
+            docId: 'bad1',
+            prizeTitle: 'قسيمة شراء 50 جنيه',
+            resolvedBranchId: 'b1',
+            resolvedBranchName: _branch,
+            onViewAccepted: () {},
+          );
+          await tester.pumpAndSettle();
+          expect(find.text(app ? short : web), findsOneWidget);
+          expect(find.text(app ? 'المقبولة' : 'عرض في المقبولة'), findsAtLeastNWidgets(1));
+          if (app) expect(find.text('عرض في المقبولة'), findsNothing);
+        });
+      }
     }
 
     for (final (name, campaign, awardRounds, screen) in cases) {

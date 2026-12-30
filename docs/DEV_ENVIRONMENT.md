@@ -30,8 +30,8 @@
 |---|---|
 | `.firebaserc` | aliases: `default` و `prod` = `tashil-gift`، و `dev` = `tashil-gift-dev`. الـ default فضل prod، والـ CI دايمًا بيكتب `--project` صريح. |
 | `lib/core/config/app_env.dart` | قراءة `APP_ENV` (الافتراضي prod). أي قيمة غلط زي `dve` بتوقف التطبيق بدل ما يشتغل على الإنتاج. |
-| `lib/firebase_options_dev.dart` | إعدادات Firebase بتاعة dev. فيها الـ config الحقيقي بتاع الـ web app `tashil-gift-dev-web` (خطوة 5). لو أي قيمة رجعت `TODO_`، نسخة dev بتقف وما بتكلمش الإنتاج. |
-| `lib/core/config/firebase_env_options.dart` | بيختار الإعدادات حسب البيئة. نسخة dev من غير إعدادات بتعرض رسالة وما بتكلمش الإنتاج أبدًا. |
+| `lib/firebase_options_dev.dart` | إعدادات Firebase بتاعة dev. فيها الـ config الحقيقي بتاع الـ web app `tashil-gift-dev-web` (خطوة 5) وتطبيق أندرويد `com.tashil.gift.dev`. لو أي قيمة رجعت `TODO_`، نسخة dev بتقف وما بتكلمش الإنتاج. |
+| `lib/core/config/firebase_env_options.dart` | بيختار الإعدادات حسب البيئة. نسخة dev من غير إعدادات، أو نسخة أندرويد الـ flavor بتاعها مش مطابق، بتعرض رسالة وما بتكلمش الإنتاج أبدًا. |
 | `lib/core/widgets/env_badge.dart` | شريط DEV. |
 | `functions/env_config.js` | القيم اللي بتختلف بين البيئتين في Functions (رابط الموقع، الـ origins المسموحة للـ WAHA proxy). الإنتاج بيستخدم نفس القيم القديمة بالظبط. |
 | `functions/.env.tashil-gift-dev` | قيم dev (مش secrets). بيتقري تلقائي مع `--project tashil-gift-dev`. |
@@ -84,6 +84,7 @@ Functions بتعرّف 3 secrets، والنشر بيفشل لو أي واحد م
 | `GEMINI_API_KEY` | مفتاح Gemini جديد للتطوير بحد استخدام قليل (https://aistudio.google.com/apikey) |
 | `WAHA_API_KEY` | قيمة وهمية زي `dev-disabled`، عشان الواتساب يقفل في dev. **ممنوع** نستخدم جلسة واتساب الإنتاج، لأنها هتبعت رسايل لعملاء حقيقيين. |
 | `WAHA_WEBHOOK_SECRET` | أي قيمة عشوائية |
+| `REP_CODE_SECRET` | أي قيمة عشوائية طويلة (أكواد الفروع، TAG-270) |
 
 https://console.cloud.google.com/security/secret-manager?project=tashil-gift-dev
 
@@ -238,5 +239,16 @@ PR على `dev` ← معاينة على dev ← دمج في `dev` ← تجربة
 
 ## 6. ملحوظات
 * `deploy-production.yml` بيبني prod بس، وبيرفض build الـ `env` بتاعه مش `prod`، وبيرفض لو الـ secret بتاع الإنتاج فيه مفتاح `tashil-gift-dev`. وما يعرفش أي secret بتاع dev.
-* النسخة dev على الويب بس حاليًا. Android و iOS بيفضلوا على الإنتاج.
+* النسخة dev على الويب وأندرويد (TAG-238). iOS لسه مالوش تطبيق dev، ونسخة iOS بـ `APP_ENV=dev` بتعرض رسالة وما بتشتغلش.
+* **بناء أندرويد لازم بـ `--flavor`:**
+
+  | | الأمر | الحزمة | المشروع |
+  |---|---|---|---|
+  | dev | `flutter build apk --debug --flavor dev --dart-define=APP_ENV=dev` | `com.tashil.gift.dev` (الاسم على الموبايل «Tashil Gift»، وعلامة DEV جوه التطبيق) | `tashil-gift-dev` |
+  | prod | `flutter build apk --debug --flavor prod` | `com.tashil.gift` | `tashil-gift` |
+
+  أبلكيشن المناديب (TAG-239) بنفس الأوامر ومعاها `-t lib/main_rep.dart`، وكود الشركة للتجربة على dev هو `devco-choco`.
+
+  لو الـ flavor و`APP_ENV` مش متطابقين، أو مفيش flavor، التطبيق بيعرض رسالة وما بيكلمش Firebase. الويب ما بيتأثرش بالـ flavor.
+* إعدادات أندرويد dev مكتوبة بالإيد في `lib/firebase_options_dev.dart`. ما تشغّلش `flutterfire configure`، لأنه بيكتب فوق `lib/firebase_options.dart` بتاع الإنتاج.
 * السكربتات المحلية القديمة اللي كانت بتكلم الإنتاج (`bootstrap-super-admin.js` و `shared_pool_report.js` وغيرهم) اتشالت في TAG-83. إزاي تدي super admin من غيرهم: شوف `docs/05-cloud-functions.md`.

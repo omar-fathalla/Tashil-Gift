@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../../../core/localization/rep_label.dart';
 import '../../../core/services/claim_callable_fallback.dart';
 import '../../../core/services/claim_ledger_resume.dart';
 import '../../../core/services/firebase_service.dart';
@@ -17,6 +18,8 @@ import '../../../core/utils/error_handler.dart';
 import '../../../core/localization/locale_provider.dart';
 import '../../../core/localization/app_strings.dart';
 import '../../../core/widgets/switch_point_branding.dart';
+import '../../../core/widgets/rep_app_scope.dart';
+import 'widgets/chances_card.dart';
 import '../../company_portal/domain/whatsapp_gateway_service.dart';
 import '../../company_portal/domain/whatsapp_winner_notification_service.dart';
 import 'winner_celebration_dialog.dart';
@@ -574,6 +577,7 @@ class _ChooseGiftScreenState extends ConsumerState<ChooseGiftScreen>
         context: context,
         prizeName: selectedPrize,
         remainingChances: _remainingChances,
+        wonPrizes: _wonPrizes,
         nextChanceLabel: isAr
             ? 'اختيار الهدية التالية (متبقي $_remainingChances) 🎁'
             : 'Choose Next Gift ($_remainingChances left) 🎁',
@@ -680,7 +684,7 @@ class _ChooseGiftScreenState extends ConsumerState<ChooseGiftScreen>
                 TextButton(
                   onPressed: () => Navigator.of(dialogCtx).pop(false),
                   child: Text(
-                    isAr ? 'البقاء واختيار هدية' : 'Stay & Pick Gift',
+                    RepLabel.pickGift.or(context, isAr ? 'البقاء واختيار هدية' : 'Stay & Pick Gift'),
                     style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
                   ),
                 ),
@@ -692,7 +696,7 @@ class _ChooseGiftScreenState extends ConsumerState<ChooseGiftScreen>
                   onPressed: () => Navigator.of(dialogCtx).pop(true),
                   icon: const Icon(Icons.exit_to_app_rounded, size: 18),
                   label: Text(
-                    isAr ? 'نعم، إلغاء والعودة' : 'Yes, Cancel & Return',
+                    RepLabel.cancel.or(context, isAr ? 'نعم، إلغاء والعودة' : 'Yes, Cancel & Return'),
                     style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
                   ),
                 ),
@@ -751,14 +755,14 @@ class _ChooseGiftScreenState extends ConsumerState<ChooseGiftScreen>
                 TextButton(
                   onPressed: () => Navigator.of(dialogCtx).pop(false),
                   child: Text(
-                    isAr ? 'متابعة بقية الهدايا' : 'Continue Picking',
+                    RepLabel.goOn.or(context, isAr ? 'متابعة بقية الهدايا' : 'Continue Picking'),
                     style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
                   ),
                 ),
                 FilledButton(
                   onPressed: () => Navigator.of(dialogCtx).pop(true),
                   child: Text(
-                    isAr ? 'نعم، اكتفيت بالهدايا' : 'Yes, Exit Now',
+                    RepLabel.enough.or(context, isAr ? 'نعم، اكتفيت بالهدايا' : 'Yes, Exit Now'),
                     style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
                   ),
                 ),
@@ -786,6 +790,7 @@ class _ChooseGiftScreenState extends ConsumerState<ChooseGiftScreen>
 
   @override
   Widget build(BuildContext context) {
+    final chancesCard = widget.totalChances > 1 && RepAppScope.of(context);
     final colorScheme = Theme.of(context).colorScheme;
     final isAr = ref.isArabic;
     final strings = AppStrings.of(ref);
@@ -823,7 +828,7 @@ class _ChooseGiftScreenState extends ConsumerState<ChooseGiftScreen>
                 onPressed: _handleBackNavigation,
                 icon: const Icon(Icons.close_rounded, size: 18),
                 label: Text(
-                  isAr ? 'إلغاء والعودة' : 'Cancel',
+                  RepLabel.cancel.or(context, isAr ? 'إلغاء والعودة' : 'Cancel'),
                   style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 13),
                 ),
                 style: TextButton.styleFrom(
@@ -896,8 +901,8 @@ class _ChooseGiftScreenState extends ConsumerState<ChooseGiftScreen>
                             : Icon(Icons.check_circle_rounded, size: isMobile ? 18 : 20),
                         label: Text(
                           _isConfirming
-                              ? (isAr ? 'جاري التأكيد...' : 'Confirming...')
-                              : (totalChances > 1
+                              ? RepLabel.confirming.or(context, isAr ? 'جاري التأكيد...' : 'Confirming...')
+                              : RepLabel.confirmGift.or(context, totalChances > 1
                                   ? (_remainingChances > 1
                                       ? (isAr
                                           ? 'تأكيد الهدية ($_currentRound من $totalChances) ➔'
@@ -949,7 +954,7 @@ class _ChooseGiftScreenState extends ConsumerState<ChooseGiftScreen>
                             const SizedBox(height: 16),
                             FilledButton(
                               onPressed: _retryAuthoritativeLedger,
-                              child: Text(isAr ? 'إعادة قراءة السجل' : 'Read the ledger again'),
+                              child: Text(RepLabel.retry.or(context, isAr ? 'إعادة قراءة السجل' : 'Read the ledger again')),
                             ),
                           ],
                         ),
@@ -1009,6 +1014,15 @@ class _ChooseGiftScreenState extends ConsumerState<ChooseGiftScreen>
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
+                                if (chancesCard) ...[
+                                  ChancesCard(
+                                    strings: strings,
+                                    won: _wonPrizes,
+                                    left: _remainingChances,
+                                    boxed: false,
+                                  ),
+                                  const SizedBox(height: 12),
+                                ],
                                 // 1. Top Badges Row: Total Qualified Wins & Remaining Counter
                                 Wrap(
                                   alignment: WrapAlignment.spaceBetween,
@@ -1016,6 +1030,7 @@ class _ChooseGiftScreenState extends ConsumerState<ChooseGiftScreen>
                                   spacing: 8,
                                   runSpacing: 8,
                                   children: [
+                                    if (!chancesCard)
                                     Container(
                                       padding: EdgeInsets.symmetric(
                                         horizontal: isMobile ? 10 : 14,
@@ -1061,7 +1076,7 @@ class _ChooseGiftScreenState extends ConsumerState<ChooseGiftScreen>
                                     Row(
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
-                                        if (totalChances > 1) ...[
+                                        if (totalChances > 1 && !chancesCard) ...[
                                           Container(
                                             padding: EdgeInsets.symmetric(
                                               horizontal: isMobile ? 8 : 12,
@@ -1195,7 +1210,7 @@ class _ChooseGiftScreenState extends ConsumerState<ChooseGiftScreen>
                                 ),
 
                                 // 3. Multi-chance Step Indicators
-                                if (totalChances > 1) ...[
+                                if (totalChances > 1 && !chancesCard) ...[
                                   SizedBox(height: isMobile ? 12 : 14),
                                   Wrap(
                                     spacing: 8,
@@ -1261,7 +1276,7 @@ class _ChooseGiftScreenState extends ConsumerState<ChooseGiftScreen>
                                 ],
 
                                 // 4. Claimed gifts history summary
-                                if (_wonPrizes.isNotEmpty) ...[
+                                if (_wonPrizes.isNotEmpty && !chancesCard) ...[
                                   SizedBox(height: isMobile ? 10 : 12),
                                   Container(
                                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),

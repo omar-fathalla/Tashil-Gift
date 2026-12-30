@@ -1,15 +1,14 @@
-import 'dart:async';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/localization/rep_label.dart';
+import '../../../../core/widgets/rep_app_scope.dart';
 import '../../../../core/widgets/report_scope_line.dart';
 import '../../../../core/design/m3_scope.dart';
 import '../../../../core/design/tokens.dart';
 import '../../../../core/design/widgets/button_group.dart';
 import '../../../../core/design/widgets/dialogs.dart';
-import '../../../../core/design/widgets/loading_indicator.dart';
 import '../../../../core/design/widgets/pos_widgets.dart' show EmptyState;
 import '../../../../core/design/widgets/summary_card.dart';
 import '../../../../core/services/firebase_service.dart';
@@ -20,6 +19,7 @@ import '../../../company_portal/domain/portal_branch_filter.dart';
 import '../../domain/branch_spend.dart';
 import '../../domain/rep_branch_store.dart';
 import 'branch_first.dart';
+import 'branch_spend_view.dart';
 
 /// Gift stock for the delegate: the daily disbursal log (date navigation)
 /// and each branch's remaining stock (TAG-109, M3 kit; `docs/m3-catalog.md`).
@@ -112,16 +112,21 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
 
   FirebaseFirestore? _lastFirestore;
   String? _lastEventId;
+  bool _lastInApp = false;
   Stream<DocumentSnapshot<Map<String, dynamic>>>? _eventDocStream;
 
-  void _ensureStreams(FirebaseFirestore firestore) {
-    if (_lastFirestore == firestore && _lastEventId == widget.event.id && _eventDocStream != null) {
+  /// TAG-280: the rep app also hears when the same numbers are confirmed, to
+  /// take its «saved numbers» line away. The web asks for no extra snapshots.
+  void _ensureStreams(FirebaseFirestore firestore, {required bool inApp}) {
+    if (_lastInApp == inApp &&
+        _lastFirestore == firestore && _lastEventId == widget.event.id && _eventDocStream != null) {
       return;
     }
+    _lastInApp = inApp;
     _lastFirestore = firestore;
     _lastEventId = widget.event.id;
     if (widget.event.id.isNotEmpty) {
-      _eventDocStream = firestore.collection('events').doc(widget.event.id).snapshots();
+      _eventDocStream = firestore.collection('events').doc(widget.event.id).snapshots(includeMetadataChanges: inApp);
     }
   }
 
@@ -250,10 +255,11 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
     final isAr = strings.isAr;
     final currencySymbol = ref.watch(activeCountryProvider).currencySymbolFor(strings.languageCode);
 
+    final inApp = RepAppScope.of(context);
     Stream<DocumentSnapshot<Map<String, dynamic>>>? eventDocStream;
     try {
       final firestore = ref.watch(firestoreProvider);
-      _ensureStreams(firestore);
+      _ensureStreams(firestore, inApp: inApp);
       eventDocStream = _eventDocStream;
     } catch (_) {}
 
@@ -369,6 +375,10 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    if (inApp && (eventSnap.data?.metadata.isFromCache ?? true)) ...[
+                      ReportScopeLine(icon: Icons.sync_rounded, text: strings.repStockSaved),
+                      const SizedBox(height: TashilSpacing.lg),
+                    ],
                     if (_portalBranchMissing) ...[
                       ReportScopeLine(text: strings.portalBranchNotInCampaign(widget.portalBranch!.name)),
                       const SizedBox(height: TashilSpacing.lg),
@@ -400,9 +410,9 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
                       _buildDateFilterBar(context: context, strings: strings),
                       const SizedBox(height: TashilSpacing.md),
                       if (!_branchReady)
-                        const _SpendLoading()
+                        const BranchSpendLoading()
                       else
-                        _SpendLoader(
+                        BranchSpendView(
                           load: ref.watch(branchSpendLoaderProvider),
                           query: BranchSpendQuery(
                             campaignId: widget.event.id,
@@ -413,7 +423,7 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
                           // Not for all branches: that is every claim.
                           refreshOn: currentBranchKey == 'all' ? null : totalRemainingInBranch,
                           failedText: strings.repBalanceLogFailed,
-                          retryText: strings.wheelTryAgain,
+                          retryText: RepLabel.retry.or(context, strings.wheelTryAgain),
                           builder: (spend) {
                             final perRow = spend.perRow(activeBranchPrizes);
                             return [
@@ -515,12 +525,12 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
         items: [
           ButtonGroupItem(
             value: 0,
-            label: strings.promoterDailyDisbursalTab,
+            label: RepLabel.given.or(context, strings.promoterDailyDisbursalTab),
             icon: Icons.query_builder_rounded,
           ),
           ButtonGroupItem(
             value: 1,
-            label: strings.promoterStockBalanceTab,
+            label: RepLabel.stock.or(context, strings.promoterStockBalanceTab),
             icon: Icons.inventory_rounded,
           ),
         ],
@@ -537,7 +547,7 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
       child: FilledButton.tonalIcon(
         onPressed: () => Navigator.of(context).pop(),
         icon: const Icon(Icons.check_rounded),
-        label: Text(strings.closeInventoryDialog),
+        label: Text(RepLabel.close.or(context, strings.closeInventoryDialog)),
       ),
     );
 
@@ -684,7 +694,7 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
                 children: [
                   ActionChip(
                     avatar: Icon(Icons.today_rounded, color: scheme.primary),
-                    label: Text(strings.repBalanceBackToToday),
+                    label: Text(RepLabel.today.or(context, strings.repBalanceBackToToday)),
                     onPressed: () {
                       final now = DateTime.now();
                       setState(() {
@@ -968,140 +978,4 @@ bool _firstStrongIsRtl(String text) {
     }
   }
   return false;
-}
-
-/// Asks the server for one view of the log and shows it (TAG-220). The last
-/// numbers of the same campaign, branch and day show at once, with their time
-/// and whether they are being updated (TAG-237).
-class _SpendLoader extends ConsumerStatefulWidget {
-  const _SpendLoader({
-    required this.load,
-    required this.query,
-    required this.refreshOn,
-    required this.failedText,
-    required this.retryText,
-    required this.builder,
-  });
-
-  final BranchSpendLoader load;
-  final BranchSpendQuery query;
-
-  /// Asks again when it changes; changes close together ask once.
-  final Object? refreshOn;
-  final String failedText;
-  final String retryText;
-  final List<Widget> Function(BranchSpend spend) builder;
-
-  @override
-  ConsumerState<_SpendLoader> createState() => _SpendLoaderState();
-}
-
-class _SpendLoaderState extends ConsumerState<_SpendLoader> {
-  static const _refreshDelay = Duration(milliseconds: 1500);
-
-  ({BranchSpend spend, DateTime at})? _shown;
-  bool _loading = false;
-  bool _failed = false;
-  Timer? _refresh;
-
-  /// Only the last request may change the screen.
-  int _request = 0;
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  @override
-  void didUpdateWidget(_SpendLoader old) {
-    super.didUpdateWidget(old);
-    if (old.query != widget.query) {
-      _load();
-    } else if (old.refreshOn != widget.refreshOn) {
-      _refresh?.cancel();
-      _refresh = Timer(_refreshDelay, () {
-        setState(() {
-          _load(afterRunning: true);
-        });
-      });
-    }
-  }
-
-  @override
-  void dispose() {
-    _refresh?.cancel();
-    super.dispose();
-  }
-
-  Future<void> _load({bool afterRunning = false}) async {
-    _refresh?.cancel();
-    final request = ++_request;
-    final cache = ref.read(branchSpendCacheProvider);
-    final query = widget.query;
-    _shown = cache.last(query);
-    _loading = true;
-    var failed = false;
-    try {
-      await cache.load(widget.load, query, afterRunning: afterRunning);
-    } catch (e) {
-      failed = true;
-      debugPrint('branchGiftSpend failed: $e');
-    }
-    if (!mounted || request != _request) return;
-    setState(() {
-      _failed = failed;
-      _shown = cache.last(query);
-      _loading = false;
-    });
-  }
-
-  void _retry() => setState(() {
-        _load();
-      });
-
-  @override
-  Widget build(BuildContext context) {
-    final shown = _shown;
-    if (shown == null) {
-      if (_loading) return const _SpendLoading();
-      return EmptyState(
-        icon: Icons.cloud_off_rounded,
-        title: widget.failedText,
-        action: FilledButton.tonalIcon(
-          onPressed: _retry,
-          icon: const Icon(Icons.refresh_rounded),
-          label: Text(widget.retryText),
-        ),
-      );
-    }
-    final strings = AppStrings.of(ref);
-    final time = MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(shown.at));
-    final failed = _failed && !_loading;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        ReportScopeLine(
-          icon: _loading ? Icons.sync_rounded : (failed ? Icons.cloud_off_rounded : Icons.check_circle_outline_rounded),
-          text: _loading
-              ? strings.repBalanceUpdating(time)
-              : (failed ? strings.repBalanceNotUpdated(time) : strings.repBalanceUpdatedAt(time)),
-          actionLabel: failed ? widget.retryText : null,
-          onAction: failed ? _retry : null,
-        ),
-        const SizedBox(height: TashilSpacing.md),
-        ...widget.builder(shown.spend),
-      ],
-    );
-  }
-}
-
-class _SpendLoading extends StatelessWidget {
-  const _SpendLoading();
-
-  @override
-  Widget build(BuildContext context) => const Padding(
-        padding: EdgeInsets.all(TashilSpacing.xl),
-        child: Center(child: DelayedLoadingIndicator()),
-      );
 }

@@ -23,9 +23,9 @@ const String kAppCheckRecaptchaSiteKey = String.fromEnvironment(
 
 /// Activates Firebase App Check.
 ///
-/// Release builds use Play Integrity (Android), App Attest (Apple), and
-/// reCAPTCHA Enterprise (web). Debug builds use the App Check debug providers
-/// so a local debug token can be registered in the Firebase console.
+/// Android follows the environment, see [androidAppCheckProvider]. Apple uses
+/// App Attest (debug builds: the debug provider) and the web uses reCAPTCHA
+/// Enterprise.
 ///
 /// Web activation is skipped only if [kAppCheckRecaptchaSiteKey] is empty.
 /// Callable functions still reject requests that arrive without an App Check token.
@@ -44,9 +44,21 @@ Future<void> activateFirebaseAppCheck({FirebaseApp? app}) async {
           : FirebaseAppCheck.instanceFor(app: app),
     );
   } catch (e) {
-    debugPrint('App Check activation failed: $e');
+    // TAG-240: the code only; the text of a debug provider can hold its token.
+    debugPrint(
+      'App Check activation failed: ${e is FirebaseException ? e.code : e.runtimeType}',
+    );
   }
 }
+
+/// TAG-240: the environment decides, not the build mode. A dev build is
+/// installed outside Google Play, where Play Integrity gives no token, so any
+/// dev build uses the debug provider (its token must first be registered in
+/// the tashil-gift-dev console). Production never does, even in a debug build.
+AndroidAppCheckProvider androidAppCheckProvider({bool isDev = kIsDevEnv}) =>
+    isDev
+    ? const AndroidDebugProvider()
+    : const AndroidPlayIntegrityProvider();
 
 /// TAG-258: the web plugin never turns the SDK's own token refresh on, so a
 /// token was only replaced after it had expired, in the middle of a scan.
@@ -56,9 +68,7 @@ Future<void> activateFirebaseAppCheck({FirebaseApp? app}) async {
 @visibleForTesting
 Future<void> startAppCheck(FirebaseAppCheck appCheck) async {
   await appCheck.activate(
-    providerAndroid: kDebugMode
-        ? const AndroidDebugProvider()
-        : const AndroidPlayIntegrityProvider(),
+    providerAndroid: androidAppCheckProvider(),
     providerApple: kDebugMode
         ? const AppleDebugProvider()
         : const AppleAppAttestProvider(),

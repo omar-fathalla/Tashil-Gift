@@ -128,6 +128,6 @@ flutter build web --release          # الناتج في build/web (ده الل�
 ## أسرار وإعدادات
 
 * العميل: `lib/firebase_options.dart` (web config عام، مش سر).
-* السيرفر: `GEMINI_API_KEY`, `WAHA_API_KEY`, `WAHA_WEBHOOK_SECRET` في Secret Manager (`firebase functions:secrets:set NAME`).
+* السيرفر: `GEMINI_API_KEY`, `WAHA_API_KEY`, `WAHA_WEBHOOK_SECRET`, `REP_CODE_SECRET` في Secret Manager (`firebase functions:secrets:set NAME`).
 * `WAHA_BACKEND_URL` (افتراضي `https://waha.sw-point.com`).
 * GitHub secret: `FIREBASE_SERVICE_ACCOUNT_TASHIL_GIFT` (النشر).

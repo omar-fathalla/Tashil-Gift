@@ -85,4 +85,4 @@ lib/
 
 ## Cloud Functions
 
-مجلد `functions/` (CommonJS، Node 22، `firebase-functions` v7 gen2). كل الدوال في `index.js` أو بتتصدّر منه. الأسرار: `GEMINI_API_KEY`, `WAHA_API_KEY`, `WAHA_WEBHOOK_SECRET`. التفاصيل في [05-cloud-functions.md](05-cloud-functions.md).
+مجلد `functions/` (CommonJS، Node 22، `firebase-functions` v7 gen2). كل الدوال في `index.js` أو بتتصدّر منه. الأسرار: `GEMINI_API_KEY`, `WAHA_API_KEY`, `WAHA_WEBHOOK_SECRET`, `REP_CODE_SECRET`. التفاصيل في [05-cloud-functions.md](05-cloud-functions.md).

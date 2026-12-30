@@ -102,6 +102,9 @@ class RepBranchStore {
     } catch (_) {}
   }
 
+  /// TAG-270: the branch the rep app signed in with becomes the last choice.
+  Future<void> remember(PortalBranchOption branch) => save(branch, PortalBranchIndex.build(const []), const []);
+
   /// Forgets [branch] for [events], and as the last choice when it is that.
   Future<void> clear(PortalBranchOption branch, List<EventModel> events) async {
     try {
@@ -146,12 +149,17 @@ class RepBranchStore {
 
 /// TAG-198: gifts left for [branch] in [event], from the campaign already in
 /// memory. Null when the campaign tracks no stock.
-int? repBranchUnits(EventModel event, PortalBranchOption branch) {
+int? repBranchUnits(EventModel event, PortalBranchOption branch) =>
+    event.remainingUnitsForBranch(repBranchKey(event, branch));
+
+/// What [branch] is called in [event]'s stock rows: its id where the campaign
+/// knows it, else the campaign's name for it.
+String repBranchKey(EventModel event, PortalBranchOption branch) {
   final id = branch.id.toLowerCase();
   final known = id.isNotEmpty &&
       (event.branchIds.any((b) => b.trim().toLowerCase() == id) ||
           event.allocatedPrizes.any((p) => p.branchId.trim().toLowerCase() == id));
-  return event.remainingUnitsForBranch(known ? branch.id : branch.nameIn(event) ?? branch.name);
+  return known ? branch.id : branch.nameIn(event) ?? branch.name;
 }
 
 /// TAG-198: the receipt's branches that are certain and are not [mine]. More

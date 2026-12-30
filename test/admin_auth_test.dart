@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:al_mraay/features/admin/data/branch_codes_service.dart';
+import 'package:al_mraay/features/admin/presentation/branch_codes_screen.dart';
+import 'package:al_mraay/features/games/presentation/game_types_screen.dart';
 import 'package:al_mraay/core/localization/app_strings.dart';
 import 'package:al_mraay/core/services/firebase_service.dart';
 import 'package:al_mraay/features/auth/presentation/auth_screen.dart';
@@ -148,6 +151,48 @@ void main() {
       expect(find.byType(AdminDashboardScreen), findsOneWidget);
       expect(find.byType(AuthScreen), findsNothing);
     });
+
+    for (final superAdmin in [true, false]) {
+      testWidgets('TAG-270: branch codes tab, super admin: $superAdmin', (tester) async {
+        tester.view.physicalSize = const Size(1280, 1600);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              adminSessionEmailProvider.overrideWith((ref) => 'support@switchpoint.com'),
+              isAdminProvider.overrideWithValue(true),
+              isSuperAdminProvider.overrideWithValue(superAdmin),
+              firestoreProvider.overrideWithValue(FakeFirebaseFirestore()),
+              firebaseAuthProvider.overrideWithValue(MockFirebaseAuth()),
+              aiProductDiscoveryServiceProvider.overrideWithValue(_FakeDiscovery()),
+              branchCodesServiceProvider.overrideWithValue(
+                BranchCodesService(call: (_) async => {'chains': <Object>[], 'rows': <Object>[]}),
+              ),
+            ],
+            child: const MaterialApp(home: AdminDashboardScreen()),
+          ),
+        );
+        await tester.pump();
+        final rail = find.byType(NavigationRail);
+        Future<void> open(String label) async {
+          await tester.tap(find.descendant(of: rail, matching: find.text(label)));
+          await tester.pump(const Duration(milliseconds: 500));
+        }
+
+        expect(find.descendant(of: rail, matching: find.text('أكواد الفروع')), superAdmin ? findsOneWidget : findsNothing);
+        if (superAdmin) {
+          await open('أكواد الفروع');
+          expect(find.byType(BranchCodesScreen), findsOneWidget);
+          expect(tester.widget<NavigationRail>(rail).selectedIndex, 4);
+        }
+        // The tabs after it still open their own page.
+        await open('الألعاب');
+        expect(find.byType(GameTypesScreen), findsOneWidget);
+        expect(find.byType(BranchCodesScreen), findsNothing);
+        expect(tester.widget<NavigationRail>(rail).selectedIndex, superAdmin ? 8 : 7);
+      });
+    }
 
     testWidgets('AdminDashboardScreen header removes AI speed test and Preview buttons and renders Profile Menu with Logout', (tester) async {
       tester.view.physicalSize = const Size(1280, 800);

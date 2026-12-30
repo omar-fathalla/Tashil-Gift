@@ -1,0 +1,193 @@
+// TAG-243: the phone app keeps the screen on during a scan, knows when it was
+// hidden, and asks before the back button drops a receipt.
+import 'dart:async';
+
+import 'package:al_mraay/core/localization/app_strings.dart';
+import 'package:al_mraay/core/utils/screen_wake_lock.dart';
+import 'package:al_mraay/core/utils/screen_wake_lock_stub.dart';
+import 'package:al_mraay/features/client_portal/presentation/widgets/leave_scan_question.dart';
+import 'package:al_mraay/features/client_portal/presentation/widgets/receipt_issue_dialog.dart';
+import 'package:cloud_functions/cloud_functions.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+const _states = AppLifecycleState.values;
+
+void main() {
+  final binding = TestWidgetsFlutterBinding.ensureInitialized();
+  late List<String> calls;
+  const backend = ScreenWakeLock.platformBackend;
+
+  Future<void> go(List<AppLifecycleState> states) async {
+    for (final s in states) {
+      binding.handleAppLifecycleStateChanged(s);
+      await pumpEventQueue();
+    }
+  }
+
+  Future<void> away() => go([
+    AppLifecycleState.inactive,
+    AppLifecycleState.hidden,
+    AppLifecycleState.paused,
+  ]);
+  Future<void> back() => go([
+    AppLifecycleState.hidden,
+    AppLifecycleState.inactive,
+    AppLifecycleState.resumed,
+  ]);
+
+  setUp(() async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    await go([AppLifecycleState.resumed]);
+    calls = [];
+    binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      screenAwakeChannel,
+      (call) async {
+        calls.add(call.method);
+        return null;
+      },
+    );
+  });
+  tearDown(() => debugDefaultTargetPlatformOverride = null);
+
+  test('hidden and back are one change each; inactive is none', () async {
+    final a = <bool>[], b = <bool>[];
+    final subs = [
+      backend.visibilityChanges().listen(a.add),
+      backend.visibilityChanges().listen(b.add),
+    ];
+    await go([AppLifecycleState.inactive, AppLifecycleState.resumed]);
+    expect(a, isEmpty);
+    await away();
+    expect(a, [false]);
+    expect(backend.isVisible(), isFalse);
+    await go([AppLifecycleState.hidden, AppLifecycleState.inactive]);
+    expect(a, [false], reason: 'not back yet');
+    await go([AppLifecycleState.resumed]);
+    expect(a, [false, true]);
+    expect(b, a);
+    expect(_states, hasLength(5), reason: 'a new state needs a decision');
+    for (final s in subs) {
+      await s.cancel();
+    }
+  });
+
+  test('three trips away: the flag stays, then goes off once', () async {
+    final body = Completer<void>();
+    final scan = ScreenWakeLock.hold(() => body.future);
+    await pumpEventQueue();
+    for (var i = 0; i < 3; i++) {
+      await away();
+      await back();
+    }
+    expect(calls, ['acquire']);
+    body.complete();
+    await scan;
+    await pumpEventQueue();
+    expect(calls, ['acquire', 'release']);
+  });
+
+  test('two scans at once: off after the last one', () async {
+    final one = Completer<void>(), two = Completer<void>();
+    final first = ScreenWakeLock.hold(() => one.future);
+    final second = ScreenWakeLock.hold(() => two.future);
+    await pumpEventQueue();
+    await away();
+    await back();
+    one.complete();
+    await first;
+    await pumpEventQueue();
+    expect(calls, ['acquire']);
+    two.complete();
+    await second;
+    await pumpEventQueue();
+    expect(calls, ['acquire', 'release']);
+  });
+
+  test('a scan that fails while hidden still lets go', () async {
+    final body = Completer<void>();
+    final scan = ScreenWakeLock.hold(() => body.future);
+    await pumpEventQueue();
+    await away();
+    body.completeError(StateError('x'));
+    await expectLater(scan, throwsStateError);
+    await pumpEventQueue();
+    await back();
+    expect(calls, ['acquire', 'release']);
+  });
+
+  test('releasing one handle twice does not count twice', () async {
+    final a = (await backend.request())!;
+    final b = (await backend.request())!;
+    await backend.release(a);
+    await backend.release(a);
+    expect(calls, ['acquire']);
+    await backend.release(b);
+    expect(calls, ['acquire', 'release']);
+  });
+
+  test('a refused request leaves nothing held', () async {
+    binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      screenAwakeChannel,
+      (call) async => throw PlatformException(code: 'no'),
+    );
+    expect(await backend.request(), isNull);
+    calls = [];
+    binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      screenAwakeChannel,
+      (call) async {
+        calls.add(call.method);
+        return null;
+      },
+    );
+    await backend.release((await backend.request())!);
+    expect(calls, ['acquire', 'release']);
+  });
+
+  test('not on iOS yet', () {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    expect(backend.supported, isFalse);
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    expect(backend.supported, isTrue);
+  });
+
+  test('no connection is not "service unavailable"', () {
+    ReceiptIssueKind of(String message) => classifyReceiptException(
+      FirebaseFunctionsException(code: 'unavailable', message: message),
+    );
+    expect(of('UNAVAILABLE'), ReceiptIssueKind.network);
+    expect(of('The service is unavailable now.'), ReceiptIssueKind.aiUnavailable);
+    expect(
+      of('The scan did not finish; please try again.'),
+      ReceiptIssueKind.aiUnavailable,
+    );
+  });
+
+  testWidgets('the question on a 360dp phone', (t) async {
+    debugDefaultTargetPlatformOverride = null;
+    t.view.physicalSize = const Size(360, 640);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    for (final lang in ['ar', 'en', 'hi']) {
+      var stayed = 0, left = 0;
+      final s = AppStrings(lang);
+      await t.pumpWidget(
+        MaterialApp(
+          home: LeaveScanQuestion(
+            strings: s,
+            onStay: () => stayed++,
+            onLeave: () => left++,
+          ),
+        ),
+      );
+      await t.tap(find.text(s.repLeaveScanStay));
+      await t.tapAt(const Offset(5, 5));
+      expect((stayed, left), (2, 0));
+      await t.tap(find.text(s.repLeaveScanLeave));
+      expect(left, 1);
+      expect(t.takeException(), isNull);
+    }
+  });
+}

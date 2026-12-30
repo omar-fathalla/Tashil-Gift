@@ -1,3 +1,4 @@
+import '../../features/client_portal/domain/rep_scan_step.dart';
 import 'package:al_mraay/core/config/ai_config.dart';
 import 'package:al_mraay/core/constants/ai_models.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -1507,6 +1508,12 @@ class AppStrings {
     en: "Couldn't open the camera or the photo. Try again or pick from the gallery.",
     hi: 'कैमरा या फ़ोटो नहीं खुल सका। दोबारा कोशिश करें या गैलरी से चुनें।',
   );
+  // TAG-242: Android closed the app while an extra part was being taken.
+  String get retakeReceiptFromStartAlert => _t(
+    ar: 'الأبلكيشن اتقفل والكاميرا مفتوحة. صوّر الفاتورة من الأول.',
+    en: 'The app was closed while the camera was open. Photograph the receipt again from the start.',
+    hi: 'कैमरा खुला रहते हुए ऐप बंद हो गया। रसीद की फ़ोटो शुरू से फिर लें।',
+  );
   String get maxPartsReachedAlert => _t(
     ar: 'الحد الأقصى لأجزاء الفاتورة الواحدة هو 4 أجزاء متتالية.',
     en: 'Maximum number of parts for a single receipt is 4 consecutive images.',
@@ -1661,6 +1668,546 @@ class AppStrings {
     en: 'Upload your purchase receipts and enter the draw',
     hi: 'अपनी खरीद की रसीदें अपलोड करें और ड्रॉ में शामिल हों',
   );
+  // TAG-239: the rep app's start page.
+  String get repEntryBody => _t(
+    ar: 'اكتب كود الشركة أو الصق لينك المندوب اللي وصلك. هتعمل ده مرة واحدة بس.',
+    en: 'Type the company code, or paste the rep link you received. You do this only once.',
+    hi: 'कंपनी कोड लिखें या मिला हुआ प्रतिनिधि लिंक पेस्ट करें। यह सिर्फ़ एक बार करना है।',
+  );
+  String get repEntryField => _t(
+    ar: 'كود الشركة أو اللينك',
+    en: 'Company code or link',
+    hi: 'कंपनी कोड या लिंक',
+  );
+  String get repEntryPaste => _t(ar: 'لصق', en: 'Paste', hi: 'पेस्ट करें');
+  String get repEntrySubmit => _t(ar: 'دخول', en: 'Enter', hi: 'प्रवेश करें');
+  String get repEntryLanguage => _t(ar: 'اللغة', en: 'Language', hi: 'भाषा');
+  String get repEntryEmpty => _t(
+    ar: 'اكتب الكود أو الصق اللينك الأول',
+    en: 'Type the code or paste the link first',
+    hi: 'पहले कोड लिखें या लिंक पेस्ट करें',
+  );
+  String get repEntryInvalid => _t(
+    ar: 'الكود أو اللينك ده غير صالح',
+    en: 'This code or link is not valid',
+    hi: 'यह कोड या लिंक मान्य नहीं है',
+  );
+  String get repEntryNotRepLink => _t(
+    ar: 'ده مش لينك مندوب',
+    en: 'This is not a rep link',
+    hi: 'यह प्रतिनिधि लिंक नहीं है',
+  );
+  String get repEntryOtherEnvironment => _t(
+    ar: 'اللينك ده مش بتاع النسخة دي',
+    en: 'This link is for another version of the app',
+    hi: 'यह लिंक ऐप के दूसरे संस्करण के लिए है',
+  );
+  String get repEntryNoCampaign => _t(
+    ar: 'مفيش حملة شغالة بالكود ده',
+    en: 'No campaign is running for this code',
+    hi: 'इस कोड के लिए कोई अभियान नहीं चल रहा है',
+  );
+  String get repChangeCompany => _t(
+    ar: 'تغيير الفرع',
+    en: 'Change branch',
+    hi: 'शाखा बदलें',
+  );
+  String get repChangeCompanyTitle => _t(
+    ar: 'تغيّر الفرع؟',
+    en: 'Change branch?',
+    hi: 'शाखा बदलें?',
+  );
+  String get repChangeCompanyBody => _t(
+    ar: 'صورة الفاتورة وبيانات العميل اللي على الشاشة هتتمسح.',
+    en: 'The receipt photo and customer details on this page will be cleared.',
+    hi: 'इस पेज की रसीद की फ़ोटो और ग्राहक का विवरण हट जाएगा।',
+  );
+  // TAG-270: the super admin's branch codes page.
+  String get navBranchCodes => _t(
+    ar: 'أكواد الفروع',
+    en: 'Branch codes',
+    hi: 'शाखा कोड',
+  );
+  String get branchCodesTitle => _t(
+    ar: 'أكواد دخول الفروع',
+    en: 'Branch sign-in codes',
+    hi: 'शाखा प्रवेश कोड',
+  );
+  String get branchCodesSubtitle => _t(
+    ar: 'نفس السلاسل والفروع المسجلة عندك. أي فرع جديد يظهر هنا لوحده.',
+    en: 'The chains and branches you already keep. A new branch appears here by itself.',
+    hi: 'आपकी मौजूदा चेन और शाखाएं। नई शाखा यहाँ अपने आप दिखेगी।',
+  );
+  String get branchCodesChains => _t(
+    ar: 'السلاسل',
+    en: 'Chains',
+    hi: 'चेन',
+  );
+  String get branchCodesFirst => _t(
+    ar: 'بتظهر الأول في الأبلكيشن',
+    en: 'Shown first in the app',
+    hi: 'ऐप में सबसे पहले',
+  );
+  String get branchCodesMakeFirst => _t(
+    ar: 'خليها تظهر الأول في الأبلكيشن',
+    en: 'Show first in the app',
+    hi: 'ऐप में सबसे पहले दिखाएं',
+  );
+  String get branchCodesNoBranches => _t(
+    ar: 'مفيش فروع مسجلة في السلسلة دي',
+    en: 'This chain has no branches yet',
+    hi: 'इस चेन में अभी कोई शाखा नहीं है',
+  );
+  String get branchCodesNoChains => _t(
+    ar: 'مفيش سلاسل مسجلة لسه',
+    en: 'No chains yet',
+    hi: 'अभी कोई चेन नहीं है',
+  );
+  String get branchCodesOn => _t(
+    ar: 'شغال',
+    en: 'On',
+    hi: 'चालू',
+  );
+  String get branchCodesOff => _t(
+    ar: 'موقوف',
+    en: 'Stopped',
+    hi: 'बंद',
+  );
+  String get branchCodesNone => _t(
+    ar: 'من غير كود',
+    en: 'No code',
+    hi: 'कोड नहीं',
+  );
+  String get branchCodesCreate => _t(
+    ar: 'اعمل كود',
+    en: 'Create code',
+    hi: 'कोड बनाएं',
+  );
+  String get branchCodesNew => _t(
+    ar: 'كود جديد',
+    en: 'New code',
+    hi: 'नया कोड',
+  );
+  String get branchCodesStop => _t(
+    ar: 'إيقاف',
+    en: 'Stop',
+    hi: 'बंद करें',
+  );
+  String get branchCodesTwoCodes => _t(
+    ar: 'الفرع ده ليه كودين شغالين. اعمل كود جديد علشان يفضل واحد بس.',
+    en: 'This branch has two working codes. Create a new code to keep only one.',
+    hi: 'इस शाखा के दो चालू कोड हैं। केवल एक रखने के लिए नया कोड बनाएं।',
+  );
+  String get branchCodesOnce => _t(
+    ar: 'انسخه دلوقتي وابعته للفرع. مش هيظهر تاني، ولو ضاع اعمل كود جديد.',
+    en: 'Copy it now and send it to the branch. It is not shown again; if it is lost, create a new one.',
+    hi: 'इसे अभी कॉपी करके शाखा को भेजें। यह दोबारा नहीं दिखेगा; खो जाए तो नया कोड बनाएं।',
+  );
+  String get branchCodesOnceAll => _t(
+    ar: 'انسخهم دلوقتي. مش هيظهروا تاني.',
+    en: 'Copy them now. They are not shown again.',
+    hi: 'इन्हें अभी कॉपी करें। ये दोबारा नहीं दिखेंगे।',
+  );
+  String get branchCodesAllTitle => _t(
+    ar: 'أكواد الفروع الجديدة',
+    en: 'New branch codes',
+    hi: 'नए शाखा कोड',
+  );
+  String get branchCodesCopy => _t(
+    ar: 'نسخ',
+    en: 'Copy',
+    hi: 'कॉपी',
+  );
+  String get branchCodesCopied => _t(
+    ar: 'اتنسخ',
+    en: 'Copied',
+    hi: 'कॉपी हो गया',
+  );
+  String get branchCodesDone => _t(
+    ar: 'تمام',
+    en: 'Done',
+    hi: 'ठीक है',
+  );
+  String get branchCodesCancel => _t(
+    ar: 'إلغاء',
+    en: 'Cancel',
+    hi: 'रद्द करें',
+  );
+  String get branchCodesOldStops => _t(
+    ar: 'الكود القديم هيقف.',
+    en: 'The old code stops working.',
+    hi: 'पुराना कोड बंद हो जाएगा।',
+  );
+  String get branchCodesStay => _t(
+    ar: 'يفضلوا داخلين',
+    en: 'Keep them signed in',
+    hi: 'प्रवेश बना रहे',
+  );
+  String get branchCodesStayWhy => _t(
+    ar: 'الكود ضاع، أو مندوب جديد جاي',
+    en: 'The code was lost, or a new rep is coming',
+    hi: 'कोड खो गया, या नया प्रतिनिधि आ रहा है',
+  );
+  String get branchCodesLeave => _t(
+    ar: 'يخرجوا كلهم',
+    en: 'Sign them all out',
+    hi: 'सबको बाहर करें',
+  );
+  String get branchCodesLeaveWhy => _t(
+    ar: 'مندوب ساب الشغل أو الكود اتسرّب',
+    en: 'A rep left, or the code leaked',
+    hi: 'प्रतिनिधि ने काम छोड़ा या कोड लीक हुआ',
+  );
+  String get branchCodesMake => _t(
+    ar: 'اعمل الكود',
+    en: 'Create the code',
+    hi: 'कोड बनाएं',
+  );
+  String get branchCodesStopBody => _t(
+    ar: 'الكود هيقف، وكل الموبايلات اللي داخلة بيه هتخرج.',
+    en: 'The code stops, and every phone signed in with it is signed out.',
+    hi: 'कोड बंद हो जाएगा और इससे जुड़े सभी फ़ोन बाहर हो जाएंगे।',
+  );
+  String get branchCodesNameTitle => _t(
+    ar: 'اسم السلسلة بالإنجليزي',
+    en: 'Chain name in English',
+    hi: 'चेन का अंग्रेज़ी नाम',
+  );
+  String get branchCodesNameHint => _t(
+    ar: 'بيظهر للمندوب في الأبلكيشن. لو فاضي بيظهر الاسم العربي.',
+    en: 'Shown to the rep in the app. If empty, the Arabic name is shown.',
+    hi: 'ऐप में प्रतिनिधि को दिखता है। खाली हो तो अरबी नाम दिखता है।',
+  );
+  String get branchCodesSave => _t(
+    ar: 'حفظ',
+    en: 'Save',
+    hi: 'सहेजें',
+  );
+  String get branchCodesRefresh => _t(
+    ar: 'تحديث',
+    en: 'Refresh',
+    hi: 'रीफ़्रेश करें',
+  );
+  String get branchCodesUnsure => _t(
+    ar: 'مفيش رد من السيرفر. حدّث الصفحة وشوف حالة الفرع قبل ما تعيد.',
+    en: 'No answer from the server. Refresh and check the branch before trying again.',
+    hi: 'सर्वर से जवाब नहीं मिला। दोबारा करने से पहले रीफ़्रेश करके शाखा की स्थिति देखें।',
+  );
+  String get branchCodesFailed => _t(
+    ar: 'ما نفعش. جرّب تاني.',
+    en: 'That did not work. Try again.',
+    hi: 'यह नहीं हुआ। फिर कोशिश करें।',
+  );
+  String branchCodesOneTitle(String branch) => _t(
+    ar: 'كود فرع $branch',
+    en: 'Code of $branch',
+    hi: '$branch का कोड',
+  );
+  String branchCodesNewTitle(String branch) => _t(
+    ar: 'كود جديد لفرع $branch',
+    en: 'New code for $branch',
+    hi: '$branch के लिए नया कोड',
+  );
+  String branchCodesStopTitle(String branch) => _t(
+    ar: 'توقف كود فرع $branch؟',
+    en: 'Stop the code of $branch?',
+    hi: '$branch का कोड बंद करें?',
+  );
+  String branchCodesCreateMissing(int n) => _t(
+    ar: 'اعمل كود للفروع الناقصة ($n)',
+    en: 'Create the missing codes ($n)',
+    hi: 'बाकी कोड बनाएं ($n)',
+  );
+  String branchCodesSomeFailed(int n) => _t(
+    ar: '$n فرع ما اتعملهمش كود. جرّب تاني.',
+    en: '$n branches got no code. Try again.',
+    hi: '$n शाखाओं का कोड नहीं बना। फिर कोशिश करें।',
+  );
+  String branchCodesBranches(int n) => _t(
+    ar: switch (n) {
+      0 => 'مفيش فروع',
+      1 => 'فرع واحد',
+      2 => 'فرعين',
+      <= 10 => '$n فروع',
+      _ => '$n فرع',
+    },
+    en: n == 1 ? '1 branch' : '$n branches',
+    hi: '$n शाखाएं',
+  );
+  String branchCodesPhones(int n) => _t(
+    ar: switch (n) {
+      0 => 'محدش دخل لسه',
+      1 => 'موبايل واحد',
+      2 => 'موبايلين',
+      <= 10 => '$n موبايلات',
+      _ => '$n موبايل',
+    },
+    en: switch (n) {
+      0 => 'Nobody yet',
+      1 => '1 phone',
+      _ => '$n phones',
+    },
+    hi: n == 0 ? 'अभी कोई नहीं' : '$n फ़ोन',
+  );
+  String branchCodesSignedIn(int n) => _t(
+    ar: switch (n) {
+      1 => 'والموبايل اللي داخل دلوقتي؟',
+      2 => 'والموبايلين اللي داخلين دلوقتي؟',
+      _ => 'والموبايلات الـ $n اللي داخلة دلوقتي؟',
+    },
+    en: 'What about the phones signed in now ($n)?',
+    hi: 'अभी जुड़े फ़ोन ($n) का क्या करें?',
+  );
+  // TAG-270: the rep app's branch sign-in.
+  String get repSignInBody => _t(
+    ar: 'اختار فرعك واكتب الكود. مرة واحدة بس.',
+    en: 'Choose your branch and type its code. You do this only once.',
+    hi: 'अपनी शाखा चुनें और उसका कोड लिखें। यह सिर्फ़ एक बार करना है।',
+  );
+  String get repSignInRevoked => _t(
+    ar: 'الدخول وقف على الموبايل ده. اكتب كود الفرع الجديد.',
+    en: 'This phone was signed out. Type the new branch code.',
+    hi: 'इस फ़ोन का प्रवेश बंद हो गया है। शाखा का नया कोड लिखें।',
+  );
+  String get repSignInChain => _t(
+    ar: 'السلسلة',
+    en: 'Chain',
+    hi: 'चेन',
+  );
+  String get repSignInBranch => _t(
+    ar: 'الفرع',
+    en: 'Branch',
+    hi: 'शाखा',
+  );
+  String get repSignInCode => _t(
+    ar: 'كود الفرع',
+    en: 'Branch code',
+    hi: 'शाखा कोड',
+  );
+  String get repSignInCodeHint => _t(
+    ar: '8 أرقام، من المسؤول',
+    en: '8 digits, from your supervisor',
+    hi: '8 अंक, आपके सुपरवाइज़र से',
+  );
+  String get repSignInCodeLength => _t(
+    ar: 'الكود 8 أرقام',
+    en: 'The code has 8 digits',
+    hi: 'कोड 8 अंकों का होता है',
+  );
+  String get repSignInWrongCode => _t(
+    ar: 'الكود مش مظبوط للفرع ده',
+    en: 'This code is not right for this branch',
+    hi: 'यह कोड इस शाखा के लिए सही नहीं है',
+  );
+  String repSignInTooMany(int minutes) => _t(
+    ar: 'محاولات كتير. جرّب تاني بعد $minutes دقيقة',
+    en: 'Too many tries. Try again in $minutes min',
+    hi: 'बहुत ज़्यादा प्रयास। $minutes मिनट बाद फिर कोशिश करें',
+  );
+  String get repSignInDevice => _t(
+    ar: 'تعذّر التحقق من الجهاز. اقفل الأبلكيشن وافتحه تاني',
+    en: 'This phone could not be verified. Close the app and open it again',
+    hi: 'इस फ़ोन की पुष्टि नहीं हो सकी। ऐप बंद करके फिर खोलें',
+  );
+  String get repSignInNoAnswer => _t(
+    ar: 'مفيش رد من السيرفر. اتأكد من النت وجرّب تاني',
+    en: 'No answer from the server. Check the internet and try again',
+    hi: 'सर्वर से जवाब नहीं मिला। इंटरनेट जाँचें और फिर कोशिश करें',
+  );
+  String get repSignInNoBranches => _t(
+    ar: 'مفيش فروع متاحة للدخول دلوقتي. كلّم المسؤول',
+    en: 'No branch is open for sign-in now. Contact your supervisor',
+    hi: 'अभी प्रवेश के लिए कोई शाखा उपलब्ध नहीं है। अपने सुपरवाइज़र से बात करें',
+  );
+  String get repSignInRetry => _t(
+    ar: 'حاول تاني',
+    en: 'Try again',
+    hi: 'पुनः प्रयास',
+  );
+  String get repSignInByLink => _t(
+    ar: 'دخول بلينك',
+    en: 'Use link',
+    hi: 'लिंक से',
+  );
+  String get repCompaniesTitle => _t(
+    ar: 'اختار الشركة',
+    en: 'Choose the company',
+    hi: 'कंपनी चुनें',
+  );
+  String get repCompaniesNone => _t(
+    ar: 'مفيش حملة شغالة في فرعك دلوقتي',
+    en: 'No campaign is running in your branch now',
+    hi: 'अभी आपकी शाखा में कोई अभियान नहीं चल रहा है',
+  );
+  String get repCompaniesRefresh => _t(
+    ar: 'تحديث',
+    en: 'Refresh',
+    hi: 'रीफ़्रेश करें',
+  );
+  String get repChangeBranch => _t(
+    ar: 'تغيير الفرع',
+    en: 'Change branch',
+    hi: 'शाखा बदलें',
+  );
+  // TAG-271: receipts kept without internet.
+  String get repQueueOpening => _t(
+    ar: 'بنفتح الفاتورة المحفوظة',
+    en: 'Opening the saved receipt',
+    hi: 'सहेजी गई रसीद खोली जा रही है',
+  );
+  String get repQueuePhoneHint => _t(
+    ar: 'مطلوب من غير نت، علشان نعرف نكلمه',
+    en: 'Needed with no internet, so we can call them',
+    hi: 'इंटरनेट न होने पर ज़रूरी, ताकि हम कॉल कर सकें',
+  );
+  // TAG-278: the rep app's own menu, home and balance page.
+  String get repMenu => _t(ar: 'القايمة', en: 'Menu', hi: 'मेनू');
+  String get repMenuGuide => _t(ar: 'دليل الحملة', en: 'Campaign guide', hi: 'अभियान गाइड');
+  String get repMenuStock => _t(ar: 'رصيد الهدايا', en: 'Gift balance', hi: 'उपहार स्टॉक');
+  String get repMenuInvoices => _t(ar: 'سجل الفواتير', en: 'Receipts log', hi: 'रसीदों की सूची');
+  String get repMenuSettings => _t(ar: 'الإعدادات', en: 'Settings', hi: 'सेटिंग्स');
+  String get repMenuDarkMode => _t(ar: 'الوضع الداكن', en: 'Dark mode', hi: 'डार्क मोड');
+  String get repMenuCountry =>
+      _t(ar: 'الدولة والعملة', en: 'Country and currency', hi: 'देश और मुद्रा');
+  String get repAppCapture => _t(ar: 'صوّر الفاتورة', en: 'Take a photo of the receipt', hi: 'रसीद की फ़ोटो लें');
+  String get repAppCaptureTip => _t(
+    ar: 'الفاتورة طويلة؟ صوّرها على أجزاء من فوق لتحت',
+    en: 'Long receipt? Photograph it in parts, top to bottom',
+    hi: 'लंबी रसीद? ऊपर से नीचे भागों में फ़ोटो लें',
+  );
+  String get repAppGallery =>
+      _t(ar: 'المعرض', en: 'Gallery', hi: 'गैलरी');
+  String get repAppNextPart => _t(ar: 'جزء تاني', en: 'Next part', hi: 'अगला भाग');
+  String get repAppClear => _t(ar: 'مسح', en: 'Clear', hi: 'साफ़ करें');
+  String repStockGifts(int n) =>
+      _t(ar: _arabicGifts(n), en: n == 1 ? '1 gift' : '$n gifts', hi: '$n उपहार');
+  String get repStockRemaining => _t(ar: 'الباقي', en: 'Left', hi: 'बचे हुए');
+  String get repGivenTotal => _t(ar: 'اتصرف', en: 'Given', hi: 'दिए गए');
+  String get repGivenDay => _t(ar: 'التاريخ', en: 'Date', hi: 'तारीख');
+  String get repGivenYesterday => _t(ar: 'امبارح', en: 'Yesterday', hi: 'कल');
+  String get repGivenAll => _t(ar: 'الكل', en: 'All', hi: 'सभी');
+  String get repGivenOther => _t(ar: 'هدايا تانية', en: 'Other gifts', hi: 'अन्य उपहार');
+  String get repGivenNone =>
+      _t(ar: 'مفيش هدايا اتصرفت', en: 'No gifts were given', hi: 'कोई उपहार नहीं दिया गया');
+  String get repBranchInNoCampaign => _t(
+    ar: 'فرعك مش في الحملة دي',
+    en: 'Your branch is not in this campaign',
+    hi: 'आपकी शाखा इस अभियान में नहीं है',
+  );
+  String get repStockShared => _t(
+    ar: 'رصيد مشترك لكل فروع الحملة',
+    en: 'Shared by all branches of the campaign',
+    hi: 'अभियान की सभी शाखाओं का साझा स्टॉक',
+  );
+  String get repStockEmpty => _t(
+    ar: 'مفيش هدايا متسجلة للفرع ده',
+    en: 'No gifts are set for this branch',
+    hi: 'इस शाखा के लिए कोई उपहार दर्ज नहीं है',
+  );
+  String get repStockUntracked => _t(
+    ar: 'الحملة دي مالهاش أرقام رصيد',
+    en: 'This campaign has no stock numbers',
+    hi: 'इस अभियान में स्टॉक की संख्या नहीं है',
+  );
+  String get repStockSaved => _t(
+    ar: 'أرقام محفوظة على الموبايل، بنحدّثها…',
+    en: 'Numbers saved on this phone, updating…',
+    hi: 'फ़ोन पर सहेजी गई संख्याएँ, अपडेट हो रही हैं…',
+  );
+
+  // TAG-282: the app's scan card.
+  String get repCustomerData => _t(ar: 'بيانات العميل', en: 'Customer', hi: 'ग्राहक');
+  String repScanStep(RepScanStep step) => switch (step) {
+    RepScanStep.prepare => _t(ar: 'بنجهّز الصورة', en: 'Preparing the photo', hi: 'फ़ोटो तैयार हो रही है'),
+    RepScanStep.read => _t(ar: 'بنقرا الفاتورة', en: 'Reading the receipt', hi: 'रसीद पढ़ी जा रही है'),
+    RepScanStep.prices => _t(ar: 'بنراجع الأسعار', en: 'Checking the prices', hi: 'कीमतें जाँची जा रही हैं'),
+    RepScanStep.readAgain => _t(ar: 'بنتأكد تاني', en: 'Checking again', hi: 'दोबारा जाँच हो रही है'),
+    RepScanStep.savePhoto => _t(ar: 'بنحفظ الصورة', en: 'Saving the photo', hi: 'फ़ोटो सहेजी जा रही है'),
+    RepScanStep.gift => _t(ar: 'بنجهّز الهدية', en: 'Preparing the gift', hi: 'उपहार तैयार हो रहा है'),
+  };
+  List<String> get repScanStages => [
+    _t(ar: 'تجهيز', en: 'Prepare', hi: 'तैयारी'),
+    _t(ar: 'قراية', en: 'Read', hi: 'पढ़ना'),
+    _t(ar: 'الهدية', en: 'Gift', hi: 'उपहार'),
+  ];
+  String repScanMoreItems(int n) => _t(
+    ar: n == 1
+        ? 'وكمان صنف'
+        : n == 2
+        ? 'وكمان صنفين'
+        : n <= 10
+        ? 'وكمان $n أصناف'
+        : 'وكمان $n صنف',
+    en: 'And $n more',
+    hi: 'और $n',
+  );
+
+  // TAG-278: the chances card.
+  String _chances(int n) => _t(
+    ar: n == 1
+        ? 'فرصة واحدة'
+        : n == 2
+        ? 'فرصتين'
+        : n <= 10
+        ? '$n فرص'
+        : '$n فرصة',
+    en: n == 1 ? '1 chance' : '$n chances',
+    hi: '$n मौके',
+  );
+  String chancesTitle({required int won, required int left}) {
+    if (left <= 0) {
+      return _t(ar: 'لعبت كل فرصك', en: 'All chances played', hi: 'सभी मौके खेले गए');
+    }
+    if (won == 0) {
+      return _t(ar: 'ليك ${_chances(left)}', en: 'You have ${_chances(left)}', hi: 'आपके पास ${_chances(left)} हैं');
+    }
+    return left == 1
+        ? _t(ar: 'لسه ليك فرصة تانية', en: 'You still have 1 more chance', hi: 'आपके पास 1 मौका और है')
+        : _t(
+            ar: 'لسه ليك ${_chances(left)}',
+            en: 'You still have ${_chances(left)}',
+            hi: 'आपके पास अभी ${_chances(left)} हैं',
+          );
+  }
+
+  String chanceNumber(int n) => _t(ar: 'الفرصة $n', en: 'Chance $n', hi: 'मौका $n');
+  String get chancePlayNow => _t(ar: 'العبها دلوقتي', en: 'Play it now', hi: 'अभी खेलें');
+  String get chanceLater => _t(ar: 'بعدها', en: 'After that', hi: 'इसके बाद');
+  String chancesWonSoFar(String gifts) =>
+      _t(ar: 'كسبت: $gifts', en: 'Won so far: $gifts', hi: 'अब तक जीता: $gifts');
+  // TAG-244: a rep link tapped in another app during a receipt.
+  String get repOpenLinkTitle => _t(
+    ar: 'تفتح اللينك الجديد؟',
+    en: 'Open the new link?',
+    hi: 'नया लिंक खोलें?',
+  );
+  String get repOpenLinkBody => _t(
+    ar: 'فيه فاتورة شغال عليها دلوقتي. لو فتحت اللينك هتقفلها.',
+    en: 'You are working on a receipt. Opening the link will close it.',
+    hi: 'आप एक रसीद पर काम कर रहे हैं। लिंक खोलने पर वह बंद हो जाएगी।',
+  );
+  String get repOpenLinkStay => _t(
+    ar: 'كمّل الفاتورة',
+    en: 'Stay here',
+    hi: 'यहीं रहें',
+  );
+  String get repOpenLinkGo =>
+      _t(ar: 'افتح اللينك', en: 'Open link', hi: 'लिंक खोलें');
+  // TAG-243: the back button while a receipt is being read or saved.
+  String get repLeaveScanTitle => _t(
+    ar: 'الفاتورة لسه بتتفحص',
+    en: 'The receipt is still being checked',
+    hi: 'रसीद की जाँच अभी चल रही है',
+  );
+  String get repLeaveScanBody => _t(
+    ar: 'لو خرجت دلوقتي ممكن الفحص يقف، وهتصوّر الفاتورة تاني.',
+    en: 'If you leave now the check may stop, and you will photograph the receipt again.',
+    hi: 'अभी बाहर जाने पर जाँच रुक सकती है और रसीद की फ़ोटो फिर लेनी होगी।',
+  );
+  String get repLeaveScanLeave =>
+      _t(ar: 'اخرج', en: 'Leave', hi: 'बाहर जाएँ');
+  String get repLeaveScanStay =>
+      _t(ar: 'استنى النتيجة', en: 'Keep waiting', hi: 'इंतज़ार करें');
   // TAG-143: the rep page's auto mode (every company offer is checked).
   String get repAutoAllCampaigns => _t(
     ar: 'كل عروض الشركة',
@@ -4353,6 +4900,20 @@ class AppStrings {
     en: '${_branchOr(branch, 'This branch')} has no gift stock. Please add stock.',
     hi: '${_branchOr(branch, 'इस शाखा')} में उपहार स्टॉक नहीं है। कृपया स्टॉक जोड़ें।',
   );
+
+  /// TAG-240: the app got no device-check token.
+  String get repDeviceCheckTitle => _t(
+    ar: 'تعذّر التحقق من الجهاز',
+    en: 'Device check failed',
+    hi: 'डिवाइस की जाँच नहीं हो सकी',
+  );
+
+  String get repDeviceCheckRetry => _t(
+    ar: 'الفاتورة لسه على الشاشة. تأكد من النت ودوس "حاول مرة أخرى"، ولو اتكررت كلّم المشرف.',
+    en: 'The receipt is still on the screen. Check your connection and tap "Try again". If it repeats, contact your supervisor.',
+    hi: 'रसीद अभी स्क्रीन पर है। इंटरनेट जाँचें और "Try again" दबाएँ। फिर भी न हो तो सुपरवाइज़र से बात करें।',
+  );
+
   String get repBranchNoStockTitle => _t(
     ar: 'الفرع مفيهوش رصيد هدايا',
     en: 'This branch has no gift stock',

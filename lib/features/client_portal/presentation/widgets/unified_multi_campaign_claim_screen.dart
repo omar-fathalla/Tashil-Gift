@@ -6,6 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../../../../core/localization/rep_label.dart';
+import '../../../../core/widgets/rep_app_scope.dart';
 import '../../../../core/utils/receipt_photo_upload.dart';
 import '../../../../core/services/firebase_service.dart';
 import '../../../../core/services/company_gifts_service.dart';
@@ -258,7 +260,7 @@ class _UnifiedMultiCampaignClaimScreenState
             key: const Key('multi-claim-leave-stay'),
             autofocus: true,
             onPressed: () => Navigator.of(ctx).pop(false),
-            child: Text(isAr ? 'ارجع وأعد المحاولة' : 'Go back and retry'),
+            child: Text(RepLabel.retry.or(ctx, isAr ? 'ارجع وأعد المحاولة' : 'Go back and retry')),
           ),
         ],
       ),
@@ -720,7 +722,8 @@ class _UnifiedMultiCampaignClaimScreenState
                                 ),
                                 child: Text(
                                   '${isAr ? 'رقم الفاتورة' : 'Receipt #'}: ${widget.receiptNumber}',
-                                  style: GoogleFonts.robotoMono(
+                                  // TAG-269: the rep app carries Cairo only.
+                                  style: (RepAppScope.of(context) ? GoogleFonts.cairo : GoogleFonts.robotoMono)(
                                     fontSize: 12,
                                     fontWeight: FontWeight.bold,
                                     color: Colors.white,
@@ -759,12 +762,12 @@ class _UnifiedMultiCampaignClaimScreenState
                             : const Icon(Icons.check_circle_rounded, size: 24),
                         label: Text(
                           _isClaiming
-                              ? (isAr ? 'جاري تسليم الجوائز وخصم المخزون...' : 'Disbursing prizes...')
+                              ? RepLabel.giving.or(context, isAr ? 'جاري تسليم الجوائز وخصم المخزون...' : 'Disbursing prizes...')
                               : _claimRetryPending
-                                  ? (isAr
+                                  ? RepLabel.retry.or(context, isAr
                                       ? 'إعادة المحاولة للعروض اللي ماتصرفتش'
                                       : 'Retry the offers not claimed')
-                                  : (isAr
+                                  : RepLabel.giveAll.or(context, isAr
                                       ? 'تأكيد وتسليم كافة الجوائز ($totalGiftsCount جوائز)'
                                       : 'Confirm & Disburse All ($totalGiftsCount Prizes)'),
                           style: GoogleFonts.cairo(
@@ -794,9 +797,12 @@ class _UnifiedMultiCampaignClaimScreenState
                           size: 20,
                         ),
                         label: Text(
-                          isAr
-                              ? 'الرجوع وتصوير / رفع فاتورة أخرى'
-                              : 'Back to Upload / Retake Receipt',
+                          RepLabel.newReceipt.or(
+                            context,
+                            isAr
+                                ? 'الرجوع وتصوير / رفع فاتورة أخرى'
+                                : 'Back to Upload / Retake Receipt',
+                          ),
                           style: GoogleFonts.cairo(
                             fontSize: 15,
                             fontWeight: FontWeight.w600,

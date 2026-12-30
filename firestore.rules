@@ -241,6 +241,46 @@ service cloud.firestore {
       }
     }
 
+    // TAG-271: a photo taken by the rep app has reached the server, during its
+    // campaign. Written once by the rep who took it, never changed by a
+    // client: the claim adds `paid` with the Admin SDK. The rep may ask for an
+    // id that is not there yet, to find out whether a lost reply had arrived.
+    // The 10 minutes between midnight and autoCloseExpiredCampaigns are
+    // accepted here on purpose: the claim itself refuses an ended campaign.
+    match /receipt_inbox/{captureId} {
+      function validCapture(data) {
+        return data.keys().hasOnly(['submittedByUid', 'companySlug', 'campaignId', 'timestamp',
+              'capturedAt', 'parts', 'sha256', 'customerName', 'customerPhone', 'appVersion'])
+          && data.submittedByUid == request.auth.uid
+          && data.timestamp == request.time
+          && (data.capturedAt is timestamp)
+          && data.parts is int && data.parts >= 1 && data.parts <= 20
+          && data.sha256 is list && data.sha256.size() == data.parts
+          && boundedString(data.customerName, 160)
+          && boundedString(data.customerPhone, 32)
+          && boundedString(data.appVersion, 32)
+          && boundedString(data.companySlug, 128) && data.companySlug.size() > 0
+          && campaignIsActive(data.campaignId)
+          && eventData(data.campaignId).companySlug == data.companySlug
+          && eventData(data.campaignId).get('isPromoterActive', true) != false;
+      }
+      allow get: if isAdmin()
+        || (isAnonymous() && (resource == null || resource.data.submittedByUid == request.auth.uid));
+      allow list: if isAdmin();
+      allow create: if isAnonymous()
+        && captureId.matches('^[A-Za-z0-9-]{8,64}$')
+        && validCapture(request.resource.data);
+      allow update: if false;
+      allow delete: if isAdmin();
+    }
+
+    // TAG-271: switches of the rep app. Rule per document: another document
+    // of this collection stays closed until it gets its own.
+    match /rep_app_config/android {
+      allow get: if isAnonymous() || isAdmin();
+      allow write: if isAdmin();
+    }
+
     match /company_gifts/{giftId} {
       allow read: if isAdmin() || sameCompany(resource.data.companySlug);
       allow write: if isAdmin();
