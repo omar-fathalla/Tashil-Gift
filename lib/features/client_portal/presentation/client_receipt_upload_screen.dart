@@ -74,6 +74,8 @@ import 'widgets/campaign_gift_balance_dialog.dart';
 import 'widgets/campaign_brief_dialog.dart';
 import 'widgets/promoter_invoices_dialog.dart';
 import 'widgets/rep_branch_sheet.dart';
+import 'widgets/rep_consent_card.dart';
+import 'widgets/rep_terms_page.dart';
 import 'widgets/change_company_dialog.dart';
 import 'widgets/leave_scan_question.dart';
 import 'widgets/rep_app_menu.dart';
@@ -92,8 +94,10 @@ import '../domain/campaign_picker_mode.dart';
 import '../domain/campaign_min_spend.dart';
 import '../domain/branch_spend.dart';
 import '../domain/rep_app_host.dart';
+import '../../../core/design/bidi.dart';
 import '../domain/rep_branch_stock.dart';
 import '../domain/rep_branch_store.dart';
+import '../domain/rep_consent.dart';
 import '../domain/rep_queue.dart';
 import '../domain/rep_saved_receipt.dart';
 import '../domain/rep_scan_step.dart';
@@ -797,6 +801,7 @@ class _ClientReceiptUploadScreenState
         name: _customerNameController.text.trim(),
         phone: _customerPhoneController.text.toEnglishDigits().trim(),
         photos: photos,
+        consent: _consent,
       ),
     );
     if (!kept) return;
@@ -1413,9 +1418,28 @@ class _ClientReceiptUploadScreenState
   @visibleForTesting
   void debugResetFormForNextCustomer() => _resetFormForNextCustomer();
 
+  // TAG-272: the rep app asks the customer first; the web link does not.
+  bool _agreed = false;
+  bool _marketing = false;
+
+  /// Goes on the receipt being read, also when the page has moved on to the
+  /// next customer before it is written.
+  RepConsent? _consent;
+
+  bool get _asksConsent => widget.appHost != null;
+  Map<String, dynamic> get _consentField => {
+    if (_consent != null) 'consent': _consent!.toReceipt(),
+  };
+
+  void _openTerms() => unawaited(
+    RepTermsPage.open(context, _repCampaigns, _shownCurrency),
+  );
+
   void _resetFormForNextCustomer() {
     _customerNameController.clear();
     _customerPhoneController.clear();
+    _agreed = false;
+    _marketing = false;
     // TAG-120: after the clear() above, so its listener save is cancelled too.
     _clearCustomerDraft();
     _receiptImages.clear();
@@ -2111,6 +2135,13 @@ class _ClientReceiptUploadScreenState
   Future<void> _submitAndValidateReceipt() async {
     // TAG-92: the portal preview never scans or saves receipts.
     if (widget.isPortalPreview) return;
+    // TAG-272: a receipt kept offline was agreed to at its photo.
+    if (_asksConsent && _opened == null && !_agreed) return;
+    _consent = !_asksConsent
+        ? null
+        : _opened != null
+        ? _opened!.consent
+        : RepConsent(marketing: _marketing);
     _keepAfterScan = false;
     await _runGuard.run(() async {
       UpdatePromptGuard.begin();
@@ -3099,6 +3130,7 @@ class _ClientReceiptUploadScreenState
                 photos: photos,
                 initialAiMetadata: {
                   if (_opened != null) 'capture_id': _opened!.captureId,
+                  ..._consentField,
                   'store_chain_detected': result.storeChainDetected,
                   ...ReceiptBranchResolver.firestoreFields(
                     _activeEvent ?? widget.event,
@@ -3504,6 +3536,7 @@ class _ClientReceiptUploadScreenState
         'app_version': AppVersionConfig.appVersion,
         if (RepDeviceId.value.isNotEmpty) 'rep_device_id': RepDeviceId.value,
         if (_opened != null) 'capture_id': _opened!.captureId,
+        ..._consentField,
         ...acceptedReceiptCore(
           result: result,
           campaignId: _activeEvent!.id,
@@ -4965,6 +4998,12 @@ class _ClientReceiptUploadScreenState
                   label: strings.repMenuInvoices,
                   onTap: () => _openInvoices(event),
                 ),
+                RepMenuItem(
+                  identifier: E2eIds.repTerms,
+                  icon: Icons.gavel_rounded,
+                  label: strings.repTermsTitle,
+                  onTap: _openTerms,
+                ),
                 if (_queue?.menuLabel(context) case final label?)
                   RepMenuItem(
                     identifier: E2eIds.repQueue,
@@ -5090,6 +5129,18 @@ class _ClientReceiptUploadScreenState
                       : strings.auditReceiptActionBtn,
                 ),
           onScan: _submitAndValidateReceipt,
+          canScan: !_asksConsent || _agreed,
+          consent: !_asksConsent
+              ? null
+              : RepConsentCard(
+                  strings: strings,
+                  company: Bidi.auto(event.targetCompany),
+                  agreed: _agreed,
+                  marketing: _marketing,
+                  onAgreed: (v) => setState(() => _agreed = v),
+                  onMarketing: (v) => setState(() => _marketing = v),
+                  onTerms: _openTerms,
+                ),
           terms: event.termsAndConditions,
           footer: isMobile ? null : const SwitchPointFooter(),
           // TAG-92: brand portal preview, no picking and no scan button.
@@ -5258,6 +5309,7 @@ class _ClientReceiptUploadScreenState
     if (widget.isPortalPreview) return; // TAG-92: no receipt writes in preview.
     // The page may already be on the next customer when this is written.
     final opened = _opened;
+    final consent = _consentField;
     try {
       final firestore = ref.read(firestoreProvider);
       final receiptNumber = result.receiptNumber.trim();
@@ -5331,6 +5383,7 @@ class _ClientReceiptUploadScreenState
             opened?.phone ??
             _customerPhoneController.text.toEnglishDigits().trim(),
         if (opened != null) 'capture_id': opened.captureId,
+        ...consent,
         'customerName': opened?.name ?? _customerNameController.text.trim(),
         'campaignId': activeEvent.id,
         'submittedByUid': ref.read(firebaseAuthProvider).currentUser?.uid ?? '',

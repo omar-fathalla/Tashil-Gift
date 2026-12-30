@@ -82,6 +82,15 @@ service cloud.firestore {
       return value is string && value.size() <= maxLen;
     }
 
+    // TAG-272: the customer's yes to the terms, from the rep app only. The web
+    // link and older apps send none.
+    function validConsent(consent) {
+      return consent.keys().hasOnly(['termsVersion', 'marketing', 'at'])
+        && boundedString(consent.termsVersion, 40)
+        && consent.marketing is bool
+        && consent.at == request.time;
+    }
+
     // Kept small on purpose: Firestore rejects a rule that evaluates more than
     // 1000 expressions, and receipt documents carry many optional OCR fields.
     function validAnonymousReceipt(data) {
@@ -97,6 +106,7 @@ service cloud.firestore {
         && campaignIsActive(data.campaignId)
         && eventData(data.campaignId).companySlug == data.companySlug
         && data.timestamp == request.time
+        && (!(('consent') in data) || validConsent(data.consent))
         && (!(('receipt_number') in data) || boundedString(data.receipt_number, 80))
         && (!(('customerPhone') in data) || boundedString(data.customerPhone, 32))
         && (!(('customerName') in data) || boundedString(data.customerName, 160))

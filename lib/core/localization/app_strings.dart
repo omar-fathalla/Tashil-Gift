@@ -1,3 +1,4 @@
+import '../../features/client_portal/domain/rep_gift_pick.dart';
 import '../../features/client_portal/domain/rep_scan_step.dart';
 import 'package:al_mraay/core/config/ai_config.dart';
 import 'package:al_mraay/core/constants/ai_models.dart';
@@ -2135,6 +2136,122 @@ class AppStrings {
     en: 'Numbers saved on this phone, updating…',
     hi: 'फ़ोन पर सहेजी गई संख्याएँ, अपडेट हो रही हैं…',
   );
+
+  // TAG-272: consent and terms of the rep app. A temporary text: change
+  // kRepTermsVersion (rep_consent.dart) with every change here.
+  String get repTermsButton => _t(ar: 'الشروط', en: 'Terms', hi: 'शर्तें');
+  String repConsentNotice(String company) => _t(
+    ar: 'بنسجّل الاسم والرقم وصورة الفاتورة عند $company علشان الهدية. الصورة بتقراها خدمة من Google برّه مصر.',
+    en: 'We record the name, number and receipt photo for $company to give the gift. A Google service outside Egypt reads the photo.',
+    hi: 'उपहार देने के लिए नाम, नंबर और रसीद की फ़ोटो $company के लिए दर्ज होती है। फ़ोटो को मिस्र के बाहर Google की सेवा पढ़ती है।',
+  );
+  String get repConsentAgree => _t(
+    ar: 'أنا 18 سنة أو أكتر وموافق على استخدام بياناتي للعرض ده',
+    en: 'I am 18 or older and I agree to the use of my data for this offer',
+    hi: 'मेरी उम्र 18 या अधिक है और मैं इस ऑफ़र के लिए अपने डेटा के उपयोग से सहमत हूँ',
+  );
+  String repConsentMarketing(String company) => _t(
+    ar: 'اختياري: ابعتولي عروض $company',
+    en: 'Optional: send me offers from $company',
+    hi: 'वैकल्पिक: मुझे $company के ऑफ़र भेजें',
+  );
+  String get repTermsTitle => _t(ar: 'شروط العرض', en: 'Offer terms', hi: 'ऑफ़र की शर्तें');
+  String get repTermsDraft => _t(
+    ar: 'نص مؤقت، لسه ما اتراجعش قانونيًا',
+    en: 'Temporary text, not legally reviewed yet',
+    hi: 'अस्थायी पाठ, अभी कानूनी समीक्षा नहीं हुई है',
+  );
+  String repTermsVersion(String version) =>
+      _t(ar: 'نسخة الشروط $version', en: 'Terms version $version', hi: 'शर्तों का संस्करण $version');
+  String repTermsOrganiser(String company) =>
+      _t(ar: 'الشركة المنظمة: $company', en: 'Organiser: $company', hi: 'आयोजक: $company');
+  String repTermsPeriod(String first, String last, {required bool hasFirst, required bool hasLast}) {
+    if (!hasFirst) return _t(ar: 'العرض لحد يوم $last', en: 'Until $last', hi: '$last तक');
+    if (!hasLast) return _t(ar: 'العرض من يوم $first', en: 'From $first', hi: '$first से');
+    return _t(
+      ar: 'العرض من يوم $first لحد يوم $last بتوقيت القاهرة، واليومين داخلين',
+      en: 'From $first to $last, both days included, Cairo time',
+      hi: '$first से $last तक, दोनों दिन शामिल, काहिरा समय',
+    );
+  }
+  String get repTermsAllBranches => _t(
+    ar: 'الفروع: كل فروع السلسلة',
+    en: 'Branches: every branch of the chain',
+    hi: 'शाखाएँ: श्रृंखला की सभी शाखाएँ',
+  );
+  String repTermsBranches(String names) =>
+      _t(ar: 'الفروع: $names', en: 'Branches: $names', hi: 'शाखाएँ: $names');
+  String repTermsMinimum(String amount, String currency) => _t(
+    ar: 'أقل قيمة لمنتجات العرض: $amount $currency',
+    en: 'Lowest total of the offer items: $amount $currency',
+    hi: 'ऑफ़र के उत्पादों की न्यूनतम राशि: $amount $currency',
+  );
+  String repTermsPick(RepGiftPick pick) => switch (pick) {
+    RepGiftPick.wheel => _t(
+      ar: 'العجلة بتختار الهدية عشوائيًا وبفرص متساوية بين أنواع الهدايا الموجودة في الفرع وقتها. ممكن تظهر على العجلة هدايا خلصت من الفرع، ودي ما بتدخلش في الاختيار.',
+      en: 'The wheel picks the gift at random, with equal chances between the kinds of gifts the branch has at that time. It may also show gifts the branch has run out of; those are not part of the pick.',
+      hi: 'पहिया उस समय शाखा में मौजूद उपहारों के प्रकारों में से बराबर संभावना के साथ यादृच्छिक रूप से चुनता है। पहिये पर वे उपहार भी दिख सकते हैं जो शाखा में खत्म हो चुके हैं; वे चुनाव में शामिल नहीं हैं।',
+    ),
+    RepGiftPick.scratch => _t(
+      ar: 'الكارت بيكشف هدية مختارة عشوائيًا وبفرص متساوية بين أنواع الهدايا الموجودة في الفرع وقتها.',
+      en: 'The card shows a gift picked at random, with equal chances between the kinds of gifts the branch has at that time.',
+      hi: 'कार्ड उस समय शाखा में मौजूद उपहारों के प्रकारों में से बराबर संभावना के साथ यादृच्छिक रूप से चुना गया उपहार दिखाता है।',
+    ),
+    RepGiftPick.choose => _t(
+      ar: 'العميل بيختار هديته بنفسه من الهدايا الموجودة في الفرع.',
+      en: 'The customer chooses the gift from what the branch has.',
+      hi: 'ग्राहक शाखा में मौजूद उपहारों में से स्वयं चुनता है।',
+    ),
+    RepGiftPick.direct => _t(
+      ar: 'الهدية محددة في العرض وبتتسلّم على طول، من غير سحب.',
+      en: 'The gift is set by the offer and given at once, with no draw.',
+      hi: 'उपहार ऑफ़र में तय है और बिना ड्रॉ के तुरंत दिया जाता है।',
+    ),
+  };
+  String repTermsGifts(String names) => _t(ar: 'الهدايا: $names', en: 'Gifts: $names', hi: 'उपहार: $names');
+  String get repTermsEveryOffer => _t(ar: 'شروط عامة', en: 'General terms', hi: 'सामान्य शर्तें');
+  List<String> repTermsGeneral(String companies) => [
+    _t(
+      ar: 'المشاركة لأي حد عنده 18 سنة أو أكتر، ومن غير أي رسوم.',
+      en: 'Anyone aged 18 or older may take part. There is no fee.',
+      hi: '18 वर्ष या उससे अधिक उम्र का कोई भी व्यक्ति भाग ले सकता है। कोई शुल्क नहीं है।',
+    ),
+    _t(
+      ar: 'لازم فاتورة كاشير أصلية وواضحة، من فرع مشترك وفي أيام العرض. منتجات العرض بس هي اللي بتتحسب.',
+      en: 'An original, readable till receipt is needed, from a branch in the offer and dated within it. Only the offer items count.',
+      hi: 'ऑफ़र की शाखा और अवधि की असली, साफ़ रसीद ज़रूरी है। केवल ऑफ़र के उत्पाद गिने जाते हैं।',
+    ),
+    _t(
+      ar: 'الفاتورة بتتستخدم مرة واحدة في نفس العرض.',
+      en: 'A receipt is used once in the same offer.',
+      hi: 'एक ही ऑफ़र में रसीद एक बार इस्तेमाल होती है।',
+    ),
+    _t(
+      ar: 'الفاتورة ممكن تترفض لو مش واضحة أو متعدّلة أو متصوّرة من شاشة أو مكتوبة بخط اليد، أو لو الشروط مش متحققة.',
+      en: 'A receipt may be refused if it is unclear, altered, a photo of a screen or handwritten, or if the conditions are not met.',
+      hi: 'रसीद अस्वीकार हो सकती है यदि वह अस्पष्ट, बदली हुई, स्क्रीन की फ़ोटो या हाथ से लिखी हो, या शर्तें पूरी न हों।',
+    ),
+    _t(
+      ar: 'الهدية بتتسلّم في الفرع، وحسب المتاح فيه وقتها.',
+      en: 'The gift is handed over in the branch, from what it has at that time.',
+      hi: 'उपहार शाखा में, उस समय की उपलब्धता के अनुसार दिया जाता है।',
+    ),
+    _t(
+      ar: 'بياناتك: الاسم والرقم وصورة الفاتورة بيتسجلوا لـ $companies علشان الفحص وتسليم الهدية ومنع التكرار. صورة الفاتورة بتقراها خدمة من Google على سيرفرات برّه مصر. العروض ما بتتبعتش غير لو وافقت عليها.',
+      en: 'Your data: the name, number and receipt photo are recorded for $companies to check the receipt, give the gift and stop repeats. A Google service on servers outside Egypt reads the photo. Offers are sent only if you agree to them.',
+      hi: 'आपका डेटा: रसीद की जाँच, उपहार देने और दोहराव रोकने के लिए नाम, नंबर और रसीद की फ़ोटो $companies के लिए दर्ज होती है। फ़ोटो को मिस्र के बाहर के सर्वर पर Google की सेवा पढ़ती है। ऑफ़र केवल आपकी सहमति से भेजे जाते हैं।',
+    ),
+    _t(
+      ar: 'للشكاوى أو تعديل بياناتك أو مسحها: \u2066support@sw-point.com\u2069',
+      en: 'Complaints, or to change or delete your data: support@sw-point.com',
+      hi: 'शिकायत, या अपना डेटा बदलने या हटाने के लिए: support@sw-point.com',
+    ),
+    _t(
+      ar: 'Google وApple مش رعاة للعرض ومالهمش أي علاقة بيه.',
+      en: 'Google and Apple are not sponsors of this offer and are not involved in it.',
+      hi: 'Google और Apple इस ऑफ़र के प्रायोजक नहीं हैं और इससे उनका कोई संबंध नहीं है।',
+    ),
+  ];
 
   // TAG-282: the app's scan card.
   String get repCustomerData => _t(ar: 'بيانات العميل', en: 'Customer', hi: 'ग्राहक');

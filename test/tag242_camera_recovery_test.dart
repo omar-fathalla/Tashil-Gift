@@ -8,6 +8,7 @@ import 'package:al_mraay/core/services/firebase_service.dart';
 import 'package:al_mraay/features/client_portal/domain/rep_entry.dart';
 import 'package:al_mraay/features/client_portal/domain/rep_entry_store.dart';
 import 'package:al_mraay/features/client_portal/presentation/widgets/leave_scan_question.dart';
+import 'package:al_mraay/features/client_portal/presentation/widgets/rep_consent_card.dart';
 import 'package:al_mraay/features/client_portal/presentation/widgets/rep_receipt_capture_view.dart';
 import 'package:al_mraay/features/client_portal/presentation/rep_home_page.dart';
 import 'package:al_mraay/main_rep.dart';
@@ -199,6 +200,8 @@ void main() {
     view.nameController.text = 'Ali';
     view.phoneController.text = '01000000000';
     view.onFieldsChanged();
+    await t.pump();
+    await t.tap(find.byKey(RepConsentCard.agreeKey));
     await t.pump();
     t
         .widget<RepReceiptCaptureView>(find.byType(RepReceiptCaptureView))

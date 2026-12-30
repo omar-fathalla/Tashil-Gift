@@ -24,6 +24,7 @@ const PRESERVE_ON_REPLACE = [
   "claim_stock_sources", "claimed_at", "whatsapp_winner", "chances_earned",
   "status", "is_valid", "rejection_reason", "campaignId", "companySlug",
   "bundle_group_id", "is_multi_campaign_bundle", "handed_over_at", "handed_over_by",
+  "consent",
 ];
 const SERVER_ONLY = new Set([
   ...PRESERVE_ON_REPLACE, "history", "replace_count", "replaced_at",
@@ -60,8 +61,19 @@ function validatePayload(p) {
   if (p.customerName != null && String(p.customerName).length > 160) return "customerName";
   if (p.total_value != null && !(typeof p.total_value === "number" && p.total_value >= 0 && p.total_value < 1e9)) return "total_value";
   if (p.extracted_products != null && !(Array.isArray(p.extracted_products) && p.extracted_products.length <= 80)) return "extracted_products";
+  if (p.consent != null && !(bounded(p.consent.termsVersion, 40) && typeof p.consent.marketing === "boolean")) return "consent";
   if (JSON.stringify(p).length > 200000) return "size";
   return null;
+}
+
+/**
+ * TAG-272: the customer's yes to the terms, sent by the rep app. The time is
+ * the server's; a callable cannot carry it. Undefined for the web link.
+ */
+function consentOf(p) {
+  if (p.consent == null) return undefined;
+  const { termsVersion, marketing } = p.consent;
+  return { termsVersion, marketing, at: FieldValue.serverTimestamp() };
 }
 
 /** Pure merge used by the handler (exported for tests). */
@@ -87,6 +99,8 @@ function buildNewDoc(old, payload, mode, uid) {
     out.game_played = false;
     out.prize_won = null;
     if (old.whatsapp_winner) out.whatsapp_winner = old.whatsapp_winner;
+    const consent = consentOf(payload);
+    if (consent) out.consent = consent; else delete out.consent;
     out.previous_rejection_reason = old.rejection_reason == null ? null : String(old.rejection_reason).slice(0, 500);
   }
   out.replace_count = (Number(old.replace_count) || 0) + 1;

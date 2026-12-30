@@ -322,6 +322,7 @@ class RepQueueController extends ChangeNotifier with WidgetsBindingObserver impl
       sha256: hashes,
       name: capture.name,
       phone: capture.phone,
+      consent: capture.consent,
     );
     try {
       await store.add(item, capture.photos);
@@ -381,6 +382,7 @@ class RepQueueController extends ChangeNotifier with WidgetsBindingObserver impl
       photos: () => server.photos(paths),
       receiptId: item.receiptId,
       customerIsHere: customerIsHere,
+      consent: item.consent,
     );
   }
 

@@ -96,3 +96,18 @@ test("non-anonymous non-staff caller refused; App Check required", async () => {
   await assert.rejects(replaceReceiptHandler(mkDb({}), req({}, { firebase: { sign_in_provider: "password" }, role: "viewer" })), /Not allowed/);
   await assert.rejects(replaceReceiptHandler(mkDb({}), { ...req(), app: undefined }), /App Check/);
 });
+
+test("TAG-272: the consent of a re-uploaded receipt gets the server's time; a wrong one is refused", async () => {
+  const consent = { termsVersion: "v1", marketing: false };
+  const n = buildNewDoc({ status: "rejected" }, { consent: { ...consent, at: "2020-01-01", extra: 1 } }, "reupload", "u");
+  assert.deepStrictEqual(Object.keys(n.consent).sort(), ["at", "marketing", "termsVersion"]);
+  assert.strictEqual(typeof n.consent.at, "object");
+  assert.ok(!("consent" in buildNewDoc({ status: "rejected" }, {}, "reupload", "u")));
+  assert.deepStrictEqual(buildNewDoc({ status: "accepted", consent }, { consent: { termsVersion: "x", marketing: true } }, "replace", "u").consent, consent);
+  const { validatePayload } = require("../receipt_replace");
+  const base = { a: 1, b: 2, c: 3 };
+  assert.strictEqual(validatePayload({ ...base, consent }), null);
+  for (const bad of ["yes", { termsVersion: "v1" }, { termsVersion: "", marketing: true }, { termsVersion: "v".repeat(41), marketing: true }]) {
+    assert.strictEqual(validatePayload({ ...base, consent: bad }), "consent");
+  }
+});

@@ -105,9 +105,16 @@ class RepReceiptCaptureView extends StatelessWidget {
     this.offlineBanner,
     this.queueCard,
     this.phoneHint,
+    this.consent,
+    this.canScan = true,
   });
 
   final AppStrings strings;
+
+  /// TAG-272, the rep app: the customer's yes, above the scan button, which
+  /// stays closed until [canScan].
+  final Widget? consent;
+  final bool canScan;
   final String title;
 
   /// The campaign's name, on a small line under [title].
@@ -364,13 +371,6 @@ class RepReceiptCaptureView extends StatelessWidget {
                       ),
                     ),
                   ),
-                  if (terms.isNotEmpty)
-                    SliverToBoxAdapter(
-                      child: page(
-                        bottom: TashilSpacing.xl,
-                        _TermsCard(title: strings.participationTermsTitle, terms: terms),
-                      ),
-                    ),
                 ],
               ),
             ),
@@ -383,7 +383,10 @@ class RepReceiptCaptureView extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   spacing: TashilSpacing.sm,
-                  children: [scanProgress ?? _scanButton(context)],
+                  children: [
+                    if (scanProgress == null) ?consent,
+                    scanProgress ?? _scanButton(context),
+                  ],
                 ),
               ),
           ],
@@ -888,7 +891,7 @@ class RepReceiptCaptureView extends StatelessWidget {
         style: FilledButton.styleFrom(
           minimumSize: const Size.fromHeight(TashilSizes.posButtonHeight),
         ),
-        onPressed: isScanning ? null : onScan,
+        onPressed: isScanning || !canScan ? null : onScan,
         icon: isScanning
             ? SizedBox.square(
                 dimension: 24,
