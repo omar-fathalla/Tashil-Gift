@@ -102,7 +102,16 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
   final TextEditingController _bulkQtyController = TextEditingController();
   final ScrollController _matrixScrollController = ScrollController();
   String? _selectedBulkGiftKey;
+  /// TAG-303: the campaign on the screen. The portal's default one is taken
+  /// once; after that only the user changes it, so typed numbers stay.
   String? _selectedEventId;
+
+  /// The user chose from the campaigns list, «all campaigns» included.
+  bool _campaignPicked = false;
+
+  /// The selected campaign once it was really on the screen: not in the list
+  /// any more = it was deleted.
+  String? _shownEventId;
   bool _isSaving = false;
   bool _isExporting = false;
   bool _isSettling = false;
@@ -258,24 +267,24 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
   @override
   void didUpdateWidget(covariant BranchStockBalancesScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final effectiveEventId = (widget.lockedEventId != null && widget.lockedEventId!.isNotEmpty)
-        ? widget.lockedEventId
-        : widget.initialEventId;
-    final oldEffectiveEventId = (oldWidget.lockedEventId != null && oldWidget.lockedEventId!.isNotEmpty)
-        ? oldWidget.lockedEventId
-        : oldWidget.initialEventId;
-    if (effectiveEventId != oldEffectiveEventId &&
-        effectiveEventId != null &&
-        effectiveEventId.isNotEmpty) {
-      setState(() {
-        _selectedEventId = effectiveEventId;
-        _selectedSettlementId = null;
-        _controllers.clear();
-        _savedCellValues.clear();
-        _sentCellValues.clear();
-      });
+    if (_filled(widget.lockedEventId) != _filled(oldWidget.lockedEventId)) {
+      for (final c in _controllers.values) {
+        c.dispose();
+      }
+      _controllers.clear();
+      _savedCellValues.clear();
+      _sentCellValues.clear();
+      _selectedSettlementId = null;
+      _campaignPicked = false;
+      _shownEventId = null;
+      _selectedEventId = _filled(widget.lockedEventId) ?? _filled(widget.initialEventId);
+    } else if (_selectedEventId == null && !_campaignPicked) {
+      // The tab opened before the campaigns arrived.
+      _selectedEventId = _filled(widget.initialEventId);
     }
   }
+
+  static String? _filled(String? id) => id == null || id.isEmpty ? null : id;
 
   @override
   void dispose() {
@@ -1098,6 +1107,14 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
     final selected = effectiveSelectedId != null && effectiveSelectedId.isNotEmpty
         ? allEvents.where((e) => e.id == effectiveSelectedId).toList()
         : const <EventModel>[];
+    if (selected.isNotEmpty) _shownEventId = effectiveSelectedId;
+    // TAG-303: never fall back to another campaign the user would type in.
+    if (selected.isEmpty &&
+        effectiveSelectedId != null &&
+        effectiveSelectedId == _shownEventId &&
+        !_queries.blocksExport) {
+      return _buildDeletedCampaign(context, strings);
+    }
     final shown = selected.isNotEmpty ? selected : allEvents;
     _pendingStock.follow(db, shown);
     // For display: the save sends the edited cells only, and the settlement
@@ -1133,6 +1150,46 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
           masterGifts: parse(_gifts, 'gifts', CompanyGiftModel.fromFirestore),
           txDocs: txDocs,
           settlements: settlements,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDeletedCampaign(BuildContext context, AppStrings strings) {
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    return Scaffold(
+      backgroundColor: scheme.surface,
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: Card.outlined(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                children: [
+                  Icon(Icons.campaign_outlined, size: 40, color: scheme.onSurfaceVariant),
+                  const SizedBox(height: 16),
+                  Text(strings.balancesCampaignDeleted, textAlign: TextAlign.center, style: textTheme.titleMedium),
+                  const SizedBox(height: 8),
+                  Text(
+                    strings.balancesCampaignDeletedHint,
+                    textAlign: TextAlign.center,
+                    style: textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+                  ),
+                  const SizedBox(height: 16),
+                  FilledButton(
+                    onPressed: () => setState(() {
+                      _campaignPicked = true;
+                      _selectedEventId = null;
+                      _selectedSettlementId = null;
+                    }),
+                    child: Text(strings.balancesShowOtherCampaigns),
+                  ),
+                ],
+              ),
+            ),
+          ),
         ),
       ),
     );
@@ -2448,6 +2505,7 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
                       ],
                       onChanged: (val) {
                         setState(() {
+                          _campaignPicked = true;
                           _selectedEventId = val;
                           // The settlement list belongs to the campaign shown.
                           _selectedSettlementId = null;

@@ -464,6 +464,10 @@ class ReceiptDeduplicationHelper {
   }) async {
     final payload = Map<String, dynamic>.from(receipt)
       ..removeWhere((k, v) => v is FieldValue);
+    // TAG-272: a callable cannot carry the server time; the server adds it.
+    if (payload['consent'] case final Map<String, dynamic> consent) {
+      payload['consent'] = {...consent}..remove('at');
+    }
     try {
       final res = await scopedFunctions()
           .httpsCallable('replaceReceipt',

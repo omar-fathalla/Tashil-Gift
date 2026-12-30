@@ -180,6 +180,23 @@ describe("anonymous field reps", () => {
     })));
   });
 
+  test("TAG-272: the customer's consent carries the server's time and nothing else", async () => {
+    const yes = { termsVersion: "v1", marketing: false, at: serverTimestamp() };
+    const write = (id, consent) => setDoc(doc(anon(), `receipts_transactions/${id}`), receiptPayload({ consent }));
+    await assertSucceeds(write("consent-ok", yes));
+    for (const [i, bad] of [
+      { ...yes, at: new Date(0) },
+      { termsVersion: "v1", marketing: false },
+      { ...yes, marketing: "no" },
+      { ...yes, termsVersion: "v".repeat(41) },
+      { ...yes, more: 1 },
+      { marketing: true, at: serverTimestamp() },
+      true,
+    ].entries()) {
+      await assertFails(write(`consent-bad-${i}`, bad));
+    }
+  });
+
   test("reads only their own receipt and cannot update or delete it", async () => {
     await assertSucceeds(getDoc(doc(anon(), "receipts_transactions/owned")));
     await assertFails(getDoc(doc(anon(), "receipts_transactions/foreign")));

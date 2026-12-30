@@ -9,6 +9,7 @@ import 'package:al_mraay/core/services/camera_recovery.dart';
 import 'package:al_mraay/core/services/firebase_service.dart';
 import 'package:al_mraay/core/theme/app_theme.dart';
 import 'package:al_mraay/features/client_portal/domain/rep_access.dart';
+import 'package:al_mraay/features/client_portal/domain/rep_consent.dart';
 import 'package:al_mraay/features/client_portal/domain/rep_entry.dart';
 import 'package:al_mraay/features/client_portal/domain/rep_entry_store.dart';
 import 'package:al_mraay/features/client_portal/domain/rep_queue.dart';
@@ -20,6 +21,7 @@ import 'package:al_mraay/features/client_portal/offline/rep_queue_pages.dart';
 import 'package:al_mraay/features/client_portal/offline/rep_queue_store.dart';
 import 'package:al_mraay/features/client_portal/offline/rep_queue_strings.dart';
 import 'package:al_mraay/features/client_portal/presentation/client_receipt_upload_screen.dart';
+import 'package:al_mraay/features/client_portal/presentation/widgets/rep_consent_card.dart';
 import 'package:al_mraay/features/client_portal/presentation/widgets/rep_receipt_capture_view.dart';
 import 'package:al_mraay/features/games/presentation/spin_the_wheel_screen.dart';
 import 'package:al_mraay/main_rep.dart';
@@ -297,6 +299,14 @@ void main() {
     view(t).onFieldsChanged();
     await t.pump();
 
+    // TAG-272: nothing is kept or read before the customer agrees.
+    view(t).onScan();
+    await _settle(t);
+    expect(find.text(_s.phoneMissing), findsNothing);
+    expect(find.text(_s.checkYes), findsNothing);
+    await tap(t, find.byKey(RepConsentCard.agreeKey));
+    await tap(t, find.byKey(RepConsentCard.marketingKey));
+
     // The phone number is the only way to call the customer back.
     view(t).onScan();
     await _settle(t, 40, _shown(find.text(_s.phoneMissing)));
@@ -320,6 +330,9 @@ void main() {
     expect(file.existsSync(), isFalse, reason: 'the camera copy is gone');
     expect(queue.items.single.phone, '01000000482');
     expect(queue.items.single.status, RepQueueStatus.waiting);
+    expect(queue.items.single.consent!.termsVersion, kRepTermsVersion);
+    expect(queue.items.single.consent!.marketing, isTrue);
+    expect(view(t).canScan, isFalse, reason: 'the next customer is asked again');
     expect(back.records, isEmpty);
     expect(lastPlayDayOf(queue.items.single), '9/1');
 

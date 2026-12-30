@@ -1,0 +1,98 @@
+# TAG-246: the rep app's Android dev build still builds, asks for no new
+# permission and speaks https only. Nothing is uploaded, signed for the store or
+# published. Runs only when a file that shapes the Android build changed; the
+# Dart code itself is covered by checks.yml.
+name: android-build
+
+on:
+  pull_request:
+    branches: [dev]
+    paths: &paths
+      - "android/**"
+      - "packages/**"
+      - "pubspec.yaml"
+      - "pubspec.lock"
+      - ".fvmrc"
+      - "lib/main_rep.dart"
+      - "tool/ci/check_android_apk.py"
+      - "tool/ci/test_check_android_apk.py"
+      - ".github/workflows/android-build.yml"
+  push:
+    branches: [dev]
+    paths: *paths
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-build-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android-dev:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+
+      - name: APK check, its own tests
+        run: python3 -m unittest discover -s tool/ci -p "test_check_android_apk.py"
+
+      - name: Flutter version from .fvmrc
+        id: flutter
+        run: echo "version=$(python3 -c "import json; print(json.load(open('.fvmrc'))['flutter'])")" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          flutter-version: ${{ steps.flutter.outputs.version }}
+          channel: stable
+          cache: true
+
+      - name: flutter pub get
+        run: flutter pub get
+
+      # profile: as the phones get it, but with the debug key, so no secret.
+      - name: Build the dev app
+        run: >
+          flutter build apk --profile --flavor dev -t lib/main_rep.dart
+          --dart-define=APP_ENV=dev --target-platform android-arm64
+
+      - name: Where each permission comes from
+        run: |
+          grep -h -A4 "^uses-permission#" build/app/outputs/logs/manifest-merger-dev-profile-report.txt \
+            | grep -v "android:name" || true
+
+      - name: Permissions, https only, package name
+        run: >
+          python3 tool/ci/check_android_apk.py --package com.tashil.gift.dev
+          --apk build/app/outputs/flutter-apk/app-dev-profile.apk
+
+      - name: The dev app with production settings must not build
+        run: |
+          if flutter build apk --profile --flavor dev -t lib/main_rep.dart \
+              --target-platform android-arm64 > mismatch.log 2>&1; then
+            echo "::error::--flavor dev without APP_ENV=dev was built"; exit 1
+          fi
+          grep "Flavor 'dev' was built with APP_ENV=prod" mismatch.log || { cat mismatch.log; exit 1; }
+
+      - name: An emulator build must be debug
+        run: |
+          if flutter build apk --profile --flavor dev -t lib/main_rep.dart \
+              --dart-define=FIREBASE_EMULATOR=true \
+              --target-platform android-arm64 > emulator.log 2>&1; then
+            echo "::error::a profile build for the emulators was built"; exit 1
+          fi
+          grep "FIREBASE_EMULATOR=true needs a debug build" emulator.log || { cat emulator.log; exit 1; }
+
+      - name: Debug builds still pass the check (no compile)
+        working-directory: android
+        run: |
+          dev=$(printf 'APP_ENV=dev' | base64)
+          emulator=$(printf 'FIREBASE_EMULATOR=true' | base64)
+          ./gradlew -q :app:assembleDevDebug --dry-run -Pdart-defines="$dev"
+          ./gradlew -q :app:assembleDevDebug --dry-run -Pdart-defines="$emulator"

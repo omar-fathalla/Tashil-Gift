@@ -862,7 +862,6 @@ final _countedItems = RegExp(r'^\d+ صنف( \S+)* محدد من الكتالوج
 
 /// TAG-131: the rep guide's condition line. A spend rule shows its amount, and
 /// a rule with no trigger text shows how many catalog items it lists, never «[]».
-@visibleForTesting
 String ruleConditionText(
   AppStrings strings,
   PromotionalRuleItem rule,
