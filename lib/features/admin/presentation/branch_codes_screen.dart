@@ -10,7 +10,8 @@ import '../../../core/services/firebase_service.dart';
 import '../../../core/services/retail_chains_service.dart';
 import '../data/branch_codes_service.dart';
 
-/// TAG-270: the rep app's sign-in codes, by chain and branch. Super admin only.
+/// TAG-270: the rep app's sign-in codes, by company (TAG-317), chain and
+/// branch. Super admin only.
 class BranchCodesScreen extends ConsumerStatefulWidget {
   const BranchCodesScreen({super.key});
 
@@ -29,6 +30,7 @@ class _BranchCodesScreenState extends ConsumerState<BranchCodesScreen> {
 
   BranchCodes? _data;
   String? _chainId;
+  String? _company;
   bool _failed = false;
 
   /// The server answered and said no: not a network problem.
@@ -47,11 +49,15 @@ class _BranchCodesScreenState extends ConsumerState<BranchCodesScreen> {
   Future<void> _load() async {
     final request = ++_request;
     try {
-      final data = await _service.status(chainId: _chainId);
+      final data = await _service.status(
+        chainId: _chainId,
+        companySlug: _company,
+      );
       if (!mounted || request != _request) return;
       setState(() {
         _data = data;
         _chainId = data.chainId;
+        _company = data.companySlug;
         _failed = false;
       });
     } catch (e) {
@@ -74,6 +80,18 @@ class _BranchCodesScreenState extends ConsumerState<BranchCodesScreen> {
     });
     unawaited(_load());
   }
+
+  void _pickCompany(String slug) {
+    if (slug == _company || _busy) return;
+    setState(() {
+      _company = slug;
+      _failed = false;
+    });
+    unawaited(_load());
+  }
+
+  String get _companyName =>
+      _data!.companies.where((c) => c.slug == _company).firstOrNull?.name ?? '';
 
   /// Runs [action], then reads the page again whatever happened.
   Future<T?> _run<T>(Future<T> Function() action) async {
@@ -112,44 +130,62 @@ class _BranchCodesScreenState extends ConsumerState<BranchCodesScreen> {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
 
   Future<void> _create(CodesBranch branch) async {
+    final company = _company!, companyName = _companyName;
     var signOutAll = false;
     if (branch.state == BranchCodeState.active) {
       final answer = await showDialog<bool>(
         context: context,
-        builder: (_) => _NewCodeDialog(branch: branch),
+        builder: (_) => _NewCodeDialog(branch: branch, company: companyName),
       );
       if (answer == null || !mounted) return;
       signOutAll = answer;
     }
     final made = await _run(
-      () => _service.create(branch.id, signOutAll: signOutAll),
+      () => _service.create(
+        branch.id,
+        companySlug: company,
+        signOutAll: signOutAll,
+      ),
     );
     if (made == null || !mounted) return;
-    await _show([made]);
+    await _show([made], companyName);
   }
 
   Future<void> _createMissing() async {
     final chainId = _chainId!;
-    final made = await _run(() => _service.createMissing(chainId));
+    final company = _company!, companyName = _companyName;
+    final made = await _run(
+      () => _service.createMissing(chainId, companySlug: company),
+    );
     if (made == null || !mounted) return;
     if (made.failed > 0) _say(_strings.branchCodesSomeFailed(made.failed));
-    if (made.codes.isNotEmpty) await _show(made.codes, many: true);
+    if (made.codes.isNotEmpty) {
+      await _show(made.codes, companyName, many: true);
+    }
   }
 
-  Future<void> _show(List<NewBranchCode> codes, {bool many = false}) =>
-      showDialog<void>(
-        context: context,
-        // Shown once: a tap outside must not lose it.
-        barrierDismissible: false,
-        builder: (_) => _CodesDialog(codes: codes, many: many),
-      );
+  Future<void> _show(
+    List<NewBranchCode> codes,
+    String company, {
+    bool many = false,
+  }) => showDialog<void>(
+    context: context,
+    // Shown once: a tap outside must not lose it.
+    barrierDismissible: false,
+    builder: (_) => _CodesDialog(codes: codes, company: company, many: many),
+  );
 
   Future<void> _stop(CodesBranch branch) async {
+    final company = _company!, companyName = _companyName;
     final yes = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text(_strings.branchCodesStopTitle(branch.name)),
-        content: Text(_strings.branchCodesStopBody),
+        content: _withCompany(
+          context,
+          companyName,
+          Text(_strings.branchCodesStopBody),
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
@@ -163,7 +199,7 @@ class _BranchCodesScreenState extends ConsumerState<BranchCodesScreen> {
       ),
     );
     if (yes != true || !mounted) return;
-    await _run(() => _service.disable(branch.id));
+    await _run(() => _service.disable(branch.id, companySlug: company));
   }
 
   Future<void> _rename(CodesChain chain) async {
@@ -197,16 +233,30 @@ class _BranchCodesScreenState extends ConsumerState<BranchCodesScreen> {
                   _failed ? _error() : const Center(child: CircularProgressIndicator())
                 else if (data.chains.isEmpty)
                   Text(_strings.branchCodesNoChains, textAlign: TextAlign.center)
+                else if (data.companies.isEmpty)
+                  Text(_strings.branchCodesNoCompanies, textAlign: TextAlign.center)
                 else if (wide)
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      SizedBox(width: 320, child: _chains(data)),
+                      SizedBox(
+                        width: 320,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _companyMenu(data),
+                            const SizedBox(height: 16),
+                            _chains(data),
+                          ],
+                        ),
+                      ),
                       const SizedBox(width: 16),
                       Expanded(child: _branches(data)),
                     ],
                   )
                 else ...[
+                  _companyMenu(data),
+                  const SizedBox(height: 16),
                   _chainMenu(data),
                   const SizedBox(height: 16),
                   _branches(data),
@@ -307,6 +357,27 @@ class _BranchCodesScreenState extends ConsumerState<BranchCodesScreen> {
     return notes.isEmpty ? null : Text(notes.join('\n'));
   }
 
+  Widget _companyMenu(BranchCodes data) => DropdownMenu<String>(
+    key: const ValueKey('codes-company-menu'),
+    expandedInsets: EdgeInsets.zero,
+    menuHeight: 400,
+    enabled: !_busy,
+    requestFocusOnTap: false,
+    leadingIcon: const Icon(Icons.business_center_outlined),
+    label: Text(_strings.branchCodesCompany),
+    initialSelection: _company,
+    onSelected: (slug) {
+      if (slug != null) _pickCompany(slug);
+    },
+    dropdownMenuEntries: [
+      for (final c in data.companies)
+        DropdownMenuEntry(
+          value: c.slug,
+          label: c.running ? c.name : _strings.branchCodesIdleCompany(c.name),
+        ),
+    ],
+  );
+
   Widget _chainMenu(BranchCodes data) => DropdownMenu<String>(
     key: const ValueKey('codes-chain-menu'),
     expandedInsets: EdgeInsets.zero,
@@ -326,10 +397,12 @@ class _BranchCodesScreenState extends ConsumerState<BranchCodesScreen> {
   Widget _branches(BranchCodes data) {
     final chain = data.chains.where((c) => c.id == _chainId).firstOrNull;
     if (chain == null) return const SizedBox.shrink();
-    // The rows of the chain picked before are never shown under this one.
-    final loaded = data.chainId == _chainId;
+    // The rows of what was picked before are never shown under this choice.
+    final loaded = data.chainId == _chainId && data.companySlug == _company;
     final missing = loaded
-        ? data.rows.where((r) => r.state == BranchCodeState.none).length
+        ? data.rows
+              .where((r) => r.running && r.state == BranchCodeState.none)
+              .length
         : 0;
     return _card(
       Column(
@@ -480,6 +553,16 @@ class _BranchCodesScreenState extends ConsumerState<BranchCodesScreen> {
                     ],
                   ),
           ),
+          if (active && !r.running)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                _strings.branchCodesNotRunning,
+                style: _text.bodySmall?.copyWith(
+                  color: _colors.onSurfaceVariant,
+                ),
+              ),
+            ),
           if (r.activeCodes > 1)
             Padding(
               padding: const EdgeInsets.only(top: 4),
@@ -524,11 +607,23 @@ class _BranchCodesScreenState extends ConsumerState<BranchCodesScreen> {
   }
 }
 
+/// The company's name above [child]: a code belongs to one company.
+Widget _withCompany(BuildContext context, String company, Widget child) => Column(
+  mainAxisSize: MainAxisSize.min,
+  crossAxisAlignment: CrossAxisAlignment.stretch,
+  children: [
+    Text(company, style: Theme.of(context).textTheme.titleMedium),
+    const SizedBox(height: 8),
+    child,
+  ],
+);
+
 /// Pops with "sign every phone out"; null when cancelled.
 class _NewCodeDialog extends ConsumerStatefulWidget {
-  const _NewCodeDialog({required this.branch});
+  const _NewCodeDialog({required this.branch, required this.company});
 
   final CodesBranch branch;
+  final String company;
 
   @override
   ConsumerState<_NewCodeDialog> createState() => _NewCodeDialogState();
@@ -550,6 +645,11 @@ class _NewCodeDialogState extends ConsumerState<_NewCodeDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            Text(
+              widget.company,
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: 8),
             Text(
               [
                 strings.branchCodesOldStops,
@@ -595,9 +695,14 @@ class _NewCodeDialogState extends ConsumerState<_NewCodeDialog> {
 }
 
 class _CodesDialog extends ConsumerStatefulWidget {
-  const _CodesDialog({required this.codes, required this.many});
+  const _CodesDialog({
+    required this.codes,
+    required this.company,
+    required this.many,
+  });
 
   final List<NewBranchCode> codes;
+  final String company;
   final bool many;
 
   @override
@@ -609,7 +714,10 @@ class _CodesDialogState extends ConsumerState<_CodesDialog> {
 
   Future<void> _copy() async {
     final text = widget.many
-        ? widget.codes.map((c) => '${c.name}: ${c.code}').join('\n')
+        ? [
+            widget.company,
+            for (final c in widget.codes) '${c.name}: ${c.code}',
+          ].join('\n')
         : widget.codes.single.code;
     try {
       await Clipboard.setData(ClipboardData(text: text));
@@ -639,6 +747,12 @@ class _CodesDialogState extends ConsumerState<_CodesDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              Text(
+                widget.company,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.titleMedium,
+              ),
+              const SizedBox(height: 8),
               if (widget.many)
                 for (final c in widget.codes)
                   Padding(

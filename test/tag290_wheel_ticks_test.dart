@@ -83,15 +83,23 @@ void main() {
     final rest = drawnAngle(t);
     int slice() => ((drawnAngle(t) - rest) / (2 * math.pi / _names.length)).round() % _names.length;
 
+    /// 2 when the first two changes are only the wheel being redrawn, else 0.
+    var redrawn = 0;
+
     /// Times at which another slice came under the pointer.
     Future<List<DateTime>> run(Duration time) async {
       final changes = <DateTime>[];
-      var last = slice();
+      redrawn = 0;
+      final start = slice();
+      var last = start;
       for (var d = Duration.zero; d < time; d += frame) {
         await t.pump(frame);
         final now = slice();
         if (now != last) changes.add(t.binding.clock.now());
         last = now;
+        // A new spin draws the wheel at slice 0 for one frame. Back on the slice
+        // it rested on, no slice has passed yet, so no tick is due.
+        if (changes.length == 2 && now == start && changes.last.difference(changes.first) == frame) redrawn = 2;
       }
       return changes;
     }
@@ -111,7 +119,7 @@ void main() {
       expect(odd, isEmpty, reason: 'every tick is a slice that passed');
       expect(same(ticks.last, changes.last), isTrue, reason: 'the sound ends when the last slice passes');
       // Slices that came less than 90 ms after a tick are the only silent ones.
-      for (final c in changes.where((c) => !ticks.any((x) => same(c, x)))) {
+      for (final c in changes.skip(redrawn).where((c) => !ticks.any((x) => same(c, x)))) {
         final before = ticks.lastWhere((x) => x.isBefore(c));
         expect(c.difference(before), lessThan(const Duration(milliseconds: 90)));
       }

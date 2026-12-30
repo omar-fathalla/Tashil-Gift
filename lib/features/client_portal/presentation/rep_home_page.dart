@@ -67,6 +67,9 @@ class _RepHomePageState extends ConsumerState<RepHomePage> {
   /// The rep asked for the list: a single company is not opened by itself.
   bool _wantsList = false;
 
+  /// TAG-317: the company of the code; null when it is not known.
+  RepSignInCompany? _company;
+
   /// The last answer; null while the server is asked.
   List<RepCompany>? _companies;
   RepAccessException? _companiesError;
@@ -127,6 +130,7 @@ class _RepHomePageState extends ConsumerState<RepHomePage> {
     setState(() {
       _mustUpdate = _update?.required ?? false;
       _branch = signIn?.branch;
+      _company = signIn?.company;
       _signedIn = signIn?.signedIn ?? false;
       _signedOut = signIn != null && !signIn.signedIn && !signIn.byRep;
       if (_signedIn || widget.allowLink) {
@@ -135,6 +139,7 @@ class _RepHomePageState extends ConsumerState<RepHomePage> {
       }
       _loading = false;
     });
+    _queue?.signedInCompany = _company?.slug;
     unawaited(_checkUpdate());
     if (_signedIn) unawaited(_askStatus());
     unawaited(_followLink());
@@ -144,6 +149,7 @@ class _RepHomePageState extends ConsumerState<RepHomePage> {
 
   /// TAG-271: a kept receipt of another company opens that company first.
   /// The rep screen takes the receipt itself when it is of its own company.
+  /// The queue opens none of a company that is not the code's (TAG-317).
   void _openKeptCompany() => scheduleMicrotask(() {
     if (!mounted) return;
     // TAG-270: a phone that was signed out opens nothing.
@@ -200,15 +206,24 @@ class _RepHomePageState extends ConsumerState<RepHomePage> {
     final open = _entry == null && _companies == null && !_wantsList;
     final campaigns = {for (final c in access.companies) c.slug: c.campaignIds};
     _tellSource(access.branch!, campaigns);
+    _queue?.signedInCompany = access.company?.slug;
     setState(() {
       _branch = access.branch;
+      _company = access.company;
       _companies = access.companies;
       _companiesError = null;
       if (open && access.companies.length == 1) {
         _setCompany(access.companies.single);
       }
     });
-    _keep(_store.saveSignIn(access.branch!, signedIn: true, campaigns: campaigns));
+    _keep(
+      _store.saveSignIn(
+        access.branch!,
+        signedIn: true,
+        company: access.company,
+        campaigns: campaigns,
+      ),
+    );
   }
 
   void _refreshCompanies() {
@@ -223,9 +238,11 @@ class _RepHomePageState extends ConsumerState<RepHomePage> {
     final branch = access.branch!;
     _session++;
     _closeTimer?.cancel();
-    // Another branch may run other companies.
+    // Another code is of another branch or company.
     await _tryKeep(_store.clear());
-    await _tryKeep(_store.saveSignIn(branch, signedIn: true));
+    await _tryKeep(
+      _store.saveSignIn(branch, signedIn: true, company: access.company),
+    );
     await RepBranchStore().remember(
       PortalBranchOption(id: branch.id, name: branch.name),
     );
@@ -276,6 +293,7 @@ class _RepHomePageState extends ConsumerState<RepHomePage> {
     final branch = _branch;
     _session++;
     _source?.signedOut();
+    _queue?.signedInCompany = null;
     _closeTimer?.cancel();
     setState(() {
       _signedIn = false;
@@ -284,6 +302,7 @@ class _RepHomePageState extends ConsumerState<RepHomePage> {
       _before = null;
       _entry = null;
       _saved = false;
+      _company = null;
       _companies = null;
       _companiesError = null;
       _linkPage = false;
@@ -474,6 +493,7 @@ class _RepHomePageState extends ConsumerState<RepHomePage> {
       return RepCompaniesScreen(
         branch: branch,
         companies: _companies,
+        companyName: _company?.name ?? '',
         error: _companiesError,
         onOpen: (c) => setState(() => _setCompany(c)),
         onRefresh: _refreshCompanies,

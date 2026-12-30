@@ -58,6 +58,18 @@ class RepQueueController extends ChangeNotifier with WidgetsBindingObserver impl
   @override
   final ValueNotifier<RepRetake?> retake = ValueNotifier(null);
 
+  String? _company;
+  @override
+  set signedInCompany(String? slug) => _company = slug;
+
+  /// Says why, and the receipt stays as it is.
+  bool _ofAnotherCompany(BuildContext context, RepQueueItem item) {
+    final company = _company;
+    if (company == null || item.slug.toLowerCase() == company) return false;
+    sayOnQueue(context, stringsOf(context).otherCompany(item.campaignName));
+    return true;
+  }
+
   List<RepQueueItem> _items = const [];
 
   /// Oldest first.
@@ -381,6 +393,7 @@ class RepQueueController extends ChangeNotifier with WidgetsBindingObserver impl
     final s = stringsOf(context);
     final item = itemOf(id);
     if (item == null || item.status.notSent || item.status.isFinal) return;
+    if (_ofAnotherCompany(context, item)) return;
     await _checkNet();
     if (!context.mounted) return;
     if (!_online) return sayOnQueue(context, s.needsNet);
@@ -412,7 +425,7 @@ class RepQueueController extends ChangeNotifier with WidgetsBindingObserver impl
   @override
   Future<void> photographAgain(BuildContext context, String captureId) async {
     final item = itemOf(captureId);
-    if (item == null) return;
+    if (item == null || _ofAnotherCompany(context, item)) return;
     final phone = await phoneOf(item) ?? '';
     if (!context.mounted) return;
     Navigator.of(context).popUntil((route) => route.isFirst);

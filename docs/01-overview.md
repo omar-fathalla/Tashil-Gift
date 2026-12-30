@@ -35,6 +35,7 @@
 | `/portal/<slug>`, `/p/<slug>`, `/brand/<slug>`, `/company/<slug>` | `CompanyManagerPortalScreen` (بوابة البراند) |
 | `/ops/<slug>`, `/agency/<slug>`, `/operations/<slug>` | `CompanyManagerPortalScreen` بوضع العمليات |
 | `/ep/<eventId>`, `/event-portal/<eventId>` | بوابة عمليات لحملة واحدة |
+| `/join/<token>` | صفحة الدعوة `web/join.html`، مش Flutter (TAG-320) |
 | `/share/<id>` وروابط البوابات | بتعدي الأول على Cloud Function `sharePreview` عشان OpenGraph |
 | `/waha/**` | proxy لبوابة WhatsApp (WAHA) |
 

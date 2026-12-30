@@ -778,9 +778,11 @@ class _CampaignBriefDialogState extends ConsumerState<CampaignBriefDialog> {
                           color: scheme.primary,
                         ),
                         const SizedBox(width: TashilSpacing.xs),
-                        Text(
-                          '${g.quantity} × ${g.giftName}',
-                          style: textTheme.labelMedium,
+                        Flexible(
+                          child: Text(
+                            '${g.quantity} × ${g.giftName}',
+                            style: textTheme.labelMedium,
+                          ),
                         ),
                       ],
                     ),

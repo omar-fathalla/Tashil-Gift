@@ -1787,9 +1787,9 @@ class AppStrings {
     hi: 'शाखा प्रवेश कोड',
   );
   String get branchCodesSubtitle => _t(
-    ar: 'نفس السلاسل والفروع المسجلة عندك. أي فرع جديد يظهر هنا لوحده.',
-    en: 'The chains and branches you already keep. A new branch appears here by itself.',
-    hi: 'आपकी मौजूदा चेन और शाखाएं। नई शाखा यहाँ अपने आप दिखेगी।',
+    ar: 'كل شركة ليها كود لوحدها في كل فرع، والمندوب بيشوف شركة الكود بس.',
+    en: 'Each company has its own code in each branch, and the rep sees that company only.',
+    hi: 'हर शाखा में हर कंपनी का अपना कोड है, और प्रतिनिधि को सिर्फ़ वही कंपनी दिखती है।',
   );
   String get branchCodesChains => _t(
     ar: 'السلاسل',
@@ -1847,9 +1847,29 @@ class AppStrings {
     hi: 'बंद करें',
   );
   String get branchCodesTwoCodes => _t(
-    ar: 'الفرع ده ليه كودين شغالين. اعمل كود جديد علشان يفضل واحد بس.',
-    en: 'This branch has two working codes. Create a new code to keep only one.',
-    hi: 'इस शाखा के दो चालू कोड हैं। केवल एक रखने के लिए नया कोड बनाएं।',
+    ar: 'الفرع ده ليه كودين شغالين للشركة دي. اعمل كود جديد علشان يفضل واحد بس.',
+    en: 'This company has two working codes in this branch. Create a new code to keep only one.',
+    hi: 'इस शाखा में इस कंपनी के दो चालू कोड हैं। केवल एक रखने के लिए नया कोड बनाएं।',
+  );
+  String get branchCodesCompany => _t(
+    ar: 'الشركة',
+    en: 'Company',
+    hi: 'कंपनी',
+  );
+  String branchCodesIdleCompany(String company) => _t(
+    ar: '$company (مفيش حملة شغالة)',
+    en: '$company (no running campaign)',
+    hi: '$company (कोई चालू अभियान नहीं)',
+  );
+  String get branchCodesNoCompanies => _t(
+    ar: 'مفيش شركات مسجلة لسه',
+    en: 'No companies yet',
+    hi: 'अभी कोई कंपनी नहीं है',
+  );
+  String get branchCodesNotRunning => _t(
+    ar: 'مفيش حملة شغالة للشركة دي في الفرع. المندوب هيدخل بس مش هيلاقي حملة.',
+    en: 'This company has no running campaign in this branch. The rep can sign in but finds no campaign.',
+    hi: 'इस शाखा में इस कंपनी का कोई चालू अभियान नहीं है। प्रतिनिधि प्रवेश कर सकता है पर कोई अभियान नहीं मिलेगा।',
   );
   String get branchCodesOnce => _t(
     ar: 'انسخه دلوقتي وابعته للفرع. مش هيظهر تاني، ولو ضاع اعمل كود جديد.',
@@ -2096,6 +2116,11 @@ class AppStrings {
     ar: 'مفيش حملة شغالة في فرعك دلوقتي',
     en: 'No campaign is running in your branch now',
     hi: 'अभी आपकी शाखा में कोई अभियान नहीं चल रहा है',
+  );
+  String repCompaniesNoneOf(String company) => _t(
+    ar: 'مفيش حملة شغالة في فرعك دلوقتي ($company)',
+    en: 'No campaign is running in your branch now ($company)',
+    hi: 'अभी आपकी शाखा में कोई अभियान नहीं चल रहा है ($company)',
   );
   String get repCompaniesRefresh => _t(
     ar: 'تحديث',
