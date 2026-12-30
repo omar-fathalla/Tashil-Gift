@@ -7,12 +7,16 @@ import 'dart:convert';
 
 import 'package:al_mraay/core/scan/product_set_membership.dart';
 import 'package:al_mraay/core/scan/promotional_rule_matcher.dart';
+import 'package:al_mraay/core/scan/catalog_lines.dart';
 import 'package:al_mraay/core/scan/receipt_branch.dart';
 import 'package:al_mraay/core/scan/receipt_instructions.dart';
 import 'package:al_mraay/core/scan/receipt_lines.dart';
 import 'package:al_mraay/core/scan/receipt_reading.dart';
+import 'package:al_mraay/core/services/campaign_rule_catalog.dart';
 import 'package:al_mraay/core/services/catalog_barcode_fill.dart';
 import 'package:al_mraay/features/admin/domain/promotional_rule.dart';
+
+import 'original_lines.dart';
 
 Map<String, dynamic> _map(Object? v) => Map<String, dynamic>.from(v as Map);
 List<Object?> _list(Object? v) => (v as List?) ?? const [];
@@ -136,22 +140,68 @@ Future<String> judgeReading(String input) async {
   return jsonEncode(result.toJson());
 }
 
-/// `{rules, lines, catalog?, companyTotal?, allowMultipleChances, spendLadderMode}`
-/// to `{eligible, units, value, rules, lines}`, or `{error}`. Set-backed rules
-/// are refused for now: their members need a loader on the server (step 2).
+List<PromotionalRuleItem> _rules(Map<String, dynamic> c) =>
+    [for (final r in _list(c['rules'])) PromotionalRuleItem.fromMap(_map(r), eventId: '${c['eventId'] ?? ''}')];
+
+List<CatalogProductRef> _catalog(Object? items) => [
+      for (final p in _list(items).map(_map))
+        CatalogProductRef(name: '${p['name'] ?? ''}', barcode: '${p['barcode'] ?? ''}'),
+    ];
+
+CatalogVocabulary? _vocabulary(Object? v) => v == null
+    ? null
+    : CatalogVocabulary.fromSets(_texts(_map(v)['brands']), _texts(_map(v)['common']));
+
+/// `{lines}` to `{lines}`: what the company catalog is asked for them.
+String linesForCatalog(String input) => jsonEncode({
+      'lines': catalogLines([
+        for (final l in _list(_map(jsonDecode(input))['lines'])) ExtractedProductItem.fromJson(_map(l)),
+      ]),
+    });
+
+/// `{rules}` to `{items}`: the scan's catalog when the rules' own lists are
+/// enough, as the rep page decides it (TAG-149), or `{items: null, reason}`
+/// when the company catalog is needed.
+String ruleCatalog(String input) {
+  final own = CampaignRuleCatalog.fromRules(_rules(_map(jsonDecode(input))));
+  return jsonEncode({
+    'items': own.items?.map((p) => {'name': p.name, 'barcode': p.barcode}).toList(),
+    'reason': own.reason,
+  });
+}
+
+/// `{lines, catalog}` of a stored receipt to `{lines}` as they were read. A
+/// line that can no longer be told is null.
+String originalLines(String input) {
+  final c = _map(jsonDecode(input));
+  final names = {for (final p in _catalog(c['catalog'])) p.name: p.barcode};
+  return jsonEncode({
+    'lines': [
+      for (final l in _list(c['lines'])) originalLine(ExtractedProductItem.fromJson(_map(l)), names)?.toJson(),
+    ],
+  });
+}
+
+/// `{eventId?, rules, lines, catalog?, vocabulary?, allowMultipleChances, maxChancesPerReceipt?, spendLadderMode}`
+/// to `{eligible, units, chances, value, rules, lines}`, or `{error}` when the members
+/// of a set-backed rule cannot be loaded ([ProductSetRules.loader]).
 Future<String> judgeReceipt(String input) async {
   final c = _map(jsonDecode(input));
-  final rules = [for (final r in _list(c['rules'])) PromotionalRuleItem.fromMap(_map(r))];
-  if (ProductSetRules.needsMembers(rules)) {
-    return jsonEncode({'error': 'product_set_unavailable'});
-  }
+  var rules = _rules(c);
   var lines = [for (final l in _list(c['lines'])) ExtractedProductItem.fromJson(_map(l))];
-  final catalog = [
-    for (final p in _list(c['catalog']).map(_map))
-      CatalogProductRef(name: '${p['name'] ?? ''}', barcode: '${p['barcode'] ?? ''}'),
-  ];
-  if (catalog.isNotEmpty) {
-    lines = await PromotionalRuleMatcher.fillMissingBarcodes(products: lines, rules: rules, catalog: catalog);
+  final catalog = _catalog(c['catalog']);
+  try {
+    if (catalog.isNotEmpty) {
+      lines = await PromotionalRuleMatcher.fillMissingBarcodes(
+        products: lines,
+        rules: rules,
+        catalog: catalog,
+        vocabulary: _vocabulary(c['vocabulary']),
+      );
+    }
+    rules = await ProductSetRules.hydrate(rules, lines);
+  } on ProductSetUnavailableException {
+    return jsonEncode({'error': 'product_set_unavailable'});
   }
   final matches = PromotionalRuleMatcher.matchAllWithMultipliers(
     extractedProducts: lines,
@@ -160,9 +210,17 @@ Future<String> judgeReceipt(String input) async {
     capSpendToAiTotal: false,
     spendLadderMode: normalizeSpendLadderMode(c['spendLadderMode']),
   );
+  final units = matches.fold<int>(0, (s, m) => s + m.multiplier);
   return jsonEncode({
     'eligible': matches.isNotEmpty,
-    'units': matches.fold<int>(0, (s, m) => s + m.multiplier),
+    'units': units,
+    // As the rep page saves them, before the branch's stock.
+    'chances': settleCampaignChances(
+      units,
+      allowMultipleChances: c['allowMultipleChances'] == true,
+      maxChancesPerReceipt: (c['maxChancesPerReceipt'] as num?)?.toInt() ?? 0,
+      exclusiveLadder: PromotionalRuleMatcher.hasExclusiveSpendLadder(rules) && c['spendLadderMode'] != 'consuming',
+    ),
     'value': PromotionalRuleMatcher.matchedValue(matches),
     'rules': [for (final m in matches) {'id': m.rule.id, 'times': m.multiplier}],
     'lines': [for (final l in lines) l.toJson()],

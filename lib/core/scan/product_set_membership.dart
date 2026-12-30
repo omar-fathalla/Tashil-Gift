@@ -56,6 +56,18 @@ abstract final class ProductSetRules {
           },
       ];
 
+  /// The `rules` of a `resolveReceiptProductSets` answer, by [key].
+  static Map<String, ProductSetMembers> parse(Object? rules) {
+    List<String> strings(Object? v) => (v as List?)?.map((e) => e.toString()).toList() ?? const [];
+    return {
+      for (final entry in Map<String, dynamic>.from((rules as Map?) ?? const {}).entries)
+        key(entry.key, (entry.value as Map)['productSetVersion']?.toString() ?? ''): ProductSetMembers(
+          barcodes: strings((entry.value as Map)['selectedBarcodes']),
+          names: strings((entry.value as Map)['selectedProductNames']),
+        ),
+    };
+  }
+
   /// [rules] with each set-backed rule's lists replaced by the members
   /// [products] hit. One callable per campaign per receipt (memoized on the
   /// lines, so the scan and the page share one call).
@@ -73,7 +85,13 @@ abstract final class ProductSetRules {
     if (eventIds.contains('')) throw const ProductSetUnavailableException();
     final members = <String, ProductSetMembers>{};
     for (final eventId in eventIds) {
-      final memoKey = '$eventId\u0003$linesKey';
+      // The versions are part of the key: a server process outlives an edit
+      // of the campaign, and members of the old version match no rule.
+      final versions = {
+        for (final r in rules)
+          if (r.isSetBacked && r.productSet!.eventId == eventId) r.productSet!.version,
+      };
+      final memoKey = '$eventId\u0003${versions.join(',')}\u0003$linesKey';
       var loaded = _memo[memoKey];
       if (loaded == null) {
         try {

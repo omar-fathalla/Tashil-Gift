@@ -309,6 +309,14 @@ exports.onReceiptWrittenDailySummary = onDocumentWritten(
     if (await dailySummary.writeOn(db)) await dailySummary.applyReceipt(db, event.params.receiptId);
   }),
 );
+// TAG-273: judges each new receipt again with the app's rules on the server and
+// logs the difference. Off until system_settings/scan_server.compare is true.
+// It writes nothing, and a failure is only logged.
+const scanCompare = require("./scan_compare");
+exports.onReceiptCreatedScanCompare = onDocumentCreated(
+  { document: "receipts_transactions/{receiptId}", region: "us-central1", memory: "512MiB", timeoutSeconds: 60 },
+  (event) => scanCompare.compareNewReceipt(db, event.params.receiptId, event.data && event.data.data()),
+);
 // A receipt's branch can change without the receipt: the campaign's branch
 // list decides it. Early exit unless that list changed (stock writes this
 // document on every claim).

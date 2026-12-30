@@ -699,5 +699,8 @@ async function resolveReceiptCatalogHandler(db, request, nowMs = Date.now()) {
 
 module.exports = {
   resolveReceiptCatalogHandler,
+  catalogSlugs,
+  loadCatalog,
+  productsForLines,
   _test: { printedLength, splitGluedNumbers, oneLetterApart, vowelApart, typoApart, normalize, words, bareNumbers, vocabularyOf, tokensOf, productsForLines, buildIndex, catalogSlugs, cleanLines, loadCatalog, cache, oneDigitApart, priceNormalize, priceTokens, suspiciousPriceLines, priceDocFrequency },
 };
