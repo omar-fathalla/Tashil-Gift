@@ -87,19 +87,29 @@ class AccountController extends ChangeNotifier {
     super.dispose();
   }
 
-  /// Reads what the phone kept, and nothing else: no Firebase, no network.
-  Future<void> load() async {
+  Future<void>? _loading;
+  bool _chosen = false;
+  bool _resumeAsked = false;
+
+  /// Reads what the phone kept, and nothing else: no Firebase, no network. The
+  /// app does not wait long for it, so it may end after the first page shows.
+  Future<void> load() => _loading ??= _load();
+
+  Future<void> _load() async {
     final saved = await _store.load();
-    _choice = saved.choice;
+    // A choice made while a slow phone was still reading is the newer one.
+    if (!_chosen || saved.profile != null) _choice = saved.choice;
     _toWipe = saved.toWipe;
     _profile = saved.profile;
     _lastSlug = saved.openSlug;
     if (saved.profile != null) _stage = AccountStage.starting;
     notifyListeners();
+    if (_resumeAsked) unawaited(resume());
   }
 
   /// Opens the kept account. The server is asked while its screens show.
   Future<void> resume() async {
+    _resumeAsked = true;
     final profile = _profile;
     if (_stage != AccountStage.starting || _busy || profile == null) return;
     _busy = true;
@@ -118,8 +128,8 @@ class AccountController extends ChangeNotifier {
       } else {
         _stage = AccountStage.choosing;
       }
-    } on AccountException catch (e) {
-      _error = e; // Stays on "starting", with a retry.
+    } catch (e) {
+      _error = AccountException.from(e); // Stays on "starting", with a retry.
       return;
     } finally {
       _busy = false;
@@ -130,11 +140,13 @@ class AccountController extends ChangeNotifier {
 
   void choose(AccountChoice choice) {
     if (choice == _choice) return;
+    _chosen = true;
     _choice = choice;
     _error = null;
     _otherType = null;
     notifyListeners();
-    unawaited(_keep().catchError((Object _) {}));
+    // Never before the read: it would write over the kept account.
+    unawaited(load().then((_) => _keep()).catchError((Object _) {}));
   }
 
   /// The real type of the account when it is not the chosen one; null when the
@@ -142,6 +154,9 @@ class AccountController extends ChangeNotifier {
   Future<AccountChoice?> signIn(String phone, String password) async {
     _error = null;
     _otherType = null;
+    await load();
+    // The phone kept an account after all: that one is opening now.
+    if (_profile != null) return null;
     await backend.start();
     final answer = await backend.call({
       'action': 'login',

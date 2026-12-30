@@ -365,11 +365,26 @@ void main() {
       found.keys,
       contains('lib/features/client_portal/presentation/rep_home_page.dart'),
     );
+    // The campaign and gift models the rep's scan and games run on. They sit in
+    // the admin folder, and have no screen. Nothing else of that folder.
+    const adminModels = {
+      'lib/features/admin/data/campaign_content_repository.dart',
+      'lib/features/admin/domain/campaign_branding.dart',
+      'lib/features/admin/domain/campaign_status_toggle.dart',
+      'lib/features/admin/domain/chain_product_model.dart',
+      'lib/features/admin/domain/company_gift_model.dart',
+      'lib/features/admin/domain/event_model.dart',
+      'lib/features/admin/domain/linked_gift_cleanup.dart',
+      'lib/features/admin/domain/playable_chances.dart',
+      'lib/features/admin/domain/rep_stock.dart',
+      'lib/features/admin/domain/retail_chain_model.dart',
+    };
     // Never, whoever imports them.
     expect({
       for (final e in found.entries)
         if (e.key == 'lib/main.dart' ||
-            e.key.startsWith('lib/features/admin/presentation/') ||
+            (e.key.startsWith('lib/features/admin/') &&
+                !adminModels.contains(e.key)) ||
             e.key.startsWith('lib/features/auth/'))
           e.key: e.value,
     }, isEmpty, reason: 'file: imported by');

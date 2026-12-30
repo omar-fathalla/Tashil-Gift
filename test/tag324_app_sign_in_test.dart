@@ -54,6 +54,7 @@ class _Backend implements AccountBackend {
   bool marketing = false;
   Object? startError;
   Object? callError;
+  Object? uidError;
   bool wipeFails = false;
   String? _uid;
   String? token;
@@ -83,7 +84,8 @@ class _Backend implements AccountBackend {
   }
 
   @override
-  Future<String?> uid() async => _uid;
+  Future<String?> uid() async =>
+      uidError == null ? _uid : throw uidError!;
 
   @override
   Future<String?> sessionCompany() async =>
@@ -225,14 +227,24 @@ Future<AccountController> _open(
   String locale = 'ar',
   Size size = const Size(400, 900),
   double textScale = 1,
+  Future<void>? phoneReads,
 }) async {
   t.view.devicePixelRatio = 1;
   t.view.physicalSize = size;
   t.platformDispatcher.textScaleFactorTestValue = textScale;
   addTearDown(t.view.reset);
   addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
-  final account = AccountController(backend: backend);
-  await account.load();
+  final account = AccountController(
+    backend: backend,
+    store: AccountStore(
+      prefs: () async {
+        await phoneReads;
+        return SharedPreferences.getInstance();
+      },
+    ),
+  );
+  // A slow phone: main_rep.dart opens the app without waiting for it.
+  phoneReads == null ? await account.load() : unawaited(account.load());
   await t.pumpWidget(
     ProviderScope(
       key: UniqueKey(),
@@ -368,6 +380,49 @@ void main() {
       expect(find.text('شركة noor'), findsOneWidget);
       expect(backend.log, containsAllInOrder(['start', 'companies']));
       expect(backend.log, isNot(contains('wipe')));
+    });
+
+    testWidgets('a phone slow to read still opens the kept account', (t) async {
+      final backend = _Backend();
+      await _open(t, backend);
+      await _signIn(t);
+      final reads = Completer<void>();
+      await _open(t, backend, phoneReads: reads.future);
+      await t.pump(const Duration(seconds: 3));
+      expect(find.byType(RepSignInScreen), findsOneWidget);
+      // A tap meanwhile does not write over the kept account.
+      await t.tap(_choice(AccountChoice.marketing));
+      await _settle(t);
+      reads.complete();
+      await _settle(t);
+      expect(find.text('شركة noor'), findsOneWidget);
+      expect((await AccountStore().load()).profile?.personId, 'person-1');
+    });
+
+    testWidgets('a phone slow to read leaves the rep alone', (t) async {
+      final reads = Completer<void>();
+      final backend = _Backend();
+      await _open(t, backend, phoneReads: reads.future);
+      await t.tap(_choice(AccountChoice.agency));
+      await _settle(t);
+      reads.complete();
+      await _settle(t);
+      expect(_field(E2eIds.accountPhone), findsOneWidget);
+      expect((await AccountStore().load()).choice, AccountChoice.agency);
+      expect(backend.log, isEmpty);
+    });
+
+    testWidgets('a start that breaks offers another try', (t) async {
+      final backend = _Backend();
+      await _open(t, backend);
+      await _signIn(t);
+      backend.uidError = StateError('plugin');
+      await _open(t, backend);
+      expect(find.text('شركة noor'), findsNothing);
+      backend.uidError = null;
+      await t.tap(find.byType(FilledButton));
+      await _settle(t);
+      expect(find.text('شركة noor'), findsOneWidget);
     });
 
     testWidgets('a wrong password tells nothing about the type', (t) async {
