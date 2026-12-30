@@ -97,6 +97,10 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
         for (var i = 4; i <= 11; i++) i,
       ];
 
+  /// The pages behind the first buttons of the phone bar. Every other page
+  /// opens from «المزيد», the last button (TAG-342).
+  static const _phoneBarTabs = [0, 1, 2, 5];
+
   void _selectTab(int index) {
     if (_selectedIndex != index) {
       setState(() {
@@ -801,10 +805,12 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
       ),
       bottomNavigationBar: isMobile
           ? NavigationBar(
-              selectedIndex: _selectedIndex.clamp(0, 4),
+              selectedIndex: _phoneBarTabs.contains(_selectedIndex)
+                  ? _phoneBarTabs.indexOf(_selectedIndex)
+                  : _phoneBarTabs.length,
               onDestinationSelected: (idx) {
-                if (idx < 4) {
-                  _selectTab(idx);
+                if (idx < _phoneBarTabs.length) {
+                  _selectTab(_phoneBarTabs[idx]);
                 } else {
                   _showMobileMoreSheet(context, strings, isAr);
                 }
