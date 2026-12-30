@@ -328,7 +328,7 @@ void main() {
     await w.ready(true);
     await w.open(tester);
     void expectChart({int names = 1}) {
-      expect(find.text('إجمالي الفروع النشطة: 2 من أصل 2 فرع معتمد'), findsOneWidget);
+      expect(find.text('إجمالي الفروع النشطة: 1 من أصل 2 فرع معتمد'), findsOneWidget);
       expect(find.text('60 فاتورة'), findsOneWidget);
       expect(find.text('3 فاتورة'), findsOneWidget);
       expect(find.text('فرع غير محدد'), findsNWidgets(names));

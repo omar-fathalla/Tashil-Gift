@@ -6451,7 +6451,10 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
       return b.promoSales.compareTo(a.promoSales);
     });
 
-    final activeBranchesCount = branchStats.where((b) => b.invoicesCount > 0).length;
+    // The row of the uncertain receipts is not a branch.
+    final noBranch = _normalizeBranchName('', const [], isAr);
+    final activeBranchesCount =
+        branchStats.where((b) => b.invoicesCount > 0 && b.branchName != noBranch).length;
     final maxInvoices = branchStats.isNotEmpty ? branchStats.first.invoicesCount : 0;
     final currency = activeCountry.currencySymbol;
     final dateFilterLabel = _getDateFilterLabel(strings);
