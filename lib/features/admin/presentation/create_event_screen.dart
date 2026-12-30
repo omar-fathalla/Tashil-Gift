@@ -5654,7 +5654,15 @@ alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.ce
       appBar: AppBar(
         title: Semantics(
           identifier: E2eIds.campaignEditorTitle,
-          child: Text(title, style: adminText(context, fontWeight: FontWeight.bold)),
+          child: Text(
+            title,
+            // The whole title on a phone, in two lines if it needs them.
+            style: MediaQuery.sizeOf(context).width < 700
+                ? Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)
+                : adminText(context, fontWeight: FontWeight.bold),
+            maxLines: 2,
+            textAlign: TextAlign.center,
+          ),
         ),
         centerTitle: true,
       ),
@@ -6773,15 +6781,17 @@ alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.ce
                         size: 22,
                       ),
                       const SizedBox(width: 10),
-                      Text(
-                        totalCount > 0
-                            ? 'العرض يسري على كافة منتجات الشركة ($totalCount صنف)'
-                            : 'العرض يسري على كافة فواتير الشركة',
-                        style: adminText(
-                          context,
-                          fontSize: 13,
-                          fontWeight: FontWeight.bold,
-                          color: colorScheme.onSurface,
+                      Flexible(
+                        child: Text(
+                          totalCount > 0
+                              ? 'العرض يسري على كافة منتجات الشركة ($totalCount صنف)'
+                              : 'العرض يسري على كافة فواتير الشركة',
+                          style: adminText(
+                            context,
+                            fontSize: 13,
+                            fontWeight: FontWeight.bold,
+                            color: colorScheme.onSurface,
+                          ),
                         ),
                       ),
                     ],
