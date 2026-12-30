@@ -400,7 +400,7 @@ void main() {
         (w) => ValueListenableBuilder(
               valueListenable: campaign,
               builder: (_, id, _) =>
-                  DailyBranchSalesScreen(lockedCompanySlug: w.slug, initialEventId: id ?? w.campaign),
+                  DailyBranchSalesScreen(lockedCompanySlug: w.slug, initialEventId: w.campaign, lockedEventId: id),
             ));
     await o.w.db.collection('events').doc('${o.w.slug}-b').set({
       'eventName': 'another',
