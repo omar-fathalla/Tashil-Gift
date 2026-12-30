@@ -3100,15 +3100,27 @@ class AppStrings {
     en: 'Receipt does not meet promotion conditions.',
     hi: 'रसीद अभियान की शर्तें पूरी नहीं करती।',
   );
+  // TAG-289: a saved refusal reason is Arabic text; these are its short titles.
+  String get repLogHandwritten => _t(ar: 'فاتورة مكتوبة بخط اليد', en: 'Handwritten receipt', hi: 'हाथ से लिखी रसीद');
+  String get repLogTampered => _t(ar: 'فيه تعديل أو شطب في الفاتورة', en: 'Receipt looks edited', hi: 'रसीद में बदलाव दिखता है');
+  String get repLogScreenPhoto => _t(ar: 'الصورة ملتقطة من شاشة', en: 'Photo taken of a screen', hi: 'स्क्रीन से ली गई फ़ोटो');
+  String get repLogNotReceipt => _t(ar: 'الصورة مش بون كاشير', en: 'Not a cashier receipt', hi: 'यह कैशियर की रसीद नहीं है');
+  String get repLogUnreadable => _t(ar: 'الصورة مش واضحة', en: 'Photo is not clear', hi: 'फ़ोटो साफ़ नहीं है');
+  String get repLogIncomplete => _t(ar: 'الفاتورة مش كاملة في الصورة', en: 'Receipt is cut off', hi: 'रसीद पूरी नहीं दिखती');
+  String get repLogOutOfDate => _t(ar: 'تاريخ الفاتورة بره فترة العرض', en: 'Receipt date is outside the offer', hi: 'रसीद की तारीख ऑफ़र अवधि से बाहर है');
+  String get repLogWrongBranch => _t(ar: 'الفرع مش مشارك في العرض', en: 'Branch not in this offer', hi: 'शाखा इस ऑफ़र में नहीं है');
+  String get repLogWrongChain => _t(ar: 'السلسلة مش مشاركة في العرض', en: 'Store chain not in this offer', hi: 'स्टोर चेन इस ऑफ़र में नहीं है');
   String get repLogShown => _t(ar: 'الفواتير المعروضة', en: 'Shown receipts', hi: 'दिखाई गई रसीदें');
   /// [shown] is a count, or «…» while it is not known; a «+» means more.
   String repLogCount(String shown, {bool app = false}) {
     final n = int.tryParse(shown);
     if (app && n != null) {
       return _t(
-        ar: arabicCount(n, one: 'فاتورة واحدة', two: 'فاتورتين', few: 'فواتير', many: 'فاتورة'),
+        ar: n == 0
+            ? '0 فاتورة'
+            : arabicCount(n, one: 'فاتورة واحدة', two: 'فاتورتين', few: 'فواتير', many: 'فاتورة'),
         en: n == 1 ? '1 receipt' : '$n receipts',
-        hi: '$n रसीदें',
+        hi: n == 1 ? '1 रसीद' : '$n रसीदें',
       );
     }
     return _t(ar: '$shown فاتورة', en: shown == '1' ? '1 receipt' : '$shown receipts', hi: '$shown रसीदें');
@@ -3221,6 +3233,13 @@ class AppStrings {
       app ? _t(ar: 'لحد', en: 'Until', hi: 'तक') : repGuideToInclusive;
   String repGuideCondition({bool app = false}) =>
       app ? _t(ar: 'الشرط', en: 'Condition', hi: 'शर्त') : ruleConditionBuy;
+  // TAG-289: the last part of the guide, short in the app.
+  String repGuideBranches({bool app = false}) =>
+      app ? _t(ar: 'الفروع', en: 'Branches', hi: 'शाखाएँ') : repGuideParticipatingOrgs;
+  String repGuideGet({bool app = false}) =>
+      app ? _t(ar: 'تاخد', en: 'You get', hi: 'आपको मिलेगा') : ruleConditionGet;
+  String get repGuideWheelSpin =>
+      _t(ar: 'لفة على عجلة الحظ', en: 'A spin of the prize wheel', hi: 'प्राइज़ व्हील का एक स्पिन');
   String get repGuideOfferItems => _t(ar: 'أصناف العرض', en: 'the offer items', hi: 'ऑफ़र के आइटम');
   String repGuideSpendFromShort(String amount, String currency, String products) => _t(
     ar: 'اشتري بـ $amount $currency أو أكتر من $products',
@@ -4962,8 +4981,8 @@ class AppStrings {
   // TAG-113: rep campaign guide and gift balance dialogs. The Arabic text is
   // exactly the text the dialogs showed before (Maestro and Patrol look for it).
   // ---------------------------------------------------------------------------
-  /// TAG-134: Arabic count forms. 1 and 2 have their own words; 3-10 take
-  /// the plural; 0 and 11+ take the singular noun after the number.
+  /// TAG-134: Arabic count forms. 1 and 2 have their own words; 0 and 3-10
+  /// take the plural; 11+ take the singular noun after the number.
   /// [one]/[two] are full phrases, [few]/[many] are nouns after the number.
   static String arabicCount(
     int n, {
@@ -5127,7 +5146,7 @@ class AppStrings {
     hi: 'ऑफ़र का सार, शर्तें और अभियान गाइड',
   );
   String get repStockAction => _t(ar: 'الرصيد', en: 'Stock', hi: 'स्टॉक');
-  String get repInvoicesAction => _t(ar: 'الفواتير', en: 'Invoices', hi: 'बिल');
+  String get repInvoicesAction => _t(ar: 'الفواتير', en: 'Receipts', hi: 'रसीदें');
   String get repGuideTitle => _t(ar: 'دليل وقواعد الحملة', en: 'Campaign Guide', hi: 'अभियान गाइड');
   String get repGuideSubtitle => _t(
     ar: 'مرجع سريع للمندوب والمبيعات',
@@ -5135,7 +5154,7 @@ class AppStrings {
     hi: 'प्रतिनिधि के लिए त्वरित संदर्भ',
   );
   String get repGuidePrizesBtn => _t(ar: 'الهدايا', en: 'Prizes', hi: 'उपहार');
-  String get repGuideInvoicesBtn => _t(ar: 'الفواتير', en: 'Invoices', hi: 'बिल');
+  String get repGuideInvoicesBtn => _t(ar: 'الفواتير', en: 'Receipts', hi: 'रसीदें');
   String get repGuideActiveLabel => _t(ar: 'نشط ومعتمد', en: 'Active', hi: 'सक्रिय');
   String get repGuideInactiveLabel => _t(ar: 'غير نشط', en: 'Inactive', hi: 'निष्क्रिय');
   String get repGuideMinimumSpend => _t(ar: 'الحد الأدنى', en: 'Minimum spend', hi: 'न्यूनतम खर्च');
@@ -5222,13 +5241,13 @@ class AppStrings {
   );
   String get repGuideReceiptAuditCondition => _t(
     ar: 'فحص الفواتير: يتم التدقيق آلياً بواسطة الذكاء الاصطناعي مع منع التكرار.',
-    en: 'Invoice check: every invoice is checked automatically by AI, and duplicates are blocked.',
-    hi: 'बिल जाँच: हर बिल की एआई से स्वचालित जाँच होती है और डुप्लिकेट रोके जाते हैं।',
+    en: 'Receipt check: every receipt is checked automatically by AI, and duplicates are blocked.',
+    hi: 'रसीद जाँच: हर रसीद की एआई से स्वचालित जाँच होती है और डुप्लिकेट रोके जाते हैं।',
   );
   String repGuideMinInvoiceCondition(int amount, String currency) => _t(
     ar: 'الحد الأدنى لقيمة الفاتورة: $amount $currency',
-    en: 'Minimum invoice value: $amount $currency',
-    hi: 'न्यूनतम बिल राशि: $amount $currency',
+    en: 'Minimum receipt value: $amount $currency',
+    hi: 'न्यूनतम रसीद राशि: $amount $currency',
   );
 
   String get repBalanceBackToToday => _t(

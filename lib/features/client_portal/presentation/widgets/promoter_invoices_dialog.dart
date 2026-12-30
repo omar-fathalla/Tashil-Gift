@@ -8,6 +8,7 @@ import 'package:intl/intl.dart' hide TextDirection;
 import 'package:material_ui/material_ui.dart';
 import 'package:http/http.dart' as http;
 
+import 'receipt_issue_dialog.dart' show refusalTitles;
 import '../../../../core/utils/receipt_photo_upload.dart';
 import '../../../../core/widgets/report_scope_line.dart';
 import '../../../../core/widgets/rep_app_scope.dart';
@@ -1773,6 +1774,9 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
     if (unfulfilledConditions.isEmpty && !isValid) {
       unfulfilledConditions.add(strings.repLogNoReason);
     }
+    // TAG-289: the saved reasons are Arabic; the app names them in its language.
+    final shownReasons =
+        _app && !strings.isAr ? refusalTitles(strings, unfulfilledConditions) : unfulfilledConditions;
 
     final extractedProducts = (data['extracted_products'] as List<dynamic>?) ?? [];
     final aiMessage = (data['aiMessage'] ?? '').toString().trim();
@@ -1905,7 +1909,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
                             ],
                           ),
                           const SizedBox(height: TashilSpacing.sm),
-                          for (final reason in unfulfilledConditions)
+                          for (final reason in shownReasons)
                             Padding(
                               padding: const EdgeInsets.only(bottom: TashilSpacing.xs),
                               child: Text(

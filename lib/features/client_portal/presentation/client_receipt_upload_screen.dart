@@ -104,6 +104,7 @@ import '../../../core/utils/receipt_photo_upload.dart';
 import '../../../core/utils/rep_customer_draft.dart';
 import '../../../core/widgets/optimistic_receipt_scanner_card.dart';
 import '../../../core/services/branch_stock_gate.dart';
+import '../../../core/services/pending_stock.dart';
 import '../../../core/services/campaign_branch_cache.dart';
 
 /// TAG-92: Arabic texts of the brand portal preview notice.
@@ -271,6 +272,20 @@ class _ClientReceiptUploadScreenState
   CampaignLoadState _loadState = CampaignLoadState.ok;
   Object? _loadError;
   StreamSubscription? _eventSubscription;
+
+  /// TAG-266: gifts handed out that the campaign documents do not show yet.
+  /// Every branch of every campaign on offer: the receipt's branch is only
+  /// known after the scan.
+  late final PendingStock _pendingStock = PendingStock(onChanged: _onPendingStock);
+
+  void _onPendingStock() {
+    if (!mounted) return;
+    setState(() {
+      _availableCompanyEvents = _availableCompanyEvents.map(_pendingStock.again).toList();
+      final active = _activeEvent;
+      if (active != null) _activeEvent = _pendingStock.again(active);
+    });
+  }
 
   final List<XFile> _receiptImages = [];
   // Bytes read once at pick time, keyed by XFile.path. Used to render previews
@@ -1285,6 +1300,7 @@ class _ClientReceiptUploadScreenState
     _authSubscription?.cancel();
     _deviceCheckVisibility?.cancel();
     _eventSubscription?.cancel();
+    _pendingStock.dispose();
     _customerDraftSaveTimer?.cancel();
     _customerPhoneController.dispose();
     _customerNameController.dispose();
@@ -1570,7 +1586,9 @@ class _ClientReceiptUploadScreenState
         }
         if (!mounted) return;
         if (singleDoc.exists) {
-          final singleEvent = EventModel.fromFirestore(singleDoc);
+          final read = EventModel.fromFirestore(singleDoc);
+          _pendingStock.follow(firestore, [read]);
+          final singleEvent = _pendingStock.apply(read);
           setState(() {
             _availableCompanyEvents = [singleEvent];
             _activeEvent = singleEvent;
@@ -1598,7 +1616,9 @@ class _ClientReceiptUploadScreenState
             }
           })
           .whereType<EventModel>()
+          .map(_pendingStock.apply)
           .toList();
+      _pendingStock.follow(firestore, events.where((e) => e.canPromoterAccess));
 
       // 1. If targetEventId was provided, find that specific event first
       EventModel? initialMatched;

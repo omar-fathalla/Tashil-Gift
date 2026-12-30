@@ -12,6 +12,7 @@ import '../../../../core/design/widgets/dialogs.dart';
 import '../../../../core/design/widgets/pos_widgets.dart' show EmptyState;
 import '../../../../core/design/widgets/summary_card.dart';
 import '../../../../core/services/firebase_service.dart';
+import '../../../../core/services/pending_stock.dart';
 import '../../../../core/localization/app_strings.dart';
 import '../../../../core/constants/country_currency_config.dart';
 import '../../../admin/domain/event_model.dart';
@@ -115,6 +116,13 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
   bool _lastInApp = false;
   Stream<DocumentSnapshot<Map<String, dynamic>>>? _eventDocStream;
 
+  /// TAG-266: gifts handed out that the campaign document does not show yet.
+  late final PendingStock _pendingStock = PendingStock(
+    onChanged: () {
+      if (mounted) setState(() {});
+    },
+  );
+
   /// TAG-280: the rep app also hears when the same numbers are confirmed, to
   /// take its «saved numbers» line away. The web asks for no extra snapshots.
   void _ensureStreams(FirebaseFirestore firestore, {required bool inApp}) {
@@ -127,6 +135,7 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
     _lastEventId = widget.event.id;
     if (widget.event.id.isNotEmpty) {
       _eventDocStream = firestore.collection('events').doc(widget.event.id).snapshots(includeMetadataChanges: inApp);
+      _pendingStock.follow(firestore, [widget.event]);
     }
   }
 
@@ -146,6 +155,12 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
     } else {
       _loadSavedBranch();
     }
+  }
+
+  @override
+  void dispose() {
+    _pendingStock.dispose();
+    super.dispose();
   }
 
   // TAG-198: the same saved choice as the page and «الفواتير».
@@ -272,7 +287,7 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
               EventModel liveEvent = widget.event;
               if (eventSnap.hasData && eventSnap.data != null && eventSnap.data!.exists) {
                 try {
-                  liveEvent = EventModel.fromFirestore(eventSnap.data!);
+                  liveEvent = _pendingStock.apply(EventModel.fromFirestore(eventSnap.data!));
                 } catch (_) {}
               }
 

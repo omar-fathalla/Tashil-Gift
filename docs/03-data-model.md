@@ -40,7 +40,7 @@
 | `rep_branch_access/{branchId}` | TAG-270: كود دخول الفرع (`codeHmac`, `codeVersion`, `sessionEpoch`, `status`: `active`/`disabled`/`replaced`). الكود نفسه مش متخزن | محدش | السيرفر بس (`setRepBranchCode`) |
 | `rep_device_links/{uid}` | TAG-270: الموبايل اللي دخل بكود فرع (`branchId`, `sessionEpoch`, `lastSeenAt`, `expireAt` بـ TTL) | محدش | السيرفر بس (`repAccess`) |
 | `rep_app_config/sign_in` | TAG-270: `defaultChainId`، السلسلة اللي الأبلكيشن بيفتح عليها | محدش | السيرفر بس |
-| `events/{id}/stock_used/{bucket}` | هدايا اتصرفت ولسه ما اتخصمتش من `allocatedPrizes`، مستند لكل فرع (TAG-218) | محدش | السيرفر بس، جوه transaction الصرف |
+| `events/{id}/stock_used/{bucket}` | هدايا اتصرفت ولسه ما اتخصمتش من `allocatedPrizes`، مستند لكل فرع (TAG-218) | زي الحملة نفسها (TAG-266): الأدمن، الـ anonymous لو الحملة شغالة، ونفس الشركة مع قفل يوزر الحملة | السيرفر بس، جوه transaction الصرف |
 | `receipt_scan_results` | نتيجة فحص فاتورة لمدة 15 دقيقة عشان الاستكمال بعد قفل الشاشة (TAG-118) | محدش | السيرفر بس |
 | `shards`, `sharded_counters` (root) | عدادات قديمة | الأدمن | الأدمن |
 

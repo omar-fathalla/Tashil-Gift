@@ -17,6 +17,7 @@ class PrizeWheel extends StatelessWidget {
     required this.palette,
     required this.spinning,
     required this.onAnimationEnd,
+    this.onSliceFocused,
   });
 
   final List<String> items;
@@ -24,6 +25,10 @@ class PrizeWheel extends StatelessWidget {
   final WheelPalette palette;
   final bool spinning;
   final VoidCallback onAnimationEnd;
+
+  /// The slice under the pointer. The package calls it while it builds, on
+  /// almost every frame of a spin, also when the slice is still the same.
+  final ValueChanged<int>? onSliceFocused;
 
   @override
   Widget build(BuildContext context) {
@@ -71,6 +76,7 @@ class PrizeWheel extends StatelessWidget {
                         curve: FortuneCurve.spin,
                         indicators: const [],
                         onAnimationEnd: onAnimationEnd,
+                        onFocusItemChanged: onSliceFocused,
                         items: [
                           for (var i = 0; i < items.length; i++)
                             FortuneItem(

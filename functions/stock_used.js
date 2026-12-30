@@ -18,7 +18,17 @@
  * therefore never below the real one.
  *
  * A campaign without stock_used docs has nothing pending, so no data
- * migration is needed. Server only (firestore.rules deny it to clients).
+ * migration is needed. Clients read these docs like the campaign itself and
+ * never write them (firestore.rules).
+ *
+ * TAG-266: moving the counts re-sends the whole campaign doc (about 115 KB on
+ * a big campaign) to every open rep page and portal. With
+ * system_settings/claims.branchStockLive on, a claim no longer moves them:
+ * the pages take the counts off themselves (lib/core/services/
+ * pending_stock.dart), and the campaign doc is brought up to date by
+ * sweepStockUsed every 10 minutes, by a balances save or settlement, and
+ * within seconds when a gift of a branch runs out, so that a page opened
+ * before this change also stops offering it.
  */
 const crypto = require("crypto");
 const { FieldValue } = require("firebase-admin/firestore");
@@ -32,6 +42,8 @@ const SUBCOLLECTION = "stock_used";
 const FOLD_DELAY_MS = process.env.FUNCTIONS_EMULATOR === "true" ? 50 : 5000;
 /** Counts older than this mean the fold is not running: the claim folds itself. */
 const STALE_MS = 2 * 60 * 1000;
+/** The same with branchStockLive on, where counts wait for the 10-minute sweep. */
+const LIVE_STALE_MS = 25 * 60 * 1000;
 
 const s = (v) => (v === undefined || v === null ? "" : String(v)).trim();
 const num = (v) => Number(v) || 0;
@@ -161,21 +173,88 @@ function addedUnits(before, after) {
   return num(after && after.units) > num(before && before.units);
 }
 
+/**
+ * Moves the waiting counts of every campaign, stopped ones too. Runs whatever
+ * the switches say, so turning one off never leaves counts behind. One
+ * campaign that fails does not hold back the others.
+ */
+async function sweepStockUsed(db) {
+  const events = (await db.collection("events").select().get()).docs;
+  const out = { events: 0, units: 0, failed: 0 };
+  for (let i = 0; i < events.length; i += 10) {
+    await Promise.all(events.slice(i, i + 10).map(async ({ id }) => {
+      try {
+        const units = await foldStockUsed(db, id);
+        if (units > 0) {
+          out.events++;
+          out.units += units;
+        }
+      } catch (e) {
+        out.failed++;
+        console.error("sweepStockUsed failed", id, e);
+      }
+    }));
+  }
+  return out;
+}
+
+/**
+ * The stock rows right after one write of a branch's stock_used doc: `rows`
+ * with everything waiting taken off, `before` the same without what this write
+ * added. Null when the counts were moved onto the campaign in the meantime.
+ */
+async function stockAfterCount(db, eventId, bucket, before, after) {
+  const [event, snaps] = await db.runTransaction(async (tx) => [
+    await tx.get(db.collection("events").doc(eventId)),
+    await readUsed(db, tx, eventId),
+  ], { readOnly: true });
+  if (!event.exists || !snaps.some((x) => x.id === bucket)) return null;
+  const was = (before && before.used) || {};
+  const added = {};
+  for (const [key, entry] of Object.entries((after && after.used) || {})) {
+    const n = num(entry && entry.n) - num((was[key] || {}).n);
+    if (n > 0) added[key] = n;
+  }
+  const data = event.data() || {};
+  const without = snaps.map((x) => {
+    if (x.id !== bucket) return x;
+    const used = {};
+    for (const [key, entry] of Object.entries(usedOf(x))) {
+      used[key] = Object.assign({}, entry, { n: num(entry && entry.n) - (added[key] || 0) });
+    }
+    return { id: x.id, exists: true, data: () => ({ used }) };
+  });
+  const rows = takeUsedOff(data.allocatedPrizes, snaps).rows;
+  const earlier = takeUsedOff(data.allocatedPrizes, without).rows;
+  const ranOut = rows.some((row, i) => num(row && row.remainingQuantity) <= 0 &&
+    num(earlier[i] && earlier[i].remainingQuantity) > 0);
+  return { event: data, before: earlier, rows, ranOut };
+}
+
 const switches = new WeakMap();
-/** system_settings/claims.branchStockQueue, read at most every 30 s. Off when it cannot be read. */
-async function stockQueueOn(db) {
+/** system_settings/claims, read at most every 30 s. Everything is off when it cannot be read. */
+async function readSwitches(db) {
   const hit = switches.get(db);
-  if (hit && Date.now() - hit.at < 30000) return hit.on;
-  let on = false;
+  if (hit && Date.now() - hit.at < 30000) return hit;
+  let data = {};
   try {
     const snap = await db.collection("system_settings").doc("claims").get();
-    on = snap.exists && (snap.data() || {}).branchStockQueue === true;
+    data = (snap.exists && snap.data()) || {};
   } catch (_) {
-    on = false;
+    data = {};
   }
-  switches.set(db, { on, at: Date.now() });
-  return on;
+  const next = { on: data.branchStockQueue === true, live: data.branchStockLive === true, at: Date.now() };
+  switches.set(db, next);
+  return next;
 }
+
+/** TAG-218: a claim writes its branch's stock_used doc instead of the campaign. */
+const stockQueueOn = async (db) => (await readSwitches(db)).on;
+/** TAG-266: the counts stay there until the sweep. Means nothing without the queue. */
+const stockLiveOn = async (db) => {
+  const { on, live } = await readSwitches(db);
+  return on && live;
+};
 
 /**
  * The stock a claim sees and draws from, inside its transaction.
@@ -187,11 +266,12 @@ async function stockQueueOn(db) {
  * stays the one it was, and a claim never depends on another branch's doc.
  */
 class ClaimStock {
-  constructor(db, tx, { queue, nowMs }) {
+  constructor(db, tx, { queue, nowMs, staleMs = STALE_MS }) {
     this.db = db;
     this.tx = tx;
     this.queue = queue;
     this.nowMs = nowMs;
+    this.staleMs = staleMs;
     this.loaded = new Map(); // `${eventId}|${bucket}` -> snapshot
     this.looked = new Map();
     this.events = new Map();
@@ -249,7 +329,7 @@ class ClaimStock {
       const buckets = new Set(slots.filter((_, i) => drawn[i] > 0).map((x) => x.bucket));
       const stale = snaps.some((x) => {
         const since = x.exists ? num((x.data() || {}).sinceMs) : 0;
-        return since > 0 && this.nowMs - since > STALE_MS;
+        return since > 0 && this.nowMs - since > this.staleMs;
       });
       if (this.queue && !stale) {
         for (const bucket of buckets) this._addUsed(eventId, bucket, rows, slots, drawn);
@@ -286,11 +366,12 @@ class ClaimStock {
 }
 
 module.exports = {
-  SUBCOLLECTION, FOLD_DELAY_MS, STALE_MS, ClaimStock, normBranch, bucketOf, rowSlots, takeUsedOff,
-  readUsed, clearUsed, foldStockUsed, foldSoon, addedUnits, stockQueueOn, usedCollection,
+  SUBCOLLECTION, FOLD_DELAY_MS, STALE_MS, LIVE_STALE_MS, ClaimStock, normBranch, bucketOf, rowSlots, takeUsedOff,
+  readUsed, clearUsed, foldStockUsed, foldSoon, sweepStockUsed, stockAfterCount, addedUnits,
+  stockQueueOn, stockLiveOn, usedCollection,
   _test: {
     forgetSwitch: (db) => switches.delete(db),
     /** For this process only: test files share one emulator, so none may write the real switch. */
-    fixSwitch: (db, on) => switches.set(db, { on, at: Infinity }),
+    fixSwitch: (db, on, live = false) => switches.set(db, { on, live, at: Infinity }),
   },
 };
