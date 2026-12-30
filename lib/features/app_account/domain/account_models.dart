@@ -141,6 +141,10 @@ enum AccountProblem {
 
   /// The last company's data is still on the phone: nothing else may open.
   notWiped,
+
+  /// TAG-325: marketing with no branch now, or a campaign that left it.
+  noBranch,
+  campaignGone,
 }
 
 class AccountException implements Exception {
