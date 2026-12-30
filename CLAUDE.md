@@ -39,7 +39,7 @@
 
 | | |
 |---|---|
-| المنصة | Flutter **Web** (فيه `android/` و`ios/` لكن مش بيتبنوا في الـ CI) |
+| المنصة | Flutter **Web** (وأبلكيشن المناديب من `android/` و`ios/`، بيتبنوا في الـ CI للفحص بس) |
 | اسم الـ package | `al_mraay` (اسم قديم، كل الـ imports `package:al_mraay/...`) |
 | اللغات | عربي RTL (الافتراضي)، إنجليزي، هندي. النصوص في `lib/core/localization/app_strings.dart` |
 | الـ backend | Firebase: Auth، Firestore، Storage، Functions (Node 22, gen2, `us-central1`)، Hosting، App Check (reCAPTCHA) |
@@ -169,6 +169,8 @@ docs/                 # التوثيق المرجعي (عربي)
 **العنوان ما يتقلبش `/` (TAG-178):** Flutter بيكتب سجل زيادة في الـ history تحت الصفحة بعنوان فاضي، والـ `PathUrlStrategy` الأصلية بتحوّله لـ `/` (دخول الأدمن)، فـ«رجوع» ثم reload على `/c/<slug>` كان بيفتح دخول الأدمن. `url_strategy_web.dart` بيسيب نفس العنوان (`historyUrlFor` في `core/utils/app_url_paths.dart`)؛ ما ترجعش لـ `usePathUrlStrategy()`. وأول جزء من العنوان بيتقارن بحروف صغيرة (`/C/2027` = `/c/2027`)، والـ slug زي ما هو.
 
 **لوحة الأدمن والبوابات برّه ملف المندوب (TAG-250):** `main.dart.js` فيه صفحة المندوب والألعاب ودخول الأدمن بس. لوحة الأدمن (`AdminDashboardPage`) وبوابة الشركة (`CompanyPortalPage`) بيتحمّلوا لوحدهم بـ `deferred as` في ملفات `main.dart.js_N.part.js`، وبيبدأوا مع أول `main()` على روابطهم بس (`entryPartFor` في `core/deferred/entry_preload.dart`). **ما تعملش import عادي** لـ `admin_dashboard_screen.dart` أو `company_manager_portal_screen.dart` (أو أي شاشة أدمن/بوابة) من كود المندوب بيوصله؛ import واحد بيرجّع كل الحجم، و`test/tag250_deferred_pages_test.dart` بيفشل ويقول مين. لو الجزء ما نزلش (نشر جديد وتاب قديم، أو نت): `DeferredPart` بيعمل reload مرة واحدة لو الموقع بيرد، وبعدها رسالة وزرار «حاول تاني» (`DeferredPage`).
+
+**نسخة iPhone من أبلكيشن المناديب (TAG-349، dev بس، من غير أي رفع على Apple):** نفس `lib/main_rep.dart`، و`--flavor dev` أو `prod` (configurations زي `Release-dev`، ومفيش بناء من غير flavor). `firebaseOptionsFor` بيرفض `prod` على iOS (`ProdIosNotReady`) لحد TAG-351، لأن الـ `ios` في `firebase_options.dart` لسه غلط. الـ flavor لازم يطابق `APP_ENV`: `ios/check_app_env.sh` بيوقف البناء والتطبيق بيرفض كمان. iPhone بس، وأقل نسخة iOS 15.0. المكتبات من Swift Package Manager من غير Podfile. `packages/record_ios_empty` بيشيل كود الميكروفون من iPhone (`record` للأدمن بس)، وتتراجع مع أي ترقية لـ `record`. أي صلاحية جديدة لازم تتضاف في `tool/ci/check_ios_app.py`. فحص الجهاز والشاشة اللي ما تقفلش والفواتير من غير نت واللينكات على iPhone لسه (TAG-350).
 
 **أصوات الألعاب برّه `main.dart.js` كمان (TAG-251):** `game_audio_data.dart` بيتعمله import `deferred` من `GameAudioService` بس، وبينزل أول ما أي لعبة تفتح (`GameSoundToggleButton` بيعمل الـ service). لحد ما يوصل أو لو فشل: اللعبة من غير صوت، ومن غير انتظار ولا رسالة ولا reload، وبيتجرّب تاني بعد 10 ثواني على الأقل. أي شاشة بتشغّل صوت من غير الزرار ده تقرا `gameAudioServiceProvider` في `initState`. الأصوات `data:audio/wav`، فلازم `media-src 'self' data:` تفضل في الـ CSP في `firebase.json`، ومن غيرها المتصفح بيمنع كل الأصوات (TAG-253). وفي الأبلكيشن الصوت من ملفات `assets/audio/` نفسها (`AssetSource`)، لأن مشغّل أندرويد السريع ما بيقبلش bytes (TAG-284)؛ أي صوت جديد لازم يتعمل بـ `tool/generate_embedded_audio_dart.dart` علشان النسختين يفضلوا واحد. ومشغّلات الألعاب `positionUpdater` فيها null لازم يفضل: المشغّل السريع ما بيقولش «خلص»، ومن غير السطر ده الصفحة الواقفة بترسم 60 مرة في الثانية (TAG-295).
 
@@ -580,6 +582,7 @@ feature branch ──PR──► dev ──(version PR)──► release PR ─�
 | `dev-preview.yml` | PR أو push على `dev` | معاينة Hosting (`pr-N`، أو الموقع على `tashil-gift-dev`) |
 | `dev-preview-cleanup.yml` | قفل أو دمج PR على `dev` | يمسح channel الـ `pr-N` من `tashil-gift-dev` بس (حد الـ site 50 preview channel، TAG-142) |
 | `android-build.yml` | PR أو push على `dev` فيه تغيير في ملفات أندرويد أو المكتبات | TAG-246: بيبني أبلكيشن dev ويفحصه بـ `tool/ci/check_android_apk.py`: أي صلاحية جديدة أو HTTP = فشل. من غير رفع ولا نشر ولا مفتاح توقيع |
+| `ios-build.yml` | PR أو push على `dev` فيه تغيير في ملفات iOS أو المكتبات | TAG-349: نفس الفكرة لنسخة iPhone dev على macOS، من غير توقيع ولا رفع: bundle id وأقل نسخة والصلاحيات ومفيش كود ميكروفون |
 | `dev-deploy.yml` | يدوي | نشر ref معيّن على `tashil-gift-dev` |
 | `deploy-dev-backend.yml` | يدوي | functions وrules وindexes على dev |
 | `deploy-production.yml` | push على `main` أو يدوي (rollback بـ `ref` و`allow_older_version`) | hosting + functions + firestore:rules على `tashil-gift` |
