@@ -2,7 +2,6 @@ import 'package:al_mraay/core/widgets/slow_load_placeholder.dart';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:excel/excel.dart' as xl;
 import '../../../core/localization/app_strings.dart';
 import '../../../core/localization/locale_provider.dart';
@@ -16,6 +15,7 @@ import '../../../core/utils/file_download_helper.dart';
 import '../../admin/domain/chain_product_model.dart';
 import 'widgets/chain_product_card.dart';
 import 'widgets/chain_products_matrix_table.dart';
+import '../../../core/theme/admin_look.dart';
 
 class ChainProductsIntelligenceScreen extends ConsumerStatefulWidget {
   final String? lockedCompanySlug;
@@ -99,9 +99,8 @@ class _ChainProductsIntelligenceScreenState extends ConsumerState<ChainProductsI
                       ? 'تم تدقيق الفواتير الجديدة وتحديث $count فاتورة بنجاح!'
                       : 'تمت إعادة التدقيق الشامل وتصحيح $count فاتورة في قاعدة البيانات بنجاح!')
                   : 'Successfully audited and updated $count receipts in database!',
-              style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+              style: adminText(context, fontWeight: FontWeight.bold),
             ),
-            backgroundColor: Theme.of(context).colorScheme.primary,
             behavior: SnackBarBehavior.floating,
           ),
         );
@@ -134,8 +133,7 @@ class _ChainProductsIntelligenceScreenState extends ConsumerState<ChainProductsI
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final cs = theme.colorScheme;
+    final cs = adminColors(context);
     final strings = AppStrings.of(ref);
     final isAr = ref.isArabic;
     final activeCountry = ref.watch(activeCountryProvider);
@@ -156,7 +154,7 @@ class _ChainProductsIntelligenceScreenState extends ConsumerState<ChainProductsI
             padding: const EdgeInsets.all(24),
             child: Text(
               strings.operationFailed(err.toString()),
-              style: GoogleFonts.cairo(color: cs.error),
+              style: adminText(context, color: cs.error),
             ),
           ),
         ),
@@ -478,12 +476,12 @@ class _ChainProductsIntelligenceScreenState extends ConsumerState<ChainProductsI
                           const SizedBox(height: 12),
                           Text(
                             strings.noProductsFound,
-                            style: GoogleFonts.cairo(fontSize: 16, fontWeight: FontWeight.bold, color: cs.onSurfaceVariant),
+                            style: adminText(context, fontSize: 16, fontWeight: FontWeight.bold, color: cs.onSurfaceVariant),
                           ),
                           const SizedBox(height: 4),
                           Text(
                             isAr ? 'جرب البحث باسم صنف أو باركود أو تغيير خيارات الفلترة' : 'Try searching another product name or adjusting filters',
-                            style: GoogleFonts.cairo(fontSize: 12.5, color: cs.outlineVariant),
+                            style: adminText(context, fontSize: 12.5, color: cs.outlineVariant),
                           ),
                         ],
                       ),
@@ -551,7 +549,7 @@ class _ChainProductsIntelligenceScreenState extends ConsumerState<ChainProductsI
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
         color: cs.errorContainer.withValues(alpha: 0.65),
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(color: cs.error.withValues(alpha: 0.35)),
       ),
       child: Row(
@@ -560,7 +558,8 @@ class _ChainProductsIntelligenceScreenState extends ConsumerState<ChainProductsI
           const SizedBox(width: 8),
           Text(
             isAr ? 'رادار كسر الأسعار:' : 'Price Threat Radar:',
-            style: GoogleFonts.cairo(
+            style: adminText(
+              context,
               color: cs.error,
               fontWeight: FontWeight.w800,
               fontSize: 12,
@@ -571,7 +570,8 @@ class _ChainProductsIntelligenceScreenState extends ConsumerState<ChainProductsI
             isAr
                 ? 'رصد ${threatItems.length} صنف أرخص لدى المنافسين$scopeSuffixAr'
                 : '${threatItems.length} SKUs cheaper at competitors$scopeSuffixEn',
-            style: GoogleFonts.cairo(
+            style: adminText(
+              context,
               color: cs.onErrorContainer,
               fontWeight: FontWeight.bold,
               fontSize: 11.5,
@@ -599,7 +599,8 @@ class _ChainProductsIntelligenceScreenState extends ConsumerState<ChainProductsI
                           const SizedBox(width: 4),
                           Text(
                             '${entry.key}: ${entry.value}',
-                            style: GoogleFonts.cairo(
+                            style: adminText(
+                              context,
                               color: cs.onSurface,
                               fontSize: 10.5,
                               fontWeight: FontWeight.bold,
@@ -632,7 +633,7 @@ class _ChainProductsIntelligenceScreenState extends ConsumerState<ChainProductsI
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
         color: cs.tertiaryContainer.withValues(alpha: 0.7),
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(color: cs.tertiary.withValues(alpha: 0.35)),
       ),
       child: Row(
@@ -641,7 +642,8 @@ class _ChainProductsIntelligenceScreenState extends ConsumerState<ChainProductsI
           const SizedBox(width: 8),
           Text(
             isAr ? 'فرص جديدة:' : 'New Opportunities:',
-            style: GoogleFonts.cairo(
+            style: adminText(
+              context,
               color: cs.tertiary,
               fontWeight: FontWeight.w800,
               fontSize: 12,
@@ -653,7 +655,8 @@ class _ChainProductsIntelligenceScreenState extends ConsumerState<ChainProductsI
               isAr
                   ? 'رصد ${items.length} صنف عليه عروض لدى المنافسين غير مسجلة بالمرجع'
                   : '${items.length} competitor promo SKUs missing from baseline',
-              style: GoogleFonts.cairo(
+              style: adminText(
+                context,
                 color: cs.onTertiaryContainer,
                 fontWeight: FontWeight.bold,
                 fontSize: 11.5,
@@ -694,7 +697,7 @@ class _ChainProductsIntelligenceScreenState extends ConsumerState<ChainProductsI
                   padding: const EdgeInsets.all(7),
                   decoration: BoxDecoration(
                     color: cs.primaryContainer,
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(12),
                     border: Border.all(color: cs.primary.withValues(alpha: 0.2)),
                   ),
                   child: Icon(Icons.shield_rounded, size: 20, color: cs.primary),
@@ -706,7 +709,8 @@ class _ChainProductsIntelligenceScreenState extends ConsumerState<ChainProductsI
                   children: [
                     Text(
                       strings.productsIntelligenceTitle,
-                      style: GoogleFonts.cairo(
+                      style: adminText(
+                        context,
                         fontSize: isMobile ? 15 : 17,
                         fontWeight: FontWeight.bold,
                         color: cs.onSurface,
@@ -730,7 +734,8 @@ class _ChainProductsIntelligenceScreenState extends ConsumerState<ChainProductsI
                               const SizedBox(width: 4),
                               Text(
                                 strings.fathallaBaselineTag,
-                                style: GoogleFonts.cairo(
+                                style: adminText(
+                                  context,
                                   fontSize: 10,
                                   fontWeight: FontWeight.bold,
                                   color: cs.onSurface,
@@ -762,7 +767,8 @@ class _ChainProductsIntelligenceScreenState extends ConsumerState<ChainProductsI
                               const SizedBox(width: 4),
                               Text(
                                 isAr ? 'رصد فوري حي' : 'Live AI',
-                                style: GoogleFonts.cairo(
+                                style: adminText(
+                                  context,
                                   fontSize: 9.5,
                                   fontWeight: FontWeight.bold,
                                   color: cs.primary,
@@ -788,9 +794,6 @@ class _ChainProductsIntelligenceScreenState extends ConsumerState<ChainProductsI
                 SegmentedButton<bool>(
                   style: ButtonStyle(
                     visualDensity: VisualDensity.compact,
-                    shape: WidgetStatePropertyAll(
-                      RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                    ),
                     padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 10, vertical: 4)),
                   ),
                   segments: [
@@ -799,7 +802,8 @@ class _ChainProductsIntelligenceScreenState extends ConsumerState<ChainProductsI
                       icon: const Icon(Icons.radar_rounded, size: 16),
                       label: Text(
                         isAr ? 'رادار شامل' : 'Omni Radar',
-                        style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 11),
+                        style: adminText(context, fontWeight: FontWeight.bold, fontSize: 11),
+                        softWrap: false,
                       ),
                     ),
                     ButtonSegment<bool>(
@@ -807,7 +811,8 @@ class _ChainProductsIntelligenceScreenState extends ConsumerState<ChainProductsI
                       icon: const Icon(Icons.compare_arrows_rounded, size: 16),
                       label: Text(
                         isAr ? 'مقارنة سلسلتين' : 'Head-to-Head',
-                        style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 11),
+                        style: adminText(context, fontWeight: FontWeight.bold, fontSize: 11),
+                        softWrap: false,
                       ),
                     ),
                   ],
@@ -825,7 +830,7 @@ class _ChainProductsIntelligenceScreenState extends ConsumerState<ChainProductsI
                   height: 36,
                   decoration: BoxDecoration(
                     color: cs.surfaceContainerHigh,
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(12),
                     border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.5)),
                   ),
                   child: Row(
@@ -851,7 +856,8 @@ class _ChainProductsIntelligenceScreenState extends ConsumerState<ChainProductsI
                                 const SizedBox(width: 4),
                                 Text(
                                   isAr ? 'تدقيق جديد' : 'Quick Audit',
-                                  style: GoogleFonts.cairo(
+                                  style: adminText(
+                                    context,
                                     fontSize: 11,
                                     fontWeight: FontWeight.bold,
                                     color: cs.onSurface,
@@ -889,7 +895,8 @@ class _ChainProductsIntelligenceScreenState extends ConsumerState<ChainProductsI
                                 const SizedBox(width: 4),
                                 Text(
                                   isAr ? 'تدقيق شامل' : 'Deep Rescan',
-                                  style: GoogleFonts.cairo(
+                                  style: adminText(
+                                    context,
                                     fontSize: 11,
                                     fontWeight: FontWeight.bold,
                                     color: cs.onSurfaceVariant,
@@ -915,7 +922,7 @@ class _ChainProductsIntelligenceScreenState extends ConsumerState<ChainProductsI
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
             decoration: BoxDecoration(
               color: cs.surfaceContainerLow,
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(12),
               border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.5)),
             ),
             child: Row(
@@ -925,14 +932,14 @@ class _ChainProductsIntelligenceScreenState extends ConsumerState<ChainProductsI
                 const SizedBox(width: 4),
                 Text(
                   isAr ? 'الأساس:' : 'Anchor:',
-                  style: GoogleFonts.cairo(fontSize: 11, fontWeight: FontWeight.bold, color: cs.primary),
+                  style: adminText(context, fontSize: 11, fontWeight: FontWeight.bold, color: cs.primary),
                 ),
                 const SizedBox(width: 4),
                 DropdownButtonHideUnderline(
                   child: DropdownButton<String>(
                     value: _headToHeadChain1,
                     isDense: true,
-                    style: GoogleFonts.cairo(fontSize: 11.5, fontWeight: FontWeight.bold, color: cs.onSurface),
+                    style: adminText(context, fontSize: 11.5, fontWeight: FontWeight.bold, color: cs.onSurface),
                     items: distinctChains.map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
                     onChanged: (val) {
                       if (val != null && val != _headToHeadChain2) {
@@ -964,14 +971,14 @@ class _ChainProductsIntelligenceScreenState extends ConsumerState<ChainProductsI
                 const SizedBox(width: 4),
                 Text(
                   isAr ? 'المنافس:' : 'Vs:',
-                  style: GoogleFonts.cairo(fontSize: 11, fontWeight: FontWeight.bold, color: cs.error),
+                  style: adminText(context, fontSize: 11, fontWeight: FontWeight.bold, color: cs.error),
                 ),
                 const SizedBox(width: 4),
                 DropdownButtonHideUnderline(
                   child: DropdownButton<String>(
                     value: _headToHeadChain2,
                     isDense: true,
-                    style: GoogleFonts.cairo(fontSize: 11.5, fontWeight: FontWeight.bold, color: cs.onSurface),
+                    style: adminText(context, fontSize: 11.5, fontWeight: FontWeight.bold, color: cs.onSurface),
                     items: distinctChains.map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
                     onChanged: (val) {
                       if (val != null && val != _headToHeadChain1) {
@@ -1205,20 +1212,11 @@ class _ChainProductsIntelligenceScreenState extends ConsumerState<ChainProductsI
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         decoration: BoxDecoration(
           color: isSelected ? containerColor.withValues(alpha: 0.6) : cs.surfaceContainerLow,
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(12),
           border: Border.all(
             color: isSelected ? color : cs.outlineVariant.withValues(alpha: 0.6),
             width: isSelected ? 1.5 : 1,
           ),
-          boxShadow: isSelected
-              ? [
-                  BoxShadow(
-                    color: color.withValues(alpha: 0.16),
-                    blurRadius: 6,
-                    offset: const Offset(0, 2),
-                  )
-                ]
-              : null,
         ),
         child: Row(
           children: [
@@ -1243,7 +1241,8 @@ class _ChainProductsIntelligenceScreenState extends ConsumerState<ChainProductsI
                       Expanded(
                         child: Text(
                           title,
-                          style: GoogleFonts.cairo(
+                          style: adminText(
+                            context,
                             fontSize: 10.5,
                             fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
                             color: isSelected ? cs.onSurface : cs.onSurfaceVariant,
@@ -1254,7 +1253,8 @@ class _ChainProductsIntelligenceScreenState extends ConsumerState<ChainProductsI
                       ),
                       Text(
                         value,
-                        style: GoogleFonts.cairo(
+                        style: adminText(
+                          context,
                           fontSize: 14,
                           fontWeight: FontWeight.w900,
                           color: color,
@@ -1268,7 +1268,8 @@ class _ChainProductsIntelligenceScreenState extends ConsumerState<ChainProductsI
                       Expanded(
                         child: Text(
                           subtitle,
-                          style: GoogleFonts.cairo(
+                          style: adminText(
+                            context,
                             fontSize: 9,
                             color: isSelected ? color.withValues(alpha: 0.85) : cs.outline,
                             fontWeight: isSelected ? FontWeight.w700 : FontWeight.normal,
@@ -1282,11 +1283,12 @@ class _ChainProductsIntelligenceScreenState extends ConsumerState<ChainProductsI
                           padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 0.5),
                           decoration: BoxDecoration(
                             color: color,
-                            borderRadius: BorderRadius.circular(6),
+                            borderRadius: BorderRadius.circular(8),
                           ),
                           child: Text(
                             isAr ? 'نشط' : 'Active',
-                            style: GoogleFonts.cairo(
+                            style: adminText(
+                              context,
                               fontSize: 8,
                               fontWeight: FontWeight.bold,
                               color: cs.onPrimary,
@@ -1348,7 +1350,8 @@ class _ChainProductsIntelligenceScreenState extends ConsumerState<ChainProductsI
               ),
               label: Text(
                 isAr ? 'عروض $_selectedChain فقط' : '$_selectedChain Promos Only',
-                style: GoogleFonts.cairo(
+                style: adminText(
+                  context,
                   fontSize: 11,
                   fontWeight: _selectedChainPromoOnly ? FontWeight.w800 : FontWeight.bold,
                   color: _selectedChainPromoOnly ? cs.onPrimary : cs.primary,
@@ -1357,7 +1360,7 @@ class _ChainProductsIntelligenceScreenState extends ConsumerState<ChainProductsI
               selected: _selectedChainPromoOnly,
               selectedColor: cs.primary,
               backgroundColor: cs.primaryContainer.withValues(alpha: 0.4),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
               side: BorderSide(
                 color: _selectedChainPromoOnly ? cs.primary : cs.primary.withValues(alpha: 0.3),
               ),
@@ -1385,27 +1388,19 @@ class _ChainProductsIntelligenceScreenState extends ConsumerState<ChainProductsI
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
           decoration: BoxDecoration(
             color: isSelected ? cs.primary : cs.surfaceContainerLow,
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(12),
             border: Border.all(
               color: isSelected ? cs.primary : cs.outlineVariant.withValues(alpha: 0.5),
               width: isSelected ? 1.4 : 0.8,
             ),
-            boxShadow: isSelected
-                ? [
-                    BoxShadow(
-                      color: cs.primary.withValues(alpha: 0.2),
-                      blurRadius: 6,
-                      offset: const Offset(0, 2),
-                    )
-                  ]
-                : null,
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
                 label,
-                style: GoogleFonts.cairo(
+                style: adminText(
+                  context,
                   fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
                   fontSize: 11.5,
                   color: isSelected ? cs.onPrimary : cs.onSurface,
@@ -1420,7 +1415,8 @@ class _ChainProductsIntelligenceScreenState extends ConsumerState<ChainProductsI
                 ),
                 child: Text(
                   '$count',
-                  style: GoogleFonts.cairo(
+                  style: adminText(
+                    context,
                     fontSize: 10,
                     fontWeight: FontWeight.w700,
                     color: isSelected ? cs.onPrimary : cs.onSurfaceVariant,
@@ -1454,10 +1450,10 @@ class _ChainProductsIntelligenceScreenState extends ConsumerState<ChainProductsI
       child: TextField(
         controller: _searchController,
         onChanged: (val) => setState(() => _searchQuery = val),
-        style: GoogleFonts.cairo(fontSize: 12),
+        style: adminText(context, fontSize: 12),
         decoration: InputDecoration(
           hintText: strings.searchProductPlaceholder,
-          hintStyle: GoogleFonts.cairo(fontSize: 11.5, color: cs.onSurfaceVariant),
+          hintStyle: adminText(context, fontSize: 11.5, color: cs.onSurfaceVariant),
           prefixIcon: const Icon(Icons.search_rounded, size: 18),
           suffixIcon: _searchQuery.isNotEmpty
               ? IconButton(
@@ -1469,22 +1465,8 @@ class _ChainProductsIntelligenceScreenState extends ConsumerState<ChainProductsI
                   },
                 )
               : null,
-          filled: true,
-          fillColor: cs.surface,
           isDense: true,
           contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(10),
-            borderSide: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.5)),
-          ),
-          enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(10),
-            borderSide: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.5)),
-          ),
-          focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(10),
-            borderSide: BorderSide(color: cs.primary, width: 1.5),
-          ),
         ),
       ),
     );
@@ -1497,7 +1479,7 @@ class _ChainProductsIntelligenceScreenState extends ConsumerState<ChainProductsI
         padding: const EdgeInsets.symmetric(horizontal: 10),
         decoration: BoxDecoration(
           color: cs.surface,
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(12),
           border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.5)),
         ),
         child: Row(
@@ -1509,7 +1491,7 @@ class _ChainProductsIntelligenceScreenState extends ConsumerState<ChainProductsI
               child: DropdownButton<String>(
                 value: _selectedBrand,
                 isDense: true,
-                style: GoogleFonts.cairo(fontSize: 11.5, color: cs.onSurface),
+                style: adminText(context, fontSize: 11.5, color: cs.onSurface),
                 items: [
                   DropdownMenuItem(
                     value: 'ALL',
@@ -1533,7 +1515,7 @@ class _ChainProductsIntelligenceScreenState extends ConsumerState<ChainProductsI
       padding: const EdgeInsets.symmetric(horizontal: 10),
       decoration: BoxDecoration(
         color: cs.surface,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.5)),
       ),
       child: Row(
@@ -1545,7 +1527,7 @@ class _ChainProductsIntelligenceScreenState extends ConsumerState<ChainProductsI
             child: DropdownButton<String>(
               value: _sortBy,
               isDense: true,
-              style: GoogleFonts.cairo(fontSize: 11.5, color: cs.onSurface),
+              style: adminText(context, fontSize: 11.5, color: cs.onSurface),
               items: [
                 DropdownMenuItem(
                   value: 'LATEST',
@@ -1582,7 +1564,7 @@ class _ChainProductsIntelligenceScreenState extends ConsumerState<ChainProductsI
       height: 38,
       decoration: BoxDecoration(
         color: cs.surface,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.5)),
       ),
       child: Row(
@@ -1608,7 +1590,8 @@ class _ChainProductsIntelligenceScreenState extends ConsumerState<ChainProductsI
                     const SizedBox(width: 4),
                     Text(
                       isAr ? 'عروض ($totalPromotionsCount)' : 'Promos ($totalPromotionsCount)',
-                      style: GoogleFonts.cairo(
+                      style: adminText(
+                        context,
                         fontSize: 11,
                         fontWeight: _promotionsOnly ? FontWeight.w800 : FontWeight.w600,
                         color: _promotionsOnly ? cs.primary : cs.onSurfaceVariant,
@@ -1646,7 +1629,8 @@ class _ChainProductsIntelligenceScreenState extends ConsumerState<ChainProductsI
                     const SizedBox(width: 4),
                     Text(
                       isAr ? 'تغيرات ($totalFluctuationsCount)' : 'Shifts ($totalFluctuationsCount)',
-                      style: GoogleFonts.cairo(
+                      style: adminText(
+                        context,
                         fontSize: 11,
                         fontWeight: _fluctuationsOnly ? FontWeight.w800 : FontWeight.w600,
                         color: _fluctuationsOnly ? cs.tertiary : cs.onSurfaceVariant,
@@ -1666,7 +1650,7 @@ class _ChainProductsIntelligenceScreenState extends ConsumerState<ChainProductsI
       height: 38,
       decoration: BoxDecoration(
         color: cs.surface,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.5)),
       ),
       child: Row(
@@ -1740,7 +1724,7 @@ class _ChainProductsIntelligenceScreenState extends ConsumerState<ChainProductsI
             padding: const EdgeInsets.symmetric(horizontal: 10),
             decoration: BoxDecoration(
               color: cs.primaryContainer.withValues(alpha: 0.7),
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(12),
               border: Border.all(color: cs.primary.withValues(alpha: 0.3)),
             ),
             child: Row(
@@ -1756,7 +1740,8 @@ class _ChainProductsIntelligenceScreenState extends ConsumerState<ChainProductsI
                 const SizedBox(width: 4),
                 Text(
                   isAr ? 'تصدير' : 'Export',
-                  style: GoogleFonts.cairo(
+                  style: adminText(
+                    context,
                     fontSize: 11.5,
                     fontWeight: FontWeight.bold,
                     color: cs.onPrimaryContainer,
@@ -2033,9 +2018,8 @@ class _ChainProductsIntelligenceScreenState extends ConsumerState<ChainProductsI
                 isAr
                     ? 'تم تحميل وتنزيل تقرير الإكسيل بنجاح ($fileName)'
                     : 'Excel report downloaded successfully ($fileName)',
-                style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+                style: adminText(context, fontWeight: FontWeight.bold),
               ),
-              backgroundColor: Theme.of(context).colorScheme.primary,
               behavior: SnackBarBehavior.floating,
             ),
           );
@@ -2152,9 +2136,8 @@ class _ChainProductsIntelligenceScreenState extends ConsumerState<ChainProductsI
             isAr
                 ? 'تم تحميل وتنزيل ملف CSV بنجاح ($fileName)'
                 : 'CSV file downloaded successfully ($fileName)',
-            style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+            style: adminText(context, fontWeight: FontWeight.bold),
           ),
-          backgroundColor: Theme.of(context).colorScheme.primary,
           behavior: SnackBarBehavior.floating,
         ),
       );
