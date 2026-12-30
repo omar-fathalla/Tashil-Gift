@@ -36,6 +36,9 @@ cfg["storage"] = storage
 ASSETLINKS = "assetlinks.dev.json"
 WELL_KNOWN = "/.well-known/assetlinks.json"
 hosting = cfg["hosting"]
+# TAG-291: with the default (AUTO) Hosting answers WELL_KNOWN by itself, from
+# the apps registered in the project, and never reaches the rewrite below.
+hosting["appAssociation"] = "NONE"
 hosting["rewrites"].insert(0, {"source": WELL_KNOWN, "destination": f"/{ASSETLINKS}"})
 hosting["headers"].append({
     "source": WELL_KNOWN,

@@ -231,6 +231,13 @@ jobs:
             echo "- Backend: **tashil-gift-dev** (fake data, no production writes)"
           } >> "$GITHUB_STEP_SUMMARY"
 
+      # TAG-291: after the backend steps, so a failure here never leaves dev
+      # on old rules or functions.
+      - name: Verify the site says that rep links belong to the dev app
+        env:
+          URL: ${{ steps.deploy.outputs.url }}
+        run: python3 tool/dev/check_dev_app_links.py "$URL"
+
       - name: Comment the preview link on the PR
         if: github.event_name == 'pull_request'
         env:
