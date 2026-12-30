@@ -70,6 +70,41 @@ void repQueueDispatcher() {
   );
 }
 
+/// The work of one background run; false asks Android to try again later.
+/// The parameters are for tests.
+Future<bool> runRepQueueTask({
+  required RepQueueLock lock,
+  required bool Function() stopped,
+  Future<RepQueueStore> Function() openStore = openRepQueueStore,
+  Future<void> Function() start = startRepFirebase,
+  Future<String?> Function() deviceToken = _deviceToken,
+  RepQueueServer Function() openServer = repQueueServer,
+}) async {
+  // The app is open and sending.
+  if (!await lock.take()) return false;
+  try {
+    final store = await openStore();
+    if (!(await store.load()).any((i) => i.status.notSent)) return true;
+    await repQueueStep('start', start);
+    final server = openServer();
+    final token = await repQueueStep('device check', deviceToken);
+    if (token == null) return false;
+    final signedIn = await repQueueStep('sign-in', server.signIn);
+    if (!signedIn) return false;
+    return await RepQueueSender(
+      store: store,
+      server: server,
+    ).run(force: true, stopped: () => stopped() || lock.stopAsked);
+  } catch (e) {
+    debugPrint('[RepQueue] task failed: ${e.runtimeType}');
+    return false;
+  } finally {
+    lock.release();
+  }
+}
+
+Future<String?> _deviceToken() => scopedAppCheck().getToken().timeout(const Duration(seconds: 20));
+
 class _RepQueueTask implements WorkmanagerFlutterApi {
   final RepQueueLock _lock = RepQueueLock();
   bool _stopped = false;
@@ -78,25 +113,7 @@ class _RepQueueTask implements WorkmanagerFlutterApi {
   @override
   Future<bool> executeTask(String taskName, Map<String?, Object?>? inputData) async {
     if (taskName != kRepQueueTask) return true;
-    // The app is open and sending.
-    if (!await _lock.take()) return false;
-    try {
-      final store = await openRepQueueStore();
-      if (!(await store.load()).any((i) => i.status.notSent)) return true;
-      await startRepFirebase();
-      // Without the device check the server may refuse; Android asks again.
-      final token = await scopedAppCheck().getToken().timeout(const Duration(seconds: 20));
-      if (token == null) return false;
-      return await RepQueueSender(
-        store: store,
-        server: repQueueServer(),
-      ).run(force: true, stopped: () => _stopped || _lock.stopAsked);
-    } catch (e) {
-      debugPrint('[RepQueue] task failed: ${e.runtimeType}');
-      return false;
-    } finally {
-      _lock.release();
-    }
+    return runRepQueueTask(lock: _lock, stopped: () => _stopped);
   }
 
   @override
