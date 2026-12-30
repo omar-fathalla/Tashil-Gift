@@ -372,6 +372,10 @@ service cloud.firestore {
     match /portal_people_secrets/{docId} {
       allow read, write: if false;
     }
+    // TAG-321: read through portalApprovals (super admin) only.
+    match /portal_people_log/{docId} {
+      allow read, write: if false;
+    }
 
     // TAG-165: one paper receipt is paid once whichever number was read.
     // Written only inside the claim transaction (Admin SDK).

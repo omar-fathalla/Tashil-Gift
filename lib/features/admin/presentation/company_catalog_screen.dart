@@ -21,6 +21,7 @@ import '../../../core/services/ai_product_discovery_service.dart';
 import '../../../core/services/partner_portal_auth_service.dart';
 import 'widgets/ai_discovered_products_dialog.dart';
 import 'widgets/portal_credentials_dialog.dart';
+import 'widgets/portal_invite_dialog.dart';
 import '../domain/company_model.dart';
 import '../../../core/utils/confirmed_write.dart';
 import '../../../core/widgets/unconfirmed_write_snack.dart';
@@ -3156,6 +3157,17 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                       anchorIcon: Icon(Icons.more_vert_rounded, size: 16, color: colorScheme.onSurfaceVariant),
                       children: [
                         M3ActionMenu.header(context: context, title: comp.name),
+                        if (ref.watch(isSuperAdminProvider))
+                          M3ActionMenu.item(
+                            context: context,
+                            label: AppStrings.of(ref).usersInviteTitle,
+                            icon: Icons.person_add_alt_1_rounded,
+                            onPressed: () => PortalInviteDialog.show(
+                              context,
+                              companies: [(id: comp.slug, name: comp.name)],
+                              company: comp.slug,
+                            ),
+                          ),
                         M3ActionMenu.item(
                           context: context,
                           label: 'بيانات دخول البوابات وكارت الواتساب',

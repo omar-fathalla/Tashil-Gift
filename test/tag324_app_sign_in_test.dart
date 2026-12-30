@@ -110,6 +110,7 @@ class _Backend implements AccountBackend {
       'ok': true,
       'role': c.single['role'],
       'access': c.single['access'],
+      'eventId': ?c.single['eventId'],
       'customToken': 'open:${data['companySlug']}',
     };
   }
@@ -670,6 +671,21 @@ void main() {
       await _settle(t);
       expect(account.open!.company!.canEdit, isFalse);
       expect(backend.log, contains('signIn open:noor'));
+    });
+
+    testWidgets('a person moved to one campaign gets a new token', (t) async {
+      final backend = _Backend();
+      final account = await _open(t, backend);
+      await _signIn(t);
+      backend
+        ..log.clear()
+        ..companies = [
+          {..._company('noor'), 'eventId': 'e9'},
+        ];
+      unawaited(account.check(force: true));
+      await _settle(t);
+      expect(account.open!.company!.eventId, 'e9');
+      expect(backend.log, containsAllInOrder(['wipe', 'signIn open:noor']));
     });
 
     testWidgets('a session the phone lost goes to the sign-in', (t) async {

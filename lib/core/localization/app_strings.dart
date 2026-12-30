@@ -1780,7 +1780,125 @@ class AppStrings {
     hi: 'समय मिलने पर ऐप अपडेट करें। यह वर्शन अभी भी काम करता है।',
   );
   // TAG-270: the super admin's branch codes page.
-  String get navBranchCodes => _t(ar: 'الأكواد', en: 'Codes', hi: 'कोड');
+  // TAG-321: the users page.
+  String get navUsers => _t(ar: 'المستخدمين', en: 'Users', hi: 'उपयोगकर्ता');
+  String get usersRep => _t(ar: 'المندوب', en: 'Reps', hi: 'प्रतिनिधि');
+  String get usersMarketing => _t(ar: 'التسويق', en: 'Marketing', hi: 'मार्केटिंग');
+  String get usersBrand => _t(ar: 'شركة المنتج', en: 'Product company', hi: 'उत्पाद कंपनी');
+  String get usersAgency => _t(ar: 'شركة الدعاية', en: 'Ad agency', hi: 'विज्ञापन एजेंसी');
+  String get usersApprovals => _t(ar: 'الاعتمادات', en: 'Approvals', hi: 'स्वीकृतियाँ');
+  String get usersInvite => _t(ar: 'دعوة', en: 'Invite', hi: 'निमंत्रण');
+  String get usersInvites => _t(ar: 'الدعوات', en: 'Invitations', hi: 'निमंत्रण सूची');
+  String get usersLog => _t(ar: 'السجل', en: 'Log', hi: 'लॉग');
+  String get usersMarketingEmpty => _t(ar: 'حسابات التسويق لسه مش متاحة. هتظهر هنا لما تجهز.', en: 'Marketing accounts are not available yet. They will show here once ready.', hi: 'मार्केटिंग खाते अभी उपलब्ध नहीं हैं। तैयार होने पर यहाँ दिखेंगे।');
+  String get usersSearch => _t(ar: 'اسم أو رقم أو شركة', en: 'Name, number or company', hi: 'नाम, नंबर या कंपनी');
+  String get usersCompany => _t(ar: 'الشركة', en: 'Company', hi: 'कंपनी');
+  String get usersCompanies => _t(ar: 'الشركات', en: 'Companies', hi: 'कंपनियाँ');
+  String get usersStatus => _t(ar: 'الحالة', en: 'Status', hi: 'स्थिति');
+  String get usersAll => _t(ar: 'الكل', en: 'All', hi: 'सभी');
+  String get usersPerson => _t(ar: 'الشخص', en: 'Person', hi: 'व्यक्ति');
+  String get usersAccess => _t(ar: 'الصلاحية', en: 'Access', hi: 'अनुमति');
+  String get usersLastLogin => _t(ar: 'آخر دخول', en: 'Last sign-in', hi: 'पिछला साइन-इन');
+  String get usersNeverIn => _t(ar: 'لسه ما دخلش', en: 'Not yet', hi: 'अभी तक नहीं');
+  String get usersActive => _t(ar: 'شغال', en: 'Active', hi: 'चालू');
+  String get usersStopped => _t(ar: 'موقوف', en: 'Stopped', hi: 'रोका गया');
+  String get usersCanEdit => _t(ar: 'تعديل', en: 'Edit', hi: 'संपादन');
+  String get usersViewOnly => _t(ar: 'عرض', en: 'View', hi: 'देखना');
+  String get usersAllCampaigns => _t(ar: 'كل الحملات', en: 'All campaigns', hi: 'सभी अभियान');
+  String get usersCampaign => _t(ar: 'الحملة', en: 'Campaign', hi: 'अभियान');
+  String get usersOneCampaign => _t(ar: 'حملة واحدة', en: 'One campaign', hi: 'एक अभियान');
+  String get usersEdit => _t(ar: 'تعديل', en: 'Edit', hi: 'बदलें');
+  String get usersPassword => _t(ar: 'كلمة السر', en: 'Password', hi: 'पासवर्ड');
+  String get usersStop => _t(ar: 'إيقاف', en: 'Stop', hi: 'रोकें');
+  String get usersBack => _t(ar: 'رجوع', en: 'Bring back', hi: 'वापस लाएँ');
+  String get usersDelete => _t(ar: 'حذف', en: 'Delete', hi: 'हटाएँ');
+  String get usersRecent => _t(ar: 'آخر اللي حصل', en: 'Recent changes', hi: 'हाल के बदलाव');
+  String get usersNothingYet => _t(ar: 'مفيش حاجة لسه.', en: 'Nothing yet.', hi: 'अभी कुछ नहीं।');
+  String get usersNobody => _t(ar: 'مفيش حد هنا لسه. ابعت دعوة للشركة، ولما الشخص يسجّل هيظهر في «الاعتمادات».', en: 'Nobody here yet. Send the company an invitation; people who sign up show under Approvals.', hi: 'अभी यहाँ कोई नहीं। कंपनी को निमंत्रण भेजें; साइन-अप करने वाले स्वीकृतियों में दिखेंगे।');
+  String get usersNoMatch => _t(ar: 'مفيش حد بالبحث ده.', en: 'No one matches.', hi: 'कोई नहीं मिला।');
+  String get usersNoRequests => _t(ar: 'مفيش طلبات مستنية.', en: 'No requests are waiting.', hi: 'कोई अनुरोध बाकी नहीं।');
+  String get usersPhoneChecked => _t(ar: 'الرقم متأكد، وجاي بدعوة', en: 'Number confirmed, came by invitation', hi: 'नंबर पक्का, निमंत्रण से आया');
+  String get usersApprove => _t(ar: 'موافقة', en: 'Approve', hi: 'स्वीकारें');
+  String get usersReject => _t(ar: 'رفض', en: 'Refuse', hi: 'अस्वीकारें');
+  String get usersApproved => _t(ar: 'اتوافق عليه، ويقدر يدخل دلوقتي.', en: 'Approved. They can sign in now.', hi: 'स्वीकृत। अब साइन-इन कर सकते हैं।');
+  String get usersRejectBody => _t(ar: 'الطلب هيتشال، ولو عاوز يسجّل تاني يستعمل لينك الدعوة.', en: 'The request goes away. They can sign up again with an invitation link.', hi: 'अनुरोध हट जाएगा। वे निमंत्रण लिंक से फिर साइन-अप कर सकते हैं।');
+  String get usersStopBody => _t(ar: 'هيخرج من كل الأجهزة ومش هيقدر يدخل لحد ما ترجّعه. صفحة مفتوحة عنده ممكن تفضل تعرض لحد ساعة، من غير أي تعديل.', en: 'They are signed out everywhere and can\'t sign in until you bring them back. A page already open may still show data for up to an hour, with no changes.', hi: 'वे हर जगह से साइन-आउट होंगे और वापस लाने तक साइन-इन नहीं कर सकेंगे। खुला पेज एक घंटे तक दिख सकता है, बिना बदलाव के।');
+  String get usersDeleteBody => _t(ar: 'الحساب والرقم وكلمة السر هيتمسحوا ومش هيرجعوا. سطر في السجل بس هيفضل بالاسم.', en: 'The account, the number and the password are deleted for good. Only a log line with the name stays.', hi: 'खाता, नंबर और पासवर्ड हमेशा के लिए हट जाएँगे। केवल नाम वाली लॉग पंक्ति रहेगी।');
+  String get usersPasswordAsk => _t(ar: 'كلمة السر القديمة هتقف، وهيخرج من كل الأجهزة.', en: 'The old password stops and they are signed out everywhere.', hi: 'पुराना पासवर्ड बंद होगा और वे हर जगह साइन-आउट होंगे।');
+  String get usersPasswordNew => _t(ar: 'كلمة سر جديدة', en: 'New password', hi: 'नया पासवर्ड');
+  String get usersPasswordOnce => _t(ar: 'بتظهر مرة واحدة بس. انسخها وابعتها للشخص.', en: 'Shown only once. Copy it and send it to the person.', hi: 'केवल एक बार दिखता है। कॉपी करके व्यक्ति को भेजें।');
+  String get usersCopy => _t(ar: 'نسخ', en: 'Copy', hi: 'कॉपी');
+  String get usersCopied => _t(ar: 'اتنسخ', en: 'Copied', hi: 'कॉपी हो गया');
+  String get usersCancel => _t(ar: 'إلغاء', en: 'Cancel', hi: 'रद्द');
+  String get usersClose => _t(ar: 'قفل', en: 'Close', hi: 'बंद करें');
+  String get usersSave => _t(ar: 'حفظ', en: 'Save', hi: 'सेव');
+  String get usersSaved => _t(ar: 'اتحفظ', en: 'Saved', hi: 'सेव हो गया');
+  String get usersAddCompany => _t(ar: 'ضيف شركة', en: 'Add company', hi: 'कंपनी जोड़ें');
+  String get usersRemoveCompany => _t(ar: 'شيل الشركة', en: 'Remove company', hi: 'कंपनी हटाएँ');
+  String get usersNeedCompany => _t(ar: 'لازم شركة واحدة على الأقل.', en: 'At least one company is needed.', hi: 'कम से कम एक कंपनी चाहिए।');
+  String get usersEditNote => _t(ar: 'بعد الحفظ الشخص بيدخل من جديد.', en: 'After saving, the person signs in again.', hi: 'सेव के बाद व्यक्ति फिर साइन-इन करेगा।');
+  String get usersHalfDone => _t(ar: 'اتحفظ، بس حساب الدخول لسه ما اتحدثش.', en: 'Saved, but the sign-in account is not updated yet.', hi: 'सेव हुआ, पर साइन-इन खाता अभी अपडेट नहीं हुआ।');
+  String get usersRetry => _t(ar: 'حاول تاني', en: 'Try again', hi: 'फिर कोशिश करें');
+  String get usersFailed => _t(ar: 'ما حصلش. حاول تاني.', en: 'It did not work. Try again.', hi: 'नहीं हुआ। फिर कोशिश करें।');
+  String get usersUnsure => _t(ar: 'مفيش رد من السيرفر، وممكن يكون اتحفظ. راجع قبل ما تعيد.', en: 'No answer from the server; it may have been saved. Check before trying again.', hi: 'सर्वर से जवाब नहीं; शायद सेव हो गया हो। दोबारा करने से पहले जाँचें।');
+  String get usersLoadFailed => _t(ar: 'البيانات ما اتحملتش.', en: 'The data did not load.', hi: 'डेटा लोड नहीं हुआ।');
+  String get usersRefresh => _t(ar: 'حدّث', en: 'Refresh', hi: 'रीफ़्रेश');
+  String get usersInviteTitle => _t(ar: 'دعوة حساب', en: 'Account invitation', hi: 'खाता निमंत्रण');
+  String get usersInviteWho => _t(ar: 'الدعوة لمين؟', en: 'Who is it for?', hi: 'किसके लिए?');
+  String get usersMakeLink => _t(ar: 'اعمل لينك', en: 'Make link', hi: 'लिंक बनाएँ');
+  String get usersInviteLink => _t(ar: 'لينك الدعوة', en: 'Invitation link', hi: 'निमंत्रण लिंक');
+  String get usersInviteOnce => _t(ar: 'اللينك بيظهر مرة واحدة. لو ضاع اعمل لينك جديد.', en: 'The link shows only once. If it is lost, make a new one.', hi: 'लिंक एक बार दिखता है। खो जाए तो नया बनाएँ।');
+  String get usersWhatsApp => _t(ar: 'واتساب', en: 'WhatsApp', hi: 'WhatsApp');
+  String get usersStopInvite => _t(ar: 'وقف الدعوة', en: 'Stop invitation', hi: 'निमंत्रण रोकें');
+  String get usersStopShort => _t(ar: 'وقف', en: 'Stop', hi: 'रोकें');
+  String get usersNewLink => _t(ar: 'لينك جديد', en: 'New link', hi: 'नया लिंक');
+  String get usersWhoUsed => _t(ar: 'مين استعملها', en: 'Who used it', hi: 'किसने इस्तेमाल किया');
+  String get usersNoInvites => _t(ar: 'مفيش دعوات لسه.', en: 'No invitations yet.', hi: 'अभी कोई निमंत्रण नहीं।');
+  String get usersInviteFull => _t(ar: 'وصلت لآخر عدد', en: 'Limit reached', hi: 'सीमा पूरी');
+  String get usersInviteStopped => _t(ar: 'اتوقفت', en: 'Stopped', hi: 'रोका गया');
+  String get usersUnused => _t(ar: 'محدش استعملها', en: 'Not used', hi: 'इस्तेमाल नहीं हुआ');
+  String get usersWaiting => _t(ar: 'مستني موافقتك', en: 'Waiting for you', hi: 'आपकी स्वीकृति बाकी');
+  String get usersAccepted => _t(ar: 'اتوافق عليه', en: 'Approved', hi: 'स्वीकृत');
+  String get usersRefused => _t(ar: 'اترفض', en: 'Refused', hi: 'अस्वीकृत');
+  String get usersMore => _t(ar: 'أقدم', en: 'Older', hi: 'पुराने');
+  String get usersYesterday => _t(ar: 'امبارح', en: 'Yesterday', hi: 'कल');
+  String get usersAm => _t(ar: 'ص', en: 'AM', hi: 'AM');
+  String get usersPm => _t(ar: 'م', en: 'PM', hi: 'PM');
+  String get usersBranch => _t(ar: 'الفرع', en: 'Branch', hi: 'शाखा');
+  String get usersNumberChecked => _t(ar: 'الرقم متأكد', en: 'Number confirmed', hi: 'नंबर पक्का');
+  String usersToday(String time) => _t(ar: 'النهارده $time', en: 'Today $time', hi: 'आज $time');
+  String usersDaysAgo(int n) => _t(
+        ar: n == 2 ? 'من يومين' : 'من $n ${n <= 10 ? 'أيام' : 'يوم'}',
+        en: '$n days ago',
+        hi: '$n दिन पहले',
+      );
+  String usersMinutesAgo(int n) => _t(
+        ar: n < 1 ? 'دلوقتي' : 'من $n ${n >= 3 && n <= 10 ? 'دقايق' : 'دقيقة'}',
+        en: n < 1 ? 'Just now' : '$n min ago',
+        hi: n < 1 ? 'अभी' : '$n मिनट पहले',
+      );
+  String usersUntil(String date) => _t(ar: 'لحد $date', en: 'Until $date', hi: '$date तक');
+  String usersEnded(String date) => _t(ar: 'انتهت $date', en: 'Ended $date', hi: '$date को समाप्त');
+  String usersUsed(int n) => _t(ar: 'استعملها $n', en: 'Used by $n', hi: '$n ने इस्तेमाल किया');
+  String usersPending(int n) => _t(ar: 'طلبات مستنية: $n', en: 'Waiting: $n', hi: 'बाकी: $n');
+  String usersActiveInvites(int n) => _t(ar: 'الشغالة: $n', en: 'Active: $n', hi: 'चालू: $n');
+  String usersStopTitle(String name) => _t(ar: 'إيقاف $name؟', en: 'Stop $name?', hi: '$name को रोकें?');
+  String usersDeleteTitle(String name) => _t(ar: 'حذف $name؟', en: 'Delete $name?', hi: '$name को हटाएँ?');
+  String usersRejectTitle(String name) => _t(ar: 'رفض طلب $name؟', en: 'Refuse $name\'s request?', hi: '$name का अनुरोध अस्वीकारें?');
+  String usersPasswordTitle(String name) => _t(ar: 'كلمة سر جديدة لـ $name؟', en: 'New password for $name?', hi: '$name के लिए नया पासवर्ड?');
+  String usersInviteText(String company, String url) => _t(ar: 'تسهيل جفت: دعوة لعمل حساب على $company. سجّل من اللينك ده: $url', en: 'Tashil Gift: an invitation to make an account for $company. Sign up here: $url', hi: 'Tashil Gift: $company के लिए खाता बनाने का निमंत्रण। यहाँ साइन-अप करें: $url');
+  String usersLogTitle(String action, String who) => switch (action) {
+        'approve' => _t(ar: 'موافقة على $who', en: 'Approved $who', hi: '$who स्वीकृत'),
+        'reject' => _t(ar: 'رفض طلب $who', en: 'Refused $who', hi: '$who अस्वीकृत'),
+        'update' => _t(ar: 'تعديل صلاحيات $who', en: 'Changed access of $who', hi: '$who की अनुमति बदली'),
+        'disable' => _t(ar: 'إيقاف $who', en: 'Stopped $who', hi: '$who को रोका'),
+        'enable' => _t(ar: 'رجوع $who', en: 'Brought back $who', hi: '$who को वापस लाया'),
+        'resetPassword' => _t(ar: 'كلمة سر جديدة لـ $who', en: 'New password for $who', hi: '$who के लिए नया पासवर्ड'),
+        'remove' => _t(ar: 'حذف $who', en: 'Deleted $who', hi: '$who को हटाया'),
+        'invite' => _t(ar: 'دعوة لـ $who', en: 'Invitation for $who', hi: '$who के लिए निमंत्रण'),
+        'stopInvite' => _t(ar: 'وقف دعوة $who', en: 'Stopped an invitation for $who', hi: '$who का निमंत्रण रोका'),
+        _ => '$action $who',
+      };
   String get branchCodesTitle => _t(
     ar: 'أكواد دخول الفروع',
     en: 'Branch sign-in codes',
