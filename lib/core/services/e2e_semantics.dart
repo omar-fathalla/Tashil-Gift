@@ -70,6 +70,10 @@ abstract final class E2eIds {
   static const accountSwitch = 'e2e-account-switch';
   static const accountMenu = 'e2e-account-menu';
   static const accountSignOut = 'e2e-account-sign-out';
+  static const accountForgot = 'e2e-account-forgot';
+  static const accountDelete = 'e2e-account-delete';
+  static const accountDeletePassword = 'e2e-account-delete-password';
+  static const accountDeleteConfirm = 'e2e-account-delete-confirm';
   static String accountCompany(String slug) => 'e2e-account-company-$slug';
 
   // TAG-325: branch marketing.

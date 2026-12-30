@@ -71,6 +71,11 @@ const LIMITS = {
     { name: "min", windowMs: MINUTE, max: 6 },
     { name: "day", windowMs: DAY, max: 40 },
   ],
+  // TAG-328: a new password by phone code, and deleting the own account.
+  portalSelf: [
+    { name: "min", windowMs: MINUTE, max: 6 },
+    { name: "day", windowMs: DAY, max: 40 },
+  ],
   portalPeopleAdmin: [
     { name: "min", windowMs: MINUTE, max: 60 },
     { name: "day", windowMs: DAY, max: 2000 },
