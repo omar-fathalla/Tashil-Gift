@@ -2820,7 +2820,7 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
         receiptCount: stat.receiptCount,
         percentageOfTotal: pct,
         isChain: isChainMode,
-        color: M3ChartPalette.getColor(idx),
+        color: M3ChartPalette.getColor(idx, AdminScope.of(context) ? Theme.of(context).colorScheme : null),
       );
     }).toList();
 

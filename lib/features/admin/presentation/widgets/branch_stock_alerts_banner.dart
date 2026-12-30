@@ -119,6 +119,7 @@ class BranchStockAlertsBanner extends ConsumerWidget {
                   ),
                   TextButton(
                     key: const ValueKey('branch-stock-threshold-button'),
+                    style: TextButton.styleFrom(foregroundColor: cs.onErrorContainer),
                     onPressed: () => showLowStockThresholdDialog(context, ref, isAr: isAr),
                     child: Text(isAr ? 'تغيير الحد' : 'Change limit'),
                   ),

@@ -30,7 +30,7 @@ class CampaignSavePendingBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
+    final cs = adminColors(context);
     return Card(
       key: const ValueKey('n01-save-pending'),
       elevation: 0,
