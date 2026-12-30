@@ -239,6 +239,103 @@ void main() {
       expect(handled.last, isFalse);
     }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
+    // TAG-288
+    testWidgets('back closes the open offers menu, not the app', (t) async {
+      final handled = <bool>[];
+      t.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (c) async {
+        if (c.method == 'SystemNavigator.setFrameworkHandlesBack') handled.add(c.arguments as bool);
+        return null;
+      });
+      addTearDown(() => t.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+      await _open(t);
+      await _fs.collection('events').doc('Ev2').set(_campaign(name: 'عرض تاني'));
+      await _settle(t);
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final picker = find.byWidgetPredicate((w) => w.runtimeType.toString() == 'DropdownMenu<String>');
+      final offer = find.text('عرض تاني').hitTestable();
+      expect(picker, findsOneWidget);
+
+      for (var i = 0; i < 2; i++) {
+        await t.tap(picker);
+        await _settle(t);
+        expect(offer, findsWidgets);
+        expect(handled.last, isTrue, reason: 'Android 13+ asks the app only after this');
+        expect(await t.binding.handlePopRoute(), isTrue);
+        await _settle(t);
+        expect(offer, findsNothing);
+        expect(find.byType(ClientReceiptUploadScreen), findsOneWidget);
+        expect(handled.last, isFalse, reason: 'the next back leaves the app');
+      }
+
+      // Choosing an offer closes the menu too.
+      await t.tap(picker);
+      await _settle(t);
+      await t.tap(offer.last);
+      await _settle(t);
+      expect(handled.last, isFalse);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
+    // TAG-288: with gesture navigation the swipe's first touch lands on the
+    // page and closes the menu before the back itself arrives.
+    testWidgets('a back swipe from the edge closes the open offers menu, not the app', (t) async {
+      final handled = <bool>[];
+      t.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (c) async {
+        if (c.method == 'SystemNavigator.setFrameworkHandlesBack') handled.add(c.arguments as bool);
+        return null;
+      });
+      addTearDown(() => t.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+      await _open(t);
+      await _fs.collection('events').doc('Ev2').set(_campaign(name: 'عرض تاني'));
+      await _settle(t);
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final picker = find.byWidgetPredicate((w) => w.runtimeType.toString() == 'DropdownMenu<String>');
+      final offer = find.text('عرض تاني').hitTestable();
+      const edge = Offset(2, 40);
+
+      Future<TestGesture> openThenTouchTheEdge() async {
+        await t.tap(picker);
+        await _settle(t);
+        expect(offer, findsWidgets);
+        handled.clear();
+        final touch = await t.startGesture(edge);
+        await _settle(t);
+        expect(offer, findsNothing, reason: 'the touch alone closes the menu');
+        expect(handled, isNot(contains(false)), reason: 'back is still ours while the finger is down');
+        return touch;
+      }
+
+      // Android cancels the touch when it takes it for a swipe; back follows.
+      await (await openThenTouchTheEdge()).cancel();
+      await _settle(t);
+      expect(handled, isNot(contains(false)));
+      expect(await t.binding.handlePopRoute(), isTrue);
+      await _settle(t);
+      expect(find.byType(ClientReceiptUploadScreen), findsOneWidget);
+      expect(handled.last, isFalse, reason: 'the next back leaves the app');
+
+      // A plain tap beside the menu: the next back leaves the app at once.
+      await (await openThenTouchTheEdge()).up();
+      await _settle(t);
+      expect(handled.last, isFalse);
+
+      // A swipe the rep gave up on: any later touch lets back go again.
+      await (await openThenTouchTheEdge()).cancel();
+      await _settle(t);
+      await t.tapAt(edge);
+      await _settle(t);
+      expect(handled.last, isFalse);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
+    testWidgets('web: the offers menu adds no back handling', (t) async {
+      await _open(t, app: false);
+      await _fs.collection('events').doc('Ev2').set(_campaign(name: 'عرض تاني'));
+      await _settle(t);
+      final icon = find.byIcon(Icons.layers_rounded);
+      expect(icon, findsOneWidget);
+      final menu = find.byWidgetPredicate((w) => w.runtimeType.toString() == 'DropdownMenu<String>');
+      expect(find.descendant(of: menu, matching: find.byWidgetPredicate((w) => w is PopScope)), findsNothing);
+    });
+
     testWidgets('on the right in Arabic, on the left in English', (t) async {
       await _open(t);
       expect(t.getCenter(_key(E2eIds.repMenu)).dx, greaterThan(300));
