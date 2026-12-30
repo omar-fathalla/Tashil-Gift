@@ -219,9 +219,14 @@ jobs:
           URL: ${{ steps.deploy.outputs.url }}
           VERSION: ${{ needs.checks.outputs.version }}
         run: |
-          live=$(curl -fsS "$URL/version.json?t=$GITHUB_RUN_ID")
-          echo "$live"
-          got=$(python3 -c "import json,sys; d=json.loads(sys.argv[1]); print(f\"{d['version']}+{d['build_number']} {d.get('env','prod')}\")" "$live")
+          # TAG-298: a fresh link can answer 404 for a moment after the deploy.
+          for i in $(seq 1 12); do
+            live=$(curl -fsS "$URL/version.json?t=$GITHUB_RUN_ID-$i" || true)
+            got=$(python3 -c "import json,sys; d=json.loads(sys.argv[1]); print(f\"{d['version']}+{d['build_number']} {d.get('env','prod')}\")" "$live" 2>/dev/null || true)
+            [ "$got" = "$VERSION dev" ] && break
+            [ "$i" = 12 ] || sleep 5
+          done
+          echo "try $i: $live"
           [ "$got" = "$VERSION dev" ] || { echo "::error::preview serves '$got', expected '$VERSION dev'"; exit 1; }
           {
             echo "### Dev preview \`$CHANNEL\` (tashil-gift-dev)"
