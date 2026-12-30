@@ -277,7 +277,7 @@ function cleanWheelLogos(value) {
   return logos;
 }
 
-/** TAG-323: the agency that runs the campaign; empty = not written. */
+/** TAG-323: the agency that runs the campaign; empty = no agency (the field is saved as ""). */
 function cleanAgencyName(value) {
   if (value == null) return "";
   const name = typeof value === "string" ? value.replace(/\s+/g, " ").trim() : null;
