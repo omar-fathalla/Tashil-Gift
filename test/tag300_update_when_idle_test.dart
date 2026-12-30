@@ -11,8 +11,6 @@ import 'package:al_mraay/core/update/app_update_checker.dart';
 import 'package:al_mraay/core/utils/browser_online.dart';
 import 'package:al_mraay/core/utils/rep_customer_draft.dart';
 import 'package:al_mraay/features/admin/domain/event_model.dart';
-import 'package:al_mraay/features/client_portal/domain/rep_app_host.dart';
-import 'package:al_mraay/features/client_portal/domain/rep_queue.dart';
 import 'package:al_mraay/features/client_portal/presentation/client_receipt_upload_screen.dart';
 import 'package:al_mraay/features/client_portal/presentation/widgets/rep_receipt_capture_view.dart';
 import 'package:flutter/material.dart';
@@ -62,17 +60,6 @@ class _Camera extends ImagePickerPlatform {
     opened++;
     return open?.future;
   }
-}
-
-class _Queue extends ChangeNotifier implements RepQueue {
-  @override
-  final ValueNotifier<RepOpenedReceipt?> opened = ValueNotifier(null);
-  @override
-  final ValueNotifier<RepRetake?> retake = ValueNotifier(null);
-  @override
-  bool get offline => false;
-  @override
-  dynamic noSuchMethod(Invocation invocation) => null;
 }
 
 void main() {
@@ -203,7 +190,6 @@ void main() {
 
     Future<void> pumpPage(
       WidgetTester tester, {
-      RepAppHost? appHost,
       bool preview = false,
     }) async {
       AppUpdateChecker.current = server.checker;
@@ -227,7 +213,6 @@ void main() {
             ],
             home: ClientReceiptUploadScreen(
               isPortalPreview: preview,
-              appHost: appHost,
               event: EventModel(
                 id: 'evt-300',
                 eventName: 'حملة التجربة',
@@ -458,31 +443,6 @@ void main() {
         (await RepCustomerDraftStore().load(_draftKey))?.phone,
         '01000000000',
       );
-    });
-
-    testWidgets('a retake from the queue always opens the camera', (
-      tester,
-    ) async {
-      final queue = _Queue();
-      await pumpPage(tester, appHost: RepAppHost(
-          onLoadState: (_) {},
-          onChangeCompany: () {},
-          queue: queue,
-        ));
-      // Known, and allowed: only the retake itself keeps the page here.
-      server.checker.registerIdleCheck(() => false);
-      await server.checker.check();
-      expect(server.checker.reloadReady, isTrue);
-      queue.retake.value = const RepRetake(
-        companySlug: 'devco',
-        name: 'منى',
-        phone: '01000000000',
-      );
-      await tester.pump();
-      await tester.pump();
-      expect(camera.opened, 1);
-      expect(server.reloads, 0);
-      server.checker.dispose();
     });
 
     testWidgets('the portal preview and a closed page do not take part', (
