@@ -30,6 +30,17 @@ def guard(files: dict[str, str], allow: str = "") -> int:
             return static_guards.run(root, al, sorted(files))
 
 
+class NoonTimeZoneTest(unittest.TestCase):
+    def test_every_hour_becomes_noon(self):
+        from datetime import datetime, timezone
+        from zoneinfo import ZoneInfo
+        script = Path(__file__).with_name("noon_tz.sh")
+        for hour in range(24):
+            tz = subprocess.run(["bash", script, f"{hour:02}"], capture_output=True, text=True, check=True).stdout.strip()
+            now = datetime(2026, 12, 30, hour, 59, tzinfo=timezone.utc)
+            self.assertEqual(now.astimezone(ZoneInfo(tz)).hour, 12, f"{hour} UTC in {tz}")
+
+
 class StaticGuardsTest(unittest.TestCase):
     # The three planted cases from the TAG-82 review.
     def test_firebase_deploy_without_project_fails(self):
