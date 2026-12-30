@@ -386,6 +386,7 @@ class _ClientReceiptUploadScreenState
   void _scheduleCustomerDraftSave() {
     final key = _customerDraftKey;
     if (key == null || _applyingCustomerDraft) return;
+    _customerTyped();
     _customerDraftSaveTimer?.cancel();
     _customerDraftSaveTimer = Timer(const Duration(milliseconds: 400), () {
       unawaited(_customerDraftStore.save(
@@ -415,6 +416,7 @@ class _ClientReceiptUploadScreenState
     _subscribeToLiveEvent();
     _watchRepSession();
     _watchDeviceCheck();
+    _watchUpdates();
     unawaited(_restoreLostPhoto());
     widget.appHost?.activity?.attach(
       this,
@@ -492,7 +494,8 @@ class _ClientReceiptUploadScreenState
     _resetFormForNextCustomer();
     _setCustomer(again.name, again.phone);
     _scheduleCustomerDraftSave();
-    unawaited(_pickImage(ImageSource.camera));
+    // The customer comes from the queue: never a page update here.
+    unawaited(_pickImage(ImageSource.camera, false, false));
   }
 
   void _takeOpened() {
@@ -884,15 +887,110 @@ class _ClientReceiptUploadScreenState
 
   /// Nothing on the page would be lost by a reload: no photo (or camera
   /// open), no scan, no customer typed, and no dialog or game on top.
-  bool get _isPageIdle =>
+  bool get _isPageIdle => _hasNoReceiptWork && !_hasCustomer;
+
+  bool get _hasCustomer =>
+      _customerNameController.text.trim().isNotEmpty ||
+      _customerPhoneController.text.trim().isNotEmpty;
+
+  bool get _hasNoReceiptWork =>
       mounted &&
       !_pickingImage &&
       !_isAiLoading &&
       !UpdatePromptGuard.isBusy &&
       _receiptImages.isEmpty &&
-      _customerNameController.text.trim().isEmpty &&
-      _customerPhoneController.text.trim().isEmpty &&
       (ModalRoute.of(context)?.isCurrent ?? true);
+
+  // TAG-300: a newer version of the page. All of it is off in the phone app
+  // and in the portal preview, where no checker is registered.
+  StreamSubscription<bool>? _updateVisibility;
+  void Function()? _unregisterIdleCheck;
+  Timer? _typingTimer;
+
+  /// The camera stays closed while the page is reloading, for a few seconds at
+  /// most in case the reload never comes.
+  bool _updatingPage = false;
+  Timer? _updatingTimer;
+
+  void _watchUpdates() {
+    final updates = AppUpdateChecker.current;
+    if (widget.isPortalPreview || updates == null) return;
+    _unregisterIdleCheck = updates.registerIdleCheck(
+      () => _hasNoReceiptWork && !(_typingTimer?.isActive ?? false),
+      beforeReload: _saveCustomerForReload,
+    );
+    _updateVisibility = ScreenWakeLock.platformBackend
+        .visibilityChanges()
+        .listen((visible) {
+          if (visible) unawaited(updates.checkNow());
+        });
+  }
+
+  /// Asks early, so the answer is known when the camera is tapped, and keeps
+  /// the page from updating by itself under the rep's fingers.
+  void _customerTyped() {
+    if (_unregisterIdleCheck == null || !_hasCustomer) return;
+    _typingTimer?.cancel();
+    _typingTimer = Timer(const Duration(seconds: 30), () {});
+    unawaited(AppUpdateChecker.current?.checkNow());
+  }
+
+  /// True when nothing typed would be lost by a reload.
+  Future<bool> _saveCustomerForReload() async {
+    if (!_hasCustomer) return true;
+    final key = _customerDraftKey;
+    if (key == null) return false;
+    _customerDraftSaveTimer?.cancel();
+    final name = _customerNameController.text;
+    final phone = _customerPhoneController.text;
+    await _customerDraftStore.save(key, name: name, phone: phone);
+    final saved = await _customerDraftStore.load(key);
+    return saved?.name == name &&
+        saved?.phone == phone &&
+        mounted &&
+        _customerNameController.text == name &&
+        _customerPhoneController.text == phone;
+  }
+
+  /// The first photo of a receipt, with a newer version already known: update
+  /// the page instead of opening the camera. False: open it. Never waits for
+  /// the network, and a refused update costs no tap.
+  Future<bool> _updateInsteadOfPicking() async {
+    final updates = AppUpdateChecker.current;
+    if (_unregisterIdleCheck == null ||
+        updates == null ||
+        !updates.reloadReady ||
+        !_hasNoReceiptWork) {
+      return false;
+    }
+    _updatingPage = true;
+    var reloading = false;
+    try {
+      return reloading = await updates.reloadToKnown(
+        isIdle: () => _hasNoReceiptWork,
+        beforeReload: () async {
+          if (!await _saveCustomerForReload() || !mounted) return false;
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(AppStrings.of(ref).updatingPageNotice),
+              behavior: SnackBarBehavior.floating,
+              duration: const Duration(seconds: 10),
+            ),
+          );
+          return true;
+        },
+      );
+    } finally {
+      if (reloading) {
+        _updatingTimer = Timer(
+          const Duration(seconds: 10),
+          () => _updatingPage = false,
+        );
+      } else {
+        _updatingPage = false;
+      }
+    }
+  }
 
   Future<void> _reloadIdlePageIfBlocked() async {
     if (!_isPageIdle || _deviceCheckReload.reloadedRecently) return;
@@ -1299,6 +1397,10 @@ class _ClientReceiptUploadScreenState
     _repStock.dispose();
     _authSubscription?.cancel();
     _deviceCheckVisibility?.cancel();
+    _updateVisibility?.cancel();
+    _unregisterIdleCheck?.call();
+    _typingTimer?.cancel();
+    _updatingTimer?.cancel();
     _eventSubscription?.cancel();
     _pendingStock.dispose();
     _customerDraftSaveTimer?.cancel();
@@ -1834,7 +1936,12 @@ class _ClientReceiptUploadScreenState
     );
   }
 
-  Future<void> _pickImage(ImageSource source, [bool append = false]) async {
+  Future<void> _pickImage(
+    ImageSource source, [
+    bool append = false,
+    bool mayUpdate = true,
+  ]) async {
+    if (_updatingPage) return;
     if (append && _receiptImages.length >= 4) {
       final strings = AppStrings.of(ref);
       ScaffoldMessenger.of(context).showSnackBar(
@@ -1845,6 +1952,8 @@ class _ClientReceiptUploadScreenState
       );
       return;
     }
+    if (mayUpdate && !append && await _updateInsteadOfPicking()) return;
+    if (!mounted) return;
     _pickingImage = true;
     try {
       await _cameraRecovery?.opening(
