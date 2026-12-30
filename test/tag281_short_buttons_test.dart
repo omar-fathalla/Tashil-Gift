@@ -21,6 +21,7 @@ import 'package:al_mraay/core/animations/m3_motion.dart';
 import 'package:al_mraay/core/design/widgets/button_group.dart' as kit;
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -140,10 +141,11 @@ void main() {
   });
 
   test('every label is two words at most', () {
-    for (final l in RepLabel.values) {
-      for (final s in [l.ar, l.en, l.hi]) {
-        expect(_words(s), inInclusiveRange(1, 2), reason: s);
-      }
+    for (final s in [
+      for (final l in RepLabel.values) ...[l.ar, l.en, l.hi],
+      for (final l in RepTitle.values) ...[l.ar, l.en, l.hi],
+    ]) {
+      expect(_words(s), inInclusiveRange(1, 2), reason: s);
     }
     for (final lang in _langs) {
       final s = AppStrings(lang);
@@ -197,7 +199,7 @@ void main() {
       await _run(t);
       _expectShort(t);
       expect(find.text(RepLabel.retry.or(t.element(find.byType(Scaffold)), '')), findsOneWidget);
-      await t.tap(find.byType(TextButton).first);
+      await t.tap(find.descendant(of: find.byType(AppBar), matching: find.byType(IconButton)));
       await _run(t);
       expect(find.byKey(const Key('multi-claim-leave-confirm')), findsOneWidget);
       _expectShort(t);
@@ -215,6 +217,72 @@ void main() {
       _expectShort(t);
     });
   }
+
+  // TAG-292: the top of the two prize pages on a narrow phone.
+  final bar = find.byType(AppBar);
+  Finder title(String text) => find.descendant(of: bar, matching: find.text(text));
+  SystemUiOverlayStyle phoneBar(WidgetTester t) => t
+      .widget<AnnotatedRegion<SystemUiOverlayStyle>>(
+        find.descendant(of: bar, matching: find.byType(AnnotatedRegion<SystemUiOverlayStyle>)).first,
+      )
+      .value;
+  void narrow(WidgetTester t) => t.view.physicalSize = const Size(360, 640);
+
+  void expectAppBar(WidgetTester t, String text) {
+    expect(title(text), findsOneWidget);
+    expect(t.renderObject<RenderParagraph>(title(text)).didExceedMaxLines, isFalse);
+    expect(find.descendant(of: bar, matching: find.byType(TextButton)), findsNothing);
+    expect(phoneBar(t).statusBarIconBrightness, Brightness.dark);
+    expect(t.takeException(), isNull);
+  }
+
+  for (final lang in _langs) {
+    testWidgets('TAG-292: short title and dark phone icons ($lang)', (t) async {
+      final i = _langs.indexOf(lang);
+      await _show(t, lang, _allOffers());
+      narrow(t);
+      await _run(t);
+      expectAppBar(t, ['الجوائز', 'Prizes', 'पुरस्कार'][i]);
+      await t.drag(find.byType(Scrollable).last, const Offset(0, -200));
+      await _run(t);
+      expectAppBar(t, ['الجوائز', 'Prizes', 'पुरस्कार'][i]);
+
+      // The arrow still asks after one offer was given and one was not.
+      await t.tap(find.byType(FilledButton));
+      await _run(t);
+      await t.tap(find.descendant(of: bar, matching: find.byType(IconButton)));
+      await _run(t);
+      expect(find.byKey(const Key('multi-claim-leave-confirm')), findsOneWidget);
+      await t.pump(const Duration(seconds: 10));
+
+      await _show(t, lang, const ChooseGiftScreen(totalChances: 2, prizes: ['مج', 'قلم', 'شنطة', 'كوباية']));
+      narrow(t);
+      await _run(t);
+      expectAppBar(t, ['اختار هديتك', 'Choose gift', 'उपहार चुनें'][i]);
+      await t.drag(find.byType(Scrollable).last, const Offset(0, -200));
+      await _run(t);
+      expectAppBar(t, ['اختار هديتك', 'Choose gift', 'उपहार चुनें'][i]);
+      await t.tap(find.byType(BackButton));
+      await _run(t);
+      expect(find.byType(AlertDialog), findsOneWidget);
+    });
+  }
+
+  testWidgets('TAG-292: the web link keeps its titles and cancel buttons', (t) async {
+    await _show(t, 'ar', _allOffers(), app: false);
+    expect(title('سلة الجوائز الشاملة المجمعة'), findsOneWidget);
+    expect(title('إلغاء'), findsOneWidget);
+    narrow(t);
+    await _run(t);
+    // What the app's phone showed before; it proves the check above.
+    expect(t.renderObject<RenderParagraph>(title('سلة الجوائز الشاملة المجمعة')).didExceedMaxLines, isTrue);
+    expect(phoneBar(t).statusBarIconBrightness, Brightness.light);
+    expect(t.widget<AppBar>(bar).backgroundColor, Colors.transparent);
+    await _show(t, 'ar', const ChooseGiftScreen(totalChances: 2, isDemo: true), app: false);
+    expect(title('اختر هديتك (2 هدايا مستحقة)'), findsOneWidget);
+    expect(title('إلغاء والعودة'), findsOneWidget);
+    expect(t.widget<AppBar>(bar).backgroundColor, Colors.transparent);
+  });
 
   testWidgets('a Hindi phone: the button follows the English message', (t) async {
     await _show(t, 'hi', const ReceiptIssueDialog(kind: ReceiptIssueKind.resumePartial, isArabic: false));

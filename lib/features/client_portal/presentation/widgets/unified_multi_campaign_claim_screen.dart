@@ -596,6 +596,7 @@ class _UnifiedMultiCampaignClaimScreenState
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final isAr = Localizations.localeOf(context).languageCode == 'ar';
+    final app = RepAppScope.of(context);
     final activeCountry = ref.watch(activeCountryProvider);
 
     final totalGiftsCount = widget.qualifiedCampaigns.fold<int>(
@@ -612,12 +613,15 @@ class _UnifiedMultiCampaignClaimScreenState
         backgroundColor: colorScheme.surface,
         appBar: AppBar(
           title: Text(
-            isAr ? 'سلة الجوائز الشاملة المجمعة' : 'Consolidated Prize Basket',
+            RepTitle.prizes.or(context, isAr ? 'سلة الجوائز الشاملة المجمعة' : 'Consolidated Prize Basket'),
             style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 18),
           ),
           centerTitle: true,
-          backgroundColor: Colors.transparent,
+          // TAG-292: the phone's status bar icons follow this colour, and a
+          // transparent one counts as dark.
+          backgroundColor: app ? colorScheme.surface : Colors.transparent,
           elevation: 0,
+          scrolledUnderElevation: app ? 0 : null,
           leading: IconButton(
             icon: Icon(
               isAr ? Icons.arrow_forward_rounded : Icons.arrow_back_rounded,
@@ -626,7 +630,8 @@ class _UnifiedMultiCampaignClaimScreenState
             onPressed: (_isClaiming || _isClaimed) ? null : _requestLeave,
           ),
           actions: [
-            Padding(
+            // The app has the back arrow only; it does the same.
+            if (!app) Padding(
               padding: const EdgeInsetsDirectional.only(end: 8),
               child: TextButton.icon(
                 onPressed: (_isClaiming || _isClaimed) ? null : _requestLeave,

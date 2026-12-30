@@ -790,7 +790,8 @@ class _ChooseGiftScreenState extends ConsumerState<ChooseGiftScreen>
 
   @override
   Widget build(BuildContext context) {
-    final chancesCard = widget.totalChances > 1 && RepAppScope.of(context);
+    final app = RepAppScope.of(context);
+    final chancesCard = widget.totalChances > 1 && app;
     final colorScheme = Theme.of(context).colorScheme;
     final isAr = ref.isArabic;
     final strings = AppStrings.of(ref);
@@ -815,20 +816,27 @@ class _ChooseGiftScreenState extends ConsumerState<ChooseGiftScreen>
               onPressed: _handleBackNavigation,
             ),
             title: Text(
-              isAr
-                  ? 'اختر هديتك ($totalChances ${totalChances == 1 ? 'هدية مستحقة' : 'هدايا مستحقة'})'
-                  : 'Choose Your Gift ($totalChances ${totalChances == 1 ? 'Gift' : 'Gifts'})',
+              RepTitle.chooseGift.or(
+                context,
+                isAr
+                    ? 'اختر هديتك ($totalChances ${totalChances == 1 ? 'هدية مستحقة' : 'هدايا مستحقة'})'
+                    : 'Choose Your Gift ($totalChances ${totalChances == 1 ? 'Gift' : 'Gifts'})',
+              ),
               style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: isMobile ? 16 : 18),
             ),
             centerTitle: true,
             elevation: 0,
-            backgroundColor: Colors.transparent,
+            // TAG-292: the phone's status bar icons follow this colour, and a
+            // transparent one counts as dark.
+            backgroundColor: app ? colorScheme.surface : Colors.transparent,
+            scrolledUnderElevation: app ? 0 : null,
             actions: [
-              TextButton.icon(
+              // The app has the back arrow only; it does the same.
+              if (!app) TextButton.icon(
                 onPressed: _handleBackNavigation,
                 icon: const Icon(Icons.close_rounded, size: 18),
                 label: Text(
-                  RepLabel.cancel.or(context, isAr ? 'إلغاء والعودة' : 'Cancel'),
+                  isAr ? 'إلغاء والعودة' : 'Cancel',
                   style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 13),
                 ),
                 style: TextButton.styleFrom(
