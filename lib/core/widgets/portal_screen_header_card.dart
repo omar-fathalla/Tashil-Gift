@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:google_fonts/google_fonts.dart';
 import '../../features/admin/domain/event_model.dart';
 import '../localization/app_strings.dart';
+import '../theme/admin_look.dart';
+import 'admin_scope.dart';
 
 /// Unified Executive Screen Header Card across all portal pages
 /// Features:
@@ -63,12 +64,13 @@ class _PortalScreenHeaderCardState extends ConsumerState<PortalScreenHeaderCard>
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+    final admin = AdminScope.of(context);
     final strings = AppStrings.of(ref);
     final isAr = strings.isAr;
 
     final titleWidget = Row(
       children: [
-        Container(
+        if (!admin) Container(
           padding: EdgeInsets.all(widget.isMobile ? 10 : 12),
           decoration: BoxDecoration(
             color: colorScheme.primaryContainer,
@@ -80,7 +82,7 @@ class _PortalScreenHeaderCardState extends ConsumerState<PortalScreenHeaderCard>
             size: widget.isMobile ? 22 : 26,
           ),
         ),
-        const SizedBox(width: 12),
+        if (!admin) const SizedBox(width: 12),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -88,23 +90,25 @@ class _PortalScreenHeaderCardState extends ConsumerState<PortalScreenHeaderCard>
             children: [
               Text(
                 widget.title,
-                style: GoogleFonts.cairo(
-                  fontSize: widget.isMobile ? 16 : 18,
+                style: adminText(
+                  context,
+                  fontSize: admin ? 24 : (widget.isMobile ? 16 : 18),
                   fontWeight: FontWeight.bold,
                   color: colorScheme.onSurface,
                   letterSpacing: -0.2,
                 ),
-                maxLines: 1,
+                maxLines: admin ? 2 : 1,
                 overflow: TextOverflow.ellipsis,
               ),
               if (widget.subtitle.isNotEmpty)
                 Text(
                   widget.subtitle,
-                  style: GoogleFonts.cairo(
-                    fontSize: widget.isMobile ? 11 : 12,
+                  style: adminText(
+                    context,
+                    fontSize: admin ? 14 : (widget.isMobile ? 11 : 12),
                     color: colorScheme.onSurfaceVariant,
                   ),
-                  maxLines: 1,
+                  maxLines: admin ? 2 : 1,
                   overflow: TextOverflow.ellipsis,
                 ),
             ],
@@ -188,7 +192,8 @@ class _PortalScreenHeaderCardState extends ConsumerState<PortalScreenHeaderCard>
                     _showOnlyActive
                         ? (isAr ? 'النشطة فقط' : 'Active Only')
                         : (isAr ? 'كافة الحملات' : 'All Events'),
-                    style: GoogleFonts.cairo(
+                    style: adminText(
+                      context,
                       fontSize: 11.5,
                       fontWeight: FontWeight.bold,
                       color: _showOnlyActive ? colorScheme.onPrimaryContainer : colorScheme.onSurface,
@@ -205,11 +210,11 @@ class _PortalScreenHeaderCardState extends ConsumerState<PortalScreenHeaderCard>
                     ),
                     child: Text(
                       '${_showOnlyActive ? activeEvents.length : cleanEvents.length}',
-                      style: TextStyle(
+                      style: adminStyle(context, TextStyle(
                         fontSize: 10,
                         fontWeight: FontWeight.bold,
                         color: _showOnlyActive ? colorScheme.onPrimary : colorScheme.onSurfaceVariant,
-                      ),
+                      )),
                     ),
                   ),
                 ],
@@ -238,7 +243,7 @@ class _PortalScreenHeaderCardState extends ConsumerState<PortalScreenHeaderCard>
           dropdownColor: colorScheme.surfaceContainerHigh,
           borderRadius: BorderRadius.circular(16),
           icon: Icon(Icons.keyboard_arrow_down_rounded, color: colorScheme.primary),
-          style: GoogleFonts.cairo(fontSize: 13, fontWeight: FontWeight.bold, color: colorScheme.onSurface),
+          style: adminText(context, fontSize: 13, fontWeight: FontWeight.bold, color: colorScheme.onSurface),
           selectedItemBuilder: (BuildContext context) {
             return [
               // Closed view for 'ALL'
@@ -257,7 +262,7 @@ class _PortalScreenHeaderCardState extends ConsumerState<PortalScreenHeaderCard>
                           : (_showOnlyActive
                               ? (isAr ? 'كافة الحملات النشطة (${activeEvents.length})' : 'All Active Campaigns (${activeEvents.length})')
                               : (isAr ? 'كافة الحملات والفعاليات (${cleanEvents.length})' : 'All Campaigns & Events (${cleanEvents.length})')),
-                      style: GoogleFonts.cairo(fontSize: 12.5, fontWeight: FontWeight.bold, color: colorScheme.onSurface),
+                      style: adminText(context, fontSize: 12.5, fontWeight: FontWeight.bold, color: colorScheme.onSurface),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -276,7 +281,8 @@ class _PortalScreenHeaderCardState extends ConsumerState<PortalScreenHeaderCard>
                         ),
                         child: Text(
                           evt.targetCompany.isNotEmpty ? evt.targetCompany : (isAr ? 'عام' : 'General'),
-                          style: GoogleFonts.cairo(
+                          style: adminText(
+                            context,
                             fontSize: 10.5,
                             fontWeight: FontWeight.bold,
                             color: colorScheme.onPrimaryContainer,
@@ -287,7 +293,7 @@ class _PortalScreenHeaderCardState extends ConsumerState<PortalScreenHeaderCard>
                       Expanded(
                         child: Text(
                           evt.eventName,
-                          style: GoogleFonts.cairo(fontSize: 12.5, fontWeight: FontWeight.bold, color: colorScheme.onSurface),
+                          style: adminText(context, fontSize: 12.5, fontWeight: FontWeight.bold, color: colorScheme.onSurface),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
@@ -329,7 +335,8 @@ class _PortalScreenHeaderCardState extends ConsumerState<PortalScreenHeaderCard>
                                 : (_showOnlyActive
                                     ? (isAr ? 'كافة الحملات النشطة (${activeEvents.length})' : 'All Active Campaigns (${activeEvents.length})')
                                     : (isAr ? 'كافة الحملات والفعاليات (${cleanEvents.length})' : 'All Campaigns & Events (${cleanEvents.length})')),
-                            style: GoogleFonts.cairo(
+                            style: adminText(
+                              context,
                               fontSize: 13,
                               fontWeight: FontWeight.bold,
                               color: colorScheme.primary,
@@ -341,7 +348,8 @@ class _PortalScreenHeaderCardState extends ConsumerState<PortalScreenHeaderCard>
                             _showOnlyActive
                                 ? (isAr ? 'عرض فواتير جميع الفعاليات النشطة حالياً' : 'Audited invoices for all active events')
                                 : (isAr ? 'عرض شامل لكافة الفواتير والفعاليات المسجلة' : 'Comprehensive view across all events'),
-                            style: GoogleFonts.cairo(
+                            style: adminText(
+                              context,
                               fontSize: 10.5,
                               color: colorScheme.onSurfaceVariant,
                             ),
@@ -388,7 +396,8 @@ class _PortalScreenHeaderCardState extends ConsumerState<PortalScreenHeaderCard>
                                 Expanded(
                                   child: Text(
                                     evt.eventName,
-                                    style: GoogleFonts.cairo(
+                                    style: adminText(
+                                      context,
                                       fontSize: 12.5,
                                       fontWeight: FontWeight.bold,
                                       color: colorScheme.onSurface,
@@ -408,7 +417,8 @@ class _PortalScreenHeaderCardState extends ConsumerState<PortalScreenHeaderCard>
                                   ),
                                   child: Text(
                                     isEvtActive ? (isAr ? 'نشطة' : 'Active') : (isAr ? 'منتهية' : 'Ended'),
-                                    style: GoogleFonts.cairo(
+                                    style: adminText(
+                                      context,
                                       fontSize: 9.5,
                                       fontWeight: FontWeight.bold,
                                       color: isEvtActive ? colorScheme.onPrimaryContainer : colorScheme.onSurfaceVariant,
@@ -437,7 +447,8 @@ class _PortalScreenHeaderCardState extends ConsumerState<PortalScreenHeaderCard>
                                       const SizedBox(width: 3),
                                       Text(
                                         evt.targetCompany.isNotEmpty ? evt.targetCompany : (isAr ? 'عام' : 'General'),
-                                        style: GoogleFonts.cairo(
+                                        style: adminText(
+                                          context,
                                           fontSize: 10,
                                           fontWeight: FontWeight.bold,
                                           color: colorScheme.onPrimaryContainer,
@@ -463,7 +474,8 @@ class _PortalScreenHeaderCardState extends ConsumerState<PortalScreenHeaderCard>
                                           Flexible(
                                             child: Text(
                                               evt.retailChainName,
-                                              style: GoogleFonts.cairo(
+                                              style: adminText(
+                                                context,
                                                 fontSize: 10,
                                                 fontWeight: FontWeight.w600,
                                                 color: colorScheme.onSurfaceVariant,
@@ -514,7 +526,8 @@ class _PortalScreenHeaderCardState extends ConsumerState<PortalScreenHeaderCard>
                             : (isAr
                                 ? 'العودة لعرض الحملات النشطة فقط (${activeEvents.length})'
                                 : 'Return to Active Campaigns Only (${activeEvents.length})'),
-                        style: GoogleFonts.cairo(
+                        style: adminText(
+                          context,
                           fontSize: 11.5,
                           fontWeight: FontWeight.bold,
                           color: colorScheme.primary,
@@ -547,8 +560,10 @@ class _PortalScreenHeaderCardState extends ConsumerState<PortalScreenHeaderCard>
       builder: (context, constraints) {
         final isNarrow = constraints.maxWidth < 1180;
         return Container(
-          padding: EdgeInsets.all(widget.isMobile ? 14 : 18),
-          decoration: BoxDecoration(
+          padding: admin
+              ? const EdgeInsets.fromLTRB(16, 24, 16, 8)
+              : EdgeInsets.all(widget.isMobile ? 14 : 18),
+          decoration: admin ? null : BoxDecoration(
             color: colorScheme.surfaceContainerLow,
             borderRadius: BorderRadius.circular(20),
             border: Border.all(color: colorScheme.outlineVariant.withValues(alpha: 0.6)),

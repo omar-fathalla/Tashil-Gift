@@ -4,7 +4,6 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import 'package:excel/excel.dart' hide Border;
 import '../../../core/services/firebase_service.dart';
@@ -34,6 +33,9 @@ import '../../../core/utils/branch_chain_resolver.dart';
 import '../../../core/widgets/portal_screen_header_card.dart';
 import 'widgets/branch_chain_analytics_charts.dart';
 import '../../../core/utils/responsive.dart';
+import '../../../core/theme/admin_look.dart';
+import '../../../core/widgets/admin_scope.dart';
+import '../../../core/widgets/admin_stat_card.dart';
 
 
 typedef _ReportExport = void Function({
@@ -98,6 +100,10 @@ class CampaignReportsScreen extends ConsumerStatefulWidget {
 
 class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
     with AutomaticKeepAliveClientMixin, LivePace {
+  Color get _onNotice => AdminScope.of(context)
+      ? Theme.of(context).colorScheme.onInverseSurface
+      : Colors.white;
+
   /// TAG-193: the brand portal's picked branch; null = all branches.
   PortalBranchFilter? _portalBranch;
 
@@ -401,8 +407,7 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
   }
 
   Widget _compute(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
+    final colorScheme = adminColors(context);
     FirebaseFirestore? firestore;
     try {
       firestore = ref.watch(firestoreProvider);
@@ -1250,13 +1255,16 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
           childAspectRatio = 1.65;
         }
 
-        return GridView.count(
-          crossAxisCount: crossAxisCount,
+        return GridView(
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: crossAxisCount,
+            crossAxisSpacing: layout.isCompact ? 8 : M3Spacing.sm,
+            mainAxisSpacing: layout.isCompact ? 8 : M3Spacing.sm,
+            childAspectRatio: childAspectRatio,
+            mainAxisExtent: AdminScope.of(context) ? AdminStatCard.heightOf(context, compact: layout.isCompact) : null,
+          ),
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
-          crossAxisSpacing: layout.isCompact ? 8 : M3Spacing.sm,
-          mainAxisSpacing: layout.isCompact ? 8 : M3Spacing.sm,
-          childAspectRatio: childAspectRatio,
           children: [
             // Card 1: Accepted Invoices
             _buildStatKpiCard(
@@ -1332,6 +1340,13 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
     required String tooltip,
     bool isCompact = false,
   }) {
+    if (AdminScope.of(context)) {
+      return Tooltip(
+        message: tooltip,
+        waitDuration: const Duration(milliseconds: 300),
+        child: AdminStatCard(icon: icon, title: title, value: value, subtitle: subtitle, badge: badgeText, compact: isCompact),
+      );
+    }
     return Tooltip(
       message: tooltip,
       waitDuration: const Duration(milliseconds: 300),
@@ -1365,7 +1380,8 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
                   ),
                   child: Text(
                     badgeText,
-                    style: GoogleFonts.cairo(
+                    style: adminText(
+                      context,
                       fontSize: isCompact ? 9.5 : 10.5,
                       fontWeight: FontWeight.bold,
                       color: accentColor,
@@ -1385,7 +1401,8 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
                     alignment: AlignmentDirectional.centerStart,
                     child: Text(
                       value,
-                      style: GoogleFonts.cairo(
+                      style: adminText(
+                        context,
                         fontSize: isCompact ? 16 : 18,
                         fontWeight: FontWeight.w900,
                         color: colorScheme.onSurface,
@@ -1398,7 +1415,8 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
                   const SizedBox(height: 2),
                   Text(
                     title,
-                    style: GoogleFonts.cairo(
+                    style: adminText(
+                      context,
                       fontSize: isCompact ? 10.5 : 11.5,
                       fontWeight: FontWeight.bold,
                       color: colorScheme.onSurfaceVariant,
@@ -1409,7 +1427,8 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
                   ),
                   Text(
                     subtitle,
-                    style: GoogleFonts.cairo(
+                    style: adminText(
+                      context,
                       fontSize: isCompact ? 9.5 : 10,
                       color: colorScheme.onSurfaceVariant.withValues(alpha: 0.75),
                       height: 1.15,
@@ -1567,7 +1586,8 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
                     _isAllDays
                         ? strings.selectDay
                         : (isCompact ? _formatCompactDate(_selectedDate, isAr) : _formatDisplayDate(_selectedDate, isAr)),
-                    style: GoogleFonts.cairo(
+                    style: adminText(
+                      context,
                       fontSize: 12,
                       fontWeight: FontWeight.bold,
                       color: _isAllDays ? colorScheme.onSurfaceVariant : colorScheme.onPrimaryContainer,
@@ -1583,7 +1603,8 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
                       ),
                       child: Text(
                         isSelectedToday ? (isAr ? 'اليوم' : 'Today') : '$matchingInvoicesCount ${isAr ? 'فاتورة' : 'inv'}',
-                        style: GoogleFonts.cairo(
+                        style: adminText(
+                          context,
                           fontSize: 10,
                           fontWeight: FontWeight.bold,
                           color: colorScheme.onPrimary,
@@ -1648,7 +1669,8 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
             : Icon(Icons.table_chart_rounded, size: 16),
         label: Text(
           strings.excelBtn,
-          style: GoogleFonts.cairo(
+          style: adminText(
+            context,
             fontWeight: FontWeight.bold,
             fontSize: 11.5,
           ),
@@ -1678,7 +1700,8 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
             : Icon(Icons.description_rounded, size: 16),
         label: Text(
           strings.csvBtn,
-          style: GoogleFonts.cairo(
+          style: adminText(
+            context,
             fontWeight: FontWeight.bold,
             fontSize: 11.5,
           ),
@@ -1842,7 +1865,7 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
                 color: colorScheme.outlineVariant.withValues(alpha: 0.6),
                 width: 1,
               ),
-              boxShadow: [
+              boxShadow: AdminScope.of(context) ? null : [
                 BoxShadow(
                   color: Colors.black.withValues(alpha: 0.04),
                   blurRadius: 10,
@@ -1877,14 +1900,14 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
       height: height,
       child: TextField(
         controller: _productSearchController,
-        style: GoogleFonts.cairo(fontSize: 12),
+        style: adminText(context, fontSize: 12),
         onChanged: (_) => setState(() {
           _productsCurrentPage = 0;
           _productsMobileLimit = _reportPageSize;
         }),
         decoration: InputDecoration(
           hintText: isAr ? 'بحث باسم الصنف أو الباركود...' : (isHi ? 'नाम या बारकोड से खोजें...' : 'Search item name or barcode...'),
-          hintStyle: GoogleFonts.cairo(fontSize: 11.5, color: colorScheme.onSurfaceVariant),
+          hintStyle: adminText(context, fontSize: 11.5, color: colorScheme.onSurfaceVariant),
           prefixIcon: Icon(Icons.search_rounded, size: 17, color: colorScheme.primary),
           suffixIcon: _productSearchController.text.isNotEmpty
               ? IconButton(
@@ -1991,7 +2014,8 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
                 _onlyCompanyProductsFilter
                     ? (isAr ? 'أصناف الشركة فقط' : (isHi ? 'केवल कंपनी आइटम' : 'Company Items Only'))
                     : (isAr ? 'كافة الأصناف' : (isHi ? 'सभी आइटम' : 'All Items')),
-                style: GoogleFonts.cairo(
+                style: adminText(
+                  context,
                   fontSize: 11.5,
                   fontWeight: _onlyCompanyProductsFilter ? FontWeight.bold : FontWeight.w600,
                   color: _onlyCompanyProductsFilter ? colorScheme.onPrimaryContainer : colorScheme.onSurfaceVariant,
@@ -2133,6 +2157,17 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
       );
     }
 
+    if (AdminScope.of(context)) {
+      // The M3 labels are wider: a tablet scrolls the row instead of cutting it.
+      return SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          spacing: 8,
+          children: [viewModeGroup, aggregationGroup, metricGroup],
+        ),
+      );
+    }
+
     return Row(
       children: [
         viewModeGroup,
@@ -2245,7 +2280,7 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
                     : (isAr
                         ? 'لا توجد بيانات أصناف مباعة مسجلة لهذه الفعالية بعد.'
                         : 'No product sales recorded for this campaign yet.'),
-                style: GoogleFonts.cairo(fontSize: 15, fontWeight: FontWeight.bold, color: colorScheme.onSurface),
+                style: adminText(context, fontSize: 15, fontWeight: FontWeight.bold, color: colorScheme.onSurface),
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 6),
@@ -2257,7 +2292,7 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
                     : (isAr
                         ? 'بمجرد فحص وقبول فواتير العملاء، ستظهر هنا إحصائيات المنتجات بدقة.'
                         : 'Once receipts are scanned and validated, product statistics will populate automatically.'),
-                style: GoogleFonts.cairo(fontSize: 12, color: colorScheme.onSurfaceVariant),
+                style: adminText(context, fontSize: 12, color: colorScheme.onSurfaceVariant),
                 textAlign: TextAlign.center,
               ),
               if (!_isAllDays) ...[
@@ -2275,7 +2310,7 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
                   icon: const Icon(Icons.all_inclusive_rounded, size: 18),
                   label: Text(
                     strings.allDays,
-                    style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+                    style: adminText(context, fontWeight: FontWeight.bold),
                   ),
                 ),
               ],
@@ -2314,7 +2349,7 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
               child: Center(
                 child: Text(
                   isAr ? 'لا توجد نتائج مطابقة لبحثك.' : 'No matching items found.',
-                  style: GoogleFonts.cairo(fontSize: 13, color: colorScheme.onSurfaceVariant),
+                  style: adminText(context, fontSize: 13, color: colorScheme.onSurfaceVariant),
                 ),
               ),
             )
@@ -2375,7 +2410,8 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
                             ),
                             child: Text(
                               rankPrefix,
-                              style: GoogleFonts.cairo(
+                              style: adminText(
+                                context,
                                 fontSize: 11,
                                 fontWeight: FontWeight.bold,
                                 color: rankTextColor,
@@ -2389,7 +2425,8 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
                               children: [
                                 Text(
                                   prod.name,
-                                  style: GoogleFonts.cairo(
+                                  style: adminText(
+                                    context,
                                     fontSize: isMobile ? 13 : 14,
                                     fontWeight: FontWeight.bold,
                                     color: colorScheme.onSurface,
@@ -2400,7 +2437,8 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
                                 if (prod.barcode.isNotEmpty)
                                   Text(
                                     'Barcode: ${prod.barcode}',
-                                    style: GoogleFonts.cairo(
+                                    style: adminText(
+                                      context,
                                       fontSize: 10,
                                       color: colorScheme.onSurfaceVariant.withValues(alpha: 0.8),
                                     ),
@@ -2425,7 +2463,8 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
                                   const SizedBox(width: 4),
                                   Text(
                                     isAr ? 'منتج العرض' : 'Target Item',
-                                    style: GoogleFonts.cairo(
+                                    style: adminText(
+                                      context,
                                       fontSize: 10,
                                       fontWeight: FontWeight.bold,
                                       color: colorScheme.onTertiaryFixedVariant,
@@ -2448,7 +2487,8 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
                               const SizedBox(width: 4),
                               Text(
                                 '${isAr ? "الكمية المباعة: " : "Quantity Sold: "}${prod.totalQty}',
-                                style: GoogleFonts.cairo(
+                                style: adminText(
+                                  context,
                                   fontSize: 11,
                                   fontWeight: FontWeight.w600,
                                   color: colorScheme.onSurfaceVariant,
@@ -2458,7 +2498,8 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
                           ),
                           Text(
                             '${prod.totalRevenue.toStringAsFixed(1)} ${activeCountry.currencySymbol}',
-                            style: GoogleFonts.cairo(
+                            style: adminText(
+                              context,
                               fontSize: isMobile ? 13 : 14,
                               fontWeight: FontWeight.w900,
                               color: colorScheme.primary,
@@ -2476,7 +2517,7 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
                           minHeight: 6,
                           backgroundColor: colorScheme.surfaceContainerHighest,
                           valueColor: AlwaysStoppedAnimation<Color>(
-                            actualRank == 0 ? colorScheme.primaryFixedDim : (actualRank == 1 ? colorScheme.primary : colorScheme.secondary),
+                            actualRank == 0 ? (AdminScope.of(context) ? colorScheme.primary : colorScheme.primaryFixedDim) : (actualRank == 1 ? colorScheme.primary : colorScheme.secondary),
                           ),
                         ),
                       ),
@@ -2560,7 +2601,7 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
                         : (isHi
                             ? (isChainMode ? 'अभी तक कोई रिटेल चेन डेटा दर्ज नहीं किया गया है।' : 'अभी तक कोई शाखा डेटा दर्ज नहीं किया गया है।')
                             : (isChainMode ? 'No retail chain data recorded yet.' : 'No branch data recorded yet.'))),
-                style: GoogleFonts.cairo(fontSize: 15, fontWeight: FontWeight.bold, color: colorScheme.onSurface),
+                style: adminText(context, fontSize: 15, fontWeight: FontWeight.bold, color: colorScheme.onSurface),
                 textAlign: TextAlign.center,
               ),
               if (!_isAllDays) ...[
@@ -2578,7 +2619,7 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
                   icon: const Icon(Icons.all_inclusive_rounded, size: 18),
                   label: Text(
                     strings.allDays,
-                    style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+                    style: adminText(context, fontWeight: FontWeight.bold),
                   ),
                 ),
               ],
@@ -2702,7 +2743,8 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
                         isChainMode
                             ? (isAr ? 'ترتيب وتوزيع السلاسل التجارية والماركت' : (isHi ? 'रिटेल चेन प्रदर्शन और रैंकिंग' : 'Retail Chains Performance & Ranking'))
                             : (isAr ? 'ترتيب وتوزيع مبيعات الفروع ومنافذ البيع' : (isHi ? 'शाखा बिक्री प्रदर्शन और रैंकिंग' : 'Store Outlets Performance & Ranking')),
-                        style: GoogleFonts.cairo(
+                        style: adminText(
+                          context,
                           fontSize: isMobile ? 13 : 15,
                           fontWeight: FontWeight.bold,
                           color: colorScheme.onSurface,
@@ -2780,7 +2822,7 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
         border: Border.all(
           color: colorScheme.outlineVariant.withValues(alpha: 0.6),
         ),
-        boxShadow: [
+        boxShadow: AdminScope.of(context) ? null : [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.02),
             blurRadius: 6,
@@ -2796,7 +2838,8 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
             isAr
                 ? 'عرض $startItem-$endItem من إجمالي $totalItems'
                 : 'Showing $startItem-$endItem of $totalItems',
-            style: GoogleFonts.cairo(
+            style: adminText(
+              context,
               fontSize: 12,
               fontWeight: FontWeight.bold,
               color: colorScheme.onSurfaceVariant,
@@ -2853,7 +2896,8 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
                   isAr
                       ? 'صفحة ${currentPage + 1} من $totalPages'
                       : 'Page ${currentPage + 1} of $totalPages',
-                  style: GoogleFonts.cairo(
+                  style: adminText(
+                    context,
                     fontSize: 12,
                     fontWeight: FontWeight.bold,
                     color: colorScheme.onPrimaryContainer,
@@ -2928,7 +2972,7 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
               isAr
                   ? 'عرض 25 $itemTypeLabelAr إضافية (متبقي $remaining من $totalItems)'
                   : 'Load 25 More $itemTypeLabelEn ($remaining of $totalItems remaining)',
-              style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold),
+              style: adminText(context, fontSize: 12, fontWeight: FontWeight.bold),
             ),
             style: FilledButton.styleFrom(
               padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
@@ -2950,7 +2994,8 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
             isAr
                 ? 'تم عرض كافة الـ $totalItems $itemTypeLabelAr بالكامل'
                 : 'All $totalItems $itemTypeLabelEn displayed',
-            style: GoogleFonts.cairo(
+            style: adminText(
+              context,
               fontSize: 11,
               fontWeight: FontWeight.w600,
               color: colorScheme.onSurfaceVariant,
@@ -3098,19 +3143,19 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
           SnackBar(
             content: Row(
               children: [
-                const Icon(Icons.check_circle_rounded, color: Colors.white, size: 20),
+                Icon(Icons.check_circle_rounded, color: _onNotice, size: 20),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
                     isAr
                         ? 'تم تنزيل شيت إكسيل بنجاح ($dateLabel)'
                         : 'Excel sheet downloaded successfully ($dateLabel)',
-                    style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+                    style: adminText(context, fontWeight: FontWeight.bold),
                   ),
                 ),
               ],
             ),
-            backgroundColor: Theme.of(context).colorScheme.primary,
+            backgroundColor: AdminScope.of(context) ? null : Theme.of(context).colorScheme.primary,
             behavior: SnackBarBehavior.floating,
           ),
         );
@@ -3240,19 +3285,19 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
         SnackBar(
           content: Row(
             children: [
-              const Icon(Icons.check_circle_rounded, color: Colors.white, size: 20),
+              Icon(Icons.check_circle_rounded, color: _onNotice, size: 20),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
                   isAr
                       ? 'تم تنزيل ملف CSV بنجاح ($dateLabel)'
                       : 'CSV file downloaded successfully ($dateLabel)',
-                  style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+                  style: adminText(context, fontWeight: FontWeight.bold),
                 ),
               ),
             ],
           ),
-          backgroundColor: themeColor,
+          backgroundColor: AdminScope.of(context) ? null : themeColor,
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -3428,7 +3473,7 @@ class _CampaignEventDetailsCardState extends ConsumerState<_CampaignEventDetails
             border: Border.all(
               color: colorScheme.outlineVariant.withValues(alpha: 0.5),
             ),
-            boxShadow: [
+            boxShadow: AdminScope.of(context) ? null : [
               BoxShadow(
                 color: colorScheme.shadow.withValues(alpha: 0.03),
                 blurRadius: 10,
@@ -3479,7 +3524,8 @@ class _CampaignEventDetailsCardState extends ConsumerState<_CampaignEventDetails
                                   const SizedBox(width: 6),
                                   Text(
                                     statusText,
-                                    style: GoogleFonts.cairo(
+                                    style: adminText(
+                                      context,
                                       fontSize: 11,
                                       fontWeight: FontWeight.bold,
                                       color: statusColor,
@@ -3490,7 +3536,8 @@ class _CampaignEventDetailsCardState extends ConsumerState<_CampaignEventDetails
                               const SizedBox(height: 2),
                               Text(
                                 event.eventName,
-                                style: GoogleFonts.cairo(
+                                style: adminText(
+                                  context,
                                   fontSize: isMobile ? 15 : 17,
                                   fontWeight: FontWeight.bold,
                                   color: colorScheme.onSurface,
@@ -3623,7 +3670,8 @@ class _CampaignEventDetailsCardState extends ConsumerState<_CampaignEventDetails
           const SizedBox(width: 6),
           Text(
             label,
-            style: GoogleFonts.cairo(
+            style: adminText(
+              context,
               fontSize: 11,
               fontWeight: isHighlighted ? FontWeight.bold : FontWeight.w600,
               color: isHighlighted ? colorScheme.primary : colorScheme.onSurface,
@@ -3667,7 +3715,7 @@ class _CampaignEventDetailsCardState extends ConsumerState<_CampaignEventDetails
             color: bgColor,
             borderRadius: BorderRadius.circular(12),
             border: Border.all(color: borderColor, width: isSelected ? 1.5 : 1.0),
-            boxShadow: isSelected
+            boxShadow: isSelected && !AdminScope.of(context)
                 ? [
                     BoxShadow(
                       color: colorScheme.primary.withValues(alpha: 0.15),
@@ -3688,7 +3736,8 @@ class _CampaignEventDetailsCardState extends ConsumerState<_CampaignEventDetails
               const SizedBox(width: 6),
               Text(
                 chainName,
-                style: GoogleFonts.cairo(
+                style: adminText(
+                  context,
                   fontSize: 11,
                   fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
                   color: textColor,
@@ -3711,7 +3760,8 @@ class _CampaignEventDetailsCardState extends ConsumerState<_CampaignEventDetails
                   ),
                   child: Text(
                     '$branchCount',
-                    style: GoogleFonts.cairo(
+                    style: adminText(
+                      context,
                       fontSize: 10,
                       fontWeight: FontWeight.bold,
                       color: isSelected ? colorScheme.primary : colorScheme.onSurfaceVariant,
@@ -3766,7 +3816,8 @@ class _CampaignEventDetailsCardState extends ConsumerState<_CampaignEventDetails
             const SizedBox(width: 6),
             Text(
               label,
-              style: GoogleFonts.cairo(
+              style: adminText(
+                context,
                 fontSize: 11,
                 fontWeight: FontWeight.bold,
                 color: colorScheme.primary,
@@ -3800,7 +3851,7 @@ class _CampaignEventDetailsCardState extends ConsumerState<_CampaignEventDetails
             color: bgColor,
             borderRadius: BorderRadius.circular(12),
             border: Border.all(color: borderColor, width: isExpanded ? 1.5 : 1.0),
-            boxShadow: isExpanded
+            boxShadow: isExpanded && !AdminScope.of(context)
                 ? [
                     BoxShadow(
                       color: colorScheme.primary.withValues(alpha: 0.2),
@@ -3821,7 +3872,8 @@ class _CampaignEventDetailsCardState extends ConsumerState<_CampaignEventDetails
               const SizedBox(width: 6),
               Text(
                 label,
-                style: GoogleFonts.cairo(
+                style: adminText(
+                  context,
                   fontSize: 11,
                   fontWeight: FontWeight.bold,
                   color: colorScheme.primary,
@@ -3875,7 +3927,8 @@ class _CampaignEventDetailsCardState extends ConsumerState<_CampaignEventDetails
                       : (isAr
                           ? 'فروع ومنافذ "$_selectedChainFilter" المعتمدة (${activeBranches.length} فرع)'
                           : 'Authorized Outlets for "$_selectedChainFilter" (${activeBranches.length} Branches)'),
-                  style: GoogleFonts.cairo(
+                  style: adminText(
+                    context,
                     fontSize: 12.5,
                     fontWeight: FontWeight.bold,
                     color: colorScheme.onSurface,
@@ -3908,7 +3961,8 @@ class _CampaignEventDetailsCardState extends ConsumerState<_CampaignEventDetails
                         const SizedBox(width: 4),
                         Text(
                           isAr ? 'إخفاء الفروع' : 'Hide',
-                          style: GoogleFonts.cairo(
+                          style: adminText(
+                            context,
                             fontSize: 11,
                             fontWeight: FontWeight.w600,
                             color: colorScheme.onSurfaceVariant,
@@ -3967,7 +4021,8 @@ class _CampaignEventDetailsCardState extends ConsumerState<_CampaignEventDetails
                         padding: const EdgeInsets.symmetric(vertical: 8),
                         child: Text(
                           isAr ? 'لا توجد فروع مسجلة لهذه السلسلة في الحملة' : 'No branches registered for this chain in this campaign',
-                          style: GoogleFonts.cairo(
+                          style: adminText(
+                            context,
                             fontSize: 12,
                             color: colorScheme.onSurfaceVariant,
                             fontStyle: FontStyle.italic,
@@ -4016,7 +4071,8 @@ class _CampaignEventDetailsCardState extends ConsumerState<_CampaignEventDetails
         ),
         child: Text(
           label,
-          style: GoogleFonts.cairo(
+          style: adminText(
+            context,
             fontSize: 11,
             fontWeight: isActive ? FontWeight.bold : FontWeight.w600,
             color: isActive ? colorScheme.onPrimary : colorScheme.onSurfaceVariant,
@@ -4043,7 +4099,7 @@ class _CampaignEventDetailsCardState extends ConsumerState<_CampaignEventDetails
         border: Border.all(
           color: colorScheme.outlineVariant.withValues(alpha: 0.6),
         ),
-        boxShadow: [
+        boxShadow: AdminScope.of(context) ? null : [
           BoxShadow(
             color: colorScheme.shadow.withValues(alpha: 0.02),
             blurRadius: 4,
@@ -4062,7 +4118,8 @@ class _CampaignEventDetailsCardState extends ConsumerState<_CampaignEventDetails
           const SizedBox(width: 5),
           Text(
             branchName,
-            style: GoogleFonts.cairo(
+            style: adminText(
+              context,
               fontSize: 11,
               fontWeight: FontWeight.w600,
               color: colorScheme.onSurface,
@@ -4078,7 +4135,8 @@ class _CampaignEventDetailsCardState extends ConsumerState<_CampaignEventDetails
               ),
               child: Text(
                 chainName,
-                style: GoogleFonts.cairo(
+                style: adminText(
+                  context,
                   fontSize: 9.5,
                   fontWeight: FontWeight.bold,
                   color: colorScheme.primary,

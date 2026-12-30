@@ -974,6 +974,12 @@ and dark, plus `M3Scope`, so kit widgets work inside admin pages).
 - A widget shared with the portals or the rep link changes its look only when
   `AdminScope.of(context)` is true.
 - Page titles: `AdminPageHeader`.
+- Receipts and reports are shared with the portals (TAG-332). Their text goes
+  through `adminText` / `adminStyle` and their colours through `adminColors`
+  (`lib/core/theme/admin_look.dart`): M3 roles on the admin side, the exact old
+  values in the portals.
+- Number cards: `AdminStatCard`, in a grid whose `mainAxisExtent` is
+  `AdminStatCard.heightOf(context)`.
 
 ## Adding a component
 1. Check it exists in M3 (m3.material.io) and in Flutter's Material library.
