@@ -39,17 +39,6 @@ class DevFirebaseProjectMismatch extends StateError
     : super('Dev FirebaseOptions point at $projectId, expected $kDevProjectId.');
 }
 
-/// TAG-349: production has no iOS app yet. The ios block in
-/// lib/firebase_options.dart still holds the web app's id, so a production
-/// iPhone build must stop here until TAG-351 registers the real one.
-class ProdIosNotReady implements Exception, EnvConfigException {
-  const ProdIosNotReady();
-  @override
-  String toString() =>
-      'The production iPhone app is not registered in Firebase yet (TAG-351). '
-      'Build with "--flavor dev --dart-define=APP_ENV=dev".';
-}
-
 /// TAG-238: the flavor (package name, bundle id) and APP_ENV (Firebase project)
 /// are two separate build flags. If they disagree, or the flavor is missing,
 /// a "DEV" app could talk to production.
@@ -68,8 +57,7 @@ class EnvFlavorMismatch implements Exception, EnvConfigException {
 
 /// FirebaseOptions for [env].
 ///
-/// prod returns [DefaultFirebaseOptions.currentPlatform], unchanged, except on
-/// iOS, which is refused until its app exists ([ProdIosNotReady]).
+/// prod returns [DefaultFirebaseOptions.currentPlatform], unchanged.
 /// dev returns [DevFirebaseOptions.web], [DevFirebaseOptions.android] or
 /// [DevFirebaseOptions.ios] and throws an [EnvConfigException] if they are not filled in, point at another
 /// project, or the platform has no dev app.
@@ -98,7 +86,6 @@ FirebaseOptions firebaseOptionsFor(
   }
   switch (env) {
     case AppEnvironment.prod:
-      if (onIos) throw const ProdIosNotReady();
       return DefaultFirebaseOptions.currentPlatform;
     case AppEnvironment.dev:
       final FirebaseOptions options;

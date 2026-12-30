@@ -1,10 +1,11 @@
-"""TAG-244: only the dev site says that rep links belong to the dev app."""
+"""TAG-244, TAG-350: only the dev site says that rep links belong to the dev apps."""
 import contextlib, http.server, io, json, os, re, shutil, subprocess, sys, tempfile, threading, unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "tool/dev/render_firebase_dev_json.py"
 LINKS = ROOT / "tool/dev/assetlinks.dev.json"
+APPLE = ROOT / "tool/dev/apple-app-site-association.dev.json"
 sys.path.insert(0, str(ROOT / "tool/dev"))
 import check_dev_app_links
 
@@ -17,24 +18,29 @@ class DevAppLinksTest(unittest.TestCase):
                 os.makedirs(Path(d, "build/web"))
             subprocess.run([sys.executable, str(SCRIPT)], cwd=d, check=True, capture_output=True)
             self.assertEqual(Path(d, "firebase.json").read_bytes(), (ROOT / "firebase.json").read_bytes())
-            copy = Path(d, "build/web/assetlinks.dev.json")
-            return json.loads(Path(d, "firebase.dev.json").read_text("utf-8")), copy.read_bytes() if copy.exists() else None
+            copies = [Path(d, "build/web", p.name) for p in (LINKS, APPLE)]
+            return json.loads(Path(d, "firebase.dev.json").read_text("utf-8")), [c.read_bytes() for c in copies if c.exists()]
 
     def test_dev_hosting_serves_the_file(self):
         prod = json.loads((ROOT / "firebase.json").read_text("utf-8"))["hosting"]
         cfg, served = self.render(web=True)
         dev = cfg["hosting"]
-        self.assertEqual(served, LINKS.read_bytes())
-        first, *rest = dev["rewrites"]
+        self.assertEqual(served, [LINKS.read_bytes(), APPLE.read_bytes()])
+        first, second, *rest = dev["rewrites"]
         self.assertEqual(first, {"source": "/.well-known/assetlinks.json", "destination": "/assetlinks.dev.json"})
+        self.assertEqual(second, {"source": "/.well-known/apple-app-site-association",
+                                  "destination": "/apple-app-site-association.dev.json"})
+        self.assertEqual([h["headers"] for h in dev["headers"][-2:]],
+                         [[{"key": "Content-Type", "value": "application/json"}]] * 2)
         self.assertEqual(rest, prod["rewrites"])
         self.assertEqual(rest[-1]["source"], "**")
-        self.assertEqual(dev["headers"][:-1], [
+        self.assertEqual(dev["headers"][:-2], [
             json.loads(json.dumps(h).replace(
                 "https://us-central1-tashil-gift.cloudfunctions.net",
                 "https://us-central1-tashil-gift.cloudfunctions.net https://us-central1-tashil-gift-dev.cloudfunctions.net"))
             for h in prod["headers"]])
-        self.assertNotIn("assetlinks", (ROOT / "firebase.json").read_text("utf-8"))
+        for name in ("assetlinks", "apple-app-site"):
+            self.assertNotIn(name, (ROOT / "firebase.json").read_text("utf-8"))
         # TAG-291: else Hosting answers `[]` itself, before the rewrite.
         self.assertEqual(dev["appAssociation"], "NONE")
         self.assertNotIn("appAssociation", prod)
@@ -53,7 +59,7 @@ class DevAppLinksTest(unittest.TestCase):
         self.assertEqual([a.strip().split('"')[1] for a, _ in changed], ["og:image"])
 
     def test_no_web_build_no_copy(self):
-        self.assertIsNone(self.render(web=False)[1])
+        self.assertEqual(self.render(web=False)[1], [])
 
     def test_the_file_names_only_the_dev_app(self):
         (entry,) = json.loads(LINKS.read_text("utf-8"))
@@ -64,14 +70,19 @@ class DevAppLinksTest(unittest.TestCase):
             self.assertTrue(re.fullmatch(r"([0-9A-F]{2}:){31}[0-9A-F]{2}", f), f)
         self.assertTrue(target["sha256_cert_fingerprints"])
 
-    def check_answer(self, status, kind, body):
+    def test_the_apple_file_names_only_the_dev_app(self):
+        (entry,) = json.loads(APPLE.read_text("utf-8"))["applinks"]["details"]
+        self.assertEqual(entry["appIDs"], ["TX5G7GZL6T.com.tashil.gift.dev"])
+
+    def check_answer(self, status, kind, body, apple=None):
         class Site(http.server.BaseHTTPRequestHandler):
             def do_GET(self):
-                self.send_response(status if self.path == "/.well-known/assetlinks.json" else 404)
-                self.send_header("Content-Type", kind)
+                android = self.path == "/.well-known/assetlinks.json"
+                self.send_response(status if android else 200)
+                self.send_header("Content-Type", kind if android else "application/json")
                 self.send_header("Location", "/elsewhere")
                 self.end_headers()
-                self.wfile.write(body)
+                self.wfile.write(body if android else apple or APPLE.read_bytes())
 
             def log_message(self, *args):
                 pass
@@ -92,6 +103,7 @@ class DevAppLinksTest(unittest.TestCase):
                     (200, "application/json", b"<html>"), (302, "application/json", good),
                     (404, "application/json", good)]:
             self.assertEqual(self.check_answer(*bad), 1, bad)
+        self.assertEqual(self.check_answer(200, "application/json", good, apple=b"{}"), 1)
 
 
 if __name__ == "__main__":

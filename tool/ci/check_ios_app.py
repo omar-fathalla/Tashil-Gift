@@ -5,8 +5,8 @@
 
 Reads the final Info.plist of the built app and fails on another bundle id,
 another minimum iOS, iPad support, a permission that is not in ALLOWED, http
-traffic, a missing privacy file, or microphone code from any package. A new
-permission is a decision: Apple asks about it, so add it here with the reason.
+traffic, a missing privacy file, or code from any package that Apple asks a
+reason for (or that is only for tests). A new permission is a decision: Apple asks about it, so add it here with the reason.
 """
 import argparse
 import os
@@ -20,9 +20,17 @@ ALLOWED = {
     # A receipt photo picked from the phone.
     "NSPhotoLibraryUsageDescription",
 }
-# What the `record` package calls. Apple refuses an upload with it and without
-# a microphone text (packages/record_ios_empty).
-MICROPHONE = (b"requestRecordPermission", b"AVAudioRecorder")
+# Code that must not be in the app, whichever package brings it.
+FORBIDDEN = {
+    # The `record` package. Apple refuses an upload with it and without a
+    # microphone text (packages/record_ios_empty).
+    "microphone": (b"requestRecordPermission", b"AVAudioRecorder"),
+    # file_picker's camera. Apple warns: 90683 (packages/file_picker_no_ios).
+    "location": (b"CLLocationManager",),
+    "motion": (b"CMMotionManager",),
+    # The web test tool (packages/patrol_web).
+    "Patrol": (b"PatrolPlugin", b"PatrolServer"),
+}
 
 
 def problems(info, privacy, bundle):
@@ -40,6 +48,10 @@ def problems(info, privacy, bundle):
     ats = info.get("NSAppTransportSecurity", {})
     if any(k.startswith("NSAllows") and v for k, v in ats.items()) or ats.get("NSExceptionDomains"):
         out.append("NSAppTransportSecurity allows http")
+    # Without it App Store Connect asks at every upload. false = only standard
+    # encryption: https, and the phone's own for the waiting receipts.
+    if info.get("ITSAppUsesNonExemptEncryption") is not False:
+        out.append("ITSAppUsesNonExemptEncryption is not false")
     if privacy is None:
         out.append("PrivacyInfo.xcprivacy is not in the app")
     elif privacy.get("NSPrivacyTracking") is not False:
@@ -51,7 +63,8 @@ def permissions(info):
     return sorted(k for k in info if k.endswith("UsageDescription"))
 
 
-def microphone_files(app):
+def forbidden_code(app):
+    """(kind, file) of every file in the app that holds code from FORBIDDEN."""
     found = []
     for folder, _, names in os.walk(app):
         for name in names:
@@ -60,8 +73,9 @@ def microphone_files(app):
                 continue
             with open(path, "rb") as f:
                 data = f.read()
-            if any(m in data for m in MICROPHONE):
-                found.append(os.path.relpath(path, app))
+            for kind, marks in FORBIDDEN.items():
+                if any(m in data for m in marks):
+                    found.append((kind, os.path.relpath(path, app)))
     return sorted(found)
 
 
@@ -81,7 +95,7 @@ def main():
     if info is None:
         sys.exit(f"no Info.plist in {args.app}")
     bad = problems(info, load(os.path.join(args.app, "PrivacyInfo.xcprivacy")), args.bundle)
-    bad += [f"microphone code in {f}" for f in microphone_files(args.app)]
+    bad += [f"{kind} code in {f}" for kind, f in forbidden_code(args.app)]
     size = sum(
         os.path.getsize(os.path.join(d, n)) for d, _, names in os.walk(args.app) for n in names
     )

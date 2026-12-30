@@ -137,11 +137,18 @@ void main() {
       expect(o.apiKey, isNot(DefaultFirebaseOptions.ios.apiKey));
     });
 
-    test('production is refused until its iOS app exists (TAG-351)', () {
-      expect(
-        () => ios(AppEnvironment.prod, 'prod'),
-        throwsA(isA<ProdIosNotReady>()),
-      );
+    test('prod flavor is the tashil-gift iOS app, not the web one (TAG-351)', () {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      final o = ios(AppEnvironment.prod, 'prod');
+      expect(o, same(DefaultFirebaseOptions.ios));
+      expect(o.projectId, 'tashil-gift');
+      expect(o.messagingSenderId, '940605090190');
+      expect(o.appId, startsWith('1:940605090190:ios:'));
+      expect(o.iosBundleId, 'com.tashil.gift');
+      expect(o.storageBucket, 'tashil-gift.firebasestorage.app');
+      // The browser key only answers pages of our own sites.
+      expect(o.apiKey, isNot(DefaultFirebaseOptions.web.apiKey));
     });
 
     test('a flavor that does not match APP_ENV, or none, is refused', () {
@@ -280,7 +287,6 @@ void main() {
         const EnvFlavorMismatch(flavor: null, env: AppEnvironment.prod),
         const DevFirebaseConfigMissing(),
         DevPlatformNotSupported(),
-        const ProdIosNotReady(),
         DevFirebaseProjectMismatch('tashil-gift'),
       ];
       for (final e in refusals) {

@@ -146,11 +146,16 @@ void main() {
     expect(calls, ['acquire', 'release']);
   });
 
-  test('not on iOS yet', () {
-    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
-    expect(backend.supported, isFalse);
-    debugDefaultTargetPlatformOverride = TargetPlatform.android;
-    expect(backend.supported, isTrue);
+  test('on both phones, not on a computer', () {
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    for (final (platform, supported) in [
+      (TargetPlatform.iOS, true),
+      (TargetPlatform.android, true),
+      (TargetPlatform.macOS, false),
+    ]) {
+      debugDefaultTargetPlatformOverride = platform;
+      expect(backend.supported, supported, reason: platform.name);
+    }
   });
 
   test('no connection is not "service unavailable"', () {

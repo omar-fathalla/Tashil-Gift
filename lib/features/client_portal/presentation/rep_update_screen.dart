@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -13,9 +14,11 @@ import 'widgets/rep_message.dart';
 
 /// False when the phone could not open the store.
 Future<bool> openRepAppStore() async {
+  final url = repAppStoreUrl;
+  if (url == null) return false;
   try {
     return await launchUrl(
-      repAppStoreUrl,
+      url,
       mode: LaunchMode.externalApplication,
     );
   } catch (_) {
@@ -58,7 +61,13 @@ class _RepUpdateScreenState extends ConsumerState<RepUpdateScreen> {
         ),
         if (_failed) ...[
           const SizedBox(height: TashilSpacing.lg),
-          RepMessage(strings.repUpdateNoStore),
+          RepMessage(
+            strings.repUpdateNoStore(
+              defaultTargetPlatform == TargetPlatform.iOS
+                  ? 'App Store'
+                  : 'Google Play',
+            ),
+          ),
         ],
       ],
     );

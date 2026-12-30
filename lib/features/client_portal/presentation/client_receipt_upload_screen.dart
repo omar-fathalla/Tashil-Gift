@@ -2126,10 +2126,25 @@ class _ClientReceiptUploadScreenState
       // TAG-120: the rep sees a translated hint, the details stay in the log.
       debugPrint('[RepReceipt] image pick failed: $e');
       if (mounted) {
+        final strings = AppStrings.of(ref);
+        // TAG-350: the iPhone asks once. After a no, only its settings help.
+        final refused =
+            !kIsWeb &&
+            defaultTargetPlatform == TargetPlatform.iOS &&
+            e is PlatformException &&
+            e.code == 'camera_access_denied';
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(AppStrings.of(ref).pickImageFailedAlert),
+            content: Text(
+              refused ? strings.cameraRefusedAlert : strings.pickImageFailedAlert,
+            ),
             behavior: SnackBarBehavior.floating,
+            action: refused
+                ? SnackBarAction(
+                    label: strings.repMenuSettings,
+                    onPressed: () => launchUrl(Uri.parse('app-settings:')),
+                  )
+                : null,
           ),
         );
       }

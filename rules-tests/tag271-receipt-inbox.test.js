@@ -35,6 +35,7 @@ beforeEach(async () => {
     });
     await setDoc(inboxRef(db, "taken-capture"), { ...capture("rep1"), timestamp: Timestamp.now() });
     await setDoc(doc(db, "rep_app_config/android"), { offlineQueueEnabled: true });
+    await setDoc(doc(db, "rep_app_config/ios"), { offlineQueueEnabled: true });
     await setDoc(doc(db, "rep_app_config/sign_in"), { chain: "x" });
   });
 });
@@ -97,8 +98,10 @@ test("a rep finds their own receipts of one capture", async () => {
 
 test("the app's switch: reps read it, admins write it, the other settings stay closed", async () => {
   const rep = as("rep1");
-  await assertSucceeds(getDoc(doc(rep, "rep_app_config/android")));
-  await assertFails(setDoc(doc(rep, "rep_app_config/android"), { offlineQueueEnabled: false }));
+  for (const phone of ["rep_app_config/android", "rep_app_config/ios"]) {
+    await assertSucceeds(getDoc(doc(rep, phone)));
+    await assertFails(setDoc(doc(rep, phone), { offlineQueueEnabled: false }));
+    await assertSucceeds(setDoc(doc(as("a", { role: "admin" }), phone), { offlineQueueEnabled: false }));
+  }
   await assertFails(getDoc(doc(rep, "rep_app_config/sign_in")));
-  await assertSucceeds(setDoc(doc(as("a", { role: "admin" }), "rep_app_config/android"), { offlineQueueEnabled: false }));
 });
