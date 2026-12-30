@@ -558,6 +558,22 @@ exports.setPortalCredentials = onCall(
   (request) => setPortalCredentialsHandler(db, request, { auth: admin.auth() }),
 );
 
+// TAG-319: invitation links, sign-up requests and their approval. App Check is
+// enforced on the public web page only; the super admin's calls are gated like
+// setPortalCredentials, because the phone builds of the admin cannot mint tokens.
+const { portalInviteHandler, portalJoinHandler } = require("./portal_join");
+const { portalApprovalsHandler } = require("./portal_approvals");
+const { portalInviteOrigin } = require("./env_config");
+const portalAdminOptions = { region: "us-central1", memory: "256MiB", enforceAppCheck: false };
+exports.portalJoin = onCall(
+  { region: "us-central1", memory: "256MiB", enforceAppCheck: true },
+  (request) => portalJoinHandler(db, request, { auth: admin.auth() }),
+);
+exports.portalInvite = onCall(portalAdminOptions, (request) =>
+  portalInviteHandler(db, request, { origin: portalInviteOrigin() }));
+exports.portalApprovals = onCall(portalAdminOptions, (request) =>
+  portalApprovalsHandler(db, request, { auth: admin.auth() }));
+
 /**
  * Cloud Function: wahaWebhook
  * Server-to-server WAHA receiver. Auth is WAHA_WEBHOOK_SECRET (header + HMAC), not App Check.

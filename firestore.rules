@@ -339,6 +339,24 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // TAG-319: invitation links, sign-up requests, people and their password
+    // hashes. Server only, not even the super admin.
+    match /portal_invites/{docId} {
+      allow read, write: if false;
+    }
+
+    match /portal_join_requests/{docId} {
+      allow read, write: if false;
+    }
+
+    match /portal_people/{docId} {
+      allow read, write: if false;
+    }
+
+    match /portal_people_secrets/{docId} {
+      allow read, write: if false;
+    }
+
     // TAG-165: one paper receipt is paid once whichever number was read.
     // Written only inside the claim transaction (Admin SDK).
     match /receipt_claim_locks/{docId} {

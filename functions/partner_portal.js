@@ -9,6 +9,11 @@
  * partnerPortalInfo:  public branding (name + logo) and credential versions,
  *                     used for the login screen and session revalidation.
  * partnerPortalLogin: verifies username/password for the requested role.
+ *
+ * TAG-319: the username may be a person's own mobile number. Only for a client
+ * that sends personSessions: true, i.e. one that checks such a session with
+ * partnerPortalInfo's `person`; an older one would sign the person out on the
+ * next reload.
  */
 const { onCall, HttpsError } = require("firebase-functions/v2/https");
 const admin = require("./admin_sdk");
@@ -19,6 +24,7 @@ const {
   SECRETS, LOOKUP, companySecretId, campaignSecretId, lookupKey,
   verifyPassword, dummyVerify, safeEqual,
 } = require("./portal_secrets");
+const { egyptMobile, verifyPersonLogin, personTokenSpec, personSessionState } = require("./portal_people");
 
 const MINUTE = 60 * 1000;
 const DAY = 24 * 60 * MINUTE;
@@ -331,7 +337,8 @@ const partnerPortalInfo = onCall(callableOptions, async (request) => {
   await limit(request, db, "portalInfo", clientKey({ uid: request.auth && request.auth.uid, rawRequest: request.rawRequest }), INFO_CLIENT_LIMITS);
   const ctx = await loadContext(db, data.companySlug, data.eventId);
   if (!ctx.slug) throw new HttpsError("invalid-argument", "companySlug or eventId is required.");
-  return publicInfo(ctx);
+  const person = await personSessionState(db, request.auth, ctx.slug);
+  return person ? { ...publicInfo(ctx), person } : publicInfo(ctx);
 });
 
 const partnerPortalLogin = onCall(callableOptions, async (request) => {
@@ -343,10 +350,13 @@ const partnerPortalLogin = onCall(callableOptions, async (request) => {
   if (!role) throw new HttpsError("invalid-argument", "role is required.");
   if (!username || !password) throw new HttpsError("invalid-argument", "username and password are required.");
 
+  // Every way of writing one number counts on one limit.
+  const phone = egyptMobile(username);
+
   // Lockout / IP cap is decided before any company, event or credential read.
   let attempt;
   try {
-    attempt = await beginLoginAttempt({ db, identifier: username, ip: loginClientIp(request.rawRequest) });
+    attempt = await beginLoginAttempt({ db, identifier: phone || username, ip: loginClientIp(request.rawRequest) });
   } catch (err) {
     if (err instanceof LoginThrottledError) throw tooManyAttempts(request, err.retryAfterSec);
     throw err;
@@ -354,7 +364,26 @@ const partnerPortalLogin = onCall(callableOptions, async (request) => {
   const ctx = await loadContext(db, data.companySlug, data.eventId);
   if (!ctx.slug) throw new HttpsError("invalid-argument", "companySlug or eventId is required.");
 
-  const result = await verifyLogin({
+  const ownUserOnly = ctx.eventId && campaignLive(ctx.event, ctx.slug); // /ep/ with its own user
+  const person = phone && data.personSessions === true && !ownUserOnly
+    ? await verifyPersonLogin(db, { phone, password, slug: ctx.slug, role })
+    : null;
+  if (person && !person.error) {
+    await recordLoginSuccess({ db, ...attempt });
+    const spec = personTokenSpec(ctx.slug, role, person);
+    return {
+      ok: true,
+      info: publicInfo(ctx),
+      customToken: await admin.auth().createCustomToken(spec.uid, spec.claims),
+      session: {
+        companySlug: ctx.slug, role, username: person.name || phone,
+        credentialVersion: person.credentialVersion, isCampaignTier: false,
+        lockedEventId: role === ROLE_AGENCY ? ctx.eventId : null, personId: person.uid,
+      },
+    };
+  }
+
+  const result = person || await verifyLogin({
     ...ctx, store: firestoreStore(db), role, username, password, fallback: portalPasswordFallback(),
   });
   const info = publicInfo(ctx);
