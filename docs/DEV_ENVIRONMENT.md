@@ -36,6 +36,7 @@
 | `functions/env_config.js` | القيم اللي بتختلف بين البيئتين في Functions (رابط الموقع، الـ origins المسموحة للـ WAHA proxy). الإنتاج بيستخدم نفس القيم القديمة بالظبط. |
 | `functions/.env.tashil-gift-dev` | قيم dev (مش secrets). بيتقري تلقائي مع `--project tashil-gift-dev`. |
 | `tool/dev/render_firebase_dev_json.py` | بيعمل `firebase.dev.json` (gitignored) من `firebase.json` بـ Storage bucket بتاع dev، لأن `firebase.json` مثبّت على bucket الإنتاج. |
+| `tool/dev/check_dev_app_links.py` | بيقرا `/.well-known/assetlinks.json` من الموقع بعد النشر ويقارنه بـ `assetlinks.dev.json` (TAG-291). بيشتغل لوحده في `dev-preview.yml`. |
 | `tool/dev/deploy_dev.sh` | النشر على dev بس (rules و indexes و storage و functions و hosting). بيرفض أي credentials مش بتاعة `tashil-gift-dev`. |
 | `tool/seed_dev.js` و `tool/seed_dev_lib.js` | البيانات الوهمية. بيرفض يشتغل على أي مشروع غير `tashil-gift-dev` أو emulator `demo-*`. |
 | `tool/dev_fixtures/receipts/` | 6 صور فواتير مصنوعة (`generate_receipts.py`). |
