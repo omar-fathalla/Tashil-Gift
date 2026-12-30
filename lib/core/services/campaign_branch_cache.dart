@@ -134,6 +134,20 @@ class CampaignBranchScope {
     );
   }
 
+  /// TAG-338: every branch of [event], for the rep's own branch only. A
+  /// campaign of the whole chain may still name a few branches; the scan's
+  /// scope ([fromEvents]) reads those alone, and so it has another key.
+  factory CampaignBranchScope.allOf(EventModel event) {
+    final scan = CampaignBranchScope.fromEvents([event], primary: event);
+    if (!event.isAllBranches || scan.chainIdsJoined.isEmpty) return scan;
+    return CampaignBranchScope._(
+      branchIds: const [],
+      branchNames: const [],
+      chainIdsJoined: scan.chainIdsJoined,
+      eventId: event.id,
+    );
+  }
+
   /// Sorted ids + sorted chains; the event id only on the fallback path.
   String get cacheKey {
     final ids = [...branchIds]..sort();

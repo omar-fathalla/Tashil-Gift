@@ -31,7 +31,7 @@ class RepBranchStore {
   static String _legacyEventKey(String eventId) => 'pinned_branch_event_$eventId';
 
   /// The branches of [events]. [loaded] holds, by campaign id, the branches
-  /// read for a campaign that runs everywhere and names none; without them
+  /// read for a campaign that runs everywhere ([needsBranchList]); without them
   /// the index is open ([PortalBranchIndex.hasOpenEvents]).
   static PortalBranchIndex indexFor(
     Iterable<EventModel> events, {
@@ -54,8 +54,11 @@ class RepBranchStore {
     return PortalBranchIndex.build(events, chainBranches: chains);
   }
 
-  /// True when the campaign document names no branch of its own.
-  static bool needsBranchList(EventModel e) => e.branchNames.every((n) => n.trim().isEmpty);
+  /// True when the branches have to be read: the campaign names none, or it
+  /// runs in its whole chain and names a few (TAG-338). With no chain to read,
+  /// the named ones are all that is known.
+  static bool needsBranchList(EventModel e) =>
+      e.branchNames.every((n) => n.trim().isEmpty) || (e.isAllBranches && e.retailChainId.trim().isNotEmpty);
 
   /// The saved branch as [events] write it, or null.
   ///
