@@ -62,7 +62,8 @@ class GameDemoBanner extends ConsumerWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Row(
+                  // On a phone the title takes the whole line: it says the same as the badge.
+                  LayoutBuilder(builder: (context, box) => Row(
                     children: [
                       Flexible(
                         child: Text(
@@ -76,6 +77,7 @@ class GameDemoBanner extends ConsumerWidget {
                           ),
                         ),
                       ),
+                      if (box.maxWidth >= 160) ...[
                       const SizedBox(width: 8),
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
@@ -93,8 +95,9 @@ class GameDemoBanner extends ConsumerWidget {
                           ),
                         ),
                       ),
+                      ],
                     ],
-                  ),
+                  )),
                   const SizedBox(height: 2),
                   Text(
                     strings.demoModeBannerDesc,
