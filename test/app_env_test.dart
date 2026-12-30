@@ -51,7 +51,7 @@ void main() {
         () => firebaseOptionsFor(
           AppEnvironment.dev,
           isWeb: false,
-          platform: TargetPlatform.iOS,
+          platform: TargetPlatform.windows,
         ),
         throwsUnsupportedError,
       );
@@ -105,6 +105,78 @@ void main() {
       expect(AppEnv.projectIdOf(AppEnvironment.dev), 'tashil-gift-dev');
       expect(AppEnv.hostingOriginOf(AppEnvironment.dev), 'https://tashil-gift-dev.web.app');
       expect(AppEnv.hostingOriginOf(AppEnvironment.prod), 'https://tashil-gift.web.app');
+    });
+  });
+
+  group('iOS flavor (TAG-349)', () {
+    FirebaseOptions ios(
+      AppEnvironment env,
+      String? flavor, [
+      FirebaseOptions? options,
+    ]) => firebaseOptionsFor(
+      env,
+      isWeb: false,
+      platform: TargetPlatform.iOS,
+      flavor: flavor,
+      devIosOptions: options,
+    );
+
+    test('dev flavor + APP_ENV=dev is the tashil-gift-dev iOS app', () {
+      final o = ios(AppEnvironment.dev, 'dev');
+      expect(o, same(DevFirebaseOptions.ios));
+      expect(o.projectId, 'tashil-gift-dev');
+      expect(o.messagingSenderId, '871169518648');
+      expect(o.appId, startsWith('1:871169518648:ios:'));
+      expect(o.iosBundleId, 'com.tashil.gift.dev');
+      expect(o.storageBucket, 'tashil-gift-dev.firebasestorage.app');
+      expect(o.apiKey, isNot(DefaultFirebaseOptions.ios.apiKey));
+    });
+
+    test('production is refused until its iOS app exists (TAG-351)', () {
+      expect(
+        () => ios(AppEnvironment.prod, 'prod'),
+        throwsA(isA<ProdIosNotReady>()),
+      );
+    });
+
+    test('a flavor that does not match APP_ENV, or none, is refused', () {
+      for (final (env, flavor) in [
+        (AppEnvironment.dev, 'prod'),
+        (AppEnvironment.prod, 'dev'),
+        (AppEnvironment.dev, null),
+        (AppEnvironment.prod, null),
+      ]) {
+        expect(
+          () => ios(env, flavor),
+          throwsA(isA<EnvFlavorMismatch>()),
+          reason: '$env + $flavor',
+        );
+      }
+    });
+
+    test('dev iOS options must be filled in and point at dev', () {
+      final o = DevFirebaseOptions.ios;
+      expect(
+        () => ios(AppEnvironment.dev, 'dev', o.copyWith(projectId: 'tashil-gift')),
+        throwsA(isA<DevFirebaseProjectMismatch>()),
+      );
+      expect(
+        () => ios(AppEnvironment.dev, 'dev', o.copyWith(apiKey: 'TODO_KEY')),
+        throwsA(isA<DevFirebaseConfigMissing>()),
+      );
+    });
+
+    test('the rep link in a browser on iPhone ignores platform and flavor', () {
+      for (final flavor in [null, 'dev', 'prod']) {
+        FirebaseOptions web(AppEnvironment env) => firebaseOptionsFor(
+          env,
+          isWeb: true,
+          platform: TargetPlatform.iOS,
+          flavor: flavor,
+        );
+        expect(web(AppEnvironment.dev), same(DevFirebaseOptions.web));
+        expect(web(AppEnvironment.prod).projectId, 'tashil-gift');
+      }
     });
   });
 
@@ -196,6 +268,7 @@ void main() {
         const EnvFlavorMismatch(flavor: null, env: AppEnvironment.prod),
         const DevFirebaseConfigMissing(),
         DevPlatformNotSupported(),
+        const ProdIosNotReady(),
         DevFirebaseProjectMismatch('tashil-gift'),
       ];
       for (final e in refusals) {

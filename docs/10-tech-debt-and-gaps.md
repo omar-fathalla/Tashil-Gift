@@ -43,4 +43,4 @@
 
 * مفيش مراقبة أخطاء للويب (Crashlytics مش بيدعم Flutter web). فيه بس `logReceiptSaveFailure` و `recordClaimFailure` في Firestore. مفيش تنبيه لو نسبة فشل الصرف زادت (TAG-74).
 * الـ Firestore indexes بتتنشر يدوي (الـ CI مش بينشرها عمدًا). محتاج خطوة محكومة (TAG-76).
-* مجلدات `android/` و `ios/` موجودة ومش بتتبني في الـ CI. محتاج قرار: نسيبهم ولا نشيلهم.
+* ~~مجلدات `android/` و `ios/` مش بتتبني في الـ CI~~: اتقفلت في TAG-246 (`android-build.yml`) وTAG-349 (`ios-build.yml`).
