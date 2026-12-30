@@ -14,6 +14,7 @@ import '../../../core/services/e2e_semantics.dart';
 import '../../../core/utils/arabic_numbers_utils.dart';
 import '../../client_portal/presentation/widgets/rep_app_page.dart';
 import '../../client_portal/presentation/widgets/rep_message.dart';
+import '../../client_portal/presentation/widgets/rep_branch_field.dart';
 import '../../client_portal/presentation/widgets/rep_pick_menu.dart';
 import '../domain/marketing_join.dart';
 import '../domain/marketing_join_store.dart';
@@ -62,7 +63,6 @@ class _MarketingJoinPageState extends ConsumerState<MarketingJoinPage> {
   final _name = TextEditingController();
   final _phone = TextEditingController();
   final _password = TextEditingController();
-  final _branchText = TextEditingController();
   final _code = TextEditingController();
   bool _hidden = true;
   List<JoinChain>? _chains;
@@ -79,7 +79,6 @@ class _MarketingJoinPageState extends ConsumerState<MarketingJoinPage> {
   @override
   void initState() {
     super.initState();
-    _branchText.addListener(_onBranchText);
     unawaited(_load());
   }
 
@@ -89,7 +88,7 @@ class _MarketingJoinPageState extends ConsumerState<MarketingJoinPage> {
     _flow
       ..removeListener(_onFlow)
       ..dispose();
-    for (final c in [_name, _phone, _password, _branchText, _code]) {
+    for (final c in [_name, _phone, _password, _code]) {
       c.dispose();
     }
     super.dispose();
@@ -154,22 +153,6 @@ class _MarketingJoinPageState extends ConsumerState<MarketingJoinPage> {
       _chain = chain;
       _branch = null;
     });
-    _branchText.clear();
-  }
-
-  /// The field is typed in to search: a branch counts only while its whole
-  /// name is there.
-  void _onBranchText() {
-    final text = _branchText.text.trim();
-    if (text == (_branch?.name ?? '')) return;
-    // The menu also writes its text while it is being built.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || _branchText.text.trim() != text) return;
-      if (text == _branch?.name) return;
-      final hits = _chain?.branches.where((b) => b.name == text).toList();
-      setState(() => _branch = hits?.length == 1 ? hits!.single : null);
-    });
-    WidgetsBinding.instance.ensureVisualUpdate();
   }
 
   void _typed(void Function() clear) {
@@ -355,13 +338,11 @@ class _MarketingJoinPageState extends ConsumerState<MarketingJoinPage> {
         onSelected: _pickChain,
       ),
       const SizedBox(height: TashilSpacing.lg),
-      RepPickMenu(
+      RepBranchField(
         id: E2eIds.joinBranch,
-        key: ValueKey('${E2eIds.joinBranch}-${_chain?.id}'),
+        key: const ValueKey(E2eIds.joinBranch),
+        strings: strings,
         enabled: enabled,
-        label: strings.repSignInBranch,
-        icon: Icons.location_on_outlined,
-        controller: _branchText,
         selected: _branch?.id,
         errorText: text(_badBranch),
         options: [
@@ -414,7 +395,11 @@ class _MarketingJoinPageState extends ConsumerState<MarketingJoinPage> {
               : wrong
               ? joinProblemText(strings, problem!)
               : null,
-          onChanged: (_) => _typed(() => _shortCode = false),
+          onChanged: (text) {
+            _typed(() => _shortCode = false);
+            // The iPhone number pad has no «done» key and covers the button.
+            if (text.length == 6) FocusScope.of(context).unfocus();
+          },
         ),
       ),
       if (problem != null && !wrong) ...[

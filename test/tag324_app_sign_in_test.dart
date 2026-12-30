@@ -363,13 +363,10 @@ void main() {
       for (final c in AccountChoice.values) {
         expect(_choice(c), findsNothing);
       }
-      await t.enterText(
-        find.descendant(
-          of: _key('${E2eIds.repSignInBranch}-c1'),
-          matching: find.byType(TextField),
-        ),
-        'سموحة',
-      );
+      await t.ensureVisible(_key(E2eIds.repSignInBranch));
+      await t.tap(_key(E2eIds.repSignInBranch));
+      await _settle(t);
+      await t.tap(find.widgetWithText(ListTile, 'سموحة'));
       await _settle(t);
       await t.enterText(_field(E2eIds.repSignInCode), '48217350');
       await t.pump();
@@ -397,13 +394,10 @@ void main() {
     testWidgets('the rep still signs in from here', (t) async {
       final backend = _Backend();
       await _open(t, backend);
-      await t.enterText(
-        find.descendant(
-          of: _key('${E2eIds.repSignInBranch}-c1'),
-          matching: find.byType(TextField),
-        ),
-        'سموحة',
-      );
+      await t.ensureVisible(_key(E2eIds.repSignInBranch));
+      await t.tap(_key(E2eIds.repSignInBranch));
+      await _settle(t);
+      await t.tap(find.widgetWithText(ListTile, 'سموحة'));
       await _settle(t);
       await t.enterText(_field(E2eIds.repSignInCode), '48217350');
       await t.pump();
