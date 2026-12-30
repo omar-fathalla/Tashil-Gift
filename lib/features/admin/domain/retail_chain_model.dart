@@ -114,6 +114,10 @@ class BranchReceiptSignature {
 class RetailChainModel {
   final String id;
   final String name;
+
+  /// TAG-270: the name the rep app shows. Null: not known here, so a save leaves
+  /// the stored one alone.
+  final String? nameEn;
   final String slug;
   final int branchesCount;
   final DateTime? createdAt;
@@ -121,6 +125,7 @@ class RetailChainModel {
   RetailChainModel({
     required this.id,
     required this.name,
+    this.nameEn,
     required this.slug,
     this.branchesCount = 0,
     this.createdAt,
@@ -131,6 +136,7 @@ class RetailChainModel {
     return RetailChainModel(
       id: doc.id,
       name: data['name'] ?? '',
+      nameEn: data['nameEn'] as String?,
       slug: (data['slug'] ?? '').toString().toLowerCase().trim(),
       branchesCount: (data['branchesCount'] as num?)?.toInt() ?? 0,
       createdAt: (data['createdAt'] as Timestamp?)?.toDate(),
@@ -141,6 +147,7 @@ class RetailChainModel {
     return RetailChainModel(
       id: docId,
       name: data['name'] ?? '',
+      nameEn: data['nameEn'] as String?,
       slug: (data['slug'] ?? '').toString().toLowerCase().trim(),
       branchesCount: (data['branchesCount'] as num?)?.toInt() ?? 0,
       createdAt: data['createdAt'] is Timestamp
@@ -152,6 +159,7 @@ class RetailChainModel {
   Map<String, dynamic> toFirestore() {
     return {
       'name': name.trim(),
+      if (nameEn != null) 'nameEn': nameEn!.trim(),
       'slug': slug.toLowerCase().trim(),
       'branchesCount': branchesCount,
       'createdAt': createdAt != null
@@ -163,6 +171,7 @@ class RetailChainModel {
   RetailChainModel copyWith({
     String? id,
     String? name,
+    String? nameEn,
     String? slug,
     int? branchesCount,
     DateTime? createdAt,
@@ -170,6 +179,7 @@ class RetailChainModel {
     return RetailChainModel(
       id: id ?? this.id,
       name: name ?? this.name,
+      nameEn: nameEn ?? this.nameEn,
       slug: slug ?? this.slug,
       branchesCount: branchesCount ?? this.branchesCount,
       createdAt: createdAt ?? this.createdAt,

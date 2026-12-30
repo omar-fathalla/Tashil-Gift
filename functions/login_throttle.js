@@ -237,9 +237,11 @@ module.exports = {
   USER_IP_MAX,
   LoginThrottledError,
   beginLoginAttempt,
+  liveData,
   loginClientIp,
   normalizeIdentifier,
   recordLoginSuccess,
   throttleKey,
   throttleKeys,
+  windowOf,
 };

@@ -303,7 +303,22 @@
         { "fieldPath": "setVersion", "order": "ASCENDING" },
         { "fieldPath": "normName", "order": "ASCENDING" }
       ]
+    },
+    {
+      "collectionGroup": "rep_device_links",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "accessId", "order": "ASCENDING" },
+        { "fieldPath": "lastSeenAt", "order": "ASCENDING" }
+      ]
     }
   ],
-  "fieldOverrides": []
+  "fieldOverrides": [
+    {
+      "collectionGroup": "rep_device_links",
+      "fieldPath": "expireAt",
+      "ttl": true,
+      "indexes": []
+    }
+  ]
 }

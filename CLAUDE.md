@@ -165,6 +165,8 @@ Hosting rewrites (`firebase.json`): `/waha/**` ← `wahaProxy`، روابط ال
 | `portal_secrets`, `portal_secrets_by_user` | hash باسوردات البوابات (TAG-70) | السيرفر بس، ولا حتى الأدمن |
 | `rules_switches/ep_lock` | مفتاح قفل يوزر الحملة الخاص على حملته (TAG-135) | السيرفر بس. لما يكون موجود، الجلسة اللي فيها `lockedEventId` بتوصل لحملتها بس (الحملة ومحتواها، الفواتير، التسويات، المبيعات اليومية بـ `campaignId`)، ومرفوض عليها `marketing_contacts` و`gift_stock_movements` و`portal_access_logs`. بيتعمل بـ `functions/scripts/ep_lock_switch.js --on` بعد ما الـ Hosting الجديد ينزل، و`--off` هو الرجوع. الـ callables التلاتة (`decrementCampaignPrize`، `replaceReceipt`، `updateBranchAllocations`) مقفولة على الحملة من غير المفتاح |
 | `rateLimits`, `loginThrottle` | حماية | السيرفر بس |
+| `rep_branch_access/{branchId}__{companySlug}`, `rep_device_links/{uid}`, `rep_app_config/sign_in` | TAG-270، TAG-317: كود دخول كل شركة في كل فرع (HMAC بس، الكود نفسه مش متخزن)، والموبايلات الداخلة (TTL على `expireAt`)، والسلسلة اللي الأبلكيشن بيفتح عليها | السيرفر بس، ولا حتى الأدمن. الفروع المكررة بتتعامل كمجموعة واحدة (`branchKey`) |
+| `rep_app_config/android`, `events/{id}/stock_used`, `events/{id}/rep_view` | TAG-352: اللي أبلكيشن المناديب بيقراه مباشرة. `rep_view` لسه فاضية على الإنتاج، بس الـ rule لازم تفضل: رفض القراية بيخلّي الأبلكيشن يخفي الحملة | قراية بس، ومفيش كتابة من أي عميل |
 | `receipt_claim_locks/{campaignId}_{branch}_{yyyymmdd}_{trans}` | قفل صرف نفس البون برقمين (TAG-165): `receipts: {receiptId: {kind, pos}}` | السيرفر بس، بيتكتب جوه transaction الصرف |
 | `events/{id}/stock_used/{bucket}` | هدايا اتصرفت ولسه ما اتخصمتش من `allocatedPrizes` (TAG-218)، مستند لكل فرع: `used: {rowKey: {n, ...}}`, `units`, `sinceMs` | السيرفر بس (`functions/stock_used.js`). الباقي الحقيقي = `remainingQuantity` في الحملة − `n`. بيشتغل بمفتاح `system_settings/claims.branchStockQueue` (مقفول افتراضيًا): وهو شغال كل صرف بيكتب مستند فرعه بس، فالفروع ما بتستناش بعض، والرقم على الشاشات بيتحدّث بعد ثواني. أي كود سيرفر بيكتب `allocatedPrizes` أو بيقرر بيها لازم ياخد المستنّي في حسابه (`readUsed` + `takeUsedOff` + `clearUsed` في نفس الـ transaction) |
 | `receipt_scan_results` | نتيجة فحص فاتورة المندوب لمدة 15 دقيقة، مفتاحها sha256(uid + `scanId` + الطلب) (TAG-118) | السيرفر بس، والوصول من خلال `geminiGenerate`. TTL على `expiresAt` |
@@ -337,6 +339,7 @@ Hosting rewrites (`firebase.json`): `/waha/**` ← `wahaProxy`، روابط ال
 | 9 | عقل الـ AI | `AiBrainRulesScreen` |
 | 10 | اكتشاف المنتجات | `AiProductDiscoveryScreen` (عليه عداد المنتظر) |
 | 11 | تسويق WhatsApp | `CompanyCustomersMarketingScreen(isEmbedded: true)` |
+| 12 | الأكواد (`super_admin` بس، بيظهر جنب السلاسل) | `BranchCodesScreen` |
 
 * **تبويب الحملات (0)** — كروت كل الحملات (فلترة بالحالة وعدّادات)، إنشاء حملة، المسودات (`CampaignDraftsSheet`). كل كارت: الفروع، الـ slug، الحد الأدنى، الفترة، عدد الأصناف، نسخ البرومبت، نسخ الروابط الثلاثة، معاينة حية لكل بوابة، `PortalCredentialsDialog` (يوزرات البوابات + كارت WhatsApp جاهز للإرسال)، تعديل (`CreateEventScreen(eventToEdit)`)، `VoucherSerialsManagementDialog` (سجل أرقام كروت الفواتشر وإعادة تعيينها)، وحذف الحملة (وبعدها مسح `content/` best effort).
 
@@ -361,6 +364,8 @@ Hosting rewrites (`firebase.json`): `/waha/**` ← `wahaProxy`، روابط ال
 * **`CompanyCatalogScreen`** (دليل الشركات) — تسجيل الشركات بكود (slug) فريد وتعديلها وحذفها، وكتالوج منتجات كل شركة: إدخال يدوي، استيراد Excel/CSV بأي ترتيب أعمدة (Gemini بيكتشف الأعمدة، `AiProductCatalogService`)، قائمة معاينة قبل الحفظ، منع تكرار الاسم/الباركود، تدقيق وإزالة المكرر، مسح كل منتجات شركة، «aliases» الكاشير لكل سلسلة، مراجعة المنتجات المكتشفة من الفواتير (`AiDiscoveredProductsDialog`)، والدخول على يوزرات البوابات. بتكتب `companies` و`company_products`.
 
 * **`RetailChainsScreen`** (السلاسل والفروع) — CRUD للسلاسل والفروع، بحث، seed للسلاسل المعروفة، تنظيف التكرار، و«مسح فاتورة بالـ AI» لاستخراج بصمة الفرع (Store ID، POS، رقم ضريبي، سجل تجاري، خط ساخن، عنوان) ومقارنة الفرق قبل التحديث (`_showBranchUpdateDiffDialog`)، ودمج بيانات الفروع المرصودة من الفواتير. بتكتب `retail_chains` و`branches` عن طريق `RetailChainsService`.
+
+* **`BranchCodesScreen`** (أكواد الفروع، TAG-270، `super_admin` بس) — اختيار الشركة (TAG-317، اللي ليها حملة شغالة الأول)، والسلاسل وفروعها وحالة كود الشركة دي في كل فرع (شغال، موقوف، من غير كود) والموبايلات اللي دخلت في آخر 30 يوم. كود جديد لفرع (الموبايلات تفضل أو تخرج كلها)، إيقاف (بيخرّج الكل)، أكواد الفروع الناقصة مرة واحدة (الفروع اللي حملة الشركة شغالة فيها بس)، السلسلة الافتراضية، والاسم الإنجليزي. الكود بيظهر مرة واحدة بس. كل حاجة من الـ callable `setRepBranchCode`.
 
 * **`ChainProductsIntelligenceScreen`** (ذكاء المنتجات والأسعار) — مقارنة أسعار نفس المنتج بين السلاسل (رادار شامل، مقارنة سلسلتين، الأرخص/الأغلى، كسر الأسعار، عروض المنافسين، «فرص توريد» لمنتجات مش موجودة عند فتح الله)، مصفوفة `ChainProductsMatrixTable`، تاريخ السعر (`ProductPriceHistoryDialog`)، «تدقيق جديد» (healing: إعادة فحص الفواتير بالـ AI)، تصدير. البيانات في `chain_products_catalog` (`ChainProductsIntelligenceService`). المقارنة دايمًا بين السلاسل الأم (`normalizeRetailChain`)، وسعر الوحدة مش إجمالي السطر (AGENTS.md #4).
 
@@ -403,7 +408,7 @@ Hosting rewrites (`firebase.json`): `/waha/**` ← `wahaProxy`، روابط ال
 
 ## 8. Cloud Functions (`functions/`)
 
-30 دالة منشورة. التفاصيل في `docs/05-cloud-functions.md`. كل الـ callables عليها `enforceAppCheck: true`، `us-central1`، 256MiB.
+33 دالة منشورة. التفاصيل في `docs/05-cloud-functions.md`. كل الـ callables عليها `enforceAppCheck: true`، `us-central1`، 256MiB.
 
 | الدالة | النوع | الدور |
 |---|---|---|
@@ -439,6 +444,8 @@ Hosting rewrites (`firebase.json`): `/waha/**` ← `wahaProxy`، روابط ال
 | `listCampaignBranches` | callable | TAG-71: فروع حملة «كل الفروع» من غير سلسلة للمندوب الـ anonymous (بحقول الفحص بس) |
 | `saveCampaignProductSet` | callable (staff، 1GiB، 540s) | TAG-101: يكتب منتجات القواعد الكبيرة في `events/{id}/products` كـ version جديد (`write`)، أو يمسح الـ versions اللي الحملة مش بتقراها (`prune`) |
 | `resolveReceiptProductSets` | callable | TAG-101: لصفحة المندوب: أعضاء كل قاعدة من سطور الفاتورة دي بس (نفس استعلامات الصرف، ≤80 سطر) |
+| `repSignInDirectory` / `repAccess` | callable | TAG-270: سلاسل وفروع ليها كود شغال / دخول الأبلكيشن بالكود (`activate` بحد محاولات، و`status`) |
+| `setRepBranchCode` | callable (`super_admin` بس) | TAG-270: صفحة «أكواد الفروع»، وكل طلب لشركة واحدة (`companySlug`، TAG-317) |
 
 * `security_functions.js` بيتدمج في `index.js` بـ `Object.assign` (وفيه كمان export عادي `applyCampaignPrizeClaim` للاختبارات، مش trigger).
 * `env_config.js`: بيفرّق prod/dev من project id أو `TASHIL_ENV`. `functions/.env.tashil-gift-dev` فيه قيم dev غير السرية (`TASHIL_ENV`, `PUBLIC_SITE_ORIGIN`). الإنتاج مالوش ملف env عمدًا.
@@ -519,6 +526,7 @@ feature branch ──PR──► dev ──(version PR)──► release PR ─�
 | `GEMINI_API_KEY` | Secret Manager (لكل مشروع) | Gemini |
 | `WAHA_API_KEY` | Secret Manager | WAHA (dummy في dev) |
 | `WAHA_WEBHOOK_SECRET` | Secret Manager | HMAC للـ webhook |
+| `REP_CODE_SECRET` | Secret Manager | HMAC لأكواد الفروع (TAG-270). لازم يكون موجود على المشروع **قبل** نشر الـ functions، وإلا النشر بيفشل. تغييره بيوقف كل الأكواد |
 | `WAHA_BACKEND_URL` | env (افتراضي `https://waha.sw-point.com`) | عنوان WAHA |
 | `TASHIL_ENV`, `PUBLIC_SITE_ORIGIN` | `functions/.env.tashil-gift-dev` | قيم dev غير سرية |
 | `FIREBASE_SERVICE_ACCOUNT_TASHIL_GIFT` | GitHub secret | نشر الإنتاج |
