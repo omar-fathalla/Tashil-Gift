@@ -20,7 +20,7 @@ import '../../../../core/services/live_pace.dart';
 import '../../../../core/theme/app_theme.dart' show themeModeProvider;
 import '../../../admin/domain/event_model.dart';
 import '../../../app_account/domain/account_controller.dart';
-import '../../../client_portal/presentation/widgets/branch_spend_view.dart' show QuietLine;
+import '../../../client_portal/presentation/widgets/quiet_line.dart';
 import '../../../client_portal/presentation/widgets/rep_message.dart';
 import '../../domain/company_phone_data.dart';
 import '../../domain/portal_branch_filter.dart';

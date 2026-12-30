@@ -70,7 +70,6 @@ abstract final class E2eIds {
   static const accountSwitch = 'e2e-account-switch';
   static const accountMenu = 'e2e-account-menu';
   static const accountSignOut = 'e2e-account-sign-out';
-  static String companyTab(String name) => 'e2e-company-tab-$name';
   static const companyCampaign = 'e2e-company-campaign';
   static const companyBranch = 'e2e-company-branch';
   static const companyDay = 'e2e-company-day';

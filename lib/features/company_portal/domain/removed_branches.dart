@@ -1,4 +1,4 @@
-import '../../../core/services/company_gifts_service.dart';
+import '../../../core/utils/branch_names.dart';
 import '../../admin/domain/event_model.dart';
 import 'receipt_gift.dart';
 
@@ -31,7 +31,7 @@ List<EventModel> withoutEmptyRemovedBranches(
           if (keepNames.contains(row.branchName.trim())) return false;
           final holdsStock = removed.any((p) =>
               (p.allocatedQuantity != 0 || p.remainingQuantity != 0) &&
-              CompanyGiftsService.isSameBranch(
+              BranchNames.isSameBranch(
                 rowBranchId: p.branchId,
                 rowBranchName: p.branchName,
                 branchId: row.branchId,
@@ -61,5 +61,5 @@ bool _isReceiptOf(Map<String, dynamic> receipt, EventModel event, AllocatedPrize
   final id = first(const ['branch_id', 'branchId']);
   if (id.isNotEmpty && id.toLowerCase() == row.branchId.trim().toLowerCase()) return true;
   final name = first(const ['canonical_branch', 'branch_detected', 'branch_name', 'branchName', 'branch']);
-  return [id, name].any((n) => n.isNotEmpty && CompanyGiftsService.matchesBranchName(row.branchName, n));
+  return [id, name].any((n) => n.isNotEmpty && BranchNames.matchesBranchName(row.branchName, n));
 }

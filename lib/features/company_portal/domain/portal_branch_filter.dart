@@ -4,7 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart' show QueryDocumentSnapshot
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../../../core/services/company_gifts_service.dart';
+import '../../../core/utils/branch_names.dart';
 import '../../../core/services/daily_sales_aggregation_service.dart';
 import '../../../core/utils/store_code_branch_resolver.dart';
 import '../../admin/domain/event_model.dart';
@@ -19,7 +19,7 @@ class PortalBranchOption {
   final String name;
 
   /// Same branch: the ids decide when both have one, else the full name.
-  bool isSame(PortalBranchOption other) => CompanyGiftsService.isSameBranch(
+  bool isSame(PortalBranchOption other) => BranchNames.isSameBranch(
         rowBranchId: id,
         rowBranchName: name,
         branchId: other.id,
@@ -154,7 +154,7 @@ class PortalBranchIndex {
     }
     final sameName = <int>[
       for (var i = 0; i < options.length; i++)
-        if (CompanyGiftsService.matchesBranchName(options[i].name, name)) i,
+        if (BranchNames.matchesBranchName(options[i].name, name)) i,
     ];
     if (id.isEmpty) {
       if (sameName.isEmpty) options.add(PortalBranchOption(name: name));
@@ -267,7 +267,7 @@ class PortalBranchIndex {
     required String name,
   }) {
     PortalBranchOption? byName(String n) =>
-        n.isEmpty ? null : _unique(options, (o) => CompanyGiftsService.matchesBranchName(o.name, n));
+        n.isEmpty ? null : _unique(options, (o) => BranchNames.matchesBranchName(o.name, n));
 
     if (id.isNotEmpty) {
       final byId = _unique(options, (o) => o.id.toLowerCase() == id.toLowerCase());
@@ -286,7 +286,7 @@ class PortalBranchIndex {
     if (i != null) return options[i];
     final named = byName(name);
     if (named != null) return named;
-    final ambiguous = options.any((o) => CompanyGiftsService.matchesBranchName(o.name, name));
+    final ambiguous = options.any((o) => BranchNames.matchesBranchName(o.name, name));
     return open && name.isNotEmpty && !ambiguous ? PortalBranchOption(name: name) : null;
   }
 

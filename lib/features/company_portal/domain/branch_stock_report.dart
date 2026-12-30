@@ -1,7 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
-import '../../admin/domain/campaign_stock_integrity.dart';
-import '../../../core/services/company_gifts_service.dart';
+import '../../../core/utils/branch_names.dart';
 import '../../admin/domain/company_gift_model.dart';
 import '../../admin/domain/event_model.dart';
 import 'branch_claim_tally.dart';
@@ -10,6 +9,7 @@ import 'campaign_stock_settlement_model.dart';
 import 'portal_branch_filter.dart';
 import 'receipt_gift.dart';
 import 'removed_branches.dart';
+import 'stored_stock.dart';
 
 /// One gift in one branch of one campaign; no campaign when receipts were
 /// saved without one.
@@ -43,7 +43,7 @@ abstract final class BranchStockReport {
   /// [branchId]: same id when both have one, else the same name.
   static bool rowIsBranch(AllocatedPrize p, String branchName, String branchId) {
     if (p.branchName.trim().isEmpty && p.branchId.trim().isEmpty) return false;
-    return CompanyGiftsService.isSameBranch(
+    return BranchNames.isSameBranch(
       rowBranchId: p.branchId,
       rowBranchName: p.branchName,
       branchId: branchId,
@@ -312,7 +312,7 @@ abstract final class BranchStockReport {
             giftKey: gift.id.isNotEmpty ? gift.id : gift.giftName,
             allocated: matchedPrize?.allocatedQuantity ?? 0,
             claimed: claimedOf(event.id, branchName, gift),
-            storedRemaining: CampaignStockIntegrity.storedRemaining(
+            storedRemaining: storedStockLeft(
               prizes: rows,
               giftId: gift.id,
               giftName: gift.giftName,

@@ -11,7 +11,7 @@ import '../../../../core/services/daily_sales_aggregation_service.dart';
 import '../../../../core/services/newest_first_source.dart';
 import '../../../../core/utils/receipt_photo_upload.dart';
 import '../../../../core/utils/superseded_refusals.dart';
-import '../../../client_portal/presentation/widgets/branch_spend_view.dart' show QuietLine;
+import '../../../client_portal/presentation/widgets/quiet_line.dart';
 import '../../../client_portal/presentation/widgets/rep_message.dart';
 import '../../domain/company_phone_data.dart';
 import '../../domain/portal_branch_filter.dart';

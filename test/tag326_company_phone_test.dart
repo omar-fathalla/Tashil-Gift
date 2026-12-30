@@ -38,6 +38,26 @@ import 'package:flutter_test/flutter_test.dart';
 final _fixture = jsonDecode(File('test/fixtures/company_phone.json').readAsStringSync()) as Map<String, dynamic>;
 final _ar = AppStrings('ar');
 
+class _Metadata implements SnapshotMetadata {
+  @override
+  bool get isFromCache => true;
+  @override
+  bool get hasPendingWrites => false;
+}
+
+/// The copy the phone keeps, before the server answered.
+class _Saved implements QuerySnapshot<Object?> {
+  _Saved(this.docs);
+  @override
+  final List<QueryDocumentSnapshot<Object?>> docs;
+  @override
+  SnapshotMetadata get metadata => _Metadata();
+  @override
+  int get size => docs.length;
+  @override
+  List<DocumentChange<Object?>> get docChanges => const [];
+}
+
 /// Records which documents the pages were given, and can hold a collection
 /// back or refuse it.
 class _Source extends LiveQuerySource {
@@ -45,6 +65,7 @@ class _Source extends LiveQuerySource {
   final held = <String>{};
   final refused = <String>{};
   int largest = 0;
+  bool offline = false;
 
   @override
   Stream<QuerySnapshot> watch(Query query) => query.snapshots().asyncExpand((s) async* {
@@ -55,22 +76,25 @@ class _Source extends LiveQuerySource {
         }
         given.addAll([for (final d in s.docs) d.reference.path]);
         if (from.contains('receipts_transactions') && s.docs.length > largest) largest = s.docs.length;
-        yield s;
+        yield offline ? _Saved(s.docs) : s;
       });
 
   @override
-  Future<QuerySnapshot> fetchFromServer(Query query) => query.get();
+  Future<QuerySnapshot> fetchFromServer(Query query) => offline
+      ? Future.error(FirebaseException(plugin: 'cloud_firestore', code: 'unavailable'))
+      : query.get();
 }
 
 var _runs = 0;
 
 class _World {
-  _World({this.locked, this.scale = 1});
+  _World({this.locked, this.scale = 1, this.access = 'read'});
 
   final db = FakeFirebaseFirestore();
   final source = _Source();
   final slug = 'noor';
   final String? locked;
+  final String access;
 
   /// Multiplies the sales, so that two companies have close numbers.
   final double scale;
@@ -82,7 +106,7 @@ class _World {
     signedIn: true,
     mockUser: MockUser(
       uid: 'person-1',
-      customClaim: {'role': 'partner', 'companySlug': slug, 'partnerAccess': 'read', 'lockedEventId': ?locked},
+      customClaim: {'role': 'partner', 'companySlug': slug, 'partnerAccess': access, 'lockedEventId': ?locked},
     ),
   );
 
@@ -459,6 +483,32 @@ void main() {
       expect(_figures(t)[_ar.phoneAccepted], '7');
       await t.pumpWidget(const SizedBox());
     });
+  });
+
+  testWidgets('no internet: the saved numbers show and say they are saved', (t) async {
+    final w = _World();
+    await w.campaign(w.id, docs: true, ready: true);
+    w.source.offline = true;
+    await _openPhone(t, w);
+    expect(find.text(_ar.repStockSaved), findsOneWidget);
+    expect(_figures(t)[_ar.phoneAccepted], '7');
+    await t.pump(const Duration(seconds: 11));
+    expect(find.text(_ar.phoneSlow), findsOneWidget);
+    await _tap(t, find.text(_ar.phoneRefresh));
+    expect(find.text(_ar.phoneFailed), findsOneWidget);
+    expect(_figures(t)[_ar.phoneAccepted], '7');
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a token that may edit still finds nothing to edit here', (t) async {
+    final w = _World(access: 'ops');
+    await w.campaign(w.id, docs: true, ready: true);
+    await _openPhone(t, w);
+    for (final page in PhonePage.values) {
+      await _page(t, page);
+      expect(find.byType(EditableText), findsNothing, reason: page.name);
+    }
+    await t.pumpWidget(const SizedBox());
   });
 
   group('what the session may see', () {
