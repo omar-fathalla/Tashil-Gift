@@ -562,15 +562,22 @@ function findSharedPoolRow(siblings, decrement, branchId, opts) {
   return best ? { eventId: best.eventId, index: best.index } : null;
 }
 
+/**
+ * What a stock row holds: "voucher", "product", or null when the row does not
+ * say. Same test as AllocatedPrize.isVoucher in event_model.dart.
+ */
+function rowKind(row) {
+  const r = row || {};
+  if (r.giftType === "voucher" || r.giftType === "product") return r.giftType;
+  return Number(r.unitValue || 0) > 0 && VOUCHER_NAME_RE.test(String(r.name || "").toLowerCase()) ? "voucher" : null;
+}
+
 /** Wheel label of a stock row, the same text the client shows (voucher value added). */
 function wheelLabelOfRow(row) {
   const r = row || {};
   let name = String(r.name || "").trim();
   const value = Number(r.unitValue || 0);
-  // Same test as AllocatedPrize.isVoucher in event_model.dart.
-  const voucher = r.giftType === "voucher" ||
-    (r.giftType !== "product" && value > 0 && VOUCHER_NAME_RE.test(name.toLowerCase()));
-  if (name && voucher && value > 0 && !name.includes(String(value))) {
+  if (name && rowKind(r) === "voucher" && value > 0 && !name.includes(String(value))) {
     name = `${name} (${value} ج.م)`;
   }
   return name;
@@ -903,14 +910,25 @@ async function rejectsLegacyWheel(db) {
   }
 }
 
-/** The device sends no gift id for a wheel gift: take it from the stock row. */
-function fillGiftIds(entries, granted, stockRows) {
-  return entries.map((entry) => {
-    if (String(entry.giftId || "").trim()) return entry;
-    const row = stockRows[granted.findIndex((d) => d.prizeIdentifier === String(entry.giftName || ""))];
-    const giftId = String((row && row.giftId) || "").trim();
-    return giftId ? Object.assign({}, entry, { giftId }) : entry;
-  });
+/**
+ * One claimed gift as its stock row says (TAG-305). The device guesses the
+ * kind from words in the name and the scratch card sends no value, so the row
+ * the gift was taken from decides. What the row does not say stays as sent.
+ */
+function describedByRow(entry, row) {
+  const out = Object.assign({}, entry);
+  const giftId = String((row && row.giftId) || "").trim();
+  if (!String(out.giftId || "").trim() && giftId) out.giftId = giftId;
+  const kind = rowKind(row);
+  if (!kind) return out;
+  if (kind === "product") {
+    if (out.isVoucher) out.isVoucher = false;
+    return out;
+  }
+  out.isVoucher = true;
+  const value = Number(row.unitValue || 0);
+  if (value > 0) out.unitValue = value;
+  return out;
 }
 
 async function recordShards(db, eventId, decrement) {
@@ -1133,12 +1151,14 @@ function giftKey(g) {
 
 /**
  * Client gift entries that match what this call granted, each quantity capped
- * at the grant. `left` holds the granted units no client entry described.
+ * at the grant. `left` holds the granted units no client entry described, and
+ * `keys` the prizeIdentifier each entry matched.
  */
 function grantedGiftEntries(clientGifts, granted) {
   const left = new Map();
   for (const d of granted) left.set(d.prizeIdentifier, (left.get(d.prizeIdentifier) || 0) + d.count);
   const entries = [];
+  const keys = [];
   for (const g of Array.isArray(clientGifts) ? clientGifts : []) {
     if (!g || typeof g !== "object") continue;
     const key = [g.giftId, g.giftName].find((k) => k && left.has(String(k)));
@@ -1149,9 +1169,10 @@ function grantedGiftEntries(clientGifts, granted) {
       const entry = Object.assign({}, g, { quantity: q });
       delete entry.ruleId; // TAG-183: only the server says which rule paid
       entries.push(entry);
+      keys.push(String(key));
     }
   }
-  return { entries, left };
+  return { entries, left, keys };
 }
 
 /** Rewrites the client summary fields so the receipt records only what was granted. */
@@ -1228,21 +1249,24 @@ function remainingAfterClaim({ event, receipt, createdReceipt, limit, claimedPie
 function claimedGiftsAfterClaim(receipt, createdReceipt, clientGifts, granted, stockRows) {
   const prior = !createdReceipt && claimStarted(receipt) && Array.isArray(receipt.claimed_gifts)
     ? receipt.claimed_gifts : [];
-  const { entries, left } = grantedGiftEntries(clientGifts, granted);
+  const described = grantedGiftEntries(clientGifts, granted);
+  const left = described.left;
+  const rowOf = (key) => stockRows[granted.findIndex((d) => d.prizeIdentifier === key)];
+  const entries = described.entries.map((entry, i) => describedByRow(entry, rowOf(described.keys[i])));
   granted.forEach((d, i) => {
     const n = left.get(d.prizeIdentifier) || 0;
     if (n <= 0) return;
     left.set(d.prizeIdentifier, 0);
     const row = stockRows[i] || {};
-    entries.push({
-      giftId: String(row.giftId || ""),
+    entries.push(describedByRow({
+      giftId: "",
       giftName: String(row.name || d.prizeIdentifier),
       quantity: n,
       unitValue: Number(d.unitValue != null ? d.unitValue : row.unitValue) || 0,
-      isVoucher: d.isVoucher === true || row.giftType === "voucher",
-    });
+      isVoucher: d.isVoucher === true,
+    }, row));
   });
-  return prior.concat(fillGiftIds(entries, granted, stockRows));
+  return prior.concat(entries);
 }
 
 async function applyCampaignPrizeClaim(db, input) {
