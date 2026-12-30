@@ -1,11 +1,11 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import '../../../../core/localization/app_strings.dart';
 import '../../domain/company_supervisor.dart';
 import '../../domain/company_supervisor_import.dart';
 import '../../domain/company_supervisors_service.dart';
+import '../../../../core/theme/admin_look.dart';
 
 /// Admin re-import of the company-supervisors workbook.
 ///
@@ -74,13 +74,13 @@ class _CompanySupervisorImportDialogState extends State<CompanySupervisorImportD
   @override
   Widget build(BuildContext context) {
     final strings = widget.strings;
-    final cs = Theme.of(context).colorScheme;
+    final cs = adminColors(context);
     final parsed = _result;
     final width = MediaQuery.sizeOf(context).width;
     return AlertDialog(
       backgroundColor: cs.surfaceContainer,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-      title: Text(strings.importCompanySupervisors, style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      title: Text(strings.importCompanySupervisors, style: adminText(context, fontWeight: FontWeight.bold)),
       content: SizedBox(
         width: width < 600 ? width : 560,
         child: SingleChildScrollView(
@@ -89,7 +89,7 @@ class _CompanySupervisorImportDialogState extends State<CompanySupervisorImportD
             children: [
               Text(
                 strings.importCompanySupervisorsHelp,
-                style: GoogleFonts.cairo(fontSize: 13, color: cs.onSurfaceVariant),
+                style: adminText(context, fontSize: 13, color: cs.onSurfaceVariant),
               ),
               const SizedBox(height: 16),
               OutlinedButton.icon(
@@ -99,13 +99,13 @@ class _CompanySupervisorImportDialogState extends State<CompanySupervisorImportD
                     : const Icon(Icons.upload_file_rounded),
                 label: Text(
                   _fileName ?? strings.selectExcelOrCsvFile,
-                  style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+                  style: adminText(context, fontWeight: FontWeight.bold),
                 ),
               ),
               if (parsed != null) ...[
                 const SizedBox(height: 16),
                 if (parsed.errorMessage != null)
-                  Text(parsed.errorMessage!, style: GoogleFonts.cairo(color: cs.error))
+                Text(parsed.errorMessage!, style: adminText(context, color: cs.error))
                 else ...[
                   Text(
                     strings.companySupervisorsImportSummary(
@@ -113,18 +113,18 @@ class _CompanySupervisorImportDialogState extends State<CompanySupervisorImportD
                       parsed.uniqueCount,
                       parsed.duplicateRowCount,
                     ),
-                    style: GoogleFonts.cairo(fontWeight: FontWeight.w600),
+                    style: adminText(context, fontWeight: FontWeight.w600),
                   ),
                   if (parsed.invalidRowCount > 0) ...[
                     const SizedBox(height: 8),
                     Text(
                       strings.companySupervisorsInvalidRows(parsed.invalidRowCount),
-                      style: GoogleFonts.cairo(color: cs.error),
+                      style: adminText(context, color: cs.error),
                     ),
                   ],
                   if (parsed.duplicateGroups.isNotEmpty) ...[
                     const SizedBox(height: 12),
-                    Text(strings.companySupervisorsDuplicateTitle, style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
+                    Text(strings.companySupervisorsDuplicateTitle, style: adminText(context, fontWeight: FontWeight.bold)),
                     const SizedBox(height: 8),
                     for (final group in parsed.duplicateGroups)
                       Padding(
@@ -132,7 +132,7 @@ class _CompanySupervisorImportDialogState extends State<CompanySupervisorImportD
                         child: Text(
                           '${group.mobile} · ${group.keptName}'
                           '${group.alternateNames.isEmpty ? '' : ' · ${group.alternateNames.join(' / ')}'}',
-                          style: GoogleFonts.cairo(fontSize: 12),
+                          style: adminText(context, fontSize: 12),
                         ),
                       ),
                   ],
@@ -141,7 +141,7 @@ class _CompanySupervisorImportDialogState extends State<CompanySupervisorImportD
                     contentPadding: EdgeInsets.zero,
                     value: _replaceMissing,
                     onChanged: _saving ? null : (value) => setState(() => _replaceMissing = value ?? false),
-                    title: Text(strings.companySupervisorsReplaceMissing, style: GoogleFonts.cairo(fontSize: 13)),
+                    title: Text(strings.companySupervisorsReplaceMissing, style: adminText(context, fontSize: 13)),
                     controlAffinity: ListTileControlAffinity.leading,
                   ),
                 ],
@@ -153,13 +153,13 @@ class _CompanySupervisorImportDialogState extends State<CompanySupervisorImportD
       actions: [
         TextButton(
           onPressed: _saving ? null : () => Navigator.of(context).pop(),
-          child: Text(strings.cancel, style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
+          child: Text(strings.cancel, style: adminText(context, fontWeight: FontWeight.bold)),
         ),
         FilledButton(
           onPressed: parsed != null && parsed.isSuccess && !_saving ? _save : null,
           child: _saving
               ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-              : Text(strings.companySupervisorsSaveList, style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
+              : Text(strings.companySupervisorsSaveList, style: adminText(context, fontWeight: FontWeight.bold)),
         ),
       ],
     );

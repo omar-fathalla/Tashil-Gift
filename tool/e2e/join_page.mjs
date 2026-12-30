@@ -421,6 +421,90 @@ const cases = {
     await p.page.getByRole("textbox", { name: "كود التأكيد، 6 أرقام" }).waitFor();
   },
 
+  "TAG-328: a new password by code, then the account is deleted": async () => {
+    const inv = await invite();
+    const first = await phone();
+    await first.open(inv.path);
+    await fillForm(first.page, "01000000012");
+    await next(first.page);
+    await seen(first.page, "code");
+    await first.page.fill("#otp", await lastCode("+201000000012"));
+    await first.page.click("#confirm");
+    await seen(first.page, "done");
+    const [doc] = await requestOf("+201000000012");
+    const uid = doc.data().personId;
+    const withCode = async (p) => {
+      await next(p.page);
+      await seen(p.page, "code");
+      await p.page.fill("#otp", await lastCode("+201000000012"));
+      await p.page.click("#confirm");
+    };
+    await asBoss("portalApprovals", { action: "approve", requestId: doc.id });
+
+    const p = await phone();
+    await p.open("/account/password?to=/portal/nour");
+    await seen(p.page, "form");
+    assert.ok(await p.page.isHidden("#name") && await p.page.isHidden("#form-company"));
+    assert.equal(await p.page.title(), "Tashil Gift | كلمة سر جديدة");
+    await p.page.fill("#phone", "01000000012");
+    await p.page.fill("#password", "new-pass-2028");
+    await noSideScroll(p.page);
+    await shot(p.page, "reset-form");
+    await withCode(p);
+    await seen(p.page, "done");
+    assert.equal(await p.page.innerText("#done-title"), "كلمة السر اتغيّرت");
+    assert.equal(await p.page.getAttribute("#enter", "href"), "/portal/nour");
+    assert.ok(await p.page.isHidden("#done-company"));
+    await shot(p.page, "reset-done");
+    assert.equal((await db.collection("portal_people").doc(uid).get()).data().credVersion, 2);
+
+    await p.open("/account/delete");
+    await seen(p.page, "form");
+    assert.ok(await p.page.isHidden("#password"));
+    await p.page.fill("#phone", "01000000012");
+    await shot(p.page, "delete-form");
+    p.calls.length = 0;
+    await withCode(p);
+    await seen(p.page, "sure");
+    await noSideScroll(p.page);
+    await shot(p.page, "delete-sure");
+    assert.deepEqual(p.calls, ["deleteCheck"], "only the check before the confirmation");
+    await p.page.click("#keep");
+    await seen(p.page, "done");
+    assert.ok((await db.collection("portal_people").doc(uid).get()).exists);
+    await p.open("/account/delete");
+    await seen(p.page, "form");
+    await p.page.fill("#phone", "01000000012");
+    await withCode(p);
+    await seen(p.page, "sure");
+    p.down.add("*");
+    await p.page.click("#delete");
+    await p.page.locator("#sure-err:not(:empty)").waitFor();
+    p.down.clear();
+    await p.page.click("#delete");
+    await p.page.locator("#done-title", { hasText: "الحساب اتمسح" }).waitFor();
+    await shot(p.page, "delete-done");
+    assert.ok(!(await db.collection("portal_people").doc(uid).get()).exists);
+    assert.equal((await requestOf("+201000000012")).length, 0);
+    await assert.rejects(admin.auth().getUser(uid));
+
+    await p.open("/account/delete");
+    await seen(p.page, "form");
+    await p.page.fill("#phone", "01000000012");
+    await withCode(p);
+    await p.page.locator("#phone-err", { hasText: "مفيش حساب" }).waitFor();
+    assert.ok(await p.page.isHidden("#s-sure"), "no confirmation for a number with no account");
+    await assert.rejects(admin.auth().getUserByPhoneNumber("+201000000012"));
+    assert.deepEqual(p.errors, []);
+  },
+
+  "TAG-328: no code is sent from a browser that fails the device check": async () => {
+    const p = await phone();
+    p.noAppCheck = true;
+    await p.open("/account/delete");
+    await p.page.locator("#notice-title", { hasText: "افتح اللينك في المتصفح" }).waitFor();
+  },
+
   "an admin's or rep's session in the same browser stays": async () => {
     const inv = await invite();
     const p = await phone();

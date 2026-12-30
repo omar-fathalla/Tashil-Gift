@@ -198,7 +198,7 @@ async function reject(db, data, { by, auth }) {
  * One person, one transaction. [decide] returns null (nothing to change) or
  * { change, before?, after? }; the log line goes with the change.
  */
-async function changePerson(db, data, { action, by }, decide) {
+async function changePerson(db, data, { action, by, removes = false }, decide) {
   const uid = personIdOf(data);
   const ref = db.collection(PEOPLE).doc(uid);
   await db.runTransaction(async (tx) => {
@@ -206,8 +206,8 @@ async function changePerson(db, data, { action, by }, decide) {
     if (!snap.exists) throw missing("الشخص مش موجود.");
     const person = snap.data() || {};
     if (person.status === "pending") throw refuse("الحساب لسه مستني الموافقة.");
-    // remove() takes the number away first: nothing but remove finishes it.
-    if (!person.phone && action !== "remove") throw refuse("الحساب ده بيتمسح. كمّل الحذف.");
+    // removePerson takes the number away first: nothing else finishes it.
+    if (!person.phone && !removes) throw refuse("الحساب ده بيتمسح. كمّل الحذف.");
     const out = await decide(person, tx, uid);
     if (!out) return;
     tx.update(ref, out.change);
@@ -328,8 +328,13 @@ async function updateBranches(db, data, { by, auth }) {
  * the account, then the document. When the account can't be deleted the person
  * stays stopped and the same call finishes the job.
  */
-async function remove(db, data, { by, auth }) {
-  const uid = await changePerson(db, data, { action: "remove", by }, async (p, tx, id) => {
+const remove = async (db, data, { by, auth }) =>
+  ({ ok: true, accountUpdated: await removePerson(db, auth, personIdOf(data), { action: "remove", by }) });
+
+/** [action] is "remove" or the person's own "deleteSelf" (TAG-328). True when all of it is gone. */
+async function removePerson(db, auth, personId, { action, by, check = () => {} }) {
+  const uid = await changePerson(db, { personId }, { action, by, removes: true }, async (p, tx, id) => {
+    check(p);
     if (!p.phone) return null;
     const asked = await tx.get(db.collection(REQUESTS).where("personId", "==", id));
     for (const d of asked.docs) {
@@ -350,7 +355,7 @@ async function remove(db, data, { by, auth }) {
   const done = await syncAccount(auth, uid, () => auth.deleteUser(uid));
   if (done) await db.collection(PEOPLE).doc(uid).delete();
   else await lock(auth, uid);
-  return { ok: true, accountUpdated: done };
+  return done;
 }
 
 /** One page, newest first. [cursor] is the last document's id. */
@@ -443,4 +448,4 @@ async function portalApprovalsHandler(db, request, { auth }) {
   return out;
 }
 
-module.exports = { portalApprovalsHandler };
+module.exports = { portalApprovalsHandler, endSessions, removePerson };

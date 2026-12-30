@@ -15,13 +15,18 @@ class RepAppPage extends ConsumerWidget {
     required this.body,
     required this.children,
     this.onBack,
+    this.choices,
   });
 
+  /// Empty: no line.
   final String body;
   final List<Widget> children;
 
   /// Null: there is nothing to go back to.
   final VoidCallback? onBack;
+
+  /// TAG-324: who is signing in, under the app name.
+  final Widget? choices;
 
   static final ButtonStyle wideButton = FilledButton.styleFrom(
     minimumSize: const Size.fromHeight(TashilSizes.posButtonHeight),
@@ -91,14 +96,20 @@ class RepAppPage extends ConsumerWidget {
                             textAlign: TextAlign.center,
                             style: theme.textTheme.headlineMedium,
                           ),
-                          const SizedBox(height: TashilSpacing.sm),
-                          Text(
-                            body,
-                            textAlign: TextAlign.center,
-                            style: theme.textTheme.bodyLarge?.copyWith(
-                              color: theme.colorScheme.onSurfaceVariant,
+                          if (choices != null) ...[
+                            const SizedBox(height: TashilSpacing.lg),
+                            choices!,
+                          ],
+                          if (body.isNotEmpty) ...[
+                            const SizedBox(height: TashilSpacing.sm),
+                            Text(
+                              body,
+                              textAlign: TextAlign.center,
+                              style: theme.textTheme.bodyLarge?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
                             ),
-                          ),
+                          ],
                           const SizedBox(height: TashilSpacing.xl),
                           ...children,
                         ],

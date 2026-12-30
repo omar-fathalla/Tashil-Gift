@@ -1,13 +1,13 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import '../../../../core/localization/app_strings.dart';
 import '../../../../core/utils/arabic_numbers_utils.dart';
 import '../../domain/whatsapp_gateway_config_model.dart';
 import '../../domain/whatsapp_gateway_service.dart';
 import 'whatsapp_screenshot_dialog.dart';
+import '../../../../core/theme/admin_look.dart';
 
 /// Modal dialog providing interactive WhatsApp QR Code scanning,
 /// 8-character Pairing Code generation, and real-time session status monitoring
@@ -32,7 +32,7 @@ class WhatsAppQrPairingDialog extends StatefulWidget {
 }
 
 class _WhatsAppQrPairingDialogState extends State<WhatsAppQrPairingDialog> {
-  ColorScheme get colorScheme => Theme.of(context).colorScheme;
+  ColorScheme get colorScheme => adminColors(context);
 
   final WhatsAppGatewayService _service = WhatsAppGatewayService();
   final TextEditingController _phoneController = TextEditingController();
@@ -196,9 +196,9 @@ class _WhatsAppQrPairingDialogState extends State<WhatsAppQrPairingDialog> {
         SnackBar(
           content: Text(
             widget.isAr ? 'يرجى إدخال رقم الهاتف أولاً' : 'Please enter a phone number',
-            style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+            style: adminText(context, fontWeight: FontWeight.bold),
           ),
-          backgroundColor: Theme.of(context).colorScheme.error,
+          backgroundColor: adminColors(context).error,
         ),
       );
       return;
@@ -232,8 +232,8 @@ class _WhatsAppQrPairingDialogState extends State<WhatsAppQrPairingDialog> {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(message, style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
-        backgroundColor: success ? Theme.of(context).colorScheme.primary : Theme.of(context).colorScheme.error,
+        content: Text(message, style: adminText(context, fontWeight: FontWeight.bold)),
+        backgroundColor: success ? adminColors(context).primary : adminColors(context).error,
       ),
     );
   }
@@ -323,30 +323,30 @@ class _WhatsAppQrPairingDialogState extends State<WhatsAppQrPairingDialog> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: Row(
           children: [
-            Icon(Icons.warning_amber_rounded, color: Theme.of(context).colorScheme.error),
+            Icon(Icons.warning_amber_rounded, color: adminColors(context).error),
             const SizedBox(width: 10),
             Text(
               widget.strings.unlinkConfirmTitle,
-              style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 16),
+              style: adminText(context, fontWeight: FontWeight.bold, fontSize: 16),
             ),
           ],
         ),
         content: Text(
           widget.strings.unlinkConfirmDesc,
-          style: GoogleFonts.cairo(fontSize: 13),
+          style: adminText(context, fontSize: 13),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
-            child: Text(widget.isAr ? 'إلغاء' : 'Cancel', style: GoogleFonts.cairo()),
+            child: Text(widget.isAr ? 'إلغاء' : 'Cancel', style: adminText(context)),
           ),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: Theme.of(context).colorScheme.error),
+            style: FilledButton.styleFrom(backgroundColor: adminColors(context).error),
             onPressed: () => Navigator.of(ctx).pop(true),
-            child: Text(widget.isAr ? 'تأكيد فك الارتباط' : 'Confirm Unlink', style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
+            child: Text(widget.isAr ? 'تأكيد فك الارتباط' : 'Confirm Unlink', style: adminText(context, fontWeight: FontWeight.bold)),
           ),
         ],
       ),
@@ -381,9 +381,9 @@ class _WhatsAppQrPairingDialogState extends State<WhatsAppQrPairingDialog> {
         SnackBar(
           content: Text(
             widget.isAr ? 'تعذر تسجيل الخروج من السيرفر' : 'Failed to logout session on server',
-            style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+            style: adminText(context, fontWeight: FontWeight.bold),
           ),
-          backgroundColor: Theme.of(context).colorScheme.error,
+          backgroundColor: adminColors(context).error,
         ),
       );
     }
@@ -424,13 +424,12 @@ class _WhatsAppQrPairingDialogState extends State<WhatsAppQrPairingDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final cs = theme.colorScheme;
+    final cs = adminColors(context);
     final size = MediaQuery.of(context).size;
     final isDesktop = size.width > 750;
 
     return Dialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       backgroundColor: cs.surface,
       insetPadding: EdgeInsets.symmetric(
         horizontal: isDesktop ? 36 : 16,
@@ -461,12 +460,12 @@ class _WhatsAppQrPairingDialogState extends State<WhatsAppQrPairingDialog> {
                   ButtonSegment<int>(
                     value: 0,
                     icon: const Icon(Icons.qr_code_2_rounded, size: 18),
-                    label: Text(widget.strings.scanQrTab, style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
+                    label: Text(widget.strings.scanQrTab, style: adminText(context, fontWeight: FontWeight.bold)),
                   ),
                   ButtonSegment<int>(
                     value: 1,
                     icon: const Icon(Icons.pin_rounded, size: 18),
-                    label: Text(widget.strings.pairingCodeTab, style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
+                    label: Text(widget.strings.pairingCodeTab, style: adminText(context, fontWeight: FontWeight.bold)),
                   ),
                 ],
                 selected: {_selectedTab},
@@ -505,7 +504,7 @@ class _WhatsAppQrPairingDialogState extends State<WhatsAppQrPairingDialog> {
           padding: const EdgeInsets.all(10),
           decoration: BoxDecoration(
             color: colorScheme.tertiary.withValues(alpha: 0.15),
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(12),
           ),
           child: Icon(Icons.qr_code_scanner_rounded, color: colorScheme.tertiary, size: 26),
         ),
@@ -516,11 +515,11 @@ class _WhatsAppQrPairingDialogState extends State<WhatsAppQrPairingDialog> {
             children: [
               Text(
                 widget.strings.qrPairingTitle,
-                style: GoogleFonts.cairo(fontSize: 17, fontWeight: FontWeight.bold, color: cs.onSurface),
+                style: adminText(context, fontSize: 17, fontWeight: FontWeight.bold, color: cs.onSurface),
               ),
               Text(
                 widget.strings.qrPairingSubtitle,
-                style: GoogleFonts.cairo(fontSize: 12, color: cs.onSurfaceVariant),
+                style: adminText(context, fontSize: 12, color: cs.onSurfaceVariant),
               ),
             ],
           ),
@@ -539,7 +538,7 @@ class _WhatsAppQrPairingDialogState extends State<WhatsAppQrPairingDialog> {
               const SizedBox(width: 5),
               Text(
                 widget.config.instanceId.isNotEmpty ? widget.config.instanceId : 'default',
-                style: GoogleFonts.robotoMono(fontSize: 11, fontWeight: FontWeight.bold, color: cs.onSurface),
+                style: adminText(context, fontSize: 11, fontWeight: FontWeight.bold, color: cs.onSurface),
               ),
             ],
           ),
@@ -577,7 +576,8 @@ class _WhatsAppQrPairingDialogState extends State<WhatsAppQrPairingDialog> {
           Expanded(
             child: Text(
               _getStatusText(),
-              style: GoogleFonts.cairo(
+              style: adminText(
+                context,
                 fontSize: 12,
                 fontWeight: FontWeight.bold,
                 color: statusColor,
@@ -600,7 +600,7 @@ class _WhatsAppQrPairingDialogState extends State<WhatsAppQrPairingDialog> {
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
         color: colorScheme.tertiary.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(color: colorScheme.tertiary.withValues(alpha: 0.3)),
       ),
       child: Column(
@@ -611,12 +611,12 @@ class _WhatsAppQrPairingDialogState extends State<WhatsAppQrPairingDialog> {
               color: colorScheme.tertiary,
               shape: BoxShape.circle,
             ),
-            child: const Icon(Icons.check_rounded, color: Colors.white, size: 40),
+            child: Icon(Icons.check_rounded, color: colorScheme.onTertiary, size: 40),
           ),
           const SizedBox(height: 16),
           Text(
             widget.strings.pairingSuccessTitle,
-            style: GoogleFonts.cairo(fontSize: 18, fontWeight: FontWeight.bold, color: colorScheme.onTertiaryFixedVariant),
+            style: adminText(context, fontSize: 18, fontWeight: FontWeight.bold, color: colorScheme.onTertiaryFixedVariant),
           ),
           const SizedBox(height: 6),
           Text(
@@ -624,14 +624,14 @@ class _WhatsAppQrPairingDialogState extends State<WhatsAppQrPairingDialog> {
                 ? 'تم ربط رقم الواتساب الخاص بك بنجاح وجاهز لبدء حملات الإرسال الآلي فوراً.'
                 : 'Your WhatsApp number is connected and ready for automated campaign dispatching.',
             textAlign: TextAlign.center,
-            style: GoogleFonts.cairo(fontSize: 13, color: cs.onSurfaceVariant),
+            style: adminText(context, fontSize: 13, color: cs.onSurfaceVariant),
           ),
           const SizedBox(height: 18),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
             decoration: BoxDecoration(
               color: cs.surface,
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(12),
               border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.6)),
             ),
             child: Row(
@@ -641,13 +641,13 @@ class _WhatsAppQrPairingDialogState extends State<WhatsAppQrPairingDialog> {
                 const SizedBox(width: 10),
                 Text(
                   _connectedPhone ?? widget.config.connectedPhoneNumber ?? 'WhatsApp Connected',
-                  style: GoogleFonts.robotoMono(fontSize: 16, fontWeight: FontWeight.bold, color: cs.onSurface),
+                  style: adminText(context, fontSize: 16, fontWeight: FontWeight.bold, color: cs.onSurface),
                 ),
                 if (_connectedPushName != null && _connectedPushName!.isNotEmpty) ...[
                   const SizedBox(width: 8),
                   Text(
                     '($_connectedPushName)',
-                    style: GoogleFonts.cairo(fontSize: 13, color: cs.onSurfaceVariant),
+                    style: adminText(context, fontSize: 13, color: cs.onSurfaceVariant),
                   ),
                 ],
               ],
@@ -659,14 +659,13 @@ class _WhatsAppQrPairingDialogState extends State<WhatsAppQrPairingDialog> {
             children: [
               FilledButton.icon(
                 style: FilledButton.styleFrom(
-                  backgroundColor: colorScheme.onTertiaryFixedVariant,
                   padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
                 ),
                 onPressed: () => Navigator.of(context).pop(),
                 icon: const Icon(Icons.done_all_rounded, size: 18),
                 label: Text(
                   widget.isAr ? 'تم وحفظ الاتصال' : 'Done & Save',
-                  style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+                  style: adminText(context, fontWeight: FontWeight.bold),
                 ),
               ),
               const SizedBox(width: 12),
@@ -680,7 +679,7 @@ class _WhatsAppQrPairingDialogState extends State<WhatsAppQrPairingDialog> {
                 icon: const Icon(Icons.logout_rounded, size: 18),
                 label: Text(
                   widget.strings.unlinkAndChangeNumber,
-                  style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+                  style: adminText(context, fontWeight: FontWeight.bold),
                 ),
               ),
             ],
@@ -699,16 +698,10 @@ class _WhatsAppQrPairingDialogState extends State<WhatsAppQrPairingDialog> {
           height: 280,
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(20),
+            // White only under a real code: a phone reads it best that way.
+            color: _qrBytes != null && _qrError == null && !_isLoadingQr ? Colors.white : cs.surfaceContainerLowest,
+            borderRadius: BorderRadius.circular(16),
             border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.6), width: 2),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.06),
-                blurRadius: 16,
-                offset: const Offset(0, 4),
-              ),
-            ],
           ),
           child: _isLoadingQr
               ? Column(
@@ -718,47 +711,51 @@ class _WhatsAppQrPairingDialogState extends State<WhatsAppQrPairingDialog> {
                     const SizedBox(height: 14),
                     Text(
                       widget.isAr ? 'جارٍ جلب رمز الـ QR...' : 'Fetching QR code...',
-                      style: GoogleFonts.cairo(fontSize: 12, color: colorScheme.onSurfaceVariant),
+                      style: adminText(context, fontSize: 12, color: colorScheme.onSurfaceVariant),
                     ),
                   ],
                 )
               : _qrError != null
-                  ? Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(Icons.error_outline_rounded, color: cs.error, size: 40),
-                        const SizedBox(height: 10),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 12),
-                          child: Text(
-                            _qrError!,
-                            textAlign: TextAlign.center,
-                            style: GoogleFonts.cairo(fontSize: 11, color: cs.error),
-                          ),
+              ? Center(
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.error_outline_rounded, color: cs.error, size: 40),
+                      const SizedBox(height: 10),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        child: Text(
+                          _qrError!,
+                          textAlign: TextAlign.center,
+                          style: adminText(context, fontSize: 11, color: cs.error),
                         ),
-                        const SizedBox(height: 12),
-                        Wrap(
-                          alignment: WrapAlignment.center,
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            if (_canOfferRestart)
-                              FilledButton.icon(
-                                onPressed: _isActionInProgress ? null : _restartSession,
-                                icon: const Icon(Icons.restart_alt_rounded, size: 16),
-                                label: Text(
-                                  widget.strings.restartSessionBtn,
-                                  style: GoogleFonts.cairo(fontSize: 11, fontWeight: FontWeight.bold),
-                                ),
-                              ),
-                            FilledButton.tonal(
-                              onPressed: _fetchQrCode,
-                              child: Text(widget.isAr ? 'إعادة المحاولة' : 'Retry', style: GoogleFonts.cairo(fontSize: 11)),
+                      ),
+                      const SizedBox(height: 12),
+                      Wrap(
+                        alignment: WrapAlignment.center,
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          if (_canOfferRestart)
+                          FilledButton.icon(
+                            onPressed: _isActionInProgress ? null : _restartSession,
+                            icon: const Icon(Icons.restart_alt_rounded, size: 16),
+                            label: Text(
+                              widget.strings.restartSessionBtn,
+                              style: adminText(context, fontSize: 11, fontWeight: FontWeight.bold),
                             ),
-                          ],
-                        ),
-                      ],
-                    )
+                          ),
+                          FilledButton.tonal(
+                            onPressed: _fetchQrCode,
+                            child: Text(widget.isAr ? 'إعادة المحاولة' : 'Retry', style: adminText(context, fontSize: 11)),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+          )
                   : _qrBytes != null
                       ? ClipRRect(
                           borderRadius: BorderRadius.circular(12),
@@ -787,7 +784,7 @@ class _WhatsAppQrPairingDialogState extends State<WhatsAppQrPairingDialog> {
             children: [
               Text(
                 widget.isAr ? 'طريقة الربط عبر مسح الكود:' : 'How to link with QR code:',
-                style: GoogleFonts.cairo(fontSize: 13, fontWeight: FontWeight.bold, color: cs.onSurface),
+                style: adminText(context, fontSize: 13, fontWeight: FontWeight.bold, color: cs.onSurface),
               ),
               const SizedBox(height: 8),
               _buildStepItem(
@@ -834,14 +831,14 @@ class _WhatsAppQrPairingDialogState extends State<WhatsAppQrPairingDialog> {
           ),
           child: Text(
             number,
-            style: GoogleFonts.cairo(fontSize: 11, fontWeight: FontWeight.bold, color: cs.onPrimaryContainer),
+            style: adminText(context, fontSize: 11, fontWeight: FontWeight.bold, color: cs.onPrimaryContainer),
           ),
         ),
         const SizedBox(width: 8),
         Expanded(
           child: Text(
             text,
-            style: GoogleFonts.cairo(fontSize: 12, color: cs.onSurfaceVariant),
+            style: adminText(context, fontSize: 12, color: cs.onSurfaceVariant),
           ),
         ),
       ],
@@ -864,19 +861,16 @@ class _WhatsAppQrPairingDialogState extends State<WhatsAppQrPairingDialog> {
             children: [
               Text(
                 widget.strings.enterPhoneToGetCode,
-                style: GoogleFonts.cairo(fontSize: 13, fontWeight: FontWeight.bold, color: cs.onSurface),
+                style: adminText(context, fontSize: 13, fontWeight: FontWeight.bold, color: cs.onSurface),
               ),
               const SizedBox(height: 10),
               TextField(
                 controller: _phoneController,
                 keyboardType: TextInputType.phone,
-                style: GoogleFonts.robotoMono(fontSize: 15, fontWeight: FontWeight.bold),
+                style: adminText(context, fontSize: 15, fontWeight: FontWeight.bold),
                 decoration: InputDecoration(
                   hintText: '01012345678 / +201211857725',
                   prefixIcon: const Icon(Icons.phone_rounded),
-                  filled: true,
-                  fillColor: cs.surface,
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                   contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                 ),
               ),
@@ -891,7 +885,7 @@ class _WhatsAppQrPairingDialogState extends State<WhatsAppQrPairingDialog> {
                     : const Icon(Icons.vpn_key_rounded, size: 18),
                 label: Text(
                   widget.strings.requestPairingCodeBtn,
-                  style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+                  style: adminText(context, fontWeight: FontWeight.bold),
                 ),
               ),
             ],
@@ -913,7 +907,7 @@ class _WhatsAppQrPairingDialogState extends State<WhatsAppQrPairingDialog> {
                 Expanded(
                   child: Text(
                     _pairingError!,
-                    style: GoogleFonts.cairo(fontSize: 11, color: cs.error),
+                    style: adminText(context, fontSize: 11, color: cs.error),
                   ),
                 ),
               ],
@@ -927,7 +921,7 @@ class _WhatsAppQrPairingDialogState extends State<WhatsAppQrPairingDialog> {
             padding: const EdgeInsets.all(18),
             decoration: BoxDecoration(
               color: cs.primaryContainer.withValues(alpha: 0.25),
-              borderRadius: BorderRadius.circular(18),
+              borderRadius: BorderRadius.circular(16),
               border: Border.all(color: cs.primary, width: 1.5),
             ),
             child: Column(
@@ -935,14 +929,14 @@ class _WhatsAppQrPairingDialogState extends State<WhatsAppQrPairingDialog> {
                 Text(
                   widget.strings.enterPairingCodeInWhatsApp,
                   textAlign: TextAlign.center,
-                  style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold, color: cs.onSurface),
+                  style: adminText(context, fontSize: 12, fontWeight: FontWeight.bold, color: cs.onSurface),
                 ),
                 const SizedBox(height: 12),
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
                   decoration: BoxDecoration(
                     color: cs.surface,
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: BorderRadius.circular(12),
                     border: Border.all(color: cs.primary.withValues(alpha: 0.5)),
                   ),
                   child: Row(
@@ -950,7 +944,7 @@ class _WhatsAppQrPairingDialogState extends State<WhatsAppQrPairingDialog> {
                     children: [
                       Text(
                         _pairingCode!,
-                        style: GoogleFonts.robotoMono(
+                        style: adminText(context,
                           fontSize: 26,
                           fontWeight: FontWeight.bold,
                           letterSpacing: 4,
@@ -967,7 +961,7 @@ class _WhatsAppQrPairingDialogState extends State<WhatsAppQrPairingDialog> {
                             SnackBar(
                               content: Text(
                                 widget.isAr ? 'تم نسخ كود الاقتران للحافظة' : 'Code copied to clipboard',
-                                style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+                                style: adminText(context, fontWeight: FontWeight.bold),
                               ),
                               duration: const Duration(seconds: 2),
                             ),
@@ -983,7 +977,7 @@ class _WhatsAppQrPairingDialogState extends State<WhatsAppQrPairingDialog> {
                       ? 'الخطوات: افتح واتساب > الأجهزة المرتبطة > ربط جهاز > الربط برقم الهاتف بدلاً من ذلك، ثم أدخل هذا الكود.'
                       : 'Steps: WhatsApp > Linked Devices > Link a Device > Link with phone number instead, then enter this code.',
                   textAlign: TextAlign.center,
-                  style: GoogleFonts.cairo(fontSize: 11, color: cs.onSurfaceVariant),
+                  style: adminText(context, fontSize: 11, color: cs.onSurfaceVariant),
                 ),
               ],
             ),
@@ -994,10 +988,16 @@ class _WhatsAppQrPairingDialogState extends State<WhatsAppQrPairingDialog> {
   }
 
   Widget _buildFooterActions(ColorScheme cs) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    return Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      spacing: 8,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      runSpacing: 8,
       children: [
-        Row(
+        Wrap(
+          spacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          runSpacing: 8,
           children: [
             // Restart Session
             OutlinedButton.icon(
@@ -1010,10 +1010,9 @@ class _WhatsAppQrPairingDialogState extends State<WhatsAppQrPairingDialog> {
                   : const Icon(Icons.restart_alt_rounded, size: 16),
               label: Text(
                 widget.strings.restartSessionBtn,
-                style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold),
+                style: adminText(context, fontSize: 12, fontWeight: FontWeight.bold),
               ),
             ),
-            const SizedBox(width: 8),
             // Live Screenshot
             TextButton.icon(
               style: TextButton.styleFrom(
@@ -1032,7 +1031,7 @@ class _WhatsAppQrPairingDialogState extends State<WhatsAppQrPairingDialog> {
               icon: const Icon(Icons.screenshot_monitor_rounded, size: 16),
               label: Text(
                 widget.strings.liveScreenshotBtn,
-                style: GoogleFonts.cairo(fontSize: 12),
+                style: adminText(context, fontSize: 12),
               ),
             ),
           ],
@@ -1049,7 +1048,7 @@ class _WhatsAppQrPairingDialogState extends State<WhatsAppQrPairingDialog> {
               : const Icon(Icons.refresh_rounded, size: 16),
           label: Text(
             widget.isAr ? 'تحديث الكود' : 'Refresh QR',
-            style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold),
+            style: adminText(context, fontSize: 12, fontWeight: FontWeight.bold),
           ),
         ),
       ],

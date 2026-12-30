@@ -6,7 +6,6 @@ import 'package:excel/excel.dart' hide Border;
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart' as intl;
 import 'package:url_launcher/url_launcher.dart';
 
@@ -36,6 +35,8 @@ import 'widgets/whatsapp_live_outbox_view.dart';
 import 'widgets/whatsapp_webhook_inbox_view.dart';
 import '../domain/whatsapp_webhook_admin_models.dart';
 import 'widgets/whatsapp_screenshot_dialog.dart';
+import '../../../core/theme/admin_look.dart';
+import 'package:al_mraay/features/admin/presentation/widgets/admin_page_header.dart';
 
 enum MarketingMainTab {
   audience,
@@ -236,18 +237,15 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
         strings: strings,
         isAr: isAr,
         onImportSuccess: (savedCount) {
-          final cs = Theme.of(context).colorScheme;
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(
                 isAr
                     ? 'تم حفظ $savedCount عميل بنجاح في قاعدة البيانات!'
                     : '$savedCount customers successfully saved to database!',
-                style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+                style: adminText(context, fontWeight: FontWeight.bold),
               ),
-              backgroundColor: cs.primary,
               behavior: SnackBarBehavior.floating,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
             ),
           );
         },
@@ -319,13 +317,10 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
       builder: (ctx) => CompanySupervisorImportDialog(strings: strings),
     ).then((saved) {
       if (!mounted || saved == null) return;
-      final cs = Theme.of(context).colorScheme;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(strings.companySupervisorsSaved(saved), style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
-          backgroundColor: cs.primary,
+          content: Text(strings.companySupervisorsSaved(saved), style: adminText(context, fontWeight: FontWeight.bold)),
           behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         ),
       );
     });
@@ -698,10 +693,10 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
   }
 
   void _showCampaignMediaMessage(String message) {
-    final cs = Theme.of(context).colorScheme;
+    final cs = adminColors(context);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(message, style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
+        content: Text(message, style: adminText(context, fontWeight: FontWeight.bold)),
         backgroundColor: cs.error,
         behavior: SnackBarBehavior.floating,
       ),
@@ -790,12 +785,11 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
     required AppStrings strings,
     required bool isAr,
   }) {
-    final cs = Theme.of(context).colorScheme;
+    final cs = adminColors(context);
     if (targetContacts.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(strings.noCustomersFound),
-          backgroundColor: cs.tertiary,
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -805,7 +799,7 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
     if (_messageMode == MarketingMessageMode.media && _campaignMediaUploading) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(strings.campaignMediaUploading, style: GoogleFonts.cairo()),
+          content: Text(strings.campaignMediaUploading, style: adminText(context)),
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -874,12 +868,10 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
     required AppStrings strings,
     required bool isAr,
   }) async {
-    final cs = Theme.of(context).colorScheme;
     if (contactsToCheck.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(strings.noCustomersFound),
-          backgroundColor: cs.tertiary,
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -902,7 +894,7 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
       builder: (dialogCtx) {
         return StatefulBuilder(
           builder: (context, setDialogState) {
-            final cs = Theme.of(context).colorScheme;
+            final cs = adminColors(context);
             final progress = contactsToCheck.isNotEmpty ? processed / contactsToCheck.length : 0.0;
 
             if (processed == 0 && !isCancelled) {
@@ -942,7 +934,7 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
 
             return AlertDialog(
               backgroundColor: cs.surface,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
               title: Row(
                 children: [
                   Container(
@@ -957,7 +949,7 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                   Expanded(
                     child: Text(
                       isAr ? 'فحص أرقام الواتساب النشطة' : 'Filter Active WhatsApp Numbers',
-                      style: GoogleFonts.cairo(fontSize: 16, fontWeight: FontWeight.bold),
+                      style: adminText(context, fontSize: 16, fontWeight: FontWeight.bold),
                     ),
                   ),
                 ],
@@ -972,7 +964,7 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                       isAr
                           ? 'جاري فحص قائمة العملاء والتأكد من وجود حساب واتساب مفعل لكل رقم عبر السيرفر الخاص...'
                           : 'Checking customer contact list to verify active WhatsApp accounts via private server...',
-                      style: GoogleFonts.cairo(fontSize: 12, color: cs.onSurfaceVariant),
+                      style: adminText(context, fontSize: 12, color: cs.onSurfaceVariant),
                     ),
                     const SizedBox(height: 16),
                     LinearProgressIndicator(
@@ -988,11 +980,11 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                       children: [
                         Text(
                           isAr ? 'تم فحص $processed من ${contactsToCheck.length}' : 'Checked $processed of ${contactsToCheck.length}',
-                          style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold),
+                          style: adminText(context, fontSize: 12, fontWeight: FontWeight.bold),
                         ),
                         Text(
                           '${(progress * 100).toInt()}%',
-                          style: GoogleFonts.robotoMono(fontSize: 12, fontWeight: FontWeight.bold, color: cs.primary),
+                          style: adminText(context, fontSize: 12, fontWeight: FontWeight.bold, color: cs.primary),
                         ),
                       ],
                     ),
@@ -1016,13 +1008,13 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                                     const SizedBox(width: 4),
                                     Text(
                                       '$activeCount',
-                                      style: GoogleFonts.cairo(fontSize: 18, fontWeight: FontWeight.bold, color: cs.onPrimaryContainer),
+                                      style: adminText(context, fontSize: 18, fontWeight: FontWeight.bold, color: cs.onPrimaryContainer),
                                     ),
                                   ],
                                 ),
                                 Text(
                                   isAr ? 'حساب نشط' : 'Active WhatsApp',
-                                  style: GoogleFonts.cairo(fontSize: 11, color: cs.onPrimaryContainer, fontWeight: FontWeight.w600),
+                                  style: adminText(context, fontSize: 11, color: cs.onPrimaryContainer, fontWeight: FontWeight.w600),
                                 ),
                               ],
                             ),
@@ -1046,13 +1038,13 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                                     const SizedBox(width: 4),
                                     Text(
                                       '$inactiveCount',
-                                      style: GoogleFonts.cairo(fontSize: 18, fontWeight: FontWeight.bold, color: cs.onErrorContainer),
+                                      style: adminText(context, fontSize: 18, fontWeight: FontWeight.bold, color: cs.onErrorContainer),
                                     ),
                                   ],
                                 ),
                                 Text(
                                   isAr ? 'ليس لديه واتساب' : 'No WhatsApp',
-                                  style: GoogleFonts.cairo(fontSize: 11, color: cs.onErrorContainer, fontWeight: FontWeight.w600),
+                                  style: adminText(context, fontSize: 11, color: cs.onErrorContainer, fontWeight: FontWeight.w600),
                                 ),
                               ],
                             ),
@@ -1070,14 +1062,14 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                       isCancelled = true;
                       Navigator.of(dialogCtx).pop();
                     },
-                    child: Text(isAr ? 'إيقاف الفحص' : 'Cancel Check', style: GoogleFonts.cairo(color: cs.error)),
+                    child: Text(isAr ? 'إيقاف الفحص' : 'Cancel Check', style: adminText(context, color: cs.error)),
                   )
                 else ...[
                   TextButton(
                     onPressed: () {
                       Navigator.of(dialogCtx).pop();
                     },
-                    child: Text(isAr ? 'إغلاق' : 'Close', style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
+                    child: Text(isAr ? 'إغلاق' : 'Close', style: adminText(context, fontWeight: FontWeight.bold)),
                   ),
                   if (activeCount > 0)
                     FilledButton.icon(
@@ -1088,7 +1080,7 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                       icon: const Icon(Icons.check_box_rounded, size: 18),
                       label: Text(
                         isAr ? 'تحديد الأرقام النشطة فقط ($activeCount)' : 'Select Active Only ($activeCount)',
-                        style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+                        style: adminText(context, fontWeight: FontWeight.bold),
                       ),
                       onPressed: () {
                         setState(() {
@@ -1174,12 +1166,12 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
             return Dialog(
               backgroundColor: cs.surface,
               surfaceTintColor: Colors.transparent,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
               insetPadding: EdgeInsets.symmetric(horizontal: isMobile ? 12 : 20, vertical: 20),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 580, maxHeight: 680),
                 child: ClipRRect(
-                  borderRadius: BorderRadius.circular(24),
+                  borderRadius: BorderRadius.circular(16),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1188,14 +1180,7 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                       Container(
                         padding: EdgeInsets.symmetric(horizontal: isMobile ? 16 : 20, vertical: 14),
                         decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            colors: [
-                              cs.primary,
-                              cs.primaryContainer,
-                            ],
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                          ),
+                          color: cs.primary,
                         ),
                         child: Row(
                           children: [
@@ -1214,7 +1199,8 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                                 children: [
                                   Text(
                                     strings.sendTestMessage,
-                                    style: GoogleFonts.cairo(
+                                    style: adminText(
+                                      context,
                                       fontSize: isMobile ? 15 : 17,
                                       fontWeight: FontWeight.bold,
                                       color: cs.onPrimary,
@@ -1224,7 +1210,8 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                                   ),
                                   Text(
                                     '$companyName • $campaignName',
-                                    style: GoogleFonts.cairo(
+                                    style: adminText(
+                                      context,
                                       fontSize: 11,
                                       color: cs.onPrimary.withValues(alpha: 0.9),
                                     ),
@@ -1254,7 +1241,7 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                                 padding: const EdgeInsets.all(12),
                                 decoration: BoxDecoration(
                                   color: cs.primaryContainer.withValues(alpha: 0.25),
-                                  borderRadius: BorderRadius.circular(14),
+                                  borderRadius: BorderRadius.circular(12),
                                   border: Border.all(color: cs.primary.withValues(alpha: 0.3)),
                                 ),
                                 child: Row(
@@ -1265,7 +1252,7 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                                     Expanded(
                                       child: Text(
                                         strings.testMessageNotice,
-                                        style: GoogleFonts.cairo(fontSize: 12, height: 1.5, color: cs.onSurface),
+                                        style: adminText(context, fontSize: 12, height: 1.5, color: cs.onSurface),
                                       ),
                                     ),
                                   ],
@@ -1276,7 +1263,7 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                               // Mobile number field
                               Text(
                                 strings.customerPhoneField,
-                                style: GoogleFonts.cairo(fontSize: 13, fontWeight: FontWeight.bold),
+                                style: adminText(context, fontSize: 13, fontWeight: FontWeight.bold),
                               ),
                               const SizedBox(height: 6),
                               TextField(
@@ -1285,7 +1272,7 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                                 autofocus: true,
                                 decoration: InputDecoration(
                                   hintText: strings.testPhonePlaceholder,
-                                  hintStyle: GoogleFonts.cairo(fontSize: 12, color: cs.onSurfaceVariant.withValues(alpha: 0.7)),
+                                  hintStyle: adminText(context, fontSize: 12, color: cs.onSurfaceVariant.withValues(alpha: 0.7)),
                                   prefixIcon: Icon(Icons.phone_iphone_rounded, size: 20, color: cs.primary),
                                   suffixIcon: rawInput.isNotEmpty
                                       ? IconButton(
@@ -1296,13 +1283,10 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                                           },
                                         )
                                       : null,
-                                  filled: true,
-                                  fillColor: cs.surfaceContainerLow,
-                                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
                                   helperText: formattedPhone.isNotEmpty ? 'WhatsApp ID: +$formattedPhone' : null,
-                                  helperStyle: GoogleFonts.robotoMono(fontSize: 11, color: cs.primary),
+                                  helperStyle: adminText(context, fontSize: 11, color: cs.primary),
                                 ),
-                                style: GoogleFonts.robotoMono(fontSize: 14, fontWeight: FontWeight.w600),
+                                style: adminText(context, fontSize: 14, fontWeight: FontWeight.w600),
                                 onChanged: (_) => setDialogState(() {}),
                               ),
                               const SizedBox(height: 14),
@@ -1310,20 +1294,17 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                               // Customer Name field (optional)
                               Text(
                                 strings.testCustomerNameOptional,
-                                style: GoogleFonts.cairo(fontSize: 13, fontWeight: FontWeight.bold),
+                                style: adminText(context, fontSize: 13, fontWeight: FontWeight.bold),
                               ),
                               const SizedBox(height: 6),
                               TextField(
                                 controller: nameController,
                                 decoration: InputDecoration(
                                   hintText: isAr ? 'أدخل اسم للتجربة...' : 'Enter test name...',
-                                  hintStyle: GoogleFonts.cairo(fontSize: 12),
+                                  hintStyle: adminText(context, fontSize: 12),
                                   prefixIcon: const Icon(Icons.person_outline_rounded, size: 20),
-                                  filled: true,
-                                  fillColor: cs.surfaceContainerLow,
-                                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
                                 ),
-                                style: GoogleFonts.cairo(fontSize: 13),
+                                style: adminText(context, fontSize: 13),
                                 onChanged: (_) => setDialogState(() {}),
                               ),
                               const SizedBox(height: 16),
@@ -1336,7 +1317,7 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                                     const SizedBox(width: 6),
                                     Text(
                                       strings.pollPreviewTitle,
-                                      style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold, color: cs.primary),
+                                      style: adminText(context, fontSize: 12, fontWeight: FontWeight.bold, color: cs.primary),
                                     ),
                                   ],
                                 ),
@@ -1345,7 +1326,7 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                                   padding: const EdgeInsets.all(12),
                                   decoration: BoxDecoration(
                                     color: cs.surfaceContainerHigh,
-                                    borderRadius: BorderRadius.circular(14),
+                                    borderRadius: BorderRadius.circular(12),
                                     border: Border.all(color: cs.outlineVariant),
                                   ),
                                   child: Column(
@@ -1355,7 +1336,7 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                                         _pollQuestionController.text.trim().isNotEmpty
                                             ? _pollQuestionController.text.trim()
                                             : (isAr ? '(سؤال الاستطلاع)' : '(Poll Question)'),
-                                        style: GoogleFonts.cairo(fontSize: 13, fontWeight: FontWeight.bold),
+                                        style: adminText(context, fontSize: 13, fontWeight: FontWeight.bold),
                                       ),
                                       const Divider(height: 14),
                                       ..._pollOptionControllers
@@ -1367,7 +1348,7 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                                                   children: [
                                                     Icon(Icons.radio_button_unchecked_rounded, size: 14, color: cs.primary),
                                                     const SizedBox(width: 8),
-                                                    Expanded(child: Text(opt, style: GoogleFonts.cairo(fontSize: 12))),
+                                                    Expanded(child: Text(opt, style: adminText(context, fontSize: 12))),
                                                   ],
                                                 ),
                                               )),
@@ -1377,19 +1358,19 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                               ] else ...[
                                 Text(
                                   strings.liveMessagePreview,
-                                  style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold, color: cs.onSurfaceVariant),
+                                  style: adminText(context, fontSize: 12, fontWeight: FontWeight.bold, color: cs.onSurfaceVariant),
                                 ),
                                 const SizedBox(height: 6),
                                 Container(
                                   padding: const EdgeInsets.all(12),
                                   decoration: BoxDecoration(
                                     color: cs.surfaceContainerHigh,
-                                    borderRadius: BorderRadius.circular(14),
+                                    borderRadius: BorderRadius.circular(12),
                                     border: Border.all(color: cs.outlineVariant),
                                   ),
                                   child: SelectableText(
                                     previewText,
-                                    style: GoogleFonts.cairo(fontSize: 13, height: 1.5, color: cs.onSurface),
+                                    style: adminText(context, fontSize: 13, height: 1.5, color: cs.onSurface),
                                   ),
                                 ),
                               ],
@@ -1414,7 +1395,8 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                                           isAr
                                               ? 'البوابة المعتمدة: ${_gatewayConfig.provider.displayName} (إرسال سحابي فوري بالخلفية بدون متصفح)'
                                               : 'Active Gateway: ${_gatewayConfig.provider.displayName} (Instant Background Dispatch without Browser)',
-                                          style: GoogleFonts.cairo(
+                                          style: adminText(
+                                            context,
                                             fontSize: 11,
                                             fontWeight: FontWeight.bold,
                                             color: cs.primary,
@@ -1432,7 +1414,6 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                                   style: FilledButton.styleFrom(
                                     backgroundColor: cs.primary,
                                     foregroundColor: cs.onPrimary,
-                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                                   ),
                                   icon: isSending
                                       ? SizedBox(
@@ -1447,7 +1428,7 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                                         : (_gatewayConfig.isConfigured
                                             ? (isAr ? 'إرسال فوري عبر بوابة ${_gatewayConfig.provider.displayName}' : 'Send via ${_gatewayConfig.provider.displayName}')
                                             : strings.sendTestWhatsApp),
-                                    style: GoogleFonts.cairo(fontSize: isMobile ? 13 : 14, fontWeight: FontWeight.bold),
+                                    style: adminText(context, fontSize: isMobile ? 13 : 14, fontWeight: FontWeight.bold),
                                   ),
                                   onPressed: (!isValidPhone || isSending)
                                       ? null
@@ -1478,7 +1459,7 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                                                         _campaignMediaUploading
                                                             ? strings.campaignMediaUploading
                                                             : strings.campaignMediaRequired,
-                                                        style: GoogleFonts.cairo(),
+                                                        style: adminText(context),
                                                       ),
                                                       behavior: SnackBarBehavior.floating,
                                                     ),
@@ -1510,9 +1491,8 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                                                       isAr
                                                           ? 'تم إرسال رسالة الاختبار بنجاح عبر بوابة ${_gatewayConfig.provider.displayName}! 🚀'
                                                           : 'Test message sent successfully via ${_gatewayConfig.provider.displayName}! 🚀',
-                                                      style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+                                                      style: adminText(context, fontWeight: FontWeight.bold),
                                                     ),
-                                                    backgroundColor: cs.primary,
                                                     behavior: SnackBarBehavior.floating,
                                                   ),
                                                 );
@@ -1524,7 +1504,7 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                                                   SnackBar(
                                                     content: Text(
                                                       result.error ?? (isAr ? 'فشل الإرسال عبر البوابة' : 'Failed to send via Gateway'),
-                                                      style: GoogleFonts.cairo(),
+                                                      style: adminText(context),
                                                     ),
                                                     backgroundColor: cs.error,
                                                     behavior: SnackBarBehavior.floating,
@@ -1555,7 +1535,6 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                                               messenger.showSnackBar(
                                                 SnackBar(
                                                   content: Text(strings.testMessageSentSuccess),
-                                                  backgroundColor: cs.primary,
                                                   behavior: SnackBarBehavior.floating,
                                                 ),
                                               );
@@ -1578,7 +1557,7 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                                     icon: const Icon(Icons.open_in_new_rounded, size: 14),
                                     label: Text(
                                       isAr ? 'أو فتح الرسالة في تطبيق/ويب واتساب يدوياً' : 'Or open manually in WhatsApp Web/App',
-                                      style: GoogleFonts.cairo(fontSize: 11, color: cs.onSurfaceVariant),
+                                      style: adminText(context, fontSize: 11, color: cs.onSurfaceVariant),
                                     ),
                                     onPressed: (!isValidPhone || isSending)
                                         ? null
@@ -1596,12 +1575,11 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                               OutlinedButton.icon(
                                 style: OutlinedButton.styleFrom(
                                   padding: const EdgeInsets.symmetric(vertical: 12),
-                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                                 ),
                                 icon: const Icon(Icons.person_add_alt_1_rounded, size: 18),
                                 label: Text(
                                   strings.addCustomRecipient,
-                                  style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold),
+                                  style: adminText(context, fontSize: 12, fontWeight: FontWeight.bold),
                                 ),
                                 onPressed: isValidPhone
                                     ? () {
@@ -1627,7 +1605,6 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                                         ScaffoldMessenger.of(context).showSnackBar(
                                           SnackBar(
                                             content: Text(isAr ? 'تمت إضافة الرقم إلى قائمة المستلمين وتحديده' : 'Contact added and selected in audience queue'),
-                                            backgroundColor: cs.primary,
                                             behavior: SnackBarBehavior.floating,
                                           ),
                                         );
@@ -1693,17 +1670,16 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
       downloadFileBytes(bytes: fileBytes, fileName: fileName);
 
       if (mounted) {
-        final cs = Theme.of(context).colorScheme;
+        final cs = adminColors(context);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Row(
               children: [
-                Icon(Icons.check_circle_rounded, color: cs.onPrimary, size: 20),
+                Icon(Icons.check_circle_rounded, color: cs.onInverseSurface, size: 20),
                 const SizedBox(width: 10),
-                Text('${strings.success}: $fileName', style: TextStyle(color: cs.onPrimary)),
+                Text('${strings.success}: $fileName'),
               ],
             ),
-            backgroundColor: cs.primary,
             behavior: SnackBarBehavior.floating,
           ),
         );
@@ -1738,17 +1714,16 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
     downloadFileBytes(bytes: bytes, fileName: fileName);
 
     if (mounted) {
-      final cs = Theme.of(context).colorScheme;
+      final cs = adminColors(context);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Row(
             children: [
-              Icon(Icons.contact_phone_rounded, color: cs.onSecondary, size: 20),
+              Icon(Icons.contact_phone_rounded, color: cs.onInverseSurface, size: 20),
               const SizedBox(width: 10),
-              Text('${strings.success}: $fileName', style: TextStyle(color: cs.onSecondary)),
+              Text('${strings.success}: $fileName'),
             ],
           ),
-          backgroundColor: cs.secondary,
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -1796,7 +1771,7 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
       builder: (dialogCtx) {
         return Dialog(
           backgroundColor: cs.surface,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
           insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 680, maxHeight: 720),
@@ -1818,7 +1793,8 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                         backgroundColor: cs.primaryContainer,
                         child: Text(
                           customer.name.isNotEmpty ? customer.name.characters.first : 'ع',
-                          style: GoogleFonts.cairo(
+                          style: adminText(
+                            context,
                             fontSize: 18,
                             fontWeight: FontWeight.bold,
                             color: cs.onPrimaryContainer,
@@ -1832,7 +1808,7 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                           children: [
                             Text(
                               customer.name.isNotEmpty ? customer.name : (isAr ? 'عميل بدون اسم' : 'Unnamed Customer'),
-                              style: GoogleFonts.cairo(fontSize: 16, fontWeight: FontWeight.bold, color: cs.onSurface),
+                              style: adminText(context, fontSize: 16, fontWeight: FontWeight.bold, color: cs.onSurface),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
@@ -1844,7 +1820,7 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                                 children: [
                                   Text(
                                     customer.rawPhone,
-                                    style: GoogleFonts.robotoMono(fontSize: 13, color: cs.onSurfaceVariant),
+                                    style: adminText(context, fontSize: 13, color: cs.onSurfaceVariant),
                                   ),
                                   if (customer.isWhatsAppActive != null) ...[
                                     const SizedBox(width: 6),
@@ -1912,7 +1888,7 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                               const SizedBox(height: 8),
                               Text(
                                 isAr ? 'لا توجد فواتير مسجلة في قاعدة البيانات' : 'No recorded transactions found',
-                                style: GoogleFonts.cairo(color: cs.onSurfaceVariant),
+                                style: adminText(context, color: cs.onSurfaceVariant),
                               ),
                             ],
                           ),
@@ -1941,7 +1917,7 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                     children: [
                       OutlinedButton.icon(
                         icon: const Icon(Icons.phone_rounded, size: 16),
-                        label: Text(strings.callCustomerPhone, style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
+                        label: Text(strings.callCustomerPhone, style: adminText(context, fontWeight: FontWeight.bold)),
                         onPressed: () async {
                           final uri = Uri.parse('tel:${customer.rawPhone}');
                           if (await canLaunchUrl(uri)) {
@@ -1952,7 +1928,7 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                       const SizedBox(width: 8),
                       FilledButton.icon(
                         icon: const Icon(Icons.send_rounded, size: 16),
-                        label: Text(strings.sendDirectWhatsApp, style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
+                        label: Text(strings.sendDirectWhatsApp, style: adminText(context, fontWeight: FontWeight.bold)),
                         onPressed: () {
                           Navigator.of(dialogCtx).pop();
                           _launchWhatsAppCampaign(
@@ -2009,7 +1985,7 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
                   color: cs.primaryContainer.withValues(alpha: 0.4),
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(12),
                 ),
                 child: Icon(Icons.receipt_long_rounded, size: 18, color: cs.primary),
               ),
@@ -2020,11 +1996,11 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                   children: [
                     Text(
                       receiptNum.isNotEmpty ? '${isAr ? "فاتورة رقم" : "Receipt #"} $receiptNum' : (isAr ? 'فاتورة بدون رقم' : 'Receipt'),
-                      style: GoogleFonts.cairo(fontSize: 13, fontWeight: FontWeight.bold, color: cs.onSurface),
+                      style: adminText(context, fontSize: 13, fontWeight: FontWeight.bold, color: cs.onSurface),
                     ),
                     Text(
                       dateStr,
-                      style: GoogleFonts.cairo(fontSize: 11, color: cs.onSurfaceVariant),
+                      style: adminText(context, fontSize: 11, color: cs.onSurfaceVariant),
                     ),
                   ],
                 ),
@@ -2033,11 +2009,11 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
                   color: cs.secondaryContainer,
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(12),
                 ),
                 child: Text(
                   '${spendVal.toStringAsFixed(1)} ${isAr ? "ج.م" : "EGP"}',
-                  style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold, color: cs.onSecondaryContainer),
+                  style: adminText(context, fontSize: 12, fontWeight: FontWeight.bold, color: cs.onSecondaryContainer),
                 ),
               ),
             ],
@@ -2048,7 +2024,7 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
               children: [
                 Icon(Icons.storefront_rounded, size: 14, color: cs.onSurfaceVariant),
                 const SizedBox(width: 4),
-                Text(branch, style: GoogleFonts.cairo(fontSize: 12, color: cs.onSurfaceVariant)),
+                Text(branch, style: adminText(context, fontSize: 12, color: cs.onSurfaceVariant)),
               ],
             ),
           ],
@@ -2068,7 +2044,7 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                   Flexible(
                     child: Text(
                       prizeWon,
-                      style: GoogleFonts.cairo(fontSize: 11, fontWeight: FontWeight.bold, color: cs.onTertiaryContainer),
+                      style: adminText(context, fontSize: 11, fontWeight: FontWeight.bold, color: cs.onTertiaryContainer),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -2090,11 +2066,11 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                   decoration: BoxDecoration(
                     color: cs.surfaceContainerHighest,
-                    borderRadius: BorderRadius.circular(6),
+                    borderRadius: BorderRadius.circular(8),
                   ),
                   child: Text(
                     '$itQty × $itName',
-                    style: GoogleFonts.cairo(fontSize: 10, color: cs.onSurfaceVariant),
+                    style: adminText(context, fontSize: 10, color: cs.onSurfaceVariant),
                   ),
                 );
               }).toList(),
@@ -2128,13 +2104,13 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                 const SizedBox(width: 4),
                 Text(
                   value,
-                  style: GoogleFonts.cairo(fontSize: 13, fontWeight: FontWeight.bold, color: cs.onSurface),
+                  style: adminText(context, fontSize: 13, fontWeight: FontWeight.bold, color: cs.onSurface),
                 ),
               ],
             ),
             Text(
               label,
-              style: GoogleFonts.cairo(fontSize: 10, color: cs.onSurfaceVariant),
+              style: adminText(context, fontSize: 10, color: cs.onSurfaceVariant),
             ),
           ],
         ),
@@ -2147,7 +2123,7 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
     final strings = AppStrings.of(ref);
     final isAr = ref.watch(localeProvider).languageCode == 'ar';
     final canManageWebhook = ref.watch(isAdminProvider);
-    final cs = Theme.of(context).colorScheme;
+    final cs = adminColors(context);
     final screenWidth = MediaQuery.of(context).size.width;
     final isMobile = screenWidth < 768;
     final firestore = ref.watch(firestoreProvider);
@@ -2267,105 +2243,38 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Row(
-                              children: [
-                                Container(
-                                  padding: EdgeInsets.all(isMobile ? 10 : 12),
-                                  decoration: BoxDecoration(
-                                    color: cs.primaryContainer,
-                                    borderRadius: BorderRadius.circular(16),
-                                  ),
-                                  child: Icon(Icons.forum_rounded, color: cs.onPrimaryContainer, size: isMobile ? 24 : 28),
+                            AdminPageHeader(
+                              title: isAr ? 'تسويق وتواصل العملاء' : 'Customer Outreach & Marketing',
+                              subtitle: isAr ? 'إدارة قاعدة بيانات المتسوقين وتخصيص حملات الرسائل' : 'Manage shopper audience and direct marketing campaigns',
+                              actions: [
+                                M3ConnectedActionGroup(
+                                  height: 40,
+                                  borderRadius: 12,
+                                  actions: [
+                                    M3ConnectedActionItem(
+                                      label: isAr ? 'الشاشة' : 'Screen',
+                                      icon: Icons.screenshot_monitor_rounded,
+                                      isPrimary: true,
+                                      onPressed: () {
+                                        showDialog(
+                                          context: context,
+                                          builder: (ctx) => WhatsAppScreenshotDialog(
+                                            config: _gatewayConfig,
+                                            strings: strings,
+                                            isAr: isAr,
+                                          ),
+                                        );
+                                      },
+                                    ),
+                                    M3ConnectedActionItem(
+                                      label: isAr ? 'إعدادات' : 'Settings',
+                                      icon: Icons.tune_rounded,
+                                      onPressed: () => _openGatewaySettings(strings, isAr),
+                                    ),
+                                  ],
                                 ),
-                                const SizedBox(width: 14),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        isAr ? 'تسويق وتواصل العملاء' : 'Customer Outreach & Marketing',
-                                        style: GoogleFonts.cairo(
-                                          fontSize: isMobile ? 16 : 22,
-                                          fontWeight: FontWeight.bold,
-                                          color: cs.onSurface,
-                                        ),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        isAr ? 'إدارة قاعدة بيانات المتسوقين وتخصيص حملات الرسائل' : 'Manage shopper audience and direct marketing campaigns',
-                                        style: GoogleFonts.cairo(
-                                          fontSize: isMobile ? 11 : 13,
-                                          color: cs.onSurfaceVariant,
-                                        ),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                if (!isMobile) ...[
-                                  const SizedBox(width: 12),
-                                  M3ConnectedActionGroup(
-                                    height: 40,
-                                    borderRadius: 12,
-                                    actions: [
-                                      M3ConnectedActionItem(
-                                        label: isAr ? 'الشاشة' : 'Screen',
-                                        icon: Icons.screenshot_monitor_rounded,
-                                        isPrimary: true,
-                                        onPressed: () {
-                                          showDialog(
-                                            context: context,
-                                            builder: (ctx) => WhatsAppScreenshotDialog(
-                                              config: _gatewayConfig,
-                                              strings: strings,
-                                              isAr: isAr,
-                                            ),
-                                          );
-                                        },
-                                      ),
-                                      M3ConnectedActionItem(
-                                        label: isAr ? 'إعدادات' : 'Settings',
-                                        icon: Icons.tune_rounded,
-                                        onPressed: () => _openGatewaySettings(strings, isAr),
-                                      ),
-                                    ],
-                                  ),
-                                ],
                               ],
                             ),
-                            if (isMobile) ...[
-                              const SizedBox(height: 10),
-                              M3ConnectedActionGroup(
-                                height: 38,
-                                borderRadius: 10,
-                                isExpanded: true,
-                                actions: [
-                                  M3ConnectedActionItem(
-                                    label: isAr ? 'الشاشة' : 'Screen',
-                                    icon: Icons.screenshot_monitor_rounded,
-                                    isPrimary: true,
-                                    onPressed: () {
-                                      showDialog(
-                                        context: context,
-                                        builder: (ctx) => WhatsAppScreenshotDialog(
-                                          config: _gatewayConfig,
-                                          strings: strings,
-                                          isAr: isAr,
-                                        ),
-                                      );
-                                    },
-                                  ),
-                                  M3ConnectedActionItem(
-                                    label: isAr ? 'إعدادات' : 'Settings',
-                                    icon: Icons.tune_rounded,
-                                    onPressed: () => _openGatewaySettings(strings, isAr),
-                                  ),
-                                ],
-                              ),
-                            ],
                             const SizedBox(height: 14),
 
                             // Main View Switcher (Audience vs Live Outbox)
@@ -2563,7 +2472,7 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
         padding: const EdgeInsets.all(32),
         decoration: BoxDecoration(
           color: cs.surfaceContainerLow,
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(16),
           border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.5)),
         ),
         child: Center(
@@ -2580,7 +2489,8 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
               const SizedBox(height: 16),
               Text(
                 message,
-                style: GoogleFonts.cairo(
+                style: adminText(
+                  context,
                   fontSize: 16,
                   fontWeight: FontWeight.bold,
                   color: cs.onSurfaceVariant,
@@ -2665,7 +2575,7 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
       padding: EdgeInsets.symmetric(horizontal: isCompact ? 12 : 16, vertical: isCompact ? 12 : 16),
       decoration: BoxDecoration(
         color: cs.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.5)),
       ),
       child: Row(
@@ -2686,7 +2596,8 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
               children: [
                 Text(
                   item.title,
-                  style: GoogleFonts.cairo(
+                  style: adminText(
+                    context,
                     fontSize: isCompact ? 11 : 12,
                     fontWeight: FontWeight.w600,
                     color: cs.onSurfaceVariant,
@@ -2700,7 +2611,8 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                   alignment: AlignmentDirectional.centerStart,
                   child: Text(
                     item.value,
-                    style: GoogleFonts.cairo(
+                    style: adminText(
+                      context,
                       fontSize: isCompact ? 16 : 18,
                       fontWeight: FontWeight.bold,
                       color: cs.onSurface,
@@ -2775,7 +2687,8 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                 Flexible(
                   child: Text(
                     label,
-                    style: GoogleFonts.cairo(
+                    style: adminText(
+                      context,
                       fontSize: 12.5,
                       fontWeight: isFiltered ? FontWeight.bold : FontWeight.w600,
                       color: isFiltered ? cs.onPrimaryContainer : cs.onSurface,
@@ -2860,7 +2773,8 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                 Flexible(
                   child: Text(
                     label,
-                    style: GoogleFonts.cairo(
+                    style: adminText(
+                      context,
                       fontSize: 12.5,
                       fontWeight: isFiltered ? FontWeight.bold : FontWeight.w600,
                       color: isFiltered ? cs.onPrimaryContainer : cs.onSurface,
@@ -2940,7 +2854,8 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                 Flexible(
                   child: Text(
                     label,
-                    style: GoogleFonts.cairo(
+                    style: adminText(
+                      context,
                       fontSize: 12.5,
                       fontWeight: isFiltered ? FontWeight.bold : FontWeight.w600,
                       color: isFiltered ? cs.onPrimaryContainer : cs.onSurface,
@@ -2993,7 +2908,7 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: cs.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.5)),
       ),
       child: isMobile
@@ -3017,7 +2932,7 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                     icon: const Icon(Icons.filter_alt_off_rounded, size: 16),
                     label: Text(
                       isAr ? 'إعادة ضبط كافة الفلاتر' : 'Reset All Filters',
-                      style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold),
+                      style: adminText(context, fontSize: 12, fontWeight: FontWeight.bold),
                     ),
                     onPressed: () {
                       setState(() {
@@ -3090,22 +3005,15 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
     return Container(
       decoration: BoxDecoration(
         color: cs.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.5)),
-        boxShadow: [
-          BoxShadow(
-            color: cs.shadow.withValues(alpha: 0.04),
-            blurRadius: 10,
-            offset: const Offset(0, 2),
-          ),
-        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           // Header Bar of the Studio
           InkWell(
-            borderRadius: BorderRadius.circular(20),
+            borderRadius: BorderRadius.circular(16),
             onTap: () => setState(() => _isComposerExpanded = !_isComposerExpanded),
             child: Padding(
               padding: EdgeInsets.symmetric(horizontal: isMobile ? 14 : 20, vertical: isMobile ? 12 : 16),
@@ -3126,7 +3034,8 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                       children: [
                         Text(
                           strings.composeWhatsAppCampaign,
-                          style: GoogleFonts.cairo(
+                          style: adminText(
+                            context,
                             fontSize: isMobile ? 14 : 16,
                             fontWeight: FontWeight.bold,
                             color: cs.onSurface,
@@ -3138,7 +3047,8 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                           isAr
                               ? 'صياغة العرض وإرسال تتابعي للعملاء'
                               : 'Personalize campaign message & dispatch queue',
-                          style: GoogleFonts.cairo(
+                          style: adminText(
+                            context,
                             fontSize: isMobile ? 11 : 12,
                             color: cs.onSurfaceVariant,
                           ),
@@ -3155,14 +3065,13 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                       backgroundColor: cs.primary,
                       foregroundColor: cs.onPrimary,
                       padding: EdgeInsets.symmetric(horizontal: isMobile ? 10 : 16, vertical: isMobile ? 8 : 10),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                     ),
                     icon: const Icon(Icons.send_rounded, size: 16),
                     label: Text(
                       isMobile
                           ? '(${targetContacts.length})'
                           : '${isAr ? "إرسال الحملة" : "Send Campaign"} (${targetContacts.length})',
-                      style: GoogleFonts.cairo(fontSize: isMobile ? 12 : 13, fontWeight: FontWeight.bold),
+                      style: adminText(context, fontSize: isMobile ? 12 : 13, fontWeight: FontWeight.bold),
                     ),
                     onPressed: () => _launchWhatsAppCampaign(
                       targetContacts: targetContacts,
@@ -3250,7 +3159,7 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                               const SizedBox(width: 8),
                               Text(
                                 isAr ? 'استطلاع رأي تفاعلي' : 'Interactive WhatsApp Poll',
-                                style: GoogleFonts.cairo(fontSize: 13, fontWeight: FontWeight.bold),
+                                style: adminText(context, fontSize: 13, fontWeight: FontWeight.bold),
                               ),
                             ],
                           ),
@@ -3262,16 +3171,13 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                               labelText: isAr ? 'سؤال الاستطلاع' : 'Poll Question',
                               hintText: isAr ? 'مثال: ما رأيك في هدايا العرض؟' : 'e.g. Which branch do you prefer?',
                               prefixIcon: const Icon(Icons.help_outline_rounded, size: 20),
-                              filled: true,
-                              fillColor: cs.surfaceContainerLow,
-                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
                             ),
-                            style: GoogleFonts.cairo(fontSize: 13, fontWeight: FontWeight.w600),
+                            style: adminText(context, fontSize: 13, fontWeight: FontWeight.w600),
                           ),
                           const SizedBox(height: 12),
                           Text(
                             isAr ? 'خيارات التصويت المتاحة:' : 'Poll Choices for Customer:',
-                            style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold, color: cs.onSurfaceVariant),
+                            style: adminText(context, fontSize: 12, fontWeight: FontWeight.bold, color: cs.onSurfaceVariant),
                           ),
                           const SizedBox(height: 8),
                           ...List.generate(_pollOptionControllers.length, (optIdx) {
@@ -3284,7 +3190,7 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                                     backgroundColor: cs.primaryContainer,
                                     child: Text(
                                       '${optIdx + 1}',
-                                      style: GoogleFonts.robotoMono(fontSize: 11, fontWeight: FontWeight.bold, color: cs.onPrimaryContainer),
+                                      style: adminText(context, fontSize: 11, fontWeight: FontWeight.bold, color: cs.onPrimaryContainer),
                                     ),
                                   ),
                                   const SizedBox(width: 8),
@@ -3294,12 +3200,9 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                                       onChanged: (_) => setState(() {}),
                                       decoration: InputDecoration(
                                         hintText: isAr ? 'الخيار رقم ${optIdx + 1}' : 'Option ${optIdx + 1}',
-                                        filled: true,
-                                        fillColor: cs.surfaceContainerLow,
                                         contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                                       ),
-                                      style: GoogleFonts.cairo(fontSize: 12),
+                                      style: adminText(context, fontSize: 12),
                                     ),
                                   ),
                                   if (_pollOptionControllers.length > 2)
@@ -3318,7 +3221,7 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                           if (_pollOptionControllers.length < 12)
                             TextButton.icon(
                               icon: const Icon(Icons.add_rounded, size: 18),
-                              label: Text(isAr ? 'إضافة خيار تصويت' : 'Add Poll Option', style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
+                              label: Text(isAr ? 'إضافة خيار تصويت' : 'Add Poll Option', style: adminText(context, fontWeight: FontWeight.bold)),
                               onPressed: () {
                                 setState(() {
                                   _pollOptionControllers.add(TextEditingController());
@@ -3330,7 +3233,7 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                             contentPadding: EdgeInsets.zero,
                             title: Text(
                               isAr ? 'السماح باختيارات متعددة في التصويت' : 'Allow multiple poll answers',
-                              style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold),
+                              style: adminText(context, fontSize: 12, fontWeight: FontWeight.bold),
                             ),
                             value: _pollMultipleAnswers,
                             activeThumbColor: cs.primary,
@@ -3347,7 +3250,7 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                       _messageMode == MarketingMessageMode.media
                           ? (isAr ? 'صياغة البوستر الترويجي (Caption):' : 'Promotional Caption:')
                           : strings.presetTemplatesTitle,
-                      style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold, color: cs.onSurfaceVariant),
+                      style: adminText(context, fontSize: 12, fontWeight: FontWeight.bold, color: cs.onSurfaceVariant),
                     ),
                     const SizedBox(height: 8),
                     Wrap(
@@ -3356,21 +3259,21 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                       children: [
                         ActionChip(
                           avatar: Icon(Icons.campaign_rounded, size: 16, color: cs.primary),
-                          label: Text(strings.templateNewEvent, style: GoogleFonts.cairo(fontSize: 12)),
+                          label: Text(strings.templateNewEvent, style: adminText(context, fontSize: 12)),
                           onPressed: () => _applyPresetTemplate(
                             'أهلاً بك {اسم_العميل}! يسر {الشركة} دعوتك لمهرجان وعروض {الحملة} في فرع {الفرع}. زُرنا اليوم واربح جوائز فورية وقسائم مشتريات قيمة!',
                           ),
                         ),
                         ActionChip(
                           avatar: Icon(Icons.card_giftcard_rounded, size: 16, color: cs.tertiary),
-                          label: Text(strings.templateRewardVoucher, style: GoogleFonts.cairo(fontSize: 12)),
+                          label: Text(strings.templateRewardVoucher, style: adminText(context, fontSize: 12)),
                           onPressed: () => _applyPresetTemplate(
                             'مرحباً {اسم_العميل}، شكراً لتسوقك الدائم لمنتجات {الشركة}. يسعدنا إهداؤك فرصة حصرية في مهرجاننا الجديد {الحملة} بفرع {الفرع}. ننتظرك لتستلم هديتك!',
                           ),
                         ),
                         ActionChip(
                           avatar: Icon(Icons.local_fire_department_rounded, size: 16, color: cs.secondary),
-                          label: Text(strings.templateWeekendOffer, style: GoogleFonts.cairo(fontSize: 12)),
+                          label: Text(strings.templateWeekendOffer, style: adminText(context, fontSize: 12)),
                           onPressed: () => _applyPresetTemplate(
                             'عروض حصرية من {الشركة} لنهاية الأسبوع بفرع {الفرع}! خصومات استثنائية وجوائز فورية بانتظارك في {الحملة}. لا تفوّت الفرصة!',
                           ),
@@ -3387,12 +3290,9 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                     onChanged: (_) => setState(() {}),
                     decoration: InputDecoration(
                       hintText: strings.messageTemplatePlaceholder,
-                      hintStyle: GoogleFonts.cairo(fontSize: 13, color: cs.onSurfaceVariant.withValues(alpha: 0.6)),
-                      filled: true,
-                      fillColor: cs.surface,
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
+                      hintStyle: adminText(context, fontSize: 13, color: cs.onSurfaceVariant.withValues(alpha: 0.6)),
                     ),
-                    style: GoogleFonts.cairo(fontSize: 14, height: 1.5),
+                    style: adminText(context, fontSize: 14, height: 1.5),
                   ),
                   const SizedBox(height: 12),
 
@@ -3403,7 +3303,7 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                           children: [
                             Text(
                               strings.insertVariable,
-                              style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold, color: cs.onSurfaceVariant),
+                              style: adminText(context, fontSize: 12, fontWeight: FontWeight.bold, color: cs.onSurfaceVariant),
                             ),
                             const SizedBox(height: 8),
                             Wrap(
@@ -3422,7 +3322,7 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                           children: [
                             Text(
                               strings.insertVariable,
-                              style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold, color: cs.onSurfaceVariant),
+                              style: adminText(context, fontSize: 12, fontWeight: FontWeight.bold, color: cs.onSurfaceVariant),
                             ),
                             const SizedBox(width: 8),
                             Expanded(
@@ -3460,7 +3360,8 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                                   Expanded(
                                     child: Text(
                                       strings.sendTestMessage,
-                                      style: GoogleFonts.cairo(
+                                      style: adminText(
+                                        context,
                                         fontSize: 13,
                                         fontWeight: FontWeight.bold,
                                         color: cs.onSurface,
@@ -3472,7 +3373,7 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                               const SizedBox(height: 6),
                               Text(
                                 strings.testMessageNotice,
-                                style: GoogleFonts.cairo(fontSize: 11, color: cs.onSurfaceVariant, height: 1.4),
+                                style: adminText(context, fontSize: 11, color: cs.onSurfaceVariant, height: 1.4),
                               ),
                               const SizedBox(height: 10),
                               FilledButton.tonalIcon(
@@ -3480,12 +3381,11 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                                   backgroundColor: cs.primaryContainer,
                                   foregroundColor: cs.onPrimaryContainer,
                                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                                 ),
                                 icon: Icon(Icons.send_to_mobile_rounded, size: 18, color: cs.primary),
                                 label: Text(
                                   isAr ? 'تجربة إرسال' : strings.quickTestSend,
-                                  style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold),
+                                  style: adminText(context, fontSize: 12, fontWeight: FontWeight.bold),
                                 ),
                                 onPressed: () => _showCustomNumberTestDialog(
                                   context: context,
@@ -3515,7 +3415,8 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                                   children: [
                                     Text(
                                       strings.sendTestMessage,
-                                      style: GoogleFonts.cairo(
+                                      style: adminText(
+                                        context,
                                         fontSize: 13,
                                         fontWeight: FontWeight.bold,
                                         color: cs.onSurface,
@@ -3523,7 +3424,7 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                                     ),
                                     Text(
                                       strings.testMessageNotice,
-                                      style: GoogleFonts.cairo(fontSize: 11, color: cs.onSurfaceVariant),
+                                      style: adminText(context, fontSize: 11, color: cs.onSurfaceVariant),
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                     ),
@@ -3536,12 +3437,11 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                                   backgroundColor: cs.primaryContainer,
                                   foregroundColor: cs.onPrimaryContainer,
                                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                                 ),
                                 icon: Icon(Icons.send_to_mobile_rounded, size: 18, color: cs.primary),
                                 label: Text(
                                   isAr ? 'تجربة إرسال' : strings.quickTestSend,
-                                  style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold),
+                                  style: adminText(context, fontSize: 12, fontWeight: FontWeight.bold),
                                 ),
                                 onPressed: () => _showCustomNumberTestDialog(
                                   context: context,
@@ -3577,7 +3477,7 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
         ),
         child: Text(
           tag,
-          style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold, color: cs.primary),
+          style: adminText(context, fontSize: 12, fontWeight: FontWeight.bold, color: cs.primary),
         ),
       ),
     );
@@ -3668,7 +3568,7 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                     textInputAction: TextInputAction.search,
                     decoration: InputDecoration(
                       hintText: searchHint,
-                      hintStyle: GoogleFonts.cairo(fontSize: 13),
+                      hintStyle: adminText(context, fontSize: 13),
                       prefixIcon: IconButton(
                         icon: _isSearching
                             ? const SizedBox(
@@ -3686,10 +3586,7 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                               onPressed: _clearSearch,
                             )
                           : null,
-                      filled: true,
-                      fillColor: cs.surfaceContainerLow,
                       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
                     ),
                   ),
                   const SizedBox(height: 10),
@@ -3706,12 +3603,11 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                           backgroundColor: cs.primary,
                           foregroundColor: cs.onPrimary,
                           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                         ),
                         icon: Icon(supervisorAudience ? Icons.upload_file_rounded : Icons.person_add_rounded, size: 16),
                         label: Text(
                           supervisorAudience ? strings.importCompanySupervisors : (isAr ? 'إضافة عملاء' : 'Add Customers'),
-                          style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold),
+                          style: adminText(context, fontSize: 12, fontWeight: FontWeight.bold),
                         ),
                         onPressed: supervisorAudience
                             ? () => _openSupervisorImportDialog(strings)
@@ -3730,12 +3626,11 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                           backgroundColor: cs.secondaryContainer,
                           foregroundColor: cs.onSecondaryContainer,
                           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                         ),
                         icon: const Icon(Icons.phonelink_ring_rounded, size: 16),
                         label: Text(
                           isAr ? 'فحص الواتساب' : 'Check WhatsApp',
-                          style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold),
+                          style: adminText(context, fontSize: 12, fontWeight: FontWeight.bold),
                         ),
                         onPressed: filteredContacts.isEmpty
                             ? null
@@ -3750,7 +3645,6 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                       OutlinedButton.icon(
                         style: OutlinedButton.styleFrom(
                           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                         ),
                         icon: Icon(
                           allFilteredSelected ? Icons.check_box_rounded : Icons.check_box_outline_blank_rounded,
@@ -3761,7 +3655,7 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                           allFilteredSelected
                               ? (isAr ? 'إلغاء التحديد' : 'Deselect')
                               : (isAr ? 'تحديد الكل' : 'Select All'),
-                          style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold),
+                          style: adminText(context, fontSize: 12, fontWeight: FontWeight.bold),
                         ),
                         onPressed: () {
                           setState(() {
@@ -3784,13 +3678,14 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                           decoration: BoxDecoration(
                             color: cs.primaryContainer,
-                            borderRadius: BorderRadius.circular(10),
+                            borderRadius: BorderRadius.circular(12),
                           ),
                           child: Text(
                             supervisorAudience
                                 ? strings.selectedSupervisorsCount(_selectedContactIds.length)
                                 : strings.selectedCustomersCount(_selectedContactIds.length),
-                            style: GoogleFonts.cairo(
+                            style: adminText(
+                              context,
                               fontSize: 11,
                               fontWeight: FontWeight.bold,
                               color: cs.onPrimaryContainer,
@@ -3884,7 +3779,7 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                       textInputAction: TextInputAction.search,
                       decoration: InputDecoration(
                         hintText: searchHint,
-                        hintStyle: GoogleFonts.cairo(fontSize: 13),
+                        hintStyle: adminText(context, fontSize: 13),
                         prefixIcon: IconButton(
                           icon: _isSearching
                               ? const SizedBox(
@@ -3902,10 +3797,7 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                                 onPressed: _clearSearch,
                               )
                             : null,
-                        filled: true,
-                        fillColor: cs.surfaceContainerLow,
                         contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
                       ),
                     ),
                   ),
@@ -3922,13 +3814,11 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                           backgroundColor: cs.primary,
                           foregroundColor: cs.onPrimary,
                           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                          elevation: 1,
                         ),
                         icon: Icon(supervisorAudience ? Icons.upload_file_rounded : Icons.person_add_rounded, size: 18),
                         label: Text(
                           supervisorAudience ? strings.importCompanySupervisors : (isAr ? 'إضافة عملاء' : 'Add Customers'),
-                          style: GoogleFonts.cairo(fontSize: 13, fontWeight: FontWeight.bold),
+                          style: adminText(context, fontSize: 13, fontWeight: FontWeight.bold),
                         ),
                         onPressed: supervisorAudience
                             ? () => _openSupervisorImportDialog(strings)
@@ -3947,12 +3837,11 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                           backgroundColor: cs.secondaryContainer,
                           foregroundColor: cs.onSecondaryContainer,
                           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                         ),
                         icon: const Icon(Icons.phonelink_ring_rounded, size: 18),
                         label: Text(
                           isAr ? 'فحص الواتساب' : 'Check Active WhatsApp',
-                          style: GoogleFonts.cairo(fontSize: 13, fontWeight: FontWeight.bold),
+                          style: adminText(context, fontSize: 13, fontWeight: FontWeight.bold),
                         ),
                         onPressed: filteredContacts.isEmpty
                             ? null
@@ -3967,7 +3856,6 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                       OutlinedButton.icon(
                         style: OutlinedButton.styleFrom(
                           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                         ),
                         icon: Icon(
                           allFilteredSelected ? Icons.check_box_rounded : Icons.check_box_outline_blank_rounded,
@@ -3978,7 +3866,7 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                           allFilteredSelected
                               ? (isAr ? 'إلغاء التحديد' : 'Deselect')
                               : (isAr ? 'تحديد الكل' : 'Select All'),
-                          style: GoogleFonts.cairo(fontSize: 13, fontWeight: FontWeight.bold),
+                          style: adminText(context, fontSize: 13, fontWeight: FontWeight.bold),
                         ),
                         onPressed: () {
                           setState(() {
@@ -4007,7 +3895,8 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                             supervisorAudience
                                 ? strings.selectedSupervisorsCount(_selectedContactIds.length)
                                 : strings.selectedCustomersCount(_selectedContactIds.length),
-                            style: GoogleFonts.cairo(
+                            style: adminText(
+                              context,
                               fontSize: 12,
                               fontWeight: FontWeight.bold,
                               color: cs.onPrimaryContainer,
@@ -4117,11 +4006,11 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
               child: Container(
                 decoration: BoxDecoration(
                   color: cs.surfaceContainerLow,
-                  borderRadius: BorderRadius.circular(20),
+                  borderRadius: BorderRadius.circular(16),
                   border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.5)),
                 ),
                 child: ClipRRect(
-                  borderRadius: BorderRadius.circular(20),
+                  borderRadius: BorderRadius.circular(16),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -4136,14 +4025,14 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                           columnSpacing: 24,
                           columns: [
                             const DataColumn(label: SizedBox(width: 24)),
-                            DataColumn(label: Text(strings.customerNameField, style: GoogleFonts.cairo(fontWeight: FontWeight.bold))),
-                            DataColumn(label: Text(strings.customerPhoneField, style: GoogleFonts.cairo(fontWeight: FontWeight.bold))),
-                            DataColumn(label: Text(strings.totalReceiptsCountCol, style: GoogleFonts.cairo(fontWeight: FontWeight.bold))),
-                            DataColumn(label: Text(strings.totalSpendAmountCol, style: GoogleFonts.cairo(fontWeight: FontWeight.bold))),
-                            DataColumn(label: Text(strings.prizesWonCol, style: GoogleFonts.cairo(fontWeight: FontWeight.bold))),
-                            DataColumn(label: Text(strings.branchesCol, style: GoogleFonts.cairo(fontWeight: FontWeight.bold))),
-                            DataColumn(label: Text(strings.lastVisitCol, style: GoogleFonts.cairo(fontWeight: FontWeight.bold))),
-                            DataColumn(label: Text(strings.actions, style: GoogleFonts.cairo(fontWeight: FontWeight.bold))),
+                            DataColumn(label: Text(strings.customerNameField, style: adminText(context, fontWeight: FontWeight.bold))),
+                            DataColumn(label: Text(strings.customerPhoneField, style: adminText(context, fontWeight: FontWeight.bold))),
+                            DataColumn(label: Text(strings.totalReceiptsCountCol, style: adminText(context, fontWeight: FontWeight.bold))),
+                            DataColumn(label: Text(strings.totalSpendAmountCol, style: adminText(context, fontWeight: FontWeight.bold))),
+                            DataColumn(label: Text(strings.prizesWonCol, style: adminText(context, fontWeight: FontWeight.bold))),
+                            DataColumn(label: Text(strings.branchesCol, style: adminText(context, fontWeight: FontWeight.bold))),
+                            DataColumn(label: Text(strings.lastVisitCol, style: adminText(context, fontWeight: FontWeight.bold))),
+                            DataColumn(label: Text(strings.actions, style: adminText(context, fontWeight: FontWeight.bold))),
                           ],
                           rows: pagedContacts.map((c) {
                             final isSelected = _selectedContactIds.contains(c.id);
@@ -4182,7 +4071,7 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                                   Tooltip(
                                     message: isAr ? 'عرض سجل فواتير ومعاملات العميل' : 'View customer transactions & receipts',
                                     child: InkWell(
-                                      borderRadius: BorderRadius.circular(10),
+                                      borderRadius: BorderRadius.circular(12),
                                       onTap: () => _showCustomerTransactionsDialog(
                                         context: context,
                                         customer: c,
@@ -4202,7 +4091,7 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                                               backgroundColor: cs.primary.withValues(alpha: 0.15),
                                               child: Text(
                                                 c.name.isNotEmpty ? c.name.characters.first : 'ع',
-                                                style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold, color: cs.primary),
+                                                style: adminText(context, fontSize: 12, fontWeight: FontWeight.bold, color: cs.primary),
                                               ),
                                             ),
                                             const SizedBox(width: 10),
@@ -4213,7 +4102,7 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                                                 children: [
                                                   Text(
                                                     c.name.isNotEmpty ? c.name : (isAr ? 'عميل بدون اسم' : 'Unnamed Customer'),
-                                                    style: GoogleFonts.cairo(fontWeight: FontWeight.w600, fontSize: 13),
+                                                    style: adminText(context, fontWeight: FontWeight.w600, fontSize: 13),
                                                     maxLines: 1,
                                                     overflow: TextOverflow.ellipsis,
                                                   ),
@@ -4225,13 +4114,14 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                                                         color: c.sourceTag == 'excel_import'
                                                             ? cs.tertiaryContainer.withValues(alpha: 0.7)
                                                             : cs.secondaryContainer.withValues(alpha: 0.7),
-                                                        borderRadius: BorderRadius.circular(6),
+                                                        borderRadius: BorderRadius.circular(8),
                                                       ),
                                                       child: Text(
                                                         c.sourceTag == 'excel_import'
                                                             ? strings.excelSourceTag
                                                             : strings.manualSourceTag,
-                                                        style: GoogleFonts.cairo(
+                                                        style: adminText(
+                                                          context,
                                                           fontSize: 10,
                                                           fontWeight: FontWeight.bold,
                                                           color: c.sourceTag == 'excel_import'
@@ -4259,7 +4149,7 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                                       children: [
                                         Text(
                                           c.rawPhone,
-                                          style: GoogleFonts.robotoMono(fontSize: 13, fontWeight: FontWeight.w600),
+                                          style: adminText(context, fontSize: 13, fontWeight: FontWeight.w600),
                                         ),
                                         if (c.isWhatsAppActive != null) ...[
                                           const SizedBox(width: 6),
@@ -4283,7 +4173,7 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                                   Tooltip(
                                     message: isAr ? 'عرض فواتير ومعاملات العميل' : 'View customer transactions & receipts',
                                     child: InkWell(
-                                      borderRadius: BorderRadius.circular(10),
+                                      borderRadius: BorderRadius.circular(12),
                                       onTap: () => _showCustomerTransactionsDialog(
                                         context: context,
                                         customer: c,
@@ -4297,7 +4187,7 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                                         decoration: BoxDecoration(
                                           color: cs.primaryContainer.withValues(alpha: 0.6),
-                                          borderRadius: BorderRadius.circular(10),
+                                          borderRadius: BorderRadius.circular(12),
                                           border: Border.all(color: cs.primary.withValues(alpha: 0.2)),
                                         ),
                                         child: Row(
@@ -4307,7 +4197,7 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                                             const SizedBox(width: 4),
                                             Text(
                                               '${c.totalInvoices}',
-                                              style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 12, color: cs.onPrimaryContainer),
+                                              style: adminText(context, fontWeight: FontWeight.bold, fontSize: 12, color: cs.onPrimaryContainer),
                                             ),
                                           ],
                                         ),
@@ -4319,7 +4209,7 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                                 DataCell(
                                   Text(
                                     '${c.totalSpend.toStringAsFixed(1)} ${isAr ? "ج.م" : "EGP"}',
-                                    style: GoogleFonts.cairo(fontWeight: FontWeight.w600, fontSize: 13),
+                                    style: adminText(context, fontWeight: FontWeight.w600, fontSize: 13),
                                   ),
                                 ),
                                 // Prizes Won
@@ -4331,7 +4221,7 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                                             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                                             decoration: BoxDecoration(
                                               color: cs.tertiaryContainer.withValues(alpha: 0.6),
-                                              borderRadius: BorderRadius.circular(10),
+                                              borderRadius: BorderRadius.circular(12),
                                             ),
                                             child: Row(
                                               mainAxisSize: MainAxisSize.min,
@@ -4341,7 +4231,7 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                                                 Expanded(
                                                   child: Text(
                                                     c.prizesWon.join(', '),
-                                                    style: GoogleFonts.cairo(fontSize: 11, fontWeight: FontWeight.bold, color: cs.onTertiaryContainer),
+                                                    style: adminText(context, fontSize: 11, fontWeight: FontWeight.bold, color: cs.onTertiaryContainer),
                                                     maxLines: 2,
                                                     overflow: TextOverflow.ellipsis,
                                                   ),
@@ -4350,7 +4240,7 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                                             ),
                                           ),
                                         )
-                                      : Text('—', style: GoogleFonts.cairo(color: cs.onSurfaceVariant)),
+                                      : Text('—', style: adminText(context, color: cs.onSurfaceVariant)),
                                 ),
                                 // Visited Branches
                                 DataCell(
@@ -4358,14 +4248,14 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                                     constraints: const BoxConstraints(maxWidth: 180),
                                     child: Text(
                                       c.branches.isNotEmpty ? c.branches.join(', ') : '—',
-                                      style: GoogleFonts.cairo(fontSize: 12),
+                                      style: adminText(context, fontSize: 12),
                                       maxLines: 2,
                                       overflow: TextOverflow.ellipsis,
                                     ),
                                   ),
                                 ),
                                 // Last Visit
-                                DataCell(Text(dateStr, style: GoogleFonts.cairo(fontSize: 12))),
+                                DataCell(Text(dateStr, style: adminText(context, fontSize: 12))),
                                 // Action Buttons (Transactions, WhatsApp, Call)
                                 DataCell(
                                   Row(
@@ -4471,7 +4361,8 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
           // Range counter (e.g. "عرض 1 - 50 من إجمالي 599 عميل")
           Text(
             strings.showingCustomersRange(startIndex + 1, endIndex, totalContacts),
-            style: GoogleFonts.cairo(
+            style: adminText(
+              context,
               fontSize: 12,
               fontWeight: FontWeight.w600,
               color: cs.onSurfaceVariant,
@@ -4488,7 +4379,7 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                 children: [
                   Text(
                     strings.rowsPerPageLabel,
-                    style: GoogleFonts.cairo(fontSize: 12, color: cs.onSurfaceVariant),
+                    style: adminText(context, fontSize: 12, color: cs.onSurfaceVariant),
                   ),
                   const SizedBox(width: 8),
                   M3ActionMenu(
@@ -4509,7 +4400,7 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                             children: [
                               Text(
                                 _rowsPerPage >= 999999 ? strings.allRowsOption : '$_rowsPerPage',
-                                style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold, color: cs.onSurface),
+                                style: adminText(context, fontSize: 12, fontWeight: FontWeight.bold, color: cs.onSurface),
                               ),
                               const SizedBox(width: 4),
                               Icon(Icons.arrow_drop_down_rounded, size: 18, color: cs.onSurfaceVariant),
@@ -4589,7 +4480,7 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                 ),
                 child: Text(
                   strings.pageOfTotal(safeCurrentPage + 1, totalPages < 1 ? 1 : totalPages),
-                  style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold),
+                  style: adminText(context, fontSize: 12, fontWeight: FontWeight.bold),
                 ),
               ),
 
@@ -4660,7 +4551,7 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                     ),
                     Text(
                       strings.pageOfTotal(safeCurrentPage + 1, totalPages < 1 ? 1 : totalPages),
-                      style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold),
+                      style: adminText(context, fontSize: 12, fontWeight: FontWeight.bold),
                     ),
                     IconButton.filledTonal(
                       icon: Icon(isAr ? Icons.chevron_left_rounded : Icons.chevron_right_rounded, size: 20),
@@ -4733,7 +4624,7 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                             backgroundColor: cs.primary.withValues(alpha: 0.15),
                             child: Text(
                               c.name.isNotEmpty ? c.name.characters.first : 'ع',
-                              style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold, color: cs.primary),
+                              style: adminText(context, fontSize: 12, fontWeight: FontWeight.bold, color: cs.primary),
                             ),
                           ),
                         ),
@@ -4757,7 +4648,7 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                                       ),
                                       child: Text(
                                         c.name.isNotEmpty ? c.name : (isAr ? 'عميل بدون اسم' : 'Unnamed Customer'),
-                                        style: GoogleFonts.cairo(fontSize: 13, fontWeight: FontWeight.bold),
+                                        style: adminText(context, fontSize: 13, fontWeight: FontWeight.bold),
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                       ),
@@ -4771,13 +4662,14 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                                         color: c.sourceTag == 'excel_import'
                                             ? cs.tertiaryContainer.withValues(alpha: 0.7)
                                             : cs.secondaryContainer.withValues(alpha: 0.7),
-                                        borderRadius: BorderRadius.circular(6),
+                                        borderRadius: BorderRadius.circular(8),
                                       ),
                                       child: Text(
                                         c.sourceTag == 'excel_import'
                                             ? strings.excelSourceTag
                                             : strings.manualSourceTag,
-                                        style: GoogleFonts.cairo(
+                                        style: adminText(
+                                          context,
                                           fontSize: 9,
                                           fontWeight: FontWeight.bold,
                                           color: c.sourceTag == 'excel_import'
@@ -4794,9 +4686,11 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                                 child: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    Text(
-                                      c.rawPhone,
-                                      style: GoogleFonts.robotoMono(fontSize: 12, color: cs.onSurfaceVariant),
+                                    Flexible(
+                                      child: Text(
+                                        c.rawPhone,
+                                        style: adminText(context, fontSize: 12, color: cs.onSurfaceVariant),
+                                      ),
                                     ),
                                     if (c.isWhatsAppActive != null) ...[
                                       const SizedBox(width: 4),
@@ -4937,7 +4831,7 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
             Flexible(
               child: Text(
                 text,
-                style: GoogleFonts.cairo(fontSize: 11, fontWeight: FontWeight.w600, color: color),
+                style: adminText(context, fontSize: 11, fontWeight: FontWeight.w600, color: color),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),

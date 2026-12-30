@@ -1,5 +1,7 @@
 /*
  * TAG-320: the invitation page (web/join.html, served on /join/<token>).
+ * TAG-328: the same page is /account/password (phone and new password -> code)
+ * and /account/delete (phone -> code -> confirm), both without an invitation.
  *
  * open -> form -> SMS code -> submit -> waiting. The server is portalJoin
  * (functions/portal_join.js); it decides everything, the checks here only give
@@ -57,6 +59,17 @@
       eMember: 'عندك حساب شغال في الشركة دي. ادخل برقم موبايلك وكلمة السر.',
       eNotAllowed: 'الرقم ده على حساب من نوع تاني. استعمل رقم تاني.', eStale: 'وقت التأكيد انتهى. دوس «التالي» لكود جديد.',
       legal: 'الصفحة محمية بـ reCAPTCHA: {p} و{s} من Google.', privacy: 'الخصوصية', terms: 'الشروط',
+      resetTitle: 'كلمة سر جديدة', resetText: 'هنبعتلك كود على رقم حسابك.', newPassword: 'كلمة السر الجديدة',
+      resetDone: 'كلمة السر اتغيّرت', resetDoneText: 'ادخل برقم موبايلك وكلمة السر الجديدة. لو كنت داخل على جهاز تاني، هتدخل من أول وجديد.',
+      deleteTitle: 'حذف الحساب', deleteText: 'اكتب رقم حسابك، وهنبعتلك كود نتأكد بيه.',
+      sureTitle: 'تمسح حسابك؟', sureGone: 'هيتمسح: رقم موبايلك، وكلمة السر، ودخولك على كل الشركات.',
+      sureKept: 'هيفضل: اسمك من غير رقمك، في سجل الشغل اللي عملته.', sureEnd: 'مش هتقدر ترجّعه.',
+      deleteYes: 'حذف', deleteNo: 'إلغاء',
+      deletedTitle: 'الحساب اتمسح', deletedText: 'تقدر تعمل حساب جديد في أي وقت.',
+      closedTitle: 'الحساب اتقفل', closedText: 'رقمك اتمسح، وباقي الحذف بيخلص عند تسهيل.',
+      keptTitle: 'ما مسحناش حاجة', keptText: 'حسابك زي ما هو.',
+      eNoAccount: 'مفيش حساب بالرقم ده.', ePending: 'حسابك لسه مستني الموافقة. كلّم تسهيل.',
+      eAskAdmin: 'حسابك بيعدّل أرصدة، فكلمة السر الجديدة من تسهيل بس.',
     },
     en: {
       loading: 'Opening the invitation', formTitle: 'New account', inviteFor: 'Invitation to an account at',
@@ -87,6 +100,17 @@
       eMember: 'You already have an account at this company. Sign in with your mobile number and password.',
       eNotAllowed: 'This number belongs to another kind of account. Use another number.', eStale: 'The confirmation has expired. Press Next for a new code.',
       legal: 'This page is protected by reCAPTCHA: Google {p} and {s}.', privacy: 'Privacy', terms: 'Terms',
+      resetTitle: 'New password', resetText: 'We will send a code to the number of your account.', newPassword: 'New password',
+      resetDone: 'Password changed', resetDoneText: 'Sign in with your mobile number and the new password. Other devices need to sign in again.',
+      deleteTitle: 'Delete account', deleteText: 'Enter the number of your account. We will send a code to confirm.',
+      sureTitle: 'Delete your account?', sureGone: 'Deleted: your mobile number, your password, and your access to every company.',
+      sureKept: 'Kept: your name without your number, in the log of the work you did.', sureEnd: 'This cannot be undone.',
+      deleteYes: 'Delete', deleteNo: 'Cancel',
+      deletedTitle: 'Account deleted', deletedText: 'You can make a new account at any time.',
+      closedTitle: 'Account closed', closedText: 'Your number is deleted. Tashil will finish the rest.',
+      keptTitle: 'Nothing was deleted', keptText: 'Your account is as it was.',
+      eNoAccount: 'There is no account with this number.', ePending: 'Your account is still waiting for approval. Please contact Tashil.',
+      eAskAdmin: 'Your account can change stock, so only Tashil can give you a new password.',
     },
   };
 
@@ -102,6 +126,21 @@
   function tokenFromPath(path) {
     var m = /^\/join\/([A-Za-z0-9_-]{22})\/?$/.exec(path);
     return m ? m[1] : '';
+  }
+  function modeFromPath(path) {
+    var m = /^\/account\/(password|delete)\/?$/.exec(path);
+    return m ? m[1] : 'join';
+  }
+  // The portal links of lib/main.dart; a test compares the two lists.
+  var PORTAL_ROOTS = ['portal', 'p', 'brand', 'company', 'ops', 'agency', 'operations', 'ep', 'event-portal'];
+  /** Where "sign in" goes after a new password: a portal of this site, or nowhere. */
+  function backPath(search) {
+    var to = new URLSearchParams(search).get('to') || '';
+    var root = '\\/(?:' + PORTAL_ROOTS.join('|') + ')';
+    var pair = '(?:company|slug|event|id)=[A-Za-z0-9_-]+';
+    var query = '\\?' + pair + '(?:&' + pair + ')*';
+    var safe = new RegExp('^' + root + '(?:\\/[A-Za-z0-9_-]+\\/?(?:' + query + ')?|\\/?' + query + ')$');
+    return safe.test(to) ? to : '';
   }
   function latinDigits(v) {
     return String(v)
@@ -139,6 +178,8 @@
     if (reason === 'throttled') return 'busy';
     if (reason === 'phone_required') return 'stale';
     if (reason === 'account_not_allowed') return 'notAllowed';
+    if (code === 'appCheck/fetch-network-error') return 'net';
+    if (code.indexOf('appCheck/') === 0) return 'browser';
     if (code === 'auth/user-disabled') return 'locked';
     if (code === 'auth/invalid-verification-code' || code === 'auth/missing-verification-code') return 'codeWrong';
     if (code === 'auth/code-expired' || code === 'auth/invalid-verification-id') return 'codeOld';
@@ -158,6 +199,7 @@
       TEXT: TEXT, APP_CHECK_KEYS: APP_CHECK_KEYS, appCheckKey: appCheckKey, pickLanguage: pickLanguage,
       tokenFromPath: tokenFromPath, egyptMobile: egyptMobile, personName: personName,
       passwordProblem: passwordProblem, portalPath: portalPath, errorKind: errorKind,
+      modeFromPath: modeFromPath, backPath: backPath, PORTAL_ROOTS: PORTAL_ROOTS,
     };
     return;
   }
@@ -166,6 +208,8 @@
 
   var lang = pickLanguage(navigator.languages || [navigator.language]);
   var T = TEXT[lang];
+  var mode = modeFromPath(location.pathname);
+  var fields = { join: ['name', 'phone', 'password'], password: ['phone', 'password'], delete: ['phone'] }[mode];
   var token = tokenFromPath(location.pathname);
   var company = '';
   var current = null;    // the request on the waiting screen
@@ -184,7 +228,7 @@
   var fail = function (code) { var e = new Error(code); e.code = code; return e; };
 
   function show(id) {
-    ['loading', 'form', 'code', 'done', 'notice'].forEach(function (s) { $('s-' + s).hidden = s !== id; });
+    ['loading', 'form', 'code', 'sure', 'done', 'notice'].forEach(function (s) { $('s-' + s).hidden = s !== id; });
     window.scrollTo(0, 0);
     var h = $('s-' + id).querySelector('h1');
     if (h) h.focus();
@@ -255,8 +299,8 @@
       var key = appCheckKey(r[0].projectId);
       if (!key) throw fail('join/unknown-project');
       var app = r[1].initializeApp(r[0], 'join');
-      r[2].initializeAppCheck(app, { provider: new r[2].ReCaptchaEnterpriseProvider(key), isTokenAutoRefreshEnabled: false });
-      fb = { app: app, join: r[3].httpsCallable(r[3].getFunctions(app, REGION), 'portalJoin', { timeout: CALL_MS }) };
+      var check = r[2].initializeAppCheck(app, { provider: new r[2].ReCaptchaEnterpriseProvider(key), isTokenAutoRefreshEnabled: false });
+      fb = { app: app, check: function () { return r[2].getToken(check); }, join: r[3].httpsCallable(r[3].getFunctions(app, REGION), 'portalJoin', { timeout: CALL_MS }) };
       return fb;
     });
   }
@@ -284,10 +328,18 @@
 
   function start() {
     show('loading');
+    if (mode !== 'join') return openAccount();
     if (!token) return notice('dead');
     var mine = readStore()[token];
     if (mine && mine.id && mine.track) return showStatus(mine);
     return openInvite();
+  }
+  /** No question to the server here, so the device is checked before an SMS is spent. */
+  function openAccount() {
+    return connect().then(function (f) { return timed(f.check()); }).then(function () {
+      show('form');
+      return auth().catch(function () { /* asked for again on Next */ });
+    }).catch(noticeFor);
   }
   function openInvite() {
     return call({ action: 'open', token: token }).then(function (r) {
@@ -305,7 +357,7 @@
   function setError(id, text) {
     $(id + '-err').textContent = text || '';
     var input = $(id);
-    if (!input || id === 'form') return;
+    if (!input || id === 'form' || id === 'sure') return;
     input.setAttribute('aria-invalid', text ? 'true' : 'false');
     input.parentNode.classList.toggle('bad', !!text);
   }
@@ -330,7 +382,7 @@
       password: T[passwordProblem($('password').value, phone)] || '',
     };
     var first = '';
-    ['name', 'phone', 'password'].forEach(function (id) {
+    fields.forEach(function (id) {
       setError(id, bad[id]);
       if (bad[id] && !first) first = id;
     });
@@ -424,8 +476,12 @@
       // The code works once. If only the submit failed, the next press repeats the submit.
       var ready = signedIn ? Promise.resolve() : confirmation.confirm(code).then(function () { signedIn = true; });
       return ready.then(function () {
-        return call({ action: 'submit', token: token, name: personName($('name').value), password: $('password').value });
-      }).then(onSubmitted).catch(function (e) {
+        if (mode === 'delete') {
+          return call({ action: 'deleteCheck' }).then(function (r) { return r.ok ? show('sure') : refusedAccount(r.reason); });
+        }
+        if (mode === 'password') return call({ action: 'resetPassword', password: $('password').value }).then(onReset);
+        return call({ action: 'submit', token: token, name: personName($('name').value), password: $('password').value }).then(onSubmitted);
+      }).catch(function (e) {
         var kind = errorKind(e);
         if (kind === 'stale') { signedIn = false; return backToForm('form', T.eStale); }
         if (kind === 'notAllowed') { signedIn = false; return backToForm('phone', T.eNotAllowed); }
@@ -434,6 +490,57 @@
         if (kind === 'codeWrong') $('otp').focus();
       });
     });
+  }
+  /** What the server says about the account behind a confirmed number. */
+  function refusedAccount(reason) {
+    signedIn = false;
+    if (reason === 'weak_password') return backToForm('password', T.ePass);
+    backToForm('phone', {
+      no_account: T.eNoAccount, person_pending: T.ePending, account_stopped: T.eStopped, ask_admin: T.eAskAdmin,
+    }[reason] || T.eAgain);
+  }
+  function forgetSignIn() {
+    signedIn = false;
+    auth().then(function (a) { return a.sdk.signOut(a.user); }).catch(function () {});
+  }
+  function finished(title, text, name, href) {
+    $('done-title').textContent = title;
+    $('done-text').textContent = text;
+    icon($('done-badge'), name);
+    $('done-company').hidden = $('refresh').hidden = true;
+    $('enter').hidden = !href;
+    if (href) $('enter').setAttribute('href', href);
+    show('done');
+  }
+  function onReset(r) {
+    if (!r.ok) return refusedAccount(r.reason);
+    $('password').value = '';
+    forgetSignIn();
+    finished(T.resetDone, T.resetDoneText, 'ok', backPath(location.search));
+  }
+  function onDelete(ev) {
+    ev.preventDefault();
+    setError('sure', '');
+    working($('delete'), function () { return T.deleteYes; }, function () {
+      return call({ action: 'deleteSelf' }).then(function (r) {
+        if (!r.ok) return refusedAccount(r.reason);
+        try { localStorage.removeItem(STORE); } catch (_) { /* private mode */ }
+        forgetSignIn();
+        if (r.finished) finished(T.deletedTitle, T.deletedText, 'ok');
+        else finished(T.closedTitle, T.closedText, 'lock');
+      }).catch(function (e) {
+        var kind = errorKind(e);
+        if (kind === 'stale') { signedIn = false; return backToForm('form', T.eStale); }
+        if (kind === 'notAllowed') { signedIn = false; return backToForm('phone', T.eNotAllowed); }
+        if (kind === 'browser') return notice('browser');
+        setError('sure', sendError(e));
+      });
+    });
+  }
+  function onKeep() {
+    if (busy) return;
+    forgetSignIn();
+    finished(T.keptTitle, T.keptText, 'ok');
   }
   function onSubmitted(r) {
     if (r.ok) {
@@ -515,6 +622,17 @@
     document.documentElement.lang = lang;
     document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
     document.querySelectorAll('[data-t]').forEach(function (el) { el.textContent = T[el.getAttribute('data-t')]; });
+    if (mode !== 'join') {
+      var reset = mode === 'password';
+      document.title = 'Tashil Gift | ' + (reset ? T.resetTitle : T.deleteTitle);
+      document.querySelector('[data-t=loading]').textContent = T.wait;
+      document.querySelector('[data-t=formTitle]').textContent = reset ? T.resetTitle : T.deleteTitle;
+      document.querySelector('[data-t=password]').textContent = T.newPassword;
+      $('form-text').textContent = reset ? T.resetText : T.deleteText;
+      $('form-text').hidden = false;
+      $('form-company').hidden = $('name-row').hidden = true;
+      $('password-row').hidden = !reset;
+    }
     $('confirm').textContent = T.confirm;
     $('otp').setAttribute('aria-label', T.codeLabel);
     $('eye').setAttribute('aria-label', T.show);
@@ -532,6 +650,8 @@
     $('resend').addEventListener('click', onResend);
     $('change').addEventListener('click', function () { if (!busy) { signedIn = false; show('form'); $('phone').focus(); } });
     $('refresh').addEventListener('click', onRefresh);
+    $('s-sure').addEventListener('submit', onDelete);
+    $('keep').addEventListener('click', onKeep);
     $('retry').addEventListener('click', function () { if (fb || navigator.onLine === false) start(); else location.reload(); });
     $('copy').addEventListener('click', onCopy);
     $('eye').addEventListener('click', onEye);

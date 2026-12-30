@@ -1,9 +1,9 @@
 import 'package:al_mraay/core/constants/ai_models.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:google_fonts/google_fonts.dart';
 import '../../../../core/localization/locale_provider.dart';
 import '../../../../core/services/ai_model_config_service.dart';
+import '../../../../core/theme/admin_look.dart';
 
 class AiModelSwitcherDialog extends ConsumerStatefulWidget {
   const AiModelSwitcherDialog({super.key});
@@ -21,7 +21,7 @@ class AiModelSwitcherDialog extends ConsumerStatefulWidget {
 }
 
 class _AiModelSwitcherDialogState extends ConsumerState<AiModelSwitcherDialog> {
-  ColorScheme get colorScheme => Theme.of(context).colorScheme;
+  ColorScheme get colorScheme => adminColors(context);
 
   late String _selectedPrimaryModel;
   late String _selectedFallbackModel;
@@ -80,19 +80,17 @@ class _AiModelSwitcherDialogState extends ConsumerState<AiModelSwitcherDialog> {
         Navigator.pop(context);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            backgroundColor: colorScheme.tertiary,
             behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
             content: Row(
               children: [
-                const Icon(Icons.bolt_rounded, color: Colors.white, size: 20),
+                Icon(Icons.bolt_rounded, color: adminColors(context).onInverseSurface, size: 20),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
                     isAr
                         ? 'تم تحديث نموذج ووكيل الذكاء الاصطناعي المركزي بنجاح وتطبيقه عبر النظام كاملاً! 🚀'
                         : 'Global AI model & agent updated and propagated successfully! 🚀',
-                    style: GoogleFonts.cairo(fontWeight: FontWeight.bold, color: Colors.white),
+                    style: adminText(context, fontWeight: FontWeight.bold),
                   ),
                 ),
               ],
@@ -105,8 +103,8 @@ class _AiModelSwitcherDialogState extends ConsumerState<AiModelSwitcherDialog> {
         setState(() => _isSaving = false);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            backgroundColor: Theme.of(context).colorScheme.error,
-            content: Text('خطأ في حفظ الإعدادات: $e', style: GoogleFonts.cairo()),
+            backgroundColor: adminColors(context).error,
+            content: Text('خطأ في حفظ الإعدادات: $e', style: adminText(context)),
           ),
         );
       }
@@ -115,12 +113,11 @@ class _AiModelSwitcherDialogState extends ConsumerState<AiModelSwitcherDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
+    final colorScheme = adminColors(context);
     final isAr = ref.isArabic;
 
     return Dialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       backgroundColor: colorScheme.surface,
       insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
       child: ConstrainedBox(
@@ -209,19 +206,10 @@ class _AiModelSwitcherDialogState extends ConsumerState<AiModelSwitcherDialog> {
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: [colorScheme.primary, colorScheme.tertiary],
-              ),
+              color: colorScheme.primary,
               borderRadius: BorderRadius.circular(16),
-              boxShadow: [
-                BoxShadow(
-                  color: colorScheme.primary.withValues(alpha: 0.3),
-                  blurRadius: 8,
-                  offset: const Offset(0, 3),
-                ),
-              ],
             ),
-            child: const Icon(Icons.tune_rounded, color: Colors.white, size: 24),
+            child: Icon(Icons.tune_rounded, color: colorScheme.onPrimary, size: 24),
           ),
           const SizedBox(width: 16),
           Expanded(
@@ -230,7 +218,8 @@ class _AiModelSwitcherDialogState extends ConsumerState<AiModelSwitcherDialog> {
               children: [
                 Text(
                   isAr ? 'إعدادات محرك ووكيل الذكاء الاصطناعي المركزي' : 'Global AI Model & Agent Settings',
-                  style: GoogleFonts.cairo(
+                  style: adminText(
+                    context,
                     fontSize: 17,
                     fontWeight: FontWeight.bold,
                     color: colorScheme.onSurface,
@@ -240,7 +229,8 @@ class _AiModelSwitcherDialogState extends ConsumerState<AiModelSwitcherDialog> {
                   isAr
                       ? 'التحكم الفوري في نموذج Gemini ونمط التدقيق عبر كافة التابلت والكاونترات سحابياً'
                       : 'Real-time cloud control for Gemini model & agent modes across all devices',
-                  style: GoogleFonts.cairo(
+                  style: adminText(
+                    context,
                     fontSize: 12,
                     color: colorScheme.onSurfaceVariant,
                   ),
@@ -270,12 +260,15 @@ class _AiModelSwitcherDialogState extends ConsumerState<AiModelSwitcherDialog> {
           children: [
             Icon(icon, size: 18, color: colorScheme.primary),
             const SizedBox(width: 8),
-            Text(
-              title,
-              style: GoogleFonts.cairo(
-                fontSize: 14.5,
-                fontWeight: FontWeight.bold,
-                color: colorScheme.onSurface,
+            Expanded(
+              child: Text(
+                title,
+                style: adminText(
+                  context,
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.bold,
+                  color: colorScheme.onSurface,
+                ),
               ),
             ),
           ],
@@ -285,7 +278,7 @@ class _AiModelSwitcherDialogState extends ConsumerState<AiModelSwitcherDialog> {
           padding: const EdgeInsetsDirectional.only(start: 26),
           child: Text(
             subtitle,
-            style: GoogleFonts.cairo(fontSize: 11.5, color: colorScheme.onSurfaceVariant),
+            style: adminText(context, fontSize: 11.5, color: colorScheme.onSurfaceVariant),
           ),
         ),
       ],
@@ -304,7 +297,7 @@ class _AiModelSwitcherDialogState extends ConsumerState<AiModelSwitcherDialog> {
             _selectedPrimaryModel = preset.id;
           });
         },
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(12),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 200),
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
@@ -312,7 +305,7 @@ class _AiModelSwitcherDialogState extends ConsumerState<AiModelSwitcherDialog> {
             color: isSelected
                 ? colorScheme.primaryContainer.withValues(alpha: 0.35)
                 : colorScheme.surfaceContainerHighest.withValues(alpha: 0.25),
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(12),
             border: Border.all(
               color: isSelected ? colorScheme.primary : colorScheme.outlineVariant.withValues(alpha: 0.4),
               width: isSelected ? 2 : 1,
@@ -335,7 +328,8 @@ class _AiModelSwitcherDialogState extends ConsumerState<AiModelSwitcherDialog> {
                         Flexible(
                           child: Text(
                             isAr ? preset.titleAr : preset.titleEn,
-                            style: GoogleFonts.cairo(
+                            style: adminText(
+                              context,
                               fontWeight: FontWeight.bold,
                               fontSize: 13.5,
                               color: isSelected ? colorScheme.primary : colorScheme.onSurface,
@@ -358,7 +352,8 @@ class _AiModelSwitcherDialogState extends ConsumerState<AiModelSwitcherDialog> {
                           ),
                           child: Text(
                             preset.badge,
-                            style: GoogleFonts.cairo(
+                            style: adminText(
+                              context,
                               fontSize: 10,
                               fontWeight: FontWeight.bold,
                               color: preset.isLatest ? colorScheme.onTertiaryFixedVariant : colorScheme.onSurfaceVariant,
@@ -370,7 +365,8 @@ class _AiModelSwitcherDialogState extends ConsumerState<AiModelSwitcherDialog> {
                     const SizedBox(height: 2),
                     Text(
                       isAr ? preset.descriptionAr : preset.id,
-                      style: GoogleFonts.cairo(
+                      style: adminText(
+                        context,
                         fontSize: 11,
                         color: colorScheme.onSurfaceVariant,
                       ),
@@ -392,7 +388,7 @@ class _AiModelSwitcherDialogState extends ConsumerState<AiModelSwitcherDialog> {
         onTap: () {
           setState(() => _isCustomModel = true);
         },
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(12),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 200),
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
@@ -400,7 +396,7 @@ class _AiModelSwitcherDialogState extends ConsumerState<AiModelSwitcherDialog> {
             color: _isCustomModel
                 ? colorScheme.primaryContainer.withValues(alpha: 0.35)
                 : colorScheme.surfaceContainerHighest.withValues(alpha: 0.25),
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(12),
             border: Border.all(
               color: _isCustomModel ? colorScheme.primary : colorScheme.outlineVariant.withValues(alpha: 0.4),
               width: _isCustomModel ? 2 : 1,
@@ -420,7 +416,8 @@ class _AiModelSwitcherDialogState extends ConsumerState<AiModelSwitcherDialog> {
                   Expanded(
                     child: Text(
                       isAr ? 'نموذج مخصص (+ Custom Model Identifier)' : 'Custom Model Identifier (+)',
-                      style: GoogleFonts.cairo(
+                      style: adminText(
+                        context,
                         fontWeight: FontWeight.bold,
                         fontSize: 13.5,
                         color: _isCustomModel ? colorScheme.primary : colorScheme.onSurface,
@@ -436,7 +433,8 @@ class _AiModelSwitcherDialogState extends ConsumerState<AiModelSwitcherDialog> {
                     ),
                     child: Text(
                       isAr ? 'أي موديل مستقبلي ✨' : 'Future-Proof ✨',
-                      style: GoogleFonts.cairo(
+                      style: adminText(
+                        context,
                         fontSize: 10,
                         fontWeight: FontWeight.bold,
                         color: colorScheme.primary,
@@ -450,13 +448,12 @@ class _AiModelSwitcherDialogState extends ConsumerState<AiModelSwitcherDialog> {
                 TextField(
                   controller: _customModelController,
                   autofocus: true,
-                  style: GoogleFonts.cairo(fontSize: 13),
+                  style: adminText(context, fontSize: 13),
                   decoration: InputDecoration(
                     hintText: isAr
                         ? 'اكتب اسم الموديل كما في Google AI Studio (مثلاً: ${AiModels.customExamples.take(2).join(', ')}, إلخ)'
                         : 'e.g. ${AiModels.customExamples.join(', ')}',
-                    hintStyle: GoogleFonts.cairo(fontSize: 11.5, color: colorScheme.onSurfaceVariant),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                    hintStyle: adminText(context, fontSize: 11.5, color: colorScheme.onSurfaceVariant),
                     contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                     prefixIcon: const Icon(Icons.code_rounded, size: 18),
                   ),
@@ -478,7 +475,7 @@ class _AiModelSwitcherDialogState extends ConsumerState<AiModelSwitcherDialog> {
         onTap: () {
           setState(() => _selectedAgentMode = mode);
         },
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(12),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 200),
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
@@ -486,7 +483,7 @@ class _AiModelSwitcherDialogState extends ConsumerState<AiModelSwitcherDialog> {
             color: isSelected
                 ? colorScheme.primary.withValues(alpha: 0.12)
                 : colorScheme.surfaceContainerHighest.withValues(alpha: 0.25),
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(12),
             border: Border.all(
               color: isSelected ? colorScheme.primary : colorScheme.outlineVariant.withValues(alpha: 0.4),
               width: isSelected ? 2 : 1,
@@ -503,7 +500,8 @@ class _AiModelSwitcherDialogState extends ConsumerState<AiModelSwitcherDialog> {
               Expanded(
                 child: Text(
                   isAr ? mode.displayNameAr : mode.displayNameEn,
-                  style: GoogleFonts.cairo(
+                  style: adminText(
+                    context,
                     fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
                     fontSize: 13,
                     color: isSelected ? colorScheme.primary : colorScheme.onSurface,
@@ -529,7 +527,7 @@ class _AiModelSwitcherDialogState extends ConsumerState<AiModelSwitcherDialog> {
         child: DropdownButton<String>(
           value: _selectedFallbackModel,
           isExpanded: true,
-          style: GoogleFonts.cairo(fontSize: 13, color: colorScheme.onSurface, fontWeight: FontWeight.bold),
+          style: adminText(context, fontSize: 13, color: colorScheme.onSurface, fontWeight: FontWeight.bold),
           icon: const Icon(Icons.arrow_drop_down_rounded),
           items: const [
             DropdownMenuItem(
@@ -561,32 +559,30 @@ class _AiModelSwitcherDialogState extends ConsumerState<AiModelSwitcherDialog> {
         borderRadius: const BorderRadius.vertical(bottom: Radius.circular(24)),
         border: Border(top: BorderSide(color: colorScheme.outlineVariant.withValues(alpha: 0.4))),
       ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.end,
+      child: Wrap(
+        alignment: WrapAlignment.end,
+        spacing: 12,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        runSpacing: 8,
         children: [
           OutlinedButton(
             onPressed: _isSaving ? null : () => Navigator.pop(context),
             style: OutlinedButton.styleFrom(
               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
             ),
-            child: Text(isAr ? 'إلغاء' : 'Cancel', style: GoogleFonts.cairo()),
+            child: Text(isAr ? 'إلغاء' : 'Cancel', style: adminText(context)),
           ),
-          const SizedBox(width: 12),
           FilledButton.icon(
             onPressed: _isSaving ? null : _handleSave,
             icon: _isSaving
-                ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
                 : const Icon(Icons.cloud_done_rounded, size: 18),
             label: Text(
               isAr ? 'حفظ وتطبيق على السيستم فوراً' : 'Save & Propagate Globally',
-              style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+              style: adminText(context, fontWeight: FontWeight.bold),
             ),
             style: FilledButton.styleFrom(
-              backgroundColor: colorScheme.tertiary,
-              foregroundColor: Colors.white,
               padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
             ),
           ),
         ],

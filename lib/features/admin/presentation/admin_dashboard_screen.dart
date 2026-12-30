@@ -17,7 +17,6 @@ import 'campaign_reports_screen.dart';
 import '../../validation/presentation/invoices_log_screen.dart';
 import '../../client_portal/presentation/client_receipt_upload_screen.dart';
 import '../../company_portal/presentation/company_manager_portal_screen.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/widgets/switch_point_branding.dart';
@@ -43,6 +42,7 @@ import '../../../core/utils/receipt_date_window.dart';
 import '../../../core/utils/responsive.dart';
 import '../../../core/theme/admin_theme.dart';
 import '../../../core/theme/m3_shape_tokens.dart';
+import '../../../core/theme/admin_look.dart';
 
 class AdminDashboardScreen extends ConsumerStatefulWidget {
   const AdminDashboardScreen({super.key});
@@ -52,7 +52,7 @@ class AdminDashboardScreen extends ConsumerStatefulWidget {
 }
 
 class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
-  ColorScheme get colorScheme => Theme.of(context).colorScheme;
+  ColorScheme get colorScheme => adminColors(context);
 
   int _selectedIndex = 0;
   final Set<int> _loadedTabs = {0};
@@ -97,6 +97,10 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
         for (var i = 4; i <= 11; i++) i,
       ];
 
+  /// The pages behind the first buttons of the phone bar. Every other page
+  /// opens from «المزيد», the last button (TAG-342).
+  static const _phoneBarTabs = [0, 1, 2, 5];
+
   void _selectTab(int index) {
     if (_selectedIndex != index) {
       setState(() {
@@ -120,7 +124,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (ctx) {
-        final colorScheme = Theme.of(ctx).colorScheme;
+        final colorScheme = adminColors(ctx);
         final items = [
           (3, Icons.storefront_rounded, strings.navRetailChains),
           if (ref.read(isSuperAdminProvider)) (_usersTab, Icons.group_rounded, strings.navUsers),
@@ -158,7 +162,8 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                           leading: Icon(icon, color: isSelected ? colorScheme.primary : colorScheme.onSurfaceVariant),
                           title: Text(
                             title,
-                            style: GoogleFonts.cairo(
+                            style: adminText(
+                              context,
                               fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
                               color: isSelected ? colorScheme.primary : colorScheme.onSurface,
                             ),
@@ -176,14 +181,16 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                         leading: Icon(Icons.logout_rounded, color: colorScheme.error),
                         title: Text(
                           strings.signOutBtn,
-                          style: GoogleFonts.cairo(
+                          style: adminText(
+                            context,
                             fontWeight: FontWeight.bold,
                             color: colorScheme.error,
                           ),
                         ),
                         subtitle: Text(
                           strings.systemAdminRole,
-                          style: GoogleFonts.cairo(
+                          style: adminText(
+                            context,
                             fontSize: 11,
                             color: colorScheme.onSurfaceVariant,
                           ),
@@ -223,7 +230,6 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
               ? 'تم نسخ رابط العميل والمندوب الموحد للشركة ($slug): $url'
               : '${strings.promoterLinkCopied}: $url',
         ),
-        backgroundColor: colorScheme.onTertiaryFixedVariant,
         behavior: SnackBarBehavior.floating,
       ),
     );
@@ -263,7 +269,6 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
               ? 'تم نسخ كارت دخول بوابة العمليات للواتساب (الرابط + اسم المستخدم)'
               : 'Copied Agency Operations WhatsApp Login Card (URL + Username)',
         ),
-        backgroundColor: colorScheme.primary,
         behavior: SnackBarBehavior.floating,
       ),
     );
@@ -299,7 +304,6 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
               ? 'تم نسخ كارت دخول البوابة التنفيذية للشركة للواتساب (الرابط + اسم المستخدم)'
               : 'Copied Brand Executive WhatsApp Login Card (URL + Username)',
         ),
-        backgroundColor: colorScheme.primary,
         behavior: SnackBarBehavior.floating,
       ),
     );
@@ -317,7 +321,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
         final cs = Theme.of(ctx).colorScheme;
         final isAr = ref.isArabic;
         return AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
           title: Row(
             children: [
               Container(
@@ -332,7 +336,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
               Expanded(
                 child: Text(
                   strings.deleteCampaignConfirmTitle,
-                  style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 17),
+                  style: adminText(context, fontWeight: FontWeight.bold, fontSize: 17),
                 ),
               ),
             ],
@@ -354,12 +358,12 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                   children: [
                     Text(
                       event.eventName,
-                      style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 14, color: cs.primary),
+                      style: adminText(context, fontWeight: FontWeight.bold, fontSize: 14, color: cs.primary),
                     ),
                     const SizedBox(height: 4),
                     Text(
                       '${isAr ? 'الشركة:' : 'Company:'} ${event.targetCompany} • ${isAr ? 'السلسلة:' : 'Chain:'} ${event.retailChainName}',
-                      style: GoogleFonts.cairo(fontSize: 12, color: cs.onSurfaceVariant),
+                      style: adminText(context, fontSize: 12, color: cs.onSurfaceVariant),
                     ),
                   ],
                 ),
@@ -367,25 +371,24 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
               const SizedBox(height: 12),
               Text(
                 strings.deleteCampaignConfirmBody,
-                style: GoogleFonts.cairo(fontSize: 13, color: cs.onSurface),
+                style: adminText(context, fontSize: 13, color: cs.onSurface),
               ),
             ],
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(ctx).pop(false),
-              child: Text(strings.cancel, style: GoogleFonts.cairo(fontWeight: FontWeight.w600)),
+              child: Text(strings.cancel, style: adminText(context, fontWeight: FontWeight.w600)),
             ),
             FilledButton.icon(
               style: FilledButton.styleFrom(
                 backgroundColor: cs.error,
                 foregroundColor: cs.onError,
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
               ),
               onPressed: () => Navigator.of(ctx).pop(true),
               icon: const Icon(Icons.delete_forever_rounded, size: 18),
-              label: Text(strings.deleteCampaignBtn, style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
+              label: Text(strings.deleteCampaignBtn, style: adminText(context, fontWeight: FontWeight.bold)),
             ),
           ],
         );
@@ -440,18 +443,18 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
               const SizedBox(width: 8),
               Text(
                 strings.confirmSignOutTitle,
-                style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+                style: adminText(context, fontWeight: FontWeight.bold),
               ),
             ],
           ),
           content: Text(
             strings.confirmSignOutMsg,
-            style: GoogleFonts.cairo(fontSize: 14),
+            style: adminText(context, fontSize: 14),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(ctx).pop(false),
-              child: Text(strings.cancel, style: GoogleFonts.cairo()),
+              child: Text(strings.cancel, style: adminText(context)),
             ),
             FilledButton(
               style: FilledButton.styleFrom(
@@ -459,7 +462,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                 foregroundColor: cs.onError,
               ),
               onPressed: () => Navigator.of(ctx).pop(true),
-              child: Text(strings.signOutBtn, style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
+              child: Text(strings.signOutBtn, style: adminText(context, fontWeight: FontWeight.bold)),
             ),
           ],
         );
@@ -517,19 +520,20 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                   CircleAvatar(
                     radius: 14,
                     backgroundColor: colorScheme.primary,
-                    child: const Icon(
+                    child: Icon(
                       Icons.person_rounded,
-                      color: Colors.white,
+                      color: colorScheme.onPrimary,
                       size: 16,
                     ),
                   ),
                   const SizedBox(height: 4),
                   Text(
                     strings.systemAdminRole,
-                    maxLines: 1,
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     textAlign: TextAlign.center,
-                    style: GoogleFonts.cairo(
+                    style: adminText(
+                      context,
                       fontSize: 10,
                       fontWeight: FontWeight.bold,
                       color: colorScheme.primary,
@@ -565,7 +569,8 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                 children: [
                   Text(
                     strings.systemAdminRole,
-                    style: GoogleFonts.cairo(
+                    style: adminText(
+                      context,
                       fontWeight: FontWeight.bold,
                       fontSize: 13,
                       color: colorScheme.onSurface,
@@ -575,7 +580,8 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                     sessionEmail,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: GoogleFonts.cairo(
+                    style: adminText(
+                      context,
                       fontSize: 11,
                       color: colorScheme.onSurfaceVariant,
                     ),
@@ -595,7 +601,8 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                       const SizedBox(width: 5),
                       Text(
                         strings.activeSessionLabel,
-                        style: GoogleFonts.cairo(
+                        style: adminText(
+                          context,
                           fontSize: 10,
                           fontWeight: FontWeight.w600,
                           color: colorScheme.onTertiaryFixedVariant,
@@ -623,8 +630,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
+    final colorScheme = adminColors(context);
     FirebaseFirestore? firestore;
     try {
       firestore = ref.watch(firestoreProvider);
@@ -799,10 +805,12 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
       ),
       bottomNavigationBar: isMobile
           ? NavigationBar(
-              selectedIndex: _selectedIndex.clamp(0, 4),
+              selectedIndex: _phoneBarTabs.contains(_selectedIndex)
+                  ? _phoneBarTabs.indexOf(_selectedIndex)
+                  : _phoneBarTabs.length,
               onDestinationSelected: (idx) {
-                if (idx < 4) {
-                  _selectTab(idx);
+                if (idx < _phoneBarTabs.length) {
+                  _selectTab(_phoneBarTabs[idx]);
                 } else {
                   _showMobileMoreSheet(context, strings, isAr);
                 }
@@ -843,7 +851,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
               icon: const Icon(Icons.add_rounded),
               label: Text(
                 isAr ? 'إنشاء حملة' : 'New Campaign',
-                style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+                style: adminText(context, fontWeight: FontWeight.bold),
               ),
             )
           : null,
@@ -968,7 +976,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
   Widget _buildCampaignsList(List<QueryDocumentSnapshot> rawDocs, FirebaseFirestore? firestore, AppStrings strings, bool isAr) {
     final activeCountry = ref.watch(activeCountryProvider);
     final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
+    final colorScheme = adminColors(context);
 
     final allDocs = List<QueryDocumentSnapshot>.from(rawDocs)
       ..sort((a, b) {
@@ -1021,13 +1029,6 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
               color: colorScheme.surfaceContainerLow,
               borderRadius: BorderRadius.circular(28),
               border: Border.all(color: colorScheme.outlineVariant.withValues(alpha: 0.6)),
-              boxShadow: [
-                BoxShadow(
-                  color: colorScheme.shadow.withValues(alpha: 0.04),
-                  blurRadius: 20,
-                  offset: const Offset(0, 8),
-                ),
-              ],
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -1045,22 +1046,21 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                 Text(
                   strings.noEventsFound,
                   textAlign: TextAlign.center,
-                  style: GoogleFonts.cairo(fontSize: 19, fontWeight: FontWeight.bold, color: colorScheme.onSurface),
+                  style: adminText(context, fontSize: 19, fontWeight: FontWeight.bold, color: colorScheme.onSurface),
                 ),
                 const SizedBox(height: 8),
                 Text(
                   isAr ? 'لم يتم العثور على حملات ترويجية مسجلة. ابدأ بإنشاء حملتك الترويجية الأولى وتحديد الشروط.' : 'No promotional campaigns registered yet. Start by creating your first campaign with tailored rules.',
                   textAlign: TextAlign.center,
-                  style: GoogleFonts.cairo(fontSize: 13, color: colorScheme.onSurfaceVariant),
+                  style: adminText(context, fontSize: 13, color: colorScheme.onSurfaceVariant),
                 ),
                 const SizedBox(height: 24),
                 FilledButton.icon(
                   onPressed: _openCreateEventScreen,
                   icon: const Icon(Icons.add_rounded, size: 20),
-                  label: Text(strings.navCreateCampaign, style: GoogleFonts.cairo(fontSize: 15, fontWeight: FontWeight.bold)),
+                  label: Text(strings.navCreateCampaign, style: adminText(context, fontSize: 15, fontWeight: FontWeight.bold)),
                   style: FilledButton.styleFrom(
                     padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                   ),
                 ),
               ],
@@ -1358,7 +1358,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
     required IconData icon,
     required double width,
   }) {
-    final colorScheme = Theme.of(context).colorScheme;
+    final colorScheme = adminColors(context);
     final textTheme = Theme.of(context).textTheme;
     return SizedBox(
       width: width,
@@ -1765,15 +1765,11 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                   child: FilledButton.tonalIcon(
                     onPressed: () => _copyPromoterLink(context, companySlug),
                     icon: const Icon(Icons.qr_code_scanner_rounded, size: 18),
-                    label: Text(strings.copyPromoterLink, style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 13)),
+                    label: Text(strings.copyPromoterLink, style: adminText(context, fontWeight: FontWeight.bold, fontSize: 13)),
                     style: FilledButton.styleFrom(
                       backgroundColor: colorScheme.primaryContainer,
                       foregroundColor: colorScheme.onPrimaryContainer,
                       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        side: BorderSide(color: colorScheme.primary.withValues(alpha: 0.2)),
-                      ),
                     ),
                   ),
                 ),
@@ -1787,12 +1783,11 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                   child: FilledButton.tonalIcon(
                     onPressed: () => _copyAgencyOpsLink(context, companySlug, event: event),
                     icon: const Icon(Icons.store_mall_directory_rounded, size: 18),
-                    label: Text(strings.copyAgencyOpsLink, style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 13)),
+                    label: Text(strings.copyAgencyOpsLink, style: adminText(context, fontWeight: FontWeight.bold, fontSize: 13)),
                     style: FilledButton.styleFrom(
                       backgroundColor: colorScheme.primaryContainer,
                       foregroundColor: colorScheme.onPrimaryContainer,
                       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                     ),
                   ),
                 ),
@@ -1806,12 +1801,11 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                   child: FilledButton.tonalIcon(
                     onPressed: () => _copyBrandExecutiveLink(context, companySlug, event: event),
                     icon: const Icon(Icons.business_center_rounded, size: 18),
-                    label: Text(strings.copyBrandExecutiveLink, style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 13)),
+                    label: Text(strings.copyBrandExecutiveLink, style: adminText(context, fontWeight: FontWeight.bold, fontSize: 13)),
                     style: FilledButton.styleFrom(
                       backgroundColor: colorScheme.secondaryContainer,
                       foregroundColor: colorScheme.onSecondaryContainer,
                       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                     ),
                   ),
                 ),
@@ -1832,12 +1826,11 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                     icon: const Icon(Icons.vpn_key_rounded, size: 18),
                     label: Text(
                       isAr ? 'بيانات الدخول وكارت الواتساب' : 'Portal Login & WhatsApp Card',
-                      style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 13),
+                      style: adminText(context, fontWeight: FontWeight.bold, fontSize: 13),
                     ),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: colorScheme.primary,
                       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                       side: BorderSide(color: colorScheme.primary.withValues(alpha: 0.4)),
                     ),
                   ),
@@ -1858,11 +1851,10 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                       icon: const Icon(Icons.more_horiz_rounded, size: 20),
                       label: Text(
                         isAr ? 'الإجراءات والمعاينة' : 'Actions & Previews',
-                        style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 13),
+                        style: adminText(context, fontWeight: FontWeight.bold, fontSize: 13),
                       ),
                       style: OutlinedButton.styleFrom(
                         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                         side: BorderSide(color: colorScheme.outlineVariant.withValues(alpha: 0.8)),
                       ),
                     );
@@ -1999,7 +1991,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
     required String subtitle,
     required List<Widget> children,
   }) {
-    final colorScheme = Theme.of(context).colorScheme;
+    final colorScheme = adminColors(context);
     final textTheme = Theme.of(context).textTheme;
     return Card.filled(
       margin: EdgeInsets.zero,

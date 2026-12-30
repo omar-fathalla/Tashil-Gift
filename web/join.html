@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!-- TAG-320: the page behind a WhatsApp invitation, /join/<token>. Plain HTML on
-     purpose: it opens fast and adds nothing to the rep page. Logic and texts are
+     purpose, and TAG-328's /account/password and /account/delete: it opens fast and adds nothing to the rep page. Logic and texts are
      in join.js. The tags below are fixed, so a WhatsApp preview never calls the
      server and never shows a company name.
      tool/dev/render_firebase_dev_json.py points og:image at the dev site. -->
@@ -78,6 +78,7 @@
     .err:empty { display: none; }
     .note:has(+ .err:not(:empty)) { display: none; }
     .btn { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 56px; padding: 8px 24px; border: 0; border-radius: 28px; font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; background: var(--md-primary); color: var(--md-on-primary); }
+    .btn.bad { background: var(--md-error); }
     .btn[aria-disabled=true] { opacity: .6; cursor: default; }
     .text { min-height: 48px; padding: 4px 16px; border: 0; border-radius: 24px; background: none; color: var(--md-primary); font: inherit; font-weight: 600; cursor: pointer; }
     .text:disabled { color: var(--md-on-surface-variant); font-weight: 400; cursor: default; }
@@ -127,12 +128,13 @@
 
       <form id="s-form" novalidate hidden>
         <h1 tabindex="-1" data-t="formTitle"></h1>
-        <div class="company">
+        <p id="form-text" hidden></p>
+        <div class="company" id="form-company">
           <svg aria-hidden="true"><use href="#i-company"/></svg>
           <div><small data-t="inviteFor"></small><strong data-company></strong></div>
           <svg aria-hidden="true"><use href="#i-lock"/></svg>
         </div>
-        <div>
+        <div id="name-row">
           <div class="field">
             <svg aria-hidden="true"><use href="#i-user"/></svg>
             <label for="name" data-t="name"></label>
@@ -148,7 +150,7 @@
           </div>
           <div class="err" id="phone-err"></div>
         </div>
-        <div>
+        <div id="password-row">
           <div class="field">
             <svg aria-hidden="true"><use href="#i-lock"/></svg>
             <label for="password" data-t="password"></label>
@@ -184,13 +186,28 @@
         </div>
       </form>
 
+      <form id="s-sure" novalidate hidden>
+        <div class="center">
+          <div class="badge bad"><svg aria-hidden="true"><use href="#i-no"/></svg></div>
+          <h1 tabindex="-1" data-t="sureTitle"></h1>
+        </div>
+        <p data-t="sureGone"></p>
+        <p data-t="sureKept"></p>
+        <p data-t="sureEnd"></p>
+        <div>
+          <div class="err center" id="sure-err" role="alert"></div>
+          <button class="btn bad" type="submit" id="delete" data-t="deleteYes"></button>
+        </div>
+        <div class="links"><button type="button" class="text" id="keep" data-t="deleteNo"></button></div>
+      </form>
+
       <section id="s-done" hidden>
         <div class="center">
           <div class="badge" id="done-badge"><svg aria-hidden="true"><use/></svg></div>
           <h1 tabindex="-1" id="done-title"></h1>
           <p id="done-text"></p>
         </div>
-        <div class="company">
+        <div class="company" id="done-company">
           <svg aria-hidden="true"><use href="#i-company"/></svg>
           <div><small id="done-name"></small><strong data-company></strong></div>
         </div>

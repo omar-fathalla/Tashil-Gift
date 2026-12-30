@@ -10,9 +10,11 @@ import 'package:al_mraay/core/services/e2e_semantics.dart';
 import 'package:al_mraay/core/services/firebase_service.dart';
 import 'package:al_mraay/core/services/retail_chains_service.dart';
 import 'package:al_mraay/core/utils/receipt_branch_resolver.dart';
+import 'package:al_mraay/core/widgets/rep_app_scope.dart';
 import 'package:al_mraay/features/admin/domain/event_model.dart';
 import 'package:al_mraay/features/admin/domain/retail_chain_model.dart';
 import 'package:al_mraay/features/client_portal/domain/rep_branch_store.dart';
+import 'package:al_mraay/features/client_portal/domain/rep_app_host.dart';
 import 'package:al_mraay/features/client_portal/presentation/client_receipt_upload_screen.dart';
 import 'package:al_mraay/features/client_portal/presentation/widgets/campaign_gift_balance_dialog.dart';
 import 'package:al_mraay/features/client_portal/presentation/widgets/promoter_invoices_dialog.dart';
@@ -46,6 +48,7 @@ EventModel _event(
   List<AllocatedPrize> prizes = const [],
   List<PromotionalRuleItem> rules = const [],
   String chain = 'fathalla',
+  bool? everywhere,
 }) =>
     EventModel(
       id: id,
@@ -59,6 +62,7 @@ EventModel _event(
       retailChainId: chain,
       branchIds: [for (final b in branches) b.id],
       branchNames: [for (final b in branches) b.name],
+      isAllBranches: everywhere ?? branches.isEmpty,
       allocatedPrizes: prizes,
       promotionalRules: rules,
       startDate: DateTime(2026, 12, 1),
@@ -82,6 +86,9 @@ class _Chains extends Fake implements RetailChainsService {
     return branchIds.isEmpty ? all : [for (final b in all) if (branchIds.contains(b.id)) b];
   }
 }
+
+void _ignore(Object? _) {}
+void _nothing() {}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -151,6 +158,51 @@ void main() {
       final before = await prefs();
       expect(await load(_event('a', branches: const [])), _mini);
       expect(await prefs(), before);
+    });
+
+    test('TAG-338: an everywhere campaign that names a few branches needs its chain', () async {
+      final e = _event('a', branches: const [_smouha, _mini], everywhere: true);
+      expect(RepBranchStore.needsBranchList(e), isTrue);
+      expect(RepBranchStore.needsBranchList(_event('a')), isFalse);
+      await store.save(_gleem, RepBranchStore.indexFor([_event('a')]), [_event('a')]);
+      final before = await prefs();
+
+      final index = RepBranchStore.indexFor([e], loaded: {
+        'a': [_doc(_smouha), _doc(_mini), _doc(_gleem)],
+      });
+      expect(index.hasOpenEvents, isFalse);
+      expect(index.branches, hasLength(3));
+      expect(await store.load(index, [e]), _gleem);
+      expect(await prefs(), before);
+
+      // Not loaded, or an empty answer: nothing says the branch is not in it.
+      for (final loaded in <Map<String, List<BranchModel>>>[const {}, const {'a': []}]) {
+        final open = RepBranchStore.indexFor([e], loaded: loaded);
+        expect(open.hasOpenEvents, isTrue);
+        expect(await store.load(open, [e]), _gleem);
+        expect(await prefs(), before);
+      }
+    });
+
+    test('TAG-338: what is read for the rep\'s branch, and never under the scan\'s key', () {
+      CampaignBranchScope scan(EventModel e) => CampaignBranchScope.fromEvents([e], primary: e);
+      final both = _event('a', branches: const [_smouha, _mini], everywhere: true);
+      expect(CampaignBranchScope.allOf(both).branchIds, isEmpty);
+      expect(CampaignBranchScope.allOf(both).chainIdsJoined, 'fathalla');
+      expect(CampaignBranchScope.allOf(both).cacheKey, isNot(scan(both).cacheKey));
+      expect(scan(both).branchIds, ['fathalla_211', 'fathalla_212']);
+
+      const noIds = [PortalBranchOption(name: 'فرع سموحة')];
+      expect(CampaignBranchScope.allOf(_event('a', branches: noIds, everywhere: true)).chainIdsJoined, 'fathalla');
+
+      // No chain to read: the named branches stay the known ones, as before.
+      final noChain = _event('a', branches: const [_smouha, _mini], everywhere: true, chain: '');
+      expect(RepBranchStore.needsBranchList(noChain), isFalse);
+      expect(CampaignBranchScope.allOf(noChain).cacheKey, scan(noChain).cacheKey);
+
+      for (final same in [_event('a'), _event('a', branches: const []), _event('a', branches: const [], chain: '')]) {
+        expect(CampaignBranchScope.allOf(same).cacheKey, scan(same).cacheKey);
+      }
     });
 
     test('clearing it forgets the last choice too', () async {
@@ -338,6 +390,38 @@ void main() {
       await open(tester, ClientReceiptUploadScreen(event: everywhere));
       expect(line, findsNothing);
       expect(await prefs(), saved);
+    });
+
+    testWidgets('TAG-338: a branch of the chain the campaign does not name is still shown', (tester) async {
+      const appBar = RepAppHost(onLoadState: _ignore, onChangeCompany: _nothing);
+      final e = _event('a', branches: const [_smouha, _mini], everywhere: true, prizes: [_row(40)]);
+      await store.remember(_gleem);
+      final saved = await prefs();
+      await open(tester, ClientReceiptUploadScreen(event: e));
+      expect(inLine('فرع جليم'), findsOneWidget);
+      expect(await prefs(), saved);
+
+      await open(tester, RepAppScope(child: ClientReceiptUploadScreen(event: e, appHost: appBar)));
+      expect(find.text('فرع جليم'), findsWidgets);
+
+      // No list: the app keeps the name it signed in with.
+      CampaignBranchCache.clear();
+      chains.answer = () async => throw Exception('offline');
+      await open(tester, RepAppScope(child: ClientReceiptUploadScreen(event: e, appHost: appBar)));
+      expect(find.text('فرع جليم'), findsWidgets);
+      expect(await prefs(), saved);
+    });
+
+    testWidgets('TAG-338: all offers, one names a few branches and one names none', (tester) async {
+      for (final e in [
+        _event('a', branches: const [_smouha], everywhere: true, prizes: [_row(12)]),
+        _event('b', branches: const [], prizes: [_row(3)]),
+      ]) {
+        await db.collection('events').doc(e.id).set(e.toFirestore());
+      }
+      await store.remember(_gleem);
+      await open(tester, const ClientReceiptUploadScreen(companySlug: 'co'));
+      expect(inLine('فرع جليم'), findsOneWidget);
     });
 
     testWidgets('all offers: branches of every campaign, no number', (tester) async {
