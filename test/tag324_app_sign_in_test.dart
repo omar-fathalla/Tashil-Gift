@@ -318,6 +318,68 @@ Future<void> _menuSignOut(WidgetTester t) async {
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
+  // TAG-353: flutter test runs without APP_ENV, exactly like the prod build.
+  group('the production app has the rep sign-in alone', () {
+    test('no account controller in production, one in dev', () {
+      expect(repAppAccount(), isNull);
+      expect(repAppAccount(enabled: true), isNotNull);
+    });
+
+    testWidgets('chain, branch and code only, and the code signs in', (t) async {
+      final calls = <String>[];
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = const Size(400, 900);
+      addTearDown(t.view.reset);
+      await t.pumpWidget(
+        ProviderScope(
+          overrides: [
+            firebaseAuthProvider.overrideWithValue(_repAuth),
+            accountControllerProvider.overrideWithValue(repAppAccount()),
+            repAccessServiceProvider.overrideWithValue(
+              RepAccessService(
+                _repAuth,
+                call: (name, data) {
+                  calls.add(name);
+                  return _repServer(name, data);
+                },
+              ),
+            ),
+          ],
+          child: AppRoot(
+            rep: (_) => RepApp(
+              home: RepHomePage(
+                repScreen: (entry, _) =>
+                    Scaffold(body: Text('rep ${entry.slug}')),
+              ),
+            ),
+            account: (_) => throw StateError('no account pages here'),
+          ),
+        ),
+      );
+      await _settle(t);
+      expect(find.byType(RepSignInScreen), findsOneWidget);
+      expect(_key(E2eIds.repSignInCode), findsOneWidget);
+      for (final c in AccountChoice.values) {
+        expect(_choice(c), findsNothing);
+      }
+      await t.enterText(
+        find.descendant(
+          of: _key('${E2eIds.repSignInBranch}-c1'),
+          matching: find.byType(TextField),
+        ),
+        'سموحة',
+      );
+      await _settle(t);
+      await t.enterText(_field(E2eIds.repSignInCode), '48217350');
+      await t.pump();
+      await t.ensureVisible(_key(E2eIds.repSignInSubmit));
+      await t.tap(_key(E2eIds.repSignInSubmit));
+      await _settle(t);
+      expect(find.text('rep acme'), findsOneWidget);
+      expect(calls.toSet(), {'repSignInDirectory', 'repAccess'});
+    });
+  });
+
   group('the choices', () {
     testWidgets('the rep is the default, with the same fields', (t) async {
       final backend = _Backend();

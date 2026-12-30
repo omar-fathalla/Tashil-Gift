@@ -23,6 +23,11 @@ void main() {
       expect(AppVersionConfig.envLabel, 'prod');
     });
 
+    test('people accounts in the rep app: on in dev only (TAG-353)', () {
+      expect(kPeopleAccountsEnabled, kIsDevEnv);
+      expect(kPeopleAccountsEnabled, isFalse);
+    });
+
     test('parse accepts only known values', () {
       expect(parseAppEnvironment(''), AppEnvironment.prod);
       expect(parseAppEnvironment('prod'), AppEnvironment.prod);

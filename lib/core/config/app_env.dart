@@ -44,6 +44,11 @@ AppEnvironment parseAppEnvironment(String raw) {
 /// (or `development`). Use this in `const` expressions.
 const bool kIsDevEnv = kAppEnvRaw == 'dev' || kAppEnvRaw == 'development';
 
+/// TAG-353: company, agency and marketing sign-in in the rep app. On in dev
+/// only: production has neither the server parts nor the tests for it yet, so
+/// the production app shows the rep sign-in alone.
+const bool kPeopleAccountsEnabled = kIsDevEnv;
+
 class AppEnv {
   AppEnv._();
 
