@@ -250,6 +250,6 @@ PR على `dev` ← معاينة على dev ← دمج في `dev` ← تجربة
 
   أبلكيشن المناديب (TAG-239) بنفس الأوامر ومعاها `-t lib/main_rep.dart`، وكود الشركة للتجربة على dev هو `devco-choco`.
 
-  لو الـ flavor و`APP_ENV` مش متطابقين، أو مفيش flavor، التطبيق بيعرض رسالة وما بيكلمش Firebase. الويب ما بيتأثرش بالـ flavor.
+  لو الـ flavor و`APP_ENV` مش متطابقين، أو مفيش flavor، التطبيق بيعرض رسالة وما بيكلمش Firebase. الويب ما بيتأثرش بالـ flavor. ومن TAG-246 البناء نفسه بيفشل لو الـ flavor مختلف عن `APP_ENV` (`android/app/build.gradle.kts`)، ماعدا نسخة الـ emulators (`FIREBASE_EMULATOR=true`). ونسخة debug بس هي اللي مسموح لها HTTP، فنسخة الـ emulators على أندرويد لازم تبقى `--debug`، والبناء بيرفض `FIREBASE_EMULATOR=true` مع profile أو release.
 * إعدادات أندرويد dev مكتوبة بالإيد في `lib/firebase_options_dev.dart`. ما تشغّلش `flutterfire configure`، لأنه بيكتب فوق `lib/firebase_options.dart` بتاع الإنتاج.
 * السكربتات المحلية القديمة اللي كانت بتكلم الإنتاج (`bootstrap-super-admin.js` و `shared_pool_report.js` وغيرهم) اتشالت في TAG-83. إزاي تدي super admin من غيرهم: شوف `docs/05-cloud-functions.md`.
