@@ -131,10 +131,16 @@
     var m = /^\/account\/(password|delete)\/?$/.exec(path);
     return m ? m[1] : 'join';
   }
+  // The portal links of lib/main.dart; a test compares the two lists.
+  var PORTAL_ROOTS = ['portal', 'p', 'brand', 'company', 'ops', 'agency', 'operations', 'ep', 'event-portal'];
   /** Where "sign in" goes after a new password: a portal of this site, or nowhere. */
   function backPath(search) {
     var to = new URLSearchParams(search).get('to') || '';
-    return /^\/(?:portal|ops|ep)\/[A-Za-z0-9_-]+$/.test(to) ? to : '';
+    var root = '\\/(?:' + PORTAL_ROOTS.join('|') + ')';
+    var pair = '(?:company|slug|event|id)=[A-Za-z0-9_-]+';
+    var query = '\\?' + pair + '(?:&' + pair + ')*';
+    var safe = new RegExp('^' + root + '(?:\\/[A-Za-z0-9_-]+\\/?(?:' + query + ')?|\\/?' + query + ')$');
+    return safe.test(to) ? to : '';
   }
   function latinDigits(v) {
     return String(v)
@@ -193,7 +199,7 @@
       TEXT: TEXT, APP_CHECK_KEYS: APP_CHECK_KEYS, appCheckKey: appCheckKey, pickLanguage: pickLanguage,
       tokenFromPath: tokenFromPath, egyptMobile: egyptMobile, personName: personName,
       passwordProblem: passwordProblem, portalPath: portalPath, errorKind: errorKind,
-      modeFromPath: modeFromPath, backPath: backPath,
+      modeFromPath: modeFromPath, backPath: backPath, PORTAL_ROOTS: PORTAL_ROOTS,
     };
     return;
   }
@@ -470,7 +476,9 @@
       // The code works once. If only the submit failed, the next press repeats the submit.
       var ready = signedIn ? Promise.resolve() : confirmation.confirm(code).then(function () { signedIn = true; });
       return ready.then(function () {
-        if (mode === 'delete') return show('sure');
+        if (mode === 'delete') {
+          return call({ action: 'deleteCheck' }).then(function (r) { return r.ok ? show('sure') : refusedAccount(r.reason); });
+        }
         if (mode === 'password') return call({ action: 'resetPassword', password: $('password').value }).then(onReset);
         return call({ action: 'submit', token: token, name: personName($('name').value), password: $('password').value }).then(onSubmitted);
       }).catch(function (e) {

@@ -58,8 +58,8 @@ const numberIsGone = (db) => assert.ok(!JSON.stringify([...db.store]).includes(P
 const reset = (db, who = byPhone(), password = NEW, auth) => call(db, who, { action: "resetPassword", password }, auth);
 const erase = (db, who = bySession(), password = OLD, auth, more = {}) => call(db, who, { action: "deleteSelf", password, ...more }, auth);
 
-test("only the two actions come here", () => {
-  for (const action of ["resetPassword", "deleteSelf"]) assert.ok(isSelfAction({ data: { action } }));
+test("only the own-account actions come here", () => {
+  for (const action of ["resetPassword", "deleteCheck", "deleteSelf"]) assert.ok(isSelfAction({ data: { action } }));
   for (const data of [undefined, {}, { action: "submit" }, { action: "constructor" }]) assert.ok(!isSelfAction({ data }));
 });
 
@@ -128,8 +128,32 @@ test("reset: made an editor between the two reads", async () => {
   assert.equal(await verifyPassword(get(db, "portal_people_secrets/u1"), OLD), true);
 });
 
+test("TAG-346: the check before the confirmation says what the deletion will", async () => {
+  const cases = [
+    [{}, byPhone(), ""],
+    [{ status: "pending" }, byPhone(), "person_pending"],
+    [{ status: "disabled" }, byPhone(), "account_stopped"],
+    [{ phone: "+201099999998" }, byPhone(), "no_account"],
+    [{ status: "disabled", phone: undefined, deleting: true }, byPhone(), ""],
+  ];
+  for (const [person, who, reason] of cases) {
+    const db = await world(person);
+    const auth = fakeAuth();
+    const before = JSON.stringify([...db.store].filter(([k]) => k.startsWith("portal_")));
+    assert.deepEqual(await call(db, who, { action: "deleteCheck" }, auth), reason ? { ok: false, reason } : { ok: true });
+    assert.equal(JSON.stringify([...db.store].filter(([k]) => k.startsWith("portal_"))), before, "nothing changes");
+    assert.deepEqual(auth.calls, []);
+    const r = await erase(db, who, undefined, auth);
+    assert.equal(r.ok ? "" : r.reason, reason, "the same answer from deleteSelf");
+  }
+  const db = await world();
+  for (const who of [null, bySession(), byPhone({ auth_time: NOW / 1000 - 11 * 60 })]) {
+    await assert.rejects(call(db, who, { action: "deleteCheck" }), (e) => e.details.reason === "phone_required");
+  }
+});
+
 test("a number with no account leaves no account behind", async () => {
-  for (const action of ["resetPassword", "deleteSelf"]) {
+  for (const action of ["resetPassword", "deleteCheck", "deleteSelf"]) {
     const db = await world();
     const auth = fakeAuth();
     assert.deepEqual(await call(db, byPhone({}, "new"), { action, password: NEW }, auth), { ok: false, reason: "no_account" });

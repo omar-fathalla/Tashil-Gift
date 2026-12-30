@@ -110,8 +110,19 @@ test("TAG-328: the account pages open the same file, closed the same way", () =>
 });
 
 test("TAG-328: the way back stays on this site's portals", () => {
+  // Every way lib/main.dart opens a portal.
+  const main = fs.readFileSync(path.join(__dirname, "../../lib/main.dart"), "utf8");
+  const parts = main.split(/\n    \/\/ \d+\. /).filter((p) => p.includes("CompanyPortalPage("));
+  const byId = new Set(parts.flatMap((p) => p.split("switch (normalizedPath)")[0].match(/pathSegments\[0\] == '[^']+'/g) || []).map((m) => m.split("'")[1]));
+  const cases = main.split("switch (normalizedPath)")[1].split(/(?<=;)\n(?=      case )/).filter((p) => p.includes("CompanyPortalPage("));
+  const byQuery = new Set(cases.flatMap((p) => p.match(/case '\/[^']+'/g)).map((m) => m.split("'")[1]));
+  assert.deepEqual([...byId].sort(), [...page.PORTAL_ROOTS].sort());
+  assert.ok(byQuery.size >= 6);
+  const links = [...byId].flatMap((r) => [`/${r}/a-1`, `/${r}/a-1/`, `/${r}/a-1?event=E_9`])
+    .concat([...byQuery].flatMap((r) => [`${r}?company=512`, `${r}/?slug=x&id=E1`]));
+  for (const ok of links) assert.equal(page.backPath(`?to=${encodeURIComponent(ok)}`), ok);
   for (const ok of ["/portal/512", "/ops/coca-cola", "/ep/Ab_9"]) assert.equal(page.backPath(`?to=${encodeURIComponent(ok)}`), ok);
-  for (const bad of ["", "//evil.com", "/portal//evil.com", "https://evil.com/portal/5", "/portal/5?x=1", "/admin", "javascript:alert(1)", "/portal/../x", "/portal/5\n"]) {
+  for (const bad of ["", "//evil.com", "/portal//evil.com", "https://evil.com/portal/5", "/portal/5?x=1", "/admin", "/portal", "/portal?company=", "/portal?company=//evil.com", "/ops/a?event=1#x", "/c/512", "javascript:alert(1)", "/portal/../x", "/portal/5\n"]) {
     assert.equal(page.backPath(`?to=${encodeURIComponent(bad)}`), "", bad);
   }
 });
