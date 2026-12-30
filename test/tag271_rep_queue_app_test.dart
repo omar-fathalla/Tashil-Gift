@@ -42,11 +42,30 @@ final _photo = base64Decode(
 const _s = RepQueueStrings(true);
 
 class _Cipher implements RepQueueCipher {
+  Duration slow = Duration.zero;
   @override
-  Future<Uint8List> seal(Uint8List plain) async =>
-      Uint8List.fromList([for (final b in plain) b ^ 0x5a]);
+  Future<Uint8List> seal(Uint8List plain) async {
+    if (slow > Duration.zero) await Future<void>.delayed(slow);
+    return Uint8List.fromList([for (final b in plain) b ^ 0x5a]);
+  }
+
   @override
   Future<Uint8List> open(Uint8List sealed) => seal(sealed);
+}
+
+/// Reads the files at once, and gives the first answer only when told.
+class _SlowFirstLoad extends RepQueueStore {
+  _SlowFirstLoad(super.dir, super.cipher);
+  final read = Completer<void>();
+  final answer = Completer<void>();
+  @override
+  Future<List<RepQueueItem>> load() async {
+    final items = await super.load();
+    if (read.isCompleted) return items;
+    read.complete();
+    await answer.future;
+    return items;
+  }
 }
 
 class _Native extends RepQueueNative {
@@ -133,6 +152,7 @@ void main() {
   late Directory dir;
   late _Native native;
   late _Back back;
+  late _Cipher cipher;
   late FakeFirebaseFirestore fs;
   late RepQueueController queue;
   late _Camera camera;
@@ -164,7 +184,7 @@ void main() {
     camera = _Camera();
     ImagePickerPlatform.instance = camera;
     queue = RepQueueController(
-      store: RepQueueStore(dir, _Cipher()),
+      store: RepQueueStore(dir, cipher = _Cipher()),
       server: back,
       native: native,
       schedule: ({bool fresh = false}) async {},
@@ -465,6 +485,49 @@ void main() {
     expect(view(t).phoneController.text, '01000000482');
     expect(queue.items, isEmpty);
     await closeApp(t);
+  });
+
+  testWidgets('TAG-294: photograph again right after opening it: it does not come back', (t) async {
+    await t.runAsync(
+      () => keepOnDisk(
+        'cap-00001',
+        status: RepQueueStatus.refused,
+        change: (i) => i..reason = 'المبلغ أقل من الحد',
+      ),
+    );
+    await openApp(t);
+    await tap(t, find.byKey(const ValueKey('rep-queue-card')));
+    // Marking it as seen is still being written when it is removed.
+    cipher.slow = const Duration(milliseconds: 300);
+    await t.tap(find.text(_s.actionWhy));
+    await _settle(t, 6);
+    await t.tap(find.text(_s.photographAgain));
+    await _settle(t, 100);
+    expect(camera.opened, 1);
+    expect(queue.items, isEmpty);
+    expect(await t.runAsync(() => queue.store.load()), isEmpty);
+    expect(dir.listSync(), isEmpty);
+    await closeApp(t);
+  });
+
+  test('TAG-294: a slow older load does not replace a newer one', () async {
+    final store = _SlowFirstLoad(dir, _Cipher());
+    final late = RepQueueController(
+      store: store,
+      server: back,
+      native: native,
+      schedule: ({bool fresh = false}) async {},
+      lock: RepQueueLock(name: 'app-test-${locks++}'),
+    );
+    addTearDown(late.dispose);
+    await keepOnDisk('cap-00001');
+    final older = late.debugEnable(online: false);
+    await store.read.future;
+    await late.close('cap-00001');
+    expect(late.items, isEmpty);
+    store.answer.complete();
+    await older;
+    expect(late.items, isEmpty);
   });
 
   testWidgets('with a form open, an opened receipt asks before replacing it', (t) async {
