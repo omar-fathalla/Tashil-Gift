@@ -111,6 +111,15 @@ class StoreCodeBranchResolver {
     return idx.length == 1 ? idx.first : null;
   }
 
+  /// TAG-343: campaign branch id from the store code alone (the receipt
+  /// number, then the printed store number), never from a read name. '' when
+  /// no single branch owns it.
+  static String campaignBranchId(String receiptNumber, String storeId, List<String> branchIds) {
+    final code = defaultStoreCode(receiptNumber);
+    final i = _campaignIndexOfCode(code.isNotEmpty ? code : printedStoreCode(storeId), branchIds);
+    return i == null ? '' : branchIds[i].trim();
+  }
+
   /// 2.0.170: campaign branch name for the store code in [receiptNumber],
   /// using the campaign's aligned branchIds/branchNames. Works without any
   /// branch docs (e.g. when loading them timed out). Null when no unique hit.
@@ -128,6 +137,29 @@ class StoreCodeBranchResolver {
   /// or more: a shorter one is too easily the till or another small number.
   static String printedStoreCode(String storeId) =>
       RegExp(r'^\D*0*([1-9]\d{2,5})$').firstMatch(storeId.toEnglishDigits().trim())?.group(1) ?? '';
+
+  /// `0245` and `245` are the same store number.
+  static String _plain(String code) =>
+      RegExp(r'^\d+$').hasMatch(code) ? code.replaceFirst(RegExp(r'^0+(?=\d)'), '') : code;
+
+  static Set<String> _plainCodes(BranchModel b) => {for (final c in codes(b)) _plain(c)};
+
+  /// TAG-343: may a receipt that prints [storeId] be [b]'s own?
+  ///
+  /// No when the printed store number is not one of the numbers [b] is known
+  /// by, even if no branch owns that number yet, and no when another branch of
+  /// the chain in [branches] owns it. A code without digits (`ZAH-RSH`) is not
+  /// a store number, and an empty [storeId] rules nothing out.
+  static bool mayBelongTo(String storeId, BranchModel b, Iterable<BranchModel> branches) {
+    final printed = printedStoreCode(storeId);
+    final code =
+        printed.isNotEmpty ? printed : _plain(storeId.trim().toEnglishDigits().toUpperCase());
+    final own = _plainCodes(b);
+    if (code.isEmpty || own.contains(code)) return true;
+    if (printed.isNotEmpty && own.any((c) => RegExp(r'^\d+$').hasMatch(c))) return false;
+    return !branches.any((o) =>
+        o.id != b.id && o.retailChainId == b.retailChainId && _plainCodes(o).contains(code));
+  }
 
   /// TAG-225: the single branch that owns the printed store code, or null.
   static BranchModel? resolveStoreId(String storeId, List<BranchModel> branches) {

@@ -221,6 +221,7 @@ const cases = {
     assert.equal((await requestOf("+201000000002")).length, 0);
     await shot(p.page, "code-wrong");
     await p.page.fill("#otp", code.replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩"[d]));
+    assert.equal(await p.page.innerText("#otp-err"), "", "typing again clears the wrong code error");
     await shot(p.page, "code");
     await p.page.click("#confirm");
     await seen(p.page, "done");
@@ -274,6 +275,40 @@ const cases = {
       if (again) await p.page.locator("#otp-err", { hasText: "طلب مستني" }).waitFor();
       else await seen(p.page, "done");
     }
+  },
+
+  "a shared phone: the next person makes their own request": async () => {
+    const inv = await invite();
+    const p = await phone();
+    await p.open(inv.path);
+    await fillForm(p.page, "01000000021");
+    await p.page.click("#eye");
+    await next(p.page);
+    await seen(p.page, "code");
+    await p.page.fill("#otp", await lastCode("+201000000021"));
+    await p.page.click("#confirm");
+    await seen(p.page, "done");
+    await p.open(inv.path); // the next person opens the same link
+    await seen(p.page, "done");
+    await p.page.click("#other");
+    await seen(p.page, "form");
+    for (const id of ["name", "phone", "password", "otp"]) assert.equal(await p.page.inputValue(`#${id}`), "", id);
+    assert.equal(await p.page.getAttribute("#password", "type"), "password");
+    assert.ok(!(await p.page.evaluate(() => JSON.stringify({ ...localStorage }))).includes("عمر"));
+    await fillForm(p.page, "01000000022", { name: "سارة أحمد" });
+    await next(p.page);
+    await seen(p.page, "code");
+    await p.page.fill("#otp", await lastCode("+201000000022"));
+    await p.page.click("#confirm");
+    await seen(p.page, "done");
+    assert.equal(await p.page.innerText("#done-name"), "سارة أحمد");
+    // Straight after sending, without a reload, the fields are empty too.
+    await p.page.click("#other");
+    await seen(p.page, "form");
+    for (const id of ["name", "phone", "password", "otp"]) assert.equal(await p.page.inputValue(`#${id}`), "", id);
+    assert.equal((await requestOf("+201000000021")).length, 1);
+    assert.equal((await requestOf("+201000000022")).length, 1);
+    assert.deepEqual(p.errors, []);
   },
 
   "a wrong, stopped or stopped-while-typing invitation": async () => {
@@ -455,6 +490,7 @@ const cases = {
     assert.equal(await p.page.innerText("#done-title"), "كلمة السر اتغيّرت");
     assert.equal(await p.page.getAttribute("#enter", "href"), "/portal/nour");
     assert.ok(await p.page.isHidden("#done-company"));
+    assert.ok(await p.page.isHidden("#other"), "a new request belongs to an invitation only");
     await shot(p.page, "reset-done");
     assert.equal((await db.collection("portal_people").doc(uid).get()).data().credVersion, 2);
 
@@ -483,6 +519,7 @@ const cases = {
     p.down.clear();
     await p.page.click("#delete");
     await p.page.locator("#done-title", { hasText: "الحساب اتمسح" }).waitFor();
+    assert.ok(await p.page.isHidden("#other"));
     await shot(p.page, "delete-done");
     assert.ok(!(await db.collection("portal_people").doc(uid).get()).exists);
     assert.equal((await requestOf("+201000000012")).length, 0);

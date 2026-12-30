@@ -211,6 +211,13 @@ void main() {
       expect(o.apiKey, isNot(DefaultFirebaseOptions.android.apiKey));
     });
 
+    test('prod Android has its own app and key: the web key refuses an app (TAG-353)', () {
+      const android = DefaultFirebaseOptions.android;
+      expect(android.projectId, 'tashil-gift');
+      expect(android.appId, startsWith('1:940605090190:android:'));
+      expect(android.apiKey, isNot(DefaultFirebaseOptions.web.apiKey));
+    });
+
     test('prod flavor without APP_ENV is production', () {
       expect(AppEnv.current, AppEnvironment.prod);
       expect(android(AppEnv.current, 'prod').projectId, 'tashil-gift');

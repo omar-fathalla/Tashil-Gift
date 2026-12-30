@@ -20,6 +20,10 @@ import 'package:al_mraay/features/client_portal/domain/rep_access.dart';
 import 'package:al_mraay/features/client_portal/presentation/rep_home_page.dart';
 import 'package:al_mraay/features/client_portal/presentation/widgets/rep_pick_menu.dart';
 import 'package:al_mraay/main_rep.dart';
+import 'package:al_mraay/features/app_account/presentation/account_delete_dialog.dart';
+import 'package:al_mraay/features/app_account/presentation/marketing_campaign_page.dart';
+import 'package:al_mraay/features/app_account/presentation/marketing_cards.dart';
+import 'package:al_mraay/core/widgets/switch_point_branding.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth_mocks/firebase_auth_mocks.dart';
@@ -69,6 +73,9 @@ class _Backend implements AccountBackend {
     'b2': [_receipt('r9', '9/1/300', 'noor', total: 99)],
   };
   int pageSize = 50;
+
+  /// Campaigns that left the branch.
+  final gone = <String>{};
 
   int count(String action) => asked.where((a) => a['action'] == action).length;
 
@@ -135,7 +142,7 @@ class _Backend implements AccountBackend {
                   },
                   _campaign('old', 'عرض الشتا', 'شركة النور', state: 'ended'),
                   _campaign('off', 'عرض واقف', 'شركة النور', state: 'stopped'),
-                ],
+                ].where((c) => !gone.contains(c['id'])).toList(),
         };
       case 'spend':
         return {
@@ -515,7 +522,9 @@ void main() {
       expect(_in(_campaignCard('off'), 'واقفة'), findsOneWidget);
     });
 
-    testWidgets('a tap shows its receipts of every day', (t) async {
+    testWidgets('a tap opens its balance and its receipts of every day', (
+      t,
+    ) async {
       final backend = _Backend();
       await _enter(t, backend);
       await _tap(t, _campaignCard('noor'));
@@ -523,6 +532,49 @@ void main() {
       expect(_receiptCard('r2'), findsNothing);
       expect(backend.asked.last['campaignId'], 'noor');
       expect(backend.asked.last.containsKey('before'), isFalse);
+      // The gifts of this campaign only, above its receipts.
+      expect(find.byType(MarketingCampaignPage), findsOneWidget);
+      expect(find.byType(MarketingStockCard), findsOneWidget);
+      expect(find.text('مج هدية'), findsOneWidget);
+      expect(_key(E2eIds.marketingPickCampaign), findsNothing);
+      expect(
+        t.getTopLeft(find.byType(MarketingStockCard)).dy,
+        lessThan(t.getTopLeft(_receiptCard('r1')).dy),
+      );
+      // Its own words take the page's theme, not the error style above it.
+      expect(
+        t.widget<Text>(find.text('فاتورتين')).style!.fontFamily,
+        startsWith('Cairo'),
+      );
+      // The list behind it keeps its own day.
+      await t.tap(find.byType(BackButton));
+      await _settle(t);
+      await _tap(t, _tab('receipts'));
+      expect(find.text('النهارده'), findsOneWidget);
+    });
+
+    testWidgets('its page: the filters, and the way to a receipt', (t) async {
+      await _enter(t, _Backend());
+      await _tap(t, _campaignCard('noor'));
+      await _tap(t, find.widgetWithText(FilterChip, 'مرفوضة'));
+      expect(_receiptCard('r1'), findsNothing);
+      await _tap(t, _receiptCard('r3'));
+      expect(find.text('سبب الرفض'), findsOneWidget);
+    });
+
+    testWidgets('gone from the branch while its page is open', (t) async {
+      final backend = _Backend();
+      await _enter(t, backend);
+      await _tap(t, _campaignCard('noor'));
+      final store = ProviderScope.containerOf(
+        t.element(find.byType(MarketingCampaignPage)),
+      ).read(marketingStoreProvider);
+      backend.gone.add('noor');
+      await store.loadCampaigns();
+      await _settle(t);
+      expect(find.byType(MarketingStockCard), findsNothing);
+      expect(_receiptCard('r1'), findsNothing);
+      expect(find.text('الحملة دي مابقتش في فرعك'), findsOneWidget);
     });
   });
 
@@ -693,7 +745,7 @@ void main() {
         'chainName': 'Fathalla',
       });
       await _enter(t, backend);
-      await _tap(t, _key(E2eIds.marketingBranch));
+      await _tap(t, _key(E2eIds.accountPlace));
       expect(find.byType(ListTile), findsNWidgets(2));
       await _tap(t, find.text('المنتزه'));
       expect(find.text('حملة واحدة شغالة'), findsOneWidget);
@@ -706,9 +758,50 @@ void main() {
       expect(after.every((a) => a['branchId'] == 'b2'), isTrue);
     });
 
-    testWidgets('one branch: nothing to pick', (t) async {
+    testWidgets('one branch: its name, and nothing to pick', (t) async {
       await _enter(t, _Backend());
-      expect(_key(E2eIds.marketingBranch), findsNothing);
+      expect(_in(find.byType(SwitchPointHeader), 'سموحة'), findsOneWidget);
+      expect(_key(E2eIds.accountPlace), findsNothing);
+      await _tap(t, _key(E2eIds.repMenu));
+      expect(_key(E2eIds.repChangeCompany), findsNothing);
+    });
+
+    testWidgets('from the menu, by a part of the name or the code', (t) async {
+      final backend = _Backend();
+      for (final (id, name) in [
+        ('b2', 'المنتزه'),
+        ('c1-211', 'ميامي'),
+        ('c1-305', 'ميامي'),
+      ]) {
+        backend.branches.add({
+          'id': id,
+          'name': name,
+          'chainId': 'c1',
+          'chainName': 'Fathalla',
+        });
+      }
+      await _enter(t, backend);
+      final asked = backend.asked.length;
+      await _tap(t, _key(E2eIds.repMenu));
+      await _tap(t, _key(E2eIds.repChangeCompany));
+      final search = _key(E2eIds.marketingBranchSearch);
+      // Two branches of one name: the store code tells them apart.
+      expect(find.text('كود 211'), findsOneWidget);
+      expect(find.text('كود 305'), findsOneWidget);
+      await t.enterText(search, '305');
+      await _settle(t);
+      expect(find.byType(ListTile), findsOneWidget);
+      await t.enterText(search, 'xyz');
+      await _settle(t);
+      expect(find.byType(ListTile), findsNothing);
+      expect(find.text('مفيش فرع بالاسم ده'), findsOneWidget);
+      await t.enterText(search, 'منتزة');
+      await _settle(t);
+      expect(backend.asked.length, asked);
+      await t.tap(find.widgetWithText(ListTile, 'المنتزه'));
+      await _settle(t);
+      expect(_in(find.byType(SwitchPointHeader), 'المنتزه'), findsOneWidget);
+      expect(backend.asked.last['branchId'], 'b2');
     });
 
     testWidgets('a branch taken away while open moves to what is left', (
@@ -811,19 +904,39 @@ void main() {
     expect(find.text('الحساب ده موقوف. كلّم تسهيل'), findsOneWidget);
   });
 
-  testWidgets('more: language, dark mode and sign-out', (t) async {
+  testWidgets('the menu: name, language, dark mode and sign-out', (t) async {
     final account = await _enter(t, _Backend());
-    await _tap(t, _tab('more'));
-    await _tap(t, _key(E2eIds.marketingDarkMode));
+    expect(find.byType(NavigationDestination), findsNWidgets(3));
+    await _tap(t, _key(E2eIds.repMenu));
+    expect(find.text('هاني عادل\nسموحة'), findsOneWidget);
+    expect(_key(E2eIds.accountDelete), findsOneWidget);
+    await _tap(t, _key(E2eIds.repDarkMode));
     expect(
-      Theme.of(t.element(_key(E2eIds.marketingDarkMode))).brightness,
+      Theme.of(t.element(_key(E2eIds.repDarkMode))).brightness,
       Brightness.dark,
     );
-    await _tap(t, _key(E2eIds.marketingLanguage));
+    await _tap(t, find.text('الإعدادات'));
+    await _tap(t, _key(E2eIds.repLanguage));
     await _tap(t, find.text('English'));
     expect(find.text('Sign out'), findsOneWidget);
-    await _tap(t, _key(E2eIds.marketingSignOut));
+    await _tap(t, _key(E2eIds.repSignOut));
     expect(account.stage, AccountStage.none);
+  });
+
+  testWidgets('the menu: the account can be deleted', (t) async {
+    await _enter(t, _Backend());
+    await _tap(t, _key(E2eIds.repMenu));
+    await _tap(t, _key(E2eIds.accountDelete));
+    expect(find.byType(AccountDeleteDialog), findsOneWidget);
+  });
+
+  testWidgets('the menu: back closes it, not the app', (t) async {
+    await _enter(t, _Backend());
+    await _tap(t, _key(E2eIds.repMenu));
+    await t.binding.handlePopRoute();
+    await _settle(t);
+    expect(_key(E2eIds.repSignOut), findsNothing);
+    expect(_campaignCard('noor'), findsOneWidget);
   });
 
   group('sign-up', () {
@@ -1132,11 +1245,18 @@ void main() {
       });
       await _enter(t, backend, locale: locale, size: size, textScale: 1.3);
       check();
-      for (final tab in ['receipts', 'stock', 'more', 'campaigns']) {
+      for (final tab in ['receipts', 'stock', 'campaigns']) {
         await _tap(t, _tab(tab));
         check();
       }
+      await _tap(t, _key(E2eIds.repMenu));
+      check();
+      await _tap(t, _key(E2eIds.repChangeCompany));
+      check();
+      await t.binding.handlePopRoute();
+      await _settle(t);
       await _tap(t, _campaignCard('noor'));
+      check();
       await _tap(t, _receiptCard('r3'));
       check();
 
@@ -1172,6 +1292,8 @@ void main() {
   // TAG325_SHOTS=<folder> flutter test ... --name pictures
   final shots = Platform.environment['TAG325_SHOTS'];
   testWidgets('pictures', skip: shots == null, (t) async {
+    WidgetsApp.debugAllowBannerOverride = false;
+    addTearDown(() => WidgetsApp.debugAllowBannerOverride = true);
     await t.runAsync(_loadFonts);
     Future<void> shot(String name) async {
       await t.runAsync(() async {
@@ -1224,20 +1346,31 @@ void main() {
       });
       await _enter(t, backend, locale: locale, size: size, textScale: scale);
       await shot('$locale-4-campaigns');
+      await _tap(t, _campaignCard('noor'));
+      await shot('$locale-5-campaign');
+      await t.tap(find.byType(BackButton));
+      await _settle(t);
       await _tap(t, _tab('receipts'));
-      await shot('$locale-5-receipts');
+      await shot('$locale-6-receipts');
       await _tap(t, _receiptCard('r3'));
-      await shot('$locale-6-receipt');
+      await shot('$locale-7-receipt');
       await t.tap(find.byType(BackButton));
       await _settle(t);
       await _tap(t, _tab('stock'));
-      await shot('$locale-7-stock');
-      await _tap(t, _tab('more'));
-      if (locale == 'ar') await _tap(t, _key(E2eIds.marketingDarkMode));
-      await shot('$locale-8-more');
+      await shot('$locale-8-stock');
+      await _tap(t, _key(E2eIds.accountPlace));
+      await shot('$locale-9-branches');
+      await t.binding.handlePopRoute();
+      await _settle(t);
+      await _tap(t, _key(E2eIds.repMenu));
+      if (locale == 'ar') await _tap(t, _key(E2eIds.repDarkMode));
+      await shot('$locale-10-menu');
       if (locale == 'ar') {
+        await t.binding.handlePopRoute();
+        await _settle(t);
         await _tap(t, _tab('campaigns'));
-        await shot('ar-9-campaigns-dark');
+        await _tap(t, _campaignCard('noor'));
+        await shot('ar-11-campaign-dark');
       }
     }
   });
