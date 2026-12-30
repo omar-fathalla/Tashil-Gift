@@ -2,14 +2,19 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 /// TAG-239: the picture every [TashilGiftLogo] below shows instead of the web's
-/// «G». Only the rep app sets it (lib/main_rep.dart).
-class AppLogoScope extends InheritedWidget {
+/// «G». Set by the rep app (lib/main_rep.dart) and the admin side (AdminTheme).
+/// An [InheritedTheme], so dialogs opened inside it show the same logo.
+class AppLogoScope extends InheritedTheme {
   const AppLogoScope({super.key, required this.asset, required super.child});
 
   final String asset;
 
   static String? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<AppLogoScope>()?.asset;
+
+  @override
+  Widget wrap(BuildContext context, Widget child) =>
+      AppLogoScope(asset: asset, child: child);
 
   @override
   bool updateShouldNotify(AppLogoScope oldWidget) => asset != oldWidget.asset;

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../../../core/services/firebase_service.dart';
+import '../../../../core/theme/admin_theme.dart';
 import '../../domain/campaign_draft.dart';
 import '../create_event_screen.dart';
 
@@ -46,8 +47,8 @@ class CampaignDraftsSheet extends ConsumerWidget {
       return;
     }
     nav.pop();
-    await nav.push(MaterialPageRoute(
-      builder: (_) => CreateEventScreen(eventToEdit: draft.baseEvent, resumeDraft: draft),
+    await nav.push(adminRoute(
+      (_) => CreateEventScreen(eventToEdit: draft.baseEvent, resumeDraft: draft),
     ));
   }
 

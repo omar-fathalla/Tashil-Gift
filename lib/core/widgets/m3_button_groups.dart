@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import 'admin_scope.dart';
+
 /// Segment item descriptor for [M3ConnectedButtonGroup]
 class M3ButtonSegment<T> {
   final T value;
@@ -53,6 +55,11 @@ class M3ConnectedButtonGroup<T> extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+    // TAG-331: the kit's segmented look on the admin side only.
+    final admin = AdminScope.of(context);
+    final selBg = admin ? colorScheme.secondaryContainer : colorScheme.primary;
+    final selFg = admin ? colorScheme.onSecondaryContainer : colorScheme.onPrimary;
+    final borderRadius = admin ? this.borderRadius.clamp(20.0, 24.0).toDouble() : this.borderRadius;
     final effectiveFontSize = fontSize ?? (height <= 32 ? 11.5 : 13.0);
     final effectiveIconSize = iconSize ?? (height <= 32 ? 15.0 : 18.0);
 
@@ -86,7 +93,7 @@ class M3ConnectedButtonGroup<T> extends StatelessWidget {
             curve: Curves.easeInOut,
             height: double.infinity,
             decoration: BoxDecoration(
-              color: isSelected ? colorScheme.primary : Colors.transparent,
+              color: isSelected ? selBg : Colors.transparent,
               borderRadius: itemBorderRadius,
             ),
             padding: padding ?? EdgeInsets.symmetric(horizontal: isExpanded ? 6 : (height <= 32 ? 8 : 14)),
@@ -99,7 +106,7 @@ class M3ConnectedButtonGroup<T> extends StatelessWidget {
                   Icon(
                     Icons.check,
                     size: effectiveIconSize,
-                    color: colorScheme.onPrimary,
+                    color: selFg,
                   ),
                   const SizedBox(width: 5),
                 ] else if (segment.icon != null) ...[
@@ -109,7 +116,7 @@ class M3ConnectedButtonGroup<T> extends StatelessWidget {
                         : segment.icon,
                     size: effectiveIconSize,
                     color: isSelected
-                        ? colorScheme.onPrimary
+                        ? selFg
                         : colorScheme.onSurfaceVariant,
                   ),
                   const SizedBox(width: 5),
@@ -119,9 +126,9 @@ class M3ConnectedButtonGroup<T> extends StatelessWidget {
                     segment.label,
                     style: GoogleFonts.cairo(
                       fontSize: effectiveFontSize,
-                      fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
+                      fontWeight: admin ? FontWeight.w500 : (isSelected ? FontWeight.bold : FontWeight.w600),
                       color: isSelected
-                          ? colorScheme.onPrimary
+                          ? selFg
                           : colorScheme.onSurfaceVariant,
                     ),
                     overflow: TextOverflow.ellipsis,
@@ -134,7 +141,7 @@ class M3ConnectedButtonGroup<T> extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
                     decoration: BoxDecoration(
                       color: isSelected
-                          ? colorScheme.onPrimary.withValues(alpha: 0.25)
+                          ? selFg.withValues(alpha: 0.25)
                           : colorScheme.primaryContainer,
                       borderRadius: BorderRadius.circular(8),
                     ),
@@ -144,7 +151,7 @@ class M3ConnectedButtonGroup<T> extends StatelessWidget {
                         fontSize: 10,
                         fontWeight: FontWeight.bold,
                         color: isSelected
-                            ? colorScheme.onPrimary
+                            ? selFg
                             : colorScheme.onPrimaryContainer,
                       ),
                     ),
@@ -175,11 +182,11 @@ class M3ConnectedButtonGroup<T> extends StatelessWidget {
       height: height,
       padding: padding,
       decoration: BoxDecoration(
-        color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
+        color: admin ? null : colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
         borderRadius: BorderRadius.circular(borderRadius),
         border: Border.all(
-          color: colorScheme.outlineVariant.withValues(alpha: 0.8),
-          width: 1.2,
+          color: admin ? colorScheme.outline : colorScheme.outlineVariant.withValues(alpha: 0.8),
+          width: admin ? 1 : 1.2,
         ),
       ),
       child: IntrinsicHeight(
