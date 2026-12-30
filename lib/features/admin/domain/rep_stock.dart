@@ -15,6 +15,7 @@ class RepStock {
     this.tracksStock = false,
     this.strict = false,
     this.anyStockLeft = false,
+    this.giftUnits,
     this.gifts = const [],
     this.stockBranches = const [],
     this.loaded = const [],
@@ -34,6 +35,10 @@ class RepStock {
 
   /// Some branch still has a gift.
   final bool anyStockLeft;
+
+  /// How many gifts the campaign was given in all its branches (TAG-365). Null
+  /// when the server that wrote the copy did not count them.
+  final int? giftUnits;
 
   /// Every gift of every branch once, in the order of the stock rows. Their
   /// quantities are not known and read as 0.
@@ -58,6 +63,7 @@ class RepStock {
       tracksStock: raw['tracksStock'] == true,
       strict: raw['strictBranchStock'] == true,
       anyStockLeft: raw['anyStockLeft'] == true,
+      giftUnits: (raw['giftUnits'] as num?)?.toInt(),
       gifts: [
         if (gifts is List)
           for (final g in gifts.whereType<Map<dynamic, dynamic>>())
