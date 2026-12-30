@@ -73,6 +73,8 @@ abstract final class E2eIds {
   static const companyCampaign = 'e2e-company-campaign';
   static const companyBranch = 'e2e-company-branch';
   static const companyDay = 'e2e-company-day';
+  static const companyVouchers = 'e2e-company-vouchers';
+  static const companyStock = 'e2e-company-stock';
   static String companyLoad(String eventId) => 'e2e-company-load-$eventId';
   static const accountForgot = 'e2e-account-forgot';
   static const accountDelete = 'e2e-account-delete';

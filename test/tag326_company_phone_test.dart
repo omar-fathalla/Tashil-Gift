@@ -191,7 +191,10 @@ class _World {
       );
 
   Widget phone({String language = 'ar'}) =>
-      scope(M3Scope(child: CompanyPhonePage(slug)), language: language);
+      scope(M3Scope(child: CompanyPhonePage(slug, extra: extra)), language: language);
+
+  /// The page picked in the menu.
+  final extra = ValueNotifier<PhonePage?>(null);
 
   Widget web(Widget screen, PortalBranchOption? branch) {
     final campaign = _fixture['campaign'] as Map<String, dynamic>;
@@ -263,11 +266,12 @@ Future<void> _tap(WidgetTester t, Finder f) async {
 }
 
 Future<void> _page(WidgetTester t, PhonePage page) async {
+  final extra = t.widget<CompanyPhonePage>(find.byType(CompanyPhonePage)).extra;
   final s = _ar;
   switch (page) {
     case PhonePage.vouchers || PhonePage.stock:
-      await _tap(t, find.text(s.phoneMore));
-      await _tap(t, find.byKey(ValueKey('phone_more_${page.name}')));
+      extra.value = page;
+      await _settle(t);
     default:
       await _tap(
         t,
@@ -635,6 +639,29 @@ void main() {
     await t.pumpWidget(const SizedBox());
   });
 
+  testWidgets('a page from the menu opens over the tab, and back returns to it', (t) async {
+    final w = _World();
+    await w.campaign(w.id, docs: true, ready: true);
+    await _openPhone(t, w);
+    await _page(t, PhonePage.receipts);
+    await _tap(t, find.byKey(ValueKey('phone_receipt_${w.id}-0-1')));
+    // From an open receipt: the receipt closes, so one back is enough.
+    await _page(t, PhonePage.vouchers);
+    expect(find.text(_ar.phoneVouchers), findsOneWidget);
+    await _page(t, PhonePage.stock);
+    expect(find.text(_ar.phoneStock), findsOneWidget);
+    await t.binding.handlePopRoute();
+    await _settle(t);
+    expect(find.byKey(const ValueKey('phone_back')), findsNothing);
+    expect(find.byKey(ValueKey('phone_receipt_${w.id}-0-1')), findsOneWidget);
+    // The bar leaves a menu page too.
+    await _page(t, PhonePage.stock);
+    await _page(t, PhonePage.sales);
+    expect(w.extra.value, isNull);
+    expect(find.byKey(const ValueKey('phone_back')), findsNothing);
+    await t.pumpWidget(const SizedBox());
+  });
+
   testWidgets('a campaign that was deleted says so, and no other takes its place', (t) async {
     final w = _World();
     await w.campaign(w.id, docs: true, ready: true);
@@ -724,12 +751,11 @@ void main() {
       await shot('6-sales');
       await tab(s.phoneBalances);
       await shot('7-balances');
-      await tab(s.phoneMore);
-      await shot('8-more');
-      for (final (i, extra) in ['vouchers', 'stock', 'settings'].indexed) {
-        await _tap(t, find.byKey(ValueKey('phone_more_$extra')));
-        await shot('${9 + i}-$extra');
+      for (final (i, page) in [PhonePage.vouchers, PhonePage.stock].indexed) {
+        await _page(t, page);
+        await shot('${8 + i}-${page.name}');
         await _tap(t, find.byKey(const ValueKey('phone_back')));
+        expect(w.extra.value, isNull);
       }
       await t.pumpWidget(const SizedBox());
     });
