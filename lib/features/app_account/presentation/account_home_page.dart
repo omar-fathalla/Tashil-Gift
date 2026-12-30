@@ -19,6 +19,7 @@ import '../domain/account_models.dart';
 import 'account_delete_dialog.dart';
 import 'account_screens.dart';
 import 'account_sign_in_form.dart' show accountErrorText;
+import 'company_frame.dart';
 import 'marketing_frame.dart';
 
 /// TAG-324: a signed-in company or marketing person: the list of companies, or
@@ -124,7 +125,7 @@ class _AccountHomePageState extends ConsumerState<AccountHomePage> {
       child: ListenableBuilder(
         listenable: _account,
         builder: (context, _) => switch (_account.stage) {
-          AccountStage.open => _openPage(context, _account.open!),
+          AccountStage.open => _openPage(_account.open!),
           AccountStage.choosing => _companiesPage(context),
           // "none" for the one frame before the rep app is back.
           AccountStage.starting || AccountStage.none => _startingPage(context),
@@ -283,69 +284,33 @@ class _AccountHomePageState extends ConsumerState<AccountHomePage> {
 
   // --- The open company, or marketing ---
 
-  Widget _openPage(BuildContext context, OpenAccount open) {
-    final strings = AppStrings.of(ref);
-    final theme = Theme.of(context);
-    final company = open.company;
-    final page = Column(
+  Widget _openPage(OpenAccount open) {
+    Widget page(AccountExtra? extra) => Column(
       children: [
         if (_account.offline)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.page),
             child: _Offline(onRetry: () => _account.check(force: true)),
           ),
-        Expanded(child: accountScreen(open)),
+        Expanded(child: accountScreen(open, extra: extra)),
       ],
     );
-    if (company == null) {
+    if (open.company == null) {
       return MarketingFrame(
         personName: open.personName,
         onSignOut: _signOut,
         onDelete: _delete,
-        child: page,
+        child: page(null),
       );
     }
-    final canEdit = company.canEdit;
-    final many = (_account.profile?.companies.length ?? 0) > 1;
-    final firstName = open.personName.split(' ').first;
-    return Scaffold(
-      appBar: AppBar(
-        // A company whose numbers can be changed looks different at a glance.
-        backgroundColor: canEdit ? theme.colorScheme.primaryContainer : null,
-        foregroundColor: canEdit ? theme.colorScheme.onPrimaryContainer : null,
-        toolbarHeight: MediaQuery.textScalerOf(
-          context,
-        ).scale(TashilSizes.keypadKey),
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(company.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-            Text(
-              canEdit
-                  ? '$firstName · ${strings.accountEdit}'
-                  : '$firstName · ${strings.accountViewOnly}',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.bodyMedium,
-            ),
-          ],
-        ),
-        actions: [
-          if (many)
-            Semantics(
-              identifier: E2eIds.accountSwitch,
-              child: FilledButton.icon(
-                key: const ValueKey(E2eIds.accountSwitch),
-                onPressed: _switch,
-                icon: const Icon(Icons.swap_horiz),
-                label: Text(strings.accountSwitch),
-              ),
-            ),
-          _menu(strings),
-          const SizedBox(width: TashilSpacing.xs),
-        ],
-      ),
-      body: SafeArea(child: page),
+    return CompanyFrame(
+      // A page left open in one company does not open in the next.
+      key: ValueKey(open.company!.slug),
+      open: open,
+      onSwitch: (_account.profile?.companies.length ?? 0) > 1 ? _switch : null,
+      onSignOut: _signOut,
+      onDelete: _delete,
+      page: page,
     );
   }
 }

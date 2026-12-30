@@ -6742,11 +6742,8 @@ class AppStrings {
   String get phoneReceipts => _t(ar: 'الفواتير', en: 'Receipts', hi: 'रसीदें');
   String get phoneSales => _t(ar: 'المبيعات', en: 'Sales', hi: 'बिक्री');
   String get phoneBalances => _t(ar: 'الأرصدة', en: 'Balances', hi: 'शेष');
-  String get phoneMore => _t(ar: 'المزيد', en: 'More', hi: 'अधिक');
   String get phoneVouchers => _t(ar: 'الفواتشر', en: 'Vouchers', hi: 'वाउचर');
   String get phoneStock => _t(ar: 'مخزون الهدايا', en: 'Gift stock', hi: 'उपहार स्टॉक');
-  String get phoneSettings => _t(ar: 'الإعدادات', en: 'Settings', hi: 'सेटिंग');
-  String get phoneDark => _t(ar: 'الوضع الغامق', en: 'Dark mode', hi: 'डार्क मोड');
   String get phoneCampaign => _t(ar: 'الحملة', en: 'Campaign', hi: 'अभियान');
   String get phoneAllCampaigns => _t(ar: 'كل الحملات', en: 'All campaigns', hi: 'सभी अभियान');
   String get phoneCampaignsTotal => _t(ar: 'إجمالي الحملات', en: 'All campaigns together', hi: 'सभी अभियानों का योग');

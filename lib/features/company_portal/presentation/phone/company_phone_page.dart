@@ -1,7 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/material.dart' as flutter show Scaffold;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter/material.dart' as legacy show ThemeMode;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/constants/country_currency_config.dart';
@@ -12,15 +12,12 @@ import '../../../../core/design/widgets/navigation.dart';
 import '../../../../core/design/widgets/pull_to_refresh.dart';
 import '../../../../core/design/widgets/sheets.dart';
 import '../../../../core/localization/app_strings.dart';
-import '../../../../core/localization/locale_provider.dart';
 import '../../../../core/services/e2e_semantics.dart';
 import '../../../../core/services/firebase_service.dart';
 import '../../../../core/services/live_data_freshness.dart';
 import '../../../../core/services/live_pace.dart';
-import '../../../../core/theme/app_theme.dart' show themeModeProvider;
 import '../../../../core/utils/cairo_day.dart';
 import '../../../admin/domain/event_model.dart';
-import '../../../app_account/domain/account_controller.dart';
 import '../../../client_portal/presentation/widgets/quiet_line.dart';
 import '../../../client_portal/presentation/widgets/rep_message.dart';
 import '../../domain/company_phone_data.dart';
@@ -35,9 +32,13 @@ import 'phone_receipts.dart';
 /// This file and the ones next to it must not import the portal's web pages:
 /// some of them hold the editing of balances (tag326 checks it).
 class CompanyPhonePage extends ConsumerStatefulWidget {
-  const CompanyPhonePage(this.companySlug, {super.key});
+  const CompanyPhonePage(this.companySlug, {super.key, required this.extra});
 
   final String companySlug;
+
+  /// The page opened from the menu, over the bar's page (TAG-369). The menu
+  /// sets it; back and the bar clear it.
+  final ValueNotifier<PhonePage?> extra;
 
   @override
   ConsumerState<CompanyPhonePage> createState() => _CompanyPhonePageState();
@@ -50,12 +51,7 @@ class _CompanyPhonePageState extends ConsumerState<CompanyPhonePage> with LivePa
   bool _sessionFailed = false;
   final _bar = HideOnScroll();
 
-  /// The bar's selection; [_tabs.length] is «المزيد».
   int _tab = 0;
-
-  /// A page opened from «المزيد», and the settings.
-  PhonePage? _extra;
-  bool _settings = false;
   Map<String, dynamic>? _receipt;
 
   /// The picked campaign, or every one. Set once from the running campaign:
@@ -71,11 +67,21 @@ class _CompanyPhonePageState extends ConsumerState<CompanyPhonePage> with LivePa
   @override
   void initState() {
     super.initState();
+    widget.extra.addListener(_openExtra);
     unawaited(_start());
   }
 
   @override
+  void didUpdateWidget(CompanyPhonePage old) {
+    super.didUpdateWidget(old);
+    if (old.extra == widget.extra) return;
+    old.extra.removeListener(_openExtra);
+    widget.extra.addListener(_openExtra);
+  }
+
+  @override
   void dispose() {
+    widget.extra.removeListener(_openExtra);
     _data?.dispose();
     _bar.dispose();
     super.dispose();
@@ -103,27 +109,31 @@ class _CompanyPhonePageState extends ConsumerState<CompanyPhonePage> with LivePa
     }
   }
 
-  PhonePage? get _page => _tab < _tabs.length ? _tabs[_tab] : _extra;
+  PhonePage get _page => widget.extra.value ?? _tabs[_tab];
 
-  bool get _hasBack => _receipt != null || _extra != null || _settings;
+  bool get _hasBack => _receipt != null || widget.extra.value != null;
 
-  void _back() => setState(() {
-        if (_receipt != null) {
-          _receipt = null;
-        } else {
-          _extra = null;
-          _settings = false;
-        }
-      });
+  /// The page over the bar's one was opened or closed.
+  void _openExtra() {
+    _bar.value = true;
+    setState(() => _receipt = null);
+  }
+
+  void _back() {
+    if (_receipt != null) {
+      setState(() => _receipt = null);
+    } else {
+      widget.extra.value = null;
+    }
+  }
 
   void _pickTab(int tab) {
     _bar.value = true;
     setState(() {
       _tab = tab;
-      _extra = null;
-      _settings = false;
       _receipt = null;
     });
+    widget.extra.value = null;
   }
 
   @override
@@ -136,7 +146,9 @@ class _CompanyPhonePageState extends ConsumerState<CompanyPhonePage> with LivePa
     return PopScope(
       canPop: !_hasBack,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _back();
+        // With the menu open, back closes the menu only.
+        final menuOpen = flutter.Scaffold.maybeOf(context)?.isDrawerOpen ?? false;
+        if (!didPop && !menuOpen) _back();
       },
       child: Scaffold(
         body: _bar.listener(child: paced(context, () => _body(context, text))),
@@ -149,7 +161,6 @@ class _CompanyPhonePageState extends ConsumerState<CompanyPhonePage> with LivePa
             tab(Icons.receipt_long_outlined, Icons.receipt_long, strings.phoneReceipts),
             tab(Icons.payments_outlined, Icons.payments, strings.phoneSales),
             tab(Icons.inventory_2_outlined, Icons.inventory_2, strings.phoneBalances),
-            tab(Icons.more_horiz, Icons.more_horiz, strings.phoneMore),
           ],
         ),
       ),
@@ -158,13 +169,6 @@ class _CompanyPhonePageState extends ConsumerState<CompanyPhonePage> with LivePa
 
   Widget _body(BuildContext context, PhoneText text) {
     final strings = text.strings;
-    if (_tab == _tabs.length && _extra == null) {
-      return _list(
-        _settings ? _settingsRows(strings) : _moreRows(strings),
-        title: _settings ? strings.phoneSettings : null,
-        padded: false,
-      );
-    }
     final data = _data;
     if (data == null) {
       return _sessionFailed
@@ -188,7 +192,7 @@ class _CompanyPhonePageState extends ConsumerState<CompanyPhonePage> with LivePa
     if (data.isSuspended) return _centre([RepMessage(strings.phoneSuspended, isError: false)]);
     _eventId ??= events.first.id;
     final event = events.where((e) => e.id == _eventId).firstOrNull;
-    final page = _page!;
+    final page = _page;
     final receipt = _receipt;
     // Under an open receipt the list stays, with what was loaded in it.
     return Stack(
@@ -208,7 +212,7 @@ class _CompanyPhonePageState extends ConsumerState<CompanyPhonePage> with LivePa
                 else
                   ..._numbers(data, page, _all ? null : event, text),
               ],
-              title: _extra == null ? null : _extraName(strings, page),
+              title: widget.extra.value == null ? null : phoneExtraName(strings, page),
             ),
           ),
         ),
@@ -231,7 +235,7 @@ class _CompanyPhonePageState extends ConsumerState<CompanyPhonePage> with LivePa
       );
 
   /// [title]: a page opened over another one, with the way back above it.
-  Widget _list(List<Widget> children, {String? title, bool padded = true}) => Column(
+  Widget _list(List<Widget> children, {String? title}) => Column(
         children: [
           if (title != null) _backRow(title),
           Expanded(
@@ -241,7 +245,10 @@ class _CompanyPhonePageState extends ConsumerState<CompanyPhonePage> with LivePa
               // Each page has its own place in its list.
               key: PageStorageKey('phone/$_tab/$title'),
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: padded ? const EdgeInsets.all(TashilSpacing.page) : EdgeInsets.zero,
+              // The bar hides while scrolling: the last line stays above the
+              // phone's own.
+              padding: const EdgeInsets.all(TashilSpacing.page) +
+                  EdgeInsets.only(bottom: MediaQuery.viewPaddingOf(context).bottom),
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
             ),
           ),
@@ -492,79 +499,6 @@ class _CompanyPhonePageState extends ConsumerState<CompanyPhonePage> with LivePa
       if (day == null || !mounted) return;
     }
     setState(() => _day = day);
-  }
-
-  // --- «المزيد» ---
-
-  String _extraName(AppStrings strings, PhonePage page) =>
-      page == PhonePage.vouchers ? strings.phoneVouchers : strings.phoneStock;
-
-  List<Widget> _moreRows(AppStrings strings) => [
-        for (final (key, icon, label, onTap) in [
-          (
-            'vouchers',
-            Icons.confirmation_number_outlined,
-            strings.phoneVouchers,
-            () => setState(() => _extra = PhonePage.vouchers),
-          ),
-          (
-            'stock',
-            Icons.redeem_outlined,
-            strings.phoneStock,
-            () => setState(() => _extra = PhonePage.stock),
-          ),
-          (
-            'settings',
-            Icons.settings_outlined,
-            strings.phoneSettings,
-            () => setState(() => _settings = true),
-          ),
-          ('sign_out', Icons.logout, strings.accountSignOut, () => unawaited(ref.read(accountControllerProvider)?.signOut() ?? Future<void>.value())),
-        ])
-          ListTile(key: ValueKey('phone_more_$key'), leading: Icon(icon), title: Text(label), onTap: onTap),
-      ];
-
-  List<Widget> _settingsRows(AppStrings strings) {
-    final lang = strings.languageCode;
-    String nameOf(CountryCurrency c) => '${c.name(lang)} (${c.currencySymbolFor(lang)})';
-    Widget choice<T>(String title, T value, List<T> values, String Function(T) nameOf, ValueChanged<T> onPicked) =>
-        ListTile(
-          title: Text(title),
-          subtitle: Text(nameOf(value)),
-          trailing: const Icon(Icons.chevron_right_rounded),
-          onTap: () async {
-            final picked = await showActionSheet<T>(
-              context: context,
-              title: title,
-              groups: [
-                [for (final v in values) SheetAction(label: nameOf(v), value: v, selected: v == value)],
-              ],
-            );
-            if (picked != null && mounted) onPicked(picked);
-          },
-        );
-    return [
-      choice<AppLanguage>(
-        strings.repMenuLanguage,
-        AppLanguage.values.firstWhere((l) => l.code == lang),
-        AppLanguage.values,
-        (l) => l.label,
-        (l) => ref.setLocale(l.code),
-      ),
-      choice<CountryCurrency>(
-        strings.repMenuCountry,
-        ref.read(activeCountryProvider),
-        CountryCurrencyConfig.supportedCountries,
-        nameOf,
-        (c) => ref.read(activeCountryProvider.notifier).state = c,
-      ),
-      SwitchListTile(
-        title: Text(strings.phoneDark),
-        value: Theme.of(context).brightness == Brightness.dark,
-        onChanged: (dark) =>
-            ref.read(themeModeProvider.notifier).state = dark ? legacy.ThemeMode.dark : legacy.ThemeMode.light,
-      ),
-    ];
   }
 }
 
