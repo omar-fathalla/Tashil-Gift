@@ -273,13 +273,17 @@ class _CampaignBriefDialogState extends ConsumerState<CampaignBriefDialog> {
                 currencySymbol: currencySymbol,
               ),
             ),
-          const SizedBox(height: TashilSpacing.md),
-          _buildGeneralConditionsCard(
-            context: context,
-            strings: strings,
-            event: event,
-            currencySymbol: currencySymbol,
-          ),
+          // TAG-289: in the app the first card already has the branches and the
+          // minimum spend.
+          if (!RepAppScope.of(context)) ...[
+            const SizedBox(height: TashilSpacing.md),
+            _buildGeneralConditionsCard(
+              context: context,
+              strings: strings,
+              event: event,
+              currencySymbol: currencySymbol,
+            ),
+          ],
         ],
       ),
     );
@@ -376,10 +380,21 @@ class _CampaignBriefDialogState extends ConsumerState<CampaignBriefDialog> {
   }) {
     final scheme = Theme.of(context).colorScheme;
     final app = RepAppScope.of(context);
-    final dateFormat = DateFormat('yyyy/MM/dd');
-    final startDateStr = event.startDate != null ? dateFormat.format(campaignFirstDay(event.startDate)!) : '—';
-    final endDateStr = event.endDate != null ? dateFormat.format(campaignLastDay(event.endDate)!) : '—';
-    final groups = _organizationGroups(event, strings);
+    // The app shows the same date shape as its receipts log, left to right.
+    final dateFormat = app ? DateFormat('dd/MM/yyyy', 'en') : DateFormat('yyyy/MM/dd');
+    String day(DateTime? d) => d == null
+        ? '—'
+        : app
+            ? '\u2066${dateFormat.format(d)}\u2069'
+            : dateFormat.format(d);
+    final startDateStr = day(campaignFirstDay(event.startDate));
+    final endDateStr = day(campaignLastDay(event.endDate));
+    final groups = app && event.isAllBranches
+        ? [
+            for (final chain in BranchChainResolver.splitChainNames(event.retailChainName))
+              MapEntry(chain, const <String>[]),
+          ]
+        : _organizationGroups(event, strings);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -421,10 +436,10 @@ class _CampaignBriefDialogState extends ConsumerState<CampaignBriefDialog> {
           ],
           margin: EdgeInsets.zero,
         ),
-        if (groups.isNotEmpty) ...[
+        if (app || groups.isNotEmpty) ...[
           const SizedBox(height: TashilSpacing.md),
           Text(
-            strings.repGuideParticipatingOrgs,
+            strings.repGuideBranches(app: app),
             style: Theme.of(context).textTheme.titleSmall,
           ),
           const SizedBox(height: TashilSpacing.sm),
@@ -432,6 +447,15 @@ class _CampaignBriefDialogState extends ConsumerState<CampaignBriefDialog> {
             margin: EdgeInsets.zero,
             child: Column(
               children: [
+                if (groups.isEmpty)
+                  ListTile(
+                    leading: CircleAvatar(
+                      backgroundColor: scheme.primary,
+                      foregroundColor: scheme.onPrimary,
+                      child: const Icon(Icons.storefront_rounded),
+                    ),
+                    title: Text(strings.repGuideAllBranches),
+                  ),
                 for (final g in groups)
                   _buildOrganizationTile(
                     context: context,
@@ -601,8 +625,8 @@ class _CampaignBriefDialogState extends ConsumerState<CampaignBriefDialog> {
           _row(
             context,
             leading: Icon(isVoucher ? Icons.payments_rounded : Icons.redeem_rounded),
-            title: strings.ruleConditionGet,
-            subtitle: rule.displayReward.isNotEmpty ? rule.displayReward : strings.repGuideNoReward,
+            title: strings.repGuideGet(app: app),
+            subtitle: ruleRewardText(strings, rule, app: app),
           ),
           // TAG-131: without a reward text the line above already lists the
           // linked gifts; the chips would repeat them.
@@ -699,6 +723,18 @@ class _CampaignBriefDialogState extends ConsumerState<CampaignBriefDialog> {
       ),
     );
   }
+}
+
+/// TAG-289: the wheel spin is the one reward text the app translates; anything
+/// else the admin wrote is shown as it is.
+@visibleForTesting
+String ruleRewardText(AppStrings strings, PromotionalRuleItem rule, {bool app = false}) {
+  final reward = rule.displayReward;
+  if (reward.isEmpty) return strings.repGuideNoReward;
+  if (app && rule.rewardType == 'game_spin' && reward.trim() == 'لفة على عجلة الحظ') {
+    return strings.repGuideWheelSpin;
+  }
+  return reward;
 }
 
 final _countedItems = RegExp(r'^\d+ صنف( \S+)* محدد من الكتالوج$');
