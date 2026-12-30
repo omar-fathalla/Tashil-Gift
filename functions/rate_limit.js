@@ -37,6 +37,12 @@ const LIMITS = {
     { name: "min", windowMs: MINUTE, max: 30 },
     { name: "day", windowMs: DAY, max: 1500 },
   ],
+  // TAG-382: the items of one receipt (listBranchReceipts with receiptId), so
+  // opening receipts never uses up the list's own requests.
+  branchReceiptItems: [
+    { name: "min", windowMs: MINUTE, max: 60 },
+    { name: "day", windowMs: DAY, max: 1500 },
+  ],
   // TAG-220: gifts handed out per branch and day (branchGiftSpend callable).
   branchSpend: [
     { name: "min", windowMs: MINUTE, max: 30 },

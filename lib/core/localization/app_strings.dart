@@ -4165,6 +4165,25 @@ class AppStrings {
     en: 'Quantity: $qty | Price: $price | Line $line $currency',
     hi: 'मात्रा: $qty | मूल्य: $price | पंक्ति $line $currency',
   );
+  // TAG-382: the campaign's items in an opened receipt card (rep app only).
+  String repItemsCount(int n) => _t(
+    ar: switch (n) { 1 => 'صنف واحد', 2 => 'صنفين', <= 10 => '$n أصناف', _ => '$n صنف' },
+    en: n == 1 ? '1 item' : '$n items',
+    hi: '$n उत्पाद',
+  );
+  String get repItemsTotal => _t(ar: 'الإجمالي', en: 'Total', hi: 'कुल');
+  String repItemsQuantity(String n) => _t(ar: 'الكمية $n', en: 'Quantity $n', hi: 'मात्रा $n');
+  String repItemsRest(int n) => _t(ar: 'الباقي $n', en: '$n more', hi: '$n और');
+  String get repItemsNoBarcode => _t(ar: 'من غير باركود', en: 'No barcode', hi: 'बारकोड नहीं');
+  String get repItemsNoPrice => _t(ar: 'من غير سعر', en: 'No price', hi: 'मूल्य नहीं');
+  String get repItemsNone => _t(ar: 'مفيش أصناف من الحملة', en: 'No campaign items', hi: 'अभियान का कोई उत्पाद नहीं');
+  String get repItemsNotSaved => _t(
+    ar: 'الأصناف مش محفوظة للفاتورة دي',
+    en: 'Items were not saved for this receipt',
+    hi: 'इस रसीद के उत्पाद सेव नहीं हैं',
+  );
+  String get repItemsRetry => _t(ar: 'حاول تاني', en: 'Try again', hi: 'पुनः प्रयास');
+  String get repItemsFailed => _t(ar: 'الأصناف ما اتحمّلتش', en: 'Items did not load', hi: 'उत्पाद लोड नहीं हुए');
   /// The empty list on the web link.
   String get repLogNoneInCampaign => _t(
     ar: 'لا توجد فواتير مسجلة في هذه الحملة حتى الآن.',
