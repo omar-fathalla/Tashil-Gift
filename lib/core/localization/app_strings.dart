@@ -6733,6 +6733,91 @@ class AppStrings {
       ? _t(ar: 'اضغط للاختيار', en: 'Tap to Pick', hi: 'चुनने के लिए दबाएँ')
       : _t(ar: 'اختيار للفرصة $round', en: 'Pick for #$round', hi: 'मौका $round के लिए चुनें');
 
+  // The product company's screens in the phone app (TAG-326).
+  String get phoneIndicators => _t(ar: 'المؤشرات', en: 'Totals', hi: 'सारांश');
+  String get phoneReceipts => _t(ar: 'الفواتير', en: 'Receipts', hi: 'रसीदें');
+  String get phoneSales => _t(ar: 'المبيعات', en: 'Sales', hi: 'बिक्री');
+  String get phoneBalances => _t(ar: 'الأرصدة', en: 'Balances', hi: 'शेष');
+  String get phoneMore => _t(ar: 'المزيد', en: 'More', hi: 'अधिक');
+  String get phoneVouchers => _t(ar: 'الفواتشر', en: 'Vouchers', hi: 'वाउचर');
+  String get phoneStock => _t(ar: 'مخزون الهدايا', en: 'Gift stock', hi: 'उपहार स्टॉक');
+  String get phoneSettings => _t(ar: 'الإعدادات', en: 'Settings', hi: 'सेटिंग');
+  String get phoneDark => _t(ar: 'الوضع الغامق', en: 'Dark mode', hi: 'डार्क मोड');
+  String get phoneCampaign => _t(ar: 'الحملة', en: 'Campaign', hi: 'अभियान');
+  String get phoneAllCampaigns => _t(ar: 'كل الحملات', en: 'All campaigns', hi: 'सभी अभियान');
+  String get phoneCampaignsTotal => _t(ar: 'إجمالي الحملات', en: 'All campaigns together', hi: 'सभी अभियानों का योग');
+  String get phoneToday => _t(ar: 'النهارده', en: 'Today', hi: 'आज');
+  String get phoneYesterday => _t(ar: 'امبارح', en: 'Yesterday', hi: 'कल');
+  String get phonePickDay => _t(ar: 'تاريخ تاني', en: 'Another day', hi: 'दूसरा दिन');
+  String get phoneDay => _t(ar: 'اليوم', en: 'Day', hi: 'दिन');
+  String get phoneAccepted => _t(ar: 'فواتير مقبولة', en: 'Accepted receipts', hi: 'स्वीकृत रसीदें');
+  String get phoneGiven => _t(ar: 'هدايا اتصرفت', en: 'Gifts given', hi: 'दिए गए उपहार');
+  String get phoneUnits => _t(ar: 'قطع اتباعت', en: 'Units sold', hi: 'बिकी इकाइयाँ');
+  String get phoneVoucherValue => _t(ar: 'قيمة الفواتشر', en: 'Voucher value', hi: 'वाउचर मूल्य');
+  String get phoneQuota => _t(ar: 'المخصص', en: 'Allocated', hi: 'आवंटित');
+  String get phoneGivenOut => _t(ar: 'المنصرف', en: 'Given', hi: 'वितरित');
+  String get phoneLeft => _t(ar: 'المتبقي', en: 'Left', hi: 'शेष');
+  String get phoneGivenValue => _t(ar: 'قيمة المنصرف', en: 'Value given', hi: 'वितरित मूल्य');
+  String get phoneFiveDays => _t(ar: 'الفواتير في 5 أيام', en: 'Receipts in 5 days', hi: '5 दिनों की रसीदें');
+  String get phoneTopProducts => _t(ar: 'الأصناف الأكتر مبيعاً', en: 'Best selling products', hi: 'सबसे ज़्यादा बिके उत्पाद');
+  String get phoneTopBranches => _t(ar: 'الفروع الأكتر فواتير', en: 'Branches with most receipts', hi: 'सबसे ज़्यादा रसीद वाली शाखाएँ');
+  String get phoneByBranch => _t(ar: 'حسب الفرع', en: 'By branch', hi: 'शाखा के अनुसार');
+  String get phoneByValue => _t(ar: 'حسب القيمة', en: 'By value', hi: 'मूल्य के अनुसार');
+  String get phoneByGift => _t(ar: 'حسب الهدية', en: 'By gift', hi: 'उपहार के अनुसार');
+  String get phoneNothing => _t(ar: 'مفيش بيانات هنا لسه', en: 'Nothing here yet', hi: 'यहाँ अभी कुछ नहीं है');
+  String get phoneNoCampaigns => _t(ar: 'مفيش حملات للشركة دي لسه', en: 'This company has no campaigns yet', hi: 'इस कंपनी का अभी कोई अभियान नहीं है');
+  String get phoneCampaignGone => _t(ar: 'الحملة دي اتمسحت', en: 'This campaign was deleted', hi: 'यह अभियान हटा दिया गया');
+  String get phoneSuspended => _t(ar: 'المتابعة موقوفة لحملات الشركة دلوقتي', en: 'Following is paused for the company campaigns', hi: 'कंपनी के अभियानों की निगरानी अभी रुकी है');
+  String get phoneNeedsReceipts => _t(ar: 'الأرقام دي محتاجة تحميل الفواتير، وممكن ياخد وقت ونت أكتر.', en: 'These numbers need the receipts to be downloaded. It can take longer and use more data.', hi: 'इन संख्याओं के लिए रसीदें डाउनलोड करनी होंगी। इसमें अधिक समय और डेटा लग सकता है।');
+  String get phoneLoad => _t(ar: 'تحميل الفواتير', en: 'Download receipts', hi: 'रसीदें डाउनलोड करें');
+  String get phoneFailed => _t(ar: 'الأرقام ما وصلتش من السيرفر', en: 'The numbers did not arrive from the server', hi: 'संख्याएँ सर्वर से नहीं आईं');
+  String get phoneSlow => _t(ar: 'لسه بتتحمّل من السيرفر، والأرقام دي محفوظة على الموبايل', en: 'Still loading from the server. These numbers are saved on this phone', hi: 'सर्वर से अभी लोड हो रहा है। ये संख्याएँ फ़ोन पर सहेजी हैं');
+  String get phoneRefresh => _t(ar: 'تحديث', en: 'Refresh', hi: 'ताज़ा करें');
+  String get phoneByPrintedDay => _t(ar: 'حسب التاريخ المطبوع على الفاتورة', en: 'By the date printed on the receipt', hi: 'रसीद पर छपी तारीख़ के अनुसार');
+  String get phoneByUploadDay => _t(ar: 'حسب يوم رفع الفاتورة', en: 'By the day the receipt was uploaded', hi: 'रसीद अपलोड होने के दिन के अनुसार');
+  String get phoneRefused => _t(ar: 'مرفوضة', en: 'Refused', hi: 'अस्वीकृत');
+  String get phoneAcceptedOne => _t(ar: 'مقبولة', en: 'Accepted', hi: 'स्वीकृत');
+  String get phoneUnderReview => _t(ar: 'تحت المراجعة', en: 'Under review', hi: 'समीक्षा में');
+  String get phoneOlder => _t(ar: 'فواتير أقدم', en: 'Older receipts', hi: 'पुरानी रसीदें');
+  String get phoneNoReceipts => _t(ar: 'مفيش فواتير هنا', en: 'No receipts here', hi: 'यहाँ कोई रसीद नहीं');
+  String get phoneNoReceiptsYet => _t(ar: 'مفيش فواتير بالاختيار ده في اللي اتحمّل', en: 'No such receipts among those loaded', hi: 'लोड की गई रसीदों में ऐसी कोई नहीं');
+  String get phoneBranchUnknown => _t(ar: 'فرعها مش معروف', en: 'Branch not known', hi: 'शाखा अज्ञात');
+  String get phoneReceipt => _t(ar: 'الفاتورة', en: 'Receipt', hi: 'रसीद');
+  String get phoneReceiptNumber => _t(ar: 'رقم الفاتورة', en: 'Receipt number', hi: 'रसीद संख्या');
+  String get phoneReceiptDate => _t(ar: 'تاريخ الفاتورة', en: 'Receipt date', hi: 'रसीद की तारीख़');
+  String get phoneUploadedAt => _t(ar: 'وقت الرفع', en: 'Uploaded at', hi: 'अपलोड का समय');
+  String get phoneBranch => _t(ar: 'الفرع', en: 'Branch', hi: 'शाखा');
+  String get phoneCustomer => _t(ar: 'العميل', en: 'Customer', hi: 'ग्राहक');
+  String get phoneCustomerPhone => _t(ar: 'رقم العميل', en: 'Customer phone', hi: 'ग्राहक का फ़ोन');
+  String get phoneCompanyItems => _t(ar: 'أصناف الشركة', en: 'Company products', hi: 'कंपनी के उत्पाद');
+  String get phoneReceiptTotal => _t(ar: 'إجمالي الفاتورة', en: 'Receipt total', hi: 'रसीद का कुल');
+  String get phoneCompanyTotal => _t(ar: 'إجمالي أصناف الشركة', en: 'Company products total', hi: 'कंपनी के उत्पादों का योग');
+  String get phoneReason => _t(ar: 'سبب الرفض', en: 'Why it was refused', hi: 'अस्वीकृति का कारण');
+  String get phoneGifts => _t(ar: 'الهدايا', en: 'Gifts', hi: 'उपहार');
+  String get phonePhoto => _t(ar: 'صورة الفاتورة', en: 'Receipt photo', hi: 'रसीद की फ़ोटो');
+  String get phoneNoPhoto => _t(ar: 'الصورة مش موجودة', en: 'The photo is not available', hi: 'फ़ोटो उपलब्ध नहीं है');
+  String get phoneBack => _t(ar: 'رجوع', en: 'Back', hi: 'वापस');
+  String phoneReceiptsAndGifts(String receipts, String gifts) => _t(
+    ar: 'فواتير: $receipts · هدايا: $gifts',
+    en: 'Receipts: $receipts · Gifts: $gifts',
+    hi: 'रसीदें: $receipts · उपहार: $gifts',
+  );
+  String phoneLeftOf(String left, String quota) => _t(
+    ar: 'المتبقي $left من $quota',
+    en: '$left left of $quota',
+    hi: '$quota में से $left शेष',
+  );
+  String phoneGivenOf(String given, String quota) => _t(
+    ar: 'اتصرف $given من $quota',
+    en: '$given given of $quota',
+    hi: '$quota में से $given वितरित',
+  );
+  String phoneShown(String count, bool more) => _t(
+    ar: 'معروض $count${more ? '، وفيه أقدم' : ''}',
+    en: '$count shown${more ? ', there are older ones' : ''}',
+    hi: '$count दिखाई गईं${more ? ', पुरानी भी हैं' : ''}',
+  );
+
   // --- TAG-340: who made a stock movement -----------------------------------
 
   /// The name to show for a stock movement, '' for none. An e-mail is never

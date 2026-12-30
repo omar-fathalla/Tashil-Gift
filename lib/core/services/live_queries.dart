@@ -10,7 +10,11 @@ import 'live_data_freshness.dart';
 /// the server confirmed every one of them, so [state] is the worst of all.
 /// Each query keeps its own [LiveDataFreshness]; none cancels another.
 class LiveQueries implements DataFreshnessView {
-  LiveQueries({required this.onChanged});
+  LiveQueries({required this.onChanged, this.forgets = false});
+
+  /// Leaves nothing of its documents in memory after [dispose]: in the app
+  /// another person or company may open next (TAG-326).
+  final bool forgets;
 
   /// Called when documents or [state] change.
   final void Function() onChanged;
@@ -114,6 +118,7 @@ class LiveQueries implements DataFreshnessView {
     _disposed = true;
     for (final q in _queries.values) {
       q.dispose();
+      if (forgets) _saved.remove(q.cacheKey);
     }
     _queries.clear();
   }

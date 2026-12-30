@@ -70,6 +70,10 @@ abstract final class E2eIds {
   static const accountSwitch = 'e2e-account-switch';
   static const accountMenu = 'e2e-account-menu';
   static const accountSignOut = 'e2e-account-sign-out';
+  static const companyCampaign = 'e2e-company-campaign';
+  static const companyBranch = 'e2e-company-branch';
+  static const companyDay = 'e2e-company-day';
+  static String companyLoad(String eventId) => 'e2e-company-load-$eventId';
   static const accountForgot = 'e2e-account-forgot';
   static const accountDelete = 'e2e-account-delete';
   static const accountDeletePassword = 'e2e-account-delete-password';

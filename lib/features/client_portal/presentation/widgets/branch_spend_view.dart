@@ -9,6 +9,9 @@ import '../../../../core/design/widgets/pos_widgets.dart' show EmptyState;
 import '../../../../core/localization/app_strings.dart';
 import '../../../../core/widgets/report_scope_line.dart';
 import '../../domain/branch_spend.dart';
+import 'quiet_line.dart';
+
+export 'quiet_line.dart';
 
 /// Asks the server for one view of the log and shows it (TAG-220). The last
 /// numbers of the same campaign, branch and day show at once, with their time
@@ -148,25 +151,6 @@ class _BranchSpendViewState extends ConsumerState<BranchSpendView> {
       ],
     );
   }
-}
-
-/// How fresh the numbers are, small and centred.
-class QuietLine extends StatelessWidget {
-  const QuietLine(this.text, {super.key});
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: TashilSpacing.md),
-        child: Text(
-          text,
-          textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
-        ),
-      );
 }
 
 class BranchSpendLoading extends StatelessWidget {
