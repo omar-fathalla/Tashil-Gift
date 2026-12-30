@@ -1794,9 +1794,17 @@ class AppStrings {
   String get usersSearchBranch => _t(ar: 'اسم أو رقم أو فرع', en: 'Name, number or branch', hi: 'नाम, नंबर या शाखा');
   String get usersBranches => _t(ar: 'الفروع', en: 'Branches', hi: 'शाखाएँ');
   String get usersChain => _t(ar: 'السلسلة', en: 'Chain', hi: 'चेन');
-  String get usersAddBranch => _t(ar: 'ضيف فرع', en: 'Add branch', hi: 'शाखा जोड़ें');
-  String get usersRemoveBranch => _t(ar: 'شيل الفرع', en: 'Remove branch', hi: 'शाखा हटाएँ');
-  String get usersNeedBranch => _t(ar: 'لازم فرع واحد على الأقل.', en: 'At least one branch is needed.', hi: 'कम से कम एक शाखा चाहिए।');
+  // TAG-367: the two kinds of branch marketing.
+  String get usersKind => _t(ar: 'النوع', en: 'Kind', hi: 'प्रकार');
+  String usersMarketingKind(bool manager) => manager
+      ? _t(ar: 'مدير تسويق الفرع', en: 'Branch marketing manager', hi: 'शाखा मार्केटिंग मैनेजर')
+      : _t(ar: 'موظف تسويق الفرع', en: 'Branch marketing staff', hi: 'शाखा मार्केटिंग कर्मचारी');
+  String usersMarketingKindShort(bool manager) => manager
+      ? _t(ar: 'مدير', en: 'Manager', hi: 'मैनेजर')
+      : _t(ar: 'موظف', en: 'Staff', hi: 'कर्मचारी');
+  String usersMarketingSees(bool manager) => manager
+      ? _t(ar: 'بيشوف كل فروع السلسلة', en: 'Sees every branch of the chain', hi: 'चेन की सभी शाखाएँ देखते हैं')
+      : _t(ar: 'بيشوف فرعه بس', en: 'Sees their own branch only', hi: 'सिर्फ़ अपनी शाखा देखते हैं');
   String get usersSearch => _t(ar: 'اسم أو رقم أو شركة', en: 'Name, number or company', hi: 'नाम, नंबर या कंपनी');
   String get usersCompany => _t(ar: 'الشركة', en: 'Company', hi: 'कंपनी');
   String get usersCompanies => _t(ar: 'الشركات', en: 'Companies', hi: 'कंपनियाँ');

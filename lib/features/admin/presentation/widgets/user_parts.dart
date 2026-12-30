@@ -118,10 +118,9 @@ class UsersCard extends StatelessWidget {
 }
 
 class UserBranch extends StatelessWidget {
-  const UserBranch(this.branch, {super.key, this.action});
+  const UserBranch(this.branch, {super.key});
 
   final PortalBranch branch;
-  final Widget? action;
 
   @override
   Widget build(BuildContext context) {
@@ -142,7 +141,6 @@ class UserBranch extends StatelessWidget {
               ],
             ),
           ),
-          ?action,
         ],
       ),
     );

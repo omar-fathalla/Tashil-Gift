@@ -24,7 +24,7 @@ class UserPanel extends StatefulWidget {
   final AppStrings strings;
   final PortalPerson person;
 
-  /// «التسويق», «شركة الدعاية»…
+  /// «مدير تسويق الفرع», «شركة الدعاية»…
   final String kind;
   final List<NamedId> companies;
   final PortalPeopleService service;
@@ -114,9 +114,14 @@ class _UserPanelState extends State<UserPanel> {
           ],
         ),
         const SizedBox(height: 16),
-        Text(person.branches.isEmpty ? _strings.usersCompanies : _strings.usersBranches, style: text.titleSmall),
+        Text(switch (person.branches.length) {
+          0 => _strings.usersCompanies,
+          1 => _strings.usersBranch,
+          _ => _strings.usersBranches,
+        }, style: text.titleSmall),
         const SizedBox(height: 8),
         for (final b in person.branches) ...[UserBranch(b), const SizedBox(height: 8)],
+        if (person.manager) Text(_strings.usersMarketingSees(true), style: text.bodySmall),
         for (final e in person.companies.entries) ...[
           UsersCard(
             child: Row(

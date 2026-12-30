@@ -167,6 +167,8 @@ function personTokenSpec(slug, role, person) {
 /** TAG-323: branch marketing: sees every campaign of their own branches, no company. */
 const MARKETING = "marketing";
 const isMarketing = (person) => !!person && person.kind === MARKETING;
+/** TAG-367: «مدير تسويق الفرع», who may look at every branch of the chain. Set by the super admin only. */
+const isManager = (person) => isMarketing(person) && person.manager === true;
 
 /**
  * Token of an approved marketing person, else null. It names no company and no
@@ -243,6 +245,6 @@ async function limitCalls(db, scope, request) {
 module.exports = {
   PEOPLE, PEOPLE_SECRETS, REQUESTS, INVITES, PEOPLE_LOG, EP_LOCK, MIN_PERSON_PASSWORD,
   s, isRole, egyptMobile, personName, validPersonPassword, accessFor, companyGrant, credVersion,
-  MARKETING, isMarketing, marketingTokenSpec,
+  MARKETING, isMarketing, isManager, marketingTokenSpec,
   rolesOf, logPersonChange, verifyPerson, verifyPersonLogin, markPersonLogin, personTokenSpec, personSessionState, assertActivePerson, assertSuperAdmin, limitCalls,
 };
