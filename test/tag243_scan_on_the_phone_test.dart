@@ -201,6 +201,24 @@ void main() {
       }
     });
 
+    test('the error the M31 logged in airplane mode', () {
+      // The word «timeout» is in a function name of ours.
+      const text =
+          '[firebase_functions/unavailable] UNAVAILABLE\n\n'
+          '#0      _extractReplyValueOrThrow (package:cloud_functions_platform_interface/messages.pigeon.dart)\n'
+          '#3      HttpsCallable.call (package:cloud_functions/https_callable.dart)\n'
+          '#4      CloudGenerativeModel._callResumable (package:al_mraay/core/services/gemini_cloud_model.dart:155)\n'
+          '#7      PageVisibility.visibleTimeout (package:al_mraay/core/utils/screen_wake_lock.dart:199)';
+      final e = FirebaseFunctionsException(
+        code: 'unavailable',
+        message: 'UNAVAILABLE',
+        stackTrace: StackTrace.fromString(text.split('\n\n').last),
+      );
+      expect('$e'.trim(), text);
+      expect(classifyReceiptException(e), ReceiptIssueKind.network);
+      expect(classifyReceiptException(text), ReceiptIssueKind.network);
+    });
+
     test('the web text is unchanged', () {
       final e = error('unavailable', 'UNAVAILABLE');
       expect(receiptErrorText(e, web: true), '$e');

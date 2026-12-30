@@ -476,7 +476,7 @@ void main() {
     await tap(t, find.byKey(const ValueKey('rep-queue-card')));
     await tap(t, find.text(_s.actionCheck), until: _shown(find.text(_s.replaceTitle)));
     expect(find.text(_s.replaceTitle), findsOneWidget);
-    await tap(t, find.text(_s.cancel));
+    await tap(t, find.text(_s.cancel), until: _shown(find.text(_s.listTitle)));
     expect(find.text(_s.listTitle), findsWidgets);
     expect(queue.opened.value, isNull);
     await closeApp(t);
