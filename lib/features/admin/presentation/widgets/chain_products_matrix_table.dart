@@ -2,7 +2,6 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:google_fonts/google_fonts.dart';
 import '../../../../core/localization/app_strings.dart';
 import '../../../../core/localization/locale_provider.dart';
 import '../../../../core/constants/country_currency_config.dart';
@@ -10,6 +9,7 @@ import '../../../../core/widgets/m3_button_groups.dart';
 import '../../../../core/services/chain_products_intelligence_service.dart';
 import '../../domain/chain_product_model.dart';
 import 'product_price_history_dialog.dart';
+import '../../../../core/theme/admin_look.dart';
 
 /// Omni-Chain Competitive Price Intelligence Matrix Table
 /// جدول مصفوفة أسعار ومنتجات السلاسل التجارية بتثبيت الأعمدة والتمرير الأفقي الذكي لكافة المنافسين
@@ -92,13 +92,17 @@ class _ChainProductsMatrixTableState extends ConsumerState<ChainProductsMatrixTa
     }
   }
 
+  /// Whether the scroller has been laid out, so its limits can be read.
+  bool get _scrollReady =>
+  _horizontalScrollController.hasClients && _horizontalScrollController.position.hasContentDimensions;
+
   bool get _canScrollTowardsStart {
-    if (!_horizontalScrollController.hasClients) return false;
+    if (!_scrollReady) return false;
     return _horizontalScrollController.offset > 5.0;
   }
 
   bool get _canScrollTowardsEnd {
-    if (!_horizontalScrollController.hasClients) return false;
+    if (!_scrollReady) return false;
     final max = _horizontalScrollController.position.maxScrollExtent;
     return max > 5.0 && _horizontalScrollController.offset < (max - 5.0);
   }
@@ -139,7 +143,7 @@ class _ChainProductsMatrixTableState extends ConsumerState<ChainProductsMatrixTa
   }
 
   void _copyBarcode(String barcode, BuildContext context, bool isAr) {
-    final cs = Theme.of(context).colorScheme;
+    final cs = adminColors(context);
     Clipboard.setData(ClipboardData(text: barcode));
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -149,22 +153,19 @@ class _ChainProductsMatrixTableState extends ConsumerState<ChainProductsMatrixTa
             const SizedBox(width: 8),
             Text(
               isAr ? 'تم نسخ الباركود: $barcode' : 'Barcode copied: $barcode',
-              style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 13, color: cs.onInverseSurface),
+              style: adminText(context, fontWeight: FontWeight.bold, fontSize: 13, color: cs.onInverseSurface),
             ),
           ],
         ),
-        backgroundColor: cs.inverseSurface,
         behavior: SnackBarBehavior.floating,
         duration: const Duration(seconds: 2),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final cs = theme.colorScheme;
+    final cs = adminColors(context);
     final strings = AppStrings.of(ref);
     final activeCountry = ref.watch(activeCountryProvider);
     final currency = activeCountry.currencySymbol;
@@ -198,7 +199,7 @@ class _ChainProductsMatrixTableState extends ConsumerState<ChainProductsMatrixTa
               const SizedBox(height: 12),
               Text(
                 strings.noProductsFound,
-                style: GoogleFonts.cairo(fontSize: 15, color: cs.onSurfaceVariant),
+                style: adminText(context, fontSize: 15, color: cs.onSurfaceVariant),
               ),
             ],
           ),
@@ -218,6 +219,9 @@ class _ChainProductsMatrixTableState extends ConsumerState<ChainProductsMatrixTa
     final double colProductWidth = _isDenseMode ? 245.0 : 275.0;
     final double colBrandWidth = _isDenseMode ? 68.0 : 78.0;
     final double colFathallaWidth = _isDenseMode ? 145.0 : 155.0;
+    // On a phone the first columns are wider than the screen, so nothing is
+    // pinned there and the whole table scrolls sideways.
+    final bool phone = MediaQuery.sizeOf(context).width < 700;
     final double totalPinnedWidth = colProductWidth + colBrandWidth + colFathallaWidth;
 
     return Card(
@@ -248,14 +252,16 @@ class _ChainProductsMatrixTableState extends ConsumerState<ChainProductsMatrixTa
               runSpacing: 8,
               children: [
                 // Left Group: Title, Items Count, & Chains Mode Toggle
-                Row(
-                  mainAxisSize: MainAxisSize.min,
+                Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  runSpacing: 8,
                   children: [
                     Icon(Icons.table_chart_rounded, size: 18, color: cs.primary),
                     const SizedBox(width: 8),
                     Text(
                       isAr ? 'مصفوفة الأسعار المقارنة' : 'Price Comparison Matrix',
-                      style: GoogleFonts.cairo(
+                      style: adminText(
+                        context,
                         fontWeight: FontWeight.bold,
                         fontSize: 13,
                         color: cs.onSurface,
@@ -270,7 +276,8 @@ class _ChainProductsMatrixTableState extends ConsumerState<ChainProductsMatrixTa
                       ),
                       child: Text(
                         '$totalCount ${isAr ? 'صنف' : 'items'}',
-                        style: GoogleFonts.cairo(
+                        style: adminText(
+                          context,
                           fontSize: 11,
                           fontWeight: FontWeight.bold,
                           color: cs.primary,
@@ -284,8 +291,8 @@ class _ChainProductsMatrixTableState extends ConsumerState<ChainProductsMatrixTa
                       Tooltip(
                         message: isAr
                             ? (_showAllRegisteredChains
-                                ? 'عرض كافة الـ 16 سلسلة منافسة مسجلة في السوق حتى لو لم يرصد الصنف فيها بعد'
-                                : 'عرض السلاسل التي تم رصد أسعار لها فقط وإخفاء الأعمدة غير المرصودة')
+                                  ? 'عرض كافة الـ 16 سلسلة منافسة مسجلة في السوق حتى لو لم يرصد الصنف فيها بعد'
+                                  : 'عرض السلاسل التي تم رصد أسعار لها فقط وإخفاء الأعمدة غير المرصودة')
                             : 'Toggle displaying all 16 registered chains vs active chains only',
                         child: M3ConnectedButtonGroup<bool>(
                           height: 30,
@@ -314,8 +321,9 @@ class _ChainProductsMatrixTableState extends ConsumerState<ChainProductsMatrixTa
                 ),
 
                 // Right Group: Horizontal Scroll Controls & Density Selector
-                Row(
-                  mainAxisSize: MainAxisSize.min,
+                Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  runSpacing: 8,
                   children: [
                     // Horizontal Quick Scroll Buttons with Tooltips & Active State
                     Container(
@@ -331,7 +339,7 @@ class _ChainProductsMatrixTableState extends ConsumerState<ChainProductsMatrixTa
                           Tooltip(
                             message: isAr ? 'العودة لأول سلسلة منافسة' : 'Scroll to first competitor',
                             child: InkWell(
-                              borderRadius: BorderRadius.circular(6),
+                              borderRadius: BorderRadius.circular(8),
                               onTap: _canScrollTowardsStart ? _scrollToStart : null,
                               child: Padding(
                                 padding: const EdgeInsets.all(4),
@@ -347,7 +355,7 @@ class _ChainProductsMatrixTableState extends ConsumerState<ChainProductsMatrixTa
                           Tooltip(
                             message: isAr ? 'السلاسل السابقة' : 'Previous chains',
                             child: InkWell(
-                              borderRadius: BorderRadius.circular(6),
+                              borderRadius: BorderRadius.circular(8),
                               onTap: _canScrollTowardsStart ? _scrollPrevChains : null,
                               child: Padding(
                                 padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 4),
@@ -361,7 +369,8 @@ class _ChainProductsMatrixTableState extends ConsumerState<ChainProductsMatrixTa
                                     ),
                                     Text(
                                       isAr ? 'السابقة' : 'Prev',
-                                      style: GoogleFonts.cairo(
+                                      style: adminText(
+                                        context,
                                         fontSize: 10.5,
                                         fontWeight: FontWeight.bold,
                                         color: _canScrollTowardsStart ? cs.onSurface : cs.outlineVariant.withValues(alpha: 0.6),
@@ -376,7 +385,7 @@ class _ChainProductsMatrixTableState extends ConsumerState<ChainProductsMatrixTa
                           Tooltip(
                             message: isAr ? 'السلاسل التالية' : 'Next chains',
                             child: InkWell(
-                              borderRadius: BorderRadius.circular(6),
+                              borderRadius: BorderRadius.circular(8),
                               onTap: _canScrollTowardsEnd ? _scrollNextChains : null,
                               child: Padding(
                                 padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 4),
@@ -385,7 +394,8 @@ class _ChainProductsMatrixTableState extends ConsumerState<ChainProductsMatrixTa
                                   children: [
                                     Text(
                                       isAr ? 'التالية' : 'Next',
-                                      style: GoogleFonts.cairo(
+                                      style: adminText(
+                                        context,
                                         fontSize: 10.5,
                                         fontWeight: FontWeight.bold,
                                         color: _canScrollTowardsEnd ? cs.onSurface : cs.outlineVariant.withValues(alpha: 0.6),
@@ -452,7 +462,7 @@ class _ChainProductsMatrixTableState extends ConsumerState<ChainProductsMatrixTa
           // -------------------------------------------------------------------
           // 3. Dual-Pane Table Body: Pinned Baseline Pane + Scrollable Competitors Pane
           // -------------------------------------------------------------------
-          Row(
+          _sidewaysScroll(off: !phone, child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               // ---------------------------------------------------------------
@@ -484,60 +494,60 @@ class _ChainProductsMatrixTableState extends ConsumerState<ChainProductsMatrixTa
                       return MouseRegion(
                         onEnter: (_) => _hoveredRow.value = rowIndex,
                         onExit: (_) {
-  if (_hoveredRow.value == rowIndex) _hoveredRow.value = null;
-},
+                          if (_hoveredRow.value == rowIndex) _hoveredRow.value = null;
+                        },
                         child: Stack(
-  children: [
-Container(
-                          height: rowHeight,
-                          decoration: BoxDecoration(
-                            color: baseRowColor,
-                            border: Border(
-                              bottom: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.25), width: 0.8),
+                          children: [
+                            Container(
+                              height: rowHeight,
+                              decoration: BoxDecoration(
+                                color: baseRowColor,
+                                border: Border(
+                                  bottom: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.25), width: 0.8),
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  // 1. Product & Barcode Cell
+                                  _buildProductCell(
+                                    item: item,
+                                    width: colProductWidth,
+                                    cs: cs,
+                                    isAr: isAr,
+                                    strings: strings,
+                                  ),
+
+                                  // 2. Brand Chip Cell
+                                  _buildBrandCell(
+                                    item: item,
+                                    width: colBrandWidth,
+                                    cs: cs,
+                                  ),
+
+                                  // 3. Fathalla / Baseline Price Cell
+                                  _buildFathallaCell(
+                                    item: item,
+                                    width: colFathallaWidth,
+                                    cs: cs,
+                                    currency: currency,
+                                    isAr: isAr,
+                                    baselineChain: baselineChain,
+                                  ),
+                                ],
+                              ),
                             ),
-                          ),
-                          child: Row(
-                            children: [
-                              // 1. Product & Barcode Cell
-                              _buildProductCell(
-                                item: item,
-                                width: colProductWidth,
-                                cs: cs,
-                                isAr: isAr,
-                                strings: strings,
+                            Positioned.fill(
+                              child: IgnorePointer(
+                                child: ValueListenableBuilder<int?>(
+                                  valueListenable: _hoveredRow,
+                                  builder: (_, h, __) => h == rowIndex
+                                      ? ColoredBox(color: cs.primary.withValues(alpha: 0.08))
+                                      : const SizedBox.shrink(),
+                                ),
                               ),
-
-                              // 2. Brand Chip Cell
-                              _buildBrandCell(
-                                item: item,
-                                width: colBrandWidth,
-                                cs: cs,
-                              ),
-
-                              // 3. Fathalla / Baseline Price Cell
-                              _buildFathallaCell(
-                                item: item,
-                                width: colFathallaWidth,
-                                cs: cs,
-                                currency: currency,
-                                isAr: isAr,
-                                baselineChain: baselineChain,
-                              ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
-  Positioned.fill(
-    child: IgnorePointer(
-      child: ValueListenableBuilder<int?>(
-        valueListenable: _hoveredRow,
-        builder: (_, h, __) => h == rowIndex
-            ? ColoredBox(color: cs.primary.withValues(alpha: 0.08))
-            : const SizedBox.shrink(),
-      ),
-    ),
-  ),
-  ],
-),
                       );
                     }),
                   ],
@@ -556,7 +566,8 @@ Container(
               // ---------------------------------------------------------------
               // PANE B: Horizontally Scrollable Competitors & Analysis Pane (Dynamic Full-Width Scaling)
               // ---------------------------------------------------------------
-              Expanded(
+              _sidePane(
+                phone: phone,
                 child: LayoutBuilder(
                   builder: (context, constraints) {
                     final numCompetitors = competitorChains.length;
@@ -584,165 +595,143 @@ Container(
                     return Stack(
                       clipBehavior: Clip.none,
                       children: [
-                        Scrollbar(
-                          controller: _horizontalScrollController,
-                          thumbVisibility: true,
-                          trackVisibility: true,
-                          thickness: 8,
-                          radius: const Radius.circular(4),
-                          child: ScrollConfiguration(
-                            behavior: ScrollConfiguration.of(context).copyWith(
-                              dragDevices: {
-                                PointerDeviceKind.touch,
-                                PointerDeviceKind.mouse,
-                                PointerDeviceKind.trackpad,
-                                PointerDeviceKind.stylus,
-                              },
-                            ),
-                            child: SingleChildScrollView(
-                              controller: _horizontalScrollController,
-                              scrollDirection: Axis.horizontal,
-                              physics: const ClampingScrollPhysics(),
-                              child: SizedBox(
-                                width: totalPaneWidth,
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    // Competitors Header Row
-                                    _buildCompetitorsHeader(
-                                      competitorChains: competitorChains,
-                                      cs: cs,
-                                      isAr: isAr,
-                                      strings: strings,
-                                      headerHeight: headerHeight,
-                                      totalWidth: totalPaneWidth,
-                                      competitorWidth: effectiveCompetitorWidth,
-                                      positionWidth: effectivePositionWidth,
-                                    ),
+                        _sidewaysScroll(off: phone, child: SizedBox(
+                          width: totalPaneWidth,
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              // Competitors Header Row
+                              _buildCompetitorsHeader(
+                                competitorChains: competitorChains,
+                                cs: cs,
+                                isAr: isAr,
+                                strings: strings,
+                                headerHeight: headerHeight,
+                                totalWidth: totalPaneWidth,
+                                competitorWidth: effectiveCompetitorWidth,
+                                positionWidth: effectivePositionWidth,
+                              ),
 
-                                    // Competitors Data Rows
-                                    ...pageProducts.asMap().entries.map((entry) {
-                                      final rowIndex = entry.key;
-                                      final item = entry.value;
-                                      final isEven = rowIndex % 2 == 0;
-                                      final baseRowColor = isEven ? Colors.transparent : cs.surfaceContainerHighest.withValues(alpha: 0.22);
+                              // Competitors Data Rows
+                              ...pageProducts.asMap().entries.map((entry) {
+                                final rowIndex = entry.key;
+                                final item = entry.value;
+                                final isEven = rowIndex % 2 == 0;
+                                final baseRowColor = isEven ? Colors.transparent : cs.surfaceContainerHighest.withValues(alpha: 0.22);
 
-                                      return MouseRegion(
-                                        onEnter: (_) => _hoveredRow.value = rowIndex,
-                                        onExit: (_) {
-  if (_hoveredRow.value == rowIndex) _hoveredRow.value = null;
-},
-                                        child: Stack(
-  children: [
-Container(
-                                          height: rowHeight,
-                                          width: totalPaneWidth,
-                                          decoration: BoxDecoration(
-                                            color: baseRowColor,
-                                            border: Border(
-                                              bottom: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.25), width: 0.8),
-                                            ),
+                                return MouseRegion(
+                                  onEnter: (_) => _hoveredRow.value = rowIndex,
+                                  onExit: (_) {
+                                    if (_hoveredRow.value == rowIndex) _hoveredRow.value = null;
+                                  },
+                                  child: Stack(
+                                    children: [
+                                      Container(
+                                        height: rowHeight,
+                                        width: totalPaneWidth,
+                                        decoration: BoxDecoration(
+                                          color: baseRowColor,
+                                          border: Border(
+                                            bottom: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.25), width: 0.8),
                                           ),
-                                          child: Row(
-                                            mainAxisSize: MainAxisSize.max,
-                                            children: [
-                                              // Dynamic Competitor Price Cells
-                                              ...competitorChains.map((chain) {
-                                                return _buildCompetitorPriceCell(
-                                                  chain: chain,
-                                                  item: item,
-                                                  cs: cs,
-                                                  currency: currency,
-                                                  isAr: isAr,
-                                                  width: effectiveCompetitorWidth,
-                                                  baselineChain: baselineChain,
-                                                );
-                                              }),
-
-                                              // Summary Column: Fathalla Market Position
-                                              _buildPositionCell(
+                                        ),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.max,
+                                          children: [
+                                            // Dynamic Competitor Price Cells
+                                            ...competitorChains.map((chain) {
+                                              return _buildCompetitorPriceCell(
+                                                chain: chain,
                                                 item: item,
                                                 cs: cs,
                                                 currency: currency,
                                                 isAr: isAr,
-                                                strings: strings,
-                                                width: effectivePositionWidth,
+                                                width: effectiveCompetitorWidth,
                                                 baselineChain: baselineChain,
-                                              ),
+                                              );
+                                            }),
 
-                                              // Summary Column: Price Variance %
-                                              _buildVarianceCell(
-                                                item: item,
-                                                cs: cs,
-                                              ),
+                                            // Summary Column: Fathalla Market Position
+                                            _buildPositionCell(
+                                              item: item,
+                                              cs: cs,
+                                              currency: currency,
+                                              isAr: isAr,
+                                              strings: strings,
+                                              width: effectivePositionWidth,
+                                              baselineChain: baselineChain,
+                                            ),
 
-                                              // Summary Column: Best Promo %
-                                              _buildPromoCell(
-                                                item: item,
-                                                cs: cs,
-                                              ),
+                                            // Summary Column: Price Variance %
+                                            _buildVarianceCell(
+                                              item: item,
+                                              cs: cs,
+                                            ),
 
-                                              // Summary Column: Proof & Log Button
-                                              _buildActionCell(
-                                                item: item,
-                                                cs: cs,
-                                                isAr: isAr,
-                                              ),
-                                            ],
+                                            // Summary Column: Best Promo %
+                                            _buildPromoCell(
+                                              item: item,
+                                              cs: cs,
+                                            ),
+
+                                            // Summary Column: Proof & Log Button
+                                            _buildActionCell(
+                                              item: item,
+                                              cs: cs,
+                                              isAr: isAr,
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      Positioned.fill(
+                                        child: IgnorePointer(
+                                          child: ValueListenableBuilder<int?>(
+                                            valueListenable: _hoveredRow,
+                                            builder: (_, h, __) => h == rowIndex
+                                                ? ColoredBox(color: cs.primary.withValues(alpha: 0.08))
+                                                : const SizedBox.shrink(),
                                           ),
                                         ),
-  Positioned.fill(
-    child: IgnorePointer(
-      child: ValueListenableBuilder<int?>(
-        valueListenable: _hoveredRow,
-        builder: (_, h, __) => h == rowIndex
-            ? ColoredBox(color: cs.primary.withValues(alpha: 0.08))
-            : const SizedBox.shrink(),
-      ),
-    ),
-  ),
-  ],
-),
-                                      );
-                                    }),
-                                  ],
-                                ),
-                              ),
-                            ),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                              }),
+                            ],
                           ),
-                        ),
+                        )),
 
                         // Floating Edge Chevrons over Header
-                        if (_canScrollTowardsStart)
-                          PositionedDirectional(
-                            start: 6,
-                            top: (headerHeight - 28) / 2,
-                            child: _buildFloatingChevron(
-                              isForward: false,
-                              isAr: isAr,
-                              cs: cs,
-                              onTap: _scrollPrevChains,
-                            ),
+                        if (!phone && _canScrollTowardsStart)
+                        PositionedDirectional(
+                          start: 6,
+                          top: (headerHeight - 28) / 2,
+                          child: _buildFloatingChevron(
+                            isForward: false,
+                            isAr: isAr,
+                            cs: cs,
+                            onTap: _scrollPrevChains,
                           ),
-                        if (_canScrollTowardsEnd)
-                          PositionedDirectional(
-                            end: 6,
-                            top: (headerHeight - 28) / 2,
-                            child: _buildFloatingChevron(
-                              isForward: true,
-                              isAr: isAr,
-                              cs: cs,
-                              onTap: _scrollNextChains,
-                            ),
+                        ),
+                        if (!phone && _canScrollTowardsEnd)
+                        PositionedDirectional(
+                          end: 6,
+                          top: (headerHeight - 28) / 2,
+                          child: _buildFloatingChevron(
+                            isForward: true,
+                            isAr: isAr,
+                            cs: cs,
+                            onTap: _scrollNextChains,
                           ),
+                        ),
                       ],
                     );
                   },
                 ),
               ),
             ],
-          ),
+          )),
 
           // Divider
           Divider(height: 1, color: cs.outlineVariant.withValues(alpha: 0.4)),
@@ -769,7 +758,8 @@ Container(
                       isAr
                           ? 'عرض ${startIndex + 1} - $endIndex من إجمالي $totalCount منتج'
                           : 'Showing ${startIndex + 1} - $endIndex of $totalCount products',
-                      style: GoogleFonts.cairo(
+                      style: adminText(
+                        context,
                         fontSize: 11.5,
                         fontWeight: FontWeight.w600,
                         color: cs.onSurfaceVariant,
@@ -779,18 +769,19 @@ Container(
                 ),
 
                 // Rows Per Page Selector & Page Navigation Controls
-                Row(
-                  mainAxisSize: MainAxisSize.min,
+                Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  runSpacing: 8,
                   children: [
                     Text(
                       strings.rowsPerPageLabel,
-                      style: GoogleFonts.cairo(fontSize: 11, color: cs.onSurfaceVariant),
+                      style: adminText(context, fontSize: 11, color: cs.onSurfaceVariant),
                     ),
                     const SizedBox(width: 6),
                     DropdownButton<int>(
                       value: _rowsPerPage,
                       isDense: true,
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: BorderRadius.circular(12),
                       underline: const SizedBox.shrink(),
                       items: const [
                         DropdownMenuItem(value: 25, child: Text('25')),
@@ -835,7 +826,8 @@ Container(
                         isAr
                             ? 'صفحة ${_currentPage + 1} من ${totalPages > 0 ? totalPages : 1}'
                             : 'Page ${_currentPage + 1} of ${totalPages > 0 ? totalPages : 1}',
-                        style: GoogleFonts.cairo(
+                        style: adminText(
+                          context,
                           fontSize: 11,
                           fontWeight: FontWeight.bold,
                           color: cs.primary,
@@ -872,13 +864,44 @@ Container(
   // SUB-BUILDERS: TOP SCROLLBAR TRACK & PINNED PANE
   // ===========================================================================
 
+  /// The one sideways scroller of the table: around the whole table on a phone,
+  /// around the competitor columns elsewhere.
+  Widget _sidewaysScroll({required bool off, required Widget child}) {
+    if (off) return child;
+    return Scrollbar(
+      controller: _horizontalScrollController,
+      thumbVisibility: true,
+      trackVisibility: true,
+      thickness: 8,
+      radius: const Radius.circular(4),
+      child: ScrollConfiguration(
+        behavior: ScrollConfiguration.of(context).copyWith(
+          dragDevices: {
+            PointerDeviceKind.touch,
+            PointerDeviceKind.mouse,
+            PointerDeviceKind.trackpad,
+            PointerDeviceKind.stylus,
+          },
+        ),
+        child: SingleChildScrollView(
+          controller: _horizontalScrollController,
+          scrollDirection: Axis.horizontal,
+          physics: const ClampingScrollPhysics(),
+          child: child,
+        ),
+      ),
+    );
+  }
+
+  Widget _sidePane({required bool phone, required Widget child}) => phone ? child : Expanded(child: child);
+
   Widget _buildTopScrollControlBar({
     required ColorScheme cs,
     required bool isAr,
     required double totalPinnedWidth,
     required List<String> competitorChains,
   }) {
-    final bool hasClients = _horizontalScrollController.hasClients;
+    final bool hasClients = _scrollReady;
     final double maxScrollExtent = hasClients ? _horizontalScrollController.position.maxScrollExtent : 0.0;
     final double currentOffset = hasClients ? _horizontalScrollController.offset : 0.0;
     final double viewportDimension = hasClients ? _horizontalScrollController.position.viewportDimension : 0.0;
@@ -895,7 +918,7 @@ Container(
       child: Row(
         children: [
           // Pinned Reference Info (aligns exactly with PANE A)
-          Container(
+          if (MediaQuery.sizeOf(context).width >= 700) Container(
             width: totalPinnedWidth,
             padding: const EdgeInsets.symmetric(horizontal: 12),
             child: Row(
@@ -904,7 +927,8 @@ Container(
                 const SizedBox(width: 6),
                 Text(
                   isAr ? 'الأعمدة المرجعية المثبتة' : 'Pinned Reference Columns',
-                  style: GoogleFonts.cairo(
+                  style: adminText(
+                    context,
                     fontSize: 11,
                     fontWeight: FontWeight.w700,
                     color: cs.onSurfaceVariant,
@@ -915,12 +939,13 @@ Container(
                   padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
                   decoration: BoxDecoration(
                     color: cs.primary.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(6),
+                    borderRadius: BorderRadius.circular(8),
                     border: Border.all(color: cs.primary.withValues(alpha: 0.25), width: 0.8),
                   ),
                   child: Text(
                     isAr ? '3 أعمدة مثبتة' : '3 Pinned',
-                    style: GoogleFonts.cairo(
+                    style: adminText(
+                      context,
                       fontSize: 9.5,
                       fontWeight: FontWeight.bold,
                       color: cs.primary,
@@ -951,7 +976,8 @@ Container(
                           isAr
                               ? 'كافة السلاسل الـ (${competitorChains.length}) معروضة بالكامل على الشاشة'
                               : 'All (${competitorChains.length}) chains fully visible on screen',
-                          style: GoogleFonts.cairo(
+                          style: adminText(
+                            context,
                             fontSize: 10.5,
                             fontWeight: FontWeight.w600,
                             color: cs.onSurfaceVariant,
@@ -978,7 +1004,7 @@ Container(
                             Tooltip(
                               message: isAr ? 'تمرير السلاسل السابقة' : 'Scroll previous chains',
                               child: InkWell(
-                                borderRadius: BorderRadius.circular(6),
+                                borderRadius: BorderRadius.circular(8),
                                 onTap: _canScrollTowardsStart ? _scrollPrevChains : null,
                                 child: Padding(
                                   padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
@@ -993,7 +1019,8 @@ Container(
                                       const SizedBox(width: 2),
                                       Text(
                                         isAr ? 'السابقة' : 'Prev',
-                                        style: GoogleFonts.cairo(
+                                        style: adminText(
+                                          context,
                                           fontSize: 10,
                                           fontWeight: FontWeight.bold,
                                           color: _canScrollTowardsStart ? cs.onSurface : cs.outlineVariant,
@@ -1038,7 +1065,7 @@ Container(
                                             height: 12,
                                             decoration: BoxDecoration(
                                               color: cs.surfaceContainerHighest.withValues(alpha: 0.6),
-                                              borderRadius: BorderRadius.circular(6),
+                                              borderRadius: BorderRadius.circular(8),
                                               border: Border.all(
                                                 color: cs.outlineVariant.withValues(alpha: 0.4),
                                                 width: 0.8,
@@ -1053,7 +1080,8 @@ Container(
                                                 isAr
                                                     ? 'اسحب للتمرير بين ${competitorChains.length} سلسلة منافسة'
                                                     : 'Drag or click to scroll ${competitorChains.length} chains',
-                                                style: GoogleFonts.cairo(
+                                                style: adminText(
+                                                  context,
                                                   fontSize: 9,
                                                   fontWeight: FontWeight.w600,
                                                   color: cs.onSurfaceVariant.withValues(alpha: 0.75),
@@ -1072,13 +1100,6 @@ Container(
                                                 decoration: BoxDecoration(
                                                   color: cs.primary,
                                                   borderRadius: BorderRadius.circular(8),
-                                                  boxShadow: [
-                                                    BoxShadow(
-                                                      color: cs.primary.withValues(alpha: 0.35),
-                                                      blurRadius: 4,
-                                                      offset: const Offset(0, 1),
-                                                    ),
-                                                  ],
                                                 ),
                                                 child: Center(
                                                   child: Icon(
@@ -1103,7 +1124,7 @@ Container(
                             Tooltip(
                               message: isAr ? 'تمرير السلاسل التالية' : 'Scroll next chains',
                               child: InkWell(
-                                borderRadius: BorderRadius.circular(6),
+                                borderRadius: BorderRadius.circular(8),
                                 onTap: _canScrollTowardsEnd ? _scrollNextChains : null,
                                 child: Padding(
                                   padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
@@ -1112,7 +1133,8 @@ Container(
                                     children: [
                                       Text(
                                         isAr ? 'التالية' : 'Next',
-                                        style: GoogleFonts.cairo(
+                                        style: adminText(
+                                          context,
                                           fontSize: 10,
                                           fontWeight: FontWeight.bold,
                                           color: _canScrollTowardsEnd ? cs.onSurface : cs.outlineVariant,
@@ -1134,7 +1156,7 @@ Container(
                             Tooltip(
                               message: isAr ? 'العودة لأول سلسلة' : 'Jump to first chain',
                               child: InkWell(
-                                borderRadius: BorderRadius.circular(6),
+                                borderRadius: BorderRadius.circular(8),
                                 onTap: _canScrollTowardsStart ? _scrollToStart : null,
                                 child: Padding(
                                   padding: const EdgeInsets.all(4),
@@ -1173,14 +1195,12 @@ Container(
           : (isAr ? 'السلاسل السابقة' : 'Previous chains'),
       child: Material(
         color: cs.surfaceContainerHighest,
-        elevation: 3,
-        shadowColor: Colors.black38,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(12),
           side: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.6), width: 1),
         ),
         child: InkWell(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(12),
           onTap: onTap,
           child: Container(
             width: 28,
@@ -1227,7 +1247,8 @@ Container(
                 const SizedBox(width: 6),
                 Text(
                   isAr ? 'المنتج / الباركود' : 'Product / Barcode',
-                  style: GoogleFonts.cairo(
+                  style: adminText(
+                    context,
                     fontWeight: FontWeight.w700,
                     fontSize: _isDenseMode ? 11.5 : 12.5,
                     color: cs.onSurface,
@@ -1244,7 +1265,8 @@ Container(
             alignment: Alignment.center,
             child: Text(
               isAr ? 'العلامة' : 'Brand',
-              style: GoogleFonts.cairo(
+              style: adminText(
+                context,
                 fontWeight: FontWeight.w700,
                 fontSize: _isDenseMode ? 11.5 : 12.5,
                 color: cs.onSurface,
@@ -1261,7 +1283,7 @@ Container(
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
               decoration: BoxDecoration(
                 color: cs.primaryContainer.withValues(alpha: 0.45),
-                borderRadius: BorderRadius.circular(6),
+                borderRadius: BorderRadius.circular(8),
                 border: Border.all(
                   color: cs.primary.withValues(alpha: 0.4),
                   width: 1,
@@ -1281,7 +1303,8 @@ Container(
                       isDefaultAnchor
                           ? (isAr ? 'أسواق فتح الله (المرجع)' : 'Fathalla (Anchor)')
                           : (isAr ? '$baselineChain (المرجع)' : '$baselineChain (Anchor)'),
-                      style: GoogleFonts.cairo(
+                      style: adminText(
+                        context,
                         fontWeight: FontWeight.w800,
                         fontSize: 10.5,
                         color: cs.onPrimaryContainer,
@@ -1317,7 +1340,8 @@ Container(
           // Product Name
           Text(
             item.name,
-            style: GoogleFonts.cairo(
+            style: adminText(
+              context,
               fontWeight: FontWeight.bold,
               fontSize: _isDenseMode ? 11.5 : 12.5,
               height: 1.2,
@@ -1340,7 +1364,8 @@ Container(
                   const SizedBox(width: 3),
                   Text(
                     item.barcode,
-                    style: GoogleFonts.robotoMono(
+                    style: adminText(
+                      context,
                       fontSize: 9.5,
                       color: cs.onSurfaceVariant,
                       fontWeight: FontWeight.w600,
@@ -1361,7 +1386,8 @@ Container(
                         ),
                         child: Text(
                           isAr ? 'ربط' : 'Linked',
-                          style: GoogleFonts.cairo(
+                          style: adminText(
+                            context,
                             fontSize: 8.5,
                             color: cs.onSecondaryContainer,
                             fontWeight: FontWeight.bold,
@@ -1385,7 +1411,8 @@ Container(
                         ),
                         child: Text(
                           '${item.chainAliases.length} ${isAr ? "سلاسل" : "chains"}',
-                          style: GoogleFonts.cairo(
+                          style: adminText(
+                            context,
                             fontSize: 8.5,
                             color: cs.onTertiaryContainer,
                             fontWeight: FontWeight.bold,
@@ -1400,7 +1427,7 @@ Container(
           else
             Text(
               strings.barcodeMissingInAllInvoices,
-              style: GoogleFonts.cairo(fontSize: 9, color: cs.outlineVariant, fontStyle: FontStyle.italic),
+              style: adminText(context, fontSize: 9, color: cs.outlineVariant, fontStyle: FontStyle.italic),
             ),
         ],
       ),
@@ -1420,11 +1447,12 @@ Container(
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
         decoration: BoxDecoration(
           color: cs.secondaryContainer.withValues(alpha: 0.55),
-          borderRadius: BorderRadius.circular(6),
+          borderRadius: BorderRadius.circular(8),
         ),
         child: Text(
           item.brand.isNotEmpty ? item.brand : '—',
-          style: GoogleFonts.cairo(
+          style: adminText(
+            context,
             fontSize: 9.5,
             fontWeight: FontWeight.w700,
             color: cs.onSecondaryContainer,
@@ -1451,7 +1479,7 @@ Container(
       return Container(
         width: width,
         alignment: Alignment.center,
-        child: Text('—', style: GoogleFonts.cairo(color: cs.outlineVariant, fontSize: 11)),
+        child: Text('—', style: adminText(context, color: cs.outlineVariant, fontSize: 11)),
       );
     }
 
@@ -1492,7 +1520,8 @@ Container(
                 children: [
                   Text(
                     '${netUnitPrice.toStringAsFixed(netUnitPrice == netUnitPrice.roundToDouble() ? 0 : 2)} $currency',
-                    style: GoogleFonts.cairo(
+                    style: adminText(
+                      context,
                       fontWeight: FontWeight.w900,
                       fontSize: _isDenseMode ? 11.5 : 12.5,
                       color: cs.onPrimaryContainer,
@@ -1503,7 +1532,8 @@ Container(
                     const SizedBox(width: 3),
                     Text(
                       regularPrice.toStringAsFixed(0),
-                      style: GoogleFonts.cairo(
+                      style: adminText(
+                        context,
                         fontSize: 8.5,
                         decoration: TextDecoration.lineThrough,
                         color: cs.error.withValues(alpha: 0.75),
@@ -1520,7 +1550,8 @@ Container(
                         ),
                         child: Text(
                           '-${discountPct.toStringAsFixed(0)}%',
-                          style: GoogleFonts.cairo(
+                          style: adminText(
+                            context,
                             fontSize: 7.5,
                             fontWeight: FontWeight.bold,
                             color: cs.onPrimaryContainer,
@@ -1576,7 +1607,8 @@ Container(
                   Flexible(
                     child: Text(
                       chain,
-                      style: GoogleFonts.cairo(
+                      style: adminText(
+                        context,
                         fontWeight: FontWeight.w700,
                         fontSize: _isDenseMode ? 11 : 12,
                         color: cs.onSurface,
@@ -1605,7 +1637,8 @@ Container(
                     widget.isHeadToHead
                         ? (isAr ? 'المقارنة المباشرة' : 'Head-to-Head')
                         : strings.fathallaMarketPositionLabel,
-                    style: GoogleFonts.cairo(
+                    style: adminText(
+                      context,
                       fontWeight: FontWeight.w700,
                       fontSize: _isDenseMode ? 11 : 12,
                       color: cs.onSurface,
@@ -1625,7 +1658,8 @@ Container(
             alignment: Alignment.center,
             child: Text(
               strings.priceDifferenceLabel,
-              style: GoogleFonts.cairo(
+              style: adminText(
+                context,
                 fontWeight: FontWeight.w700,
                 fontSize: _isDenseMode ? 11 : 12,
                 color: cs.onSurface,
@@ -1640,7 +1674,8 @@ Container(
             alignment: Alignment.center,
             child: Text(
               isAr ? 'أفضل عرض' : 'Best Promo',
-              style: GoogleFonts.cairo(
+              style: adminText(
+                context,
                 fontWeight: FontWeight.w700,
                 fontSize: _isDenseMode ? 11 : 12,
                 color: cs.onSurface,
@@ -1655,7 +1690,8 @@ Container(
             alignment: Alignment.center,
             child: Text(
               isAr ? 'البون والسجل' : 'Proof & Log',
-              style: GoogleFonts.cairo(
+              style: adminText(
+                context,
                 fontWeight: FontWeight.w700,
                 fontSize: _isDenseMode ? 11 : 12,
                 color: cs.onSurface,
@@ -1685,7 +1721,7 @@ Container(
         alignment: Alignment.center,
         child: Text(
           '—',
-          style: GoogleFonts.cairo(color: cs.outlineVariant.withValues(alpha: 0.6), fontSize: 11),
+          style: adminText(context, color: cs.outlineVariant.withValues(alpha: 0.6), fontSize: 11),
         ),
       );
     }
@@ -1752,7 +1788,8 @@ Container(
                 children: [
                   Text(
                     '${netUnitPrice.toStringAsFixed(netUnitPrice == netUnitPrice.roundToDouble() ? 0 : 2)} $currency',
-                    style: GoogleFonts.cairo(
+                    style: adminText(
+                      context,
                       fontWeight: FontWeight.w900,
                       fontSize: _isDenseMode ? 11.5 : 12.5,
                       color: textColor,
@@ -1771,7 +1808,8 @@ Container(
                     const SizedBox(width: 3),
                     Text(
                       regularPrice.toStringAsFixed(0),
-                      style: GoogleFonts.cairo(
+                      style: adminText(
+                        context,
                         fontSize: 8.5,
                         decoration: TextDecoration.lineThrough,
                         color: cs.error.withValues(alpha: 0.75),
@@ -1788,7 +1826,8 @@ Container(
                         ),
                         child: Text(
                           '-${discountPct.toStringAsFixed(0)}%',
-                          style: GoogleFonts.cairo(
+                          style: adminText(
+                            context,
                             fontSize: 7.5,
                             fontWeight: FontWeight.bold,
                             color: cs.onPrimaryContainer,
@@ -1846,7 +1885,8 @@ Container(
                       isAr
                           ? '$compChain أرخص بفارق ${diff.toStringAsFixed(1)} $currency (-${pct.toStringAsFixed(0)}%)'
                           : '$compChain cheaper by ${diff.toStringAsFixed(1)} $currency',
-                      style: GoogleFonts.cairo(
+                      style: adminText(
+                        context,
                         fontSize: 10,
                         fontWeight: FontWeight.w800,
                         color: cs.onErrorContainer,
@@ -1883,7 +1923,8 @@ Container(
                       isAr
                           ? '$baselineChain أرخص بفارق ${diff.toStringAsFixed(1)} $currency (+${pct.toStringAsFixed(0)}%)'
                           : '$baselineChain cheaper by ${diff.toStringAsFixed(1)} $currency',
-                      style: GoogleFonts.cairo(
+                      style: adminText(
+                        context,
                         fontSize: 10,
                         fontWeight: FontWeight.w800,
                         color: cs.onPrimaryContainer,
@@ -1904,11 +1945,12 @@ Container(
               padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
               decoration: BoxDecoration(
                 color: cs.surfaceContainerLow,
-                borderRadius: BorderRadius.circular(6),
+                borderRadius: BorderRadius.circular(8),
               ),
               child: Text(
                 isAr ? 'السعر متطابق بين السلسلتين' : 'Equal Price',
-                style: GoogleFonts.cairo(
+                style: adminText(
+                  context,
                   fontSize: 10,
                   fontWeight: FontWeight.w600,
                   color: cs.onSurfaceVariant,
@@ -1949,7 +1991,8 @@ Container(
                 Flexible(
                   child: Text(
                     isAr ? 'عرض غير متوفر بفتح الله' : 'Promo not in Fathalla',
-                    style: GoogleFonts.cairo(
+                    style: adminText(
+                      context,
                       fontSize: 10,
                       fontWeight: FontWeight.w800,
                       color: cs.onTertiaryContainer,
@@ -1995,7 +2038,8 @@ Container(
                     isAr
                         ? '$competitor أرخص بـ ${diff.toStringAsFixed(0)} $currency (-${pct.toStringAsFixed(0)}%)'
                         : '$competitor cheaper by ${diff.toStringAsFixed(0)} $currency',
-                    style: GoogleFonts.cairo(
+                    style: adminText(
+                      context,
                       fontSize: 10,
                       fontWeight: FontWeight.w800,
                       color: cs.onErrorContainer,
@@ -2028,7 +2072,8 @@ Container(
               const SizedBox(width: 4),
               Text(
                 isAr ? '$baselineChain الأرخص في السوق' : '$baselineChain Best Price',
-                style: GoogleFonts.cairo(
+                style: adminText(
+                  context,
                   fontSize: 10,
                   fontWeight: FontWeight.w800,
                   color: cs.onPrimaryContainer,
@@ -2046,11 +2091,12 @@ Container(
           padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
           decoration: BoxDecoration(
             color: cs.surfaceContainerLow,
-            borderRadius: BorderRadius.circular(6),
+            borderRadius: BorderRadius.circular(8),
           ),
           child: Text(
             isAr ? 'سعر متطابق' : 'Equal Price',
-            style: GoogleFonts.cairo(
+            style: adminText(
+              context,
               fontSize: 10,
               fontWeight: FontWeight.w600,
               color: cs.onSurfaceVariant,
@@ -2066,12 +2112,13 @@ Container(
           padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
           decoration: BoxDecoration(
             color: cs.surfaceContainerLowest,
-            borderRadius: BorderRadius.circular(6),
+            borderRadius: BorderRadius.circular(8),
             border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.5)),
           ),
           child: Text(
             isAr ? 'غير مسجل بـ $baselineChain' : 'Not in $baselineChain',
-            style: GoogleFonts.cairo(
+            style: adminText(
+              context,
               fontSize: 10,
               color: cs.outlineVariant,
               fontStyle: FontStyle.italic,
@@ -2083,7 +2130,7 @@ Container(
       return Container(
         width: width,
         alignment: Alignment.center,
-        child: Text('—', style: GoogleFonts.cairo(color: cs.outlineVariant, fontSize: 11)),
+        child: Text('—', style: adminText(context, color: cs.outlineVariant, fontSize: 11)),
       );
     }
   }
@@ -2103,11 +2150,12 @@ Container(
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
               decoration: BoxDecoration(
                 color: cs.primaryContainer.withValues(alpha: 0.4),
-                borderRadius: BorderRadius.circular(6),
+                borderRadius: BorderRadius.circular(8),
               ),
               child: Text(
                 '${item.priceVariancePercent.toStringAsFixed(1)}%',
-                style: GoogleFonts.cairo(
+                style: adminText(
+                  context,
                   fontSize: 10.5,
                   fontWeight: FontWeight.w700,
                   color: cs.primary,
@@ -2115,7 +2163,7 @@ Container(
                 ),
               ),
             )
-          : Text('0%', style: GoogleFonts.cairo(color: cs.onSurfaceVariant, fontSize: 10.5)),
+          : Text('0%', style: adminText(context, color: cs.onSurfaceVariant, fontSize: 10.5)),
     );
   }
 
@@ -2133,11 +2181,12 @@ Container(
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
               decoration: BoxDecoration(
                 color: cs.primaryContainer,
-                borderRadius: BorderRadius.circular(6),
+                borderRadius: BorderRadius.circular(8),
               ),
               child: Text(
                 '-${item.maxObservedDiscountPercent.toStringAsFixed(0)}%',
-                style: GoogleFonts.cairo(
+                style: adminText(
+                  context,
                   fontSize: 10,
                   fontWeight: FontWeight.w800,
                   color: cs.onPrimaryContainer,
@@ -2145,7 +2194,7 @@ Container(
                 ),
               ),
             )
-          : Text('—', style: GoogleFonts.cairo(color: cs.outlineVariant, fontSize: 10)),
+          : Text('—', style: adminText(context, color: cs.outlineVariant, fontSize: 10)),
     );
   }
 

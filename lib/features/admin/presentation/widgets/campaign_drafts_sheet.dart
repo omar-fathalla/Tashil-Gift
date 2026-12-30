@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import '../../../../core/services/firebase_service.dart';
 import '../../../../core/theme/admin_theme.dart';
 import '../../domain/campaign_draft.dart';
 import '../create_event_screen.dart';
+import '../../../../core/theme/admin_look.dart';
 
 /// C-05: staff list of saved campaign drafts (open to continue, or delete).
 class CampaignDraftsSheet extends ConsumerWidget {
@@ -35,14 +35,14 @@ class CampaignDraftsSheet extends ConsumerWidget {
     } catch (e) {
       debugPrint('TAG-65 draft content load failed: $e');
       messenger.showSnackBar(
-        SnackBar(content: Text('تعذر تحميل منتجات المسودة. تأكد من النت وجرّب تاني.', style: GoogleFonts.cairo())),
+        SnackBar(content: Text('تعذر تحميل منتجات المسودة. تأكد من النت وجرّب تاني.', style: adminText(context))),
       );
       return;
     }
     if (!context.mounted) return;
     if (draft.isEditDraft && draft.baseEvent == null) {
       messenger.showSnackBar(
-        SnackBar(content: Text('المسودة ناقصة بيانات الحملة الأصلية؛ احذفها وابدأ التعديل من الحملة.', style: GoogleFonts.cairo())),
+        SnackBar(content: Text('المسودة ناقصة بيانات الحملة الأصلية؛ احذفها وابدأ التعديل من الحملة.', style: adminText(context))),
       );
       return;
     }
@@ -56,12 +56,12 @@ class CampaignDraftsSheet extends ConsumerWidget {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('حذف المسودة؟', style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
+        title: Text('حذف المسودة؟', style: adminText(context, fontWeight: FontWeight.bold)),
         content: Text('هتتحذف المسودة "${draft.eventName}" بس. الحملة الأصلية (لو موجودة) مش هتتأثر.',
-            style: GoogleFonts.cairo()),
+            style: adminText(context)),
         actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: Text('إلغاء', style: GoogleFonts.cairo())),
-          FilledButton(onPressed: () => Navigator.of(ctx).pop(true), child: Text('حذف', style: GoogleFonts.cairo())),
+          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: Text('إلغاء', style: adminText(context))),
+          FilledButton(onPressed: () => Navigator.of(ctx).pop(true), child: Text('حذف', style: adminText(context))),
         ],
       ),
     );
@@ -78,7 +78,7 @@ class CampaignDraftsSheet extends ConsumerWidget {
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('مسودات الحملات', style: GoogleFonts.cairo(fontSize: 18, fontWeight: FontWeight.bold)),
+            Text('مسودات الحملات', style: adminText(context, fontSize: 18, fontWeight: FontWeight.bold)),
           Text('المسودة مش ظاهرة للمندوبين ولا الفروع ولا بوابة الشركة، ومش بتدخل في الفواتير أو الإحصائيات لحد ما تتفعّل الحملة.',
               style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
           const SizedBox(height: 8),
@@ -87,12 +87,12 @@ class CampaignDraftsSheet extends ConsumerWidget {
               stream: CampaignDraftStore(ref.read(firestoreProvider)).watchAll(),
               builder: (context, snap) {
                 if (snap.hasError) {
-                  return Center(child: Text('تعذر تحميل المسودات', style: GoogleFonts.cairo(color: cs.error)));
+                  return Center(child: Text('تعذر تحميل المسودات', style: adminText(context, color: cs.error)));
                 }
                 if (!snap.hasData) return const Center(child: CircularProgressIndicator());
                 final drafts = snap.data!;
                 if (drafts.isEmpty) {
-                  return Center(child: Text('لا توجد مسودات', style: GoogleFonts.cairo(color: cs.onSurfaceVariant)));
+                  return Center(child: Text('لا توجد مسودات', style: adminText(context, color: cs.onSurfaceVariant)));
                 }
                 return ListView.separated(
                   itemCount: drafts.length,
@@ -101,14 +101,14 @@ class CampaignDraftsSheet extends ConsumerWidget {
                     final d = drafts[i];
                     return ListTile(
                       leading: Icon(d.isEditDraft ? Icons.edit_note_rounded : Icons.note_add_outlined, color: cs.primary),
-                      title: Text(d.eventName.isEmpty ? 'مسودة بدون اسم' : d.eventName, style: GoogleFonts.cairo()),
+                        title: Text(d.eventName.isEmpty ? 'مسودة بدون اسم' : d.eventName, style: adminText(context)),
                       subtitle: Text(
                         [
                           d.isEditDraft ? 'تعديل على حملة موجودة' : 'حملة جديدة',
                           if (d.companySlug.isNotEmpty) d.companySlug,
                           _when(d.updatedAt),
                         ].join(' · '),
-                        style: GoogleFonts.cairo(fontSize: 12),
+                          style: adminText(context, fontSize: 12),
                       ),
                       onTap: () => _open(context, ref, d),
                       trailing: IconButton(

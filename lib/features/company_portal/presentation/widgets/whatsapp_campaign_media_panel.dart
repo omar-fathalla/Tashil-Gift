@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import '../../../../core/localization/app_strings.dart';
 import '../../../../core/utils/responsive.dart';
 import '../../../../core/widgets/m3_progress_indicators.dart';
 import '../../domain/whatsapp_campaign_media.dart';
 import '../../domain/whatsapp_gateway_service.dart';
+import '../../../../core/theme/admin_look.dart';
 
 /// Poster / PDF controls on the WhatsApp campaign composer.
 ///
@@ -37,7 +37,7 @@ class WhatsAppCampaignMediaPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
+    final cs = adminColors(context);
     final uploaded = attachment;
     final pastedUrl = urlController.text.trim();
     final percent = (((progress ?? 0) * 100).round()).clamp(0, 100);
@@ -60,7 +60,8 @@ class WhatsAppCampaignMediaPanel extends StatelessWidget {
               Expanded(
                 child: Text(
                   strings.campaignMediaPickFile,
-                  style: GoogleFonts.cairo(
+                  style: adminText(
+                    context,
                     fontSize: 13,
                     fontWeight: FontWeight.bold,
                   ),
@@ -71,16 +72,13 @@ class WhatsAppCampaignMediaPanel extends StatelessWidget {
           const SizedBox(height: M3Spacing.xs),
           Text(
             strings.campaignMediaPickHint,
-            style: GoogleFonts.cairo(fontSize: 12, color: cs.onSurfaceVariant),
+            style: adminText(context, fontSize: 12, color: cs.onSurfaceVariant),
           ),
           const SizedBox(height: M3Spacing.sm),
           FilledButton.icon(
             style: FilledButton.styleFrom(
               minimumSize: const Size(48, 48),
               padding: const EdgeInsets.symmetric(horizontal: 16),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
             ),
             onPressed: uploading ? null : onPick,
             icon: const Icon(Icons.folder_open_rounded, size: 18),
@@ -88,7 +86,7 @@ class WhatsAppCampaignMediaPanel extends StatelessWidget {
               uploaded == null
                   ? strings.campaignMediaPickFile
                   : strings.campaignMediaReplace,
-              style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+              style: adminText(context, fontWeight: FontWeight.bold),
             ),
           ),
           if (uploading) ...[
@@ -108,7 +106,7 @@ class WhatsAppCampaignMediaPanel extends StatelessWidget {
                   ),
                   child: Text(
                     '$percent%',
-                    style: GoogleFonts.robotoMono(
+                    style: adminText(context,
                       fontSize: 12,
                       fontWeight: FontWeight.bold,
                       color: cs.onPrimaryContainer,
@@ -119,7 +117,8 @@ class WhatsAppCampaignMediaPanel extends StatelessWidget {
                 Expanded(
                   child: Text(
                     strings.campaignMediaUploading,
-                    style: GoogleFonts.cairo(
+                    style: adminText(
+                      context,
                       fontSize: 12,
                       color: cs.onSurfaceVariant,
                     ),
@@ -151,7 +150,8 @@ class WhatsAppCampaignMediaPanel extends StatelessWidget {
                       children: [
                         Text(
                           uploaded.displayName,
-                          style: GoogleFonts.cairo(
+                          style: adminText(
+                            context,
                             fontWeight: FontWeight.bold,
                             color: cs.onSecondaryContainer,
                           ),
@@ -160,7 +160,8 @@ class WhatsAppCampaignMediaPanel extends StatelessWidget {
                         ),
                         Text(
                           strings.campaignMediaReady,
-                          style: GoogleFonts.cairo(
+                          style: adminText(
+                            context,
                             fontSize: 12,
                             color: cs.onSecondaryContainer,
                           ),
@@ -200,7 +201,8 @@ class WhatsAppCampaignMediaPanel extends StatelessWidget {
           const SizedBox(height: M3Spacing.sm),
           Text(
             strings.campaignMediaUrlFallback,
-            style: GoogleFonts.cairo(
+            style: adminText(
+              context,
               fontSize: 12,
               fontWeight: FontWeight.bold,
               color: cs.onSurfaceVariant,
@@ -213,7 +215,7 @@ class WhatsAppCampaignMediaPanel extends StatelessWidget {
             decoration: InputDecoration(
               labelText: isAr ? 'رابط بوستر العرض' : 'Media Poster URL',
               hintText: 'https://example.com/promotions/supermarket_offer.jpg',
-              hintStyle: GoogleFonts.cairo(fontSize: 12),
+              hintStyle: adminText(context, fontSize: 12),
               prefixIcon: const Icon(Icons.link_rounded, size: 20),
               suffixIcon: urlController.text.isNotEmpty
                   ? IconButton(
@@ -224,23 +226,19 @@ class WhatsAppCampaignMediaPanel extends StatelessWidget {
                       },
                     )
                   : null,
-              filled: true,
-              fillColor: cs.surfaceContainerLow,
               contentPadding: const EdgeInsets.symmetric(
                 horizontal: 16,
                 vertical: 12,
               ),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
             ),
-            style: GoogleFonts.robotoMono(fontSize: 12),
+            style: adminText(context, fontSize: 12),
           ),
           if (uploaded != null && pastedUrl.isNotEmpty) ...[
             const SizedBox(height: M3Spacing.xs),
             Text(
               strings.campaignMediaUploadedWins,
-              style: GoogleFonts.cairo(
+              style: adminText(
+                context,
                 fontSize: 11,
                 color: cs.onSurfaceVariant,
               ),
@@ -265,7 +263,8 @@ class WhatsAppCampaignMediaPanel extends StatelessWidget {
                     Expanded(
                       child: Text(
                         strings.pdfAttachmentReady,
-                        style: GoogleFonts.cairo(
+                        style: adminText(
+                          context,
                           fontWeight: FontWeight.bold,
                           color: cs.onPrimaryContainer,
                         ),
@@ -301,7 +300,8 @@ class WhatsAppCampaignMediaPanel extends StatelessWidget {
                                 isAr
                                     ? 'تعذر تحميل المعاينة، يرجى التأكد من صحة الرابط'
                                     : 'Unable to preview image from URL',
-                                style: GoogleFonts.cairo(
+                                style: adminText(
+                                  context,
                                   fontSize: 12,
                                   color: cs.error,
                                 ),
@@ -320,12 +320,12 @@ class WhatsAppCampaignMediaPanel extends StatelessWidget {
             isAr
                 ? 'يُرسل الملف مع نص الرسالة'
                 : 'The file is sent together with the message text',
-            style: GoogleFonts.cairo(fontSize: 11, color: cs.onSurfaceVariant),
+            style: adminText(context, fontSize: 11, color: cs.onSurfaceVariant),
           ),
           const SizedBox(height: M3Spacing.xxs),
           Text(
             strings.pdfAttachmentHint,
-            style: GoogleFonts.cairo(fontSize: 11, color: cs.onSurfaceVariant),
+            style: adminText(context, fontSize: 11, color: cs.onSurfaceVariant),
           ),
         ],
       ),

@@ -1445,6 +1445,7 @@ class _CompanyPrizesStockReportScreenState
   }
 
   void _showBatchesAndMovementLedgerDialog(CompanyGiftModel gift) {
+    final strings = AppStrings(ref.read(localeProvider).languageCode);
     final colorScheme = Theme.of(context).colorScheme;
     final isAr = ref.isArabic;
     final giftTitle = gift.giftName.isNotEmpty ? gift.giftName : 'الهدية';
@@ -1668,6 +1669,7 @@ class _CompanyPrizesStockReportScreenState
                               separatorBuilder: (context, index) => const SizedBox(height: 10),
                               itemBuilder: (context, idx) {
                                 final m = movements[idx];
+                                final actor = strings.movementActor(m.performedBy);
                                 final isAdd = m.isAddition;
                                 final color = isAdd ? colorScheme.onTertiaryFixedVariant : (m.movementType == 'campaign_allocation' ? colorScheme.onSecondaryContainer : colorScheme.onErrorContainer);
                                 final bgColor = isAdd ? colorScheme.tertiary.withValues(alpha: 0.12) : (m.movementType == 'campaign_allocation' ? colorScheme.secondary.withValues(alpha: 0.12) : colorScheme.error.withValues(alpha: 0.12));
@@ -1736,6 +1738,13 @@ class _CompanyPrizesStockReportScreenState
                                               _formatDate(m.timestamp),
                                               style: GoogleFonts.cairo(fontSize: 10, color: colorScheme.outline),
                                             ),
+                                            if (actor.isNotEmpty) ...[
+                                              const SizedBox(height: 2),
+                                              Text(
+                                                strings.movementBy(actor),
+                                                style: GoogleFonts.cairo(fontSize: 11, color: colorScheme.onSurfaceVariant),
+                                              ),
+                                            ],
                                           ],
                                         ),
                                       ),
@@ -3162,9 +3171,11 @@ class _CompanyPrizesStockReportScreenState
 
   Widget _buildStockMovementCard({
     required ColorScheme colorScheme,
+    required AppStrings strings,
     required bool isAr,
     required GiftStockMovement movement,
   }) {
+    final actor = strings.movementActor(movement.performedBy);
     final isAdd = movement.isAddition;
     final isAlloc = movement.movementType == 'campaign_allocation';
     final isReturn = movement.movementType == 'campaign_return';
@@ -3291,6 +3302,20 @@ class _CompanyPrizesStockReportScreenState
                   ),
                 ],
               ),
+              if (actor.isNotEmpty)
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.person_outline_rounded, size: 14, color: colorScheme.onSurfaceVariant),
+                    const SizedBox(width: 4),
+                    Flexible(
+                      child: Text(
+                        strings.movementBy(actor),
+                        style: GoogleFonts.cairo(fontSize: 11, color: colorScheme.onSurfaceVariant),
+                      ),
+                    ),
+                  ],
+                ),
             ],
           ),
           if (movement.notes.isNotEmpty) ...[
@@ -3376,7 +3401,7 @@ class _CompanyPrizesStockReportScreenState
             return m.giftName.toLowerCase().contains(_searchQuery) ||
                 m.reference.toLowerCase().contains(_searchQuery) ||
                 m.notes.toLowerCase().contains(_searchQuery) ||
-                m.performedBy.toLowerCase().contains(_searchQuery);
+                strings.movementActor(m.performedBy).toLowerCase().contains(_searchQuery);
           }).toList();
         }
 
@@ -3526,6 +3551,7 @@ class _CompanyPrizesStockReportScreenState
                   final m = filtered[idx];
                   return _buildStockMovementCard(
                     colorScheme: colorScheme,
+                    strings: strings,
                     isAr: isAr,
                     movement: m,
                   );

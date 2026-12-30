@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/services/company_gifts_service.dart';
 import '../../../core/services/daily_sales_aggregation_service.dart';
+import '../../../core/utils/branch_search.dart';
 import '../../../core/utils/store_code_branch_resolver.dart';
 import '../../admin/domain/event_model.dart';
 import '../../admin/domain/retail_chain_model.dart';
@@ -31,17 +32,8 @@ class PortalBranchOption {
   String get code => StoreCodeBranchResolver.trailingDigits(id);
 
   /// True when the picker's search text [query] finds this branch.
-  bool matchesQuery(String query) {
-    final q = _fold(query);
-    return q.isEmpty || _fold(name).contains(q) || code.contains(q);
-  }
-
-  static String _fold(String s) => s
-      .trim()
-      .toLowerCase()
-      .replaceAll(RegExp('[أإآ]'), 'ا')
-      .replaceAll('ة', 'ه')
-      .replaceAll('ى', 'ي');
+  bool matchesQuery(String query) =>
+      branchMatchesQuery(id: id, name: name, query: query);
 
   Map<String, String> toJson() => {'id': id, 'name': name};
 
