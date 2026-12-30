@@ -1,0 +1,244 @@
+import 'package:flutter/services.dart' show AutofillHints, TextInput;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../../core/design/tokens.dart';
+import '../../../core/design/widgets/loading_indicator.dart';
+import '../../../core/design/widgets/text_fields.dart';
+import '../../../core/localization/app_strings.dart';
+import '../../../core/services/e2e_semantics.dart';
+import '../../../core/utils/arabic_numbers_utils.dart';
+import '../../client_portal/presentation/widgets/rep_message.dart';
+import '../../client_portal/presentation/widgets/rep_app_page.dart';
+import '../domain/account_controller.dart';
+import '../domain/account_models.dart';
+import 'account_choices.dart';
+
+String accountErrorText(AppStrings strings, AccountException error) =>
+    switch (error.problem) {
+      AccountProblem.badPhone => strings.accountBadPhone,
+      AccountProblem.badLogin => strings.accountBadLogin,
+      AccountProblem.pending => strings.accountPending,
+      AccountProblem.stopped => strings.accountStopped,
+      AccountProblem.ended => strings.accountEnded,
+      AccountProblem.companyRemoved => strings.accountCompanyRemoved,
+      AccountProblem.tooManyTries => strings.repSignInTooMany(
+        ((error.retryAfter ?? const Duration(minutes: 1)).inSeconds / 60)
+            .ceil()
+            .clamp(1, 24 * 60),
+      ),
+      AccountProblem.device => strings.repSignInDevice,
+      AccountProblem.offline => strings.accountOffline,
+      AccountProblem.noAnswer => strings.repSignInNoAnswer,
+      AccountProblem.notWiped => strings.accountNotWiped,
+    };
+
+/// TAG-324: phone and password of a company or marketing person.
+class AccountSignInForm extends ConsumerStatefulWidget {
+  const AccountSignInForm({super.key, required this.account});
+
+  final AccountController account;
+
+  @override
+  ConsumerState<AccountSignInForm> createState() => _AccountSignInFormState();
+}
+
+class _AccountSignInFormState extends ConsumerState<AccountSignInForm> {
+  final _phone = TextEditingController();
+  final _password = TextEditingController();
+  late final Listenable _typed = Listenable.merge([_phone, _password]);
+  bool _hidden = true;
+  bool _busy = false;
+  bool _newAccount = false;
+  AccountException? _error;
+
+  /// The real type of the account, after a right password only.
+  AccountChoice? _other;
+
+  @override
+  void initState() {
+    super.initState();
+    _error = widget.account.error;
+    widget.account.addListener(_onChoice);
+    _shownChoice = widget.account.choice;
+  }
+
+  late AccountChoice _shownChoice;
+
+  void _onChoice() {
+    if (_shownChoice == widget.account.choice) return;
+    _shownChoice = widget.account.choice;
+    _clear();
+  }
+
+  @override
+  void dispose() {
+    widget.account.removeListener(_onChoice);
+    _phone.dispose();
+    _password.dispose();
+    super.dispose();
+  }
+
+  void _clear() {
+    if (!mounted) return;
+    if (_error == null && _other == null && !_newAccount) return;
+    setState(() {
+      _error = null;
+      _other = null;
+      _newAccount = false;
+    });
+  }
+
+  Future<void> _run(Future<AccountChoice?> Function() work) async {
+    if (_busy) return;
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _busy = true;
+      _error = null;
+      _other = null;
+      _newAccount = false;
+    });
+    try {
+      final other = await work();
+      if (!mounted) return;
+      setState(() => _other = other);
+    } catch (e) {
+      if (mounted) setState(() => _error = AccountException.from(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _submit() => _run(() async {
+    final other = await widget.account.signIn(
+      _phone.text.trim().toEnglishDigits(convertDecimal: false),
+      _password.text,
+    );
+    if (other == null) TextInput.finishAutofillContext();
+    return other;
+  });
+
+  Future<void> _continueAs(AccountChoice choice) => _run(() async {
+    await widget.account.continueAs(choice);
+    return null;
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = AppStrings.of(ref);
+    final error = _error;
+    final other = _other;
+    final badPhone = error?.problem == AccountProblem.badPhone;
+    return RepAppPage(
+      body: '',
+      choices: AccountChoices(account: widget.account, enabled: !_busy),
+      children: [
+        AutofillGroup(
+          child: Column(
+            children: [
+              Semantics(
+                identifier: E2eIds.accountPhone,
+                child: TashilTextField(
+                  key: const ValueKey(E2eIds.accountPhone),
+                  label: strings.accountPhone,
+                  controller: _phone,
+                  enabled: !_busy,
+                  leadingIcon: Icons.smartphone_outlined,
+                  keyboardType: TextInputType.phone,
+                  textDirection: TextDirection.ltr,
+                  autofillHints: const [AutofillHints.telephoneNumber],
+                  inputFormatters: const [ArabicToEnglishDigitsFormatter()],
+                  errorText: badPhone ? strings.accountBadPhone : null,
+                  onChanged: (_) => _clear(),
+                ),
+              ),
+              const SizedBox(height: TashilSpacing.lg),
+              Semantics(
+                identifier: E2eIds.accountPassword,
+                child: TashilTextField(
+                  key: const ValueKey(E2eIds.accountPassword),
+                  label: strings.accountPassword,
+                  controller: _password,
+                  enabled: !_busy,
+                  leadingIcon: Icons.lock_outlined,
+                  obscureText: _hidden,
+                  keyboardType: TextInputType.visiblePassword,
+                  textDirection: TextDirection.ltr,
+                  autofillHints: const [AutofillHints.password],
+                  trailing: IconButton(
+                    tooltip: _hidden
+                        ? strings.accountShowPassword
+                        : strings.accountHidePassword,
+                    icon: Icon(
+                      _hidden
+                          ? Icons.visibility_outlined
+                          : Icons.visibility_off_outlined,
+                    ),
+                    onPressed: () => setState(() => _hidden = !_hidden),
+                  ),
+                  onChanged: (_) => _clear(),
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (error != null && !badPhone) ...[
+          const SizedBox(height: TashilSpacing.md),
+          RepMessage(accountErrorText(strings, error)),
+        ],
+        if (other != null) ...[
+          const SizedBox(height: TashilSpacing.md),
+          RepMessage(
+            strings.accountIsOther(accountChoiceName(strings, other)),
+            isError: false,
+          ),
+          const SizedBox(height: TashilSpacing.sm),
+          Semantics(
+            identifier: E2eIds.accountOtherType,
+            child: FilledButton.tonal(
+              key: const ValueKey(E2eIds.accountOtherType),
+              style: RepAppPage.wideButton,
+              onPressed: () => _continueAs(other),
+              child: Text(accountChoiceName(strings, other)),
+            ),
+          ),
+        ],
+        const SizedBox(height: TashilSpacing.xl),
+        Semantics(
+          identifier: E2eIds.accountSubmit,
+          child: ListenableBuilder(
+            listenable: _typed,
+            builder: (context, _) => FilledButton(
+              key: const ValueKey(E2eIds.accountSubmit),
+              style: RepAppPage.wideButton,
+              onPressed:
+                  _busy || _phone.text.trim().isEmpty || _password.text.isEmpty
+                  ? null
+                  : _submit,
+              child: _busy
+                  ? LoadingIndicator(size: 32, semanticsLabel: strings.loading)
+                  : Text(strings.repEntrySubmit),
+            ),
+          ),
+        ),
+        const SizedBox(height: TashilSpacing.sm),
+        Semantics(
+          identifier: E2eIds.accountNew,
+          child: TextButton(
+            key: const ValueKey(E2eIds.accountNew),
+            onPressed: _busy ? null : () => setState(() => _newAccount = true),
+            child: Text(strings.accountNew),
+          ),
+        ),
+        if (_newAccount)
+          RepMessage(
+            // TAG-325 opens the marketing sign-up from here.
+            widget.account.choice == AccountChoice.marketing
+                ? strings.accountNewMarketing
+                : strings.accountNewCompany,
+            isError: false,
+          ),
+      ],
+    );
+  }
+}

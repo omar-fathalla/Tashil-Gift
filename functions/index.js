@@ -575,6 +575,10 @@ exports.portalJoin = onCall(
   { region: "us-central1", memory: "256MiB", enforceAppCheck: true },
   (request) => portalJoinHandler(db, request, { auth: admin.auth() }),
 );
+// TAG-324: the app's sign-in for people with an account of their own.
+const { portalSessionHandler } = require("./portal_session");
+exports.portalSession = onCall(callableOptions, (request) =>
+  portalSessionHandler(db, request, { auth: admin.auth() }));
 exports.portalInvite = onCall(portalAdminOptions, (request) =>
   portalInviteHandler(db, request, { origin: portalInviteOrigin() }));
 exports.portalApprovals = onCall(portalAdminOptions, (request) =>

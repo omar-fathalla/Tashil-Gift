@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart' show TextInputFormatter;
 import 'package:material_ui/material_ui.dart';
 
 import '../tokens.dart';
@@ -54,6 +55,9 @@ class TashilTextField extends StatefulWidget {
     this.keyboardType,
     this.textDirection,
     this.onChanged,
+    this.obscureText = false,
+    this.autofillHints,
+    this.inputFormatters,
   });
 
   final String label;
@@ -87,6 +91,13 @@ class TashilTextField extends StatefulWidget {
   /// For values read left to right (phone numbers, barcodes).
   final TextDirection? textDirection;
   final ValueChanged<String>? onChanged;
+
+  /// For passwords. One line only.
+  final bool obscureText;
+  final Iterable<String>? autofillHints;
+
+  /// Applied to what is typed, in order.
+  final List<TextInputFormatter>? inputFormatters;
 
   @override
   State<TashilTextField> createState() => _TashilTextFieldState();
@@ -174,6 +185,9 @@ class _TashilTextFieldState extends State<TashilTextField> {
       maxLines: maxLines,
       maxLength: w.maxLength,
       onChanged: w.onChanged,
+      obscureText: w.obscureText,
+      autofillHints: w.autofillHints,
+      inputFormatters: w.inputFormatters,
       decoration: InputDecoration(
         label: w.isRequired ? RequiredLabel(w.label) : Text(w.label),
         // Supporting and error text follow the page direction, also when

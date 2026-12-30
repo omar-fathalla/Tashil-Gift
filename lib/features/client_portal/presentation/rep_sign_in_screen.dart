@@ -11,6 +11,9 @@ import '../../../core/services/e2e_semantics.dart';
 import '../../company_portal/domain/portal_branch_filter.dart';
 import '../domain/rep_access.dart';
 import 'widgets/rep_app_page.dart';
+import 'widgets/rep_message.dart';
+
+export 'widgets/rep_message.dart';
 
 /// TAG-270: chain, branch, branch code. Once per phone, until the super admin
 /// signs it out or the rep changes the branch.
@@ -22,6 +25,7 @@ class RepSignInScreen extends ConsumerStatefulWidget {
     this.signedOut = false,
     this.onBack,
     this.onUseLink,
+    this.choices,
   });
 
   /// Called once, with an active access.
@@ -38,6 +42,9 @@ class RepSignInScreen extends ConsumerStatefulWidget {
 
   /// Dev builds only: the company code or link page.
   final VoidCallback? onUseLink;
+
+  /// TAG-324: the other kinds of accounts. The fields here stay the same.
+  final Widget? choices;
 
   @override
   ConsumerState<RepSignInScreen> createState() => _RepSignInScreenState();
@@ -180,6 +187,7 @@ class _RepSignInScreenState extends ConsumerState<RepSignInScreen> {
           ? strings.repSignInRevoked
           : strings.repSignInBody,
       onBack: widget.onBack,
+      choices: widget.choices,
       children: [
         ..._content(strings),
         if (widget.onUseLink != null) ...[
@@ -328,31 +336,6 @@ class _RepSignInScreenState extends ConsumerState<RepSignInScreen> {
           for (final (value, name) in options)
             DropdownMenuEntry(value: value, label: name),
         ],
-      ),
-    );
-  }
-}
-
-/// A short problem or empty message under the logo.
-class RepMessage extends StatelessWidget {
-  const RepMessage(this.text, {super.key, this.isError = true});
-
-  final String text;
-  final bool isError;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Semantics(
-      liveRegion: true,
-      child: Text(
-        text,
-        textAlign: TextAlign.center,
-        style: theme.textTheme.bodyLarge?.copyWith(
-          color: isError
-              ? theme.colorScheme.error
-              : theme.colorScheme.onSurfaceVariant,
-        ),
       ),
     );
   }

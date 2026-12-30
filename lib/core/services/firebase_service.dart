@@ -100,7 +100,22 @@ final isSuperAdminProvider = Provider<bool>((ref) {
 });
 
 final firestoreProvider = Provider<FirebaseFirestore>((ref) {
-  final instance = scopedFirestore();
+  return withAppSettings(
+    scopedFirestore(),
+    // TAG-228: a second portal tab shares the saved copy instead of
+    // downloading every receipt again. Portal app only: the rep page keeps
+    // its single-tab cache.
+    webTabs: FirebaseScope.isPartnerPortal
+        ? const WebPersistentMultipleTabManager()
+        : null,
+  );
+});
+
+/// The Firestore settings of every app of ours.
+FirebaseFirestore withAppSettings(
+  FirebaseFirestore instance, {
+  WebPersistentTabManager? webTabs,
+}) {
   try {
     instance.settings = Settings(
       persistenceEnabled: true,
@@ -108,18 +123,13 @@ final firestoreProvider = Provider<FirebaseFirestore>((ref) {
       // TAG-43: fall back to long polling when a proxy, antivirus or
       // extension blocks or buffers the streaming connection (web only).
       webExperimentalAutoDetectLongPolling: true,
-      // TAG-228: a second portal tab shares the saved copy instead of
-      // downloading every receipt again. Portal app only: the rep page keeps
-      // its single-tab cache.
-      webPersistentTabManager: FirebaseScope.isPartnerPortal
-          ? const WebPersistentMultipleTabManager()
-          : null,
+      webPersistentTabManager: webTabs,
     );
   } catch (e) {
     debugPrint('Firestore settings not applied: $e');
   }
   return instance;
-});
+}
 
 final firebaseStorageProvider = Provider<FirebaseStorage>((ref) {
   return scopedStorage();
