@@ -43,6 +43,7 @@ EventModel _campaign(String id, List<AllocatedPrize> rows) => EventModel(
 
 Future<void> _wait(FakeFirebaseFirestore db, String event, String branch, Map<String, int> gifts) =>
     db.doc('events/$event/stock_used/b_$branch').set({
+      'updatedAt': Timestamp.now(),
       'eventId': event,
       'bucket': 'b_$branch',
       'units': gifts.values.fold(0, (a, b) => a + b),
@@ -98,6 +99,49 @@ void main() {
     // A campaign that left the screen is forgotten.
     pending.follow(db, [a]);
     expect(_left(pending.again(b)), [9]);
+  });
+
+  test('the campaign arrives before the emptied counts: never taken off twice, on any page of the way', () async {
+    final db = FakeFirebaseFirestore();
+    final pending = PendingStock(onChanged: () {});
+    addTearDown(pending.dispose);
+    EventModel at(int b1, int b2) => _campaign('a', [_row('b1', 'cup', b1), _row('b2', 'cup', b2)]);
+    await _wait(db, 'a', 'b1', {'cup': 2});
+    await _wait(db, 'a', 'b2', {'cup': 1});
+    pending.follow(db, [at(2, 5)]);
+    await pumpEventQueue();
+    expect(_left(pending.apply(at(2, 5))), [0, 4]);
+    // The move, with an edit of the first branch in the same save.
+    expect(_left(pending.apply(at(10, 4))), [10, 4]);
+    expect(_left(pending.apply(at(10, 4))), [10, 4], reason: 'built again before the counts come');
+    // Then the counts come empty, and a new claim counts from there.
+    for (final b in ['b1', 'b2']) {
+      await db.doc('events/a/stock_used/b_$b').set({'bucket': 'b_$b', 'units': 0, 'used': <String, dynamic>{}});
+    }
+    await pumpEventQueue();
+    expect(_left(pending.apply(at(10, 4))), [10, 4]);
+    await _wait(db, 'a', 'b1', {'cup': 1});
+    await pumpEventQueue();
+    expect(_left(pending.apply(at(10, 4))), [9, 4]);
+  });
+
+  testWidgets('a change that moved nothing: the counts are off again after a few seconds', (tester) async {
+    final db = FakeFirebaseFirestore();
+    var changes = 0;
+    final pending = PendingStock(onChanged: () => changes++);
+    EventModel at(int b1, int b2) => _campaign('a', [_row('b1', 'cup', b1), _row('b2', 'cup', b2)]);
+    await _wait(db, 'a', 'b1', {'cup': 2});
+    await _wait(db, 'a', 'b2', {'cup': 1});
+    pending.follow(db, [at(9, 5)]);
+    await tester.pump();
+    expect(_left(pending.apply(at(9, 5))), [7, 4]);
+    final shown = pending.apply(at(10, 5));
+    expect(_left(shown), [10, 4], reason: 'the other branch did not change, its count stays off');
+    changes = 0;
+    await tester.pump(PendingStock.moveGap);
+    expect(changes, 1);
+    expect(_left(pending.again(shown)), [8, 4]);
+    pending.dispose();
   });
 
   test('nothing but the balances changes on the campaign', () async {
@@ -171,6 +215,45 @@ void main() {
     await _wait(db, 'a', 'b1', {'cup': 4});
     await tester.pumpAndSettle();
     expect(find.textContaining('5 من إجمالي 20'), findsOneWidget);
+  });
+
+  testWidgets('the rep balance window keeps the last numbers when the campaign stops, and follows it again', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(400, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final db = FakeFirebaseFirestore();
+    final opened = _campaign('a', [_row('b1', 'cup', 9)]);
+    await db.doc('events/a').set(opened.toFirestore());
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        firestoreProvider.overrideWithValue(db),
+        branchSpendLoaderProvider.overrideWithValue((_) async => const BranchSpend(invoices: 0, gifts: [])),
+      ],
+      child: MaterialApp(
+        home: Scaffold(
+          body: CampaignGiftBalanceDialog(
+            event: opened,
+            isPortalPreview: true,
+            portalBranch: PortalBranchOption(id: 'b1', name: 'فرع b1'),
+          ),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await db.doc('events/a').set(_campaign('a', [_row('b1', 'cup', 5)]).toFirestore());
+    await tester.pumpAndSettle();
+    expect(find.textContaining('5 من إجمالي 20'), findsOneWidget);
+
+    (db.doc('events/a') as dynamic).snapshotStreamController.addError(
+        FirebaseException(plugin: 'cloud_firestore', code: 'permission-denied'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('5 من إجمالي 20'), findsOneWidget);
+
+    await tester.pump(PendingStock.retryAfter);
+    await db.doc('events/a').set(_campaign('a', [_row('b1', 'cup', 4)]).toFirestore());
+    await tester.pumpAndSettle();
+    expect(find.textContaining('4 من إجمالي 20'), findsOneWidget);
   });
 
   testWidgets('the balances screen: a gift waiting to be moved is not a wrong balance', (tester) async {

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:material_ui/material_ui.dart';
@@ -115,6 +117,7 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
   String? _lastEventId;
   bool _lastInApp = false;
   Stream<DocumentSnapshot<Map<String, dynamic>>>? _eventDocStream;
+  Timer? _eventRetry;
 
   /// TAG-266: gifts handed out that the campaign document does not show yet.
   late final PendingStock _pendingStock = PendingStock(
@@ -134,7 +137,16 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
     _lastFirestore = firestore;
     _lastEventId = widget.event.id;
     if (widget.event.id.isNotEmpty) {
-      _eventDocStream = firestore.collection('events').doc(widget.event.id).snapshots(includeMetadataChanges: inApp);
+      _eventDocStream = firestore.collection('events').doc(widget.event.id).snapshots(includeMetadataChanges: inApp).handleError((Object e) {
+        debugPrint('[CampaignGiftBalance] $e');
+        // An error ends the stream, for example when the campaign was just
+        // stopped. The last numbers stay (not those of when the window
+        // opened) and the campaign is asked for again.
+        _eventRetry?.cancel();
+        _eventRetry = Timer(PendingStock.retryAfter, () {
+          if (mounted) setState(() => _eventDocStream = null);
+        });
+      });
       _pendingStock.follow(firestore, [widget.event]);
     }
   }
@@ -159,6 +171,7 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
 
   @override
   void dispose() {
+    _eventRetry?.cancel();
     _pendingStock.dispose();
     super.dispose();
   }

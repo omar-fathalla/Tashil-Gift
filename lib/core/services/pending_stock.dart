@@ -26,6 +26,20 @@ class PendingStock {
   final Map<String, StreamSubscription<QuerySnapshot<Map<String, dynamic>>>> _following = {};
   final Map<String, List<Map<String, dynamic>>> _used = {};
   final Map<String, List<AllocatedPrize>> _rows = {};
+
+  /// The counts that were taken off [_rows] last, and those the server has
+  /// moved onto the campaign since ([_markMoved]).
+  final Map<String, Set<String>> _taken = {};
+  final Map<String, Set<String>> _moved = {};
+  final Map<String, Timer> _timers = {};
+
+  /// The two halves of a move come together or milliseconds apart. After this
+  /// long the change of the campaign was something else, and the counts are
+  /// taken off again.
+  static const moveGap = Duration(seconds: 5);
+
+  /// How long after a refused or broken read the counts are asked for again.
+  static const retryAfter = Duration(seconds: 10);
   FirebaseFirestore? _db;
   int _revision = 0;
 
@@ -50,21 +64,34 @@ class PendingStock {
     };
     for (final id in _following.keys.where((id) => !ids.contains(id)).toList()) {
       _following.remove(id)?.cancel();
+      _timers.remove(id)?.cancel();
+      _timers.remove('retry:$id')?.cancel();
       if (_used.remove(id) != null) _revision++;
       _rows.remove(id);
+      _taken.remove(id);
+      _moved.remove(id);
     }
     for (final id in ids) {
       if (_following.containsKey(id)) continue;
-      _following[id] = db
-          .collection('events/$id/stock_used')
-          .where('units', isGreaterThan: 0)
-          // The device's own copy is skipped below, so the answer of the server
-          // must arrive even when it is the same.
-          .snapshots(includeMetadataChanges: true)
-          .listen((snapshot) => _onSnapshot(id, snapshot), onError: (Object e) {
-        debugPrint('[PendingStock] $id: $e');
-      });
+      _listen(db, id);
     }
+  }
+
+  void _listen(FirebaseFirestore db, String id) {
+    _following[id] = db
+        .collection('events/$id/stock_used')
+        .where('units', isGreaterThan: 0)
+        // The device's own copy is skipped below, so the answer of the server
+        // must arrive even when it is the same.
+        .snapshots(includeMetadataChanges: true)
+        .listen((snapshot) => _onSnapshot(id, snapshot), onError: (Object e) {
+      debugPrint('[PendingStock] $id: $e');
+      // An error ends the stream, for example while the campaign is stopped.
+      _timers['retry:$id']?.cancel();
+      _timers['retry:$id'] = Timer(retryAfter, () {
+        if (_following.containsKey(id)) _listen(db, id);
+      });
+    });
   }
 
   void _onSnapshot(String id, QuerySnapshot<Map<String, dynamic>> snapshot) {
@@ -79,15 +106,65 @@ class PendingStock {
 
   /// [event], as read from its document, with the waiting counts taken off.
   EventModel apply(EventModel event) {
+    final before = _rows[event.id];
     _rows[event.id] = event.allocatedPrizes;
+    if (before != null) _markMoved(event.id, before, event.allocatedPrizes);
     return again(event);
   }
+
+  /// Every server write of the balances moves the waiting counts in the same
+  /// commit, but the campaign may reach the page before the emptied counts do.
+  /// A count already taken off the older rows is then in the new rows, and
+  /// taking it off again would show too little, even zero, for a moment.
+  void _markMoved(String id, List<AllocatedPrize> before, List<AllocatedPrize> after) {
+    final taken = _taken[id];
+    if (identical(before, after) || taken == null || taken.isEmpty) return;
+    final was = _balancesByBranch(before);
+    final now = _balancesByBranch(after);
+    for (final doc in _used[id] ?? const <Map<String, dynamic>>[]) {
+      final key = _countKey(doc);
+      final used = doc['used'];
+      if (used is! Map || !taken.contains(key)) continue;
+      final changed = used.values.whereType<Map<dynamic, dynamic>>().any((entry) {
+        final branch = _bucket(_s(entry['branchId']), _s(entry['branchName']));
+        return was[branch] != now[branch];
+      });
+      if (!changed || !_moved.putIfAbsent(id, () => {}).add(key)) continue;
+      _timers[id]?.cancel();
+      _timers[id] = Timer(moveGap, () {
+        _moved.remove(id);
+        _taken.remove(id);
+        _revision++;
+        onChanged();
+      });
+    }
+  }
+
+  static Map<String, String> _balancesByBranch(List<AllocatedPrize> rows) {
+    final out = <String, StringBuffer>{};
+    for (final p in rows) {
+      out
+          .putIfAbsent(_bucket(p.branchId, p.branchName), StringBuffer.new)
+          .write('${_gift(p.giftId, p.name)}:${p.allocatedQuantity}:${p.remainingQuantity};');
+    }
+    return {for (final MapEntry(:key, :value) in out.entries) key: value.toString()};
+  }
+
+  /// One state of one branch's count: a later claim gives another key.
+  static String _countKey(Map<String, dynamic> doc) =>
+      '${doc['bucket']}|${doc['units']}|${doc['sinceMs']}|${doc['updatedAt']}';
 
   /// A campaign that already went through [apply], with the counts of now.
   EventModel again(EventModel event) {
     final rows = _rows[event.id];
     if (rows == null) return event;
-    final left = takeOff(rows, _used[event.id] ?? const []);
+    final moved = _moved[event.id] ?? const <String>{};
+    final waiting = [
+      for (final doc in _used[event.id] ?? const <Map<String, dynamic>>[])
+        if (!moved.contains(_countKey(doc))) doc,
+    ];
+    _taken[event.id] = {for (final doc in waiting) _countKey(doc), ...moved};
+    final left = takeOff(rows, waiting);
     return identical(left, event.allocatedPrizes) ? event : event.copyWith(allocatedPrizes: left);
   }
 
@@ -95,7 +172,13 @@ class PendingStock {
     for (final s in _following.values) {
       s.cancel();
     }
+    for (final t in _timers.values) {
+      t.cancel();
+    }
     _following.clear();
+    _timers.clear();
+    _taken.clear();
+    _moved.clear();
     _used.clear();
     _rows.clear();
   }
