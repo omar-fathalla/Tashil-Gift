@@ -393,6 +393,49 @@ void main() {
     await w.close(tester);
   });
 
+  testWidgets('the number search shows an older receipt when the rest arrives', (tester) async {
+    final w = _World();
+    await w.addMany(60);
+    await w.receipts.doc('n60').update({'receipt_number': '777/5/242/291226'});
+    await w.open(tester);
+    tester.widget<InkWell>(find.ancestor(of: find.text('بحث مفصل بالفاتورة'), matching: find.byType(InkWell)).first).onTap!();
+    await w.settle(tester);
+
+    final dialog = find.byType(Dialog);
+    final number = find.descendant(of: dialog, matching: find.byType(TextField)).first;
+    final result = find.descendant(of: dialog, matching: find.textContaining('777/5/242/291226'));
+    await tester.enterText(number, '777');
+    await w.settle(tester);
+    expect(find.textContaining('والنتيجة هتظهر لوحدها'), findsOneWidget);
+    expect(result, findsNothing);
+
+    await w.line.release();
+    await w.settle(tester);
+    expect(find.textContaining('والنتيجة هتظهر لوحدها'), findsNothing);
+    expect(result, findsOneWidget);
+    expect(tester.widget<TextField>(number).controller!.text, '777');
+
+    await tester.enterText(number, '888');
+    await w.settle(tester);
+    expect(find.textContaining('لم يتم العثور على فاتورة'), findsOneWidget);
+    await w.close(tester);
+  });
+
+  testWidgets('the number search says not found by itself when the rest arrives', (tester) async {
+    final w = _World();
+    await w.addMany(60);
+    await w.open(tester);
+    tester.widget<InkWell>(find.ancestor(of: find.text('بحث مفصل بالفاتورة'), matching: find.byType(InkWell)).first).onTap!();
+    await w.settle(tester);
+    await tester.enterText(find.descendant(of: find.byType(Dialog), matching: find.byType(TextField)).first, '888');
+    await w.settle(tester);
+    expect(find.textContaining('والنتيجة هتظهر لوحدها'), findsOneWidget);
+    await w.line.release();
+    await w.settle(tester);
+    expect(find.textContaining('لم يتم العثور على فاتورة'), findsOneWidget);
+    await w.close(tester);
+  });
+
   testWidgets('a campaign login asks for its own campaign only', (tester) async {
     final w = _World();
     await w.addMany(2);
