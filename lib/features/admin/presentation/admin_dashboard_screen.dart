@@ -41,6 +41,7 @@ import '../../../core/services/company_gifts_service.dart';
 import '../../../core/utils/url_builder.dart';
 import '../../../core/utils/receipt_date_window.dart';
 import '../../../core/utils/responsive.dart';
+import '../../../core/theme/admin_theme.dart';
 import '../../../core/theme/m3_shape_tokens.dart';
 
 class AdminDashboardScreen extends ConsumerStatefulWidget {
@@ -107,7 +108,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
 
   Future<void> _openCreateEventScreen() async {
     await Navigator.of(context).push(
-      MaterialPageRoute(builder: (context) => const CreateEventScreen()),
+      adminRoute((context) => const CreateEventScreen()),
     );
     if (mounted) setState(() {});
   }
@@ -671,18 +672,6 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                                     indicatorColor: colorScheme.secondaryContainer,
                                     selectedIconTheme: IconThemeData(color: colorScheme.onSecondaryContainer, size: 24),
                                     unselectedIconTheme: IconThemeData(color: colorScheme.onSurfaceVariant, size: 24),
-                                    selectedLabelTextStyle: GoogleFonts.cairo(
-                                      color: colorScheme.onSurface,
-                                      fontWeight: FontWeight.w700,
-                                      fontSize: 12,
-                                      height: 1.33,
-                                    ),
-                                    unselectedLabelTextStyle: GoogleFonts.cairo(
-                                      color: colorScheme.onSurfaceVariant,
-                                      fontWeight: FontWeight.w500,
-                                      fontSize: 12,
-                                      height: 1.33,
-                                    ),
                                     destinations: [
                                       NavigationRailDestination(
                                         icon: const Icon(Icons.campaign_outlined),
@@ -796,7 +785,6 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                 ),
               ),
             ),
-            VerticalDivider(thickness: 1, width: 1, color: colorScheme.outlineVariant.withValues(alpha: 0.5)),
           ],
 
           // Main View Content
@@ -1348,7 +1336,12 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
           ButtonSegment<String>(
             value: key,
             icon: Icon(icons[key]),
-            label: Text('${labels[key]} (${format(counts[key] ?? 0)})'),
+            // One line: a rounding error in the segment width wrapped it.
+            label: Text(
+              '${labels[key]} (${format(counts[key] ?? 0)})',
+              softWrap: false,
+              overflow: TextOverflow.visible,
+            ),
           ),
       ],
       selected: {_campaignFilter},
@@ -1960,8 +1953,8 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                       semanticsIdentifier: E2eIds.campaignEdit,
                       onPressed: () {
                         Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (context) => CreateEventScreen(eventToEdit: event),
+                          adminRoute(
+                            (context) => CreateEventScreen(eventToEdit: event),
                           ),
                         );
                       },

@@ -22,6 +22,8 @@ import '../../../core/utils/canonical_branch_resolver.dart';
 import '../../../core/services/live_data_freshness.dart';
 import '../../../core/services/live_pace.dart';
 import '../../../core/services/newest_first_source.dart';
+import '../../../core/theme/admin_theme.dart';
+import '../../../core/widgets/admin_scope.dart';
 import '../../../core/widgets/portal_data_error_view.dart';
 import '../../../core/widgets/report_scope_line.dart';
 import '../../../core/widgets/saved_data_notice.dart';
@@ -1725,15 +1727,16 @@ class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> with Live
 ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مستخرجة'}
 ''';
 
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => AiBrainRulesScreen(
+    Widget studio(BuildContext _) => AiBrainRulesScreen(
           initialTabIndex: 1, // Open AI Brain Co-Pilot Studio Tab directly
           initialInvoiceContext: invoiceContext,
           initialInvoiceImageUrl: imageUrls.firstOrNull,
           initialInvoiceImageUrls: imageUrls.isNotEmpty ? imageUrls : null,
-        ),
-      ),
+        );
+    Navigator.of(context).push(
+      AdminScope.of(context)
+          ? adminRoute(studio)
+          : MaterialPageRoute(builder: studio),
     );
   }
 
