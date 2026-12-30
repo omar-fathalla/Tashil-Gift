@@ -6680,4 +6680,17 @@ class AppStrings {
   String choosePick(int? round) => round == null
       ? _t(ar: 'اضغط للاختيار', en: 'Tap to Pick', hi: 'चुनने के लिए दबाएँ')
       : _t(ar: 'اختيار للفرصة $round', en: 'Pick for #$round', hi: 'मौका $round के लिए चुनें');
+
+  // --- TAG-340: who made a stock movement -----------------------------------
+
+  /// The name to show for a stock movement, '' for none. An e-mail is never
+  /// shown: the server stores one for any account that has no person.
+  String movementActor(String performedBy) {
+    final name = performedBy.trim();
+    return name.contains('@')
+        ? _t(ar: 'حساب من غير اسم', en: 'Unnamed account', hi: 'बिना नाम का खाता')
+        : name;
+  }
+
+  String movementBy(String name) => _t(ar: 'بواسطة: $name', en: 'By: $name', hi: 'द्वारा: $name');
 }
