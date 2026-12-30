@@ -6,7 +6,7 @@ import unittest
 from base64 import b64encode
 
 sys.path.insert(0, os.path.dirname(__file__))
-from check_ios_app import microphone_files, problems  # noqa: E402
+from check_ios_app import forbidden_code, problems  # noqa: E402
 
 SCRIPT = os.path.join(os.path.dirname(__file__), "..", "..", "ios", "check_app_env.sh")
 GOOD = {
@@ -42,13 +42,27 @@ class AppTest(unittest.TestCase):
             with self.subTest(changes):
                 self.assertEqual(len(self.check(**changes)), 1)
 
-    def test_microphone_code(self):
+    def test_forbidden_code(self):
         with tempfile.TemporaryDirectory() as app:
             os.mkdir(os.path.join(app, "Frameworks"))
-            for name, data in (("Runner", b"abc"), ("Frameworks/r", b"\0AVAudioRecorder\0")):
+            files = {
+                "Runner": b"abc CLLocationCoordinate2D",
+                "Frameworks/r": b"\0AVAudioRecorder\0",
+                "Frameworks/s": b"\0CLLocationManager\0CMMotionManager\0",
+                "Frameworks/t": b"\0PatrolPlugin\0",
+            }
+            for name, data in files.items():
                 with open(os.path.join(app, name), "wb") as f:
                     f.write(data)
-            self.assertEqual(microphone_files(app), [os.path.join("Frameworks", "r")])
+            self.assertEqual(
+                forbidden_code(app),
+                [
+                    ("Patrol", "Frameworks/t"),
+                    ("location", "Frameworks/s"),
+                    ("microphone", "Frameworks/r"),
+                    ("motion", "Frameworks/s"),
+                ],
+            )
 
 
 class EnvScriptTest(unittest.TestCase):
