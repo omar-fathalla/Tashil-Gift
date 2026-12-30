@@ -293,6 +293,7 @@ class _ScratchCardScreenState extends ConsumerState<ScratchCardScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final strings = AppStrings.fromLocale(ref.watch(localeProvider).languageCode);
     final chancesCard = widget.totalChances > 1 && RepAppScope.of(context);
     // The rep app fills the phone's width; the web keeps its card.
     final cardWidth = RepAppScope.of(context)
@@ -309,14 +310,14 @@ class _ScratchCardScreenState extends ConsumerState<ScratchCardScreen> {
       },
       child: Scaffold(
         backgroundColor: colorScheme.surface,
-        appBar: const SwitchPointHeader(
-          subtitle: 'بطاقة الخدش والمكافآت الفورية',
-          customActions: [
+        appBar: SwitchPointHeader(
+          subtitle: strings.scratchSubtitle,
+          customActions: const [
             GameSoundToggleButton(),
           ],
         ),
         body: Directionality(
-          textDirection: TextDirection.rtl,
+          textDirection: strings.isAr ? TextDirection.rtl : TextDirection.ltr,
           child: Column(
             children: [
               if (widget.isDemo)
@@ -352,7 +353,7 @@ class _ScratchCardScreenState extends ConsumerState<ScratchCardScreen> {
                               children: [
                                 if (chancesCard)
                                   ChancesCard(
-                                    strings: AppStrings.fromLocale(ref.watch(localeProvider).languageCode),
+                                    strings: strings,
                                     won: _wonPrizes,
                                     left: _remainingChances,
                                     boxed: false,
@@ -365,7 +366,7 @@ class _ScratchCardScreenState extends ConsumerState<ScratchCardScreen> {
                                     const SizedBox(width: 8),
                                     Flexible(
                                       child: Text(
-                                        'أنت عميل مميز! بطاقة الكشط الذهبية',
+                                        strings.scratchTitle,
                                         textAlign: TextAlign.center,
                                         style: GoogleFonts.cairo(
                                           fontSize: 18,
@@ -385,7 +386,7 @@ class _ScratchCardScreenState extends ConsumerState<ScratchCardScreen> {
                                       borderRadius: BorderRadius.circular(20),
                                     ),
                                     child: Text(
-                                      '✨ الفرصة $_currentRound من إجمالي ${widget.totalChances} فرص (متبقي: $_remainingChances)',
+                                      '✨ ${strings.gameChanceOf(_currentRound, widget.totalChances, _remainingChances)}',
                                       style: GoogleFonts.cairo(
                                         fontSize: 12.5,
                                         fontWeight: FontWeight.bold,
@@ -397,8 +398,8 @@ class _ScratchCardScreenState extends ConsumerState<ScratchCardScreen> {
                                 const SizedBox(height: 6),
                                 Text(
                                   widget.totalChances > 1 && !chancesCard
-                                      ? 'قم بحك البطاقة الفضية لاستخدام الفرصة رقم ($_currentRound)'
-                                      : 'قم بحك البطاقة الفضية بيدك لاكتشاف هديتك الفورية',
+                                      ? strings.scratchUseChance(_currentRound)
+                                      : strings.scratchHint,
                                   textAlign: TextAlign.center,
                                   style: GoogleFonts.cairo(
                                     fontSize: 13,
@@ -486,7 +487,7 @@ class _ScratchCardScreenState extends ConsumerState<ScratchCardScreen> {
   
                           if (_progress > 0 && !_gamePlayed)
                             Text(
-                              'تم كشط ${_progress.toInt()}% من البطاقة...',
+                              strings.scratchProgress(_progress.toInt()),
                               style: GoogleFonts.cairo(
                                 fontSize: 13,
                                 fontWeight: FontWeight.w600,
