@@ -18,6 +18,7 @@ import 'package:al_mraay/features/client_portal/presentation/rep_home_page.dart'
 import 'package:al_mraay/features/client_portal/presentation/rep_sign_in_screen.dart';
 import 'package:al_mraay/features/company_portal/domain/portal_branch_filter.dart';
 import 'package:al_mraay/main_rep.dart';
+import 'package:al_mraay/features/app_account/presentation/marketing_frame.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:firebase_auth_mocks/firebase_auth_mocks.dart';
@@ -536,7 +537,7 @@ void main() {
       final account = await _open(t, backend);
       await _signIn(t, choice: AccountChoice.marketing);
       expect(account.open!.choice, AccountChoice.marketing);
-      expect(find.text('سارة · عرض بس'), findsOneWidget);
+      expect(find.byType(MarketingFrame), findsOneWidget);
     });
 
     testWidgets('no network says so', (t) async {

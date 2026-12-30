@@ -2399,11 +2399,6 @@ class AppStrings {
     en: 'Balances',
     hi: 'स्टॉक',
   );
-  String get marketingMore => _t(
-    ar: 'المزيد',
-    en: 'More',
-    hi: 'और',
-  );
   String get marketingEnded => _t(
     ar: 'المنتهية',
     en: 'Ended',
@@ -2744,7 +2739,9 @@ class AppStrings {
   String marketingReceipts(int n, {bool more = false}) {
     final count = more ? '+$n' : '$n';
     return _t(
-      ar: '$count ${!more && n >= 3 && n <= 10 ? 'فواتير' : 'فاتورة'}',
+      ar: n == 2 && !more
+          ? 'فاتورتين'
+          : '$count ${!more && n >= 3 && n <= 10 ? 'فواتير' : 'فاتورة'}',
       en: '$count ${n == 1 && !more ? 'receipt' : 'receipts'}',
       hi: '$count रसीदें',
     );
