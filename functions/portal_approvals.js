@@ -1,6 +1,8 @@
 /**
- * TAG-319: portalApprovals (super admin only): list | approve | reject |
- * disable | enable | resetPassword.
+ * TAG-319 + TAG-321: portalApprovals (super admin only).
+ *   Requests: list | approve | reject.
+ *   People: people | update | disable | enable | resetPassword | remove.
+ *   log: who changed what. Every change writes its own line with it.
  *
  * Firestore decides, in one transaction; the Firebase Authentication account
  * follows it. If that second step fails the answer says accountUpdated: false
@@ -12,11 +14,14 @@ const { FieldValue } = require("firebase-admin/firestore");
 const logger = require("firebase-functions/logger");
 const { ROLE_BRAND, hashPassword, generatePassword } = require("./portal_secrets");
 const {
-  PEOPLE, PEOPLE_SECRETS, REQUESTS, s, accessFor, companyGrant, credVersion, assertSuperAdmin, limitCalls,
+  PEOPLE, PEOPLE_SECRETS, REQUESTS, PEOPLE_LOG, EP_LOCK,
+  s, isRole, accessFor, companyGrant, credVersion, rolesOf, logPersonChange, assertSuperAdmin, limitCalls,
 } = require("./portal_people");
 const { slugOf } = require("./portal_join");
 
 const MAX_COMPANIES = 50;
+const PAGE = 200;
+const ms = (t) => (t && typeof t.toMillis === "function" ? t.toMillis() : 0);
 const stamp = () => FieldValue.serverTimestamp();
 const refuse = (message) => new HttpsError("failed-precondition", message);
 const missing = (message) => new HttpsError("not-found", message);
@@ -38,10 +43,11 @@ const lock = (auth, uid) => syncAccount(auth, uid, async () => {
 });
 const unlock = (auth, uid) => syncAccount(auth, uid, () => auth.updateUser(uid, { disabled: false }));
 
+const endSessions = (auth, uid) => syncAccount(auth, uid, () => auth.revokeRefreshTokens(uid));
+
 async function list(db, data) {
   const status = ["pending", "approved", "rejected"].includes(data.status) ? data.status : "pending";
   const q = await db.collection(REQUESTS).where("status", "==", status).limit(200).get();
-  const ms = (t) => (t && typeof t.toMillis === "function" ? t.toMillis() : 0);
   const requests = q.docs.map((d) => {
     const r = d.data() || {};
     return {
@@ -88,10 +94,14 @@ async function approve(db, data, { by, auth }) {
     }
     if (Object.keys(next).length > MAX_COMPANIES) throw refuse("عدد الشركات كبير.");
     tx.update(personRef, {
-      companies: next, status: "approved",
+      companies: next, roles: rolesOf(next), status: "approved",
       ...(person.status === "pending" ? { approvedAt: stamp(), approvedBy: by } : {}),
     });
     tx.update(reqRef, { status: "approved", approvedSlugs: slugs, decidedAt: stamp(), decidedBy: by });
+    logPersonChange(tx, db, {
+      action: "approve", personId: r.personId, name: person.name, by,
+      before: { companies: person.companies || {} }, after: { companies: next },
+    });
     return r.personId;
   });
   return { ok: true, accountUpdated: await unlock(auth, uid) };
@@ -123,6 +133,9 @@ async function reject(db, data, { by, auth }) {
       status: "rejected", phone: FieldValue.delete(), decidedAt: stamp(), decidedBy: by,
       ...(stranger ? { accountPending: true } : {}),
     });
+    logPersonChange(tx, db, {
+      action: "reject", personId: r.personId, name: r.name, by, after: { companySlug: r.companySlug, role: r.role },
+    });
     return stranger ? r.personId : null;
   });
   if (!uid) return { ok: true, accountUpdated: true };
@@ -131,31 +144,46 @@ async function reject(db, data, { by, auth }) {
   return { ok: true, accountUpdated: done };
 }
 
-async function changePerson(db, data, decide) {
-  const uid = s(data.personId);
-  if (!uid || uid.length > 128 || uid.includes("/")) throw new HttpsError("invalid-argument", "personId is required.");
+/**
+ * One person, one transaction. [decide] returns null (nothing to change) or
+ * { change, before?, after? }; the log line goes with the change.
+ */
+async function changePerson(db, data, { action, by }, decide) {
+  const uid = personIdOf(data);
   const ref = db.collection(PEOPLE).doc(uid);
   await db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     if (!snap.exists) throw missing("الشخص مش موجود.");
     const person = snap.data() || {};
     if (person.status === "pending") throw refuse("الحساب لسه مستني الموافقة.");
-    const change = decide(person, tx, uid);
-    if (change) tx.update(ref, change);
+    // remove() takes the number away first: nothing but remove finishes it.
+    if (!person.phone && action !== "remove") throw refuse("الحساب ده بيتمسح. كمّل الحذف.");
+    const out = await decide(person, tx, uid);
+    if (!out) return;
+    tx.update(ref, out.change);
+    logPersonChange(tx, db, {
+      action, personId: uid, name: person.name, by, before: out.before || null, after: out.after || null,
+    });
   });
   return uid;
 }
 
+function personIdOf(data) {
+  const uid = s(data.personId);
+  if (!uid || uid.length > 128 || uid.includes("/")) throw new HttpsError("invalid-argument", "personId is required.");
+  return uid;
+}
+
 async function disable(db, data, { by, auth }) {
-  const uid = await changePerson(db, data, (p) => (p.status === "disabled" ? null : {
-    status: "disabled", credVersion: credVersion(p) + 1, disabledAt: stamp(), disabledBy: by,
+  const uid = await changePerson(db, data, { action: "disable", by }, (p) => (p.status === "disabled" ? null : {
+    change: { status: "disabled", credVersion: credVersion(p) + 1, disabledAt: stamp(), disabledBy: by },
   }));
   return { ok: true, accountUpdated: await lock(auth, uid) };
 }
 
 async function enable(db, data, { by, auth }) {
-  const uid = await changePerson(db, data, (p) => (p.status === "approved" ? null : {
-    status: "approved", enabledAt: stamp(), enabledBy: by,
+  const uid = await changePerson(db, data, { action: "enable", by }, (p) => (p.status === "approved" ? null : {
+    change: { status: "approved", enabledAt: stamp(), enabledBy: by },
   }));
   return { ok: true, accountUpdated: await unlock(auth, uid) };
 }
@@ -164,14 +192,163 @@ async function enable(db, data, { by, auth }) {
 async function resetPassword(db, data, { by, auth }) {
   const password = generatePassword();
   const hashed = await hashPassword(password);
-  const uid = await changePerson(db, data, (p, tx, id) => {
+  const uid = await changePerson(db, data, { action: "resetPassword", by }, (p, tx, id) => {
     tx.set(db.collection(PEOPLE_SECRETS).doc(id), { ...hashed, updatedAt: stamp(), updatedBy: by });
-    return { credVersion: credVersion(p) + 1 };
+    return { change: { credVersion: credVersion(p) + 1 } };
   });
-  return { ok: true, password, accountUpdated: await syncAccount(auth, uid, () => auth.revokeRefreshTokens(uid)) };
+  return { ok: true, password, accountUpdated: await endSessions(auth, uid) };
 }
 
-const ACTIONS = { list, approve, reject, disable, enable, resetPassword };
+const badCompanies = () => new HttpsError("invalid-argument", "companies is not valid.");
+
+/** The whole new list as it will be stored; anything unclear is refused. */
+function grantsOf(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw badCompanies();
+  const entries = Object.entries(raw);
+  if (!entries.length || entries.length > MAX_COMPANIES) throw badCompanies();
+  const out = {};
+  for (const [key, g] of entries) {
+    const slug = slugOf(key);
+    if (!slug || out[slug] || !g || !isRole(g.role) || !["read", "ops"].includes(g.access)) throw badCompanies();
+    const eventId = s(g.eventId);
+    if (eventId.length > 128 || eventId.includes("/")) throw badCompanies();
+    if (g.role === ROLE_BRAND && g.access !== "read") throw refuse("شركة المنتج بتشوف بس، من غير تعديل.");
+    // The product company's reports have no single campaign mode.
+    if (g.role === ROLE_BRAND && eventId) throw refuse("حملة معيّنة لشركة الدعاية بس.");
+    out[slug] = { role: g.role, access: g.access, ...(eventId ? { eventId } : {}) };
+  }
+  return out;
+}
+
+const sameGrants = (a, b) => {
+  const flat = (all) => JSON.stringify(Object.keys(all || {}).sort().map((k) => {
+    const g = companyGrant({ companies: all }, k) || {};
+    return [k, g.role, g.access, g.eventId || ""];
+  }));
+  return flat(a) === flat(b);
+};
+
+/** Companies, campaign and view/edit of one person. Open sessions end. */
+async function update(db, data, { by, auth }) {
+  const next = grantsOf(data.companies);
+  const slugs = Object.keys(next);
+  const uid = await changePerson(db, data, { action: "update", by }, async (p, tx) => {
+    if (sameGrants(p.companies, next)) return null;
+    const limited = slugs.filter((x) => next[x].eventId);
+    const [companies, events, epLock] = await Promise.all([
+      Promise.all(slugs.map((x) => tx.get(db.collection("companies").doc(x)))),
+      Promise.all(limited.map((x) => tx.get(db.collection("events").doc(next[x].eventId)))),
+      limited.length ? tx.get(db.doc(EP_LOCK)) : null,
+    ]);
+    if (companies.some((c) => !c.exists)) throw missing("الشركة مش موجودة.");
+    // Without the switch the rules let a locked token read the whole company.
+    if (epLock && !epLock.exists) throw refuse("قفل الحملة الواحدة مش شغال، فمينفعش تحدد حملة معيّنة.");
+    events.forEach((e, i) => {
+      if (!e.exists || slugOf(e.data().companySlug) !== limited[i]) throw missing("الحملة مش موجودة في الشركة دي.");
+    });
+    return {
+      change: {
+        companies: next, roles: rolesOf(next), credVersion: credVersion(p) + 1, updatedAt: stamp(), updatedBy: by,
+      },
+      before: { companies: p.companies || {} }, after: { companies: next },
+    };
+  });
+  return { ok: true, accountUpdated: await endSessions(auth, uid) };
+}
+
+/**
+ * Stops the person and takes the number and the password away, then deletes
+ * the account, then the document. When the account can't be deleted the person
+ * stays stopped and the same call finishes the job.
+ */
+async function remove(db, data, { by, auth }) {
+  const uid = await changePerson(db, data, { action: "remove", by }, async (p, tx, id) => {
+    if (!p.phone) return null;
+    const asked = await tx.get(db.collection(REQUESTS).where("personId", "==", id));
+    for (const d of asked.docs) {
+      tx.update(d.ref, {
+        phone: FieldValue.delete(),
+        ...(d.data().status === "pending" ? { status: "rejected", decidedAt: stamp(), decidedBy: by } : {}),
+      });
+    }
+    tx.delete(db.collection(PEOPLE_SECRETS).doc(id));
+    return {
+      change: {
+        phone: FieldValue.delete(), status: "disabled", credVersion: credVersion(p) + 1,
+        disabledAt: stamp(), disabledBy: by,
+      },
+      before: { companies: p.companies || {} },
+    };
+  });
+  const done = await syncAccount(auth, uid, () => auth.deleteUser(uid));
+  if (done) await db.collection(PEOPLE).doc(uid).delete();
+  else await lock(auth, uid);
+  return { ok: true, accountUpdated: done };
+}
+
+/** One page, newest first. [cursor] is the last document's id. */
+async function pageOf(db, name, query, cursor) {
+  const id = s(cursor);
+  if (id.length > 128 || id.includes("/")) throw new HttpsError("invalid-argument", "cursor is not valid.");
+  const last = id ? await db.collection(name).doc(id).get() : null;
+  if (last && !last.exists) throw new HttpsError("aborted", "القايمة اتغيرت. حدّث الصفحة.");
+  const q = await (last ? query.startAfter(last) : query).limit(PAGE).get();
+  return { docs: q.docs, next: q.docs.length === PAGE ? q.docs[PAGE - 1].id : null };
+}
+
+async function people(db, data) {
+  if (!isRole(data.role)) throw new HttpsError("invalid-argument", "role is required.");
+  let query = db.collection(PEOPLE).where("roles", "array-contains", data.role);
+  if (["approved", "disabled"].includes(data.status)) query = query.where("status", "==", data.status);
+  const { docs, next } = await pageOf(db, PEOPLE, query.orderBy("createdAt", "desc"), data.cursor);
+  return {
+    ok: true,
+    next,
+    people: docs.map((d) => {
+      const p = d.data() || {};
+      const companies = {};
+      for (const slug of Object.keys(p.companies || {})) {
+        const g = companyGrant(p, slug);
+        if (g) companies[slug] = g;
+      }
+      return {
+        id: d.id, name: s(p.name), phone: s(p.phone), status: p.status, companies,
+        createdAt: ms(p.createdAt), lastLoginAt: ms(p.lastLoginAt),
+      };
+    }),
+  };
+}
+
+/** Who the admins behind [uids] are, for the log. An unknown one stays "". */
+async function adminNames(auth, uids) {
+  const names = new Map();
+  try {
+    const found = uids.length ? await auth.getUsers(uids.slice(0, 100).map((uid) => ({ uid }))) : { users: [] };
+    for (const u of found.users) names.set(u.uid, s(u.displayName) || s(u.email).split("@")[0]);
+  } catch (e) {
+    logger.warn("portal approvals: admin names not read", { event: "portal_log_names", code: e && e.code });
+  }
+  return names;
+}
+
+async function log(db, data, { auth }) {
+  let query = db.collection(PEOPLE_LOG);
+  if (data.personId) query = query.where("personId", "==", personIdOf(data));
+  const { docs, next } = await pageOf(db, PEOPLE_LOG, query.orderBy("at", "desc"), data.cursor);
+  const rows = docs.map((d) => ({ id: d.id, ...d.data() }));
+  const names = await adminNames(auth, [...new Set(rows.map((r) => r.by))]);
+  return {
+    ok: true,
+    next,
+    log: rows.map((r) => ({
+      id: r.id, action: r.action, personId: r.personId, name: s(r.name), by: r.by, byName: names.get(r.by) || "",
+      before: r.before || null, after: r.after || null, at: ms(r.at),
+    })),
+  };
+}
+
+const ACTIONS = { list, approve, reject, people, update, disable, enable, resetPassword, remove, log };
+const READS = ["list", "people", "log"];
 
 async function portalApprovalsHandler(db, request, { auth }) {
   const by = assertSuperAdmin(request);
@@ -180,7 +357,7 @@ async function portalApprovalsHandler(db, request, { auth }) {
   const action = Object.prototype.hasOwnProperty.call(ACTIONS, data.action) ? ACTIONS[data.action] : null;
   if (!action) throw new HttpsError("invalid-argument", "Unknown action.");
   const out = await action(db, data, { by, auth });
-  if (data.action !== "list") logger.info("portal approvals", { event: "portal_approvals", action: data.action, by });
+  if (!READS.includes(data.action)) logger.info("portal approvals", { event: "portal_approvals", action: data.action, by });
   return out;
 }
 
