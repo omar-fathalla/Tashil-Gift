@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:al_mraay/core/services/product_set_membership.dart';
+import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../tool/scan_server/scan_core.dart';
@@ -69,6 +70,16 @@ void main() {
         'nameRead': '',
         ...c['expect'] as Map<String, dynamic>,
       });
+    });
+  }
+
+  for (final c in (_fixture('receipt_reading_parity.json')['cases'] as List).cast<Map<String, dynamic>>()) {
+    test('reading: ${c['name']}', () async {
+      expect(sha256.convert(utf8.encode(buildInstructions(jsonEncode(c)))).toString(), c['promptSha256'],
+          reason: 'the text given to the reading changed');
+      final got = jsonDecode(await judgeReading(jsonEncode(c))) as Map<String, dynamic>;
+      final expected = c['expected'] as Map<String, dynamic>;
+      expect({for (final k in expected.keys) k: got[k]}, expected);
     });
   }
 

@@ -194,10 +194,10 @@ void main() {
       expect(once, endsWith(rule));
       expect(AiReceiptService.withPosPrintedDiscountRule(once), once);
 
-      final src = File('lib/core/services/ai_receipt_service.dart').readAsStringSync();
+      final src = File('lib/core/scan/receipt_instructions.dart').readAsStringSync();
       final apply = src.indexOf(
-          'finalPromptText = AiReceiptService.withPosPrintedDiscountRule(finalPromptText);');
-      final call = src.indexOf('final prompt = TextPart(finalPromptText);');
+          'finalPromptText = withPosPrintedDiscountRule(finalPromptText);');
+      final call = src.indexOf('return finalPromptText;');
       expect(apply, greaterThan(0));
       expect(call, greaterThan(apply));
     });

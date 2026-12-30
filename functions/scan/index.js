@@ -16,13 +16,16 @@ function loadScanRules(file = path.join(__dirname, "scan_rules.js")) {
   const code = fs.readFileSync(file, "utf8");
   vm.compileFunction(code, ["self", "globalThis"], { filename: file }).call(scope, scope, scope);
   const api = scope.tashilScan;
+  const answer = (name) => async (input) => {
+    const result = JSON.parse(await api[name](JSON.stringify(input)));
+    if (result.error) throw Object.assign(new Error(result.error), { code: result.error });
+    return result;
+  };
+  // Inputs and answers: the functions of the same name in tool/scan_server/scan_core.dart.
   return {
-    /** See judgeReceipt in tool/scan_server/scan_core.dart. */
-    async judgeReceipt(input) {
-      const result = JSON.parse(await api.judgeReceipt(JSON.stringify(input)));
-      if (result.error) throw Object.assign(new Error(result.error), { code: result.error });
-      return result;
-    },
+    judgeReceipt: answer("judgeReceipt"),
+    judgeReading: answer("judgeReading"),
+    buildInstructions: (input) => api.buildInstructions(JSON.stringify(input)),
   };
 }
 

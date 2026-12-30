@@ -1,14 +1,21 @@
+import 'package:al_mraay/core/scan/receipt_branch.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 /// Represents a POS Receipt Signature & Template extracted via AI from a sample receipt (البصمة الهيكلية لبونة الفرع)
-class BranchReceiptSignature {
+class BranchReceiptSignature implements ReceiptBranchSignature {
+  @override
   final String storeId;
+  @override
   final String posNumberPattern;
+  @override
   final String receiptPattern;
+  @override
   final List<String> headerKeywords;
   final List<String> footerKeywords;
+  @override
   final String taxNumber;
   final String commercialReg;
+  @override
   final String hotline;
   final String sampleReceiptUrl;
   final String extractedSummary;
@@ -30,6 +37,7 @@ class BranchReceiptSignature {
     this.scannedAt,
   });
 
+  @override
   bool get hasSignature =>
       storeId.isNotEmpty || receiptPattern.isNotEmpty || headerKeywords.isNotEmpty;
 
@@ -258,14 +266,22 @@ class BranchPendingEnrichment {
 }
 
 /// Represents a Branch / POS Outlet belonging to a Retail Chain (e.g. فرع سموحة, فرع الهانوفيل, فرع عجمي ستار)
-class BranchModel {
+class BranchModel implements ReceiptBranch {
+  @override
   final String id;
+  @override
   final String retailChainId;
+  @override
   final String retailChainName;
+  @override
   final String branchName;
+  @override
   final String city;
+  @override
   final String branchCode;
+  @override
   final String address;
+  @override
   final BranchReceiptSignature? receiptSignature;
   final BranchPendingEnrichment? pendingEnrichment;
   final DateTime? createdAt;

@@ -1,0 +1,4640 @@
+{
+ "about": "TAG-273: recorded from the app's code at 3f918096, before the reading's text and clean-up moved to core/scan (minimum spend written 350 as the live link does, not 350.0). A deliberate change of the text or the clean-up updates the case it changes.",
+ "cases": [
+  {
+   "name": "accepted, one chance",
+   "imageCount": 1,
+   "campaign": {
+    "targetCompany": "كادبوري",
+    "minimumSpend": 350,
+    "requiredProducts": [
+     "كادبورى ديرى ميلك شوكولاته 90جم",
+     "مورو شوكولاتة 45 جم",
+     "سنيكرز منتشيرز 152 جم",
+     "بابلى شوكولاتة 156جم"
+    ],
+    "registeredBarcodes": [
+     "6221000000014",
+     "6221000000021",
+     "6221000000038",
+     "6221000000045"
+    ],
+    "retailChainName": "فتح الله ماركت",
+    "allowedBranches": [
+     "عجمي ستار",
+     "كفر الدوار"
+    ],
+    "isAllBranches": false,
+    "registeredBranches": [
+     {
+      "id": "fathalla_224",
+      "retailChainName": "فتح الله ماركت",
+      "branchName": "عجمي ستار",
+      "city": "الإسكندرية",
+      "branchCode": "224",
+      "address": "العجمي",
+      "receiptSignature": {
+       "storeId": "224",
+       "receiptPattern": "224/YYMMDD",
+       "headerKeywords": [
+        "فتح الله"
+       ]
+      }
+     },
+     {
+      "id": "fathalla_245",
+      "retailChainName": "فتح الله ماركت",
+      "branchName": "كفر الدوار",
+      "branchCode": "245"
+     }
+    ],
+    "campaignBranchIds": [
+     "fathalla_224",
+     "fathalla_245"
+    ],
+    "campaignBranchNames": [
+     "عجمي ستار",
+     "كفر الدوار"
+    ],
+    "startMs": 1796083200000,
+    "endMs": 1798675200000,
+    "allowMultipleChances": true,
+    "multiplierBasis": "spend",
+    "maxChancesPerReceipt": 3,
+    "promotionalRules": [
+     {
+      "id": "r350",
+      "ruleTitle": "مشتريات 350",
+      "triggerProduct": "أصناف العرض",
+      "conditionType": "by_spend",
+      "minSpend": 350,
+      "minQuantity": 1,
+      "selectedBarcodes": [
+       "6221000000014",
+       "6221000000021",
+       "6221000000038",
+       "6221000000045"
+      ],
+      "selectedProductNames": [
+       "كادبورى ديرى ميلك شوكولاته 90جم",
+       "مورو شوكولاتة 45 جم",
+       "سنيكرز منتشيرز 152 جم",
+       "بابلى شوكولاتة 156جم"
+      ],
+      "rewardType": "game_spin",
+      "rewardValue": "لفة",
+      "allowMultipliers": true,
+      "matchBrandWords": false
+     }
+    ]
+   },
+   "catalog": [
+    {
+     "barcode": "6221000000014",
+     "name": "كادبورى ديرى ميلك شوكولاته 90جم"
+    },
+    {
+     "barcode": "6221000000021",
+     "name": "مورو شوكولاتة 45 جم"
+    },
+    {
+     "barcode": "6221000000038",
+     "name": "سنيكرز منتشيرز 152 جم"
+    },
+    {
+     "barcode": "6221000000045",
+     "name": "بابلى شوكولاتة 156جم"
+    }
+   ],
+   "reading": "{\"isValid\": true, \"receiptNumber\": \"295/8/224/151226\", \"targetCompanyTotal\": 400, \"receiptDate\": \"15/12/2026\", \"receiptTime\": \"21:58\", \"storeChainDetected\": \"فتح الله ماركت\", \"branchDetected\": \"عجمي ستار\", \"isBranchMatched\": true, \"isHandwritten\": false, \"isThermalPosReceipt\": true, \"isTampered\": false, \"isScreenCapture\": false, \"chancesEarned\": 1, \"message\": \"تم قبول الفاتورة\", \"unfulfilledConditions\": [], \"extractedProducts\": [{\"name\": \"كادبورى ديرى ميلك\", \"price\": 100, \"quantity\": 4, \"barcode\": \"6221000000014\", \"isTargetCompany\": true}, {\"name\": \"زيت ذرة\", \"price\": 195, \"quantity\": 1, \"barcode\": \"\", \"isTargetCompany\": false}]}",
+   "promptSha256": "d90dc0e1a099e4b2f49b85127e1cd0c98797011fa3876765e80ab66ac95352c9",
+   "expected": {
+    "isValid": true,
+    "receiptNumber": "295/8/224/151226",
+    "targetCompanyTotal": 400.0,
+    "receiptDate": "15/12/2026",
+    "receiptTime": "21:58",
+    "extractedProducts": [
+     {
+      "name": "كادبورى ديرى ميلك كادبورى ديرى ميلك شوكولاته 90جم",
+      "price": 100.0,
+      "quantity": 4,
+      "isTargetCompany": true,
+      "barcode": "6221000000014",
+      "discountAmount": 0.0,
+      "discountPercent": 0.0,
+      "totalPrice": 400.0,
+      "isUnitNormalized": true
+     },
+     {
+      "name": "زيت ذرة",
+      "price": 195.0,
+      "quantity": 1,
+      "isTargetCompany": false,
+      "barcode": "",
+      "discountAmount": 0.0,
+      "discountPercent": 0.0,
+      "totalPrice": 195.0,
+      "isUnitNormalized": true
+     }
+    ],
+    "storeChainDetected": "فتح الله ماركت",
+    "branchDetected": "عجمي ستار",
+    "isBranchMatched": true,
+    "message": "تم التحقق من الفاتورة ومطابقة العرض الترويجي بنجاح (مشتريات 350).",
+    "unfulfilledConditions": [],
+    "chancesEarned": 1,
+    "matchedRuleId": "r350",
+    "matchedRuleIds": [],
+    "matchedRuleTitle": "مشتريات 350",
+    "matchedRewardValue": "لفة",
+    "matchedRewardAmount": 0.0,
+    "matchedRewardType": "game_spin",
+    "isHandwritten": false,
+    "isThermalPosReceipt": true,
+    "isTampered": false,
+    "isScreenCapture": false,
+    "fraudRiskScore": 0,
+    "fraudReasons": [],
+    "storeId": "",
+    "posNumber": "",
+    "taxNumber": "",
+    "commercialReg": "",
+    "hotline": "",
+    "branchAddress": ""
+   }
+  },
+  {
+   "name": "two chances and the cap",
+   "imageCount": 1,
+   "campaign": {
+    "targetCompany": "كادبوري",
+    "minimumSpend": 350,
+    "requiredProducts": [
+     "كادبورى ديرى ميلك شوكولاته 90جم",
+     "مورو شوكولاتة 45 جم",
+     "سنيكرز منتشيرز 152 جم",
+     "بابلى شوكولاتة 156جم"
+    ],
+    "registeredBarcodes": [
+     "6221000000014",
+     "6221000000021",
+     "6221000000038",
+     "6221000000045"
+    ],
+    "retailChainName": "فتح الله ماركت",
+    "allowedBranches": [
+     "عجمي ستار",
+     "كفر الدوار"
+    ],
+    "isAllBranches": false,
+    "registeredBranches": [
+     {
+      "id": "fathalla_224",
+      "retailChainName": "فتح الله ماركت",
+      "branchName": "عجمي ستار",
+      "city": "الإسكندرية",
+      "branchCode": "224",
+      "address": "العجمي",
+      "receiptSignature": {
+       "storeId": "224",
+       "receiptPattern": "224/YYMMDD",
+       "headerKeywords": [
+        "فتح الله"
+       ]
+      }
+     },
+     {
+      "id": "fathalla_245",
+      "retailChainName": "فتح الله ماركت",
+      "branchName": "كفر الدوار",
+      "branchCode": "245"
+     }
+    ],
+    "campaignBranchIds": [
+     "fathalla_224",
+     "fathalla_245"
+    ],
+    "campaignBranchNames": [
+     "عجمي ستار",
+     "كفر الدوار"
+    ],
+    "startMs": 1796083200000,
+    "endMs": 1798675200000,
+    "allowMultipleChances": true,
+    "multiplierBasis": "spend",
+    "maxChancesPerReceipt": 3,
+    "promotionalRules": [
+     {
+      "id": "r350",
+      "ruleTitle": "مشتريات 350",
+      "triggerProduct": "أصناف العرض",
+      "conditionType": "by_spend",
+      "minSpend": 350,
+      "minQuantity": 1,
+      "selectedBarcodes": [
+       "6221000000014",
+       "6221000000021",
+       "6221000000038",
+       "6221000000045"
+      ],
+      "selectedProductNames": [
+       "كادبورى ديرى ميلك شوكولاته 90جم",
+       "مورو شوكولاتة 45 جم",
+       "سنيكرز منتشيرز 152 جم",
+       "بابلى شوكولاتة 156جم"
+      ],
+      "rewardType": "game_spin",
+      "rewardValue": "لفة",
+      "allowMultipliers": true,
+      "matchBrandWords": false
+     }
+    ]
+   },
+   "catalog": [
+    {
+     "barcode": "6221000000014",
+     "name": "كادبورى ديرى ميلك شوكولاته 90جم"
+    },
+    {
+     "barcode": "6221000000021",
+     "name": "مورو شوكولاتة 45 جم"
+    },
+    {
+     "barcode": "6221000000038",
+     "name": "سنيكرز منتشيرز 152 جم"
+    },
+    {
+     "barcode": "6221000000045",
+     "name": "بابلى شوكولاتة 156جم"
+    }
+   ],
+   "reading": "{\"isValid\": true, \"receiptNumber\": \"295/8/224/151226\", \"targetCompanyTotal\": 1200, \"receiptDate\": \"15/12/2026\", \"receiptTime\": \"21:58\", \"storeChainDetected\": \"فتح الله ماركت\", \"branchDetected\": \"عجمي ستار\", \"isBranchMatched\": true, \"isHandwritten\": false, \"isThermalPosReceipt\": true, \"isTampered\": false, \"isScreenCapture\": false, \"chancesEarned\": 1, \"message\": \"تم قبول الفاتورة\", \"unfulfilledConditions\": [], \"extractedProducts\": [{\"name\": \"مورو شوكولاتة\", \"price\": 100, \"quantity\": 12, \"barcode\": \"6221000000021\", \"isTargetCompany\": true}]}",
+   "promptSha256": "d90dc0e1a099e4b2f49b85127e1cd0c98797011fa3876765e80ab66ac95352c9",
+   "expected": {
+    "isValid": true,
+    "receiptNumber": "295/8/224/151226",
+    "targetCompanyTotal": 1200.0,
+    "receiptDate": "15/12/2026",
+    "receiptTime": "21:58",
+    "extractedProducts": [
+     {
+      "name": "مورو شوكولاتة مورو شوكولاتة 45 جم",
+      "price": 100.0,
+      "quantity": 12,
+      "isTargetCompany": true,
+      "barcode": "6221000000021",
+      "discountAmount": 0.0,
+      "discountPercent": 0.0,
+      "totalPrice": 1200.0,
+      "isUnitNormalized": true
+     }
+    ],
+    "storeChainDetected": "فتح الله ماركت",
+    "branchDetected": "عجمي ستار",
+    "isBranchMatched": true,
+    "message": "تم التحقق من الفاتورة ومطابقة العرض الترويجي بنجاح (مشتريات 350).",
+    "unfulfilledConditions": [],
+    "chancesEarned": 3,
+    "matchedRuleId": "r350",
+    "matchedRuleIds": [],
+    "matchedRuleTitle": "مشتريات 350",
+    "matchedRewardValue": "3 × لفة",
+    "matchedRewardAmount": 0.0,
+    "matchedRewardType": "game_spin",
+    "isHandwritten": false,
+    "isThermalPosReceipt": true,
+    "isTampered": false,
+    "isScreenCapture": false,
+    "fraudRiskScore": 0,
+    "fraudReasons": [],
+    "storeId": "",
+    "posNumber": "",
+    "taxNumber": "",
+    "commercialReg": "",
+    "hotline": "",
+    "branchAddress": ""
+   }
+  },
+  {
+   "name": "below the minimum, read as accepted",
+   "imageCount": 1,
+   "campaign": {
+    "targetCompany": "كادبوري",
+    "minimumSpend": 350,
+    "requiredProducts": [
+     "كادبورى ديرى ميلك شوكولاته 90جم",
+     "مورو شوكولاتة 45 جم",
+     "سنيكرز منتشيرز 152 جم",
+     "بابلى شوكولاتة 156جم"
+    ],
+    "registeredBarcodes": [
+     "6221000000014",
+     "6221000000021",
+     "6221000000038",
+     "6221000000045"
+    ],
+    "retailChainName": "فتح الله ماركت",
+    "allowedBranches": [
+     "عجمي ستار",
+     "كفر الدوار"
+    ],
+    "isAllBranches": false,
+    "registeredBranches": [
+     {
+      "id": "fathalla_224",
+      "retailChainName": "فتح الله ماركت",
+      "branchName": "عجمي ستار",
+      "city": "الإسكندرية",
+      "branchCode": "224",
+      "address": "العجمي",
+      "receiptSignature": {
+       "storeId": "224",
+       "receiptPattern": "224/YYMMDD",
+       "headerKeywords": [
+        "فتح الله"
+       ]
+      }
+     },
+     {
+      "id": "fathalla_245",
+      "retailChainName": "فتح الله ماركت",
+      "branchName": "كفر الدوار",
+      "branchCode": "245"
+     }
+    ],
+    "campaignBranchIds": [
+     "fathalla_224",
+     "fathalla_245"
+    ],
+    "campaignBranchNames": [
+     "عجمي ستار",
+     "كفر الدوار"
+    ],
+    "startMs": 1796083200000,
+    "endMs": 1798675200000,
+    "allowMultipleChances": true,
+    "multiplierBasis": "spend",
+    "maxChancesPerReceipt": 3,
+    "promotionalRules": [
+     {
+      "id": "r350",
+      "ruleTitle": "مشتريات 350",
+      "triggerProduct": "أصناف العرض",
+      "conditionType": "by_spend",
+      "minSpend": 350,
+      "minQuantity": 1,
+      "selectedBarcodes": [
+       "6221000000014",
+       "6221000000021",
+       "6221000000038",
+       "6221000000045"
+      ],
+      "selectedProductNames": [
+       "كادبورى ديرى ميلك شوكولاته 90جم",
+       "مورو شوكولاتة 45 جم",
+       "سنيكرز منتشيرز 152 جم",
+       "بابلى شوكولاتة 156جم"
+      ],
+      "rewardType": "game_spin",
+      "rewardValue": "لفة",
+      "allowMultipliers": true,
+      "matchBrandWords": false
+     }
+    ]
+   },
+   "catalog": [
+    {
+     "barcode": "6221000000014",
+     "name": "كادبورى ديرى ميلك شوكولاته 90جم"
+    },
+    {
+     "barcode": "6221000000021",
+     "name": "مورو شوكولاتة 45 جم"
+    },
+    {
+     "barcode": "6221000000038",
+     "name": "سنيكرز منتشيرز 152 جم"
+    },
+    {
+     "barcode": "6221000000045",
+     "name": "بابلى شوكولاتة 156جم"
+    }
+   ],
+   "reading": "{\"isValid\": true, \"receiptNumber\": \"295/8/224/151226\", \"targetCompanyTotal\": 500, \"receiptDate\": \"15/12/2026\", \"receiptTime\": \"21:58\", \"storeChainDetected\": \"فتح الله ماركت\", \"branchDetected\": \"عجمي ستار\", \"isBranchMatched\": true, \"isHandwritten\": false, \"isThermalPosReceipt\": true, \"isTampered\": false, \"isScreenCapture\": false, \"chancesEarned\": 1, \"message\": \"تم قبول الفاتورة\", \"unfulfilledConditions\": [], \"extractedProducts\": [{\"name\": \"مورو شوكولاتة\", \"price\": 100, \"quantity\": 2, \"barcode\": \"6221000000021\", \"isTargetCompany\": true}]}",
+   "promptSha256": "d90dc0e1a099e4b2f49b85127e1cd0c98797011fa3876765e80ab66ac95352c9",
+   "expected": {
+    "isValid": false,
+    "receiptNumber": "295/8/224/151226",
+    "targetCompanyTotal": 200.0,
+    "receiptDate": "15/12/2026",
+    "receiptTime": "21:58",
+    "extractedProducts": [
+     {
+      "name": "مورو شوكولاتة مورو شوكولاتة 45 جم",
+      "price": 100.0,
+      "quantity": 2,
+      "isTargetCompany": true,
+      "barcode": "6221000000021",
+      "discountAmount": 0.0,
+      "discountPercent": 0.0,
+      "totalPrice": 200.0,
+      "isUnitNormalized": true
+     }
+    ],
+    "storeChainDetected": "فتح الله ماركت",
+    "branchDetected": "عجمي ستار",
+    "isBranchMatched": true,
+    "message": "إجمالي منتجات الشركة 200 ج.م، أقل من الحد الأدنى المطلوب 350 ج.م.",
+    "unfulfilledConditions": [],
+    "chancesEarned": 0,
+    "matchedRuleId": "",
+    "matchedRuleIds": [],
+    "matchedRuleTitle": "",
+    "matchedRewardValue": "",
+    "matchedRewardAmount": 0.0,
+    "matchedRewardType": "",
+    "isHandwritten": false,
+    "isThermalPosReceipt": true,
+    "isTampered": false,
+    "isScreenCapture": false,
+    "fraudRiskScore": 0,
+    "fraudReasons": [],
+    "storeId": "",
+    "posNumber": "",
+    "taxNumber": "",
+    "commercialReg": "",
+    "hotline": "",
+    "branchAddress": ""
+   }
+  },
+  {
+   "name": "wrong minimum complaint dropped after the rule matched",
+   "imageCount": 1,
+   "campaign": {
+    "targetCompany": "كادبوري",
+    "minimumSpend": 350,
+    "requiredProducts": [
+     "كادبورى ديرى ميلك شوكولاته 90جم",
+     "مورو شوكولاتة 45 جم",
+     "سنيكرز منتشيرز 152 جم",
+     "بابلى شوكولاتة 156جم"
+    ],
+    "registeredBarcodes": [
+     "6221000000014",
+     "6221000000021",
+     "6221000000038",
+     "6221000000045"
+    ],
+    "retailChainName": "فتح الله ماركت",
+    "allowedBranches": [
+     "عجمي ستار",
+     "كفر الدوار"
+    ],
+    "isAllBranches": false,
+    "registeredBranches": [
+     {
+      "id": "fathalla_224",
+      "retailChainName": "فتح الله ماركت",
+      "branchName": "عجمي ستار",
+      "city": "الإسكندرية",
+      "branchCode": "224",
+      "address": "العجمي",
+      "receiptSignature": {
+       "storeId": "224",
+       "receiptPattern": "224/YYMMDD",
+       "headerKeywords": [
+        "فتح الله"
+       ]
+      }
+     },
+     {
+      "id": "fathalla_245",
+      "retailChainName": "فتح الله ماركت",
+      "branchName": "كفر الدوار",
+      "branchCode": "245"
+     }
+    ],
+    "campaignBranchIds": [
+     "fathalla_224",
+     "fathalla_245"
+    ],
+    "campaignBranchNames": [
+     "عجمي ستار",
+     "كفر الدوار"
+    ],
+    "startMs": 1796083200000,
+    "endMs": 1798675200000,
+    "allowMultipleChances": true,
+    "multiplierBasis": "spend",
+    "maxChancesPerReceipt": 3,
+    "promotionalRules": [
+     {
+      "id": "r350",
+      "ruleTitle": "مشتريات 350",
+      "triggerProduct": "أصناف العرض",
+      "conditionType": "by_spend",
+      "minSpend": 350,
+      "minQuantity": 1,
+      "selectedBarcodes": [
+       "6221000000014",
+       "6221000000021",
+       "6221000000038",
+       "6221000000045"
+      ],
+      "selectedProductNames": [
+       "كادبورى ديرى ميلك شوكولاته 90جم",
+       "مورو شوكولاتة 45 جم",
+       "سنيكرز منتشيرز 152 جم",
+       "بابلى شوكولاتة 156جم"
+      ],
+      "rewardType": "game_spin",
+      "rewardValue": "لفة",
+      "allowMultipliers": true,
+      "matchBrandWords": false
+     }
+    ]
+   },
+   "catalog": [
+    {
+     "barcode": "6221000000014",
+     "name": "كادبورى ديرى ميلك شوكولاته 90جم"
+    },
+    {
+     "barcode": "6221000000021",
+     "name": "مورو شوكولاتة 45 جم"
+    },
+    {
+     "barcode": "6221000000038",
+     "name": "سنيكرز منتشيرز 152 جم"
+    },
+    {
+     "barcode": "6221000000045",
+     "name": "بابلى شوكولاتة 156جم"
+    }
+   ],
+   "reading": "{\"isValid\": false, \"receiptNumber\": \"295/8/224/151226\", \"targetCompanyTotal\": 300, \"receiptDate\": \"15/12/2026\", \"receiptTime\": \"21:58\", \"storeChainDetected\": \"فتح الله ماركت\", \"branchDetected\": \"عجمي ستار\", \"isBranchMatched\": true, \"isHandwritten\": false, \"isThermalPosReceipt\": true, \"isTampered\": false, \"isScreenCapture\": false, \"chancesEarned\": 1, \"message\": \"تم قبول الفاتورة\", \"unfulfilledConditions\": [\"الإجمالي لا يصل للحد الأدنى\"], \"extractedProducts\": [{\"name\": \"كادبورى ديرى ميلك\", \"price\": 100, \"quantity\": 4, \"barcode\": \"6221000000014\", \"isTargetCompany\": true}, {\"name\": \"زيت ذرة\", \"price\": 195, \"quantity\": 1, \"barcode\": \"\", \"isTargetCompany\": false}]}",
+   "promptSha256": "d90dc0e1a099e4b2f49b85127e1cd0c98797011fa3876765e80ab66ac95352c9",
+   "expected": {
+    "isValid": true,
+    "receiptNumber": "295/8/224/151226",
+    "targetCompanyTotal": 400.0,
+    "receiptDate": "15/12/2026",
+    "receiptTime": "21:58",
+    "extractedProducts": [
+     {
+      "name": "كادبورى ديرى ميلك كادبورى ديرى ميلك شوكولاته 90جم",
+      "price": 100.0,
+      "quantity": 4,
+      "isTargetCompany": true,
+      "barcode": "6221000000014",
+      "discountAmount": 0.0,
+      "discountPercent": 0.0,
+      "totalPrice": 400.0,
+      "isUnitNormalized": true
+     },
+     {
+      "name": "زيت ذرة",
+      "price": 195.0,
+      "quantity": 1,
+      "isTargetCompany": false,
+      "barcode": "",
+      "discountAmount": 0.0,
+      "discountPercent": 0.0,
+      "totalPrice": 195.0,
+      "isUnitNormalized": true
+     }
+    ],
+    "storeChainDetected": "فتح الله ماركت",
+    "branchDetected": "عجمي ستار",
+    "isBranchMatched": true,
+    "message": "تم التحقق من الفاتورة ومطابقة العرض الترويجي بنجاح (مشتريات 350).",
+    "unfulfilledConditions": [],
+    "chancesEarned": 0,
+    "matchedRuleId": "r350",
+    "matchedRuleIds": [],
+    "matchedRuleTitle": "مشتريات 350",
+    "matchedRewardValue": "لفة",
+    "matchedRewardAmount": 0.0,
+    "matchedRewardType": "game_spin",
+    "isHandwritten": false,
+    "isThermalPosReceipt": true,
+    "isTampered": false,
+    "isScreenCapture": false,
+    "fraudRiskScore": 0,
+    "fraudReasons": [],
+    "storeId": "",
+    "posNumber": "",
+    "taxNumber": "",
+    "commercialReg": "",
+    "hotline": "",
+    "branchAddress": ""
+   }
+  },
+  {
+   "name": "handwritten",
+   "imageCount": 1,
+   "campaign": {
+    "targetCompany": "كادبوري",
+    "minimumSpend": 350,
+    "requiredProducts": [
+     "كادبورى ديرى ميلك شوكولاته 90جم",
+     "مورو شوكولاتة 45 جم",
+     "سنيكرز منتشيرز 152 جم",
+     "بابلى شوكولاتة 156جم"
+    ],
+    "registeredBarcodes": [
+     "6221000000014",
+     "6221000000021",
+     "6221000000038",
+     "6221000000045"
+    ],
+    "retailChainName": "فتح الله ماركت",
+    "allowedBranches": [
+     "عجمي ستار",
+     "كفر الدوار"
+    ],
+    "isAllBranches": false,
+    "registeredBranches": [
+     {
+      "id": "fathalla_224",
+      "retailChainName": "فتح الله ماركت",
+      "branchName": "عجمي ستار",
+      "city": "الإسكندرية",
+      "branchCode": "224",
+      "address": "العجمي",
+      "receiptSignature": {
+       "storeId": "224",
+       "receiptPattern": "224/YYMMDD",
+       "headerKeywords": [
+        "فتح الله"
+       ]
+      }
+     },
+     {
+      "id": "fathalla_245",
+      "retailChainName": "فتح الله ماركت",
+      "branchName": "كفر الدوار",
+      "branchCode": "245"
+     }
+    ],
+    "campaignBranchIds": [
+     "fathalla_224",
+     "fathalla_245"
+    ],
+    "campaignBranchNames": [
+     "عجمي ستار",
+     "كفر الدوار"
+    ],
+    "startMs": 1796083200000,
+    "endMs": 1798675200000,
+    "allowMultipleChances": true,
+    "multiplierBasis": "spend",
+    "maxChancesPerReceipt": 3,
+    "promotionalRules": [
+     {
+      "id": "r350",
+      "ruleTitle": "مشتريات 350",
+      "triggerProduct": "أصناف العرض",
+      "conditionType": "by_spend",
+      "minSpend": 350,
+      "minQuantity": 1,
+      "selectedBarcodes": [
+       "6221000000014",
+       "6221000000021",
+       "6221000000038",
+       "6221000000045"
+      ],
+      "selectedProductNames": [
+       "كادبورى ديرى ميلك شوكولاته 90جم",
+       "مورو شوكولاتة 45 جم",
+       "سنيكرز منتشيرز 152 جم",
+       "بابلى شوكولاتة 156جم"
+      ],
+      "rewardType": "game_spin",
+      "rewardValue": "لفة",
+      "allowMultipliers": true,
+      "matchBrandWords": false
+     }
+    ]
+   },
+   "catalog": [
+    {
+     "barcode": "6221000000014",
+     "name": "كادبورى ديرى ميلك شوكولاته 90جم"
+    },
+    {
+     "barcode": "6221000000021",
+     "name": "مورو شوكولاتة 45 جم"
+    },
+    {
+     "barcode": "6221000000038",
+     "name": "سنيكرز منتشيرز 152 جم"
+    },
+    {
+     "barcode": "6221000000045",
+     "name": "بابلى شوكولاتة 156جم"
+    }
+   ],
+   "reading": "{\"isValid\": true, \"receiptNumber\": \"295/8/224/151226\", \"targetCompanyTotal\": 400, \"receiptDate\": \"15/12/2026\", \"receiptTime\": \"21:58\", \"storeChainDetected\": \"فتح الله ماركت\", \"branchDetected\": \"عجمي ستار\", \"isBranchMatched\": true, \"isHandwritten\": true, \"isThermalPosReceipt\": true, \"isTampered\": false, \"isScreenCapture\": false, \"chancesEarned\": 1, \"message\": \"تم قبول الفاتورة\", \"unfulfilledConditions\": [], \"extractedProducts\": [{\"name\": \"كادبورى ديرى ميلك\", \"price\": 100, \"quantity\": 4, \"barcode\": \"6221000000014\", \"isTargetCompany\": true}, {\"name\": \"زيت ذرة\", \"price\": 195, \"quantity\": 1, \"barcode\": \"\", \"isTargetCompany\": false}]}",
+   "promptSha256": "d90dc0e1a099e4b2f49b85127e1cd0c98797011fa3876765e80ab66ac95352c9",
+   "expected": {
+    "isValid": false,
+    "receiptNumber": "295/8/224/151226",
+    "targetCompanyTotal": 400.0,
+    "receiptDate": "15/12/2026",
+    "receiptTime": "21:58",
+    "extractedProducts": [
+     {
+      "name": "كادبورى ديرى ميلك كادبورى ديرى ميلك شوكولاته 90جم",
+      "price": 100.0,
+      "quantity": 4,
+      "isTargetCompany": true,
+      "barcode": "6221000000014",
+      "discountAmount": 0.0,
+      "discountPercent": 0.0,
+      "totalPrice": 400.0,
+      "isUnitNormalized": true
+     },
+     {
+      "name": "زيت ذرة",
+      "price": 195.0,
+      "quantity": 1,
+      "isTargetCompany": false,
+      "barcode": "",
+      "discountAmount": 0.0,
+      "discountPercent": 0.0,
+      "totalPrice": 195.0,
+      "isUnitNormalized": true
+     }
+    ],
+    "storeChainDetected": "فتح الله ماركت",
+    "branchDetected": "عجمي ستار",
+    "isBranchMatched": true,
+    "message": "عذراً، تم رفض الفاتورة لأنها محررة بخط اليد. العرض يشترط حصراً بون كاشير مطبوع إلكترونياً من ماكينة السوبرماركت.",
+    "unfulfilledConditions": [
+     "فاتورة محررة يدوياً وغير مطبوعة إلكترونياً من الكاشير"
+    ],
+    "chancesEarned": 0,
+    "matchedRuleId": "r350",
+    "matchedRuleIds": [],
+    "matchedRuleTitle": "مشتريات 350",
+    "matchedRewardValue": "لفة",
+    "matchedRewardAmount": 0.0,
+    "matchedRewardType": "game_spin",
+    "isHandwritten": true,
+    "isThermalPosReceipt": true,
+    "isTampered": false,
+    "isScreenCapture": false,
+    "fraudRiskScore": 100,
+    "fraudReasons": [
+     "فاتورة محررة يدوياً وغير مطبوعة إلكترونياً من الكاشير"
+    ],
+    "storeId": "",
+    "posNumber": "",
+    "taxNumber": "",
+    "commercialReg": "",
+    "hotline": "",
+    "branchAddress": ""
+   }
+  },
+  {
+   "name": "tampered",
+   "imageCount": 1,
+   "campaign": {
+    "targetCompany": "كادبوري",
+    "minimumSpend": 350,
+    "requiredProducts": [
+     "كادبورى ديرى ميلك شوكولاته 90جم",
+     "مورو شوكولاتة 45 جم",
+     "سنيكرز منتشيرز 152 جم",
+     "بابلى شوكولاتة 156جم"
+    ],
+    "registeredBarcodes": [
+     "6221000000014",
+     "6221000000021",
+     "6221000000038",
+     "6221000000045"
+    ],
+    "retailChainName": "فتح الله ماركت",
+    "allowedBranches": [
+     "عجمي ستار",
+     "كفر الدوار"
+    ],
+    "isAllBranches": false,
+    "registeredBranches": [
+     {
+      "id": "fathalla_224",
+      "retailChainName": "فتح الله ماركت",
+      "branchName": "عجمي ستار",
+      "city": "الإسكندرية",
+      "branchCode": "224",
+      "address": "العجمي",
+      "receiptSignature": {
+       "storeId": "224",
+       "receiptPattern": "224/YYMMDD",
+       "headerKeywords": [
+        "فتح الله"
+       ]
+      }
+     },
+     {
+      "id": "fathalla_245",
+      "retailChainName": "فتح الله ماركت",
+      "branchName": "كفر الدوار",
+      "branchCode": "245"
+     }
+    ],
+    "campaignBranchIds": [
+     "fathalla_224",
+     "fathalla_245"
+    ],
+    "campaignBranchNames": [
+     "عجمي ستار",
+     "كفر الدوار"
+    ],
+    "startMs": 1796083200000,
+    "endMs": 1798675200000,
+    "allowMultipleChances": true,
+    "multiplierBasis": "spend",
+    "maxChancesPerReceipt": 3,
+    "promotionalRules": [
+     {
+      "id": "r350",
+      "ruleTitle": "مشتريات 350",
+      "triggerProduct": "أصناف العرض",
+      "conditionType": "by_spend",
+      "minSpend": 350,
+      "minQuantity": 1,
+      "selectedBarcodes": [
+       "6221000000014",
+       "6221000000021",
+       "6221000000038",
+       "6221000000045"
+      ],
+      "selectedProductNames": [
+       "كادبورى ديرى ميلك شوكولاته 90جم",
+       "مورو شوكولاتة 45 جم",
+       "سنيكرز منتشيرز 152 جم",
+       "بابلى شوكولاتة 156جم"
+      ],
+      "rewardType": "game_spin",
+      "rewardValue": "لفة",
+      "allowMultipliers": true,
+      "matchBrandWords": false
+     }
+    ]
+   },
+   "catalog": [
+    {
+     "barcode": "6221000000014",
+     "name": "كادبورى ديرى ميلك شوكولاته 90جم"
+    },
+    {
+     "barcode": "6221000000021",
+     "name": "مورو شوكولاتة 45 جم"
+    },
+    {
+     "barcode": "6221000000038",
+     "name": "سنيكرز منتشيرز 152 جم"
+    },
+    {
+     "barcode": "6221000000045",
+     "name": "بابلى شوكولاتة 156جم"
+    }
+   ],
+   "reading": "{\"isValid\": true, \"receiptNumber\": \"295/8/224/151226\", \"targetCompanyTotal\": 400, \"receiptDate\": \"15/12/2026\", \"receiptTime\": \"21:58\", \"storeChainDetected\": \"فتح الله ماركت\", \"branchDetected\": \"عجمي ستار\", \"isBranchMatched\": true, \"isHandwritten\": false, \"isThermalPosReceipt\": true, \"isTampered\": true, \"isScreenCapture\": false, \"chancesEarned\": 1, \"message\": \"تم قبول الفاتورة\", \"unfulfilledConditions\": [], \"extractedProducts\": [{\"name\": \"كادبورى ديرى ميلك\", \"price\": 100, \"quantity\": 4, \"barcode\": \"6221000000014\", \"isTargetCompany\": true}, {\"name\": \"زيت ذرة\", \"price\": 195, \"quantity\": 1, \"barcode\": \"\", \"isTargetCompany\": false}]}",
+   "promptSha256": "d90dc0e1a099e4b2f49b85127e1cd0c98797011fa3876765e80ab66ac95352c9",
+   "expected": {
+    "isValid": false,
+    "receiptNumber": "295/8/224/151226",
+    "targetCompanyTotal": 400.0,
+    "receiptDate": "15/12/2026",
+    "receiptTime": "21:58",
+    "extractedProducts": [
+     {
+      "name": "كادبورى ديرى ميلك كادبورى ديرى ميلك شوكولاته 90جم",
+      "price": 100.0,
+      "quantity": 4,
+      "isTargetCompany": true,
+      "barcode": "6221000000014",
+      "discountAmount": 0.0,
+      "discountPercent": 0.0,
+      "totalPrice": 400.0,
+      "isUnitNormalized": true
+     },
+     {
+      "name": "زيت ذرة",
+      "price": 195.0,
+      "quantity": 1,
+      "isTargetCompany": false,
+      "barcode": "",
+      "discountAmount": 0.0,
+      "discountPercent": 0.0,
+      "totalPrice": 195.0,
+      "isUnitNormalized": true
+     }
+    ],
+    "storeChainDetected": "فتح الله ماركت",
+    "branchDetected": "عجمي ستار",
+    "isBranchMatched": true,
+    "message": "عذراً، تم رفض الفاتورة لوجود اشتباه في تلاعب أو شطب وتعديل يدوي في الأرقام والأسعار.",
+    "unfulfilledConditions": [
+     "اشتباه في تلاعب أو تعديل يدوي للأرقام"
+    ],
+    "chancesEarned": 0,
+    "matchedRuleId": "r350",
+    "matchedRuleIds": [],
+    "matchedRuleTitle": "مشتريات 350",
+    "matchedRewardValue": "لفة",
+    "matchedRewardAmount": 0.0,
+    "matchedRewardType": "game_spin",
+    "isHandwritten": false,
+    "isThermalPosReceipt": true,
+    "isTampered": true,
+    "isScreenCapture": false,
+    "fraudRiskScore": 0,
+    "fraudReasons": [],
+    "storeId": "",
+    "posNumber": "",
+    "taxNumber": "",
+    "commercialReg": "",
+    "hotline": "",
+    "branchAddress": ""
+   }
+  },
+  {
+   "name": "photo of a screen",
+   "imageCount": 1,
+   "campaign": {
+    "targetCompany": "كادبوري",
+    "minimumSpend": 350,
+    "requiredProducts": [
+     "كادبورى ديرى ميلك شوكولاته 90جم",
+     "مورو شوكولاتة 45 جم",
+     "سنيكرز منتشيرز 152 جم",
+     "بابلى شوكولاتة 156جم"
+    ],
+    "registeredBarcodes": [
+     "6221000000014",
+     "6221000000021",
+     "6221000000038",
+     "6221000000045"
+    ],
+    "retailChainName": "فتح الله ماركت",
+    "allowedBranches": [
+     "عجمي ستار",
+     "كفر الدوار"
+    ],
+    "isAllBranches": false,
+    "registeredBranches": [
+     {
+      "id": "fathalla_224",
+      "retailChainName": "فتح الله ماركت",
+      "branchName": "عجمي ستار",
+      "city": "الإسكندرية",
+      "branchCode": "224",
+      "address": "العجمي",
+      "receiptSignature": {
+       "storeId": "224",
+       "receiptPattern": "224/YYMMDD",
+       "headerKeywords": [
+        "فتح الله"
+       ]
+      }
+     },
+     {
+      "id": "fathalla_245",
+      "retailChainName": "فتح الله ماركت",
+      "branchName": "كفر الدوار",
+      "branchCode": "245"
+     }
+    ],
+    "campaignBranchIds": [
+     "fathalla_224",
+     "fathalla_245"
+    ],
+    "campaignBranchNames": [
+     "عجمي ستار",
+     "كفر الدوار"
+    ],
+    "startMs": 1796083200000,
+    "endMs": 1798675200000,
+    "allowMultipleChances": true,
+    "multiplierBasis": "spend",
+    "maxChancesPerReceipt": 3,
+    "promotionalRules": [
+     {
+      "id": "r350",
+      "ruleTitle": "مشتريات 350",
+      "triggerProduct": "أصناف العرض",
+      "conditionType": "by_spend",
+      "minSpend": 350,
+      "minQuantity": 1,
+      "selectedBarcodes": [
+       "6221000000014",
+       "6221000000021",
+       "6221000000038",
+       "6221000000045"
+      ],
+      "selectedProductNames": [
+       "كادبورى ديرى ميلك شوكولاته 90جم",
+       "مورو شوكولاتة 45 جم",
+       "سنيكرز منتشيرز 152 جم",
+       "بابلى شوكولاتة 156جم"
+      ],
+      "rewardType": "game_spin",
+      "rewardValue": "لفة",
+      "allowMultipliers": true,
+      "matchBrandWords": false
+     }
+    ]
+   },
+   "catalog": [
+    {
+     "barcode": "6221000000014",
+     "name": "كادبورى ديرى ميلك شوكولاته 90جم"
+    },
+    {
+     "barcode": "6221000000021",
+     "name": "مورو شوكولاتة 45 جم"
+    },
+    {
+     "barcode": "6221000000038",
+     "name": "سنيكرز منتشيرز 152 جم"
+    },
+    {
+     "barcode": "6221000000045",
+     "name": "بابلى شوكولاتة 156جم"
+    }
+   ],
+   "reading": "{\"isValid\": true, \"receiptNumber\": \"295/8/224/151226\", \"targetCompanyTotal\": 400, \"receiptDate\": \"15/12/2026\", \"receiptTime\": \"21:58\", \"storeChainDetected\": \"فتح الله ماركت\", \"branchDetected\": \"عجمي ستار\", \"isBranchMatched\": true, \"isHandwritten\": false, \"isThermalPosReceipt\": true, \"isTampered\": false, \"isScreenCapture\": true, \"chancesEarned\": 1, \"message\": \"تم قبول الفاتورة\", \"unfulfilledConditions\": [], \"extractedProducts\": [{\"name\": \"كادبورى ديرى ميلك\", \"price\": 100, \"quantity\": 4, \"barcode\": \"6221000000014\", \"isTargetCompany\": true}, {\"name\": \"زيت ذرة\", \"price\": 195, \"quantity\": 1, \"barcode\": \"\", \"isTargetCompany\": false}]}",
+   "promptSha256": "d90dc0e1a099e4b2f49b85127e1cd0c98797011fa3876765e80ab66ac95352c9",
+   "expected": {
+    "isValid": false,
+    "receiptNumber": "295/8/224/151226",
+    "targetCompanyTotal": 400.0,
+    "receiptDate": "15/12/2026",
+    "receiptTime": "21:58",
+    "extractedProducts": [
+     {
+      "name": "كادبورى ديرى ميلك كادبورى ديرى ميلك شوكولاته 90جم",
+      "price": 100.0,
+      "quantity": 4,
+      "isTargetCompany": true,
+      "barcode": "6221000000014",
+      "discountAmount": 0.0,
+      "discountPercent": 0.0,
+      "totalPrice": 400.0,
+      "isUnitNormalized": true
+     },
+     {
+      "name": "زيت ذرة",
+      "price": 195.0,
+      "quantity": 1,
+      "isTargetCompany": false,
+      "barcode": "",
+      "discountAmount": 0.0,
+      "discountPercent": 0.0,
+      "totalPrice": 195.0,
+      "isUnitNormalized": true
+     }
+    ],
+    "storeChainDetected": "فتح الله ماركت",
+    "branchDetected": "عجمي ستار",
+    "isBranchMatched": true,
+    "message": "عذراً، تم رفض الصورة لأنها ملتقطة من شاشة إلكترونية. يرجى تصوير أصل الفاتورة الورقية المطبوعة مباشرة.",
+    "unfulfilledConditions": [
+     "صورة ملتقطة من شاشة إلكترونية"
+    ],
+    "chancesEarned": 0,
+    "matchedRuleId": "r350",
+    "matchedRuleIds": [],
+    "matchedRuleTitle": "مشتريات 350",
+    "matchedRewardValue": "لفة",
+    "matchedRewardAmount": 0.0,
+    "matchedRewardType": "game_spin",
+    "isHandwritten": false,
+    "isThermalPosReceipt": true,
+    "isTampered": false,
+    "isScreenCapture": true,
+    "fraudRiskScore": 0,
+    "fraudReasons": [],
+    "storeId": "",
+    "posNumber": "",
+    "taxNumber": "",
+    "commercialReg": "",
+    "hotline": "",
+    "branchAddress": ""
+   }
+  },
+  {
+   "name": "two receipts in one",
+   "imageCount": 1,
+   "campaign": {
+    "targetCompany": "كادبوري",
+    "minimumSpend": 350,
+    "requiredProducts": [
+     "كادبورى ديرى ميلك شوكولاته 90جم",
+     "مورو شوكولاتة 45 جم",
+     "سنيكرز منتشيرز 152 جم",
+     "بابلى شوكولاتة 156جم"
+    ],
+    "registeredBarcodes": [
+     "6221000000014",
+     "6221000000021",
+     "6221000000038",
+     "6221000000045"
+    ],
+    "retailChainName": "فتح الله ماركت",
+    "allowedBranches": [
+     "عجمي ستار",
+     "كفر الدوار"
+    ],
+    "isAllBranches": false,
+    "registeredBranches": [
+     {
+      "id": "fathalla_224",
+      "retailChainName": "فتح الله ماركت",
+      "branchName": "عجمي ستار",
+      "city": "الإسكندرية",
+      "branchCode": "224",
+      "address": "العجمي",
+      "receiptSignature": {
+       "storeId": "224",
+       "receiptPattern": "224/YYMMDD",
+       "headerKeywords": [
+        "فتح الله"
+       ]
+      }
+     },
+     {
+      "id": "fathalla_245",
+      "retailChainName": "فتح الله ماركت",
+      "branchName": "كفر الدوار",
+      "branchCode": "245"
+     }
+    ],
+    "campaignBranchIds": [
+     "fathalla_224",
+     "fathalla_245"
+    ],
+    "campaignBranchNames": [
+     "عجمي ستار",
+     "كفر الدوار"
+    ],
+    "startMs": 1796083200000,
+    "endMs": 1798675200000,
+    "allowMultipleChances": true,
+    "multiplierBasis": "spend",
+    "maxChancesPerReceipt": 3,
+    "promotionalRules": [
+     {
+      "id": "r350",
+      "ruleTitle": "مشتريات 350",
+      "triggerProduct": "أصناف العرض",
+      "conditionType": "by_spend",
+      "minSpend": 350,
+      "minQuantity": 1,
+      "selectedBarcodes": [
+       "6221000000014",
+       "6221000000021",
+       "6221000000038",
+       "6221000000045"
+      ],
+      "selectedProductNames": [
+       "كادبورى ديرى ميلك شوكولاته 90جم",
+       "مورو شوكولاتة 45 جم",
+       "سنيكرز منتشيرز 152 جم",
+       "بابلى شوكولاتة 156جم"
+      ],
+      "rewardType": "game_spin",
+      "rewardValue": "لفة",
+      "allowMultipliers": true,
+      "matchBrandWords": false
+     }
+    ]
+   },
+   "catalog": [
+    {
+     "barcode": "6221000000014",
+     "name": "كادبورى ديرى ميلك شوكولاته 90جم"
+    },
+    {
+     "barcode": "6221000000021",
+     "name": "مورو شوكولاتة 45 جم"
+    },
+    {
+     "barcode": "6221000000038",
+     "name": "سنيكرز منتشيرز 152 جم"
+    },
+    {
+     "barcode": "6221000000045",
+     "name": "بابلى شوكولاتة 156جم"
+    }
+   ],
+   "reading": "{\"isValid\": true, \"receiptNumber\": \"64/6/224/151226 + 109/8/224/151226\", \"targetCompanyTotal\": 400, \"receiptDate\": \"15/12/2026\", \"receiptTime\": \"21:58\", \"storeChainDetected\": \"فتح الله ماركت\", \"branchDetected\": \"عجمي ستار\", \"isBranchMatched\": true, \"isHandwritten\": false, \"isThermalPosReceipt\": true, \"isTampered\": false, \"isScreenCapture\": false, \"chancesEarned\": 1, \"message\": \"تم قبول الفاتورة\", \"unfulfilledConditions\": [], \"extractedProducts\": [{\"name\": \"كادبورى ديرى ميلك\", \"price\": 100, \"quantity\": 4, \"barcode\": \"6221000000014\", \"isTargetCompany\": true}, {\"name\": \"زيت ذرة\", \"price\": 195, \"quantity\": 1, \"barcode\": \"\", \"isTargetCompany\": false}]}",
+   "promptSha256": "d90dc0e1a099e4b2f49b85127e1cd0c98797011fa3876765e80ab66ac95352c9",
+   "expected": {
+    "isValid": false,
+    "receiptNumber": "64/6/224/151226 + 109/8/224/151226",
+    "targetCompanyTotal": 400.0,
+    "receiptDate": "15/12/2026",
+    "receiptTime": "21:58",
+    "extractedProducts": [
+     {
+      "name": "كادبورى ديرى ميلك كادبورى ديرى ميلك شوكولاته 90جم",
+      "price": 100.0,
+      "quantity": 4,
+      "isTargetCompany": true,
+      "barcode": "6221000000014",
+      "discountAmount": 0.0,
+      "discountPercent": 0.0,
+      "totalPrice": 400.0,
+      "isUnitNormalized": true
+     },
+     {
+      "name": "زيت ذرة",
+      "price": 195.0,
+      "quantity": 1,
+      "isTargetCompany": false,
+      "barcode": "",
+      "discountAmount": 0.0,
+      "discountPercent": 0.0,
+      "totalPrice": 195.0,
+      "isUnitNormalized": true
+     }
+    ],
+    "storeChainDetected": "فتح الله ماركت",
+    "branchDetected": "عجمي ستار",
+    "isBranchMatched": true,
+    "message": "عذراً، تم رفض العملية: غير مسموح بدمج أو تجميع أكثر من بون شراء منفصل لاستيفاء قيمة العرض. يشترط النظام استيفاء شروط العرض في فاتورة شراء واحدة مستقلة.",
+    "unfulfilledConditions": [
+     "مخالفة معايير الأهلية: تم رصد محاولة دمج بونات شراء منفصلة ذات أرقام أو توقيتات مختلفة في معاملة واحدة. يشترط النظام استيفاء شروط العرض في فاتورة شراء واحدة مستقلة."
+    ],
+    "chancesEarned": 0,
+    "matchedRuleId": "r350",
+    "matchedRuleIds": [],
+    "matchedRuleTitle": "مشتريات 350",
+    "matchedRewardValue": "لفة",
+    "matchedRewardAmount": 0.0,
+    "matchedRewardType": "game_spin",
+    "isHandwritten": false,
+    "isThermalPosReceipt": true,
+    "isTampered": false,
+    "isScreenCapture": false,
+    "fraudRiskScore": 0,
+    "fraudReasons": [],
+    "storeId": "",
+    "posNumber": "",
+    "taxNumber": "",
+    "commercialReg": "",
+    "hotline": "",
+    "branchAddress": ""
+   }
+  },
+  {
+   "name": "two receipts allowed by the campaign",
+   "imageCount": 2,
+   "campaign": {
+    "targetCompany": "كادبوري",
+    "minimumSpend": 350,
+    "requiredProducts": [
+     "كادبورى ديرى ميلك شوكولاته 90جم",
+     "مورو شوكولاتة 45 جم",
+     "سنيكرز منتشيرز 152 جم",
+     "بابلى شوكولاتة 156جم"
+    ],
+    "registeredBarcodes": [
+     "6221000000014",
+     "6221000000021",
+     "6221000000038",
+     "6221000000045"
+    ],
+    "retailChainName": "فتح الله ماركت",
+    "allowedBranches": [
+     "عجمي ستار",
+     "كفر الدوار"
+    ],
+    "isAllBranches": false,
+    "registeredBranches": [
+     {
+      "id": "fathalla_224",
+      "retailChainName": "فتح الله ماركت",
+      "branchName": "عجمي ستار",
+      "city": "الإسكندرية",
+      "branchCode": "224",
+      "address": "العجمي",
+      "receiptSignature": {
+       "storeId": "224",
+       "receiptPattern": "224/YYMMDD",
+       "headerKeywords": [
+        "فتح الله"
+       ]
+      }
+     },
+     {
+      "id": "fathalla_245",
+      "retailChainName": "فتح الله ماركت",
+      "branchName": "كفر الدوار",
+      "branchCode": "245"
+     }
+    ],
+    "campaignBranchIds": [
+     "fathalla_224",
+     "fathalla_245"
+    ],
+    "campaignBranchNames": [
+     "عجمي ستار",
+     "كفر الدوار"
+    ],
+    "startMs": 1796083200000,
+    "endMs": 1798675200000,
+    "allowMultipleChances": true,
+    "multiplierBasis": "spend",
+    "maxChancesPerReceipt": 3,
+    "promotionalRules": [
+     {
+      "id": "r350",
+      "ruleTitle": "مشتريات 350",
+      "triggerProduct": "أصناف العرض",
+      "conditionType": "by_spend",
+      "minSpend": 350,
+      "minQuantity": 1,
+      "selectedBarcodes": [
+       "6221000000014",
+       "6221000000021",
+       "6221000000038",
+       "6221000000045"
+      ],
+      "selectedProductNames": [
+       "كادبورى ديرى ميلك شوكولاته 90جم",
+       "مورو شوكولاتة 45 جم",
+       "سنيكرز منتشيرز 152 جم",
+       "بابلى شوكولاتة 156جم"
+      ],
+      "rewardType": "game_spin",
+      "rewardValue": "لفة",
+      "allowMultipliers": true,
+      "matchBrandWords": false
+     }
+    ],
+    "allowComplementaryReceipts": true
+   },
+   "catalog": [
+    {
+     "barcode": "6221000000014",
+     "name": "كادبورى ديرى ميلك شوكولاته 90جم"
+    },
+    {
+     "barcode": "6221000000021",
+     "name": "مورو شوكولاتة 45 جم"
+    },
+    {
+     "barcode": "6221000000038",
+     "name": "سنيكرز منتشيرز 152 جم"
+    },
+    {
+     "barcode": "6221000000045",
+     "name": "بابلى شوكولاتة 156جم"
+    }
+   ],
+   "reading": "{\"isValid\": true, \"receiptNumber\": \"64/6/224/151226 + 109/8/224/151226\", \"targetCompanyTotal\": 400, \"receiptDate\": \"15/12/2026\", \"receiptTime\": \"21:58\", \"storeChainDetected\": \"فتح الله ماركت\", \"branchDetected\": \"عجمي ستار\", \"isBranchMatched\": true, \"isHandwritten\": false, \"isThermalPosReceipt\": true, \"isTampered\": false, \"isScreenCapture\": false, \"chancesEarned\": 1, \"message\": \"تم قبول الفاتورة\", \"unfulfilledConditions\": [], \"extractedProducts\": [{\"name\": \"كادبورى ديرى ميلك\", \"price\": 100, \"quantity\": 4, \"barcode\": \"6221000000014\", \"isTargetCompany\": true}, {\"name\": \"زيت ذرة\", \"price\": 195, \"quantity\": 1, \"barcode\": \"\", \"isTargetCompany\": false}]}",
+   "promptSha256": "6c2682483ab38d9229c5333399d7f3b449a034a204d269edfe708f61c4cdbcaf",
+   "expected": {
+    "isValid": true,
+    "receiptNumber": "64/6/224/151226 + 109/8/224/151226",
+    "targetCompanyTotal": 400.0,
+    "receiptDate": "15/12/2026",
+    "receiptTime": "21:58",
+    "extractedProducts": [
+     {
+      "name": "كادبورى ديرى ميلك كادبورى ديرى ميلك شوكولاته 90جم",
+      "price": 100.0,
+      "quantity": 4,
+      "isTargetCompany": true,
+      "barcode": "6221000000014",
+      "discountAmount": 0.0,
+      "discountPercent": 0.0,
+      "totalPrice": 400.0,
+      "isUnitNormalized": true
+     },
+     {
+      "name": "زيت ذرة",
+      "price": 195.0,
+      "quantity": 1,
+      "isTargetCompany": false,
+      "barcode": "",
+      "discountAmount": 0.0,
+      "discountPercent": 0.0,
+      "totalPrice": 195.0,
+      "isUnitNormalized": true
+     }
+    ],
+    "storeChainDetected": "فتح الله ماركت",
+    "branchDetected": "عجمي ستار",
+    "isBranchMatched": true,
+    "message": "تم التحقق من الفاتورة ومطابقة العرض الترويجي بنجاح (مشتريات 350).",
+    "unfulfilledConditions": [],
+    "chancesEarned": 1,
+    "matchedRuleId": "r350",
+    "matchedRuleIds": [],
+    "matchedRuleTitle": "مشتريات 350",
+    "matchedRewardValue": "لفة",
+    "matchedRewardAmount": 0.0,
+    "matchedRewardType": "game_spin",
+    "isHandwritten": false,
+    "isThermalPosReceipt": true,
+    "isTampered": false,
+    "isScreenCapture": false,
+    "fraudRiskScore": 0,
+    "fraudReasons": [],
+    "storeId": "",
+    "posNumber": "",
+    "taxNumber": "",
+    "commercialReg": "",
+    "hotline": "",
+    "branchAddress": ""
+   }
+  },
+  {
+   "name": "line repeated at the seam of two photos",
+   "imageCount": 2,
+   "campaign": {
+    "targetCompany": "كادبوري",
+    "minimumSpend": 350,
+    "requiredProducts": [
+     "كادبورى ديرى ميلك شوكولاته 90جم",
+     "مورو شوكولاتة 45 جم",
+     "سنيكرز منتشيرز 152 جم",
+     "بابلى شوكولاتة 156جم"
+    ],
+    "registeredBarcodes": [
+     "6221000000014",
+     "6221000000021",
+     "6221000000038",
+     "6221000000045"
+    ],
+    "retailChainName": "فتح الله ماركت",
+    "allowedBranches": [
+     "عجمي ستار",
+     "كفر الدوار"
+    ],
+    "isAllBranches": false,
+    "registeredBranches": [
+     {
+      "id": "fathalla_224",
+      "retailChainName": "فتح الله ماركت",
+      "branchName": "عجمي ستار",
+      "city": "الإسكندرية",
+      "branchCode": "224",
+      "address": "العجمي",
+      "receiptSignature": {
+       "storeId": "224",
+       "receiptPattern": "224/YYMMDD",
+       "headerKeywords": [
+        "فتح الله"
+       ]
+      }
+     },
+     {
+      "id": "fathalla_245",
+      "retailChainName": "فتح الله ماركت",
+      "branchName": "كفر الدوار",
+      "branchCode": "245"
+     }
+    ],
+    "campaignBranchIds": [
+     "fathalla_224",
+     "fathalla_245"
+    ],
+    "campaignBranchNames": [
+     "عجمي ستار",
+     "كفر الدوار"
+    ],
+    "startMs": 1796083200000,
+    "endMs": 1798675200000,
+    "allowMultipleChances": true,
+    "multiplierBasis": "spend",
+    "maxChancesPerReceipt": 3,
+    "promotionalRules": [
+     {
+      "id": "r350",
+      "ruleTitle": "مشتريات 350",
+      "triggerProduct": "أصناف العرض",
+      "conditionType": "by_spend",
+      "minSpend": 350,
+      "minQuantity": 1,
+      "selectedBarcodes": [
+       "6221000000014",
+       "6221000000021",
+       "6221000000038",
+       "6221000000045"
+      ],
+      "selectedProductNames": [
+       "كادبورى ديرى ميلك شوكولاته 90جم",
+       "مورو شوكولاتة 45 جم",
+       "سنيكرز منتشيرز 152 جم",
+       "بابلى شوكولاتة 156جم"
+      ],
+      "rewardType": "game_spin",
+      "rewardValue": "لفة",
+      "allowMultipliers": true,
+      "matchBrandWords": false
+     }
+    ]
+   },
+   "catalog": [
+    {
+     "barcode": "6221000000014",
+     "name": "كادبورى ديرى ميلك شوكولاته 90جم"
+    },
+    {
+     "barcode": "6221000000021",
+     "name": "مورو شوكولاتة 45 جم"
+    },
+    {
+     "barcode": "6221000000038",
+     "name": "سنيكرز منتشيرز 152 جم"
+    },
+    {
+     "barcode": "6221000000045",
+     "name": "بابلى شوكولاتة 156جم"
+    }
+   ],
+   "reading": "{\"isValid\": true, \"receiptNumber\": \"295/8/224/151226\", \"targetCompanyTotal\": 400, \"receiptDate\": \"15/12/2026\", \"receiptTime\": \"21:58\", \"storeChainDetected\": \"فتح الله ماركت\", \"branchDetected\": \"عجمي ستار\", \"isBranchMatched\": true, \"isHandwritten\": false, \"isThermalPosReceipt\": true, \"isTampered\": false, \"isScreenCapture\": false, \"chancesEarned\": 1, \"message\": \"تم قبول الفاتورة\", \"unfulfilledConditions\": [], \"extractedProducts\": [{\"name\": \"مورو شوكولاتة\", \"price\": 200, \"quantity\": 1, \"barcode\": \"6221000000021\", \"isTargetCompany\": true}, {\"name\": \"مورو شوكولاتة\", \"price\": 200, \"quantity\": 1, \"barcode\": \"6221000000021\", \"isTargetCompany\": true}]}",
+   "promptSha256": "aa97ab5d0637ae4aa419fcfd55d1bac4ff7664935297abf677a65218da296b1a",
+   "expected": {
+    "isValid": false,
+    "receiptNumber": "295/8/224/151226",
+    "targetCompanyTotal": 200.0,
+    "receiptDate": "15/12/2026",
+    "receiptTime": "21:58",
+    "extractedProducts": [
+     {
+      "name": "مورو شوكولاتة مورو شوكولاتة 45 جم",
+      "price": 200.0,
+      "quantity": 1,
+      "isTargetCompany": true,
+      "barcode": "6221000000021",
+      "discountAmount": 0.0,
+      "discountPercent": 0.0,
+      "totalPrice": 200.0,
+      "isUnitNormalized": true
+     }
+    ],
+    "storeChainDetected": "فتح الله ماركت",
+    "branchDetected": "عجمي ستار",
+    "isBranchMatched": true,
+    "message": "إجمالي منتجات الشركة 200 ج.م، أقل من الحد الأدنى المطلوب 350 ج.م.",
+    "unfulfilledConditions": [],
+    "chancesEarned": 0,
+    "matchedRuleId": "",
+    "matchedRuleIds": [],
+    "matchedRuleTitle": "",
+    "matchedRewardValue": "",
+    "matchedRewardAmount": 0.0,
+    "matchedRewardType": "",
+    "isHandwritten": false,
+    "isThermalPosReceipt": true,
+    "isTampered": false,
+    "isScreenCapture": false,
+    "fraudRiskScore": 0,
+    "fraudReasons": [],
+    "storeId": "",
+    "posNumber": "",
+    "taxNumber": "",
+    "commercialReg": "",
+    "hotline": "",
+    "branchAddress": ""
+   }
+  },
+  {
+   "name": "cut names without barcode are filled",
+   "imageCount": 1,
+   "campaign": {
+    "targetCompany": "كادبوري",
+    "minimumSpend": 350,
+    "requiredProducts": [
+     "كادبورى ديرى ميلك شوكولاته 90جم",
+     "مورو شوكولاتة 45 جم",
+     "سنيكرز منتشيرز 152 جم",
+     "بابلى شوكولاتة 156جم"
+    ],
+    "registeredBarcodes": [
+     "6221000000014",
+     "6221000000021",
+     "6221000000038",
+     "6221000000045"
+    ],
+    "retailChainName": "فتح الله ماركت",
+    "allowedBranches": [
+     "عجمي ستار",
+     "كفر الدوار"
+    ],
+    "isAllBranches": false,
+    "registeredBranches": [
+     {
+      "id": "fathalla_224",
+      "retailChainName": "فتح الله ماركت",
+      "branchName": "عجمي ستار",
+      "city": "الإسكندرية",
+      "branchCode": "224",
+      "address": "العجمي",
+      "receiptSignature": {
+       "storeId": "224",
+       "receiptPattern": "224/YYMMDD",
+       "headerKeywords": [
+        "فتح الله"
+       ]
+      }
+     },
+     {
+      "id": "fathalla_245",
+      "retailChainName": "فتح الله ماركت",
+      "branchName": "كفر الدوار",
+      "branchCode": "245"
+     }
+    ],
+    "campaignBranchIds": [
+     "fathalla_224",
+     "fathalla_245"
+    ],
+    "campaignBranchNames": [
+     "عجمي ستار",
+     "كفر الدوار"
+    ],
+    "startMs": 1796083200000,
+    "endMs": 1798675200000,
+    "allowMultipleChances": true,
+    "multiplierBasis": "spend",
+    "maxChancesPerReceipt": 3,
+    "promotionalRules": [
+     {
+      "id": "r350",
+      "ruleTitle": "مشتريات 350",
+      "triggerProduct": "أصناف العرض",
+      "conditionType": "by_spend",
+      "minSpend": 350,
+      "minQuantity": 1,
+      "selectedBarcodes": [
+       "6221000000014",
+       "6221000000021",
+       "6221000000038",
+       "6221000000045"
+      ],
+      "selectedProductNames": [
+       "كادبورى ديرى ميلك شوكولاته 90جم",
+       "مورو شوكولاتة 45 جم",
+       "سنيكرز منتشيرز 152 جم",
+       "بابلى شوكولاتة 156جم"
+      ],
+      "rewardType": "game_spin",
+      "rewardValue": "لفة",
+      "allowMultipliers": true,
+      "matchBrandWords": false
+     }
+    ]
+   },
+   "catalog": [
+    {
+     "barcode": "6221000000014",
+     "name": "كادبورى ديرى ميلك شوكولاته 90جم"
+    },
+    {
+     "barcode": "6221000000021",
+     "name": "مورو شوكولاتة 45 جم"
+    },
+    {
+     "barcode": "6221000000038",
+     "name": "سنيكرز منتشيرز 152 جم"
+    },
+    {
+     "barcode": "6221000000045",
+     "name": "بابلى شوكولاتة 156جم"
+    }
+   ],
+   "reading": "{\"isValid\": true, \"receiptNumber\": \"295/8/224/151226\", \"targetCompanyTotal\": 375, \"receiptDate\": \"15/12/2026\", \"receiptTime\": \"21:58\", \"storeChainDetected\": \"فتح الله ماركت\", \"branchDetected\": \"عجمي ستار\", \"isBranchMatched\": true, \"isHandwritten\": false, \"isThermalPosReceipt\": true, \"isTampered\": false, \"isScreenCapture\": false, \"chancesEarned\": 1, \"message\": \"تم قبول الفاتورة\", \"unfulfilledConditions\": [], \"extractedProducts\": [{\"name\": \"سنيكرز منتشيرز\", \"price\": 225, \"quantity\": 1, \"barcode\": \"\", \"isTargetCompany\": true}, {\"name\": \"كادبورى ديرى ميلك شوكو\", \"price\": 150, \"quantity\": 1, \"barcode\": \"\", \"isTargetCompany\": true}]}",
+   "promptSha256": "d90dc0e1a099e4b2f49b85127e1cd0c98797011fa3876765e80ab66ac95352c9",
+   "expected": {
+    "isValid": true,
+    "receiptNumber": "295/8/224/151226",
+    "targetCompanyTotal": 375.0,
+    "receiptDate": "15/12/2026",
+    "receiptTime": "21:58",
+    "extractedProducts": [
+     {
+      "name": "سنيكرز منتشيرز سنيكرز منتشيرز 152 جم",
+      "price": 225.0,
+      "quantity": 1,
+      "isTargetCompany": true,
+      "barcode": "6221000000038",
+      "discountAmount": 0.0,
+      "discountPercent": 0.0,
+      "totalPrice": 225.0,
+      "isUnitNormalized": true,
+      "barcodeSource": "catalog_fill"
+     },
+     {
+      "name": "كادبورى ديرى ميلك شوكو كادبورى ديرى ميلك شوكولاته 90جم",
+      "price": 150.0,
+      "quantity": 1,
+      "isTargetCompany": true,
+      "barcode": "6221000000014",
+      "discountAmount": 0.0,
+      "discountPercent": 0.0,
+      "totalPrice": 150.0,
+      "isUnitNormalized": true,
+      "barcodeSource": "catalog_fill"
+     }
+    ],
+    "storeChainDetected": "فتح الله ماركت",
+    "branchDetected": "عجمي ستار",
+    "isBranchMatched": true,
+    "message": "تم التحقق من الفاتورة ومطابقة العرض الترويجي بنجاح (مشتريات 350).",
+    "unfulfilledConditions": [],
+    "chancesEarned": 1,
+    "matchedRuleId": "r350",
+    "matchedRuleIds": [],
+    "matchedRuleTitle": "مشتريات 350",
+    "matchedRewardValue": "لفة",
+    "matchedRewardAmount": 0.0,
+    "matchedRewardType": "game_spin",
+    "isHandwritten": false,
+    "isThermalPosReceipt": true,
+    "isTampered": false,
+    "isScreenCapture": false,
+    "fraudRiskScore": 0,
+    "fraudReasons": [],
+    "storeId": "",
+    "posNumber": "",
+    "taxNumber": "",
+    "commercialReg": "",
+    "hotline": "",
+    "branchAddress": ""
+   }
+  },
+  {
+   "name": "branch from the store code, not the footer",
+   "imageCount": 1,
+   "campaign": {
+    "targetCompany": "كادبوري",
+    "minimumSpend": 350,
+    "requiredProducts": [
+     "كادبورى ديرى ميلك شوكولاته 90جم",
+     "مورو شوكولاتة 45 جم",
+     "سنيكرز منتشيرز 152 جم",
+     "بابلى شوكولاتة 156جم"
+    ],
+    "registeredBarcodes": [
+     "6221000000014",
+     "6221000000021",
+     "6221000000038",
+     "6221000000045"
+    ],
+    "retailChainName": "فتح الله ماركت",
+    "allowedBranches": [
+     "عجمي ستار",
+     "كفر الدوار"
+    ],
+    "isAllBranches": false,
+    "registeredBranches": [
+     {
+      "id": "fathalla_224",
+      "retailChainName": "فتح الله ماركت",
+      "branchName": "عجمي ستار",
+      "city": "الإسكندرية",
+      "branchCode": "224",
+      "address": "العجمي",
+      "receiptSignature": {
+       "storeId": "224",
+       "receiptPattern": "224/YYMMDD",
+       "headerKeywords": [
+        "فتح الله"
+       ]
+      }
+     },
+     {
+      "id": "fathalla_245",
+      "retailChainName": "فتح الله ماركت",
+      "branchName": "كفر الدوار",
+      "branchCode": "245"
+     }
+    ],
+    "campaignBranchIds": [
+     "fathalla_224",
+     "fathalla_245"
+    ],
+    "campaignBranchNames": [
+     "عجمي ستار",
+     "كفر الدوار"
+    ],
+    "startMs": 1796083200000,
+    "endMs": 1798675200000,
+    "allowMultipleChances": true,
+    "multiplierBasis": "spend",
+    "maxChancesPerReceipt": 3,
+    "promotionalRules": [
+     {
+      "id": "r350",
+      "ruleTitle": "مشتريات 350",
+      "triggerProduct": "أصناف العرض",
+      "conditionType": "by_spend",
+      "minSpend": 350,
+      "minQuantity": 1,
+      "selectedBarcodes": [
+       "6221000000014",
+       "6221000000021",
+       "6221000000038",
+       "6221000000045"
+      ],
+      "selectedProductNames": [
+       "كادبورى ديرى ميلك شوكولاته 90جم",
+       "مورو شوكولاتة 45 جم",
+       "سنيكرز منتشيرز 152 جم",
+       "بابلى شوكولاتة 156جم"
+      ],
+      "rewardType": "game_spin",
+      "rewardValue": "لفة",
+      "allowMultipliers": true,
+      "matchBrandWords": false
+     }
+    ]
+   },
+   "catalog": [
+    {
+     "barcode": "6221000000014",
+     "name": "كادبورى ديرى ميلك شوكولاته 90جم"
+    },
+    {
+     "barcode": "6221000000021",
+     "name": "مورو شوكولاتة 45 جم"
+    },
+    {
+     "barcode": "6221000000038",
+     "name": "سنيكرز منتشيرز 152 جم"
+    },
+    {
+     "barcode": "6221000000045",
+     "name": "بابلى شوكولاتة 156جم"
+    }
+   ],
+   "reading": "{\"isValid\": false, \"receiptNumber\": \"295/8/245/151226\", \"targetCompanyTotal\": 400, \"receiptDate\": \"15/12/2026\", \"receiptTime\": \"21:58\", \"storeChainDetected\": \"فتح الله ماركت\", \"branchDetected\": \"سموحة\", \"isBranchMatched\": false, \"isHandwritten\": false, \"isThermalPosReceipt\": true, \"isTampered\": false, \"isScreenCapture\": false, \"chancesEarned\": 1, \"message\": \"فرع غير مشمول\", \"unfulfilledConditions\": [\"فرع غير مشمول بالعرض\"], \"extractedProducts\": [{\"name\": \"كادبورى ديرى ميلك\", \"price\": 100, \"quantity\": 4, \"barcode\": \"6221000000014\", \"isTargetCompany\": true}, {\"name\": \"زيت ذرة\", \"price\": 195, \"quantity\": 1, \"barcode\": \"\", \"isTargetCompany\": false}]}",
+   "promptSha256": "d90dc0e1a099e4b2f49b85127e1cd0c98797011fa3876765e80ab66ac95352c9",
+   "expected": {
+    "isValid": true,
+    "receiptNumber": "295/8/245/151226",
+    "targetCompanyTotal": 400.0,
+    "receiptDate": "15/12/2026",
+    "receiptTime": "21:58",
+    "extractedProducts": [
+     {
+      "name": "كادبورى ديرى ميلك كادبورى ديرى ميلك شوكولاته 90جم",
+      "price": 100.0,
+      "quantity": 4,
+      "isTargetCompany": true,
+      "barcode": "6221000000014",
+      "discountAmount": 0.0,
+      "discountPercent": 0.0,
+      "totalPrice": 400.0,
+      "isUnitNormalized": true
+     },
+     {
+      "name": "زيت ذرة",
+      "price": 195.0,
+      "quantity": 1,
+      "isTargetCompany": false,
+      "barcode": "",
+      "discountAmount": 0.0,
+      "discountPercent": 0.0,
+      "totalPrice": 195.0,
+      "isUnitNormalized": true
+     }
+    ],
+    "storeChainDetected": "فتح الله ماركت",
+    "branchDetected": "كفر الدوار",
+    "isBranchMatched": true,
+    "message": "تم التحقق من الفاتورة ومطابقة العرض الترويجي بنجاح (مشتريات 350).",
+    "unfulfilledConditions": [],
+    "chancesEarned": 0,
+    "matchedRuleId": "r350",
+    "matchedRuleIds": [],
+    "matchedRuleTitle": "مشتريات 350",
+    "matchedRewardValue": "لفة",
+    "matchedRewardAmount": 0.0,
+    "matchedRewardType": "game_spin",
+    "isHandwritten": false,
+    "isThermalPosReceipt": true,
+    "isTampered": false,
+    "isScreenCapture": false,
+    "fraudRiskScore": 0,
+    "fraudReasons": [],
+    "storeId": "",
+    "posNumber": "",
+    "taxNumber": "",
+    "commercialReg": "",
+    "hotline": "",
+    "branchAddress": ""
+   }
+  },
+  {
+   "name": "branch from the printed store line",
+   "imageCount": 1,
+   "campaign": {
+    "targetCompany": "كادبوري",
+    "minimumSpend": 350,
+    "requiredProducts": [
+     "كادبورى ديرى ميلك شوكولاته 90جم",
+     "مورو شوكولاتة 45 جم",
+     "سنيكرز منتشيرز 152 جم",
+     "بابلى شوكولاتة 156جم"
+    ],
+    "registeredBarcodes": [
+     "6221000000014",
+     "6221000000021",
+     "6221000000038",
+     "6221000000045"
+    ],
+    "retailChainName": "فتح الله ماركت",
+    "allowedBranches": [
+     "عجمي ستار",
+     "كفر الدوار"
+    ],
+    "isAllBranches": false,
+    "registeredBranches": [
+     {
+      "id": "fathalla_224",
+      "retailChainName": "فتح الله ماركت",
+      "branchName": "عجمي ستار",
+      "city": "الإسكندرية",
+      "branchCode": "224",
+      "address": "العجمي",
+      "receiptSignature": {
+       "storeId": "224",
+       "receiptPattern": "224/YYMMDD",
+       "headerKeywords": [
+        "فتح الله"
+       ]
+      }
+     },
+     {
+      "id": "fathalla_245",
+      "retailChainName": "فتح الله ماركت",
+      "branchName": "كفر الدوار",
+      "branchCode": "245"
+     }
+    ],
+    "campaignBranchIds": [
+     "fathalla_224",
+     "fathalla_245"
+    ],
+    "campaignBranchNames": [
+     "عجمي ستار",
+     "كفر الدوار"
+    ],
+    "startMs": 1796083200000,
+    "endMs": 1798675200000,
+    "allowMultipleChances": true,
+    "multiplierBasis": "spend",
+    "maxChancesPerReceipt": 3,
+    "promotionalRules": [
+     {
+      "id": "r350",
+      "ruleTitle": "مشتريات 350",
+      "triggerProduct": "أصناف العرض",
+      "conditionType": "by_spend",
+      "minSpend": 350,
+      "minQuantity": 1,
+      "selectedBarcodes": [
+       "6221000000014",
+       "6221000000021",
+       "6221000000038",
+       "6221000000045"
+      ],
+      "selectedProductNames": [
+       "كادبورى ديرى ميلك شوكولاته 90جم",
+       "مورو شوكولاتة 45 جم",
+       "سنيكرز منتشيرز 152 جم",
+       "بابلى شوكولاتة 156جم"
+      ],
+      "rewardType": "game_spin",
+      "rewardValue": "لفة",
+      "allowMultipliers": true,
+      "matchBrandWords": false
+     }
+    ]
+   },
+   "catalog": [
+    {
+     "barcode": "6221000000014",
+     "name": "كادبورى ديرى ميلك شوكولاته 90جم"
+    },
+    {
+     "barcode": "6221000000021",
+     "name": "مورو شوكولاتة 45 جم"
+    },
+    {
+     "barcode": "6221000000038",
+     "name": "سنيكرز منتشيرز 152 جم"
+    },
+    {
+     "barcode": "6221000000045",
+     "name": "بابلى شوكولاتة 156جم"
+    }
+   ],
+   "reading": "{\"isValid\": true, \"receiptNumber\": \"116\", \"targetCompanyTotal\": 400, \"receiptDate\": \"15/12/2026\", \"receiptTime\": \"21:58\", \"storeChainDetected\": \"فتح الله ماركت\", \"branchDetected\": \"\", \"isBranchMatched\": true, \"isHandwritten\": false, \"isThermalPosReceipt\": true, \"isTampered\": false, \"isScreenCapture\": false, \"chancesEarned\": 1, \"message\": \"تم قبول الفاتورة\", \"unfulfilledConditions\": [], \"extractedProducts\": [{\"name\": \"كادبورى ديرى ميلك\", \"price\": 100, \"quantity\": 4, \"barcode\": \"6221000000014\", \"isTargetCompany\": true}, {\"name\": \"زيت ذرة\", \"price\": 195, \"quantity\": 1, \"barcode\": \"\", \"isTargetCompany\": false}], \"storeId\": \"Store:245\"}",
+   "promptSha256": "d90dc0e1a099e4b2f49b85127e1cd0c98797011fa3876765e80ab66ac95352c9",
+   "expected": {
+    "isValid": true,
+    "receiptNumber": "116",
+    "targetCompanyTotal": 400.0,
+    "receiptDate": "15/12/2026",
+    "receiptTime": "21:58",
+    "extractedProducts": [
+     {
+      "name": "كادبورى ديرى ميلك كادبورى ديرى ميلك شوكولاته 90جم",
+      "price": 100.0,
+      "quantity": 4,
+      "isTargetCompany": true,
+      "barcode": "6221000000014",
+      "discountAmount": 0.0,
+      "discountPercent": 0.0,
+      "totalPrice": 400.0,
+      "isUnitNormalized": true
+     },
+     {
+      "name": "زيت ذرة",
+      "price": 195.0,
+      "quantity": 1,
+      "isTargetCompany": false,
+      "barcode": "",
+      "discountAmount": 0.0,
+      "discountPercent": 0.0,
+      "totalPrice": 195.0,
+      "isUnitNormalized": true
+     }
+    ],
+    "storeChainDetected": "فتح الله ماركت",
+    "branchDetected": "كفر الدوار",
+    "isBranchMatched": true,
+    "message": "تم التحقق من الفاتورة ومطابقة العرض الترويجي بنجاح (مشتريات 350).",
+    "unfulfilledConditions": [],
+    "chancesEarned": 1,
+    "matchedRuleId": "r350",
+    "matchedRuleIds": [],
+    "matchedRuleTitle": "مشتريات 350",
+    "matchedRewardValue": "لفة",
+    "matchedRewardAmount": 0.0,
+    "matchedRewardType": "game_spin",
+    "isHandwritten": false,
+    "isThermalPosReceipt": true,
+    "isTampered": false,
+    "isScreenCapture": false,
+    "fraudRiskScore": 0,
+    "fraudReasons": [],
+    "storeId": "Store:245",
+    "posNumber": "",
+    "taxNumber": "",
+    "commercialReg": "",
+    "hotline": "",
+    "branchAddress": ""
+   }
+  },
+  {
+   "name": "another branch",
+   "imageCount": 1,
+   "campaign": {
+    "targetCompany": "كادبوري",
+    "minimumSpend": 350,
+    "requiredProducts": [
+     "كادبورى ديرى ميلك شوكولاته 90جم",
+     "مورو شوكولاتة 45 جم",
+     "سنيكرز منتشيرز 152 جم",
+     "بابلى شوكولاتة 156جم"
+    ],
+    "registeredBarcodes": [
+     "6221000000014",
+     "6221000000021",
+     "6221000000038",
+     "6221000000045"
+    ],
+    "retailChainName": "فتح الله ماركت",
+    "allowedBranches": [
+     "عجمي ستار",
+     "كفر الدوار"
+    ],
+    "isAllBranches": false,
+    "registeredBranches": [
+     {
+      "id": "fathalla_224",
+      "retailChainName": "فتح الله ماركت",
+      "branchName": "عجمي ستار",
+      "city": "الإسكندرية",
+      "branchCode": "224",
+      "address": "العجمي",
+      "receiptSignature": {
+       "storeId": "224",
+       "receiptPattern": "224/YYMMDD",
+       "headerKeywords": [
+        "فتح الله"
+       ]
+      }
+     },
+     {
+      "id": "fathalla_245",
+      "retailChainName": "فتح الله ماركت",
+      "branchName": "كفر الدوار",
+      "branchCode": "245"
+     }
+    ],
+    "campaignBranchIds": [
+     "fathalla_224",
+     "fathalla_245"
+    ],
+    "campaignBranchNames": [
+     "عجمي ستار",
+     "كفر الدوار"
+    ],
+    "startMs": 1796083200000,
+    "endMs": 1798675200000,
+    "allowMultipleChances": true,
+    "multiplierBasis": "spend",
+    "maxChancesPerReceipt": 3,
+    "promotionalRules": [
+     {
+      "id": "r350",
+      "ruleTitle": "مشتريات 350",
+      "triggerProduct": "أصناف العرض",
+      "conditionType": "by_spend",
+      "minSpend": 350,
+      "minQuantity": 1,
+      "selectedBarcodes": [
+       "6221000000014",
+       "6221000000021",
+       "6221000000038",
+       "6221000000045"
+      ],
+      "selectedProductNames": [
+       "كادبورى ديرى ميلك شوكولاته 90جم",
+       "مورو شوكولاتة 45 جم",
+       "سنيكرز منتشيرز 152 جم",
+       "بابلى شوكولاتة 156جم"
+      ],
+      "rewardType": "game_spin",
+      "rewardValue": "لفة",
+      "allowMultipliers": true,
+      "matchBrandWords": false
+     }
+    ]
+   },
+   "catalog": [
+    {
+     "barcode": "6221000000014",
+     "name": "كادبورى ديرى ميلك شوكولاته 90جم"
+    },
+    {
+     "barcode": "6221000000021",
+     "name": "مورو شوكولاتة 45 جم"
+    },
+    {
+     "barcode": "6221000000038",
+     "name": "سنيكرز منتشيرز 152 جم"
+    },
+    {
+     "barcode": "6221000000045",
+     "name": "بابلى شوكولاتة 156جم"
+    }
+   ],
+   "reading": "{\"isValid\": true, \"receiptNumber\": \"295/8/999/151226\", \"targetCompanyTotal\": 400, \"receiptDate\": \"15/12/2026\", \"receiptTime\": \"21:58\", \"storeChainDetected\": \"فتح الله ماركت\", \"branchDetected\": \"سموحة\", \"isBranchMatched\": false, \"isHandwritten\": false, \"isThermalPosReceipt\": true, \"isTampered\": false, \"isScreenCapture\": false, \"chancesEarned\": 1, \"message\": \"تم قبول الفاتورة\", \"unfulfilledConditions\": [], \"extractedProducts\": [{\"name\": \"كادبورى ديرى ميلك\", \"price\": 100, \"quantity\": 4, \"barcode\": \"6221000000014\", \"isTargetCompany\": true}, {\"name\": \"زيت ذرة\", \"price\": 195, \"quantity\": 1, \"barcode\": \"\", \"isTargetCompany\": false}]}",
+   "promptSha256": "d90dc0e1a099e4b2f49b85127e1cd0c98797011fa3876765e80ab66ac95352c9",
+   "expected": {
+    "isValid": false,
+    "receiptNumber": "295/8/999/151226",
+    "targetCompanyTotal": 400.0,
+    "receiptDate": "15/12/2026",
+    "receiptTime": "21:58",
+    "extractedProducts": [
+     {
+      "name": "كادبورى ديرى ميلك كادبورى ديرى ميلك شوكولاته 90جم",
+      "price": 100.0,
+      "quantity": 4,
+      "isTargetCompany": true,
+      "barcode": "6221000000014",
+      "discountAmount": 0.0,
+      "discountPercent": 0.0,
+      "totalPrice": 400.0,
+      "isUnitNormalized": true
+     },
+     {
+      "name": "زيت ذرة",
+      "price": 195.0,
+      "quantity": 1,
+      "isTargetCompany": false,
+      "barcode": "",
+      "discountAmount": 0.0,
+      "discountPercent": 0.0,
+      "totalPrice": 195.0,
+      "isUnitNormalized": true
+     }
+    ],
+    "storeChainDetected": "فتح الله ماركت",
+    "branchDetected": "سموحة",
+    "isBranchMatched": false,
+    "message": "عذراً، الفاتورة صادرة من (سموحة) بينما العرض سارٍ حصرياً في فروع: [عجمي ستار، كفر الدوار].",
+    "unfulfilledConditions": [],
+    "chancesEarned": 1,
+    "matchedRuleId": "r350",
+    "matchedRuleIds": [],
+    "matchedRuleTitle": "مشتريات 350",
+    "matchedRewardValue": "لفة",
+    "matchedRewardAmount": 0.0,
+    "matchedRewardType": "game_spin",
+    "isHandwritten": false,
+    "isThermalPosReceipt": true,
+    "isTampered": false,
+    "isScreenCapture": false,
+    "fraudRiskScore": 0,
+    "fraudReasons": [],
+    "storeId": "",
+    "posNumber": "",
+    "taxNumber": "",
+    "commercialReg": "",
+    "hotline": "",
+    "branchAddress": ""
+   }
+  },
+  {
+   "name": "day and month swapped",
+   "imageCount": 1,
+   "campaign": {
+    "targetCompany": "كادبوري",
+    "minimumSpend": 350,
+    "requiredProducts": [
+     "كادبورى ديرى ميلك شوكولاته 90جم",
+     "مورو شوكولاتة 45 جم",
+     "سنيكرز منتشيرز 152 جم",
+     "بابلى شوكولاتة 156جم"
+    ],
+    "registeredBarcodes": [
+     "6221000000014",
+     "6221000000021",
+     "6221000000038",
+     "6221000000045"
+    ],
+    "retailChainName": "فتح الله ماركت",
+    "allowedBranches": [
+     "عجمي ستار",
+     "كفر الدوار"
+    ],
+    "isAllBranches": false,
+    "registeredBranches": [
+     {
+      "id": "fathalla_224",
+      "retailChainName": "فتح الله ماركت",
+      "branchName": "عجمي ستار",
+      "city": "الإسكندرية",
+      "branchCode": "224",
+      "address": "العجمي",
+      "receiptSignature": {
+       "storeId": "224",
+       "receiptPattern": "224/YYMMDD",
+       "headerKeywords": [
+        "فتح الله"
+       ]
+      }
+     },
+     {
+      "id": "fathalla_245",
+      "retailChainName": "فتح الله ماركت",
+      "branchName": "كفر الدوار",
+      "branchCode": "245"
+     }
+    ],
+    "campaignBranchIds": [
+     "fathalla_224",
+     "fathalla_245"
+    ],
+    "campaignBranchNames": [
+     "عجمي ستار",
+     "كفر الدوار"
+    ],
+    "startMs": 1796083200000,
+    "endMs": 1798675200000,
+    "allowMultipleChances": true,
+    "multiplierBasis": "spend",
+    "maxChancesPerReceipt": 3,
+    "promotionalRules": [
+     {
+      "id": "r350",
+      "ruleTitle": "مشتريات 350",
+      "triggerProduct": "أصناف العرض",
+      "conditionType": "by_spend",
+      "minSpend": 350,
+      "minQuantity": 1,
+      "selectedBarcodes": [
+       "6221000000014",
+       "6221000000021",
+       "6221000000038",
+       "6221000000045"
+      ],
+      "selectedProductNames": [
+       "كادبورى ديرى ميلك شوكولاته 90جم",
+       "مورو شوكولاتة 45 جم",
+       "سنيكرز منتشيرز 152 جم",
+       "بابلى شوكولاتة 156جم"
+      ],
+      "rewardType": "game_spin",
+      "rewardValue": "لفة",
+      "allowMultipliers": true,
+      "matchBrandWords": false
+     }
+    ]
+   },
+   "catalog": [
+    {
+     "barcode": "6221000000014",
+     "name": "كادبورى ديرى ميلك شوكولاته 90جم"
+    },
+    {
+     "barcode": "6221000000021",
+     "name": "مورو شوكولاتة 45 جم"
+    },
+    {
+     "barcode": "6221000000038",
+     "name": "سنيكرز منتشيرز 152 جم"
+    },
+    {
+     "barcode": "6221000000045",
+     "name": "بابلى شوكولاتة 156جم"
+    }
+   ],
+   "reading": "{\"isValid\": true, \"receiptNumber\": \"295/8/224/151226\", \"targetCompanyTotal\": 400, \"receiptDate\": \"12/15/26\", \"receiptTime\": \"21:58\", \"storeChainDetected\": \"فتح الله ماركت\", \"branchDetected\": \"عجمي ستار\", \"isBranchMatched\": true, \"isHandwritten\": false, \"isThermalPosReceipt\": true, \"isTampered\": false, \"isScreenCapture\": false, \"chancesEarned\": 1, \"message\": \"تم قبول الفاتورة\", \"unfulfilledConditions\": [], \"extractedProducts\": [{\"name\": \"كادبورى ديرى ميلك\", \"price\": 100, \"quantity\": 4, \"barcode\": \"6221000000014\", \"isTargetCompany\": true}, {\"name\": \"زيت ذرة\", \"price\": 195, \"quantity\": 1, \"barcode\": \"\", \"isTargetCompany\": false}]}",
+   "promptSha256": "d90dc0e1a099e4b2f49b85127e1cd0c98797011fa3876765e80ab66ac95352c9",
+   "expected": {
+    "isValid": true,
+    "receiptNumber": "295/8/224/151226",
+    "targetCompanyTotal": 400.0,
+    "receiptDate": "15/12/2026",
+    "receiptTime": "21:58",
+    "extractedProducts": [
+     {
+      "name": "كادبورى ديرى ميلك كادبورى ديرى ميلك شوكولاته 90جم",
+      "price": 100.0,
+      "quantity": 4,
+      "isTargetCompany": true,
+      "barcode": "6221000000014",
+      "discountAmount": 0.0,
+      "discountPercent": 0.0,
+      "totalPrice": 400.0,
+      "isUnitNormalized": true
+     },
+     {
+      "name": "زيت ذرة",
+      "price": 195.0,
+      "quantity": 1,
+      "isTargetCompany": false,
+      "barcode": "",
+      "discountAmount": 0.0,
+      "discountPercent": 0.0,
+      "totalPrice": 195.0,
+      "isUnitNormalized": true
+     }
+    ],
+    "storeChainDetected": "فتح الله ماركت",
+    "branchDetected": "عجمي ستار",
+    "isBranchMatched": true,
+    "message": "تم التحقق من الفاتورة ومطابقة العرض الترويجي بنجاح (مشتريات 350).",
+    "unfulfilledConditions": [],
+    "chancesEarned": 1,
+    "matchedRuleId": "r350",
+    "matchedRuleIds": [],
+    "matchedRuleTitle": "مشتريات 350",
+    "matchedRewardValue": "لفة",
+    "matchedRewardAmount": 0.0,
+    "matchedRewardType": "game_spin",
+    "isHandwritten": false,
+    "isThermalPosReceipt": true,
+    "isTampered": false,
+    "isScreenCapture": false,
+    "fraudRiskScore": 0,
+    "fraudReasons": [],
+    "storeId": "",
+    "posNumber": "",
+    "taxNumber": "",
+    "commercialReg": "",
+    "hotline": "",
+    "branchAddress": ""
+   }
+  },
+  {
+   "name": "before the campaign",
+   "imageCount": 1,
+   "campaign": {
+    "targetCompany": "كادبوري",
+    "minimumSpend": 350,
+    "requiredProducts": [
+     "كادبورى ديرى ميلك شوكولاته 90جم",
+     "مورو شوكولاتة 45 جم",
+     "سنيكرز منتشيرز 152 جم",
+     "بابلى شوكولاتة 156جم"
+    ],
+    "registeredBarcodes": [
+     "6221000000014",
+     "6221000000021",
+     "6221000000038",
+     "6221000000045"
+    ],
+    "retailChainName": "فتح الله ماركت",
+    "allowedBranches": [
+     "عجمي ستار",
+     "كفر الدوار"
+    ],
+    "isAllBranches": false,
+    "registeredBranches": [
+     {
+      "id": "fathalla_224",
+      "retailChainName": "فتح الله ماركت",
+      "branchName": "عجمي ستار",
+      "city": "الإسكندرية",
+      "branchCode": "224",
+      "address": "العجمي",
+      "receiptSignature": {
+       "storeId": "224",
+       "receiptPattern": "224/YYMMDD",
+       "headerKeywords": [
+        "فتح الله"
+       ]
+      }
+     },
+     {
+      "id": "fathalla_245",
+      "retailChainName": "فتح الله ماركت",
+      "branchName": "كفر الدوار",
+      "branchCode": "245"
+     }
+    ],
+    "campaignBranchIds": [
+     "fathalla_224",
+     "fathalla_245"
+    ],
+    "campaignBranchNames": [
+     "عجمي ستار",
+     "كفر الدوار"
+    ],
+    "startMs": 1796083200000,
+    "endMs": 1798675200000,
+    "allowMultipleChances": true,
+    "multiplierBasis": "spend",
+    "maxChancesPerReceipt": 3,
+    "promotionalRules": [
+     {
+      "id": "r350",
+      "ruleTitle": "مشتريات 350",
+      "triggerProduct": "أصناف العرض",
+      "conditionType": "by_spend",
+      "minSpend": 350,
+      "minQuantity": 1,
+      "selectedBarcodes": [
+       "6221000000014",
+       "6221000000021",
+       "6221000000038",
+       "6221000000045"
+      ],
+      "selectedProductNames": [
+       "كادبورى ديرى ميلك شوكولاته 90جم",
+       "مورو شوكولاتة 45 جم",
+       "سنيكرز منتشيرز 152 جم",
+       "بابلى شوكولاتة 156جم"
+      ],
+      "rewardType": "game_spin",
+      "rewardValue": "لفة",
+      "allowMultipliers": true,
+      "matchBrandWords": false
+     }
+    ]
+   },
+   "catalog": [
+    {
+     "barcode": "6221000000014",
+     "name": "كادبورى ديرى ميلك شوكولاته 90جم"
+    },
+    {
+     "barcode": "6221000000021",
+     "name": "مورو شوكولاتة 45 جم"
+    },
+    {
+     "barcode": "6221000000038",
+     "name": "سنيكرز منتشيرز 152 جم"
+    },
+    {
+     "barcode": "6221000000045",
+     "name": "بابلى شوكولاتة 156جم"
+    }
+   ],
+   "reading": "{\"isValid\": true, \"receiptNumber\": \"295/8/224/151226\", \"targetCompanyTotal\": 400, \"receiptDate\": \"20/11/2026\", \"receiptTime\": \"21:58\", \"storeChainDetected\": \"فتح الله ماركت\", \"branchDetected\": \"عجمي ستار\", \"isBranchMatched\": true, \"isHandwritten\": false, \"isThermalPosReceipt\": true, \"isTampered\": false, \"isScreenCapture\": false, \"chancesEarned\": 1, \"message\": \"تم قبول الفاتورة\", \"unfulfilledConditions\": [], \"extractedProducts\": [{\"name\": \"كادبورى ديرى ميلك\", \"price\": 100, \"quantity\": 4, \"barcode\": \"6221000000014\", \"isTargetCompany\": true}, {\"name\": \"زيت ذرة\", \"price\": 195, \"quantity\": 1, \"barcode\": \"\", \"isTargetCompany\": false}]}",
+   "promptSha256": "d90dc0e1a099e4b2f49b85127e1cd0c98797011fa3876765e80ab66ac95352c9",
+   "expected": {
+    "isValid": false,
+    "receiptNumber": "295/8/224/151226",
+    "targetCompanyTotal": 400.0,
+    "receiptDate": "20/11/2026",
+    "receiptTime": "21:58",
+    "extractedProducts": [
+     {
+      "name": "كادبورى ديرى ميلك كادبورى ديرى ميلك شوكولاته 90جم",
+      "price": 100.0,
+      "quantity": 4,
+      "isTargetCompany": true,
+      "barcode": "6221000000014",
+      "discountAmount": 0.0,
+      "discountPercent": 0.0,
+      "totalPrice": 400.0,
+      "isUnitNormalized": true
+     },
+     {
+      "name": "زيت ذرة",
+      "price": 195.0,
+      "quantity": 1,
+      "isTargetCompany": false,
+      "barcode": "",
+      "discountAmount": 0.0,
+      "discountPercent": 0.0,
+      "totalPrice": 195.0,
+      "isUnitNormalized": true
+     }
+    ],
+    "storeChainDetected": "فتح الله ماركت",
+    "branchDetected": "عجمي ستار",
+    "isBranchMatched": true,
+    "message": "تاريخ الشراء بالفاتورة (20/11/2026) أقدم من تاريخ بداية الحملة (1/12/2026). الشراء غير مشمول بالعرض.",
+    "unfulfilledConditions": [],
+    "chancesEarned": 1,
+    "matchedRuleId": "r350",
+    "matchedRuleIds": [],
+    "matchedRuleTitle": "مشتريات 350",
+    "matchedRewardValue": "لفة",
+    "matchedRewardAmount": 0.0,
+    "matchedRewardType": "game_spin",
+    "isHandwritten": false,
+    "isThermalPosReceipt": true,
+    "isTampered": false,
+    "isScreenCapture": false,
+    "fraudRiskScore": 0,
+    "fraudReasons": [],
+    "storeId": "",
+    "posNumber": "",
+    "taxNumber": "",
+    "commercialReg": "",
+    "hotline": "",
+    "branchAddress": ""
+   }
+  },
+  {
+   "name": "year misread is healed",
+   "imageCount": 1,
+   "campaign": {
+    "targetCompany": "كادبوري",
+    "minimumSpend": 350,
+    "requiredProducts": [
+     "كادبورى ديرى ميلك شوكولاته 90جم",
+     "مورو شوكولاتة 45 جم",
+     "سنيكرز منتشيرز 152 جم",
+     "بابلى شوكولاتة 156جم"
+    ],
+    "registeredBarcodes": [
+     "6221000000014",
+     "6221000000021",
+     "6221000000038",
+     "6221000000045"
+    ],
+    "retailChainName": "فتح الله ماركت",
+    "allowedBranches": [
+     "عجمي ستار",
+     "كفر الدوار"
+    ],
+    "isAllBranches": false,
+    "registeredBranches": [
+     {
+      "id": "fathalla_224",
+      "retailChainName": "فتح الله ماركت",
+      "branchName": "عجمي ستار",
+      "city": "الإسكندرية",
+      "branchCode": "224",
+      "address": "العجمي",
+      "receiptSignature": {
+       "storeId": "224",
+       "receiptPattern": "224/YYMMDD",
+       "headerKeywords": [
+        "فتح الله"
+       ]
+      }
+     },
+     {
+      "id": "fathalla_245",
+      "retailChainName": "فتح الله ماركت",
+      "branchName": "كفر الدوار",
+      "branchCode": "245"
+     }
+    ],
+    "campaignBranchIds": [
+     "fathalla_224",
+     "fathalla_245"
+    ],
+    "campaignBranchNames": [
+     "عجمي ستار",
+     "كفر الدوار"
+    ],
+    "startMs": 1796083200000,
+    "endMs": 1798675200000,
+    "allowMultipleChances": true,
+    "multiplierBasis": "spend",
+    "maxChancesPerReceipt": 3,
+    "promotionalRules": [
+     {
+      "id": "r350",
+      "ruleTitle": "مشتريات 350",
+      "triggerProduct": "أصناف العرض",
+      "conditionType": "by_spend",
+      "minSpend": 350,
+      "minQuantity": 1,
+      "selectedBarcodes": [
+       "6221000000014",
+       "6221000000021",
+       "6221000000038",
+       "6221000000045"
+      ],
+      "selectedProductNames": [
+       "كادبورى ديرى ميلك شوكولاته 90جم",
+       "مورو شوكولاتة 45 جم",
+       "سنيكرز منتشيرز 152 جم",
+       "بابلى شوكولاتة 156جم"
+      ],
+      "rewardType": "game_spin",
+      "rewardValue": "لفة",
+      "allowMultipliers": true,
+      "matchBrandWords": false
+     }
+    ]
+   },
+   "catalog": [
+    {
+     "barcode": "6221000000014",
+     "name": "كادبورى ديرى ميلك شوكولاته 90جم"
+    },
+    {
+     "barcode": "6221000000021",
+     "name": "مورو شوكولاتة 45 جم"
+    },
+    {
+     "barcode": "6221000000038",
+     "name": "سنيكرز منتشيرز 152 جم"
+    },
+    {
+     "barcode": "6221000000045",
+     "name": "بابلى شوكولاتة 156جم"
+    }
+   ],
+   "reading": "{\"isValid\": true, \"receiptNumber\": \"295/8/224/151226\", \"targetCompanyTotal\": 400, \"receiptDate\": \"15/12/2024 17:37\", \"receiptTime\": \"21:58\", \"storeChainDetected\": \"فتح الله ماركت\", \"branchDetected\": \"عجمي ستار\", \"isBranchMatched\": true, \"isHandwritten\": false, \"isThermalPosReceipt\": true, \"isTampered\": false, \"isScreenCapture\": false, \"chancesEarned\": 1, \"message\": \"تم قبول الفاتورة\", \"unfulfilledConditions\": [], \"extractedProducts\": [{\"name\": \"كادبورى ديرى ميلك\", \"price\": 100, \"quantity\": 4, \"barcode\": \"6221000000014\", \"isTargetCompany\": true}, {\"name\": \"زيت ذرة\", \"price\": 195, \"quantity\": 1, \"barcode\": \"\", \"isTargetCompany\": false}]}",
+   "promptSha256": "d90dc0e1a099e4b2f49b85127e1cd0c98797011fa3876765e80ab66ac95352c9",
+   "expected": {
+    "isValid": true,
+    "receiptNumber": "295/8/224/151226",
+    "targetCompanyTotal": 400.0,
+    "receiptDate": "15/12/2026",
+    "receiptTime": "21:58",
+    "extractedProducts": [
+     {
+      "name": "كادبورى ديرى ميلك كادبورى ديرى ميلك شوكولاته 90جم",
+      "price": 100.0,
+      "quantity": 4,
+      "isTargetCompany": true,
+      "barcode": "6221000000014",
+      "discountAmount": 0.0,
+      "discountPercent": 0.0,
+      "totalPrice": 400.0,
+      "isUnitNormalized": true
+     },
+     {
+      "name": "زيت ذرة",
+      "price": 195.0,
+      "quantity": 1,
+      "isTargetCompany": false,
+      "barcode": "",
+      "discountAmount": 0.0,
+      "discountPercent": 0.0,
+      "totalPrice": 195.0,
+      "isUnitNormalized": true
+     }
+    ],
+    "storeChainDetected": "فتح الله ماركت",
+    "branchDetected": "عجمي ستار",
+    "isBranchMatched": true,
+    "message": "تم التحقق من الفاتورة ومطابقة العرض الترويجي بنجاح (مشتريات 350).",
+    "unfulfilledConditions": [],
+    "chancesEarned": 1,
+    "matchedRuleId": "r350",
+    "matchedRuleIds": [],
+    "matchedRuleTitle": "مشتريات 350",
+    "matchedRewardValue": "لفة",
+    "matchedRewardAmount": 0.0,
+    "matchedRewardType": "game_spin",
+    "isHandwritten": false,
+    "isThermalPosReceipt": true,
+    "isTampered": false,
+    "isScreenCapture": false,
+    "fraudRiskScore": 0,
+    "fraudReasons": [],
+    "storeId": "",
+    "posNumber": "",
+    "taxNumber": "",
+    "commercialReg": "",
+    "hotline": "",
+    "branchAddress": ""
+   }
+  },
+  {
+   "name": "cadbury: a nameless multipack is not the company's",
+   "imageCount": 1,
+   "campaign": {
+    "targetCompany": "كادبوري",
+    "minimumSpend": 350,
+    "requiredProducts": [
+     "كادبورى ديرى ميلك شوكولاته 90جم",
+     "مورو شوكولاتة 45 جم",
+     "سنيكرز منتشيرز 152 جم",
+     "بابلى شوكولاتة 156جم"
+    ],
+    "registeredBarcodes": [
+     "6221000000014",
+     "6221000000021",
+     "6221000000038",
+     "6221000000045"
+    ],
+    "retailChainName": "فتح الله ماركت",
+    "allowedBranches": [
+     "عجمي ستار",
+     "كفر الدوار"
+    ],
+    "isAllBranches": false,
+    "registeredBranches": [
+     {
+      "id": "fathalla_224",
+      "retailChainName": "فتح الله ماركت",
+      "branchName": "عجمي ستار",
+      "city": "الإسكندرية",
+      "branchCode": "224",
+      "address": "العجمي",
+      "receiptSignature": {
+       "storeId": "224",
+       "receiptPattern": "224/YYMMDD",
+       "headerKeywords": [
+        "فتح الله"
+       ]
+      }
+     },
+     {
+      "id": "fathalla_245",
+      "retailChainName": "فتح الله ماركت",
+      "branchName": "كفر الدوار",
+      "branchCode": "245"
+     }
+    ],
+    "campaignBranchIds": [
+     "fathalla_224",
+     "fathalla_245"
+    ],
+    "campaignBranchNames": [
+     "عجمي ستار",
+     "كفر الدوار"
+    ],
+    "startMs": 1796083200000,
+    "endMs": 1798675200000,
+    "allowMultipleChances": true,
+    "multiplierBasis": "spend",
+    "maxChancesPerReceipt": 3,
+    "promotionalRules": [
+     {
+      "id": "r350",
+      "ruleTitle": "مشتريات 350",
+      "triggerProduct": "أصناف العرض",
+      "conditionType": "by_spend",
+      "minSpend": 350,
+      "minQuantity": 1,
+      "selectedBarcodes": [
+       "6221000000014",
+       "6221000000021",
+       "6221000000038",
+       "6221000000045"
+      ],
+      "selectedProductNames": [
+       "كادبورى ديرى ميلك شوكولاته 90جم",
+       "مورو شوكولاتة 45 جم",
+       "سنيكرز منتشيرز 152 جم",
+       "بابلى شوكولاتة 156جم"
+      ],
+      "rewardType": "game_spin",
+      "rewardValue": "لفة",
+      "allowMultipliers": true,
+      "matchBrandWords": false
+     }
+    ]
+   },
+   "catalog": [
+    {
+     "barcode": "6221000000014",
+     "name": "كادبورى ديرى ميلك شوكولاته 90جم"
+    },
+    {
+     "barcode": "6221000000021",
+     "name": "مورو شوكولاتة 45 جم"
+    },
+    {
+     "barcode": "6221000000038",
+     "name": "سنيكرز منتشيرز 152 جم"
+    },
+    {
+     "barcode": "6221000000045",
+     "name": "بابلى شوكولاتة 156جم"
+    }
+   ],
+   "reading": "{\"isValid\": true, \"receiptNumber\": \"295/8/224/151226\", \"targetCompanyTotal\": 400, \"receiptDate\": \"15/12/2026\", \"receiptTime\": \"21:58\", \"storeChainDetected\": \"فتح الله ماركت\", \"branchDetected\": \"عجمي ستار\", \"isBranchMatched\": true, \"isHandwritten\": false, \"isThermalPosReceipt\": true, \"isTampered\": false, \"isScreenCapture\": false, \"chancesEarned\": 1, \"message\": \"تم قبول الفاتورة\", \"unfulfilledConditions\": [], \"extractedProducts\": [{\"name\": \"مالتي باك شوكولاتة\", \"price\": 400, \"quantity\": 1, \"barcode\": \"\", \"isTargetCompany\": true}]}",
+   "promptSha256": "d90dc0e1a099e4b2f49b85127e1cd0c98797011fa3876765e80ab66ac95352c9",
+   "expected": {
+    "isValid": false,
+    "receiptNumber": "295/8/224/151226",
+    "targetCompanyTotal": 0.0,
+    "receiptDate": "15/12/2026",
+    "receiptTime": "21:58",
+    "extractedProducts": [
+     {
+      "name": "مالتي باك شوكولاتة",
+      "price": 400.0,
+      "quantity": 1,
+      "isTargetCompany": false,
+      "barcode": "",
+      "discountAmount": 0.0,
+      "discountPercent": 0.0,
+      "totalPrice": 400.0,
+      "isUnitNormalized": true
+     }
+    ],
+    "storeChainDetected": "فتح الله ماركت",
+    "branchDetected": "عجمي ستار",
+    "isBranchMatched": true,
+    "message": "إجمالي منتجات الشركة 0 ج.م، أقل من الحد الأدنى المطلوب 350 ج.م.",
+    "unfulfilledConditions": [],
+    "chancesEarned": 0,
+    "matchedRuleId": "",
+    "matchedRuleIds": [],
+    "matchedRuleTitle": "",
+    "matchedRewardValue": "",
+    "matchedRewardAmount": 0.0,
+    "matchedRewardType": "",
+    "isHandwritten": false,
+    "isThermalPosReceipt": true,
+    "isTampered": false,
+    "isScreenCapture": false,
+    "fraudRiskScore": 0,
+    "fraudReasons": [],
+    "storeId": "",
+    "posNumber": "",
+    "taxNumber": "",
+    "commercialReg": "",
+    "hotline": "",
+    "branchAddress": ""
+   }
+  },
+  {
+   "name": "edco: clorox is another company",
+   "imageCount": 1,
+   "campaign": {
+    "targetCompany": "ادكو",
+    "minimumSpend": 350,
+    "requiredProducts": [
+     "كلوريل"
+    ],
+    "registeredBarcodes": [
+     "6221000000014",
+     "6221000000021",
+     "6221000000038",
+     "6221000000045"
+    ],
+    "retailChainName": "فتح الله ماركت",
+    "allowedBranches": [
+     "عجمي ستار",
+     "كفر الدوار"
+    ],
+    "isAllBranches": false,
+    "registeredBranches": [
+     {
+      "id": "fathalla_224",
+      "retailChainName": "فتح الله ماركت",
+      "branchName": "عجمي ستار",
+      "city": "الإسكندرية",
+      "branchCode": "224",
+      "address": "العجمي",
+      "receiptSignature": {
+       "storeId": "224",
+       "receiptPattern": "224/YYMMDD",
+       "headerKeywords": [
+        "فتح الله"
+       ]
+      }
+     },
+     {
+      "id": "fathalla_245",
+      "retailChainName": "فتح الله ماركت",
+      "branchName": "كفر الدوار",
+      "branchCode": "245"
+     }
+    ],
+    "campaignBranchIds": [
+     "fathalla_224",
+     "fathalla_245"
+    ],
+    "campaignBranchNames": [
+     "عجمي ستار",
+     "كفر الدوار"
+    ],
+    "startMs": 1796083200000,
+    "endMs": 1798675200000,
+    "allowMultipleChances": true,
+    "multiplierBasis": "spend",
+    "maxChancesPerReceipt": 3,
+    "promotionalRules": []
+   },
+   "catalog": [],
+   "reading": "{\"isValid\": true, \"receiptNumber\": \"295/8/224/151226\", \"targetCompanyTotal\": 760, \"receiptDate\": \"15/12/2026\", \"receiptTime\": \"21:58\", \"storeChainDetected\": \"فتح الله ماركت\", \"branchDetected\": \"عجمي ستار\", \"isBranchMatched\": true, \"isHandwritten\": false, \"isThermalPosReceipt\": true, \"isTampered\": false, \"isScreenCapture\": false, \"chancesEarned\": 1, \"message\": \"تم قبول الفاتورة\", \"unfulfilledConditions\": [], \"extractedProducts\": [{\"name\": \"كلوركس الوان\", \"price\": 200, \"quantity\": 2, \"barcode\": \"\", \"isTargetCompany\": true}, {\"name\": \"كلوريل 4 لتر\", \"price\": 180, \"quantity\": 2, \"barcode\": \"\", \"isTargetCompany\": true}]}",
+   "promptSha256": "0d664e53b1608bdf78bc4dc9cd63480099635133dc2d1a8bebcd2d760bb68fc2",
+   "expected": {
+    "isValid": true,
+    "receiptNumber": "295/8/224/151226",
+    "targetCompanyTotal": 360.0,
+    "receiptDate": "15/12/2026",
+    "receiptTime": "21:58",
+    "extractedProducts": [
+     {
+      "name": "كلوركس الوان",
+      "price": 200.0,
+      "quantity": 2,
+      "isTargetCompany": false,
+      "barcode": "",
+      "discountAmount": 0.0,
+      "discountPercent": 0.0,
+      "totalPrice": 400.0,
+      "isUnitNormalized": true
+     },
+     {
+      "name": "كلوريل 4 لتر",
+      "price": 180.0,
+      "quantity": 2,
+      "isTargetCompany": true,
+      "barcode": "",
+      "discountAmount": 0.0,
+      "discountPercent": 0.0,
+      "totalPrice": 360.0,
+      "isUnitNormalized": true
+     }
+    ],
+    "storeChainDetected": "فتح الله ماركت",
+    "branchDetected": "عجمي ستار",
+    "isBranchMatched": true,
+    "message": "تم قبول الفاتورة",
+    "unfulfilledConditions": [],
+    "chancesEarned": 1,
+    "matchedRuleId": "",
+    "matchedRuleIds": [],
+    "matchedRuleTitle": "",
+    "matchedRewardValue": "",
+    "matchedRewardAmount": 0.0,
+    "matchedRewardType": "",
+    "isHandwritten": false,
+    "isThermalPosReceipt": true,
+    "isTampered": false,
+    "isScreenCapture": false,
+    "fraudRiskScore": 0,
+    "fraudReasons": [],
+    "storeId": "",
+    "posNumber": "",
+    "taxNumber": "",
+    "commercialReg": "",
+    "hotline": "",
+    "branchAddress": ""
+   }
+  },
+  {
+   "name": "shoman: rice and competitors out",
+   "imageCount": 1,
+   "campaign": {
+    "targetCompany": "شومان",
+    "minimumSpend": 350,
+    "requiredProducts": [],
+    "registeredBarcodes": [
+     "6221000000014",
+     "6221000000021",
+     "6221000000038",
+     "6221000000045"
+    ],
+    "retailChainName": "فتح الله ماركت",
+    "allowedBranches": [
+     "عجمي ستار",
+     "كفر الدوار"
+    ],
+    "isAllBranches": false,
+    "registeredBranches": [
+     {
+      "id": "fathalla_224",
+      "retailChainName": "فتح الله ماركت",
+      "branchName": "عجمي ستار",
+      "city": "الإسكندرية",
+      "branchCode": "224",
+      "address": "العجمي",
+      "receiptSignature": {
+       "storeId": "224",
+       "receiptPattern": "224/YYMMDD",
+       "headerKeywords": [
+        "فتح الله"
+       ]
+      }
+     },
+     {
+      "id": "fathalla_245",
+      "retailChainName": "فتح الله ماركت",
+      "branchName": "كفر الدوار",
+      "branchCode": "245"
+     }
+    ],
+    "campaignBranchIds": [
+     "fathalla_224",
+     "fathalla_245"
+    ],
+    "campaignBranchNames": [
+     "عجمي ستار",
+     "كفر الدوار"
+    ],
+    "startMs": 1796083200000,
+    "endMs": 1798675200000,
+    "allowMultipleChances": true,
+    "multiplierBasis": "spend",
+    "maxChancesPerReceipt": 3,
+    "promotionalRules": []
+   },
+   "catalog": [],
+   "reading": "{\"isValid\": true, \"receiptNumber\": \"295/8/224/151226\", \"targetCompanyTotal\": 670, \"receiptDate\": \"15/12/2026\", \"receiptTime\": \"21:58\", \"storeChainDetected\": \"فتح الله ماركت\", \"branchDetected\": \"عجمي ستار\", \"isBranchMatched\": true, \"isHandwritten\": false, \"isThermalPosReceipt\": true, \"isTampered\": false, \"isScreenCapture\": false, \"chancesEarned\": 1, \"message\": \"تم قبول الفاتورة\", \"unfulfilledConditions\": [], \"extractedProducts\": [{\"name\": \"الدرة صلصة\", \"price\": 200, \"quantity\": 2, \"barcode\": \"\", \"isTargetCompany\": true}, {\"name\": \"ارز الساعة\", \"price\": 60, \"quantity\": 3, \"barcode\": \"\", \"isTargetCompany\": true}, {\"name\": \"هاينز كاتشب\", \"price\": 90, \"quantity\": 1, \"barcode\": \"\", \"isTargetCompany\": true}]}",
+   "promptSha256": "1529d07cfab923ed8ce5ab3610321b283d82b14cd6694ee7d167190f7b8997f4",
+   "expected": {
+    "isValid": true,
+    "receiptNumber": "295/8/224/151226",
+    "targetCompanyTotal": 400.0,
+    "receiptDate": "15/12/2026",
+    "receiptTime": "21:58",
+    "extractedProducts": [
+     {
+      "name": "الدرة صلصة",
+      "price": 200.0,
+      "quantity": 2,
+      "isTargetCompany": true,
+      "barcode": "",
+      "discountAmount": 0.0,
+      "discountPercent": 0.0,
+      "totalPrice": 400.0,
+      "isUnitNormalized": true
+     },
+     {
+      "name": "ارز الساعة",
+      "price": 60.0,
+      "quantity": 3,
+      "isTargetCompany": false,
+      "barcode": "",
+      "discountAmount": 0.0,
+      "discountPercent": 0.0,
+      "totalPrice": 180.0,
+      "isUnitNormalized": true
+     },
+     {
+      "name": "هاينز كاتشب",
+      "price": 90.0,
+      "quantity": 1,
+      "isTargetCompany": false,
+      "barcode": "",
+      "discountAmount": 0.0,
+      "discountPercent": 0.0,
+      "totalPrice": 90.0,
+      "isUnitNormalized": true
+     }
+    ],
+    "storeChainDetected": "فتح الله ماركت",
+    "branchDetected": "عجمي ستار",
+    "isBranchMatched": true,
+    "message": "تم قبول الفاتورة",
+    "unfulfilledConditions": [],
+    "chancesEarned": 1,
+    "matchedRuleId": "",
+    "matchedRuleIds": [],
+    "matchedRuleTitle": "",
+    "matchedRewardValue": "",
+    "matchedRewardAmount": 0.0,
+    "matchedRewardType": "",
+    "isHandwritten": false,
+    "isThermalPosReceipt": true,
+    "isTampered": false,
+    "isScreenCapture": false,
+    "fraudRiskScore": 0,
+    "fraudReasons": [],
+    "storeId": "",
+    "posNumber": "",
+    "taxNumber": "",
+    "commercialReg": "",
+    "hotline": "",
+    "branchAddress": ""
+   }
+  },
+  {
+   "name": "no rules, chances by quantity",
+   "imageCount": 1,
+   "campaign": {
+    "targetCompany": "كادبوري",
+    "minimumSpend": 350,
+    "requiredProducts": [
+     "كادبورى ديرى ميلك شوكولاته 90جم",
+     "مورو شوكولاتة 45 جم",
+     "سنيكرز منتشيرز 152 جم",
+     "بابلى شوكولاتة 156جم"
+    ],
+    "registeredBarcodes": [
+     "6221000000014",
+     "6221000000021",
+     "6221000000038",
+     "6221000000045"
+    ],
+    "retailChainName": "فتح الله ماركت",
+    "allowedBranches": [
+     "عجمي ستار",
+     "كفر الدوار"
+    ],
+    "isAllBranches": false,
+    "registeredBranches": [
+     {
+      "id": "fathalla_224",
+      "retailChainName": "فتح الله ماركت",
+      "branchName": "عجمي ستار",
+      "city": "الإسكندرية",
+      "branchCode": "224",
+      "address": "العجمي",
+      "receiptSignature": {
+       "storeId": "224",
+       "receiptPattern": "224/YYMMDD",
+       "headerKeywords": [
+        "فتح الله"
+       ]
+      }
+     },
+     {
+      "id": "fathalla_245",
+      "retailChainName": "فتح الله ماركت",
+      "branchName": "كفر الدوار",
+      "branchCode": "245"
+     }
+    ],
+    "campaignBranchIds": [
+     "fathalla_224",
+     "fathalla_245"
+    ],
+    "campaignBranchNames": [
+     "عجمي ستار",
+     "كفر الدوار"
+    ],
+    "startMs": 1796083200000,
+    "endMs": 1798675200000,
+    "allowMultipleChances": true,
+    "multiplierBasis": "both",
+    "maxChancesPerReceipt": 3,
+    "promotionalRules": []
+   },
+   "catalog": [],
+   "reading": "{\"isValid\": true, \"receiptNumber\": \"295/8/224/151226\", \"targetCompanyTotal\": 400, \"receiptDate\": \"15/12/2026\", \"receiptTime\": \"21:58\", \"storeChainDetected\": \"فتح الله ماركت\", \"branchDetected\": \"عجمي ستار\", \"isBranchMatched\": true, \"isHandwritten\": false, \"isThermalPosReceipt\": true, \"isTampered\": false, \"isScreenCapture\": false, \"chancesEarned\": 1, \"message\": \"تم قبول الفاتورة\", \"unfulfilledConditions\": [], \"extractedProducts\": [{\"name\": \"مورو شوكولاتة\", \"price\": 200, \"quantity\": 2, \"barcode\": \"\", \"isTargetCompany\": true}]}",
+   "promptSha256": "30527b09a374a819458bcff4172d63b532a356318aac305b7d120a3680cc1e12",
+   "expected": {
+    "isValid": true,
+    "receiptNumber": "295/8/224/151226",
+    "targetCompanyTotal": 400.0,
+    "receiptDate": "15/12/2026",
+    "receiptTime": "21:58",
+    "extractedProducts": [
+     {
+      "name": "مورو شوكولاتة",
+      "price": 200.0,
+      "quantity": 2,
+      "isTargetCompany": true,
+      "barcode": "",
+      "discountAmount": 0.0,
+      "discountPercent": 0.0,
+      "totalPrice": 400.0,
+      "isUnitNormalized": true
+     }
+    ],
+    "storeChainDetected": "فتح الله ماركت",
+    "branchDetected": "عجمي ستار",
+    "isBranchMatched": true,
+    "message": "تم قبول الفاتورة",
+    "unfulfilledConditions": [],
+    "chancesEarned": 2,
+    "matchedRuleId": "",
+    "matchedRuleIds": [],
+    "matchedRuleTitle": "",
+    "matchedRewardValue": "",
+    "matchedRewardAmount": 0.0,
+    "matchedRewardType": "",
+    "isHandwritten": false,
+    "isThermalPosReceipt": true,
+    "isTampered": false,
+    "isScreenCapture": false,
+    "fraudRiskScore": 0,
+    "fraudReasons": [],
+    "storeId": "",
+    "posNumber": "",
+    "taxNumber": "",
+    "commercialReg": "",
+    "hotline": "",
+    "branchAddress": ""
+   }
+  },
+  {
+   "name": "a ladder that keeps the remainder",
+   "imageCount": 1,
+   "campaign": {
+    "targetCompany": "كادبوري",
+    "minimumSpend": 200,
+    "requiredProducts": [
+     "كادبورى ديرى ميلك شوكولاته 90جم",
+     "مورو شوكولاتة 45 جم",
+     "سنيكرز منتشيرز 152 جم",
+     "بابلى شوكولاتة 156جم"
+    ],
+    "registeredBarcodes": [
+     "6221000000014",
+     "6221000000021",
+     "6221000000038",
+     "6221000000045"
+    ],
+    "retailChainName": "فتح الله ماركت",
+    "allowedBranches": [
+     "عجمي ستار",
+     "كفر الدوار"
+    ],
+    "isAllBranches": false,
+    "registeredBranches": [
+     {
+      "id": "fathalla_224",
+      "retailChainName": "فتح الله ماركت",
+      "branchName": "عجمي ستار",
+      "city": "الإسكندرية",
+      "branchCode": "224",
+      "address": "العجمي",
+      "receiptSignature": {
+       "storeId": "224",
+       "receiptPattern": "224/YYMMDD",
+       "headerKeywords": [
+        "فتح الله"
+       ]
+      }
+     },
+     {
+      "id": "fathalla_245",
+      "retailChainName": "فتح الله ماركت",
+      "branchName": "كفر الدوار",
+      "branchCode": "245"
+     }
+    ],
+    "campaignBranchIds": [
+     "fathalla_224",
+     "fathalla_245"
+    ],
+    "campaignBranchNames": [
+     "عجمي ستار",
+     "كفر الدوار"
+    ],
+    "startMs": 1796083200000,
+    "endMs": 1798675200000,
+    "allowMultipleChances": false,
+    "multiplierBasis": "spend",
+    "maxChancesPerReceipt": 1,
+    "promotionalRules": [
+     {
+      "id": "r1000",
+      "ruleTitle": "مشتريات 1000",
+      "triggerProduct": "أصناف العرض",
+      "conditionType": "by_spend",
+      "minSpend": 1000,
+      "minQuantity": 1,
+      "selectedBarcodes": [
+       "6221000000014",
+       "6221000000021",
+       "6221000000038",
+       "6221000000045"
+      ],
+      "selectedProductNames": [
+       "كادبورى ديرى ميلك شوكولاته 90جم",
+       "مورو شوكولاتة 45 جم",
+       "سنيكرز منتشيرز 152 جم",
+       "بابلى شوكولاتة 156جم"
+      ],
+      "rewardType": "game_spin",
+      "rewardValue": "لفة",
+      "allowMultipliers": true,
+      "matchBrandWords": false
+     },
+     {
+      "id": "r200",
+      "ruleTitle": "مشتريات 200",
+      "triggerProduct": "أصناف العرض",
+      "conditionType": "by_spend",
+      "minSpend": 200,
+      "minQuantity": 1,
+      "selectedBarcodes": [
+       "6221000000014",
+       "6221000000021",
+       "6221000000038",
+       "6221000000045"
+      ],
+      "selectedProductNames": [
+       "كادبورى ديرى ميلك شوكولاته 90جم",
+       "مورو شوكولاتة 45 جم",
+       "سنيكرز منتشيرز 152 جم",
+       "بابلى شوكولاتة 156جم"
+      ],
+      "rewardType": "game_spin",
+      "rewardValue": "لفة",
+      "allowMultipliers": true,
+      "matchBrandWords": false
+     }
+    ]
+   },
+   "catalog": [
+    {
+     "barcode": "6221000000014",
+     "name": "كادبورى ديرى ميلك شوكولاته 90جم"
+    },
+    {
+     "barcode": "6221000000021",
+     "name": "مورو شوكولاتة 45 جم"
+    },
+    {
+     "barcode": "6221000000038",
+     "name": "سنيكرز منتشيرز 152 جم"
+    },
+    {
+     "barcode": "6221000000045",
+     "name": "بابلى شوكولاتة 156جم"
+    }
+   ],
+   "reading": "{\"isValid\": true, \"receiptNumber\": \"295/8/224/151226\", \"targetCompanyTotal\": 1200, \"receiptDate\": \"15/12/2026\", \"receiptTime\": \"21:58\", \"storeChainDetected\": \"فتح الله ماركت\", \"branchDetected\": \"عجمي ستار\", \"isBranchMatched\": true, \"isHandwritten\": false, \"isThermalPosReceipt\": true, \"isTampered\": false, \"isScreenCapture\": false, \"chancesEarned\": 1, \"message\": \"تم قبول الفاتورة\", \"unfulfilledConditions\": [], \"extractedProducts\": [{\"name\": \"مورو شوكولاتة\", \"price\": 300, \"quantity\": 4, \"barcode\": \"6221000000021\", \"isTargetCompany\": true}]}",
+   "promptSha256": "bf7192a597a2197cecb1c1552279978b1a16815274c138cb14357e8b1f2e56f0",
+   "expected": {
+    "isValid": true,
+    "receiptNumber": "295/8/224/151226",
+    "targetCompanyTotal": 1200.0,
+    "receiptDate": "15/12/2026",
+    "receiptTime": "21:58",
+    "extractedProducts": [
+     {
+      "name": "مورو شوكولاتة مورو شوكولاتة 45 جم",
+      "price": 300.0,
+      "quantity": 4,
+      "isTargetCompany": true,
+      "barcode": "6221000000021",
+      "discountAmount": 0.0,
+      "discountPercent": 0.0,
+      "totalPrice": 1200.0,
+      "isUnitNormalized": true
+     }
+    ],
+    "storeChainDetected": "فتح الله ماركت",
+    "branchDetected": "عجمي ستار",
+    "isBranchMatched": true,
+    "message": "تم التحقق من الفاتورة ومطابقة العرض الترويجي بنجاح (مشتريات 1000).",
+    "unfulfilledConditions": [],
+    "chancesEarned": 2,
+    "matchedRuleId": "r1000",
+    "matchedRuleIds": [],
+    "matchedRuleTitle": "مشتريات 1000",
+    "matchedRewardValue": "لفة + لفة",
+    "matchedRewardAmount": 0.0,
+    "matchedRewardType": "game_spin",
+    "isHandwritten": false,
+    "isThermalPosReceipt": true,
+    "isTampered": false,
+    "isScreenCapture": false,
+    "fraudRiskScore": 0,
+    "fraudReasons": [],
+    "storeId": "",
+    "posNumber": "",
+    "taxNumber": "",
+    "commercialReg": "",
+    "hotline": "",
+    "branchAddress": ""
+   }
+  },
+  {
+   "name": "consuming ladder",
+   "imageCount": 1,
+   "campaign": {
+    "targetCompany": "كادبوري",
+    "minimumSpend": 200,
+    "requiredProducts": [
+     "كادبورى ديرى ميلك شوكولاته 90جم",
+     "مورو شوكولاتة 45 جم",
+     "سنيكرز منتشيرز 152 جم",
+     "بابلى شوكولاتة 156جم"
+    ],
+    "registeredBarcodes": [
+     "6221000000014",
+     "6221000000021",
+     "6221000000038",
+     "6221000000045"
+    ],
+    "retailChainName": "فتح الله ماركت",
+    "allowedBranches": [
+     "عجمي ستار",
+     "كفر الدوار"
+    ],
+    "isAllBranches": false,
+    "registeredBranches": [
+     {
+      "id": "fathalla_224",
+      "retailChainName": "فتح الله ماركت",
+      "branchName": "عجمي ستار",
+      "city": "الإسكندرية",
+      "branchCode": "224",
+      "address": "العجمي",
+      "receiptSignature": {
+       "storeId": "224",
+       "receiptPattern": "224/YYMMDD",
+       "headerKeywords": [
+        "فتح الله"
+       ]
+      }
+     },
+     {
+      "id": "fathalla_245",
+      "retailChainName": "فتح الله ماركت",
+      "branchName": "كفر الدوار",
+      "branchCode": "245"
+     }
+    ],
+    "campaignBranchIds": [
+     "fathalla_224",
+     "fathalla_245"
+    ],
+    "campaignBranchNames": [
+     "عجمي ستار",
+     "كفر الدوار"
+    ],
+    "startMs": 1796083200000,
+    "endMs": 1798675200000,
+    "allowMultipleChances": true,
+    "multiplierBasis": "spend",
+    "maxChancesPerReceipt": 3,
+    "promotionalRules": [
+     {
+      "id": "r1000",
+      "ruleTitle": "مشتريات 1000",
+      "triggerProduct": "أصناف العرض",
+      "conditionType": "by_spend",
+      "minSpend": 1000,
+      "minQuantity": 1,
+      "selectedBarcodes": [
+       "6221000000014",
+       "6221000000021",
+       "6221000000038",
+       "6221000000045"
+      ],
+      "selectedProductNames": [
+       "كادبورى ديرى ميلك شوكولاته 90جم",
+       "مورو شوكولاتة 45 جم",
+       "سنيكرز منتشيرز 152 جم",
+       "بابلى شوكولاتة 156جم"
+      ],
+      "rewardType": "game_spin",
+      "rewardValue": "لفة",
+      "allowMultipliers": true,
+      "matchBrandWords": false
+     },
+     {
+      "id": "r200",
+      "ruleTitle": "مشتريات 200",
+      "triggerProduct": "أصناف العرض",
+      "conditionType": "by_spend",
+      "minSpend": 200,
+      "minQuantity": 1,
+      "selectedBarcodes": [
+       "6221000000014",
+       "6221000000021",
+       "6221000000038",
+       "6221000000045"
+      ],
+      "selectedProductNames": [
+       "كادبورى ديرى ميلك شوكولاته 90جم",
+       "مورو شوكولاتة 45 جم",
+       "سنيكرز منتشيرز 152 جم",
+       "بابلى شوكولاتة 156جم"
+      ],
+      "rewardType": "game_spin",
+      "rewardValue": "لفة",
+      "allowMultipliers": true,
+      "matchBrandWords": false
+     }
+    ],
+    "spendLadderMode": "consuming"
+   },
+   "catalog": [
+    {
+     "barcode": "6221000000014",
+     "name": "كادبورى ديرى ميلك شوكولاته 90جم"
+    },
+    {
+     "barcode": "6221000000021",
+     "name": "مورو شوكولاتة 45 جم"
+    },
+    {
+     "barcode": "6221000000038",
+     "name": "سنيكرز منتشيرز 152 جم"
+    },
+    {
+     "barcode": "6221000000045",
+     "name": "بابلى شوكولاتة 156جم"
+    }
+   ],
+   "reading": "{\"isValid\": true, \"receiptNumber\": \"295/8/224/151226\", \"targetCompanyTotal\": 1250, \"receiptDate\": \"15/12/2026\", \"receiptTime\": \"21:58\", \"storeChainDetected\": \"فتح الله ماركت\", \"branchDetected\": \"عجمي ستار\", \"isBranchMatched\": true, \"isHandwritten\": false, \"isThermalPosReceipt\": true, \"isTampered\": false, \"isScreenCapture\": false, \"chancesEarned\": 1, \"message\": \"تم قبول الفاتورة\", \"unfulfilledConditions\": [], \"extractedProducts\": [{\"name\": \"مورو شوكولاتة\", \"price\": 300, \"quantity\": 4, \"barcode\": \"6221000000021\", \"isTargetCompany\": true}, {\"name\": \"بسكويت\", \"price\": 50, \"quantity\": 1, \"barcode\": \"\", \"isTargetCompany\": true}]}",
+   "promptSha256": "edbeda9762499d18c05ad74c3b27ee83f4b9ba8698cf2b5b0a7490080a1ef1ea",
+   "expected": {
+    "isValid": true,
+    "receiptNumber": "295/8/224/151226",
+    "targetCompanyTotal": 1200.0,
+    "receiptDate": "15/12/2026",
+    "receiptTime": "21:58",
+    "extractedProducts": [
+     {
+      "name": "مورو شوكولاتة مورو شوكولاتة 45 جم",
+      "price": 300.0,
+      "quantity": 4,
+      "isTargetCompany": true,
+      "barcode": "6221000000021",
+      "discountAmount": 0.0,
+      "discountPercent": 0.0,
+      "totalPrice": 1200.0,
+      "isUnitNormalized": true
+     },
+     {
+      "name": "بسكويت",
+      "price": 50.0,
+      "quantity": 1,
+      "isTargetCompany": false,
+      "barcode": "",
+      "discountAmount": 0.0,
+      "discountPercent": 0.0,
+      "totalPrice": 50.0,
+      "isUnitNormalized": true
+     }
+    ],
+    "storeChainDetected": "فتح الله ماركت",
+    "branchDetected": "عجمي ستار",
+    "isBranchMatched": true,
+    "message": "تم التحقق من الفاتورة ومطابقة العرض الترويجي بنجاح (مشتريات 1000).",
+    "unfulfilledConditions": [],
+    "chancesEarned": 2,
+    "matchedRuleId": "r1000",
+    "matchedRuleIds": [],
+    "matchedRuleTitle": "مشتريات 1000",
+    "matchedRewardValue": "لفة + لفة",
+    "matchedRewardAmount": 0.0,
+    "matchedRewardType": "game_spin",
+    "isHandwritten": false,
+    "isThermalPosReceipt": true,
+    "isTampered": false,
+    "isScreenCapture": false,
+    "fraudRiskScore": 0,
+    "fraudReasons": [],
+    "storeId": "",
+    "posNumber": "",
+    "taxNumber": "",
+    "commercialReg": "",
+    "hotline": "",
+    "branchAddress": ""
+   }
+  },
+  {
+   "name": "consuming campaign without spend rules",
+   "imageCount": 1,
+   "campaign": {
+    "targetCompany": "كادبوري",
+    "minimumSpend": 350,
+    "requiredProducts": [
+     "كادبورى ديرى ميلك شوكولاته 90جم",
+     "مورو شوكولاتة 45 جم",
+     "سنيكرز منتشيرز 152 جم",
+     "بابلى شوكولاتة 156جم"
+    ],
+    "registeredBarcodes": [
+     "6221000000014",
+     "6221000000021",
+     "6221000000038",
+     "6221000000045"
+    ],
+    "retailChainName": "فتح الله ماركت",
+    "allowedBranches": [
+     "عجمي ستار",
+     "كفر الدوار"
+    ],
+    "isAllBranches": false,
+    "registeredBranches": [
+     {
+      "id": "fathalla_224",
+      "retailChainName": "فتح الله ماركت",
+      "branchName": "عجمي ستار",
+      "city": "الإسكندرية",
+      "branchCode": "224",
+      "address": "العجمي",
+      "receiptSignature": {
+       "storeId": "224",
+       "receiptPattern": "224/YYMMDD",
+       "headerKeywords": [
+        "فتح الله"
+       ]
+      }
+     },
+     {
+      "id": "fathalla_245",
+      "retailChainName": "فتح الله ماركت",
+      "branchName": "كفر الدوار",
+      "branchCode": "245"
+     }
+    ],
+    "campaignBranchIds": [
+     "fathalla_224",
+     "fathalla_245"
+    ],
+    "campaignBranchNames": [
+     "عجمي ستار",
+     "كفر الدوار"
+    ],
+    "startMs": 1796083200000,
+    "endMs": 1798675200000,
+    "allowMultipleChances": true,
+    "multiplierBasis": "spend",
+    "maxChancesPerReceipt": 3,
+    "promotionalRules": [],
+    "spendLadderMode": "consuming"
+   },
+   "catalog": [
+    {
+     "barcode": "6221000000014",
+     "name": "كادبورى ديرى ميلك شوكولاته 90جم"
+    },
+    {
+     "barcode": "6221000000021",
+     "name": "مورو شوكولاتة 45 جم"
+    },
+    {
+     "barcode": "6221000000038",
+     "name": "سنيكرز منتشيرز 152 جم"
+    },
+    {
+     "barcode": "6221000000045",
+     "name": "بابلى شوكولاتة 156جم"
+    }
+   ],
+   "reading": "{\"isValid\": true, \"receiptNumber\": \"295/8/224/151226\", \"targetCompanyTotal\": 400, \"receiptDate\": \"15/12/2026\", \"receiptTime\": \"21:58\", \"storeChainDetected\": \"فتح الله ماركت\", \"branchDetected\": \"عجمي ستار\", \"isBranchMatched\": true, \"isHandwritten\": false, \"isThermalPosReceipt\": true, \"isTampered\": false, \"isScreenCapture\": false, \"chancesEarned\": 1, \"message\": \"تم قبول الفاتورة\", \"unfulfilledConditions\": [], \"extractedProducts\": [{\"name\": \"كادبورى ديرى ميلك\", \"price\": 100, \"quantity\": 4, \"barcode\": \"6221000000014\", \"isTargetCompany\": true}, {\"name\": \"زيت ذرة\", \"price\": 195, \"quantity\": 1, \"barcode\": \"\", \"isTargetCompany\": false}]}",
+   "promptSha256": "f3080dc84600967ecdb18797312dc07079a037560fb6db6bb3d31f9bf2618b7d",
+   "expected": {
+    "isValid": false,
+    "receiptNumber": "295/8/224/151226",
+    "targetCompanyTotal": 400.0,
+    "receiptDate": "15/12/2026",
+    "receiptTime": "21:58",
+    "extractedProducts": [
+     {
+      "name": "كادبورى ديرى ميلك كادبورى ديرى ميلك شوكولاته 90جم",
+      "price": 100.0,
+      "quantity": 4,
+      "isTargetCompany": true,
+      "barcode": "6221000000014",
+      "discountAmount": 0.0,
+      "discountPercent": 0.0,
+      "totalPrice": 400.0,
+      "isUnitNormalized": true
+     },
+     {
+      "name": "زيت ذرة",
+      "price": 195.0,
+      "quantity": 1,
+      "isTargetCompany": false,
+      "barcode": "",
+      "discountAmount": 0.0,
+      "discountPercent": 0.0,
+      "totalPrice": 195.0,
+      "isUnitNormalized": true
+     }
+    ],
+    "storeChainDetected": "فتح الله ماركت",
+    "branchDetected": "عجمي ستار",
+    "isBranchMatched": true,
+    "message": "تم قبول الفاتورة",
+    "unfulfilledConditions": [
+     "تعذر احتساب الهدايا: حملة شرائح الإنفاق لا تحتوي على قاعدة إنفاق، ولا تُحتسب إشارة الشركة بديلاً عن ذلك."
+    ],
+    "chancesEarned": 0,
+    "matchedRuleId": "",
+    "matchedRuleIds": [],
+    "matchedRuleTitle": "",
+    "matchedRewardValue": "",
+    "matchedRewardAmount": 0.0,
+    "matchedRewardType": "",
+    "isHandwritten": false,
+    "isThermalPosReceipt": true,
+    "isTampered": false,
+    "isScreenCapture": false,
+    "fraudRiskScore": 0,
+    "fraudReasons": [],
+    "storeId": "",
+    "posNumber": "",
+    "taxNumber": "",
+    "commercialReg": "",
+    "hotline": "",
+    "branchAddress": ""
+   }
+  },
+  {
+   "name": "answer in a code fence",
+   "imageCount": 1,
+   "campaign": {
+    "targetCompany": "كادبوري",
+    "minimumSpend": 350,
+    "requiredProducts": [
+     "كادبورى ديرى ميلك شوكولاته 90جم",
+     "مورو شوكولاتة 45 جم",
+     "سنيكرز منتشيرز 152 جم",
+     "بابلى شوكولاتة 156جم"
+    ],
+    "registeredBarcodes": [
+     "6221000000014",
+     "6221000000021",
+     "6221000000038",
+     "6221000000045"
+    ],
+    "retailChainName": "فتح الله ماركت",
+    "allowedBranches": [
+     "عجمي ستار",
+     "كفر الدوار"
+    ],
+    "isAllBranches": false,
+    "registeredBranches": [
+     {
+      "id": "fathalla_224",
+      "retailChainName": "فتح الله ماركت",
+      "branchName": "عجمي ستار",
+      "city": "الإسكندرية",
+      "branchCode": "224",
+      "address": "العجمي",
+      "receiptSignature": {
+       "storeId": "224",
+       "receiptPattern": "224/YYMMDD",
+       "headerKeywords": [
+        "فتح الله"
+       ]
+      }
+     },
+     {
+      "id": "fathalla_245",
+      "retailChainName": "فتح الله ماركت",
+      "branchName": "كفر الدوار",
+      "branchCode": "245"
+     }
+    ],
+    "campaignBranchIds": [
+     "fathalla_224",
+     "fathalla_245"
+    ],
+    "campaignBranchNames": [
+     "عجمي ستار",
+     "كفر الدوار"
+    ],
+    "startMs": 1796083200000,
+    "endMs": 1798675200000,
+    "allowMultipleChances": true,
+    "multiplierBasis": "spend",
+    "maxChancesPerReceipt": 3,
+    "promotionalRules": [
+     {
+      "id": "r350",
+      "ruleTitle": "مشتريات 350",
+      "triggerProduct": "أصناف العرض",
+      "conditionType": "by_spend",
+      "minSpend": 350,
+      "minQuantity": 1,
+      "selectedBarcodes": [
+       "6221000000014",
+       "6221000000021",
+       "6221000000038",
+       "6221000000045"
+      ],
+      "selectedProductNames": [
+       "كادبورى ديرى ميلك شوكولاته 90جم",
+       "مورو شوكولاتة 45 جم",
+       "سنيكرز منتشيرز 152 جم",
+       "بابلى شوكولاتة 156جم"
+      ],
+      "rewardType": "game_spin",
+      "rewardValue": "لفة",
+      "allowMultipliers": true,
+      "matchBrandWords": false
+     }
+    ]
+   },
+   "catalog": [
+    {
+     "barcode": "6221000000014",
+     "name": "كادبورى ديرى ميلك شوكولاته 90جم"
+    },
+    {
+     "barcode": "6221000000021",
+     "name": "مورو شوكولاتة 45 جم"
+    },
+    {
+     "barcode": "6221000000038",
+     "name": "سنيكرز منتشيرز 152 جم"
+    },
+    {
+     "barcode": "6221000000045",
+     "name": "بابلى شوكولاتة 156جم"
+    }
+   ],
+   "reading": "```json\n{\"isValid\": true, \"receiptNumber\": \"295/8/224/151226\", \"targetCompanyTotal\": 400, \"receiptDate\": \"15/12/2026\", \"receiptTime\": \"21:58\", \"storeChainDetected\": \"فتح الله ماركت\", \"branchDetected\": \"عجمي ستار\", \"isBranchMatched\": true, \"isHandwritten\": false, \"isThermalPosReceipt\": true, \"isTampered\": false, \"isScreenCapture\": false, \"chancesEarned\": 1, \"message\": \"تم قبول الفاتورة\", \"unfulfilledConditions\": [], \"extractedProducts\": [{\"name\": \"كادبورى ديرى ميلك\", \"price\": 100, \"quantity\": 4, \"barcode\": \"6221000000014\", \"isTargetCompany\": true}, {\"name\": \"زيت ذرة\", \"price\": 195, \"quantity\": 1, \"barcode\": \"\", \"isTargetCompany\": false}]}\n```",
+   "promptSha256": "d90dc0e1a099e4b2f49b85127e1cd0c98797011fa3876765e80ab66ac95352c9",
+   "expected": {
+    "isValid": true,
+    "receiptNumber": "295/8/224/151226",
+    "targetCompanyTotal": 400.0,
+    "receiptDate": "15/12/2026",
+    "receiptTime": "21:58",
+    "extractedProducts": [
+     {
+      "name": "كادبورى ديرى ميلك كادبورى ديرى ميلك شوكولاته 90جم",
+      "price": 100.0,
+      "quantity": 4,
+      "isTargetCompany": true,
+      "barcode": "6221000000014",
+      "discountAmount": 0.0,
+      "discountPercent": 0.0,
+      "totalPrice": 400.0,
+      "isUnitNormalized": true
+     },
+     {
+      "name": "زيت ذرة",
+      "price": 195.0,
+      "quantity": 1,
+      "isTargetCompany": false,
+      "barcode": "",
+      "discountAmount": 0.0,
+      "discountPercent": 0.0,
+      "totalPrice": 195.0,
+      "isUnitNormalized": true
+     }
+    ],
+    "storeChainDetected": "فتح الله ماركت",
+    "branchDetected": "عجمي ستار",
+    "isBranchMatched": true,
+    "message": "تم التحقق من الفاتورة ومطابقة العرض الترويجي بنجاح (مشتريات 350).",
+    "unfulfilledConditions": [],
+    "chancesEarned": 1,
+    "matchedRuleId": "r350",
+    "matchedRuleIds": [],
+    "matchedRuleTitle": "مشتريات 350",
+    "matchedRewardValue": "لفة",
+    "matchedRewardAmount": 0.0,
+    "matchedRewardType": "game_spin",
+    "isHandwritten": false,
+    "isThermalPosReceipt": true,
+    "isTampered": false,
+    "isScreenCapture": false,
+    "fraudRiskScore": 0,
+    "fraudReasons": [],
+    "storeId": "",
+    "posNumber": "",
+    "taxNumber": "",
+    "commercialReg": "",
+    "hotline": "",
+    "branchAddress": ""
+   }
+  },
+  {
+   "name": "answer with a trailing comma",
+   "imageCount": 1,
+   "campaign": {
+    "targetCompany": "كادبوري",
+    "minimumSpend": 350,
+    "requiredProducts": [
+     "كادبورى ديرى ميلك شوكولاته 90جم",
+     "مورو شوكولاتة 45 جم",
+     "سنيكرز منتشيرز 152 جم",
+     "بابلى شوكولاتة 156جم"
+    ],
+    "registeredBarcodes": [
+     "6221000000014",
+     "6221000000021",
+     "6221000000038",
+     "6221000000045"
+    ],
+    "retailChainName": "فتح الله ماركت",
+    "allowedBranches": [
+     "عجمي ستار",
+     "كفر الدوار"
+    ],
+    "isAllBranches": false,
+    "registeredBranches": [
+     {
+      "id": "fathalla_224",
+      "retailChainName": "فتح الله ماركت",
+      "branchName": "عجمي ستار",
+      "city": "الإسكندرية",
+      "branchCode": "224",
+      "address": "العجمي",
+      "receiptSignature": {
+       "storeId": "224",
+       "receiptPattern": "224/YYMMDD",
+       "headerKeywords": [
+        "فتح الله"
+       ]
+      }
+     },
+     {
+      "id": "fathalla_245",
+      "retailChainName": "فتح الله ماركت",
+      "branchName": "كفر الدوار",
+      "branchCode": "245"
+     }
+    ],
+    "campaignBranchIds": [
+     "fathalla_224",
+     "fathalla_245"
+    ],
+    "campaignBranchNames": [
+     "عجمي ستار",
+     "كفر الدوار"
+    ],
+    "startMs": 1796083200000,
+    "endMs": 1798675200000,
+    "allowMultipleChances": true,
+    "multiplierBasis": "spend",
+    "maxChancesPerReceipt": 3,
+    "promotionalRules": [
+     {
+      "id": "r350",
+      "ruleTitle": "مشتريات 350",
+      "triggerProduct": "أصناف العرض",
+      "conditionType": "by_spend",
+      "minSpend": 350,
+      "minQuantity": 1,
+      "selectedBarcodes": [
+       "6221000000014",
+       "6221000000021",
+       "6221000000038",
+       "6221000000045"
+      ],
+      "selectedProductNames": [
+       "كادبورى ديرى ميلك شوكولاته 90جم",
+       "مورو شوكولاتة 45 جم",
+       "سنيكرز منتشيرز 152 جم",
+       "بابلى شوكولاتة 156جم"
+      ],
+      "rewardType": "game_spin",
+      "rewardValue": "لفة",
+      "allowMultipliers": true,
+      "matchBrandWords": false
+     }
+    ]
+   },
+   "catalog": [
+    {
+     "barcode": "6221000000014",
+     "name": "كادبورى ديرى ميلك شوكولاته 90جم"
+    },
+    {
+     "barcode": "6221000000021",
+     "name": "مورو شوكولاتة 45 جم"
+    },
+    {
+     "barcode": "6221000000038",
+     "name": "سنيكرز منتشيرز 152 جم"
+    },
+    {
+     "barcode": "6221000000045",
+     "name": "بابلى شوكولاتة 156جم"
+    }
+   ],
+   "reading": "{\"isValid\": true, \"receiptNumber\": \"295/8/224/151226\", \"targetCompanyTotal\": 400, \"receiptDate\": \"15/12/2026\", \"receiptTime\": \"21:58\", \"storeChainDetected\": \"فتح الله ماركت\", \"branchDetected\": \"عجمي ستار\", \"isBranchMatched\": true, \"isHandwritten\": false, \"isThermalPosReceipt\": true, \"isTampered\": false, \"isScreenCapture\": false, \"chancesEarned\": 1, \"message\": \"تم قبول الفاتورة\", \"unfulfilledConditions\": [], \"extractedProducts\": [{\"name\": \"كادبورى ديرى ميلك\", \"price\": 100, \"quantity\": 4, \"barcode\": \"6221000000014\", \"isTargetCompany\": true}, {\"name\": \"زيت ذرة\", \"price\": 195, \"quantity\": 1, \"barcode\": \"\", \"isTargetCompany\": false}],}",
+   "promptSha256": "d90dc0e1a099e4b2f49b85127e1cd0c98797011fa3876765e80ab66ac95352c9",
+   "expected": {
+    "isValid": false,
+    "receiptNumber": "295/8/224/151226",
+    "targetCompanyTotal": 0.0,
+    "receiptDate": "15/12/2026",
+    "receiptTime": "21:58",
+    "extractedProducts": [],
+    "storeChainDetected": "فتح الله ماركت",
+    "branchDetected": "عجمي ستار",
+    "isBranchMatched": true,
+    "message": "إجمالي منتجات الشركة 0 ج.م، أقل من الحد الأدنى المطلوب 350 ج.م.",
+    "unfulfilledConditions": [],
+    "chancesEarned": 0,
+    "matchedRuleId": "",
+    "matchedRuleIds": [],
+    "matchedRuleTitle": "",
+    "matchedRewardValue": "",
+    "matchedRewardAmount": 0.0,
+    "matchedRewardType": "",
+    "isHandwritten": false,
+    "isThermalPosReceipt": true,
+    "isTampered": false,
+    "isScreenCapture": false,
+    "fraudRiskScore": 0,
+    "fraudReasons": [],
+    "storeId": "",
+    "posNumber": "",
+    "taxNumber": "",
+    "commercialReg": "",
+    "hotline": "",
+    "branchAddress": ""
+   }
+  },
+  {
+   "name": "answer cut in the middle",
+   "imageCount": 1,
+   "campaign": {
+    "targetCompany": "كادبوري",
+    "minimumSpend": 350,
+    "requiredProducts": [
+     "كادبورى ديرى ميلك شوكولاته 90جم",
+     "مورو شوكولاتة 45 جم",
+     "سنيكرز منتشيرز 152 جم",
+     "بابلى شوكولاتة 156جم"
+    ],
+    "registeredBarcodes": [
+     "6221000000014",
+     "6221000000021",
+     "6221000000038",
+     "6221000000045"
+    ],
+    "retailChainName": "فتح الله ماركت",
+    "allowedBranches": [
+     "عجمي ستار",
+     "كفر الدوار"
+    ],
+    "isAllBranches": false,
+    "registeredBranches": [
+     {
+      "id": "fathalla_224",
+      "retailChainName": "فتح الله ماركت",
+      "branchName": "عجمي ستار",
+      "city": "الإسكندرية",
+      "branchCode": "224",
+      "address": "العجمي",
+      "receiptSignature": {
+       "storeId": "224",
+       "receiptPattern": "224/YYMMDD",
+       "headerKeywords": [
+        "فتح الله"
+       ]
+      }
+     },
+     {
+      "id": "fathalla_245",
+      "retailChainName": "فتح الله ماركت",
+      "branchName": "كفر الدوار",
+      "branchCode": "245"
+     }
+    ],
+    "campaignBranchIds": [
+     "fathalla_224",
+     "fathalla_245"
+    ],
+    "campaignBranchNames": [
+     "عجمي ستار",
+     "كفر الدوار"
+    ],
+    "startMs": 1796083200000,
+    "endMs": 1798675200000,
+    "allowMultipleChances": true,
+    "multiplierBasis": "spend",
+    "maxChancesPerReceipt": 3,
+    "promotionalRules": [
+     {
+      "id": "r350",
+      "ruleTitle": "مشتريات 350",
+      "triggerProduct": "أصناف العرض",
+      "conditionType": "by_spend",
+      "minSpend": 350,
+      "minQuantity": 1,
+      "selectedBarcodes": [
+       "6221000000014",
+       "6221000000021",
+       "6221000000038",
+       "6221000000045"
+      ],
+      "selectedProductNames": [
+       "كادبورى ديرى ميلك شوكولاته 90جم",
+       "مورو شوكولاتة 45 جم",
+       "سنيكرز منتشيرز 152 جم",
+       "بابلى شوكولاتة 156جم"
+      ],
+      "rewardType": "game_spin",
+      "rewardValue": "لفة",
+      "allowMultipliers": true,
+      "matchBrandWords": false
+     }
+    ]
+   },
+   "catalog": [
+    {
+     "barcode": "6221000000014",
+     "name": "كادبورى ديرى ميلك شوكولاته 90جم"
+    },
+    {
+     "barcode": "6221000000021",
+     "name": "مورو شوكولاتة 45 جم"
+    },
+    {
+     "barcode": "6221000000038",
+     "name": "سنيكرز منتشيرز 152 جم"
+    },
+    {
+     "barcode": "6221000000045",
+     "name": "بابلى شوكولاتة 156جم"
+    }
+   ],
+   "reading": "{\"isValid\": true, \"receiptNumber\": \"295/8/224/151226\", \"targetCompanyTotal\": 400, \"receiptDate\": \"15/12/2026\", \"receiptTime\": \"21:58\", \"storeChainDetected\": \"فتح الله ماركت\", \"branchDetected\": \"عجمي ستار\", \"isBranchMatched\": true, \"isHandwritten\": false, \"isThermalPosReceipt\": true, \"isTampered\": false, \"isScreenCapture\": false, \"chancesEarned\": 1, \"message\": \"تم قبول الفاتورة\", \"unfulfilledConditions\": [], \"extractedProducts\": [{\"name\": \"كادبورى ديرى ميلك\", \"price\": ",
+   "promptSha256": "d90dc0e1a099e4b2f49b85127e1cd0c98797011fa3876765e80ab66ac95352c9",
+   "expected": {
+    "isValid": false,
+    "receiptNumber": "295/8/224/151226",
+    "targetCompanyTotal": 0.0,
+    "receiptDate": "15/12/2026",
+    "receiptTime": "21:58",
+    "extractedProducts": [],
+    "storeChainDetected": "فتح الله ماركت",
+    "branchDetected": "عجمي ستار",
+    "isBranchMatched": true,
+    "message": "إجمالي منتجات الشركة 0 ج.م، أقل من الحد الأدنى المطلوب 350 ج.م.",
+    "unfulfilledConditions": [],
+    "chancesEarned": 0,
+    "matchedRuleId": "",
+    "matchedRuleIds": [],
+    "matchedRuleTitle": "",
+    "matchedRewardValue": "",
+    "matchedRewardAmount": 0.0,
+    "matchedRewardType": "",
+    "isHandwritten": false,
+    "isThermalPosReceipt": true,
+    "isTampered": false,
+    "isScreenCapture": false,
+    "fraudRiskScore": 0,
+    "fraudReasons": [],
+    "storeId": "",
+    "posNumber": "",
+    "taxNumber": "",
+    "commercialReg": "",
+    "hotline": "",
+    "branchAddress": ""
+   }
+  },
+  {
+   "name": "custom instructions, no branches",
+   "imageCount": 1,
+   "campaign": {
+    "targetCompany": "كادبوري",
+    "minimumSpend": 350,
+    "requiredProducts": [
+     "كادبورى ديرى ميلك شوكولاته 90جم",
+     "مورو شوكولاتة 45 جم",
+     "سنيكرز منتشيرز 152 جم",
+     "بابلى شوكولاتة 156جم"
+    ],
+    "registeredBarcodes": [
+     "6221000000014",
+     "6221000000021",
+     "6221000000038",
+     "6221000000045"
+    ],
+    "retailChainName": "فتح الله ماركت",
+    "allowedBranches": [],
+    "isAllBranches": true,
+    "registeredBranches": [],
+    "campaignBranchIds": [
+     "fathalla_224",
+     "fathalla_245"
+    ],
+    "campaignBranchNames": [
+     "عجمي ستار",
+     "كفر الدوار"
+    ],
+    "startMs": 1796083200000,
+    "endMs": 1798675200000,
+    "allowMultipleChances": true,
+    "multiplierBasis": "spend",
+    "maxChancesPerReceipt": 3,
+    "promotionalRules": [
+     {
+      "id": "r350",
+      "ruleTitle": "مشتريات 350",
+      "triggerProduct": "أصناف العرض",
+      "conditionType": "by_spend",
+      "minSpend": 350,
+      "minQuantity": 1,
+      "selectedBarcodes": [
+       "6221000000014",
+       "6221000000021",
+       "6221000000038",
+       "6221000000045"
+      ],
+      "selectedProductNames": [
+       "كادبورى ديرى ميلك شوكولاته 90جم",
+       "مورو شوكولاتة 45 جم",
+       "سنيكرز منتشيرز 152 جم",
+       "بابلى شوكولاتة 156جم"
+      ],
+      "rewardType": "game_spin",
+      "rewardValue": "لفة",
+      "allowMultipliers": true,
+      "matchBrandWords": false
+     }
+    ],
+    "customPrompt": "افحص فاتورة {TARGET_COMPANY} في {RETAIL_CHAIN}: {REQUIRED_PRODUCTS}\n- إجمالي المنتجات يجب أن يلبي الحد الأدنى {MIN_SPEND} جنيه"
+   },
+   "catalog": [
+    {
+     "barcode": "6221000000014",
+     "name": "كادبورى ديرى ميلك شوكولاته 90جم"
+    },
+    {
+     "barcode": "6221000000021",
+     "name": "مورو شوكولاتة 45 جم"
+    },
+    {
+     "barcode": "6221000000038",
+     "name": "سنيكرز منتشيرز 152 جم"
+    },
+    {
+     "barcode": "6221000000045",
+     "name": "بابلى شوكولاتة 156جم"
+    }
+   ],
+   "reading": "{\"isValid\": true, \"receiptNumber\": \"295/8/224/151226\", \"targetCompanyTotal\": 400, \"receiptDate\": \"15/12/2026\", \"receiptTime\": \"21:58\", \"storeChainDetected\": \"فتح الله ماركت\", \"branchDetected\": \"عجمي ستار\", \"isBranchMatched\": true, \"isHandwritten\": false, \"isThermalPosReceipt\": true, \"isTampered\": false, \"isScreenCapture\": false, \"chancesEarned\": 1, \"message\": \"تم قبول الفاتورة\", \"unfulfilledConditions\": [], \"extractedProducts\": [{\"name\": \"كادبورى ديرى ميلك\", \"price\": 100, \"quantity\": 4, \"barcode\": \"6221000000014\", \"isTargetCompany\": true}, {\"name\": \"زيت ذرة\", \"price\": 195, \"quantity\": 1, \"barcode\": \"\", \"isTargetCompany\": false}]}",
+   "promptSha256": "7a5e05e36ceef6b2160e786e673056fe81408c585bad980bccf5043dbcb815e2",
+   "expected": {
+    "isValid": true,
+    "receiptNumber": "295/8/224/151226",
+    "targetCompanyTotal": 400.0,
+    "receiptDate": "15/12/2026",
+    "receiptTime": "21:58",
+    "extractedProducts": [
+     {
+      "name": "كادبورى ديرى ميلك كادبورى ديرى ميلك شوكولاته 90جم",
+      "price": 100.0,
+      "quantity": 4,
+      "isTargetCompany": true,
+      "barcode": "6221000000014",
+      "discountAmount": 0.0,
+      "discountPercent": 0.0,
+      "totalPrice": 400.0,
+      "isUnitNormalized": true
+     },
+     {
+      "name": "زيت ذرة",
+      "price": 195.0,
+      "quantity": 1,
+      "isTargetCompany": false,
+      "barcode": "",
+      "discountAmount": 0.0,
+      "discountPercent": 0.0,
+      "totalPrice": 195.0,
+      "isUnitNormalized": true
+     }
+    ],
+    "storeChainDetected": "فتح الله ماركت",
+    "branchDetected": "عجمي ستار",
+    "isBranchMatched": true,
+    "message": "تم التحقق من الفاتورة ومطابقة العرض الترويجي بنجاح (مشتريات 350).",
+    "unfulfilledConditions": [],
+    "chancesEarned": 1,
+    "matchedRuleId": "r350",
+    "matchedRuleIds": [],
+    "matchedRuleTitle": "مشتريات 350",
+    "matchedRewardValue": "لفة",
+    "matchedRewardAmount": 0.0,
+    "matchedRewardType": "game_spin",
+    "isHandwritten": false,
+    "isThermalPosReceipt": true,
+    "isTampered": false,
+    "isScreenCapture": false,
+    "fraudRiskScore": 0,
+    "fraudReasons": [],
+    "storeId": "",
+    "posNumber": "",
+    "taxNumber": "",
+    "commercialReg": "",
+    "hotline": "",
+    "branchAddress": ""
+   }
+  },
+  {
+   "name": "custom instructions, no minimum, long catalog",
+   "imageCount": 1,
+   "campaign": {
+    "targetCompany": "كادبوري",
+    "minimumSpend": 0,
+    "requiredProducts": [
+     "كادبورى ديرى ميلك شوكولاته 90جم",
+     "مورو شوكولاتة 45 جم",
+     "سنيكرز منتشيرز 152 جم",
+     "بابلى شوكولاتة 156جم"
+    ],
+    "registeredBarcodes": [],
+    "retailChainName": "فتح الله ماركت",
+    "allowedBranches": [
+     "عجمي ستار",
+     "كفر الدوار"
+    ],
+    "isAllBranches": false,
+    "registeredBranches": [
+     {
+      "id": "fathalla_224",
+      "retailChainName": "فتح الله ماركت",
+      "branchName": "عجمي ستار",
+      "city": "الإسكندرية",
+      "branchCode": "224",
+      "address": "العجمي",
+      "receiptSignature": {
+       "storeId": "224",
+       "receiptPattern": "224/YYMMDD",
+       "headerKeywords": [
+        "فتح الله"
+       ]
+      }
+     },
+     {
+      "id": "fathalla_245",
+      "retailChainName": "فتح الله ماركت",
+      "branchName": "كفر الدوار",
+      "branchCode": "245"
+     }
+    ],
+    "campaignBranchIds": [
+     "fathalla_224",
+     "fathalla_245"
+    ],
+    "campaignBranchNames": [
+     "عجمي ستار",
+     "كفر الدوار"
+    ],
+    "startMs": 1796083200000,
+    "endMs": 1798675200000,
+    "allowMultipleChances": true,
+    "multiplierBasis": "quantity",
+    "maxChancesPerReceipt": 3,
+    "promotionalRules": [
+     {
+      "id": "r350",
+      "ruleTitle": "مشتريات 350",
+      "triggerProduct": "أصناف العرض",
+      "conditionType": "by_spend",
+      "minSpend": 350,
+      "minQuantity": 1,
+      "selectedBarcodes": [
+       "6221000000014",
+       "6221000000021",
+       "6221000000038",
+       "6221000000045"
+      ],
+      "selectedProductNames": [
+       "كادبورى ديرى ميلك شوكولاته 90جم",
+       "مورو شوكولاتة 45 جم",
+       "سنيكرز منتشيرز 152 جم",
+       "بابلى شوكولاتة 156جم"
+      ],
+      "rewardType": "game_spin",
+      "rewardValue": "لفة",
+      "allowMultipliers": true,
+      "matchBrandWords": false
+     }
+    ],
+    "customPrompt": "افحص {BRANCHES}\n- إجمالي المنتجات يجب أن يلبي الحد الأدنى {MIN_SPEND} جنيه",
+    "registeredProductCount": 900
+   },
+   "catalog": [
+    {
+     "barcode": "6221000000014",
+     "name": "كادبورى ديرى ميلك شوكولاته 90جم"
+    },
+    {
+     "barcode": "6221000000021",
+     "name": "مورو شوكولاتة 45 جم"
+    },
+    {
+     "barcode": "6221000000038",
+     "name": "سنيكرز منتشيرز 152 جم"
+    },
+    {
+     "barcode": "6221000000045",
+     "name": "بابلى شوكولاتة 156جم"
+    }
+   ],
+   "reading": "{\"isValid\": true, \"receiptNumber\": \"295/8/224/151226\", \"targetCompanyTotal\": 400, \"receiptDate\": \"15/12/2026\", \"receiptTime\": \"21:58\", \"storeChainDetected\": \"فتح الله ماركت\", \"branchDetected\": \"عجمي ستار\", \"isBranchMatched\": true, \"isHandwritten\": false, \"isThermalPosReceipt\": true, \"isTampered\": false, \"isScreenCapture\": false, \"chancesEarned\": 1, \"message\": \"تم قبول الفاتورة\", \"unfulfilledConditions\": [], \"extractedProducts\": [{\"name\": \"كادبورى ديرى ميلك\", \"price\": 100, \"quantity\": 4, \"barcode\": \"6221000000014\", \"isTargetCompany\": true}, {\"name\": \"زيت ذرة\", \"price\": 195, \"quantity\": 1, \"barcode\": \"\", \"isTargetCompany\": false}]}",
+   "promptSha256": "4fc8c924bbe56bfbf6d5c1f87b3d8a8b2de5218f3b034aef85e41cb6fe4a3814",
+   "expected": {
+    "isValid": true,
+    "receiptNumber": "295/8/224/151226",
+    "targetCompanyTotal": 400.0,
+    "receiptDate": "15/12/2026",
+    "receiptTime": "21:58",
+    "extractedProducts": [
+     {
+      "name": "كادبورى ديرى ميلك كادبورى ديرى ميلك شوكولاته 90جم",
+      "price": 100.0,
+      "quantity": 4,
+      "isTargetCompany": true,
+      "barcode": "6221000000014",
+      "discountAmount": 0.0,
+      "discountPercent": 0.0,
+      "totalPrice": 400.0,
+      "isUnitNormalized": true
+     },
+     {
+      "name": "زيت ذرة",
+      "price": 195.0,
+      "quantity": 1,
+      "isTargetCompany": false,
+      "barcode": "",
+      "discountAmount": 0.0,
+      "discountPercent": 0.0,
+      "totalPrice": 195.0,
+      "isUnitNormalized": true
+     }
+    ],
+    "storeChainDetected": "فتح الله ماركت",
+    "branchDetected": "عجمي ستار",
+    "isBranchMatched": true,
+    "message": "تم التحقق من الفاتورة ومطابقة العرض الترويجي بنجاح (مشتريات 350).",
+    "unfulfilledConditions": [],
+    "chancesEarned": 1,
+    "matchedRuleId": "r350",
+    "matchedRuleIds": [],
+    "matchedRuleTitle": "مشتريات 350",
+    "matchedRewardValue": "لفة",
+    "matchedRewardAmount": 0.0,
+    "matchedRewardType": "game_spin",
+    "isHandwritten": false,
+    "isThermalPosReceipt": true,
+    "isTampered": false,
+    "isScreenCapture": false,
+    "fraudRiskScore": 0,
+    "fraudReasons": [],
+    "storeId": "",
+    "posNumber": "",
+    "taxNumber": "",
+    "commercialReg": "",
+    "hotline": "",
+    "branchAddress": ""
+   }
+  },
+  {
+   "name": "personal care rules",
+   "imageCount": 1,
+   "campaign": {
+    "targetCompany": "يونيليفر",
+    "minimumSpend": 0,
+    "requiredProducts": [
+     "ريكسونا رول اون"
+    ],
+    "registeredBarcodes": [
+     "6221000000014",
+     "6221000000021",
+     "6221000000038",
+     "6221000000045"
+    ],
+    "retailChainName": "فتح الله ماركت",
+    "allowedBranches": [
+     "عجمي ستار",
+     "كفر الدوار"
+    ],
+    "isAllBranches": false,
+    "registeredBranches": [
+     {
+      "id": "fathalla_224",
+      "retailChainName": "فتح الله ماركت",
+      "branchName": "عجمي ستار",
+      "city": "الإسكندرية",
+      "branchCode": "224",
+      "address": "العجمي",
+      "receiptSignature": {
+       "storeId": "224",
+       "receiptPattern": "224/YYMMDD",
+       "headerKeywords": [
+        "فتح الله"
+       ]
+      }
+     },
+     {
+      "id": "fathalla_245",
+      "retailChainName": "فتح الله ماركت",
+      "branchName": "كفر الدوار",
+      "branchCode": "245"
+     }
+    ],
+    "campaignBranchIds": [
+     "fathalla_224",
+     "fathalla_245"
+    ],
+    "campaignBranchNames": [
+     "عجمي ستار",
+     "كفر الدوار"
+    ],
+    "startMs": 1796083200000,
+    "endMs": 1798675200000,
+    "allowMultipleChances": true,
+    "multiplierBasis": "both",
+    "maxChancesPerReceipt": 3,
+    "promotionalRules": [
+     {
+      "id": "q2",
+      "ruleTitle": "ريكسونا 2",
+      "triggerProduct": "ريكسونا رول اون",
+      "conditionType": "by_quantity",
+      "minQuantity": 2,
+      "selectedProductNames": [
+       "ريكسونا رول اون 50 مل"
+      ],
+      "selectedBarcodes": [
+       "6221000000090"
+      ],
+      "rewardType": "voucher",
+      "rewardValue": "قسيمة 25",
+      "rewardAmount": 25
+     }
+    ]
+   },
+   "catalog": [
+    {
+     "barcode": "6221000000090",
+     "name": "ريكسونا رول اون 50 مل"
+    }
+   ],
+   "reading": "{\"isValid\": true, \"receiptNumber\": \"295/8/224/151226\", \"targetCompanyTotal\": 140, \"receiptDate\": \"15/12/2026\", \"receiptTime\": \"21:58\", \"storeChainDetected\": \"فتح الله ماركت\", \"branchDetected\": \"عجمي ستار\", \"isBranchMatched\": true, \"isHandwritten\": false, \"isThermalPosReceipt\": true, \"isTampered\": false, \"isScreenCapture\": false, \"chancesEarned\": 1, \"message\": \"تم قبول الفاتورة\", \"unfulfilledConditions\": [], \"extractedProducts\": [{\"name\": \"ريكسونا رول اون 50 مل\", \"price\": 70, \"quantity\": 2, \"barcode\": \"\", \"isTargetCompany\": true}]}",
+   "promptSha256": "883b7fc503156506365a8bf35f001f0ee9401b5af8787e5fbb493f39d8872a13",
+   "expected": {
+    "isValid": true,
+    "receiptNumber": "295/8/224/151226",
+    "targetCompanyTotal": 140.0,
+    "receiptDate": "15/12/2026",
+    "receiptTime": "21:58",
+    "extractedProducts": [
+     {
+      "name": "ريكسونا رول اون 50 مل",
+      "price": 70.0,
+      "quantity": 2,
+      "isTargetCompany": true,
+      "barcode": "6221000000090",
+      "discountAmount": 0.0,
+      "discountPercent": 0.0,
+      "totalPrice": 140.0,
+      "isUnitNormalized": true,
+      "barcodeSource": "catalog_fill"
+     }
+    ],
+    "storeChainDetected": "فتح الله ماركت",
+    "branchDetected": "عجمي ستار",
+    "isBranchMatched": true,
+    "message": "تم التحقق من الفاتورة ومطابقة العرض الترويجي بنجاح (ريكسونا 2).",
+    "unfulfilledConditions": [],
+    "chancesEarned": 1,
+    "matchedRuleId": "q2",
+    "matchedRuleIds": [],
+    "matchedRuleTitle": "ريكسونا 2",
+    "matchedRewardValue": "قسيمة 25",
+    "matchedRewardAmount": 25.0,
+    "matchedRewardType": "voucher",
+    "isHandwritten": false,
+    "isThermalPosReceipt": true,
+    "isTampered": false,
+    "isScreenCapture": false,
+    "fraudRiskScore": 0,
+    "fraudReasons": [],
+    "storeId": "",
+    "posNumber": "",
+    "taxNumber": "",
+    "commercialReg": "",
+    "hotline": "",
+    "branchAddress": ""
+   }
+  }
+ ]
+}
