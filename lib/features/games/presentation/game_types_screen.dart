@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:google_fonts/google_fonts.dart';
 import '../../../core/localization/locale_provider.dart';
 import '../../../core/localization/app_strings.dart';
 import '../../../core/services/game_audio_service.dart';
@@ -12,13 +11,15 @@ import 'scratch_card_screen.dart';
 import 'mystery_box_screen.dart';
 import 'direct_gift_claim_screen.dart';
 import 'choose_gift_screen.dart';
+import '../../../core/theme/admin_look.dart';
+import 'package:al_mraay/features/admin/presentation/widgets/admin_page_header.dart';
 
 class GameTypesScreen extends ConsumerWidget {
   const GameTypesScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final colorScheme = Theme.of(context).colorScheme;
+    final colorScheme = adminColors(context);
     final isAr = ref.isArabic;
     final strings = AppStrings.of(ref);
     final audioService = ref.watch(gameAudioServiceProvider);
@@ -34,41 +35,10 @@ class GameTypesScreen extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 // Page Header
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: colorScheme.primaryContainer,
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                      child: Icon(Icons.videogame_asset_rounded, color: colorScheme.primary, size: 28),
-                    ),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            strings.gameTypesTitle,
-                            style: GoogleFonts.cairo(
-                              fontSize: 24,
-                              fontWeight: FontWeight.bold,
-                              color: colorScheme.onSurface,
-                            ),
-                          ),
-                          Text(
-                            strings.gameTypesSubtitle,
-                            style: GoogleFonts.cairo(
-                              fontSize: 14,
-                              color: colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const GameSoundToggleButton(),
-                  ],
+                AdminPageHeader(
+                  title: strings.gameTypesTitle,
+                  subtitle: strings.gameTypesSubtitle,
+                  actions: const [GameSoundToggleButton()],
                 ),
                 const SizedBox(height: 20),
 
@@ -90,7 +60,8 @@ class GameTypesScreen extends ConsumerWidget {
                           children: [
                             Text(
                               isAr ? 'نظام المؤثرات الصوتية التفاعلية (Google Sound Engine)' : 'Google Material Audio Engine Active',
-                              style: GoogleFonts.cairo(
+                              style: adminText(
+                                context,
                                 fontWeight: FontWeight.bold,
                                 fontSize: 13,
                                 color: colorScheme.onSurface,
@@ -98,7 +69,8 @@ class GameTypesScreen extends ConsumerWidget {
                             ),
                             Text(
                               isAr ? 'مؤثرات صوتية ولمسية فائقة السرعة مدمجة مع كافة الألعاب والمسابقات' : 'Low-latency haptic audio synthesized for all interactive games',
-                              style: GoogleFonts.cairo(
+                              style: adminText(
+                                context,
                                 fontSize: 11,
                                 color: colorScheme.onSurfaceVariant,
                               ),
@@ -108,7 +80,7 @@ class GameTypesScreen extends ConsumerWidget {
                       ),
                       TextButton.icon(
                         icon: const Icon(Icons.tune_rounded, size: 16),
-                        label: Text(isAr ? 'إعدادات الصوت' : 'Audio Settings', style: GoogleFonts.cairo(fontSize: 12)),
+                        label: Text(isAr ? 'إعدادات الصوت' : 'Audio Settings', style: adminText(context, fontSize: 12)),
                         onPressed: () => showModalBottomSheet(
                           context: context,
                           backgroundColor: Colors.transparent,
@@ -356,7 +328,7 @@ class GameTypesScreen extends ConsumerWidget {
   }
 
   static void _showDirectGiftDemoModal(BuildContext context, bool isAr) {
-    final colorScheme = Theme.of(context).colorScheme;
+    final colorScheme = adminColors(context);
 
     showModalBottomSheet(
       context: context,
@@ -384,7 +356,7 @@ class GameTypesScreen extends ConsumerWidget {
                     margin: const EdgeInsets.only(bottom: 20),
                     decoration: BoxDecoration(
                       color: colorScheme.outlineVariant,
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: BorderRadius.circular(12),
                     ),
                   ),
                 ),
@@ -396,7 +368,7 @@ class GameTypesScreen extends ConsumerWidget {
                       padding: const EdgeInsets.all(10),
                       decoration: BoxDecoration(
                         color: colorScheme.secondaryContainer,
-                        borderRadius: BorderRadius.circular(14),
+                        borderRadius: BorderRadius.circular(12),
                       ),
                       child: Icon(Icons.redeem_rounded, color: colorScheme.secondary, size: 24),
                     ),
@@ -407,7 +379,8 @@ class GameTypesScreen extends ConsumerWidget {
                         children: [
                           Text(
                             isAr ? 'اختر سيناريو الديمو للهدية الفورية' : 'Select Direct Gift Demo Scenario',
-                            style: GoogleFonts.cairo(
+                            style: adminText(
+                              context,
                               fontSize: 18,
                               fontWeight: FontWeight.bold,
                               color: colorScheme.onSurface,
@@ -415,7 +388,8 @@ class GameTypesScreen extends ConsumerWidget {
                           ),
                           Text(
                             isAr ? 'معاينة تجربة العميل لحالات الفوز الفردي والمضاعف والسلة المجمعة' : 'Preview Single Win, Multipliers & Multi-Offer Bundles',
-                            style: GoogleFonts.cairo(
+                            style: adminText(
+                              context,
                               fontSize: 12,
                               color: colorScheme.onSurfaceVariant,
                             ),
@@ -572,13 +546,13 @@ class GameTypesScreen extends ConsumerWidget {
     VoidCallback? onPlayDemo,
     VoidCallback? onPlaySound,
   }) {
-    final colorScheme = Theme.of(context).colorScheme;
+    final colorScheme = adminColors(context);
     
     return Card(
       elevation: 0,
       color: colorScheme.surfaceContainerLow,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(16),
         side: BorderSide(
           color: colorScheme.outlineVariant.withValues(alpha: 0.6),
           width: 1,
@@ -606,16 +580,18 @@ class GameTypesScreen extends ConsumerWidget {
                     children: [
                       Text(
                         title, 
-                        style: GoogleFonts.cairo(
-                          fontSize: 20, 
-                          fontWeight: FontWeight.bold, 
+                        style: adminText(
+                          context,
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold,
                           color: colorScheme.onSurface,
                         ),
                       ),
                       Text(
                         subtitle, 
-                        style: GoogleFonts.cairo(
-                          fontSize: 14, 
+                        style: adminText(
+                          context,
+                          fontSize: 14,
                           color: colorScheme.onSurfaceVariant,
                         ),
                       ),
@@ -630,7 +606,8 @@ class GameTypesScreen extends ConsumerWidget {
                   ),
                   child: Text(
                     badgeText,
-                    style: GoogleFonts.cairo(
+                    style: adminText(
+                      context,
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
                       color: badgeTextColor,
@@ -642,7 +619,8 @@ class GameTypesScreen extends ConsumerWidget {
             const SizedBox(height: 20),
             Text(
               description,
-              style: GoogleFonts.cairo(
+              style: adminText(
+                context,
                 fontSize: 15,
                 color: colorScheme.onSurface,
                 height: 1.6,
@@ -653,14 +631,15 @@ class GameTypesScreen extends ConsumerWidget {
               padding: const EdgeInsets.all(20),
               decoration: BoxDecoration(
                 color: colorScheme.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(12),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     isAr ? 'آلية العمل:' : 'How It Works:',
-                    style: GoogleFonts.cairo(
+                    style: adminText(
+                      context,
                       fontSize: 16,
                       fontWeight: FontWeight.bold,
                       color: colorScheme.onSurfaceVariant,
@@ -685,7 +664,8 @@ class GameTypesScreen extends ConsumerWidget {
                             ),
                             child: Text(
                               '${index + 1}',
-                              style: GoogleFonts.cairo(
+                              style: adminText(
+                                context,
                                 fontSize: 12,
                                 fontWeight: FontWeight.bold,
                                 color: colorScheme.primary,
@@ -696,7 +676,8 @@ class GameTypesScreen extends ConsumerWidget {
                           Expanded(
                             child: Text(
                               step,
-                              style: GoogleFonts.cairo(
+                              style: adminText(
+                                context,
                                 fontSize: 14,
                                 color: colorScheme.onSurfaceVariant,
                               ),
@@ -755,23 +736,19 @@ class _GameDemoLaunchButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
 
     return FilledButton.icon(
       icon: const Icon(Icons.sports_esports_rounded, size: 18),
       label: Text(
         customLabel ?? (isAr ? 'تجربة اللعبة (ديمو تفاعلي)' : 'Play Game Demo (Live)'),
-        style: GoogleFonts.cairo(
+        style: adminText(
+          context,
           fontWeight: FontWeight.bold,
           fontSize: 13,
         ),
       ),
       style: FilledButton.styleFrom(
-        backgroundColor: colorScheme.primary,
-        foregroundColor: colorScheme.onPrimary,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-        elevation: 1,
       ),
       onPressed: onPressed,
     );
@@ -808,7 +785,7 @@ class _GameSoundPreviewButtonState extends State<_GameSoundPreviewButton> {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
+    final colorScheme = adminColors(context);
 
     return OutlinedButton.icon(
       icon: AnimatedSwitcher(
@@ -821,7 +798,8 @@ class _GameSoundPreviewButtonState extends State<_GameSoundPreviewButton> {
         _isPlaying
             ? (widget.isAr ? 'جاري التشغيل... 🎵' : 'Playing Sound... 🎵')
             : (widget.isAr ? 'تجربة المؤثرات الصوتية' : 'Preview Game Sound Effects'),
-        style: GoogleFonts.cairo(
+        style: adminText(
+          context,
           fontWeight: FontWeight.w600,
           fontSize: 13,
           color: _isPlaying ? colorScheme.primary : null,
@@ -830,7 +808,6 @@ class _GameSoundPreviewButtonState extends State<_GameSoundPreviewButton> {
       style: OutlinedButton.styleFrom(
         backgroundColor: _isPlaying ? colorScheme.primaryContainer.withValues(alpha: 0.3) : null,
         side: BorderSide(color: _isPlaying ? colorScheme.primary : colorScheme.outlineVariant),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
       ),
       onPressed: _triggerPlay,
@@ -861,7 +838,7 @@ class _DemoScenarioTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
+    final colorScheme = adminColors(context);
 
     return Material(
       color: Colors.transparent,
@@ -900,7 +877,8 @@ class _DemoScenarioTile extends StatelessWidget {
                   children: [
                     Text(
                       title,
-                      style: GoogleFonts.cairo(
+                      style: adminText(
+                        context,
                         fontSize: 15,
                         fontWeight: FontWeight.bold,
                         color: colorScheme.onSurface,
@@ -908,7 +886,8 @@ class _DemoScenarioTile extends StatelessWidget {
                     ),
                     Text(
                       subtitle,
-                      style: GoogleFonts.cairo(
+                      style: adminText(
+                        context,
                         fontSize: 12,
                         color: colorScheme.onSurfaceVariant,
                       ),
@@ -921,14 +900,15 @@ class _DemoScenarioTile extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
                   color: isHighlighted ? colorScheme.primary : colorScheme.surfaceContainerHighest,
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(12),
                 ),
                 child: Text(
                   badgeText,
-                  style: GoogleFonts.cairo(
+                  style: adminText(
+                    context,
                     fontSize: 11,
                     fontWeight: FontWeight.bold,
-                    color: isHighlighted ? Colors.white : colorScheme.onSurfaceVariant,
+                    color: isHighlighted ? colorScheme.onPrimary : colorScheme.onSurfaceVariant,
                   ),
                 ),
               ),

@@ -439,7 +439,6 @@ class _PortalCredentialsDialogState extends ConsumerState<PortalCredentialsDialo
                     ? 'لو غيّرته، اضغط «باسورد جديد» عشان يتحفظ.'
                     : 'To change it, press «New password» to save it.',
                 prefixIcon: const Icon(Icons.person_outline_rounded),
-                border: const OutlineInputBorder(),
               ),
             ),
             const SizedBox(height: 16),
@@ -496,7 +495,6 @@ class _PortalCredentialsDialogState extends ConsumerState<PortalCredentialsDialo
                 decoration: InputDecoration(
                   labelText: isAr ? 'اسم مستخدم الحملة' : 'Campaign username',
                   prefixIcon: const Icon(Icons.person_outline_rounded),
-                  border: const OutlineInputBorder(),
                 ),
               ),
               const SizedBox(height: 16),
