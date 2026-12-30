@@ -60,6 +60,7 @@ EventModel _event({
   List<String> branches = const [],
   bool all = false,
   PromotionalRuleItem? rule,
+  List<PromotionalRuleItem>? rules,
 }) =>
     EventModel(
       id: 'ev',
@@ -73,7 +74,7 @@ EventModel _event({
       branchIds: ids,
       branchNames: branches,
       isAllBranches: all,
-      promotionalRules: [rule ?? _rule(names: const ['P1', 'P2', 'P3'])],
+      promotionalRules: rules ?? [rule ?? _rule(names: const ['P1', 'P2', 'P3'])],
     );
 
 class _LateBranches extends Fake implements RetailChainsService {
@@ -265,6 +266,20 @@ void main() {
     expect(find.text('P109'), findsOneWidget);
     await _tap(t, find.text('أقل'));
     expect(find.text('P6'), findsNothing);
+  });
+
+  testWidgets('two offers with the same id open their lists one by one', (t) async {
+    await _show(
+      t,
+      _event(rules: [
+        _rule(names: [for (var i = 1; i <= 7; i++) 'A$i']),
+        _rule(names: [for (var i = 1; i <= 8; i++) 'B$i']),
+      ]),
+    );
+    await _tap(t, find.text('الكل (7)'));
+    expect(find.text('A7'), findsOneWidget);
+    expect(find.text('B8'), findsNothing);
+    expect(find.text('الكل (8)'), findsOneWidget);
   });
 
   testWidgets('the web link keeps its one line of branches and its sentence', (t) async {

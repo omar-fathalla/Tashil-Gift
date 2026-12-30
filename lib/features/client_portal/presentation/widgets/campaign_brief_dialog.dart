@@ -87,7 +87,8 @@ class _CampaignBriefDialogState extends ConsumerState<CampaignBriefDialog> {
   List<BranchModel> _dbBranches = const [];
   bool _branchesRequested = false;
 
-  /// TAG-311: the offers whose whole product list the rep opened.
+  /// TAG-311: the offers whose whole product list the rep opened, by place and
+  /// id: two offers of a campaign can have the same id.
   final Set<String> _openProductLists = {};
 
   /// Loads branch docs once (only for multi-chain campaigns) so chain
@@ -268,14 +269,14 @@ class _CampaignBriefDialogState extends ConsumerState<CampaignBriefDialog> {
               ),
             )
           else
-            ...rules.map(
-              (rule) => _buildRuleCard(
+            for (final (index, rule) in rules.indexed)
+              _buildRuleCard(
                 context: context,
                 strings: strings,
                 rule: rule,
+                index: index,
                 currencySymbol: currencySymbol,
               ),
-            ),
           // TAG-289: in the app the first card already has the branches and the
           // minimum spend.
           if (!RepAppScope.of(context)) ...[
@@ -608,11 +609,11 @@ class _CampaignBriefDialogState extends ConsumerState<CampaignBriefDialog> {
   Widget _buildConditionLines(
     BuildContext context,
     AppStrings strings,
-    PromotionalRuleItem rule,
+    String offerKey,
     RuleConditionLines lines,
   ) {
     final textTheme = Theme.of(context).textTheme;
-    final open = _openProductLists.contains(rule.id);
+    final open = _openProductLists.contains(offerKey);
     final long = lines.items.length > _shortListLength;
     final shown = long && !open ? lines.items.take(_shortListLength) : lines.items;
     return Column(
@@ -624,9 +625,9 @@ class _CampaignBriefDialogState extends ConsumerState<CampaignBriefDialog> {
         for (final item in shown) _bullet(context, item),
         if (long)
           TextButton(
-            key: ValueKey('rep_guide_products_${rule.id}'),
+            key: ValueKey('rep_guide_products_$offerKey'),
             onPressed: () => setState(
-              () => open ? _openProductLists.remove(rule.id) : _openProductLists.add(rule.id),
+              () => open ? _openProductLists.remove(offerKey) : _openProductLists.add(offerKey),
             ),
             child: Text(
               open ? strings.repGuideShowLess : strings.repGuideShowAll(lines.items.length),
@@ -687,6 +688,7 @@ class _CampaignBriefDialogState extends ConsumerState<CampaignBriefDialog> {
     required BuildContext context,
     required AppStrings strings,
     required PromotionalRuleItem rule,
+    required int index,
     required String currencySymbol,
   }) {
     final isExplicitVoucher = rule.rewardType == 'voucher' ||
@@ -736,7 +738,7 @@ class _CampaignBriefDialogState extends ConsumerState<CampaignBriefDialog> {
             title: strings.repGuideCondition(app: app),
             subtitle: ruleConditionText(strings, rule, currencySymbol, app: app),
             subtitleWidget:
-                lines == null ? null : _buildConditionLines(context, strings, rule, lines),
+                lines == null ? null : _buildConditionLines(context, strings, '$index:${rule.id}', lines),
             alignment: lines == null ? CrossAxisAlignment.center : CrossAxisAlignment.start,
           ),
           _row(
