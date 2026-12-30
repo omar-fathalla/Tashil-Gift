@@ -239,6 +239,34 @@ void main() {
       expect(handled.last, isFalse);
     }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
+    testWidgets('on the right in Arabic, on the left in English', (t) async {
+      await _open(t);
+      expect(t.getCenter(_key(E2eIds.repMenu)).dx, greaterThan(300));
+      await _menu(t);
+      expect(t.getRect(find.byType(Drawer)).right, 412);
+      await _open(t, lang: 'en');
+      expect(t.getCenter(_key(E2eIds.repMenu)).dx, lessThan(100));
+    });
+
+    testWidgets('opens the guide, without its own gift and receipt buttons', (t) async {
+      await _open(t);
+      await _menu(t, E2eIds.promoterBrief);
+      expect(find.byType(CampaignBriefDialog), findsOneWidget);
+      expect(find.byType(Drawer), findsNothing);
+      expect(find.text('أرصدة الهدايا والفواتير'), findsNothing);
+      expect(t.takeException(), isNull);
+    });
+
+    testWidgets('opens the receipts log on the own branch, no other to pick', (t) async {
+      await _open(t);
+      await _menu(t, E2eIds.promoterInvoices);
+      expect(find.byType(PromoterInvoicesDialog), findsOneWidget);
+      expect(find.text('سجل الفواتير'), findsWidgets);
+      expect(find.text('كل الفروع'), findsNothing);
+      expect(find.text('سموحة'), findsNothing);
+      expect(t.takeException(), isNull);
+    });
+
     for (final lang in ['ar', 'en', 'hi']) {
       testWidgets('TAG-296: back leaves the app after a touch on the menu side ($lang)', (t) async {
         final handled = <bool>[];
@@ -277,34 +305,6 @@ void main() {
         expect(find.byType(ClientReceiptUploadScreen), findsOneWidget);
       }, variant: TargetPlatformVariant.only(TargetPlatform.android));
     }
-
-    testWidgets('on the right in Arabic, on the left in English', (t) async {
-      await _open(t);
-      expect(t.getCenter(_key(E2eIds.repMenu)).dx, greaterThan(300));
-      await _menu(t);
-      expect(t.getRect(find.byType(Drawer)).right, 412);
-      await _open(t, lang: 'en');
-      expect(t.getCenter(_key(E2eIds.repMenu)).dx, lessThan(100));
-    });
-
-    testWidgets('opens the guide, without its own gift and receipt buttons', (t) async {
-      await _open(t);
-      await _menu(t, E2eIds.promoterBrief);
-      expect(find.byType(CampaignBriefDialog), findsOneWidget);
-      expect(find.byType(Drawer), findsNothing);
-      expect(find.text('أرصدة الهدايا والفواتير'), findsNothing);
-      expect(t.takeException(), isNull);
-    });
-
-    testWidgets('opens the receipts log on the own branch, no other to pick', (t) async {
-      await _open(t);
-      await _menu(t, E2eIds.promoterInvoices);
-      expect(find.byType(PromoterInvoicesDialog), findsOneWidget);
-      expect(find.text('سجل الفواتير'), findsWidgets);
-      expect(find.text('كل الفروع'), findsNothing);
-      expect(find.text('سموحة'), findsNothing);
-      expect(t.takeException(), isNull);
-    });
 
     testWidgets('changing the branch asks only when something is typed', (t) async {
       await _open(t);
