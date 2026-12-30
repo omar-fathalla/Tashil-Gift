@@ -31,6 +31,9 @@ class _BranchCodesScreenState extends ConsumerState<BranchCodesScreen> {
   String? _chainId;
   bool _failed = false;
 
+  /// The server answered and said no: not a network problem.
+  bool _refused = false;
+
   /// One action at a time; the buttons wait.
   bool _busy = false;
   int _request = 0;
@@ -53,7 +56,13 @@ class _BranchCodesScreenState extends ConsumerState<BranchCodesScreen> {
       });
     } catch (e) {
       debugPrint('[BranchCodes] load failed: $e');
-      if (mounted && request == _request) setState(() => _failed = true);
+      if (!mounted || request != _request) return;
+      setState(() {
+        _failed = true;
+        _refused =
+            e is FirebaseFunctionsException &&
+            const {'unauthenticated', 'permission-denied'}.contains(e.code);
+      });
     }
   }
 
@@ -238,7 +247,10 @@ class _BranchCodesScreenState extends ConsumerState<BranchCodesScreen> {
 
   Widget _error() => Column(
     children: [
-      Text(_strings.repSignInNoAnswer, textAlign: TextAlign.center),
+      Text(
+        _refused ? _strings.branchCodesRefused : _strings.repSignInNoAnswer,
+        textAlign: TextAlign.center,
+      ),
       const SizedBox(height: 16),
       FilledButton.tonal(
         onPressed: () {

@@ -180,9 +180,9 @@ void main() {
           await tester.pump(const Duration(milliseconds: 500));
         }
 
-        expect(find.descendant(of: rail, matching: find.text('أكواد الفروع')), superAdmin ? findsOneWidget : findsNothing);
+        expect(find.descendant(of: rail, matching: find.text('الأكواد')), superAdmin ? findsOneWidget : findsNothing);
         if (superAdmin) {
-          await open('أكواد الفروع');
+          await open('الأكواد');
           expect(find.byType(BranchCodesScreen), findsOneWidget);
           expect(tester.widget<NavigationRail>(rail).selectedIndex, 4);
         }
