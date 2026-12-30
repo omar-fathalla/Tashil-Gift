@@ -250,7 +250,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('5 من إجمالي 20'), findsOneWidget);
 
+    // Still stopped: the next try answers «no such document» first.
+    await db.doc('events/a').delete();
     await tester.pump(PendingStock.retryAfter);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('5 من إجمالي 20'), findsOneWidget);
+
     await db.doc('events/a').set(_campaign('a', [_row('b1', 'cup', 4)]).toFirestore());
     await tester.pumpAndSettle();
     expect(find.textContaining('4 من إجمالي 20'), findsOneWidget);
