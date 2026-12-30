@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../../../../core/localization/app_strings.dart';
 import '../../../../core/localization/rep_label.dart';
 import '../../../../core/widgets/rep_app_scope.dart';
 import '../../../../core/utils/receipt_photo_upload.dart';
@@ -554,6 +555,7 @@ class _UnifiedMultiCampaignClaimScreenState
       });
 
       // Show celebratory completion
+      final strings = AppStrings.fromLocale(Localizations.localeOf(context).languageCode);
       final pendingNote = pendingConsumingCampaigns.isEmpty
           ? ''
           : (Localizations.localeOf(context).languageCode == 'ar'
@@ -562,7 +564,7 @@ class _UnifiedMultiCampaignClaimScreenState
       await showWinnerCelebrationDialog(
         context: context,
         prizeName: [
-          if (allAwardedPrizeSummaries.isNotEmpty) allAwardedPrizeSummaries.join('\n• '),
+          if (allAwardedPrizeSummaries.isNotEmpty) allAwardedPrizeSummaries.map(strings.shownReward).join('\n• '),
           if (pendingNote.isNotEmpty) pendingNote,
         ].join('\n'),
         isVoucher: widget.qualifiedCampaigns.any((q) => q.resolvedIsVoucher),
@@ -624,7 +626,7 @@ class _UnifiedMultiCampaignClaimScreenState
           scrolledUnderElevation: app ? 0 : null,
           leading: IconButton(
             icon: Icon(
-              isAr ? Icons.arrow_forward_rounded : Icons.arrow_back_rounded,
+              app || !isAr ? Icons.arrow_back_rounded : Icons.arrow_forward_rounded,
             ),
             tooltip: isAr ? 'الرجوع لرفع الفاتورة' : 'Back to Upload',
             onPressed: (_isClaiming || _isClaimed) ? null : _requestLeave,
@@ -798,7 +800,7 @@ class _UnifiedMultiCampaignClaimScreenState
                           ),
                         ),
                         icon: Icon(
-                          isAr ? Icons.arrow_forward_rounded : Icons.arrow_back_rounded,
+                          app || !isAr ? Icons.arrow_back_rounded : Icons.arrow_forward_rounded,
                           size: 20,
                         ),
                         label: Text(
@@ -833,6 +835,7 @@ class _UnifiedMultiCampaignClaimScreenState
     bool isAr,
     dynamic activeCountry,
   ) {
+    final strings = AppStrings.fromLocale(Localizations.localeOf(context).languageCode);
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final campaignSlots = _voucherSlots.where((s) => s.campaignId == q.campaign.id).toList();
@@ -966,7 +969,7 @@ class _UnifiedMultiCampaignClaimScreenState
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  r.formattedPrizeSummary,
+                                  strings.shownReward(r.formattedPrizeSummary),
                                   style: GoogleFonts.cairo(
                                     fontSize: 14.5,
                                     fontWeight: FontWeight.bold,
@@ -1074,7 +1077,7 @@ class _UnifiedMultiCampaignClaimScreenState
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                q.designatedPrize,
+                                strings.shownReward(q.designatedPrize),
                                 style: GoogleFonts.cairo(
                                   fontSize: 14.5,
                                   fontWeight: FontWeight.bold,

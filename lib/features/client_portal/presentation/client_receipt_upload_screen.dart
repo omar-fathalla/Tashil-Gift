@@ -2704,7 +2704,6 @@ class _ClientReceiptUploadScreenState
 
       if (!result.isValid) {
         if (!mounted) return;
-        final activeCountry = ref.read(activeCountryProvider);
         final rawUnfulfilled = result.unfulfilledConditions.isNotEmpty
             ? result.unfulfilledConditions
             : (_activeEvent!.promotionalRules.isNotEmpty
@@ -2742,7 +2741,7 @@ class _ClientReceiptUploadScreenState
           targetCompanyTotal: result.targetCompanyTotal,
           minimumSpend: effectiveCampaignMinSpend,
           targetCompany: _activeEvent!.targetCompany,
-          currencySymbol: activeCountry.currencySymbol,
+          currencySymbol: _shownCurrency,
           unfulfilledConditions: unfulfilledList,
           isBranchMatched: result.isBranchMatched,
           storeChainDetected: result.storeChainDetected,
@@ -2785,7 +2784,7 @@ class _ClientReceiptUploadScreenState
           chips: _receiptChips(
             result,
             minimumSpend: effectiveCampaignMinSpend,
-            currency: activeCountry.currencySymbol,
+            currency: _shownCurrency,
           ),
           extraReasons: _withUnmatchedLines(
             issueKind,
@@ -3027,7 +3026,6 @@ class _ClientReceiptUploadScreenState
         } else {
           // 0 campaigns matched in multi-scan! Show aggregated report
           if (!mounted) return;
-          final activeCountry = ref.read(activeCountryProvider);
 
           final List<ValidationConditionItem> conditions = [];
           final List<String> allUnfulfilled = [];
@@ -3074,7 +3072,7 @@ class _ClientReceiptUploadScreenState
             chips: _receiptChips(
               result,
               minimumSpend: 0,
-              currency: activeCountry.currencySymbol,
+              currency: _shownCurrency,
             ),
             extraReasons: _withUnmatchedLines(
               ReceiptIssueKind.multiNoMatch,
@@ -3100,17 +3098,20 @@ class _ClientReceiptUploadScreenState
           totalValue < minSpendGate) {
         if (!mounted) return;
         final activeCountry = ref.read(activeCountryProvider);
+        // TAG-299: saved with the country's own symbol whatever the language;
+        // only what the rep sees follows the language.
+        String belowMinimumText(String currency) =>
+            'إجمالي مشتريات منتجات ${_activeEvent!.targetCompany} في الفاتورة ($totalValue $currency) أقل من الحد الأدنى المطلوب لدخول السحب ($minSpendGate $currency).';
         final unfulfilledList = [
-          'إجمالي مشتريات منتجات ${_activeEvent!.targetCompany} في الفاتورة ($totalValue ${activeCountry.currencySymbol}) أقل من الحد الأدنى المطلوب لدخول السحب ($minSpendGate ${activeCountry.currencySymbol}).',
+          belowMinimumText(activeCountry.currencySymbol),
         ];
         final conditions = [
           ValidationConditionItem(
             title: 'الحد الأدنى لقيمة المشتريات',
-            description: unfulfilledList.first,
+            description: belowMinimumText(_shownCurrency),
             icon: Icons.price_check_rounded,
             isMet: false,
-            value:
-                '$totalValue / $minSpendGate ${activeCountry.currencySymbol}',
+            value: '$totalValue / $minSpendGate $_shownCurrency',
           ),
         ];
 
@@ -3142,7 +3143,7 @@ class _ClientReceiptUploadScreenState
           chips: _receiptChips(
             result,
             minimumSpend: minSpendGate,
-            currency: activeCountry.currencySymbol,
+            currency: _shownCurrency,
           ),
           extraReasons: conditions.map((c) => c.description).toList(),
         );
@@ -3164,7 +3165,6 @@ class _ClientReceiptUploadScreenState
           _activeEvent!.promotionalRules.isNotEmpty &&
           matchedRulesList.isEmpty) {
         if (!mounted) return;
-        final activeCountry = ref.read(activeCountryProvider);
         final unfulfilledPromoList =
             PromotionalRuleMatcher.getUnfulfilledPromotionReasons(
               result: result,
@@ -3230,7 +3230,7 @@ class _ClientReceiptUploadScreenState
           chips: _receiptChips(
             result,
             minimumSpend: minSpendGate,
-            currency: activeCountry.currencySymbol,
+            currency: _shownCurrency,
           ),
           extraReasons: _withUnmatchedLines(
             ReceiptIssueKind.promoNotMet,
@@ -4072,6 +4072,11 @@ class _ClientReceiptUploadScreenState
 
   bool get _isAr => ref.read(localeProvider).languageCode == 'ar';
 
+  /// The currency as the rep reads it: «ج.م» in Arabic, EGP otherwise.
+  String get _shownCurrency => ref
+      .read(activeCountryProvider)
+      .currencySymbolFor(ref.read(localeProvider).languageCode);
+
   void _clearPhotosForRetake() {
     if (!mounted) return;
     setState(() {
@@ -4157,7 +4162,7 @@ class _ClientReceiptUploadScreenState
         );
       }
     }
-    final currency = ref.read(activeCountryProvider).currencySymbol;
+    final currency = _shownCurrency;
     final uncounted = scan != null && _showsUncountedItems(kind)
         ? UncountedItems.of(
             products: scan.extractedProducts,
@@ -4516,7 +4521,7 @@ class _ClientReceiptUploadScreenState
       details: duplicateReceiptDetails(
         dup,
         isAr: _isAr,
-        currency: ref.read(activeCountryProvider).currencySymbol,
+        currency: _shownCurrency,
       ),
     );
   }
@@ -4556,7 +4561,6 @@ class _ClientReceiptUploadScreenState
           campaigns: campaigns,
         ) &&
         _takeCatalogRetry()) {
-      final cur = ref.read(activeCountryProvider).currencySymbol;
       _recordRejectedReceipt(
         result: result,
         allBytesList: allBytesList,
@@ -4572,7 +4576,7 @@ class _ClientReceiptUploadScreenState
         chips: _receiptChips(
           result,
           minimumSpend: _closestSpendThreshold(campaigns),
-          currency: cur,
+          currency: _shownCurrency,
         ),
         extraReasons: _withUnmatchedLines(
           ReceiptIssueKind.catalogRetry,
@@ -4590,6 +4594,7 @@ class _ClientReceiptUploadScreenState
     if (miss == null) return false;
     _lastNearMiss = miss.toJson();
     final cur = ref.read(activeCountryProvider).currencySymbol;
+    final shown = _shownCurrency;
     _recordRejectedReceipt(
       result: result,
       allBytesList: allBytesList,
@@ -4602,11 +4607,11 @@ class _ClientReceiptUploadScreenState
     _showIssue(
       ReceiptIssueKind.nearMissRetake,
       scan: result,
-      chips: _receiptChips(result, minimumSpend: miss.threshold, currency: cur),
+      chips: _receiptChips(result, minimumSpend: miss.threshold, currency: shown),
       extraReasons: [
         _isAr
-            ? 'قرينا إجمالي منتجات العرض ${miss.total.toStringAsFixed(2)} $cur، والمطلوب ${miss.threshold.toStringAsFixed(2)} $cur. الفرق صغير، وغالباً سعر اتقرا غلط من الصورة.'
-            : 'We read ${miss.total.toStringAsFixed(2)} $cur of offer products; ${miss.threshold.toStringAsFixed(2)} $cur is needed. The gap is small and is often a misread price.',
+            ? 'قرينا إجمالي منتجات العرض ${miss.total.toStringAsFixed(2)} $shown، والمطلوب ${miss.threshold.toStringAsFixed(2)} $shown. الفرق صغير، وغالباً سعر اتقرا غلط من الصورة.'
+            : 'We read ${miss.total.toStringAsFixed(2)} $shown of offer products; ${miss.threshold.toStringAsFixed(2)} $shown is needed. The gap is small and is often a misread price.',
       ],
       onPrimary: _clearPhotosForRetake,
     );
@@ -4700,7 +4705,7 @@ class _ClientReceiptUploadScreenState
       unmatchedLineReasons(
         lines,
         isArabic: _isAr,
-        currency: ref.read(activeCountryProvider).currencySymbol,
+        currency: _shownCurrency,
       ),
     );
   }

@@ -777,6 +777,8 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
     final screen = MediaQuery.sizeOf(context);
     final hideHeader = screen.height < 400 && screen.width >= 560;
 
+    final strings = AppStrings.fromLocale(ref.watch(localeProvider).languageCode);
+
     return PopScope(
       canPop: widget.isDemo || _remainingChances <= 0 || _tierOutOfStock,
       onPopInvokedWithResult: (didPop, _) {
@@ -786,14 +788,14 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
         backgroundColor: appTheme.colorScheme.surface,
         appBar: hideHeader
             ? null
-            : const SwitchPointHeader(
-                subtitle: 'عجلة الحظ التفاعلية — السحب الفوري',
-                customActions: [
+            : SwitchPointHeader(
+                subtitle: strings.wheelSubtitle,
+                customActions: const [
                   GameSoundToggleButton(),
                 ],
               ),
         body: Directionality(
-          textDirection: TextDirection.rtl,
+          textDirection: strings.isAr ? TextDirection.rtl : TextDirection.ltr,
           // The header's own SafeArea is gone with it.
           child: SafeArea(
             top: hideHeader,
@@ -836,13 +838,17 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
     const gap = 16.0;
     final wheel = KeyedSubtree(
       key: _wheelKey,
-      child: PrizeWheel(
-        items: _displayItems,
-        selected: selected.stream,
-        palette: palette,
-        spinning: _isSpinning,
-        onAnimationEnd: _onWheelStopped,
-        onSliceFocused: RepAppScope.of(context) ? _onSliceFocused : null,
+      // TAG-299: the page turns with the language, the drawing never does.
+      child: Directionality(
+        textDirection: TextDirection.rtl,
+        child: PrizeWheel(
+          items: _displayItems,
+          selected: selected.stream,
+          palette: palette,
+          spinning: _isSpinning,
+          onAnimationEnd: _onWheelStopped,
+          onSliceFocused: RepAppScope.of(context) ? _onSliceFocused : null,
+        ),
       ),
     );
 
@@ -933,6 +939,7 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
     final textTheme = Theme.of(context).textTheme;
     final hintStyle = (compact ? textTheme.bodySmall : textTheme.bodyMedium)
         ?.copyWith(color: colorScheme.onPrimaryContainer);
+    final strings = AppStrings.fromLocale(ref.watch(localeProvider).languageCode);
     final chancesCard = widget.totalChances > 1 && RepAppScope.of(context);
     // TAG-174: both hints keep their place, so nothing below moves when the
     // spin starts.
@@ -957,7 +964,7 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
         children: [
           if (chancesCard)
             ChancesCard(
-              strings: AppStrings.fromLocale(ref.watch(localeProvider).languageCode),
+              strings: strings,
               won: _wonPrizes,
               left: _remainingChances,
               boxed: false,
@@ -965,7 +972,7 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
             )
           else
           Text(
-            'مبروك! لقد تأهلت للسحب الفوري',
+            strings.wheelQualified,
             textAlign: TextAlign.center,
             style: (compact ? textTheme.titleSmall : textTheme.titleLarge)?.copyWith(
               fontWeight: FontWeight.bold,
@@ -980,7 +987,7 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
                 borderRadius: BorderRadius.circular(16),
               ),
               child: Text(
-                '🎲 الفرصة $_currentRound من إجمالي ${widget.totalChances} فرص (متبقي: $_remainingChances)',
+                '🎲 ${strings.gameChanceOf(_currentRound, widget.totalChances, _remainingChances)}',
                 textAlign: TextAlign.center,
                 style: textTheme.labelMedium?.copyWith(
                   fontWeight: FontWeight.bold,
@@ -993,13 +1000,13 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
             children: [
               hint(
                 widget.totalChances > 1 && !chancesCard
-                    ? 'اسحب العجلة لاستخدام الفرصة رقم ($_currentRound)'
-                    : 'اضغط على زر "لف العجلة" لتدوير العجلة وربح هديتك فوراً',
+                    ? strings.wheelUseChance(_currentRound)
+                    : strings.wheelPressHint,
                 visible: !_isSpinning,
               ),
-              hint('العجلة تدور الآن... ترقّب هديتك القيمة!', visible: _isSpinning && !_slowConnection),
+              hint(strings.wheelSpinningHint, visible: _isSpinning && !_slowConnection),
               hint(
-                AppStrings.fromLocale(ref.watch(localeProvider).languageCode).wheelSlowConnection,
+                strings.wheelSlowConnection,
                 visible: _isSpinning && _slowConnection,
               ),
             ],
@@ -1011,6 +1018,7 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
 
   /// The spin button, or the confirmation once every chance is used.
   Widget _buildAction(BuildContext context) {
+    final strings = AppStrings.fromLocale(ref.watch(localeProvider).languageCode);
     final colorScheme = Theme.of(context).colorScheme;
     if (_gamePlayed) {
       return Container(
@@ -1026,7 +1034,7 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
             Icon(Icons.check_circle_rounded, color: colorScheme.onPrimaryContainer),
             Flexible(
               child: Text(
-                'تم استلام الجائزة بنجاح',
+                strings.wheelPrizeReceived,
                 style: Theme.of(context).textTheme.titleSmall?.copyWith(
                       fontWeight: FontWeight.bold,
                       color: colorScheme.onPrimaryContainer,
@@ -1046,16 +1054,18 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
         );
       },
       child: Tooltip(
-        message: 'اضغط هنا لتدوير العجلة الفائزة',
+        message: strings.wheelTooltip,
         waitDuration: const Duration(milliseconds: 400),
         // Below the button it would cover the logos.
         preferBelow: false,
         child: Container(
           constraints: const BoxConstraints(maxWidth: 320),
           child: M3ActionButton(
+            loadingLabel: strings.gameWorking,
+            successLabel: strings.gameDone,
             label: _isSpinning
-                ? RepLabel.spinning.or(context, 'العجلة تدور الآن...')
-                : RepLabel.spin.or(context, 'لف العجلة واربح!'),
+                ? RepLabel.spinning.or(context, strings.wheelSpinningButton)
+                : RepLabel.spin.or(context, strings.wheelSpinButton),
             icon: _isSpinning ? Icons.refresh_rounded : Icons.play_arrow_rounded,
             isLoading: _isSpinning,
             variant: M3ButtonVariant.filled,
@@ -1067,6 +1077,7 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
   }
 
   Widget _buildNoGifts(BuildContext context) {
+    final strings = AppStrings.fromLocale(ref.watch(localeProvider).languageCode);
     final colorScheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
     return Center(
@@ -1086,9 +1097,7 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
               Icon(Icons.inventory_2_outlined, size: 48, color: colorScheme.error),
               const SizedBox(height: 16),
               Text(
-                _tierOutOfStock
-                    ? 'عذراً، نفدت هدايا العرض الذي حققته الفاتورة في هذا الفرع'
-                    : 'عذراً، نفدت كمية الهدايا في هذا الفرع حالياً',
+                strings.wheelNoGiftsTitle(tier: _tierOutOfStock),
                 textAlign: TextAlign.center,
                 style: textTheme.titleMedium?.copyWith(
                   fontWeight: FontWeight.bold,
@@ -1097,7 +1106,10 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
               ),
               const SizedBox(height: 8),
               Text(
-                '${_tierOutOfStock ? 'هدايا العرض الذي حققته الفاتورة' : 'جميع أصناف الهدايا المخصصة'} لـ (${widget.branchName ?? widget.branchId ?? 'الفرع المحدد'}) رصيدها صفر حالياً. يرجى التواصل مع إدارة الحملة لإعادة تعبئة رصيد الهدايا.',
+                strings.wheelNoGiftsBody(
+                  tier: _tierOutOfStock,
+                  branch: widget.branchName ?? widget.branchId,
+                ),
                 textAlign: TextAlign.center,
                 style: textTheme.bodyMedium?.copyWith(color: colorScheme.onSurfaceVariant),
               ),
@@ -1105,7 +1117,7 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
               FilledButton.icon(
                 onPressed: () => Navigator.of(context).pop(),
                 icon: const Icon(Icons.arrow_back_rounded),
-                label: Text(RepLabel.back.or(context, 'الرجوع للشاشة السابقة')),
+                label: Text(RepLabel.back.or(context, strings.gameBack)),
               ),
             ],
           ),

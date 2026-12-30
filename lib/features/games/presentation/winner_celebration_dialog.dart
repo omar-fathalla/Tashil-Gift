@@ -135,6 +135,7 @@ class _WinnerCelebrationDialogState extends ConsumerState<WinnerCelebrationDialo
       final messenger = ScaffoldMessenger.maybeOf(context);
       if (messenger == null) return;
       final cs = Theme.of(context).colorScheme;
+      final strings = AppStrings.fromLocale(ref.read(localeProvider).languageCode);
       messenger.showSnackBar(
         SnackBar(
           behavior: SnackBarBehavior.floating,
@@ -142,16 +143,14 @@ class _WinnerCelebrationDialogState extends ConsumerState<WinnerCelebrationDialo
           duration: const Duration(seconds: 4),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
           content: Directionality(
-            textDirection: TextDirection.rtl,
+            textDirection: strings.isAr ? TextDirection.rtl : TextDirection.ltr,
             child: Row(
               children: [
                 Icon(Icons.mark_chat_read_rounded, color: cs.primaryContainer, size: 22),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    phone.isNotEmpty
-                        ? '✅ تنبيه للمندوبة: تم إرسال تهنئة الهدية للعميل على الواتساب ($phone) 📲'
-                        : '✅ تنبيه للمندوبة: تم إرسال تهنئة الهدية للعميل على الواتساب بنجاح 📲',
+                    strings.winnerWhatsAppToast(phone),
                     style: GoogleFonts.cairo(
                       fontSize: 13,
                       fontWeight: FontWeight.bold,
@@ -195,11 +194,12 @@ class _WinnerCelebrationDialogState extends ConsumerState<WinnerCelebrationDialo
   @override
   Widget build(BuildContext context) {
     final repApp = RepAppScope.of(context);
+    final strings = AppStrings.fromLocale(ref.watch(localeProvider).languageCode);
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
 
     return Directionality(
-      textDirection: TextDirection.rtl,
+      textDirection: strings.isAr ? TextDirection.rtl : TextDirection.ltr,
       child: Stack(
         alignment: Alignment.center,
         children: [
@@ -304,7 +304,7 @@ class _WinnerCelebrationDialogState extends ConsumerState<WinnerCelebrationDialo
                               ),
                               const SizedBox(width: 6),
                               Text(
-                                'تهانينا! ألف مبروك',
+                                strings.winnerCongrats,
                                 style: GoogleFonts.cairo(
                                   fontSize: 13,
                                   fontWeight: FontWeight.bold,
@@ -371,11 +371,11 @@ class _WinnerCelebrationDialogState extends ConsumerState<WinnerCelebrationDialo
                             if (isRawDocId || cleanPrizeName.isEmpty || cleanPrizeName == 'هدية ترويجية مميزة' || cleanPrizeName == 'هدية فورية مميزة') {
                               if (resolvedIsVoucher && resolvedUnitValue != null && resolvedUnitValue > 0) {
                                 final val = (resolvedUnitValue == resolvedUnitValue.roundToDouble() ? resolvedUnitValue.toInt() : resolvedUnitValue);
-                                cleanPrizeName = 'فواتشر $val جنيه';
+                                cleanPrizeName = strings.winnerVoucherName(val);
                               } else if (resolvedIsVoucher) {
-                                cleanPrizeName = 'كارت فواتشر مشتريات';
+                                cleanPrizeName = strings.gameVoucherCard;
                               } else {
-                                cleanPrizeName = 'هدية فورية معتمدة';
+                                cleanPrizeName = strings.gameInstantGift;
                               }
                             }
 
@@ -507,7 +507,7 @@ class _WinnerCelebrationDialogState extends ConsumerState<WinnerCelebrationDialo
                                           runSpacing: 4,
                                           children: [
                                             Text(
-                                              'لقد فزت بـ:',
+                                              strings.winnerYouWon,
                                               textAlign: TextAlign.center,
                                               style: GoogleFonts.cairo(
                                                 fontSize: 18,
@@ -551,8 +551,8 @@ class _WinnerCelebrationDialogState extends ConsumerState<WinnerCelebrationDialo
                                             Flexible(
                                               child: Text(
                                                 resolvedIsVoucher
-                                                    ? 'كارت فواتشر مشتريات معتمد'
-                                                    : 'هدية عينية فورية معتمدة',
+                                                    ? strings.winnerVoucherApproved
+                                                    : strings.gameItemApproved,
                                                 style: GoogleFonts.cairo(
                                                   fontSize: 11.5,
                                                   fontWeight: FontWeight.bold,
@@ -594,7 +594,7 @@ class _WinnerCelebrationDialogState extends ConsumerState<WinnerCelebrationDialo
                                               const Icon(Icons.payments_rounded, color: Colors.white, size: 22),
                                               const SizedBox(width: 8),
                                               Text(
-                                                'بقيمة $formattedVal ج.م',
+                                                strings.gameWorth(formattedVal),
                                                 style: GoogleFonts.cairo(
                                                   fontSize: 20,
                                                   fontWeight: FontWeight.w900,
@@ -607,7 +607,7 @@ class _WinnerCelebrationDialogState extends ConsumerState<WinnerCelebrationDialo
                                         ),
                                         const SizedBox(height: 6),
                                         Text(
-                                          'صالحة للاستخدام الفوري لدى الكاشير',
+                                          strings.winnerUseAtCashier,
                                           style: GoogleFonts.cairo(
                                             fontSize: 11,
                                             fontWeight: FontWeight.w600,
@@ -665,7 +665,7 @@ class _WinnerCelebrationDialogState extends ConsumerState<WinnerCelebrationDialo
                                 if (!resolvedIsVoucher) ...[
                                   const SizedBox(height: 8),
                                   Text(
-                                    'يرجى استلام هديتك من ممثل الشركة في الفرع',
+                                    strings.winnerTakeFromRep,
                                     textAlign: TextAlign.center,
                                     style: GoogleFonts.cairo(
                                       fontSize: 11.5,
@@ -705,7 +705,7 @@ class _WinnerCelebrationDialogState extends ConsumerState<WinnerCelebrationDialo
                                 const SizedBox(width: 8),
                                 Flexible(
                                   child: Text(
-                                    '✨ متبقي لديك ${widget.remainingChances} ${widget.remainingChances == 1 ? 'فرصة سحب أخرى!' : 'فرص سحب إضافية!'}',
+                                    strings.winnerChancesLeft(widget.remainingChances),
                                     style: GoogleFonts.cairo(
                                       fontSize: 13,
                                       fontWeight: FontWeight.bold,
@@ -725,7 +725,7 @@ class _WinnerCelebrationDialogState extends ConsumerState<WinnerCelebrationDialo
                           M3ActionButton(
                             label: RepLabel.nextChance.or(
                               context,
-                              widget.nextChanceLabel ?? 'سحب الفرصة التالية (متبقي ${widget.remainingChances})',
+                              widget.nextChanceLabel ?? strings.winnerNextChance(widget.remainingChances),
                             ),
                             icon: widget.nextChanceLabel != null ? Icons.card_giftcard_rounded : Icons.casino_rounded,
                             variant: M3ButtonVariant.filled,
@@ -761,7 +761,7 @@ class _WinnerCelebrationDialogState extends ConsumerState<WinnerCelebrationDialo
                           ),
                         ] else ...[
                           M3ActionButton(
-                            label: RepLabel.done.or(context, 'تم (العميل التالي)'),
+                            label: RepLabel.done.or(context, strings.winnerDone),
                             icon: Icons.check_circle_rounded,
                             variant: M3ButtonVariant.filled,
                             onPressed: () async {
@@ -786,7 +786,7 @@ class _WinnerCelebrationDialogState extends ConsumerState<WinnerCelebrationDialo
   /// is reported as sent; a disabled campaign never promises or confirms a
   /// message, and a skipped (`null`) result or an unknown state stays neutral.
   Widget _buildWhatsAppStatusCard(ColorScheme colorScheme) {
-    final isEnUi = ref.read(localeProvider).languageCode == 'en';
+    final strings = AppStrings.fromLocale(ref.read(localeProvider).languageCode);
     final phone = (widget.recipientPhone ?? '').trim();
     final future = widget.whatsappDispatchFuture;
     final enabled = widget.whatsappEnabled;
@@ -865,12 +865,8 @@ class _WinnerCelebrationDialogState extends ConsumerState<WinnerCelebrationDialo
         key: const ValueKey('winner-whatsapp-disabled'),
         palette: neutral,
         leading: icon(Icons.notifications_off_rounded, neutral.fg),
-        title: isEnUi
-            ? 'WhatsApp notification is off for this campaign'
-            : 'إشعار الواتساب غير مفعّل لهذه الحملة',
-        subtitle: isEnUi
-            ? 'No WhatsApp message will be sent to the customer for this campaign'
-            : 'لن يتم إرسال رسالة واتساب للعميل بالجوائز في هذه الحملة',
+        title: strings.winnerWaOffTitle,
+        subtitle: strings.winnerWaOffBody,
       );
     }
 
@@ -882,10 +878,8 @@ class _WinnerCelebrationDialogState extends ConsumerState<WinnerCelebrationDialo
         key: const ValueKey('winner-whatsapp-no-phone'),
         palette: neutral,
         leading: icon(Icons.phone_missed_rounded, neutral.fg),
-        title: 'لم يتم إدخال رقم هاتف العميل',
-        subtitle: widget.remainingChances > 0
-            ? 'لم يتم تسجيل رقم الهاتف عند إدخال الفاتورة، ولن يتم إرسال رسالة التهنئة بالجوائز'
-            : 'لم يتم إدخال رقم هاتف العميل — لم يتم إرسال رسالة واتساب للعميل بالجوائز',
+        title: strings.winnerWaNoPhoneTitle,
+        subtitle: strings.winnerWaNoPhoneBody(chancesLeft: widget.remainingChances > 0),
       );
     }
 
@@ -896,8 +890,8 @@ class _WinnerCelebrationDialogState extends ConsumerState<WinnerCelebrationDialo
         key: const ValueKey('winner-whatsapp-pending'),
         palette: positive,
         leading: icon(Icons.schedule_rounded, positive.fg),
-        title: 'إرسال الواتساب بعد اكتمال باقي السحوبات',
-        subtitle: 'سيتم إرسال رسالة التهنئة بكافة الجوائز على الرقم ($phone) فور استكمال باقي الفرص',
+        title: strings.winnerWaLaterTitle,
+        subtitle: strings.winnerWaLaterBody(phone),
       );
     }
 
@@ -905,10 +899,8 @@ class _WinnerCelebrationDialogState extends ConsumerState<WinnerCelebrationDialo
       key: const ValueKey('winner-whatsapp-not-confirmed'),
       palette: neutral,
       leading: icon(Icons.info_outline_rounded, neutral.fg),
-      title: isEnUi ? 'WhatsApp message not confirmed' : 'لم يتم تأكيد إرسال رسالة الواتساب',
-      subtitle: isEnUi
-          ? 'No WhatsApp message was confirmed from this screen — do not tell the customer it arrived'
-          : 'لا توجد رسالة واتساب مؤكدة من هذه الشاشة — لا تُبلغ العميل بوصولها',
+      title: strings.winnerWaUnknownTitle,
+      subtitle: strings.winnerWaUnknownBody,
     );
 
     if (future == null) return notConfirmed;
@@ -925,8 +917,8 @@ class _WinnerCelebrationDialogState extends ConsumerState<WinnerCelebrationDialo
               height: 16,
               child: CircularProgressIndicator(strokeWidth: 2, color: colorScheme.tertiary),
             ),
-            title: 'جاري إرسال رسالة الواتساب...',
-            subtitle: 'يتم الآن إرسال تفاصيل الهدية إلى الرقم ($phone)',
+            title: strings.winnerWaSendingTitle,
+            subtitle: strings.winnerWaSendingBody(phone),
           );
         }
 
@@ -938,10 +930,8 @@ class _WinnerCelebrationDialogState extends ConsumerState<WinnerCelebrationDialo
             key: const ValueKey('winner-whatsapp-sent'),
             palette: positive,
             leading: icon(Icons.check_circle_rounded, positive.fg),
-            title: 'تم إرسال الواتساب بنجاح',
-            subtitle: resolvedPhone.isNotEmpty
-                ? 'تم إرسال رسالة التهنئة وتفاصيل الهدية للعميل على الرقم ($resolvedPhone)'
-                : 'تم إرسال رسالة التهنئة وتفاصيل الهدية للعميل عبر الواتساب',
+            title: strings.winnerWaSentTitle,
+            subtitle: strings.winnerWaSentBody(resolvedPhone),
           );
         }
 
@@ -950,10 +940,8 @@ class _WinnerCelebrationDialogState extends ConsumerState<WinnerCelebrationDialo
             key: const ValueKey('winner-whatsapp-failed'),
             palette: neutral,
             leading: icon(Icons.warning_amber_rounded, neutral.fg),
-            title: isEnUi
-                ? (resolvedPhone.isNotEmpty ? 'Message could not reach $resolvedPhone' : 'Message could not be delivered')
-                : (resolvedPhone.isNotEmpty ? 'تعذر وصول الرسالة إلى الرقم $resolvedPhone' : 'تعذر وصول الرسالة'),
-            subtitle: isEnUi ? 'Make sure the number is active on WhatsApp' : 'تأكد من تفعيل الرقم على الواتساب',
+            title: strings.winnerWaFailedTitle(resolvedPhone),
+            subtitle: strings.winnerWaFailedBody,
           );
         }
 
