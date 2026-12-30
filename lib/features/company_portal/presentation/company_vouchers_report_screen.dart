@@ -337,6 +337,7 @@ class _CompanyVouchersReportScreenState extends ConsumerState<CompanyVouchersRep
           companyEvents: companyEvents,
           masterGifts: masterGifts,
           txDocs: txDocs,
+          dataOf: (d) => d.data() as Map<String, dynamic>,
           isAr: isAr,
         ));
     companyEvents = numbers.companyEvents;
@@ -446,7 +447,7 @@ class _CompanyVouchersReportScreenState extends ConsumerState<CompanyVouchersRep
       body: content,
     );
   }
-  final _numbers = Memo<VoucherNumbers>();
+  final _numbers = Memo<VoucherNumbers<QueryDocumentSnapshot>>();
 
   // ---------------------------------------------------------------------------
   // 1. Executive Top Header Title (Clean, Title only, No Subtitle)

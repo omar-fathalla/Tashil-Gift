@@ -1867,6 +1867,7 @@ class _CompanyPrizesStockReportScreenState
     required List<QueryDocumentSnapshot> transactionDocs,
   }) {
     final numbers = GiftStockReport.compute(
+      dataOf: (d) => d.data() as Map<String, dynamic>? ?? const {},
       companyEvents: companyEvents,
       masterGifts: masterGifts,
       transactionDocs: transactionDocs,

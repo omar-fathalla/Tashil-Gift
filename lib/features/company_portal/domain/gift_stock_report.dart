@@ -68,13 +68,13 @@ class AggregatedGiftStock {
 }
 
 /// What the gift stock page shows.
-typedef GiftStockNumbers = ({
+typedef GiftStockNumbers<T> = ({
   /// The company's campaigns, whatever the picked branch is.
   List<EventModel> allEvents,
 
   /// The campaigns on the page, cut to the picked branch.
   List<EventModel> filteredEvents,
-  List<QueryDocumentSnapshot> receipts,
+  List<T> receipts,
 
   /// Every gift of the company, with a gift that has no stock too.
   List<AggregatedGiftStock> gifts,
@@ -258,10 +258,13 @@ abstract final class GiftStockReport {
     }).toList();
   }
 
-  static GiftStockNumbers compute({
+  /// [dataOf] reads one of [transactionDocs]: a receipt, or a ready total shaped
+  /// like one (`SummaryReceipts`).
+  static GiftStockNumbers<T> compute<T>({
     required List<EventModel> companyEvents,
     required List<CompanyGiftModel> masterGifts,
-    required List<QueryDocumentSnapshot> transactionDocs,
+    required List<T> transactionDocs,
+    required Map<String, dynamic> Function(T doc) dataOf,
     required String? eventId,
     required PortalBranchFilter? portalBranch,
     required PortalBranchIndex? sharedIndex,
@@ -273,7 +276,7 @@ abstract final class GiftStockReport {
     if (portalBranch == null) companyEvents = withUniqueBranchNames(companyEvents);
     companyEvents = withoutEmptyRemovedBranches(
       companyEvents,
-      transactionDocs.map((d) => d.data() as Map<String, dynamic>),
+      transactionDocs.map(dataOf),
     );
     // 1. Filter events if specific event selected
     List<EventModel> filteredEvents = companyEvents;
@@ -289,11 +292,11 @@ abstract final class GiftStockReport {
       // The portal's branch replaces this screen's own branch filter.
       selectedBranch = null;
       final shownEvents = filteredEvents;
-      final split = portalBranch.split(transactionDocs.where((d) {
-        final data = d.data() as Map<String, dynamic>? ?? {};
+      final split = portalBranch.splitBy(transactionDocs.where((d) {
+        final data = dataOf(d);
         final id = (data['campaignId'] ?? data['event_id'] ?? data['campaign_id'] ?? '').toString().trim();
         return id.isEmpty || shownEvents.any((e) => e.id == id);
-      }));
+      }), dataOf);
       transactionDocs = split.mine;
       unknownBranch = split.unknown;
       unknownBranchAccepted = split.unknownAccepted;
@@ -303,7 +306,7 @@ abstract final class GiftStockReport {
 
     // 2. Build verified live claimed reconciliation function
     final given = GivenGifts(
-      transactionDocs.map((d) => d.data() as Map<String, dynamic>? ?? const <String, dynamic>{}),
+      transactionDocs.map(dataOf),
       branchOf: portalBranch != null ? null : branchIndex.branchOf,
       matches: matches,
     );

@@ -1181,7 +1181,7 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
           needChain: _loadChainBranches,
           events: events,
           masterGifts: masterGifts,
-          txDocs: txDocs,
+          receipts: [for (final d in txDocs) d.data() as Map<String, dynamic>],
           settlements: settlements,
           isAr: isAr,
         ));

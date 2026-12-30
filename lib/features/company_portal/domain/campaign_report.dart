@@ -127,6 +127,14 @@ abstract final class CampaignReport {
     );
   }
 
+  /// The receipts printed on [day] (`yyyy-MM-dd`), all of them without one.
+  static List<QueryDocumentSnapshot> ofDay(List<QueryDocumentSnapshot> receipts, String? day) => day == null
+      ? receipts
+      : [
+          for (final d in receipts)
+            if (DailySalesAggregationService.dayOf(d.data() as Map<String, dynamic>) == day) d,
+        ];
+
   /// [printedBranch] names a receipt's branch where there is no branch index
   /// (the admin dashboard).
   static CampaignReportNumbers fromReceipts(

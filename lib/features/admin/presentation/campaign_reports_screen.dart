@@ -641,14 +641,8 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
   static String _dayKey(DateTime d) =>
       '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
-  List<QueryDocumentSnapshot> _ofPickedDay(List<QueryDocumentSnapshot> receipts) {
-    if (_isAllDays) return receipts;
-    final day = _dayKey(_selectedDate);
-    return [
-      for (final d in receipts)
-        if (DailySalesAggregationService.dayOf(d.data() as Map<String, dynamic>) == day) d,
-    ];
-  }
+  List<QueryDocumentSnapshot> _ofPickedDay(List<QueryDocumentSnapshot> receipts) =>
+      CampaignReport.ofDay(receipts, _isAllDays ? null : _dayKey(_selectedDate));
 
   /// The exports list every receipt, so with the ready totals on screen the
   /// receipts are downloaded now. The whole file is counted from them.

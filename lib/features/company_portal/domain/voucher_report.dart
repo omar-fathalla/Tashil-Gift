@@ -1,5 +1,3 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
-
 import '../../admin/domain/company_gift_model.dart';
 import '../../admin/domain/event_model.dart';
 import 'portal_branch_filter.dart';
@@ -88,9 +86,9 @@ class AggregatedVoucherMetrics {
 }
 
 /// What the vouchers page shows.
-typedef VoucherNumbers = ({
+typedef VoucherNumbers<T> = ({
   List<EventModel> companyEvents,
-  List<QueryDocumentSnapshot> txDocs,
+  List<T> txDocs,
   Set<String> distinctBranches,
   AggregatedVoucherMetrics metrics,
   bool branchMissing,
@@ -195,14 +193,17 @@ abstract final class VoucherReport {
     return count(single);
   }
 
-  static VoucherNumbers compute({
+  /// [dataOf] reads one of [txDocs]: a receipt, or a ready total shaped like one
+  /// (`SummaryReceipts`).
+  static VoucherNumbers<T> compute<T>({
     required String? eventId,
     required PortalBranchFilter? portalBranch,
     required PortalBranchIndex? sharedIndex,
     String? selectedBranch,
     required List<EventModel> companyEvents,
     required List<CompanyGiftModel> masterGifts,
-    required List<QueryDocumentSnapshot> txDocs,
+    required List<T> txDocs,
+    required Map<String, dynamic> Function(T doc) dataOf,
     required bool isAr,
   }) {
     // TAG-195: the branch comes from the shared index, never from part of a name.
@@ -211,7 +212,7 @@ abstract final class VoucherReport {
     if (portalBranch == null) companyEvents = withUniqueBranchNames(companyEvents);
     companyEvents = withoutEmptyRemovedBranches(
       companyEvents,
-      txDocs.map((d) => d.data() as Map<String, dynamic>),
+      txDocs.map(dataOf),
     );
     var filteredEvents = companyEvents.where((e) {
       if (eventId == null || eventId.isEmpty) return true;
@@ -221,11 +222,11 @@ abstract final class VoucherReport {
     final bool sharedStock = portalBranch != null && filteredEvents.any(PortalBranchFilter.sharesStock);
     var unknownBranch = 0, unknownBranchAccepted = 0;
     if (portalBranch != null) {
-      final split = portalBranch.split(txDocs.where((d) {
-        final data = d.data() as Map<String, dynamic>;
+      final split = portalBranch.splitBy(txDocs.where((d) {
+        final data = dataOf(d);
         final id = (data['campaignId'] ?? data['event_id'] ?? data['eventId'] ?? '').toString();
         return id.isEmpty || filteredEvents.any((e) => e.id == id);
-      }));
+      }), dataOf);
       txDocs = split.mine;
       unknownBranch = split.unknown;
       unknownBranchAccepted = split.unknownAccepted;
@@ -254,7 +255,7 @@ abstract final class VoucherReport {
 
     final receipts = [
       for (final d in txDocs)
-        if (d.data() case final Map<String, dynamic> data when ReceiptGift.wasGiven(data)) data,
+        if (dataOf(d) case final data when ReceiptGift.wasGiven(data)) data,
     ];
     final receiptBranches = portalBranch != null ? const [] : [for (final r in receipts) branchIndex.branchOf(r)];
 

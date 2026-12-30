@@ -57,7 +57,7 @@ abstract final class BranchStockReport {
   static BranchStock compute({
     required List<EventModel> events,
     required List<CompanyGiftModel> masterGifts,
-    required List<DocumentSnapshot> txDocs,
+    required Iterable<Map<String, dynamic>> receipts,
     required List<CampaignStockSettlementModel> settlements,
     required bool isAr,
     required PortalBranchFilter? portalBranch,
@@ -68,7 +68,7 @@ abstract final class BranchStockReport {
     // TAG-210: a branch taken out of the campaign leaves with its empty rows.
     events = withoutEmptyRemovedBranches(
       events,
-      txDocs.map((d) => d.data() as Map<String, dynamic>),
+      receipts,
       keepNames: keepNames,
     );
     final bool branchMissing = PortalBranchFilter.missingIn(portalBranch, events);
@@ -156,8 +156,7 @@ abstract final class BranchStockReport {
     // receipt saved without a campaign belongs to the campaign shown; in the
     // combined view it goes under '' and is counted once.
     final Map<String, Map<String, BranchClaimTally>> claimTallies = {};
-    for (final doc in txDocs) {
-      final data = doc.data() as Map<String, dynamic>;
+    for (final data in receipts) {
       final docCampId = CampaignStockSettlementModel.campaignIdOf(data);
 
       // Strictly isolate transactions to the active campaign when scoped
