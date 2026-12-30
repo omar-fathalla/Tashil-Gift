@@ -2203,6 +2203,46 @@ class AiDirectivesSeedData {
           tags: ['catalog', 'barcode-fill', 'tag-214', 'air-108'],
           lastUpdated: '2026-12-27',
         ),
+        AiDirectiveModel(
+          id: 'AIR-109',
+          code: 'READING_GETS_ONE_NAME_PER_PRODUCT',
+          orderIndex: 109,
+          category: AiDirectiveCategory.promotionalRules,
+          titleAr: 'القراية بتاخد اسم واحد صحيح لكل صنف',
+          titleEn: 'The Reading Gets One Correct Name per Product',
+          descriptionAr:
+              'قايمة «مهرجان السعاده» زادت من 91 لـ 249 اسم بالكتابات المضافة، وفوق 120 اسم القراية كانت بتاخد أول 40 بس، فالمينيز بقت تتقري بأسماء تانية (TAG-256).',
+          descriptionEn:
+              'The «مهرجان السعاده» list grew from 91 to 249 names with added spellings. Above 120 names the reading was told only the first 40, and the minis started to be read under other names (TAG-256).',
+          logicAr:
+              '1. القراية بتاخد أول اسم لكل باركود في القاعدة، والكتابات التانية لنفس الباركود للمطابقة بس.\n2. الحد 300 صنف، وبيتعدّ بالأصناف مش بالكتابات. فوق كده أول 40 صنف والعدد.\n3. اسم من غير أي حرف («15225») سعر متقري غلط، ومش بيروح للقراية.\n4. قاعدة أسماؤها وباركوداتها مش بنفس الطول بتبعت كل أسمائها، والقاعدة الكبيرة (set-backed) بتبعت كلمات البراند بس.\n5. أول اسم في القايمة لازم يبقى الاسم الصح للصنف، والكتابات بعده.',
+          logicEn:
+              '1. The reading gets the first name of each barcode in the rule; other spellings of that barcode are for matching only.\n2. The limit is 300, counted in products, not spellings. Above it: the first 40 products and the count.\n3. A name with no letter («15225») is a misread price and is not sent.\n4. A rule whose names and barcodes do not line up sends all its names, and a set-backed rule sends its brand words only.\n5. The first name of a barcode in the list must be the correct one, with spellings after it.',
+          exampleInput: '«باونتى منتشيرز» اسمه الصح، و«باونتي مالتيزرز» كتابة مضافة لنفس الباركود.',
+          exampleOutput: 'القراية بتشوف «باونتى منتشيرز» بس، ولو كتبت «باونتي مالتيزرز» السطر لسه بيتحسب.',
+          tags: ['receipt-reading', 'prompt', 'tag-256', 'air-109'],
+          lastUpdated: '2026-12-29',
+        ),
+        AiDirectiveModel(
+          id: 'AIR-110',
+          code: 'PRINTED_TIME_TELLS_TWO_PAPERS_APART',
+          orderIndex: 110,
+          category: AiDirectiveCategory.fraudSecurity,
+          titleAr: 'وقت الطباعة بيفرّق بين فاتورتين بنفس الرقم',
+          titleEn: 'The Printed Time Tells Two Receipts With One Number Apart',
+          descriptionAr:
+              'عداد الماكينة ممكن يرجع من الأول في نفس اليوم. الرقم 337/7/268/271226 اتطبع الساعة 01:11 والساعة 21:58 لعميلين، والتاني اترفض «اترفعت قبل كده» (TAG-234).',
+          descriptionEn:
+              'A till counter can restart within one day. 337/7/268/271226 was printed at 01:11 and at 21:58 for two customers, and the second was refused as already uploaded (TAG-234).',
+          logicAr:
+              '1. القراية بتكتب وقت الطباعة في receiptTime بنظام 24 ساعة، ولو مش واضح بتسيبه فاضي ومن غير تخمين.\n2. نفس الرقم الكامل فاتورتين بس لو الإجمالي مختلف، وأقل من نص السطور مشترك، وبين الوقتين ساعتين أو أكتر.\n3. لو السجل القديم من غير وقت، لازم الفاتورة الجديدة تكون مطبوعة بعد ما هو اتحفظ (توقيت القاهرة، بهامش 15 دقيقة).\n4. أي حاجة ناقصة = نفس الفاتورة، وبتترفض زي الأول.\n5. السيرفر هو اللي بيقرر، والفاتورة التانية ليها مستند لوحدها آخره وقت الطباعة.',
+          logicEn:
+              '1. The reading writes the printed time in receiptTime as 24-hour, and leaves it empty when unclear, never guessed.\n2. One full number is two receipts only when the totals differ, fewer than half of the lines are shared, and the times are two hours or more apart.\n3. When the older record has no time, the new receipt must be printed after that record was saved (Cairo time, 15 minutes of margin).\n4. Anything missing means the same receipt, refused as before.\n5. The server decides, and the second receipt gets its own document ending with the printed time.',
+          exampleInput: '337/7/268/271226 الساعة 21:58 بـ 348.50، والسجل القديم بنفس الرقم الساعة 01:11 بـ 369 وأصناف تانية.',
+          exampleOutput: 'الفاتورة التانية بتتقبل على مستند لوحدها، وكل فاتورة بتاخد هديتها مرة واحدة.',
+          tags: ['receipt-reading', 'duplicate-check', 'tag-234', 'air-110'],
+          lastUpdated: '2026-12-29',
+        ),
       ];
 }
 

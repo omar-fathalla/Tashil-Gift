@@ -40,6 +40,7 @@ import '../../../core/services/ai_product_discovery_service.dart';
 import '../../../core/services/chain_products_intelligence_service.dart';
 import '../../../core/services/company_products_service.dart';
 import '../../../core/services/campaign_rule_catalog.dart';
+import '../../../core/services/reading_product_names.dart';
 import '../../../core/services/company_catalog_cache.dart';
 import '../../../core/services/server_receipt_catalog.dart';
 import '../../../core/services/retail_chains_service.dart';
@@ -65,6 +66,7 @@ import '../../validation/presentation/widgets/receipt_validation_dialog.dart';
 import 'widgets/chances_cancelled_dialog.dart';
 import 'widgets/duplicate_receipt_details.dart';
 import 'widgets/receipt_issue_dialog.dart';
+import 'widgets/scanned_receipt_details.dart';
 import 'widgets/campaign_gift_balance_dialog.dart';
 import 'widgets/campaign_brief_dialog.dart';
 import 'widgets/promoter_invoices_dialog.dart';
@@ -80,6 +82,7 @@ import '../../../core/widgets/portal_data_error_view.dart';
 import '../domain/campaign_load_state.dart';
 import '../domain/campaign_picker_mode.dart';
 import '../domain/campaign_min_spend.dart';
+import '../domain/branch_spend.dart';
 import '../domain/rep_branch_store.dart';
 import '../domain/wheel_chances.dart';
 import '../../../core/utils/receipt_image_calibrator.dart';
@@ -221,6 +224,13 @@ class _ClientReceiptUploadScreenState
   // TAG-99 (1A): outcome of the last catalog load, logged on receipts as
   // `catalog_load` (used to be swallowed silently).
   Map<String, dynamic> _lastCatalogLoad = const {};
+  // TAG-256: product names the last reading was told about; saved inside
+  // `catalog_load` (a new top-level key would count toward the rules' limit).
+  int _lastReadingNames = 0;
+  Map<String, dynamic> get _catalogLoadLog => {
+    ..._lastCatalogLoad,
+    'reading_names': _lastReadingNames,
+  };
   // TAG-149: the company catalog was needed for this scan and gave nothing
   // (timeout/error/empty, no older copy): a short eligible amount then offers
   // a retry instead of a final rejection.
@@ -579,6 +589,23 @@ class _ClientReceiptUploadScreenState
       _repBranchIndex = index;
       _repBranch = branch;
     });
+    _prefetchBranchSpend();
+  }
+
+  final BranchSpendPrefetch _branchSpendPrefetch = BranchSpendPrefetch();
+
+  /// TAG-257: only for one campaign and a saved branch, never in the portal's
+  /// preview or for all offers.
+  void _prefetchBranchSpend() {
+    final event = _activeEvent;
+    final branch = _repBranch;
+    if (event == null || branch == null || widget.isPortalPreview || _isAutoAll) return;
+    _branchSpendPrefetch.ask(
+      ref.read(branchSpendCacheProvider),
+      ref.read(branchSpendLoaderProvider),
+      event,
+      branch.nameIn(event),
+    );
   }
 
   Future<void> _setRepBranch(PortalBranchOption? branch) async {
@@ -1683,6 +1710,11 @@ class _ClientReceiptUploadScreenState
         combinedIsAllBranches = _activeEvent!.isAllBranches;
       }
 
+      _lastReadingNames = ReadingProductNames.of(
+        combinedRequiredProducts,
+        combinedPromotionalRules,
+      ).sentCount;
+
       final double effectiveCampaignMinSpend = isMultiScan
           ? 0.0
           : (combinedPromotionalRules
@@ -2062,6 +2094,7 @@ class _ClientReceiptUploadScreenState
       if (isUnusableReceiptNumber(candidateReceiptNumber)) {
         _showIssue(
           ReceiptIssueKind.unreadable,
+          scan: result,
           subtitle: _isAr
               ? kUnreadableReceiptNumberAr
               : 'The receipt number could not be read. Retake a clear photo showing the full receipt number.',
@@ -2073,6 +2106,8 @@ class _ClientReceiptUploadScreenState
       // TAG-163: set when the rep continues an own saved, unplayed receipt:
       // no upload and no save, straight to the game on the saved chances.
       ReceiptDuplicateCheckResult? resumeFrom;
+      // TAG-234: set when another paper of the day already holds this number.
+      String? ownPrintDocId;
       final paperHints = ReceiptDeduplicationHelper.paperHints(
         result,
         branchId: ReceiptBranchResolver.resolve(
@@ -2099,6 +2134,8 @@ class _ClientReceiptUploadScreenState
               isMultiScan: isMultiScan,
               paperHints: paperHints,
             );
+
+        ownPrintDocId = duplicateCheck.receiptDocId;
 
         // 2.0.149: the same-campaign receipt is re-uploaded through
         // replaceReceipt below (rejected -> re-upload, approved -> replace).
@@ -2157,7 +2194,7 @@ class _ClientReceiptUploadScreenState
             return BranchStockGate.blocksBranch(q.campaign, key);
           });
           if (allOutOfStock) {
-            _showNoStock();
+            _showNoStock(scan: result);
             return;
           }
           // Upload to Firebase Storage
@@ -2244,7 +2281,7 @@ class _ClientReceiptUploadScreenState
                   if (_lastBranchLoad.isNotEmpty)
                     'branch_load': _lastBranchLoad,
                   if (_lastCatalogLoad.isNotEmpty)
-                    'catalog_load': _lastCatalogLoad,
+                    'catalog_load': _catalogLoadLog,
                   if (_lastPriceCheck.isNotEmpty)
                     'price_check': _lastPriceCheck,
                   if (_lastSecondRead.isNotEmpty) 'second_read': _lastSecondRead,
@@ -2495,11 +2532,10 @@ class _ClientReceiptUploadScreenState
         return;
       }
 
-      final deterministicDocId =
-          ReceiptDeduplicationHelper.getDeterministicDocId(
-            campaignId: _activeEvent!.id,
-            receiptNumber: receiptNumber,
-          );
+      final fixedDocId = ReceiptDeduplicationHelper.getDeterministicDocId(
+        campaignId: _activeEvent!.id,
+        receiptNumber: receiptNumber,
+      );
 
       // Duplicate detection runs server-side (checkReceiptDuplicate) before this
       // point. Anonymous reps cannot read receipts (firestore.rules), so the
@@ -2522,6 +2558,10 @@ class _ClientReceiptUploadScreenState
         // 2.0.149: an existing doc no longer blocks; it is re-uploaded or
         // replaced server-side (replaceReceipt) and its old version archived.
         existingExact = exact.isDuplicate ? exact : null;
+        // «Not a duplicate» with no document may also mean no answer came:
+        // the first answer stands then.
+        ownPrintDocId =
+            exact.receiptDocId ?? (exact.isDuplicate ? null : ownPrintDocId);
         if (exact.isDuplicate && exact.locked) {
           if (!mounted) return;
           final counted = await _recountMisread(
@@ -2576,6 +2616,7 @@ class _ClientReceiptUploadScreenState
         wheelChances,
       )) {
         _showNoStock(
+          scan: result,
           branch: stockBranchKey,
           offerOnly: BranchStockGate.onlyOfferIsOut(
             _activeEvent,
@@ -2635,7 +2676,7 @@ class _ClientReceiptUploadScreenState
       final int calculatedChances = stockCap.granted;
       final DocumentReference<Map<String, dynamic>> transactionRef = firestore
           .collection('receipts_transactions')
-          .doc(resumeFrom?.resumeReceiptId ?? deterministicDocId);
+          .doc(resumeFrom?.resumeReceiptId ?? ownPrintDocId ?? fixedDocId);
 
       final Map<String, dynamic> transactionData = {
         'app_version': AppVersionConfig.appVersion,
@@ -2658,7 +2699,7 @@ class _ClientReceiptUploadScreenState
           ),
         ),
         if (_lastBranchLoad.isNotEmpty) 'branch_load': _lastBranchLoad,
-        if (_lastCatalogLoad.isNotEmpty) 'catalog_load': _lastCatalogLoad,
+        if (_lastCatalogLoad.isNotEmpty) 'catalog_load': _catalogLoadLog,
         if (_lastPriceCheck.isNotEmpty) 'price_check': _lastPriceCheck,
         if (_lastSecondRead.isNotEmpty) 'second_read': _lastSecondRead,
         if (_lastNearMiss.isNotEmpty) 'near_miss': _lastNearMiss,
@@ -2729,7 +2770,10 @@ class _ClientReceiptUploadScreenState
         // TAG-163: the write may have reached the server with its reply
         // lost (or a resend was denied because the first one landed).
         // If this rep's own receipt is there, go on to the game.
-        final own = await _confirmOwnSavedReceipt(receiptNumber);
+        final own = await _confirmOwnSavedReceipt(
+          receiptNumber,
+          paperHints,
+        );
         unawaited(
           reportReceiptSaveFailure(
             step: 'save_confirm:${own != null ? 'found' : 'missing'}',
@@ -2746,7 +2790,12 @@ class _ClientReceiptUploadScreenState
           resumeFrom = own;
           run.step = ReceiptSaveStep.after;
         } else if (denied) {
-          await _handleSaveDenied(e, transactionData, receiptNumber);
+          await _handleSaveDenied(
+            e,
+            transactionData,
+            receiptNumber,
+            paperHints,
+          );
           return;
         } else {
           rethrow;
@@ -3276,8 +3325,13 @@ class _ClientReceiptUploadScreenState
       AppStrings.fromLocale(ref.read(localeProvider).languageCode);
 
   /// TAG-152 / TAG-191: [offerOnly] when only this receipt's gifts ran out.
-  void _showNoStock({String branch = '', bool offerOnly = false}) => _showIssue(
+  void _showNoStock({
+    String branch = '',
+    bool offerOnly = false,
+    AiReceiptAnalysisResult? scan,
+  }) => _showIssue(
     ReceiptIssueKind.branchNoStock,
+    scan: scan,
     title: offerOnly
         ? _strings.repOfferNoStockTitle
         : _strings.repBranchNoStockTitle,
@@ -3296,7 +3350,7 @@ class _ClientReceiptUploadScreenState
     String? errorCode,
     VoidCallback? onPrimary,
     // TAG-168: a refused scan and its spend threshold, for the items that
-    // were not counted.
+    // were not counted. TAG-255: also its number and branch.
     AiReceiptAnalysisResult? scan,
     double minimumSpend = 0,
   }) {
@@ -3322,7 +3376,14 @@ class _ClientReceiptUploadScreenState
       kind: kind,
       isArabic: _isAr,
       chips: chips,
-      details: details,
+      // TAG-255: which receipt this is, unless the caller has its own rows.
+      details: details.isEmpty && scan != null
+          ? scannedReceiptDetails(
+              scan,
+              event: _activeEvent ?? widget.event,
+              isAr: _isAr,
+            )
+          : details,
       extraReasons: extraReasons.where((r) => r.trim().isNotEmpty).toList(),
       uncounted: uncounted,
       currency: currency,
@@ -3487,6 +3548,7 @@ class _ClientReceiptUploadScreenState
   /// error counts as "not visible yet".
   Future<ReceiptDuplicateCheckResult?> _confirmOwnSavedReceipt(
     String receiptNumber,
+    Map<String, Object?> paperHints,
   ) async {
     final ev = _activeEvent;
     if (ev == null || receiptNumber.trim().isEmpty) return null;
@@ -3501,6 +3563,7 @@ class _ClientReceiptUploadScreenState
           campaignId: ev.id,
           exactDocId: true,
           rethrowErrors: true,
+          paperHints: paperHints,
         );
         // TAG-211: a save that just landed was never played.
         if (dup.resumable && dup.resumeGiftsWon.isEmpty) return dup;
@@ -3518,6 +3581,7 @@ class _ClientReceiptUploadScreenState
     Object error,
     Map<String, dynamic> data,
     String receiptNumber,
+    Map<String, Object?> paperHints,
   ) async {
     final firestore = ref.read(firestoreProvider);
     final ev = _activeEvent!;
@@ -3527,6 +3591,7 @@ class _ClientReceiptUploadScreenState
       companySlug: ev.companySlug,
       campaignId: ev.id,
       exactDocId: true,
+      paperHints: paperHints,
     );
     if (!mounted) return;
     if (dup.isDuplicate) {
@@ -3703,6 +3768,7 @@ class _ClientReceiptUploadScreenState
       );
       _showIssue(
         ReceiptIssueKind.catalogRetry,
+        scan: result,
         chips: _receiptChips(
           result,
           minimumSpend: _closestSpendThreshold(campaigns),
@@ -3736,6 +3802,7 @@ class _ClientReceiptUploadScreenState
     );
     _showIssue(
       ReceiptIssueKind.nearMissRetake,
+      scan: result,
       chips: _receiptChips(result, minimumSpend: miss.threshold, currency: cur),
       extraReasons: [
         _isAr
@@ -4241,18 +4308,15 @@ class _ClientReceiptUploadScreenState
         'total_value': invoiceSpend,
         'target_company_total': eligibleSpend,
         'receipt_date': result.receiptDate,
+        if (result.receiptTime.isNotEmpty) 'receipt_time': result.receiptTime,
         'extracted_products': result.extractedProducts
             .map((p) => p.toJson())
             .toList(),
         'store_chain_detected': result.storeChainDetected,
-        ...ReceiptBranchResolver.firestoreFields(
-          _activeEvent ?? widget.event,
-          detectedName: result.branchDetected,
-          receiptNumber: result.receiptNumber,
-        ),
+        ...scannedBranchFields(result, _activeEvent ?? widget.event),
         'is_branch_matched': result.isBranchMatched,
         if (_lastBranchLoad.isNotEmpty) 'branch_load': _lastBranchLoad,
-        if (_lastCatalogLoad.isNotEmpty) 'catalog_load': _lastCatalogLoad,
+        if (_lastCatalogLoad.isNotEmpty) 'catalog_load': _catalogLoadLog,
         if (_lastPriceCheck.isNotEmpty) 'price_check': _lastPriceCheck,
         if (_lastSecondRead.isNotEmpty) 'second_read': _lastSecondRead,
         if (_lastNearMiss.isNotEmpty) 'near_miss': _lastNearMiss,

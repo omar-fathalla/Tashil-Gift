@@ -3,8 +3,10 @@ import 'dart:async';
 import 'package:al_mraay/core/services/firebase_service.dart';
 import 'package:al_mraay/core/services/live_data_freshness.dart';
 import 'package:al_mraay/core/services/newest_first_source.dart';
+import 'package:al_mraay/core/services/receipt_deletion.dart';
 import 'package:al_mraay/features/validation/presentation/invoices_log_screen.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_storage/firebase_storage.dart' show FirebaseStorage;
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter/material.dart';
@@ -70,6 +72,23 @@ class _World {
   final firestore = FakeFirebaseFirestore();
   final line = _SlowLine();
 
+  /// Stands for the deleteReceipt callable (TAG-233).
+  final deleteCalls = <Map<String, Object?>>[];
+  bool noStockRow = false;
+
+  Future<Object?> _deleteOnServer(Map<String, Object?> data) async {
+    deleteCalls.add(data);
+    if (noStockRow && data['withoutReturn'] != true) {
+      throw FirebaseFunctionsException(
+        code: 'failed-precondition',
+        message: '',
+        details: {'reason': 'stock_row_missing', 'gifts': ['شنطة ظهر']},
+      );
+    }
+    await firestore.collection('receipts_transactions').doc(data['receiptId']! as String).delete();
+    return {'ok': true, 'deleted': true};
+  }
+
   Future<void> add(String id, {required DateTime at, String campaign = 'a', String? number, String status = 'accepted'}) =>
       firestore.collection('receipts_transactions').doc(id).set({
         'campaignId': campaign,
@@ -112,6 +131,7 @@ class _World {
         if (admin) ...[
           isAdminProvider.overrideWith((ref) => true),
           firebaseStorageProvider.overrideWithValue(_NoStorage()),
+          receiptDeletionProvider.overrideWithValue(ReceiptDeletion(_deleteOnServer)),
         ],
       ],
       child: MaterialApp(home: InvoicesLogScreen(initialEventId: campaign)),
@@ -277,6 +297,42 @@ void main() {
     final left = await world.firestore.collection('receipts_transactions').get();
     expect(left.docs.map((d) => d.id), ['keep']);
     expect(find.textContaining('337/7/268'), findsNothing);
+    await world.close(tester);
+  });
+
+  testWidgets('TAG-233: a gift with no stock row is deleted only after a second yes', (tester) async {
+    final world = _World()..noStockRow = true;
+    await world.add('gone', at: today, number: '337/7/268/271226');
+    await world.open(tester, admin: true);
+    // The full answer replaces the receipts an earlier test left on the screen.
+    await world.line.release();
+    await world.settle(tester);
+
+    Future<void> askToDelete() async {
+      await tester.tap(find.byIcon(Icons.more_vert_rounded).first);
+      await world.settle(tester);
+      await tester.tap(find.textContaining('حذف الفاتورة').last);
+      await world.settle(tester);
+      await tester.tap(find.widgetWithText(FilledButton, 'حذف الفاتورة'));
+      await world.settle(tester);
+      expect(find.text('الهدية مش هترجع للرصيد'), findsOneWidget);
+      expect(find.textContaining('شنطة ظهر'), findsOneWidget);
+    }
+
+    Future<bool> stored() async =>
+        (await world.firestore.collection('receipts_transactions').doc('gone').get()).exists;
+
+    await askToDelete();
+    await tester.tap(find.widgetWithText(TextButton, 'إلغاء'));
+    await world.settle(tester);
+    expect(await stored(), isTrue);
+    expect(world.deleteCalls, hasLength(1));
+
+    await askToDelete();
+    await tester.tap(find.widgetWithText(FilledButton, 'حذف الفاتورة'));
+    await world.settle(tester);
+    expect(await stored(), isFalse);
+    expect(world.deleteCalls.last, {'receiptId': 'gone', 'withoutReturn': true});
     await world.close(tester);
   });
 }

@@ -13,6 +13,7 @@ import '../utils/screen_wake_lock.dart';
 import '../utils/arabic_numbers_utils.dart';
 import '../utils/barcode_match.dart';
 import '../utils/receipt_date_window.dart';
+import '../utils/receipt_print_time.dart';
 import '../utils/canonical_branch_resolver.dart';
 import '../utils/store_code_branch_resolver.dart';
 import 'campaign_ai_assistant_service.dart';
@@ -20,6 +21,7 @@ import 'company_gifts_service.dart';
 import 'ai_model_config_service.dart';
 import 'synthetic_receipt_fixture.dart';
 import 'product_set_membership.dart';
+import 'reading_product_names.dart';
 import 'catalog_barcode_fill.dart';
 import '../constants/known_brands.dart';
 
@@ -542,6 +544,9 @@ class AiReceiptAnalysisResult {
   final String receiptNumber;
   final double targetCompanyTotal;
   final String receiptDate;
+
+  /// Printed time as 24-hour "HH:MM", '' when it was not clear (TAG-234).
+  final String receiptTime;
   final List<ExtractedProductItem> extractedProducts;
   final String storeChainDetected;
   final String branchDetected;
@@ -580,6 +585,7 @@ class AiReceiptAnalysisResult {
     required this.receiptNumber,
     required this.targetCompanyTotal,
     this.receiptDate = '',
+    this.receiptTime = '',
     this.extractedProducts = const [],
     this.storeChainDetected = '',
     this.branchDetected = '',
@@ -719,6 +725,7 @@ class AiReceiptAnalysisResult {
       targetCompanyTotal:
           (json['targetCompanyTotal'] as num?)?.toDouble() ?? 0.0,
       receiptDate: json['receiptDate']?.toString() ?? '',
+      receiptTime: printedReceiptTime(json['receiptTime']),
       extractedProducts: productsList,
       storeChainDetected: json['storeChainDetected']?.toString() ?? json['store_chain_detected']?.toString() ?? '',
       branchDetected: json['branchDetected']?.toString() ?? json['branch_detected']?.toString() ?? '',
@@ -761,6 +768,7 @@ class AiReceiptAnalysisResult {
       'receiptNumber': receiptNumber,
       'targetCompanyTotal': targetCompanyTotal,
       'receiptDate': receiptDate,
+      'receiptTime': receiptTime,
       'extractedProducts': extractedProducts.map((p) => p.toJson()).toList(),
       'storeChainDetected': storeChainDetected,
       'branchDetected': branchDetected,
@@ -801,6 +809,7 @@ class AiReceiptAnalysisResult {
     String? receiptNumber,
     double? targetCompanyTotal,
     String? receiptDate,
+    String? receiptTime,
     List<ExtractedProductItem>? extractedProducts,
     String? storeChainDetected,
     String? branchDetected,
@@ -840,6 +849,7 @@ class AiReceiptAnalysisResult {
       receiptNumber: receiptNumber ?? this.receiptNumber,
       targetCompanyTotal: targetCompanyTotal ?? this.targetCompanyTotal,
       receiptDate: receiptDate ?? this.receiptDate,
+      receiptTime: receiptTime ?? this.receiptTime,
       extractedProducts: extractedProducts ?? this.extractedProducts,
       storeChainDetected: storeChainDetected ?? this.storeChainDetected,
       branchDetected: branchDetected ?? this.branchDetected,
@@ -1049,6 +1059,10 @@ class AiReceiptService {
               description:
                   'The date of purchase extracted from receipt (e.g. 22/07/2026 or 2026-07-22). Return empty string if not found.',
             ),
+            'receiptTime': Schema.string(
+              description:
+                  'The purchase time printed on the receipt as 24-hour HH:MM (e.g. 21:58). Convert AM/PM to 24-hour. Return empty string if it is missing or not clearly readable; never guess.',
+            ),
             'storeChainDetected': Schema.string(
               description:
                   'The store or supermarket chain name extracted from the receipt header (e.g. أسواق فتح الله, كارفور, سبينس). Return empty string if not found.',
@@ -1202,6 +1216,7 @@ class AiReceiptService {
             'receiptNumber',
             'targetCompanyTotal',
             'receiptDate',
+            'receiptTime',
             'storeChainDetected',
             'branchDetected',
             'isBranchMatched',
@@ -1234,6 +1249,10 @@ class AiReceiptService {
       'receiptDate': Schema.string(
         description:
             'The date of purchase extracted from receipt (e.g. 22/07/2026 or 2026-07-22). Return empty string if not found.',
+      ),
+      'receiptTime': Schema.string(
+        description:
+            'The purchase time printed on the receipt as 24-hour HH:MM (e.g. 21:58). Convert AM/PM to 24-hour. Return empty string if it is missing or not clearly readable; never guess.',
       ),
       'storeChainDetected': Schema.string(
         description:
@@ -1359,6 +1378,7 @@ class AiReceiptService {
       'receiptNumber',
       'targetCompanyTotal',
       'receiptDate',
+      'receiptTime',
       'storeChainDetected',
       'branchDetected',
       'isBranchMatched',
@@ -1911,22 +1931,10 @@ class AiReceiptService {
         }
       }
 
-      final Set<String> effectiveRequiredProducts = Set<String>.from(requiredProducts);
-      for (final r in promotionalRules) {
-        // TAG-101: a set-backed rule (50k products) gives the prompt its
-        // brand words only, never the product list.
-        if (r.isSetBacked) {
-          effectiveRequiredProducts.addAll(r.productSet!.brandHints);
-        } else {
-          for (final sp in r.selectedProductNames) {
-            if (sp.trim().isNotEmpty) effectiveRequiredProducts.add(sp.trim());
-          }
-        }
-        for (final rb in r.requiredBrands) {
-          if (rb.trim().isNotEmpty) effectiveRequiredProducts.add(rb.trim());
-        }
-      }
-      final resolvedRequiredProducts = effectiveRequiredProducts.toList();
+      // TAG-256: the reading gets one name per product; the added spellings
+      // stay in resolvedRequiredProducts (company detection and matching).
+      final productNames = ReadingProductNames.of(requiredProducts, promotionalRules);
+      final resolvedRequiredProducts = productNames.all;
 
       // Emulator fixture only. Production builds take the model path below.
       final syntheticModelText = SyntheticReceiptFixture.modelTextFor(imageBytes);
@@ -1976,11 +1984,7 @@ class AiReceiptService {
         }
       }
 
-      final productsCondition = resolvedRequiredProducts.isNotEmpty
-          ? (resolvedRequiredProducts.length <= 120
-              ? 'تنبيه خاص بالمنتجات المشروطة بالعرض: المنتجات المشمولة في هذا العرض هي: [${resolvedRequiredProducts.join("، ")}]. يجب أن تحتوي الفاتورة على واحد أو أكثر من هذه المنتجات المحددة، ويتم احتساب إجمالي (targetCompanyTotal) بناءً على أسعار منتجات شركة "$targetCompany" المشمولة بالعرض.'
-              : 'تنبيه خاص بالمنتجات المشروطة بالعرض: العرض يشمل ${resolvedRequiredProducts.length} صنفاً معتمداً لشركة "$targetCompany" (مثل: ${resolvedRequiredProducts.take(40).join("، ")}... إلخ). ابحث عن كافة أصناف وعلامات شركة "$targetCompany" بالفاتورة واحسب إجمالي (targetCompanyTotal) بناءً على المنتجات التابعة للشركة.')
-          : 'ابحث عن كافة الأصناف المشتراة، وقم بتصفيتها لتحديد المنتجات التابعة لشركة "$targetCompany" فقط وجمع أسعارها.';
+      final productsCondition = productNames.condition(targetCompany);
 
       String catalogCondition = '';
       // TAG-157: with the server catalog only its size is known before the
@@ -2214,7 +2218,10 @@ $branchSignaturesText
       if (customPrompt.trim().isNotEmpty) {
         String processedPrompt = customPrompt
             .replaceAll('{TARGET_COMPANY}', targetCompany)
-            .replaceAll('{REQUIRED_PRODUCTS}', requiredProducts.join(", "))
+            .replaceAll(
+              '{REQUIRED_PRODUCTS}',
+              productNames.withoutSpellings(requiredProducts).join(", "),
+            )
             .replaceAll('{RETAIL_CHAIN}', retailChainName)
             .replaceAll('{BRANCHES}', allowedBranches.join(", "));
 
@@ -2240,7 +2247,7 @@ $branchSignaturesText
             '''
 
 تنبيهات إضافية هامة جداً:
-1. ابحث عن تاريخ الشراء (Date / التاريخ) بالفاتورة واستخرجه بوضوح في حقل receiptDate (مثال: 22/07/2026).
+1. ابحث عن تاريخ الشراء (Date / التاريخ) بالفاتورة واستخرجه بوضوح في حقل receiptDate (مثال: 22/07/2026)، ووقت الطباعة بنظام 24 ساعة في حقل receiptTime (مثال: 21:58)، ولو الوقت غير واضح اتركه فارغاً ولا تخمنه.
 2. استخرج رقم الفاتورة أو Transaction ID أو كود العملية في حقل receiptNumber (مثال: TP0001000420897 أو 07611-019260005484 أو 120001000420897). $kFullReceiptNumberRuleAr إياك واستخراج رقم البطاقة الضريبية (ب.ض / Tax ID) أو السجل التجاري (س.ت / CR) كرقم للفاتورة.
 3. استخرج اسم السلسلة والفرع من رأس الفاتورة بدقة.
 $branchCondition
@@ -2281,7 +2288,7 @@ $antiFraudMultiReceiptRule
 - إياك أن تضع إجمالي السطر كسعر للقطعة في حقل price عند وجود كمية أكبر من 1!
 
 تأكد من إرجاع النتيجة بصيغة JSON المحتوي على الحقول المفروضة:
-isValid (boolean), receiptNumber (string), targetCompanyTotal (number), receiptDate (string), storeChainDetected (string), branchDetected (string), isBranchMatched (boolean), isHandwritten (boolean), isThermalPosReceipt (boolean), isTampered (boolean), isScreenCapture (boolean), chancesEarned (integer), message (string).
+isValid (boolean), receiptNumber (string), targetCompanyTotal (number), receiptDate (string), receiptTime (string), storeChainDetected (string), branchDetected (string), isBranchMatched (boolean), isHandwritten (boolean), isThermalPosReceipt (boolean), isTampered (boolean), isScreenCapture (boolean), chancesEarned (integer), message (string).
 ''';
       } else {
         finalPromptText =
@@ -2292,7 +2299,7 @@ isValid (boolean), receiptNumber (string), targetCompanyTotal (number), receiptD
         1. "رأس الفاتورة والفرع": استخرج اسم سلسلة السوبرماركت في (storeChainDetected)، واسم أو رقم أو عنوان الفرع في (branchDetected).
         $branchCondition
         2. "رقم الفاتورة" (Receipt Number أو Transaction ID). قد يكون رقم البون أو التركيبة المطبوعة في الأعلى أو الأسفل (مثال: 295/8/211/220726)، ابحث عنه بدقة واستخرجه. $kFullReceiptNumberRuleAr
-        3. "تاريخ الشراء" (Receipt Date). استخرج تاريخ اليوم والوقت المكتوب بالفاتورة في حقل receiptDate (مثال: 22/07/2026).
+        3. "تاريخ الشراء" (Receipt Date). استخرج تاريخ اليوم في حقل receiptDate (مثال: 22/07/2026)، ووقت الطباعة بنظام 24 ساعة في حقل receiptTime (مثال: 21:58)، ولو الوقت غير واضح اتركه فارغاً ولا تخمنه.
         4. $catalogCondition
         5. $productsCondition
         6. $promotionalRulesCondition
@@ -3441,6 +3448,7 @@ isValid (boolean), receiptNumber (string), targetCompanyTotal (number), receiptD
       r'"targetCompanyTotal"\s*:\s*([\d\.]+)',
     ).firstMatch(text);
     final dateMatch = RegExp(r'"receiptDate"\s*:\s*"([^"]*)"').firstMatch(text);
+    final timeMatch = RegExp(r'"receiptTime"\s*:\s*"([^"]*)"').firstMatch(text);
     final storeMatch = RegExp(
       r'"storeChainDetected"\s*:\s*"([^"]*)"',
     ).firstMatch(text);
@@ -3473,6 +3481,7 @@ isValid (boolean), receiptNumber (string), targetCompanyTotal (number), receiptD
       'receiptNumber': receiptNumMatch?.group(1) ?? '',
       'targetCompanyTotal': double.tryParse(totalMatch?.group(1) ?? '') ?? 0.0,
       'receiptDate': dateMatch?.group(1) ?? '',
+      'receiptTime': timeMatch?.group(1) ?? '',
       'storeChainDetected': storeMatch?.group(1) ?? '',
       'branchDetected': branchMatch?.group(1) ?? '',
       'isBranchMatched': branchMatchedMatch?.group(1)?.toLowerCase() != 'false',
