@@ -1161,32 +1161,34 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
     return Scaffold(
       backgroundColor: scheme.surface,
       body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: Card.outlined(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                children: [
-                  Icon(Icons.campaign_outlined, size: 40, color: scheme.onSurfaceVariant),
-                  const SizedBox(height: 16),
-                  Text(strings.balancesCampaignDeleted, textAlign: TextAlign.center, style: textTheme.titleMedium),
-                  const SizedBox(height: 8),
-                  Text(
-                    strings.balancesCampaignDeletedHint,
-                    textAlign: TextAlign.center,
-                    style: textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
-                  ),
-                  const SizedBox(height: 16),
-                  FilledButton(
-                    onPressed: () => setState(() {
-                      _campaignPicked = true;
-                      _selectedEventId = null;
-                      _selectedSettlementId = null;
-                    }),
-                    child: Text(strings.balancesShowOtherCampaigns),
-                  ),
-                ],
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: Card.outlined(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  children: [
+                    Icon(Icons.campaign_outlined, size: 40, color: scheme.onSurfaceVariant),
+                    const SizedBox(height: 16),
+                    Text(strings.balancesCampaignDeleted, textAlign: TextAlign.center, style: textTheme.titleMedium),
+                    const SizedBox(height: 8),
+                    Text(
+                      strings.balancesCampaignDeletedHint,
+                      textAlign: TextAlign.center,
+                      style: textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+                    ),
+                    const SizedBox(height: 16),
+                    FilledButton(
+                      onPressed: () => setState(() {
+                        _campaignPicked = true;
+                        _selectedEventId = null;
+                        _selectedSettlementId = null;
+                      }),
+                      child: Text(strings.balancesShowOtherCampaigns),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

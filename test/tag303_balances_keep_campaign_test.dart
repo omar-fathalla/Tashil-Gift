@@ -160,6 +160,12 @@ void main() {
     expect(find.text(strings.balancesCampaignDeleted), findsOneWidget);
     expect(cell, findsNothing);
     expect(find.text('حفظ').hitTestable(), findsNothing);
+    final page = tester.getRect(find.byType(BranchStockBalancesScreen));
+    final card = tester.getRect(
+      find.ancestor(of: find.text(strings.balancesCampaignDeleted), matching: find.byType(Card)),
+    );
+    expect(card.center.dx, moreOrLessEquals(page.center.dx, epsilon: 1));
+    expect(card.center.dy, moreOrLessEquals(page.center.dy, epsilon: 1));
 
     await tester.tap(find.text(strings.balancesShowOtherCampaigns));
     await settle(tester);
