@@ -13,6 +13,7 @@ import '../../../core/localization/app_strings.dart';
 import 'widgets/leave_with_chances_dialog.dart';
 import 'widgets/chances_card.dart';
 import '../../../core/widgets/rep_app_scope.dart';
+import '../../../core/design/bidi.dart';
 
 /// Shows a world-class, celebratory M3 Winner Dialog with Confetti and Spring Motion
 Future<void> showWinnerCelebrationDialog({
@@ -25,6 +26,7 @@ Future<void> showWinnerCelebrationDialog({
   String? nextChanceLabel,
   double? unitValue,
   bool? isVoucher,
+  AllocatedPrize? stockRow,
   List<LinkedGiftAllocation> linkedGifts = const [],
   String? imageUrl,
   String? recipientPhone,
@@ -55,6 +57,7 @@ Future<void> showWinnerCelebrationDialog({
         nextChanceLabel: nextChanceLabel,
         unitValue: unitValue,
         isVoucher: isVoucher,
+        stockRow: stockRow,
         linkedGifts: linkedGifts,
         imageUrl: imageUrl,
         recipientPhone: recipientPhone,
@@ -76,6 +79,10 @@ class WinnerCelebrationDialog extends ConsumerStatefulWidget {
   final String? nextChanceLabel;
   final double? unitValue;
   final bool? isVoucher;
+
+  /// The campaign's stock row of this gift: in the rep app its type and value
+  /// decide, not the words in the name (TAG-304).
+  final AllocatedPrize? stockRow;
   final List<LinkedGiftAllocation> linkedGifts;
   final String? imageUrl;
   final String? recipientPhone;
@@ -98,6 +105,7 @@ class WinnerCelebrationDialog extends ConsumerStatefulWidget {
     this.nextChanceLabel,
     this.unitValue,
     this.isVoucher,
+    this.stockRow,
     this.linkedGifts = const [],
     this.imageUrl,
     this.recipientPhone,
@@ -198,6 +206,59 @@ class _WinnerCelebrationDialogState extends ConsumerState<WinnerCelebrationDialo
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
 
+    final actions = <Widget>[
+      // Action Buttons: Mandatory Multi-Chance Draw Enforcement
+      if (widget.remainingChances > 0) ...[
+        M3ActionButton(
+          label: RepLabel.nextChance.or(
+            context,
+            widget.nextChanceLabel ?? strings.winnerNextChance(widget.remainingChances),
+          ),
+          icon: widget.nextChanceLabel != null ? Icons.card_giftcard_rounded : Icons.casino_rounded,
+          variant: M3ButtonVariant.filled,
+          onPressed: () async {
+            Navigator.of(context).pop();
+            widget.onNextChance?.call();
+          },
+        ),
+        const SizedBox(height: 8),
+        TextButton(
+          key: const ValueKey('leave_chances'),
+          onPressed: () async {
+            final leave = await confirmLeaveWithChances(
+              context,
+              strings: AppStrings.fromLocale(ref.read(localeProvider).languageCode),
+              chances: widget.remainingChances,
+            );
+            if (!leave || !context.mounted) return;
+            Navigator.of(context).pop();
+            widget.onNextCustomer();
+          },
+          child: Text(
+            RepLabel.leave.or(
+              context,
+              AppStrings.fromLocale(ref.read(localeProvider).languageCode).leaveChancesButton,
+            ),
+            style: GoogleFonts.cairo(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ),
+      ] else ...[
+        M3ActionButton(
+          label: RepLabel.done.or(context, strings.winnerDone),
+          icon: Icons.check_circle_rounded,
+          variant: M3ButtonVariant.filled,
+          onPressed: () async {
+            Navigator.of(context).pop();
+            widget.onNextCustomer();
+          },
+        ),
+      ],
+    ];
+
     return Directionality(
       textDirection: strings.isAr ? TextDirection.rtl : TextDirection.ltr,
       child: Stack(
@@ -252,8 +313,14 @@ class _WinnerCelebrationDialogState extends ConsumerState<WinnerCelebrationDialo
                       ),
                     ],
                   ),
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 26),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(
+                        child: SingleChildScrollView(
+                    padding: repApp
+                        ? const EdgeInsets.fromLTRB(24, 26, 24, 0)
+                        : const EdgeInsets.symmetric(horizontal: 24, vertical: 26),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -303,12 +370,14 @@ class _WinnerCelebrationDialogState extends ConsumerState<WinnerCelebrationDialo
                                 color: colorScheme.onPrimaryContainer,
                               ),
                               const SizedBox(width: 6),
-                              Text(
-                                strings.winnerCongrats,
-                                style: GoogleFonts.cairo(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.bold,
-                                  color: colorScheme.onPrimaryContainer,
+                              Flexible(
+                                child: Text(
+                                  strings.winnerCongrats,
+                                  style: GoogleFonts.cairo(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.bold,
+                                    color: colorScheme.onPrimaryContainer,
+                                  ),
                                 ),
                               ),
                             ],
@@ -364,6 +433,17 @@ class _WinnerCelebrationDialogState extends ConsumerState<WinnerCelebrationDialo
                                   lowerName.contains('قطعة')) {
                                 resolvedIsVoucher = false;
                                 resolvedUnitValue = null;
+                              }
+                            }
+
+                            // The stock row knows; the words above only guess.
+                            final row = repApp ? widget.stockRow : null;
+                            if (row != null) {
+                              resolvedIsVoucher = row.isVoucher;
+                              if (!row.isVoucher) {
+                                resolvedUnitValue = null;
+                              } else if (row.unitValue > 0) {
+                                resolvedUnitValue = row.unitValue;
                               }
                             }
 
@@ -519,6 +599,7 @@ class _WinnerCelebrationDialogState extends ConsumerState<WinnerCelebrationDialo
                                             Text(
                                               cleanPrizeName,
                                               textAlign: TextAlign.center,
+                                              textDirection: repApp ? Bidi.directionOf(cleanPrizeName) : null,
                                               style: GoogleFonts.cairo(
                                                 fontSize: 22,
                                                 fontWeight: FontWeight.w900,
@@ -593,13 +674,15 @@ class _WinnerCelebrationDialogState extends ConsumerState<WinnerCelebrationDialo
                                             children: [
                                               const Icon(Icons.payments_rounded, color: Colors.white, size: 22),
                                               const SizedBox(width: 8),
-                                              Text(
-                                                strings.gameWorth(formattedVal),
-                                                style: GoogleFonts.cairo(
-                                                  fontSize: 20,
-                                                  fontWeight: FontWeight.w900,
-                                                  color: Colors.white,
-                                                  letterSpacing: 0.5,
+                                              Flexible(
+                                                child: Text(
+                                                  strings.gameWorth(formattedVal),
+                                                  style: GoogleFonts.cairo(
+                                                    fontSize: 20,
+                                                    fontWeight: FontWeight.w900,
+                                                    color: Colors.white,
+                                                    letterSpacing: 0.5,
+                                                  ),
                                                 ),
                                               ),
                                             ],
@@ -720,58 +803,18 @@ class _WinnerCelebrationDialogState extends ConsumerState<WinnerCelebrationDialo
 
                         SizedBox(height: repApp ? 12 : 20),
 
-                        // Action Buttons: Mandatory Multi-Chance Draw Enforcement
-                        if (widget.remainingChances > 0) ...[
-                          M3ActionButton(
-                            label: RepLabel.nextChance.or(
-                              context,
-                              widget.nextChanceLabel ?? strings.winnerNextChance(widget.remainingChances),
-                            ),
-                            icon: widget.nextChanceLabel != null ? Icons.card_giftcard_rounded : Icons.casino_rounded,
-                            variant: M3ButtonVariant.filled,
-                            onPressed: () async {
-                              Navigator.of(context).pop();
-                              widget.onNextChance?.call();
-                            },
-                          ),
-                          const SizedBox(height: 8),
-                          TextButton(
-                            key: const ValueKey('leave_chances'),
-                            onPressed: () async {
-                              final leave = await confirmLeaveWithChances(
-                                context,
-                                strings: AppStrings.fromLocale(ref.read(localeProvider).languageCode),
-                                chances: widget.remainingChances,
-                              );
-                              if (!leave || !context.mounted) return;
-                              Navigator.of(context).pop();
-                              widget.onNextCustomer();
-                            },
-                            child: Text(
-                              RepLabel.leave.or(
-                                context,
-                                AppStrings.fromLocale(ref.read(localeProvider).languageCode).leaveChancesButton,
-                              ),
-                              style: GoogleFonts.cairo(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
-                                color: colorScheme.onSurfaceVariant,
-                              ),
-                            ),
-                          ),
-                        ] else ...[
-                          M3ActionButton(
-                            label: RepLabel.done.or(context, strings.winnerDone),
-                            icon: Icons.check_circle_rounded,
-                            variant: M3ButtonVariant.filled,
-                            onPressed: () async {
-                              Navigator.of(context).pop();
-                              widget.onNextCustomer();
-                            },
-                          ),
-                        ],
+                        if (!repApp) ...actions,
                       ],
                     ),
+                        ),
+                      ),
+                      // TAG-304: always in view, however long the gift name is.
+                      if (repApp)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(24, 12, 24, 20),
+                          child: Column(mainAxisSize: MainAxisSize.min, children: actions),
+                        ),
+                    ],
                   ),
                 ),
               ),

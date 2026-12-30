@@ -7,6 +7,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../../../core/design/bidi.dart';
+import '../../admin/domain/event_model.dart';
 import '../../../core/localization/rep_label.dart';
 import '../../../core/services/claim_callable_fallback.dart';
 import '../../../core/services/claim_ledger_resume.dart';
@@ -46,6 +48,9 @@ class ChooseGiftScreen extends ConsumerStatefulWidget {
   final String? customerName;
   final bool? enableWhatsAppWinnerNotification;
 
+  /// The campaign's stock rows, for what the win message says about the gift.
+  final List<AllocatedPrize> stockRows;
+
   const ChooseGiftScreen({
     super.key,
     this.transactionId = '',
@@ -64,6 +69,7 @@ class ChooseGiftScreen extends ConsumerStatefulWidget {
     this.customerPhone,
     this.customerName,
     this.enableWhatsAppWinnerNotification,
+    this.stockRows = const [],
   });
 
   @override
@@ -566,6 +572,7 @@ class _ChooseGiftScreenState extends ConsumerState<ChooseGiftScreen>
       await showWinnerCelebrationDialog(
         context: context,
         prizeName: selectedPrize,
+        stockRow: AllocatedPrize.rowOf(widget.stockRows, selectedPrize, giftId: roundGiftId),
         remainingChances: _remainingChances,
         wonPrizes: _wonPrizes,
         nextChanceLabel: strings.chooseNextGift(_remainingChances),
@@ -868,7 +875,11 @@ class _ChooseGiftScreenState extends ConsumerState<ChooseGiftScreen>
                             ),
                             Text(
                               _items[_selectedGiftIndex!],
-                              maxLines: 1,
+                              maxLines: RepAppScope.of(context) ? 2 : 1,
+                              textDirection: RepAppScope.of(context)
+                                  ? Bidi.directionOf(_items[_selectedGiftIndex!])
+                                  : null,
+                              textAlign: RepAppScope.of(context) ? Bidi.pageStart(context) : null,
                               overflow: TextOverflow.ellipsis,
                               style: GoogleFonts.cairo(
                                 fontSize: isMobile ? 14 : 16,
@@ -1435,7 +1446,10 @@ class _ChooseGiftScreenState extends ConsumerState<ChooseGiftScreen>
                                                         child: Text(
                                                           prize,
                                                           textAlign: TextAlign.center,
-                                                          maxLines: 1,
+                                                          textDirection: RepAppScope.of(context)
+                                                              ? Bidi.directionOf(prize)
+                                                              : null,
+                                                          maxLines: RepAppScope.of(context) ? 2 : 1,
                                                           overflow: TextOverflow.ellipsis,
                                                           style: GoogleFonts.cairo(
                                                             fontWeight: FontWeight.bold,
