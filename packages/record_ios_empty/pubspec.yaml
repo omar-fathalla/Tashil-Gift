@@ -1,0 +1,19 @@
+name: record_ios
+description: Empty iOS side of `record`, so the iPhone app holds no microphone code (TAG-349).
+version: 1.2.1
+publish_to: none
+
+environment:
+  sdk: ^3.5.0
+  flutter: ">=3.24.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+flutter:
+  plugin:
+    implements: record
+    platforms:
+      ios:
+        dartPluginClass: RecordIosEmpty

@@ -1,3 +1,4 @@
+import '../../company_portal/domain/stored_stock.dart';
 import 'event_model.dart';
 
 /// One gift a spend tier can hand out (a reward option, or a linked gift when
@@ -134,25 +135,14 @@ class CampaignStockIntegrity {
         'اختر الهدية الصحيحة في الشريحة أو أضف لها رصيدًا في الفروع.';
   }
 
-  /// Stored remainingQuantity of the rows matching [giftId]/[giftName] in a
-  /// branch (the number claims are checked against). Null when no row exists.
+  /// See [storedStockLeft].
   static int? storedRemaining({
     required List<AllocatedPrize> prizes,
     required String giftId,
     required String giftName,
     required bool Function(AllocatedPrize p) branchMatches,
-  }) {
-    final id = giftId.trim().toLowerCase();
-    final name = giftName.trim().toLowerCase();
-    int? sum;
-    for (final p in prizes) {
-      final pid = p.giftId.trim().toLowerCase();
-      // Same gift test as the balances table (giftId or exact name).
-      final isGift = (id.isNotEmpty && pid == id) || (name.isNotEmpty && p.name.trim().toLowerCase() == name);
-      if (isGift && branchMatches(p)) sum = (sum ?? 0) + p.remainingQuantity;
-    }
-    return sum;
-  }
+  }) =>
+      storedStockLeft(prizes: prizes, giftId: giftId, giftName: giftName, branchMatches: branchMatches);
 
   /// A cell is flagged when a stored row exists and disagrees with the computed remaining.
   static bool remainingMismatch({required int computed, required int? stored}) =>

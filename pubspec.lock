@@ -990,12 +990,11 @@ packages:
     source: hosted
     version: "1.5.2"
   record_ios:
-    dependency: transitive
+    dependency: "direct overridden"
     description:
-      name: record_ios
-      sha256: c051fb48edd7a0e265daafb9108730dc827c27b551728a3fdfb3ef69efd89c73
-      url: "https://pub.dev"
-    source: hosted
+      path: "packages/record_ios_empty"
+      relative: true
+    source: path
     version: "1.2.1"
   record_linux:
     dependency: transitive
