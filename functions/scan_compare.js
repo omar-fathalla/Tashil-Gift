@@ -18,29 +18,13 @@
 const { hydrateEventProductSets, isSetBacked, setVersionOf } = require("./product_set");
 const { catalogSlugs, loadCatalog, productsForLines } = require("./receipt_catalog");
 const { loadScanRules } = require("./scan");
+const { scanSwitches } = require("./scan_switch");
+const { setLookupLines } = require("./campaign_product_set");
 
-const SWITCH_DOC = "system_settings/scan_server";
-const SWITCH_TTL_MS = 30 * 1000;
 const MAX_LOGGED_LINES = 20;
 
 const str = (v) => (v == null ? "" : String(v)).trim();
 const count = (v) => Math.max(0, Math.floor(Number(v) || 0));
-
-const switches = new WeakMap();
-/** Off when it is missing or cannot be read. */
-async function compareOn(db) {
-  const hit = switches.get(db);
-  if (hit && Date.now() - hit.at < SWITCH_TTL_MS) return hit.on;
-  let on = false;
-  try {
-    const snap = await db.doc(SWITCH_DOC).get();
-    on = snap.exists && (snap.data() || {}).compare === true;
-  } catch (_) {
-    on = false;
-  }
-  switches.set(db, { on, at: Date.now() });
-  return on;
-}
 
 /** The members of [event]'s set-backed rules these lines hit, as resolveReceiptProductSets answers. */
 async function membersOf(db, eventId, event, lines) {
@@ -105,6 +89,7 @@ async function compareReceipt(db, scan, receipt, event) {
     allowMultipleChances: event.allowMultipleChances === true,
     maxChancesPerReceipt: count(event.maxChancesPerReceipt),
     spendLadderMode: event.spendLadderMode,
+    setLookupLines: await setLookupLines(db),
   };
   const server = await scan.judgeReceipt({ ...campaign, lines, catalog: fill.catalog, vocabulary: fill.vocabulary });
 
@@ -149,7 +134,7 @@ async function compareNewReceipt(db, receiptId, receipt, { log = console.log } =
   const started = Date.now();
   const entry = { severity: "INFO", fn: "scanCompare", receiptId };
   try {
-    if (!receipt || !str(receipt.campaignId) || !(await compareOn(db))) return null;
+    if (!receipt || !str(receipt.campaignId) || !(await scanSwitches(db)).compare) return null;
     const scan = rulesFor(db);
     const snap = await db.collection("events").doc(str(receipt.campaignId)).get();
     Object.assign(entry, { campaignId: str(receipt.campaignId), appVersion: str(receipt.app_version), rules: scan.version });
@@ -162,4 +147,4 @@ async function compareNewReceipt(db, receiptId, receipt, { log = console.log } =
   return entry;
 }
 
-module.exports = { SWITCH_DOC, compareOn, membersOf, compareReceipt, compareNewReceipt };
+module.exports = { membersOf, compareReceipt, compareNewReceipt };

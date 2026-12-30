@@ -182,7 +182,7 @@ String originalLines(String input) {
   });
 }
 
-/// `{eventId?, rules, lines, catalog?, vocabulary?, allowMultipleChances, maxChancesPerReceipt?, spendLadderMode}`
+/// `{eventId?, rules, lines, catalog?, vocabulary?, allowMultipleChances, maxChancesPerReceipt?, spendLadderMode, setLookupLines?}`
 /// to `{eligible, units, chances, value, rules, lines}`, or `{error}` when the members
 /// of a set-backed rule cannot be loaded ([ProductSetRules.loader]).
 Future<String> judgeReceipt(String input) async {
@@ -197,6 +197,7 @@ Future<String> judgeReceipt(String input) async {
         rules: rules,
         catalog: catalog,
         vocabulary: _vocabulary(c['vocabulary']),
+        setLookupLines: (c['setLookupLines'] as num?)?.toInt() ?? kSetLookupLines,
       );
     }
     rules = await ProductSetRules.hydrate(rules, lines);

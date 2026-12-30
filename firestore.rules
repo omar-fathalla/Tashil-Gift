@@ -433,6 +433,12 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // TAG-315: packed copies of company catalogs, prices included. Server only
+    // (functions/packed_catalog.js).
+    match /company_catalog_packed/{docId} {
+      allow read, write: if false;
+    }
+
     match /chain_products_catalog/{catId} {
       allow read, write: if isAdmin();
     }

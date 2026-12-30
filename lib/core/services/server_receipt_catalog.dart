@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:al_mraay/core/scan/catalog_lines.dart';
+import 'package:al_mraay/core/scan/product_set_membership.dart';
 import 'package:al_mraay/core/services/catalog_barcode_fill.dart';
 import 'package:al_mraay/core/services/company_products_service.dart';
 import 'package:al_mraay/core/services/firebase_scope.dart';
@@ -70,6 +71,8 @@ class ServerCatalogResult {
       };
 }
 
+typedef _Attempt = ({Map<String, dynamic>? res, String status, String error, int ms, int tried});
+
 /// Calls the callable with [data] and returns its result map.
 typedef ServerCatalogCaller = Future<Map<String, dynamic>> Function(Map<String, dynamic> data);
 
@@ -107,8 +110,12 @@ class ServerReceiptCatalog {
 
   /// The catalog products [lines] can name, plus the whole catalog's
   /// vocabulary. After the AI read.
-  Future<ServerCatalogResult> forLines(String eventId, List<Map<String, String>> lines) =>
-      _run({'mode': 'lines', 'eventId': eventId, 'lines': lines.take(120).toList()});
+  Future<ServerCatalogResult> forLines(String eventId, List<Map<String, String>> lines) async {
+    final out = await _attempt({'mode': 'lines', 'eventId': eventId, 'lines': lines.take(120).toList()});
+    // TAG-315: how many products the fill may look up in the campaign's sets.
+    ProductSetRules.lookupLines = out.res?['setLookupLines'];
+    return _resultOf(out);
+  }
 
   /// Lines as sent ([catalogLines]).
   static List<Map<String, String>> linesOf(Iterable<dynamic> products) => catalogLines(products);
@@ -143,14 +150,15 @@ class ServerReceiptCatalog {
     ];
   }
 
-  Future<ServerCatalogResult> _run(Map<String, dynamic> data) async {
-    final out = await _attempt(data);
+  Future<ServerCatalogResult> _run(Map<String, dynamic> data) async => _resultOf(await _attempt(data));
+
+  static ServerCatalogResult _resultOf(_Attempt out) {
     if (out.res != null) return _parse(out.res!, out.ms, out.tried);
     return ServerCatalogResult(status: out.status, ms: out.ms, attempts: out.tried, error: out.error);
   }
 
   /// One call, tried again when slow or failed (not when refused).
-  Future<({Map<String, dynamic>? res, String status, String error, int ms, int tried})> _attempt(
+  Future<_Attempt> _attempt(
     Map<String, dynamic> data,
   ) async {
     final watch = Stopwatch()..start();

@@ -2243,6 +2243,26 @@ class AiDirectivesSeedData {
           tags: ['receipt-reading', 'duplicate-check', 'tag-234', 'air-110'],
           lastUpdated: '2026-12-29',
         ),
+        AiDirectiveModel(
+          id: 'AIR-111',
+          code: 'BIG_OFFER_KEEPS_CUT_NAMES',
+          orderIndex: 111,
+          category: AiDirectiveCategory.nlpMatching,
+          titleAr: 'الاسم المقصوص بيتحسب في الحملة الكبيرة كمان',
+          titleEn: 'Cut Names Count In Big Offers Too',
+          descriptionAr:
+              'في الحملة اللي أصنافها متخزنة لوحدها (500 صنف وطالع)، لو الأصناف القريبة من سطور الفاتورة عدّت 80، تكميل الباركود كان بيقف للفاتورة كلها، حتى السطور الواضحة (TAG-315).',
+          descriptionEn:
+              'In a campaign whose items are stored on their own (500 items and up), once the products near the receipt lines passed 80 the barcode fill stopped for the whole receipt, clear lines included (TAG-315).',
+          logicAr:
+              '1. السيرفر بيقول يقدر يرد على كام صنف في السؤال الواحد: 80، أو 320 لما المفتاح wideSetLookup يبقى شغال.\n2. فوق الحد ده التكميل بيقف زي الأول.\n3. قواعد الاختيار ما اتغيرتش: كل الأصناف القريبة لازم تكون في نفس القواعد، والسطر اللي مش واضح ما بيتحسبش.\n4. لو السيرفر رد على عدد أقل من اللي اتسأل عنه، مفيش تكميل.',
+          logicEn:
+              '1. The server says how many products one lookup may ask for: 80, or 320 with the wideSetLookup switch on.\n2. Above that the fill stops as before.\n3. The choice rules are unchanged: every near product must be in the same rules, and an unclear line is not counted.\n4. When the server answered for fewer products than asked, nothing is filled.',
+          exampleInput: 'فاتورة 25 سطر من غير باركود، أسماءها مقصوصة عند 17 حرف، في حملة 8000 صنف.',
+          exampleOutput: 'السطور اللي في العرض بتتحسب، بدل ما الفاتورة كلها تتساب من غير تكميل.',
+          tags: ['receipt-reading', 'catalog', 'tag-315', 'air-111'],
+          lastUpdated: '2026-12-30',
+        ),
       ];
 }
 

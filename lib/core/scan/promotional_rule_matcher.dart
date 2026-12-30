@@ -1845,6 +1845,8 @@ class PromotionalRuleMatcher {
     // TAG-157: the whole catalog's vocabulary when [catalog] is only the
     // products the server picked for these lines.
     CatalogVocabulary? vocabulary,
+    // TAG-315: products one lookup of a set-backed rule may ask for.
+    int? setLookupLines,
   }) async {
     if (catalog.isEmpty || products.isEmpty) return products;
     if (!rules.any((r) => r.hasListedItems)) return products;
@@ -2003,7 +2005,8 @@ class PromotionalRuleMatcher {
     var judgedAll = rules;
     if (ProductSetRules.needsMembers(rules)) {
       final asked = [...probes, for (final i in perLine.keys) products[i]];
-      if (asked.length > 80) return products;
+      final most = setLookupLines ?? ProductSetRules.lookupLines;
+      if (asked.length > most) return products;
       // TAG-158: the no-barcode candidates join only while the lookup stays
       // within its size; never at the cost of the barcode fills.
       final seen = {for (final p in probes) p.barcode.isNotEmpty ? p.barcode : '$kNoBarcodeCandidatePrefix${p.name}'};
@@ -2013,7 +2016,7 @@ class PromotionalRuleMatcher {
         for (final i in perLineAll.keys)
           if (!perLine.containsKey(i)) products[i],
       ];
-      if (asked.length + extra.length > 80) {
+      if (asked.length + extra.length > most) {
         perLineAll.clear();
       } else {
         asked.addAll(extra);

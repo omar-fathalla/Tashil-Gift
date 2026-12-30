@@ -10,6 +10,11 @@ class ProductSetMembers {
   const ProductSetMembers({this.barcodes = const [], this.names = const []});
 }
 
+/// Lines one member lookup answers (functions/campaign_product_set.js), and the
+/// most it can answer when the server says so (TAG-315).
+const int kSetLookupLines = 80;
+const int kMaxSetLookupLines = 320;
+
 /// Loads [ProductSetMembers] for one campaign and one receipt. Returns a map
 /// keyed by [ProductSetMembership.key] (rule id + set version).
 typedef ProductSetMemberLoader = Future<Map<String, ProductSetMembers>> Function(
@@ -41,6 +46,14 @@ class ProductSetUnavailableException implements Exception {
 abstract final class ProductSetRules {
   /// Replaceable for tests and by the server.
   static ProductSetMemberLoader loader = defaultProductSetLoader;
+
+  static int _lookupLines = kSetLookupLines;
+
+  /// Lines the server answers in one lookup now. It is sent with the catalog of
+  /// each receipt of a set-backed campaign; anything else is [kSetLookupLines].
+  static int get lookupLines => _lookupLines;
+  static set lookupLines(Object? fromServer) => _lookupLines =
+      fromServer is num ? fromServer.toInt().clamp(kSetLookupLines, kMaxSetLookupLines) : kSetLookupLines;
 
   static final Map<String, Map<String, ProductSetMembers>> _memo = {};
 

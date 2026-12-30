@@ -26,10 +26,14 @@ const {
   ProductSetUnavailable,
 } = require("./product_set");
 
+const { scanSwitches } = require("./scan_switch");
+
 const STAFF_ROLES = new Set(["super_admin", "admin"]);
 const MAX_RULES = 50;
 const MAX_ITEMS = 250000;
 const MAX_LINES = 80;
+// TAG-315: the most lines one receipt's lookup may ask for, with the switch on.
+const MAX_WIDE_LINES = 320;
 
 const bad = (msg) => new HttpsError("invalid-argument", msg);
 const plainObject = (v) => !!v && typeof v === "object" && !Array.isArray(v);
@@ -99,9 +103,14 @@ async function saveCampaignProductSetHandler(db, request, nowMs = Date.now()) {
   }
 }
 
-function cleanLines(raw) {
+/** Lines one lookup answers now. The app is told it with the catalog (receipt_catalog.js). */
+async function setLookupLines(db) {
+  return (await scanSwitches(db)).wideSetLookup ? MAX_WIDE_LINES : MAX_LINES;
+}
+
+function cleanLines(raw, max = MAX_LINES) {
   if (!Array.isArray(raw)) throw bad("سطور الفاتورة غير صالحة.");
-  return raw.slice(0, MAX_LINES).filter(plainObject).map((line) => ({
+  return raw.slice(0, max).filter(plainObject).map((line) => ({
     barcode: str(line.barcode).slice(0, 64),
     name: str(line.name).slice(0, 300),
   }));
@@ -111,14 +120,16 @@ async function resolveReceiptProductSetsHandler(db, request) {
   if (!request.auth || !request.auth.uid) throw new HttpsError("unauthenticated", "سجّل الدخول الأول.");
   const data = plainObject(request.data) ? request.data : {};
   const eventId = eventIdOf(data);
-  const lines = cleanLines(data.lines);
+  const asked = Array.isArray(data.lines) ? data.lines.length : 0;
+  const lines = cleanLines(data.lines, asked > MAX_LINES ? await setLookupLines(db) : MAX_LINES);
   const snap = await db.collection("events").doc(eventId).get();
   if (!snap.exists) throw new HttpsError("not-found", "الحملة غير موجودة.");
   const event = snap.data() || {};
   if (event.isActive !== true && !isStaff(request.auth)) {
     throw new HttpsError("failed-precondition", "الحملة غير نشطة حالياً.");
   }
-  if (!eventHasProductSets(event)) return { ok: true, rules: {}, reads: 0 };
+  if (!eventHasProductSets(event)) return { ok: true, rules: {}, reads: 0, lines: lines.length };
+  const started = Date.now();
   let hydrated;
   try {
     hydrated = await hydrateEventProductSets(db, eventId, event, lines);
@@ -138,11 +149,17 @@ async function resolveReceiptProductSetsHandler(db, request) {
       selectedProductNames: rule.selectedProductNames,
     };
   }
-  return { ok: true, rules, reads: hydrated.productSetReads || 0 };
+  const reads = hydrated.productSetReads || 0;
+  if (lines.length > MAX_LINES) {
+    console.log(JSON.stringify({ severity: "INFO", fn: "wideSetLookup", eventId, lines: lines.length, queries: reads, ms: Date.now() - started }));
+  }
+  // `lines`: how many were looked up, so the app can tell a cut answer.
+  return { ok: true, rules, reads, lines: lines.length };
 }
 
 module.exports = {
   saveCampaignProductSetHandler,
   resolveReceiptProductSetsHandler,
-  _testing: { cleanRules, cleanLines, isStaff, MAX_LINES },
+  setLookupLines,
+  _testing: { cleanRules, cleanLines, isStaff, MAX_LINES, MAX_WIDE_LINES },
 };
