@@ -185,6 +185,27 @@ service cloud.firestore {
         allow write: if isAdmin();
       }
 
+      // TAG-352 (TAG-266): gifts handed out and not yet taken off
+      // allocatedPrizes, one doc per branch (counts only). The rep app
+      // subtracts them, so they are read exactly like the campaign; the server
+      // writes them.
+      match /stock_used/{bucket} {
+        allow read: if isAdmin()
+          || (isAnonymous() && eventData(eventId).isActive == true)
+          || (sameCompany(eventData(eventId).companySlug) && eventAllowed(eventId));
+        allow write: if false;
+      }
+
+      // TAG-352 (TAG-277): the rep app asks for its small copy of the campaign
+      // first. Nothing is written here yet: an allowed read answers "not there"
+      // and the app reads the campaign itself, a refused one hides it.
+      match /rep_view/{docId} {
+        allow read: if isAdmin()
+          || (isAnonymous() && eventData(eventId).isActive == true)
+          || (sameCompany(eventData(eventId).companySlug) && eventAllowed(eventId));
+        allow write: if false;
+      }
+
       // TAG-99 (phase 2): a rule's product set, written and looked up by the
       // server only (Admin SDK). Staff may read it for support; nobody writes
       // it from a client.
@@ -239,6 +260,13 @@ service cloud.firestore {
         allow update: if false;
         allow delete: if isAdmin();
       }
+    }
+
+    // TAG-352: switches and lowest version of the rep app. Rule per document:
+    // the others in this collection stay closed.
+    match /rep_app_config/android {
+      allow get: if isAnonymous() || isAdmin();
+      allow write: if false;
     }
 
     match /company_gifts/{giftId} {

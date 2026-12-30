@@ -21,6 +21,8 @@ function world(more = {}) {
   const db = fakeDb({
     "retail_chains/fath": { name: "أسواق فتح الله", nameEn: "Fathalla Market" },
     "retail_chains/carr": { name: "كارفور" },
+    "companies/acme": { name: "شركة أ" },
+    "companies/beta": { name: "شركة ب" },
     "branches/b1": branch("سموحة", { branchCode: "211", receiptSignature: { storeId: "211", taxNumber: "TAX" } }),
     "branches/b2": branch("ستانلي", { branchCode: "212" }),
     "branches/c1": { retailChainId: "carr", branchName: "المعادي", branchCode: "1" },
@@ -28,9 +30,10 @@ function world(more = {}) {
   });
   return { db, a: actions(db) };
 }
+const activeCampaign = () => ({ "events/e1": campaign("acme") });
 const ids = (r) => r.companies.map((c) => [c.slug, c.campaignIds]);
 
-test("right code links the phone; the answer is the branch and its companies", async () => {
+test("right code links the phone; the answer is the branch and the code's company", async () => {
   const { db, a } = world({ "events/e1": campaign("acme") });
   const { code } = await a.create("b1");
   assert.match(code, /^\d{4} \d{4}$/);
@@ -38,10 +41,12 @@ test("right code links the phone; the answer is the branch and its companies", a
   assert.deepStrictEqual(r, {
     state: "active",
     branch: { id: "b1", name: "سموحة", chainId: "fath", chainName: "Fathalla Market" },
-    companies: [{ slug: "acme", name: "ACME", campaignIds: ["e1"] }],
+    company: { slug: "acme", name: "شركة أ" },
+    companies: [{ slug: "acme", name: "شركة أ", campaignIds: ["e1"] }],
   });
   assert.deepStrictEqual(await a.status(), r);
   const link = db.store.get("rep_device_links/rep1");
+  assert.deepStrictEqual([link.accessId, link.branchId, link.companySlug], ["b1__acme", "b1", "acme"]);
   assert.equal(link.expireAt - link.lastSeenAt, 180 * 24 * 3600 * 1000);
 });
 
@@ -149,18 +154,136 @@ test("default chain: must exist; a deleted one is nobody", async () => {
   assert.equal((await a.directory()).defaultChainId, null);
 });
 
-test("companies: two, none, and a campaign of every branch", async () => {
+test("the code's company only: two campaigns, none, and a campaign of every branch", async () => {
   const { a } = world({
-    "events/e1": campaign("acme", { branchIds: ["b1"], branchNames: ["سموحة"], retailChainId: "" }),
+    "events/e1": campaign("Acme", { branchIds: ["b1"], branchNames: ["سموحة"], retailChainId: "" }),
     "events/e2": campaign("beta"),
     "events/e3": campaign("beta", { retailChainId: "" }),
-    "events/e4": campaign("off", { isPromoterActive: false }),
-    "events/e5": campaign("closed", { isActive: false }),
+    "events/e4": campaign("beta", { isPromoterActive: false }),
+    "events/e5": campaign("beta", { isActive: false }),
   });
-  const at = async (id, uid) => ids(await a.activate(id, (await a.create(id)).code, uid));
-  assert.deepStrictEqual(await at("b1", "u1"), [["acme", ["e1"]], ["beta", ["e2", "e3"]]]);
-  assert.deepStrictEqual(await at("b2", "u2"), [["beta", ["e2", "e3"]]]);
-  assert.deepStrictEqual(await at("c1", "u3"), [["beta", ["e3"]]]);
+  let n = 0;
+  const at = async (id, slug) => {
+    const r = await a.activate(id, (await a.create(id, false, slug)).code, `u${n++}`);
+    assert.equal(r.company.slug, slug);
+    return ids(r);
+  };
+  assert.deepStrictEqual(await at("b1", "acme"), [["acme", ["e1"]]]);
+  assert.deepStrictEqual(await at("b1", "beta"), [["beta", ["e2", "e3"]]]);
+  assert.deepStrictEqual(await at("b2", "acme"), []);
+  assert.deepStrictEqual(await at("c1", "beta"), [["beta", ["e3"]]]);
+});
+
+test("TAG-317: two companies in one branch never touch each other", async () => {
+  const { a } = world({ "events/e1": campaign("acme"), "events/e2": campaign("beta") });
+  const one = (await a.create("b1")).code;
+  const two = (await a.create("b1", false, "beta")).code;
+  await a.activate("b1", one, "u1");
+  assert.deepStrictEqual(ids(await a.activate("b1", two, "u2")), [["beta", ["e2"]]]);
+  const phones = async () => [(await a.status("u1")).state, (await a.status("u2")).state];
+  const row1 = async (slug) => {
+    const r = (await a.page("fath", slug)).rows.find((x) => x.id === "b1");
+    return [r.state, r.phones, r.activeCodes];
+  };
+  assert.deepStrictEqual([await row1("acme"), await row1("beta")], [["active", 1, 1], ["active", 1, 1]]);
+
+  const three = (await a.create("b1", true, "beta")).code;
+  assert.deepStrictEqual(await phones(), ["active", "revoked"]);
+  assert.equal(await outcome(a.activate("b1", two, "x1")), "wrong_code");
+  await a.activate("b1", three, "u2");
+  await a.admin({ action: "disable", branchId: "b1" });
+  assert.deepStrictEqual(await phones(), ["revoked", "active"]);
+  assert.deepStrictEqual([await row1("acme"), await row1("beta")], [["disabled", 1, 0], ["active", 1, 1]]);
+  // One working code is enough for the branch to be in the list.
+  assert.deepStrictEqual((await a.directory()).chains[0].branches.map((b) => b.id), ["b1"]);
+
+  // Another company's code moves the same phone to that company.
+  assert.equal((await a.activate("b1", three, "u1")).company.slug, "beta");
+});
+
+test("TAG-317: a new code is never one another company uses in the branch", async () => {
+  const { a } = world({
+    "branches/b1dup": branch("سموحة قديم", { branchCode: "211" }),
+  });
+  const made = ["11111111", "11111111", "22222222", "11111111"];
+  a.makeCode = () => made.shift();
+  assert.equal((await a.create("b1")).code, "1111 1111");
+  assert.equal((await a.create("b1dup", false, "beta")).code, "2222 2222");
+  assert.equal((await a.create("b2", false, "beta")).code, "1111 1111"); // another branch
+  assert.equal((await a.activate("b1", "11111111", "u1")).company.slug, "acme");
+  assert.equal((await a.activate("b1", "22222222", "u2")).company.slug, "beta");
+});
+
+test("TAG-317: codes and phones of before it stop; a new code works", async () => {
+  const { db, a } = world(activeCampaign());
+  db.store.set("rep_branch_access/b1", { codeHmac: "aa".repeat(32), codeVersion: 1, sessionEpoch: 0, status: "active" });
+  db.store.set("rep_device_links/old", {
+    branchId: "b1", sessionEpoch: 0, lastSeenAt: new Date(a.now), expireAt: new Date(a.now + 1e9),
+  });
+  assert.equal((await a.status("old")).state, "revoked");
+  assert.deepStrictEqual((await a.directory()).chains, []);
+  assert.equal((await a.page()).rows.find((r) => r.id === "b1").state, "none");
+  await a.activate("b1", (await a.create("b1")).code, "old");
+  assert.equal((await a.status("old")).state, "active");
+});
+
+test("TAG-317: the missing codes are the company's, where its campaign runs", async () => {
+  const { a } = world({
+    "branches/b3": branch("سيدي بشر"),
+    "events/e1": campaign("acme"),
+    "events/e2": campaign("beta", { retailChainId: "", branchIds: ["b1", "b3"], branchNames: [] }),
+  });
+  await a.create("b1");
+  const { codes } = await a.admin({ action: "createMissing", chainId: "fath", companySlug: "beta" });
+  assert.deepStrictEqual(codes.map((c) => c.branchId).sort(), ["b1", "b3"]);
+  const rows = (await a.page("fath", "beta")).rows;
+  assert.deepStrictEqual(Object.fromEntries(rows.map((r) => [r.id, [r.state, r.running]])),
+    { b1: ["active", true], b2: ["none", false], b3: ["active", true] });
+});
+
+test("TAG-317: the page's companies: running first; an unknown one gets no code", async () => {
+  const { db, a } = world({ "events/e1": campaign("beta"), "events/e2": campaign("zeta") });
+  const page = await a.page("fath", "");
+  assert.deepStrictEqual(page.companies, [
+    { slug: "zeta", name: "ZETA", running: true },
+    { slug: "beta", name: "شركة ب", running: true },
+    { slug: "acme", name: "شركة أ", running: false },
+  ].sort((x, y) => Number(y.running) - Number(x.running) || x.name.localeCompare(y.name, "ar")));
+  assert.equal(page.companySlug, page.companies[0].slug);
+  for (const companySlug of ["", "nobody", "a/b", undefined]) {
+    assert.equal(await outcome(a.admin({ action: "create", branchId: "b1", companySlug })), "not-found");
+    assert.equal(await outcome(a.admin({ action: "createMissing", chainId: "fath", companySlug })), "not-found");
+  }
+  // Deleted since: still there, so its code can be stopped.
+  await a.create("b1");
+  db.store.delete("companies/acme");
+  assert.ok((await a.page()).companies.some((c) => c.slug === "acme"));
+});
+
+test("closed campaigns, and ones without isActive, are not even read", async () => {
+  const noField = campaign("old");
+  delete noField.isActive;
+  const { db, a } = world({
+    "events/e1": campaign("acme"),
+    "events/e2": campaign("closed", { isActive: false }),
+    "events/e3": noField,
+  });
+  const read = [];
+  const spy = (q) => ({
+    where: (...args) => spy(q.where(...args)),
+    select: (...fields) => spy(q.select(...fields)),
+    get: async () => {
+      const snap = await q.get();
+      read.push(...snap.docs.map((d) => d.id));
+      return snap;
+    },
+  });
+  const collection = db.collection.bind(db);
+  db.collection = (name) => (name === "events" ? spy(collection(name)) : collection(name));
+  const { code } = await a.create("b1");
+  read.length = 0;
+  const r = await a.activate("b1", code);
+  assert.deepStrictEqual([ids(r), read], [[["acme", ["e1"]]], ["e1"]]);
 });
 
 test("a campaign that closes while the rep is signed in leaves status", async () => {
@@ -168,7 +291,9 @@ test("a campaign that closes while the rep is signed in leaves status", async ()
   await a.activate("b1", (await a.create("b1")).code);
   db.store.get("events/e1").isActive = false;
   const r = await a.status();
-  assert.deepStrictEqual([r.state, r.companies], ["active", []]);
+  assert.deepStrictEqual([r.state, r.company, r.companies], ["active", { slug: "acme", name: "شركة أ" }, []]);
+  db.store.get("events/e1").isActive = true;
+  assert.deepStrictEqual(ids(await a.status()), [["acme", ["e1"]]]);
 });
 
 test("same branches as listCampaignBranches, except a campaign with no isActive", async () => {
@@ -182,12 +307,15 @@ test("same branches as listCampaignBranches, except a campaign with no isActive"
   delete events.noIsActive.isActive;
   const { db, a } = world({
     "branches/b1dup": branch("سموحة قديم", { branchCode: "211" }),
+    "companies/a5": { name: "A5" },
     ...Object.fromEntries(Object.entries(events).map(([k, v]) => [`events/${k}`, v])),
   });
   const seen = {};
   for (const id of ["b1", "b2", "c1"]) {
-    const r = await a.activate(id, (await a.create(id)).code, `u-${id}`);
-    for (const c of r.companies) for (const e of c.campaignIds) (seen[e] = seen[e] || []).push(id);
+    for (const [ev, { companySlug: slug }] of Object.entries(events)) {
+      const r = await a.activate(id, (await a.create(id, false, slug)).code, `u-${id}-${ev}`);
+      for (const c of r.companies) for (const e of c.campaignIds) (seen[e] = seen[e] || []).push(id);
+    }
   }
   for (const id of Object.keys(events)) {
     const link = (await listCampaignBranchesHandler(db, rep("w", "1.1.1.1", { eventId: id }))).branches
@@ -218,7 +346,7 @@ test("DEF is no store code: each branch has its own code, both see the campaign"
 
 /** b1 holds the code and a phone, then its duplicate b1new becomes the one shown. */
 async function moved() {
-  const w = world();
+  const w = world(activeCampaign());
   const { code } = await w.a.create("b1");
   await w.a.activate("b1", code);
   w.db.store.set("branches/b1new", branch("سموحة", {
@@ -230,13 +358,13 @@ const row = async (a) => (await a.page()).rows.find((r) => r.name === "سموح�
 
 test("duplicate docs are one branch: shown once, the old doc's code still works", async () => {
   const { db, a, code } = await moved();
-  assert.deepStrictEqual(await row(a), { id: "b1new", name: "سموحة", state: "active", phones: 1, activeCodes: 1 });
+  assert.deepStrictEqual(await row(a), { id: "b1new", name: "سموحة", state: "active", running: true, phones: 1, activeCodes: 1 });
   assert.deepStrictEqual((await a.directory()).chains[0].branches, [{ id: "b1new", name: "سموحة" }]);
   assert.equal((await a.activate("b1new", code, "rep2")).branch.id, "b1new");
   assert.equal((await row(a)).phones, 2);
   const { codes } = await a.admin({ action: "createMissing", chainId: "fath" });
   assert.deepStrictEqual(codes.map((c) => c.branchId), ["b2"]);
-  assert.equal(db.store.has("rep_branch_access/b1new"), false);
+  assert.equal(db.store.has("rep_branch_access/b1new__acme"), false);
 });
 
 test("duplicate docs: a new code retires the old doc's code, phones by choice", async () => {
@@ -283,7 +411,7 @@ test("editing a branch keeps its code and phone; two merged branches keep both c
 });
 
 test("createMissing skips working and switched-off codes; phones older than 30 days are not counted", async () => {
-  const { a } = world({ "branches/b3": branch("سيدي بشر") });
+  const { a } = world({ "branches/b3": branch("سيدي بشر"), ...activeCampaign() });
   await a.activate("b1", (await a.create("b1")).code);
   await a.create("b2");
   await a.admin({ action: "disable", branchId: "b2" });
@@ -323,7 +451,7 @@ test("the raw code is in no document and no log line", async () => {
     logger[k] = (...x) => lines.push(JSON.stringify(x));
   }
   try {
-    const { db, a } = world();
+    const { db, a } = world(activeCampaign());
     const codes = [(await a.create("b1")).code];
     codes.push(...(await a.admin({ action: "createMissing", chainId: "fath" })).codes.map((c) => c.code));
     await a.activate("b1", codes[0]);
