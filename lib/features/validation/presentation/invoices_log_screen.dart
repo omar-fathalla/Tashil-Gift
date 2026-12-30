@@ -15,7 +15,9 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:fl_chart/fl_chart.dart';
 
 import '../../company_portal/domain/portal_branch_filter.dart';
+import '../../company_portal/domain/campaign_choice.dart';
 import '../../company_portal/domain/portal_scope.dart';
+import '../../company_portal/presentation/widgets/deleted_campaign_view.dart';
 import '../../company_portal/presentation/widgets/portal_branch_scope.dart';
 import '../../../core/utils/canonical_branch_resolver.dart';
 import '../../../core/services/live_data_freshness.dart';
@@ -115,6 +117,9 @@ class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> with Live
 
   final TextEditingController _searchController = TextEditingController();
   String _selectedCampaignId = 'all';
+
+  /// TAG-310: another default campaign never replaces the user's choice.
+  final _campaign = CampaignChoice();
   String _selectedCompanySlug = 'all';
   String _selectedBranch = 'all';
   String _statusFilter = 'accepted'; // 'accepted', 'rejected', 'all'
@@ -545,19 +550,13 @@ class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> with Live
   @override
   void didUpdateWidget(covariant InvoicesLogScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final effectiveEventId = (widget.lockedEventId != null && widget.lockedEventId!.isNotEmpty)
-        ? widget.lockedEventId
-        : widget.initialEventId;
-    final oldEffectiveEventId = (oldWidget.lockedEventId != null && oldWidget.lockedEventId!.isNotEmpty)
-        ? oldWidget.lockedEventId
-        : oldWidget.initialEventId;
-    if (effectiveEventId != oldEffectiveEventId &&
-        effectiveEventId != null &&
-        effectiveEventId.isNotEmpty) {
-      setState(() {
-        _selectedCampaignId = effectiveEventId;
-      });
-    }
+    final next = _campaign.next(
+      selected: _selectedCampaignId,
+      oldLocked: oldWidget.lockedEventId,
+      locked: widget.lockedEventId,
+      initial: widget.initialEventId,
+    );
+    if (next != null) setState(() => _selectedCampaignId = next);
   }
 
   @override
@@ -649,6 +648,7 @@ class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> with Live
   void _resetFilters() {
     setState(() {
       _searchController.clear();
+      _campaign.pickAll();
       _selectedCampaignId = (widget.lockedEventId != null && widget.lockedEventId!.isNotEmpty)
           ? widget.lockedEventId!
           : 'all';
@@ -3335,6 +3335,25 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
               });
             }
           }
+          // TAG-310: the admin's own invoices page stays as it was.
+          final eventsAnswer = eventsSnapshot.data;
+          if ((widget.lockedCompanySlug ?? '').isNotEmpty &&
+              eventsAnswer != null &&
+              _campaign.isDeleted(
+                _selectedCampaignId,
+                eventsAnswer.docs.map((d) => d.id),
+                confirmed: !eventsAnswer.metadata.isFromCache,
+              )) {
+            return DeletedCampaignView(
+              onShowOthers: isCampaignLocked
+                  ? null
+                  : () => setState(() {
+                        _campaign.pickAll();
+                        _selectedCampaignId = 'all';
+                        _resetPagination();
+                      }),
+            );
+          }
           final rawEventsMap = _persistentEventsCache[eventsKey] ?? const {};
           final eventsMap = isCampaignLocked
               ? <String, EventModel>{
@@ -3760,6 +3779,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                     selectedEventId: _selectedCampaignId == 'all' ? null : _selectedCampaignId,
                     onEventChanged: (val) {
                       setState(() {
+                        if (val == null) _campaign.pickAll();
                         _selectedCampaignId = val ?? 'all';
                         _resetPagination();
                       });
@@ -4479,6 +4499,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                     InkWell(
                       onTap: () {
                         setState(() {
+                          _campaign.pickAll();
                           _selectedCampaignId = 'all';
                           _selectedCompanySlug = 'all';
                           _resetPagination();
@@ -4557,6 +4578,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
             ),
             onPressed: () {
               setState(() {
+                _campaign.pickAll();
                 _selectedCampaignId = 'all';
                 _selectedCompanySlug = 'all';
                 _resetPagination();
@@ -5508,6 +5530,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                         : null,
                     onTap: () {
                       setState(() {
+                        _campaign.pickAll();
                         _selectedCampaignId = 'all';
                         _resetPagination();
                       });

@@ -24,12 +24,14 @@ import '../../admin/domain/event_model.dart';
 import '../../../core/widgets/m3_adaptive_scaffold.dart';
 import '../../../core/widgets/m3_button_groups.dart';
 import '../domain/portal_branch_filter.dart';
+import '../domain/campaign_choice.dart';
 import '../domain/portal_scope.dart';
 import '../domain/receipt_gift.dart';
 import '../domain/removed_branches.dart';
 import '../domain/unique_branch_names.dart';
 import '../domain/voucher_text.dart';
 import 'widgets/portal_branch_scope.dart';
+import 'widgets/deleted_campaign_view.dart';
 
 /// Data structure representing a single voucher denomination (e.g. 25 EGP, 50 EGP)
 class VoucherDenominationStats {
@@ -225,6 +227,9 @@ class _CompanyVouchersReportScreenState extends ConsumerState<CompanyVouchersRep
   }
 
   String? _selectedEventId;
+
+  /// TAG-310: another default campaign never replaces the user's choice.
+  final _campaign = CampaignChoice();
   String? _selectedBranch;
   double? _selectedVoucherDenomFilter;
   int _distributionViewMode = 0; // 0 = M3 List-Detail Inspector, 1 = Matrix Table
@@ -281,17 +286,13 @@ class _CompanyVouchersReportScreenState extends ConsumerState<CompanyVouchersRep
   @override
   void didUpdateWidget(covariant CompanyVouchersReportScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final effectiveEventId = (widget.lockedEventId != null && widget.lockedEventId!.isNotEmpty)
-        ? widget.lockedEventId
-        : widget.initialEventId;
-    final oldEffectiveEventId = (oldWidget.lockedEventId != null && oldWidget.lockedEventId!.isNotEmpty)
-        ? oldWidget.lockedEventId
-        : oldWidget.initialEventId;
-    if (effectiveEventId != oldEffectiveEventId && effectiveEventId != null) {
-      setState(() {
-        _selectedEventId = effectiveEventId;
-      });
-    }
+    final next = _campaign.next(
+      selected: _selectedEventId,
+      oldLocked: oldWidget.lockedEventId,
+      locked: widget.lockedEventId,
+      initial: widget.initialEventId,
+    );
+    if (next != null) setState(() => _selectedEventId = next);
   }
 
   @override
@@ -579,6 +580,20 @@ class _CompanyVouchersReportScreenState extends ConsumerState<CompanyVouchersRep
     final isCampaignLocked = widget.lockedEventId != null && widget.lockedEventId!.isNotEmpty;
     if (isCampaignLocked && _selectedEventId != widget.lockedEventId) {
       _selectedEventId = widget.lockedEventId;
+    }
+    if (_campaign.isDeleted(
+      _selectedEventId,
+      _queries.docs('events')!.map((d) => d.id),
+      confirmed: !_queries.blocksExport,
+    )) {
+      return DeletedCampaignView(
+        onShowOthers: isCampaignLocked
+            ? null
+            : () => setState(() {
+                  _campaign.pickAll();
+                  _selectedEventId = null;
+                }),
+      );
     }
     final companyEvents = allEvents.where((e) {
       if (isCampaignLocked && e.id != widget.lockedEventId) return false;
@@ -1007,7 +1022,10 @@ class _CompanyVouchersReportScreenState extends ConsumerState<CompanyVouchersRep
                   ),
                 )),
           ],
-          onChanged: (val) => setState(() => _selectedEventId = val),
+          onChanged: (val) => setState(() {
+            if (val == null) _campaign.pickAll();
+            _selectedEventId = val;
+          }),
         ),
       ),
     );

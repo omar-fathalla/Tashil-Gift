@@ -33,6 +33,7 @@ import '../domain/portal_scope.dart';
 import '../domain/receipt_gift.dart';
 import '../domain/removed_branches.dart';
 import 'widgets/portal_branch_scope.dart';
+import 'widgets/deleted_campaign_view.dart';
 
 /// Branch Stock Balances Screen (شاشة تغذية وإدارة أرصدة الفروع)
 /// Central hub where Company Manager sets, bulk distributes, increases, and syncs
@@ -1113,7 +1114,16 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
         effectiveSelectedId != null &&
         effectiveSelectedId == _shownEventId &&
         !_queries.blocksExport) {
-      return _buildDeletedCampaign(context, strings);
+      return DeletedCampaignView(
+        hint: strings.balancesCampaignDeletedHint,
+        onShowOthers: isCampaignLocked
+            ? null
+            : () => setState(() {
+                  _campaignPicked = true;
+                  _selectedEventId = null;
+                  _selectedSettlementId = null;
+                }),
+      );
     }
     final shown = selected.isNotEmpty ? selected : allEvents;
     _pendingStock.follow(db, shown);
@@ -1150,48 +1160,6 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
           masterGifts: parse(_gifts, 'gifts', CompanyGiftModel.fromFirestore),
           txDocs: txDocs,
           settlements: settlements,
-        ),
-      ),
-    );
-  }
-
-  Widget _buildDeletedCampaign(BuildContext context, AppStrings strings) {
-    final scheme = Theme.of(context).colorScheme;
-    final textTheme = Theme.of(context).textTheme;
-    return Scaffold(
-      backgroundColor: scheme.surface,
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: Card.outlined(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  children: [
-                    Icon(Icons.campaign_outlined, size: 40, color: scheme.onSurfaceVariant),
-                    const SizedBox(height: 16),
-                    Text(strings.balancesCampaignDeleted, textAlign: TextAlign.center, style: textTheme.titleMedium),
-                    const SizedBox(height: 8),
-                    Text(
-                      strings.balancesCampaignDeletedHint,
-                      textAlign: TextAlign.center,
-                      style: textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
-                    ),
-                    const SizedBox(height: 16),
-                    FilledButton(
-                      onPressed: () => setState(() {
-                        _campaignPicked = true;
-                        _selectedEventId = null;
-                        _selectedSettlementId = null;
-                      }),
-                      child: Text(strings.balancesShowOtherCampaigns),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
         ),
       ),
     );

@@ -912,12 +912,13 @@ class _CompanyManagerPortalScreenState extends ConsumerState<CompanyManagerPorta
     if (!widget.isAgencyOpsMode && tabIndex == 1) {
       // Comparison Analytics benchmarks all campaigns of the company; keep stable across single-campaign selector
       tabKey = '1-comparison-$effectiveSlug-${lockedEventId ?? 'all'}';
-    } else if (tabIndex == (widget.isAgencyOpsMode ? 1 : 4)) {
-      // TAG-303: numbers are typed in branch balances, so another default
-      // campaign must not rebuild it. The screen follows the first one it gets.
-      tabKey = '$tabIndex-${activeEventId == null ? 'waiting' : 'ready'}-${lockedEventId ?? 'unlocked'}-$effectiveSlug-${widget.isAgencyOpsMode}-$isReadOnlyStock';
     } else {
-      tabKey = '$tabIndex-${activeEventId ?? 'all'}-${lockedEventId ?? 'unlocked'}-$effectiveSlug-${widget.isAgencyOpsMode}-$isReadOnlyStock';
+      // TAG-303, TAG-310: another default campaign must not rebuild a tab the
+      // user is working in; each screen takes the first one it gets. Only the
+      // rep preview follows the running campaign.
+      final followsDefault = !widget.isAgencyOpsMode && tabIndex == 6;
+      final campaign = followsDefault ? (activeEventId ?? 'all') : (activeEventId == null ? 'waiting' : 'ready');
+      tabKey = '$tabIndex-$campaign-${lockedEventId ?? 'unlocked'}-$effectiveSlug-${widget.isAgencyOpsMode}-$isReadOnlyStock';
     }
     if (_cachedTabWidgets.containsKey(tabKey)) {
       return _cachedTabWidgets[tabKey]!;
@@ -951,7 +952,7 @@ class _CompanyManagerPortalScreenState extends ConsumerState<CompanyManagerPorta
       switch (tabIndex) {
         case 0:
           return InvoicesLogScreen(
-            key: ValueKey('agency_invoices_${effectiveSlug}_${activeEventId ?? 'all'}_${lockedEventId ?? 'unlocked'}'),
+            key: ValueKey('agency_invoices_${effectiveSlug}_${widget.initialEventId ?? ''}_${lockedEventId ?? 'unlocked'}'),
             initialEventId: activeEventId,
             lockedEventId: lockedEventId,
             lockedCompanySlug: effectiveSlug,
@@ -970,7 +971,7 @@ class _CompanyManagerPortalScreenState extends ConsumerState<CompanyManagerPorta
           );
         case 2:
           return CompanyVouchersReportScreen(
-            key: ValueKey('agency_vouchers_${effectiveSlug}_${activeEventId ?? 'all'}_${lockedEventId ?? 'unlocked'}'),
+            key: ValueKey('agency_vouchers_${effectiveSlug}_${widget.initialEventId ?? ''}_${lockedEventId ?? 'unlocked'}'),
             initialEventId: activeEventId,
             lockedEventId: lockedEventId,
             lockedCompanySlug: effectiveSlug,
@@ -979,7 +980,7 @@ class _CompanyManagerPortalScreenState extends ConsumerState<CompanyManagerPorta
           );
         case 3:
           return DailyBranchSalesScreen(
-            key: ValueKey('agency_daily_sales_${effectiveSlug}_${activeEventId ?? 'all'}_${lockedEventId ?? 'unlocked'}'),
+            key: ValueKey('agency_daily_sales_${effectiveSlug}_${widget.initialEventId ?? ''}_${lockedEventId ?? 'unlocked'}'),
             initialEventId: activeEventId,
             lockedEventId: lockedEventId,
             lockedCompanySlug: effectiveSlug,
@@ -987,7 +988,7 @@ class _CompanyManagerPortalScreenState extends ConsumerState<CompanyManagerPorta
         case 4:
           // Read-only report: quota edits live in the Balances tab (callable).
           return CompanyPrizesStockReportScreen(
-            key: ValueKey('agency_gift_stock_${effectiveSlug}_${activeEventId ?? 'all'}_${lockedEventId ?? 'unlocked'}'),
+            key: ValueKey('agency_gift_stock_${effectiveSlug}_${widget.initialEventId ?? ''}_${lockedEventId ?? 'unlocked'}'),
             initialEventId: activeEventId,
             lockedEventId: lockedEventId,
             lockedCompanySlug: effectiveSlug,
@@ -1004,7 +1005,7 @@ class _CompanyManagerPortalScreenState extends ConsumerState<CompanyManagerPorta
     switch (tabIndex) {
       case 0:
         return CampaignReportsScreen(
-          key: ValueKey('reports_${effectiveSlug}_${activeEventId ?? 'all'}'),
+          key: ValueKey('reports_${effectiveSlug}_${widget.initialEventId ?? ''}_${lockedEventId ?? 'unlocked'}'),
           initialEvent: initialEvent,
           initialEventId: activeEventId,
           lockedCompanySlug: effectiveSlug,
@@ -1022,7 +1023,7 @@ class _CompanyManagerPortalScreenState extends ConsumerState<CompanyManagerPorta
         );
       case 2:
         return InvoicesLogScreen(
-          key: ValueKey('invoices_${effectiveSlug}_${activeEventId ?? 'all'}_${lockedEventId ?? 'unlocked'}'),
+          key: ValueKey('invoices_${effectiveSlug}_${widget.initialEventId ?? ''}_${lockedEventId ?? 'unlocked'}'),
           initialEventId: activeEventId,
           lockedEventId: lockedEventId,
           lockedCompanySlug: effectiveSlug,
@@ -1031,7 +1032,7 @@ class _CompanyManagerPortalScreenState extends ConsumerState<CompanyManagerPorta
         );
       case 3:
         return DailyBranchSalesScreen(
-          key: ValueKey('daily_sales_${effectiveSlug}_${activeEventId ?? 'all'}_${lockedEventId ?? 'unlocked'}'),
+          key: ValueKey('daily_sales_${effectiveSlug}_${widget.initialEventId ?? ''}_${lockedEventId ?? 'unlocked'}'),
           initialEventId: activeEventId,
           lockedEventId: lockedEventId,
           lockedCompanySlug: effectiveSlug,
@@ -1048,7 +1049,7 @@ class _CompanyManagerPortalScreenState extends ConsumerState<CompanyManagerPorta
         );
       case 5:
         return CompanyVouchersReportScreen(
-          key: ValueKey('vouchers_${effectiveSlug}_${activeEventId ?? 'all'}_${lockedEventId ?? 'unlocked'}'),
+          key: ValueKey('vouchers_${effectiveSlug}_${widget.initialEventId ?? ''}_${lockedEventId ?? 'unlocked'}'),
           initialEventId: activeEventId,
           lockedEventId: lockedEventId,
           lockedCompanySlug: effectiveSlug,
@@ -1067,7 +1068,7 @@ class _CompanyManagerPortalScreenState extends ConsumerState<CompanyManagerPorta
       case 7:
         // Read-only report: quota edits live in the Balances tab (callable).
         return CompanyPrizesStockReportScreen(
-          key: ValueKey('gift_stock_${effectiveSlug}_${activeEventId ?? 'all'}_${lockedEventId ?? 'unlocked'}'),
+          key: ValueKey('gift_stock_${effectiveSlug}_${widget.initialEventId ?? ''}_${lockedEventId ?? 'unlocked'}'),
           initialEventId: activeEventId,
           lockedEventId: lockedEventId,
           lockedCompanySlug: effectiveSlug,
