@@ -468,7 +468,7 @@ const cases = {
     await seen(p.page, "sure");
     await noSideScroll(p.page);
     await shot(p.page, "delete-sure");
-    assert.deepEqual(p.calls, [], "nothing before the confirmation");
+    assert.deepEqual(p.calls, ["deleteCheck"], "only the check before the confirmation");
     await p.page.click("#keep");
     await seen(p.page, "done");
     assert.ok((await db.collection("portal_people").doc(uid).get()).exists);
@@ -492,9 +492,8 @@ const cases = {
     await seen(p.page, "form");
     await p.page.fill("#phone", "01000000012");
     await withCode(p);
-    await seen(p.page, "sure");
-    await p.page.click("#delete");
     await p.page.locator("#phone-err", { hasText: "مفيش حساب" }).waitFor();
+    assert.ok(await p.page.isHidden("#s-sure"), "no confirmation for a number with no account");
     await assert.rejects(admin.auth().getUserByPhoneNumber("+201000000012"));
     assert.deepEqual(p.errors, []);
   },

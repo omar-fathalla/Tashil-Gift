@@ -4,6 +4,7 @@
  * resetPassword  after a fresh phone sign-in, for people who only look. Whoever
  *                can change balances gets a new password from the super admin:
  *                a phone line may pass to somebody else.
+ * deleteCheck    may this number delete its account? Changes nothing of a person.
  * deleteSelf     from the app with the password, from the web page with a fresh
  *                phone sign-in. The same removal as the super admin's.
  *
@@ -77,6 +78,19 @@ function ownSession(request) {
   return !!request.auth && provider === "custom" && !!request.auth.uid && token.personId === request.auth.uid;
 }
 
+/** Stopped with no number = a deletion that did not finish: it goes on. */
+const isHalfway = (person) => !!person && person.status === "disabled" && !person.phone;
+const deleteRefusal = (person, phone) => (isHalfway(person) ? "" : notNow(person, phone));
+
+/** The web page asks this after the code, before it shows the confirmation. */
+async function deleteCheck(db, request, { auth, now }) {
+  const { uid, phone } = phoneSignIn(request, now);
+  const snap = await db.collection(PEOPLE).doc(uid).get();
+  if (!snap.exists) await forgetEmptySignIn(request, auth);
+  const why = deleteRefusal(snap.exists ? snap.data() || {} : null, phone);
+  return why ? no(why) : { ok: true };
+}
+
 async function deleteSelf(db, request, { auth, now }) {
   const withPassword = ownSession(request);
   const { uid, phone = "" } = withPassword ? request.auth : phoneSignIn(request, now);
@@ -85,19 +99,15 @@ async function deleteSelf(db, request, { auth, now }) {
   // The answer of a finished deletion was lost: the session proves whose it was.
   if (!person && withPassword) return { ok: true, finished: true };
   if (!person) await forgetEmptySignIn(request, auth);
-  // Stopped with no number = a deletion that did not finish: it goes on.
-  const halfway = !!person && person.status === "disabled" && !person.phone;
-  if (!halfway) {
-    const why = notNow(person, phone);
-    if (why) return no(why);
-    if (withPassword) {
-      const password = String((request.data || {}).password || "").slice(0, 200);
-      if (!password) return no("bad_login");
-      const attempt = await beginAttempt(request, db, s(person.phone));
-      const secret = await db.collection(PEOPLE_SECRETS).doc(uid).get();
-      if (!(await verifyPassword(secret.exists ? secret.data() : null, password))) return no("bad_login");
-      await recordLoginSuccess({ db, ...attempt });
-    }
+  const why = deleteRefusal(person, phone);
+  if (why) return no(why);
+  if (withPassword && !isHalfway(person)) {
+    const password = String((request.data || {}).password || "").slice(0, 200);
+    if (!password) return no("bad_login");
+    const attempt = await beginAttempt(request, db, s(person.phone));
+    const secret = await db.collection(PEOPLE_SECRETS).doc(uid).get();
+    if (!(await verifyPassword(secret.exists ? secret.data() : null, password))) return no("bad_login");
+    await recordLoginSuccess({ db, ...attempt });
   }
   // Checked again inside: an admin may have stopped the account just now.
   let stopped = "";
@@ -116,7 +126,7 @@ async function deleteSelf(db, request, { auth, now }) {
   return { ok: true, finished };
 }
 
-const ACTIONS = new Map([["resetPassword", resetPassword], ["deleteSelf", deleteSelf]]);
+const ACTIONS = new Map([["resetPassword", resetPassword], ["deleteCheck", deleteCheck], ["deleteSelf", deleteSelf]]);
 const isSelfAction = (request) => ACTIONS.has((request.data || {}).action);
 
 async function portalSelfHandler(db, request, { auth, now = Date.now() }) {

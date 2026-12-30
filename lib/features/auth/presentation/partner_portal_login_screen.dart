@@ -10,9 +10,15 @@ import '../../../core/services/partner_portal_auth_service.dart';
 import '../../../core/widgets/tashil_gift_logo.dart';
 
 /// web/join.js reads `to` and accepts only a portal of the same site.
-Uri portalPasswordPage(Uri here) => here
-    .resolve('/account/password')
-    .replace(queryParameters: {'to': here.path});
+Uri portalPasswordPage(Uri here) {
+  // What lib/main.dart reads of a portal link.
+  final kept = {
+    for (final k in ['company', 'slug', 'event', 'id'])
+      if ((here.queryParameters[k] ?? '').isNotEmpty) k: here.queryParameters[k],
+  };
+  final to = Uri(path: here.path, queryParameters: kept.isEmpty ? null : kept);
+  return here.resolve('/account/password').replace(queryParameters: {'to': '$to'});
+}
 
 /// Material Design 3 Auth Guard for Partner Portals:
 /// - Brand Executive Portal (`/portal/:slug`, `/p/:slug`, `/brand/:slug`, `/company/:slug`)
@@ -614,6 +620,11 @@ class _PartnerPortalLoginScreenState extends ConsumerState<PartnerPortalLoginScr
                       TextButton(
                         onPressed: _isSubmitting ? null : _forgotPassword,
                         child: Text(isAr ? 'نسيت كلمة السر' : 'Forgot password'),
+                      ),
+                      Text(
+                        isAr ? 'لحسابات رقم الموبايل بس' : 'Only for accounts with a mobile number',
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
                       ),
                     ],
                   ),

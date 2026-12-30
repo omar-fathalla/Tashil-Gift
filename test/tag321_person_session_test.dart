@@ -170,5 +170,11 @@ void main() {
       portalPasswordPage(Uri.parse('https://x.web.app/ops/acme?a=1')).toString(),
       'https://x.web.app/account/password?to=%2Fops%2Facme',
     );
+    expect(find.text('لحسابات رقم الموبايل بس'), findsOneWidget);
+    // A link that names the company in its query comes back to it too.
+    expect(
+      portalPasswordPage(Uri.parse('https://x.web.app/portal?company=512&a=1&event=E1')).queryParameters['to'],
+      '/portal?company=512&event=E1',
+    );
   });
 }
