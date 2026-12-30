@@ -287,3 +287,87 @@ test("branch marketing: approve and reject write a whole log line, and it never 
   await assert.rejects(send(db, { action: "update", personId: "m1", companies: { acme: OPS } }), { code: "failed-precondition" });
   assert.deepEqual(db.store.get("portal_people/m1").companies, {});
 });
+
+/** TAG-339: m1 approved before there were roles, m2 stopped, m3 still waiting. */
+function marketingWorld(extra = {}) {
+  const who = (name, status, at, more = {}) => ({
+    kind: "marketing", name, phone: "+201011111119", status, credVersion: 2, createdAt: new Date(at), companies: {}, branchIds: ["f1"], ...more,
+  });
+  return world({
+    "retail_chains/fath": { name: "فتح الله", nameEn: "Fathalla Market" },
+    "branches/f1": { retailChainId: "fath", branchName: "سموحة", branchCode: "211" },
+    "branches/f2": { retailChainId: "fath", branchName: "ميامي", branchCode: "212" },
+    "portal_people/m1": who("منى", "approved", 3000),
+    "portal_people/m2": who("هالة", "disabled", 5000, { roles: ["marketing"], branchIds: ["f2", "gone"] }),
+    "portal_people/m3": who("سلمى", "pending", 9000, { branchIds: [] }),
+    ...extra,
+  });
+}
+const F1 = { id: "f1", name: "سموحة", chainId: "fath", chainName: "Fathalla Market" };
+const F2 = { id: "f2", name: "ميامي", chainId: "fath", chainName: "Fathalla Market" };
+const branchesTo = (db, branchIds, auth, personId = "m1") => send(db, { action: "updateBranches", personId, branchIds }, auth);
+
+test("marketing people: also those approved without roles, never the waiting ones, with their branches by name", async () => {
+  const db = marketingWorld();
+  const list = async (more) => (await send(db, { action: "people", role: "marketing", ...more })).people;
+  const all = await list();
+  assert.deepEqual(all.map((x) => x.id), ["m2", "m1"]);
+  assert.deepEqual(all[1].branches, [F1]);
+  assert.deepEqual(all[0].branches, [F2, { id: "gone", name: "", chainId: "", chainName: "" }]);
+  assert.deepEqual((await list({ status: "approved" })).map((x) => x.id), ["m1"]);
+  assert.deepEqual((await list({ status: "disabled" })).map((x) => x.id), ["m2"]);
+  const agency = (await send(db, { action: "people", role: ROLE_AGENCY })).people;
+  assert.deepEqual(agency.map((x) => [x.id, "branches" in x]), [["u1", false]]);
+});
+
+test("marketing is not a role a company can give", async () => {
+  await assert.rejects(change(world(), { acme: { role: "marketing", access: "read" } }), { code: "invalid-argument" });
+});
+
+test("updateBranches: the new list, sessions end, one log line with the names", async () => {
+  const db = marketingWorld();
+  const auth = fakeAuth();
+  assert.deepEqual(await branchesTo(db, ["f2", "f1", "f2"], auth), { ok: true, accountUpdated: true });
+  const m1 = db.store.get("portal_people/m1");
+  assert.deepEqual([m1.branchIds, m1.credVersion, m1.updatedBy], [["f2", "f1"], 3, "boss"]);
+  assert.deepEqual(auth.calls, ["revoke"]);
+  // The session of before the change is refused, as marketingView compares this number.
+  assert.notEqual(m1.credVersion, 2);
+
+  await branchesTo(db, ["f1", "f2"]); // the same two
+  assert.equal(db.store.get("portal_people/m1").credVersion, 3);
+  const { log } = await send(db, { action: "log", personId: "m1" });
+  assert.deepEqual(log.map((l) => [l.action, l.before.branches, l.after.branches]), [["updateBranches", [F1], [F2, F1]]]);
+});
+
+test("updateBranches refuses what is not clear, and writes nothing", async () => {
+  const db = marketingWorld();
+  const many = Array.from({ length: 21 }, (_, i) => `x${i}`);
+  for (const bad of [undefined, null, "f1", [], [""], ["a/b"], many]) {
+    await assert.rejects(branchesTo(db, bad), { code: "invalid-argument" }, JSON.stringify(bad));
+  }
+  await assert.rejects(branchesTo(db, ["f1", "nope"]), { code: "not-found" });
+  await assert.rejects(branchesTo(db, ["f2"], fakeAuth(), "m3"), { code: "failed-precondition" }); // not approved yet
+  await assert.rejects(branchesTo(db, ["f2"], fakeAuth(), "u1"), { code: "failed-precondition" }); // a company's person
+  await assert.rejects(branchesTo(db, ["f2"], fakeAuth()).then(() => branchesTo(db, ["f1"], fakeAuth(), "none")), { code: "not-found" });
+  assert.equal(lines(db).length, 1);
+  assert.equal("branchIds" in person(db), false);
+  const admin = { uid: "a", token: { role: "admin", firebase: { sign_in_provider: "password" } } };
+  await assert.rejects(send(db, { action: "updateBranches", personId: "m1", branchIds: ["f1"] }, fakeAuth(), admin), { code: "permission-denied" });
+});
+
+test("stop, back, a new password and removal work for marketing; the removal line keeps the branches", async () => {
+  const db = marketingWorld({ "portal_people_secrets/m1": { hash: "x" } });
+  const m1 = () => db.store.get("portal_people/m1");
+  await send(db, { action: "disable", personId: "m1" });
+  assert.deepEqual([m1().status, m1().credVersion], ["disabled", 3]);
+  await send(db, { action: "enable", personId: "m1" });
+  assert.equal(m1().status, "approved");
+  assert.ok((await send(db, { action: "resetPassword", personId: "m1" })).password);
+  assert.deepEqual([m1().credVersion, m1().branchIds], [4, ["f1"]]);
+  await send(db, { action: "remove", personId: "m1" });
+  assert.equal(m1(), undefined);
+  const { log } = await send(db, { action: "log" });
+  assert.deepEqual(log.map((l) => l.action), ["remove", "resetPassword", "enable", "disable"]);
+  assert.deepEqual(log[0].before, { role: "marketing", branchIds: ["f1"], branches: [F1] });
+});

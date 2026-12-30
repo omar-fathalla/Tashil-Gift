@@ -420,7 +420,7 @@ Hosting rewrites (`firebase.json`): `/waha/**` ← `wahaProxy`، روابط ال
 
 * **`RetailChainsScreen`** (السلاسل والفروع) — CRUD للسلاسل والفروع، بحث، seed للسلاسل المعروفة، تنظيف التكرار، و«مسح فاتورة بالـ AI» لاستخراج بصمة الفرع (Store ID، POS، رقم ضريبي، سجل تجاري، خط ساخن، عنوان) ومقارنة الفرق قبل التحديث (`_showBranchUpdateDiffDialog`)، ودمج بيانات الفروع المرصودة من الفواتير. بتكتب `retail_chains` و`branches` عن طريق `RetailChainsService`.
 
-* **`UsersScreen`** (المستخدمين، TAG-321، `super_admin` بس) — 5 أقسام: المندوب (`BranchCodesScreen`)، التسويق (فاضي لحد ما قايمته تتعمل)، شركة المنتج، شركة الدعاية، والاعتمادات وعليها عدد الطلبات. لكل شخص: تعديل الشركات والحملة وعرض/تعديل، كلمة سر جديدة (مرة واحدة)، إيقاف، حذف. وصفحتين «الدعوات» و«السجل». نافذة الدعوة (`PortalInviteDialog`) بتفتح كمان من قايمة ⋮ على الشركة في دليل الشركات، واللينك بيظهر وقت عمله بس. كل حاجة من `PortalPeopleService` ← `portalApprovals` و`portalInvite`، ولو `accountUpdated: false` الرسالة فيها زرار بيبعت نفس الطلب تاني.
+* **`UsersScreen`** (المستخدمين، TAG-321، `super_admin` بس) — 5 أقسام: المندوب (`BranchCodesScreen`)، التسويق (الفروع مكان الشركات، وبتتعدّل بـ `updateBranches`، وقبل الموافقة كمان، TAG-339)، شركة المنتج، شركة الدعاية، والاعتمادات وعليها عدد الطلبات. لكل شخص: تعديل الشركات والحملة وعرض/تعديل، كلمة سر جديدة (مرة واحدة)، إيقاف، حذف. وصفحتين «الدعوات» و«السجل». نافذة الدعوة (`PortalInviteDialog`) بتفتح كمان من قايمة ⋮ على الشركة في دليل الشركات، واللينك بيظهر وقت عمله بس. كل حاجة من `PortalPeopleService` ← `portalApprovals` و`portalInvite`، ولو `accountUpdated: false` الرسالة فيها زرار بيبعت نفس الطلب تاني.
 
 * **`BranchCodesScreen`** (أكواد الفروع، TAG-270، `super_admin` بس، قسم «المندوب» في `UsersScreen`) — اختيار الشركة (TAG-317، اللي ليها حملة شغالة الأول)، والسلاسل وفروعها وحالة كود الشركة دي في كل فرع (شغال، موقوف، من غير كود) والموبايلات اللي دخلت في آخر 30 يوم. كود جديد لفرع (الموبايلات تفضل أو تخرج كلها)، إيقاف (بيخرّج الكل)، أكواد الفروع الناقصة مرة واحدة (الفروع اللي حملة الشركة شغالة فيها بس)، السلسلة الافتراضية، والاسم الإنجليزي. الكود بيظهر مرة واحدة بس. كل حاجة من الـ callable `setRepBranchCode`.
 
@@ -485,7 +485,7 @@ Hosting rewrites (`firebase.json`): `/waha/**` ← `wahaProxy`، روابط ال
 | `setUserRole` | callable | claims الأدوار (super_admin بس) |
 | `partnerPortalInfo` / `partnerPortalLogin` | callable | بيانات البوابة العامة / الدخول (hash من `portal_secrets`) وإصدار custom token |
 | `setPortalCredentials` | callable (أدمن بس، App Check monitored) | TAG-70: `status` / `set` (باسورد جديد يرجع مرة واحدة، تغيير اليوزر، تفعيل يوزر الحملة) / `disable`، مع `revokeRefreshTokens` |
-| `portalInvite` / `portalApprovals` | callable (`super_admin` بس) | TAG-319: لينكات الدعوة (`create`/`stop`/`list`)، وطلبات الأشخاص وحساباتهم (`list`/`approve`/`reject`/`people`/`update`/`disable`/`enable`/`resetPassword`/`remove`/`log`) |
+| `portalInvite` / `portalApprovals` | callable (`super_admin` بس) | TAG-319: لينكات الدعوة (`create`/`stop`/`list`)، وطلبات الأشخاص وحساباتهم (`list`/`approve`/`reject`/`people`/`update`/`updateBranches`/`disable`/`enable`/`resetPassword`/`remove`/`log`) |
 | `portalJoin` | callable عام (App Check إجباري) | TAG-319: صفحة الدعوة (`open`/`submit`/`status`) |
 | `marketingView` | callable | TAG-323: كل اللي تسويق الفرع بيشوفه: `campaigns`، `receipts`، `receipt`، `spend` لفرعه بس. قراية بس |
 | `sendWinnerWhatsApp` | callable | رسالة الفائز |
