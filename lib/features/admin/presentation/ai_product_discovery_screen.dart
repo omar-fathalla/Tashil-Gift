@@ -9,6 +9,7 @@ import '../../../core/services/ai_product_discovery_service.dart';
 import '../../../core/services/firebase_service.dart';
 import '../../../core/widgets/m3_button_groups.dart';
 import '../../../core/theme/admin_look.dart';
+import 'package:al_mraay/features/admin/presentation/widgets/admin_page_header.dart';
 
 class AiProductDiscoveryScreen extends ConsumerStatefulWidget {
   const AiProductDiscoveryScreen({super.key});
@@ -155,47 +156,9 @@ class _AiProductDiscoveryScreenState extends ConsumerState<AiProductDiscoveryScr
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // Header Title & Icon
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: cs.primaryContainer,
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: Icon(
-                  Icons.auto_awesome_rounded,
-                  color: cs.onPrimaryContainer,
-                  size: 26,
-                ),
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      strings.discoveryHubTitle,
-                      style: adminText(
-                        context,
-                        fontSize: 20,
-                        fontWeight: FontWeight.bold,
-                        color: cs.onSurface,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      strings.discoveryHubSubtitle,
-                      style: adminText(
-                        context,
-                        fontSize: 13,
-                        color: cs.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
+          AdminPageHeader(
+            title: strings.discoveryHubTitle,
+            subtitle: strings.discoveryHubSubtitle,
           ),
           const SizedBox(height: 20),
 

@@ -525,19 +525,6 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
                       ),
                       const SizedBox(width: M3Spacing.sm),
                     ],
-                    Container(
-                      padding: const EdgeInsets.all(M3Spacing.xs + M3Spacing.xxs),
-                      decoration: BoxDecoration(
-                        color: colorScheme.primary,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Icon(
-                        Icons.psychology_rounded,
-                        color: colorScheme.onPrimary,
-                        size: 24,
-                      ),
-                    ),
-                    const SizedBox(width: M3Spacing.sm),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,

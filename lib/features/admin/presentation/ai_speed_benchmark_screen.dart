@@ -397,27 +397,12 @@ class _AiSpeedBenchmarkScreenState extends ConsumerState<AiSpeedBenchmarkScreen>
     return Scaffold(
       backgroundColor: colorScheme.surface,
       appBar: AppBar(
-        title: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: colorScheme.primaryContainer,
-                borderRadius: BorderRadius.circular(12),
+        title: Text(
+          isAr ? 'أداة قياس واختبار سرعة الذكاء الاصطناعي (KPI Benchmark)' : 'AI Latency & Speed Benchmark',
+          style: adminText(context, fontWeight: FontWeight.bold, fontSize: MediaQuery.sizeOf(context).width < 600 ? 16 : 18),
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
               ),
-              child: Icon(Icons.speed_rounded, color: colorScheme.onPrimaryContainer, size: 22),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                isAr ? 'أداة قياس واختبار سرعة الذكاء الاصطناعي (KPI Benchmark)' : 'AI Latency & Speed Benchmark',
-                style: adminText(context, fontWeight: FontWeight.bold, fontSize: MediaQuery.sizeOf(context).width < 600 ? 14 : 18),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-          ],
-        ),
         actions: [
           if (_history.isNotEmpty)
             Tooltip(

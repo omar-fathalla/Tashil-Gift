@@ -693,93 +693,80 @@ class _ChainProductsIntelligenceScreenState extends ConsumerState<ChainProductsI
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Container(
-                  padding: const EdgeInsets.all(7),
-                  decoration: BoxDecoration(
-                    color: cs.primaryContainer,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: cs.primary.withValues(alpha: 0.2)),
-                  ),
-                  child: Icon(Icons.shield_rounded, size: 20, color: cs.primary),
-                ),
-                const SizedBox(width: 8),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      strings.productsIntelligenceTitle,
-                      style: adminText(
-                        context,
-                        fontSize: isMobile ? 15 : 17,
-                        fontWeight: FontWeight.bold,
-                        color: cs.onSurface,
+                Flexible(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        strings.productsIntelligenceTitle,
+                        style: Theme.of(context).textTheme.headlineSmall,
                       ),
-                    ),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        // Fathalla Baseline Pill
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1.5),
-                          decoration: BoxDecoration(
-                            color: cs.surfaceContainerHigh,
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.6), width: 0.8),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(Icons.account_balance_rounded, size: 11, color: cs.primary),
-                              const SizedBox(width: 4),
-                              Text(
-                                strings.fathallaBaselineTag,
-                                style: adminText(
-                                  context,
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.bold,
-                                  color: cs.onSurface,
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          // Fathalla Baseline Pill
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1.5),
+                            decoration: BoxDecoration(
+                              color: cs.surfaceContainerHigh,
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.6), width: 0.8),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.account_balance_rounded, size: 11, color: cs.primary),
+                                const SizedBox(width: 4),
+                                Text(
+                                  strings.fathallaBaselineTag,
+                                  style: adminText(
+                                    context,
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.bold,
+                                    color: cs.onSurface,
+                                  ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: 6),
-                        // Live AI Badge
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1.5),
-                          decoration: BoxDecoration(
-                            color: cs.primaryContainer.withValues(alpha: 0.35),
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: cs.primary.withValues(alpha: 0.25), width: 0.8),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Container(
-                                width: 6,
-                                height: 6,
-                                decoration: BoxDecoration(
-                                  color: cs.primary,
-                                  shape: BoxShape.circle,
+                          const SizedBox(width: 6),
+                          // Live AI Badge
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1.5),
+                            decoration: BoxDecoration(
+                              color: cs.primaryContainer.withValues(alpha: 0.35),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: cs.primary.withValues(alpha: 0.25), width: 0.8),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Container(
+                                  width: 6,
+                                  height: 6,
+                                  decoration: BoxDecoration(
+                                    color: cs.primary,
+                                    shape: BoxShape.circle,
+                                  ),
                                 ),
-                              ),
-                              const SizedBox(width: 4),
-                              Text(
-                                isAr ? 'رصد فوري حي' : 'Live AI',
-                                style: adminText(
-                                  context,
-                                  fontSize: 9.5,
-                                  fontWeight: FontWeight.bold,
-                                  color: cs.primary,
+                                const SizedBox(width: 4),
+                                Text(
+                                  isAr ? 'رصد فوري حي' : 'Live AI',
+                                  style: adminText(
+                                    context,
+                                    fontSize: 9.5,
+                                    fontWeight: FontWeight.bold,
+                                    color: cs.primary,
+                                  ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
-                        ),
-                      ],
-                    ),
-                  ],
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),

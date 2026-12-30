@@ -36,6 +36,7 @@ import 'widgets/whatsapp_webhook_inbox_view.dart';
 import '../domain/whatsapp_webhook_admin_models.dart';
 import 'widgets/whatsapp_screenshot_dialog.dart';
 import '../../../core/theme/admin_look.dart';
+import 'package:al_mraay/features/admin/presentation/widgets/admin_page_header.dart';
 
 enum MarketingMainTab {
   audience,
@@ -2242,107 +2243,38 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Row(
-                              children: [
-                                Container(
-                                  padding: EdgeInsets.all(isMobile ? 10 : 12),
-                                  decoration: BoxDecoration(
-                                    color: cs.primaryContainer,
-                                    borderRadius: BorderRadius.circular(16),
-                                  ),
-                                  child: Icon(Icons.forum_rounded, color: cs.onPrimaryContainer, size: isMobile ? 24 : 28),
+                            AdminPageHeader(
+                              title: isAr ? 'تسويق وتواصل العملاء' : 'Customer Outreach & Marketing',
+                              subtitle: isAr ? 'إدارة قاعدة بيانات المتسوقين وتخصيص حملات الرسائل' : 'Manage shopper audience and direct marketing campaigns',
+                              actions: [
+                                M3ConnectedActionGroup(
+                                  height: 40,
+                                  borderRadius: 12,
+                                  actions: [
+                                    M3ConnectedActionItem(
+                                      label: isAr ? 'الشاشة' : 'Screen',
+                                      icon: Icons.screenshot_monitor_rounded,
+                                      isPrimary: true,
+                                      onPressed: () {
+                                        showDialog(
+                                          context: context,
+                                          builder: (ctx) => WhatsAppScreenshotDialog(
+                                            config: _gatewayConfig,
+                                            strings: strings,
+                                            isAr: isAr,
+                                          ),
+                                        );
+                                      },
+                                    ),
+                                    M3ConnectedActionItem(
+                                      label: isAr ? 'إعدادات' : 'Settings',
+                                      icon: Icons.tune_rounded,
+                                      onPressed: () => _openGatewaySettings(strings, isAr),
+                                    ),
+                                  ],
                                 ),
-                                const SizedBox(width: 14),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        isAr ? 'تسويق وتواصل العملاء' : 'Customer Outreach & Marketing',
-                                        style: adminText(
-                                          context,
-                                          fontSize: isMobile ? 16 : 22,
-                                          fontWeight: FontWeight.bold,
-                                          color: cs.onSurface,
-                                        ),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        isAr ? 'إدارة قاعدة بيانات المتسوقين وتخصيص حملات الرسائل' : 'Manage shopper audience and direct marketing campaigns',
-                                        style: adminText(
-                                          context,
-                                          fontSize: isMobile ? 11 : 13,
-                                          color: cs.onSurfaceVariant,
-                                        ),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                if (!isMobile) ...[
-                                  const SizedBox(width: 12),
-                                  M3ConnectedActionGroup(
-                                    height: 40,
-                                    borderRadius: 12,
-                                    actions: [
-                                      M3ConnectedActionItem(
-                                        label: isAr ? 'الشاشة' : 'Screen',
-                                        icon: Icons.screenshot_monitor_rounded,
-                                        isPrimary: true,
-                                        onPressed: () {
-                                          showDialog(
-                                            context: context,
-                                            builder: (ctx) => WhatsAppScreenshotDialog(
-                                              config: _gatewayConfig,
-                                              strings: strings,
-                                              isAr: isAr,
-                                            ),
-                                          );
-                                        },
-                                      ),
-                                      M3ConnectedActionItem(
-                                        label: isAr ? 'إعدادات' : 'Settings',
-                                        icon: Icons.tune_rounded,
-                                        onPressed: () => _openGatewaySettings(strings, isAr),
-                                      ),
-                                    ],
-                                  ),
-                                ],
                               ],
                             ),
-                            if (isMobile) ...[
-                              const SizedBox(height: 10),
-                              M3ConnectedActionGroup(
-                                height: 38,
-                                borderRadius: 10,
-                                isExpanded: true,
-                                actions: [
-                                  M3ConnectedActionItem(
-                                    label: isAr ? 'الشاشة' : 'Screen',
-                                    icon: Icons.screenshot_monitor_rounded,
-                                    isPrimary: true,
-                                    onPressed: () {
-                                      showDialog(
-                                        context: context,
-                                        builder: (ctx) => WhatsAppScreenshotDialog(
-                                          config: _gatewayConfig,
-                                          strings: strings,
-                                          isAr: isAr,
-                                        ),
-                                      );
-                                    },
-                                  ),
-                                  M3ConnectedActionItem(
-                                    label: isAr ? 'إعدادات' : 'Settings',
-                                    icon: Icons.tune_rounded,
-                                    onPressed: () => _openGatewaySettings(strings, isAr),
-                                  ),
-                                ],
-                              ),
-                            ],
                             const SizedBox(height: 14),
 
                             // Main View Switcher (Audience vs Live Outbox)

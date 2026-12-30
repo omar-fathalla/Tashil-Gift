@@ -11,6 +11,7 @@ import '../../../core/localization/locale_provider.dart';
 import '../../../core/localization/app_strings.dart';
 import '../domain/retail_chain_model.dart';
 import '../../../core/theme/admin_look.dart';
+import 'package:al_mraay/features/admin/presentation/widgets/admin_page_header.dart';
 
 class RetailChainsScreen extends ConsumerStatefulWidget {
   const RetailChainsScreen({super.key});
@@ -1891,126 +1892,71 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          LayoutBuilder(
-                            builder: (context, box) {
-                              final title = [
-                                Container(
-                                  padding: const EdgeInsets.all(10),
-                                  decoration: BoxDecoration(
-                                    color: colorScheme.primaryContainer,
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  child: Icon(
-                                    Icons.storefront_rounded,
-                                    color: colorScheme.onPrimaryContainer,
-                                    size: 26,
+                          AdminPageHeader(
+                            title: strings.retailChainsTitle,
+                            subtitle: strings.retailChainsSubtitle,
+                            actions: [
+                              // AI Scan Header Action Button
+                              FilledButton.icon(
+                                onPressed: _isScanningReceipt ? null : () => _scanReceiptWithAi(chains),
+                                style: FilledButton.styleFrom(
+                                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                                ),
+                                icon: _isScanningReceipt
+                                    ? const SizedBox(
+                                      width: 16,
+                                      height: 16,
+                                      child: CircularProgressIndicator(strokeWidth: 2),
+                                )
+                                    : const Icon(Icons.document_scanner_rounded, size: 18),
+                                label: Text(
+                                  _isScanningReceipt ? strings.loading : strings.uploadReceiptSampleBtn,
+                                  style: adminText(
+                                    context,
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 13,
                                   ),
                                 ),
-                                const SizedBox(width: 14),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        strings.retailChainsTitle,
-                                        style: adminText(
-                                          context,
-                                          fontSize: 20,
-                                          fontWeight: FontWeight.bold,
-                                          color: colorScheme.onSurface,
-                                        ),
-                                      ),
-                                      Text(
-                                        strings.retailChainsSubtitle,
-                                        style: adminText(
-                                          context,
-                                          fontSize: 13,
-                                          color: colorScheme.onSurfaceVariant,
-                                        ),
-                                      ),
-                                    ],
+                              ),
+                              // Predefined seed button
+                              FilledButton.tonalIcon(
+                                onPressed: _isSeeding ? null : _seedChains,
+                                icon: _isSeeding
+                                    ? const SizedBox(
+                                      width: 16,
+                                      height: 16,
+                                      child: CircularProgressIndicator(strokeWidth: 2),
+                                )
+                                    : const Icon(Icons.auto_fix_high_rounded, size: 18),
+                                label: Text(
+                                  _isSeeding ? strings.loading : (isAr ? 'تهيئة السلاسل الشهيرة تلقائياً' : 'Auto-Seed Popular Chains'),
+                                  style: adminText(
+                                    context,
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 13,
                                   ),
                                 ),
-                              ];
-                              final actions = [
-                                // AI Scan Header Action Button
-                                FilledButton.icon(
-                                  onPressed: _isScanningReceipt ? null : () => _scanReceiptWithAi(chains),
-                                  style: FilledButton.styleFrom(
-                                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                                  ),
-                                  icon: _isScanningReceipt
-                                      ? const SizedBox(
-                                        width: 16,
-                                        height: 16,
-                                        child: CircularProgressIndicator(strokeWidth: 2),
-                                  )
-                                      : const Icon(Icons.document_scanner_rounded, size: 18),
-                                  label: Text(
-                                    _isScanningReceipt ? strings.loading : strings.uploadReceiptSampleBtn,
-                                    style: adminText(
-                                      context,
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 13,
-                                    ),
+                              ),
+                              // Auto-deduplicate button
+                              FilledButton.tonalIcon(
+                                onPressed: _isDeduplicating ? null : _deduplicateRecords,
+                                icon: _isDeduplicating
+                                    ? const SizedBox(
+                                      width: 16,
+                                      height: 16,
+                                      child: CircularProgressIndicator(strokeWidth: 2),
+                                )
+                                    : const Icon(Icons.cleaning_services_rounded, size: 18),
+                                label: Text(
+                                  _isDeduplicating ? strings.loading : (isAr ? 'تنظيف التكرارات' : 'Auto-Deduplicate'),
+                                  style: adminText(
+                                    context,
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 13,
                                   ),
                                 ),
-                                // Predefined seed button
-                                FilledButton.tonalIcon(
-                                  onPressed: _isSeeding ? null : _seedChains,
-                                  icon: _isSeeding
-                                      ? const SizedBox(
-                                        width: 16,
-                                        height: 16,
-                                        child: CircularProgressIndicator(strokeWidth: 2),
-                                  )
-                                      : const Icon(Icons.auto_fix_high_rounded, size: 18),
-                                  label: Text(
-                                    _isSeeding ? strings.loading : (isAr ? 'تهيئة السلاسل الشهيرة تلقائياً' : 'Auto-Seed Popular Chains'),
-                                    style: adminText(
-                                      context,
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 13,
-                                    ),
-                                  ),
-                                ),
-                                // Auto-deduplicate button
-                                FilledButton.tonalIcon(
-                                  onPressed: _isDeduplicating ? null : _deduplicateRecords,
-                                  icon: _isDeduplicating
-                                      ? const SizedBox(
-                                        width: 16,
-                                        height: 16,
-                                        child: CircularProgressIndicator(strokeWidth: 2),
-                                  )
-                                      : const Icon(Icons.cleaning_services_rounded, size: 18),
-                                  label: Text(
-                                    _isDeduplicating ? strings.loading : (isAr ? 'تنظيف التكرارات' : 'Auto-Deduplicate'),
-                                    style: adminText(
-                                      context,
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 13,
-                                    ),
-                                  ),
-                                ),
-                              ];
-                              if (box.maxWidth < 1000) {
-                                return Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Row(children: title),
-                                    const SizedBox(height: 12),
-                                    Wrap(spacing: 8, runSpacing: 8, children: actions),
-                                  ],
-                                );
-                              }
-                              return Row(
-                                children: [
-                                  ...title,
-                                  for (final action in actions) Padding(padding: const EdgeInsetsDirectional.only(start: 10), child: action),
-                                ],
-                              );
-                            },
+                              ),
+                            ],
                           ),
                         ],
                       ),

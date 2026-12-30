@@ -12,6 +12,7 @@ import 'mystery_box_screen.dart';
 import 'direct_gift_claim_screen.dart';
 import 'choose_gift_screen.dart';
 import '../../../core/theme/admin_look.dart';
+import 'package:al_mraay/features/admin/presentation/widgets/admin_page_header.dart';
 
 class GameTypesScreen extends ConsumerWidget {
   const GameTypesScreen({super.key});
@@ -34,43 +35,10 @@ class GameTypesScreen extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 // Page Header
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: colorScheme.primaryContainer,
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                      child: Icon(Icons.videogame_asset_rounded, color: colorScheme.primary, size: 28),
-                    ),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            strings.gameTypesTitle,
-                            style: adminText(
-                              context,
-                              fontSize: 24,
-                              fontWeight: FontWeight.bold,
-                              color: colorScheme.onSurface,
-                            ),
-                          ),
-                          Text(
-                            strings.gameTypesSubtitle,
-                            style: adminText(
-                              context,
-                              fontSize: 14,
-                              color: colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const GameSoundToggleButton(),
-                  ],
+                AdminPageHeader(
+                  title: strings.gameTypesTitle,
+                  subtitle: strings.gameTypesSubtitle,
+                  actions: const [GameSoundToggleButton()],
                 ),
                 const SizedBox(height: 20),
 
