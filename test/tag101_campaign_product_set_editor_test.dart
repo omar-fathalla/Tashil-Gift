@@ -23,12 +23,12 @@ void main() {
     final rules = [rule('a', barcodes: ['1', '2'])];
     var writes = 0;
     final out = await CampaignProductSetEditor.prepareForSave(
-      rules: rules, eventId: 'ev1', loaded: const {},
+      asSets: CampaignProductSetEditor.needsSets(rules), rules: rules, eventId: 'ev1', loaded: const {},
       write: (e, r) async { writes++; return {}; },
     );
     expect(identical(out, rules), isTrue);
     expect(writes, 0);
-    expect(CampaignProductSetEditor.previewCompact(rules), same(rules));
+    expect(CampaignProductSetEditor.previewCompact(rules, asSets: CampaignProductSetEditor.needsSets(rules)), same(rules));
   });
 
   test('a large rule converts every rule with lists; brands-only rule stays inline', () async {
@@ -39,14 +39,14 @@ void main() {
       PromotionalRuleItem.fromMap({'id': 'brands', 'ruleTitle': 'x', 'triggerProduct': 'x', 'rewardValue': '1',
         'requiredBrands': ['دوف']}),
     ];
-    final preview = CampaignProductSetEditor.previewCompact(rules);
+    final preview = CampaignProductSetEditor.previewCompact(rules, asSets: CampaignProductSetEditor.needsSets(rules));
     expect(preview[0].isSetBacked && preview[1].isSetBacked, isTrue);
     expect(preview[0].toMap().containsKey('selectedBarcodes'), isFalse);
     expect(preview[2].isSetBacked, isFalse);
 
     List<Map<String, dynamic>>? sent;
     final out = await CampaignProductSetEditor.prepareForSave(
-      rules: rules, eventId: 'ev9', loaded: const {},
+      asSets: CampaignProductSetEditor.needsSets(rules), rules: rules, eventId: 'ev9', loaded: const {},
       write: (eventId, r) async {
         sent = r;
         return {
@@ -88,13 +88,13 @@ void main() {
       return {'summaries': {for (final x in r) x['id']: {'productSetVersion': 'ps3', 'productSetCount': 2}}};
     }
 
-    final same = await CampaignProductSetEditor.prepareForSave(rules: loadedRules, eventId: 'ev1', loaded: state, write: write);
+    final same = await CampaignProductSetEditor.prepareForSave(asSets: CampaignProductSetEditor.needsSets(loadedRules), rules: loadedRules, eventId: 'ev1', loaded: state, write: write);
     expect(writes, 0);
     expect(same.every((r) => r.productSet!.version == 'ps1'), isTrue);
 
     // Rule b edited in the dialog (a fresh rule without the summary).
     final edited = [loadedRules[0], rule('b', barcodes: ['6221155000001', '6221155000002'])];
-    final out = await CampaignProductSetEditor.prepareForSave(rules: edited, eventId: 'ev1', loaded: state, write: write);
+    final out = await CampaignProductSetEditor.prepareForSave(asSets: CampaignProductSetEditor.needsSets(edited), rules: edited, eventId: 'ev1', loaded: state, write: write);
     expect(writes, 1);
     expect(out[0].productSet!.version, 'ps1');
     expect(out[1].productSet!.version, 'ps3');

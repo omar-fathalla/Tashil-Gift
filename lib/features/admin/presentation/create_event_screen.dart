@@ -4365,8 +4365,10 @@ alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.ce
     // TAG-99 (1A): warn near Firestore's 1 MiB doc limit, refuse above the
     // safe limit when the save makes the doc bigger (was a generic error).
     // TAG-101: large rules are stored as a summary, so measure them that way.
-    if (!await _confirmCampaignDocSize(
-        preview.copyWith(promotionalRules: CampaignProductSetEditor.previewCompact(preview.promotionalRules)))) {
+    // TAG-309: decided once here, and used again for the write below.
+    final asSets = CampaignProductSetEditor.needsSets(preview.promotionalRules);
+    if (!await _confirmCampaignDocSize(preview.copyWith(
+        promotionalRules: CampaignProductSetEditor.previewCompact(preview.promotionalRules, asSets: asSets)))) {
       return;
     }
     if (!mounted) return;
@@ -4410,12 +4412,13 @@ alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.ce
           : widget.eventToEdit!.id;
       // TAG-101: large rule product lists go to events/{id}/products first
       // (complete version, meta last); the campaign then stores summaries.
-      if (CampaignProductSetEditor.needsSets(event.promotionalRules)) {
+      if (asSets) {
         final rules = await CampaignProductSetEditor.prepareForSave(
           rules: event.promotionalRules,
           eventId: eventId,
           loaded: _loadedProductSets,
           write: _writeProductSet,
+          asSets: asSets,
         );
         event = event.copyWith(promotionalRules: rules);
         // A retry of this save reuses the version just written.
