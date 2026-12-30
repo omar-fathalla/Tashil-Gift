@@ -2731,7 +2731,6 @@ class _ClientReceiptUploadScreenState
           reasons: unfulfilledList,
           campaigns: scanEvents,
           allBytesList: allBytesList,
-          allImagesList: allImagesList,
           recordEvent: _activeEvent!,
         )) {
           return;
@@ -2768,7 +2767,6 @@ class _ClientReceiptUploadScreenState
         _recordRejectedReceipt(
           result: result,
           allBytesList: allBytesList,
-          allImagesList: allImagesList,
           activeEvent: _activeEvent!,
           rejectionReason: rejectionReasonText,
           unfulfilledConditions: unfulfilledList,
@@ -3056,7 +3054,6 @@ class _ClientReceiptUploadScreenState
             reasons: allUnfulfilled,
             campaigns: receiptCompanyEvents,
             allBytesList: allBytesList,
-            allImagesList: allImagesList,
             recordEvent: primaryTargetEvent,
           )) {
             return;
@@ -3065,7 +3062,6 @@ class _ClientReceiptUploadScreenState
           _recordRejectedReceipt(
             result: result,
             allBytesList: allBytesList,
-            allImagesList: allImagesList,
             activeEvent: primaryTargetEvent,
             rejectionReason: allUnfulfilled.join(' | '),
             unfulfilledConditions: allUnfulfilled,
@@ -3123,7 +3119,6 @@ class _ClientReceiptUploadScreenState
           reasons: unfulfilledList,
           campaigns: [_activeEvent!],
           allBytesList: allBytesList,
-          allImagesList: allImagesList,
           recordEvent: _activeEvent!,
         )) {
           return;
@@ -3133,7 +3128,6 @@ class _ClientReceiptUploadScreenState
         _recordRejectedReceipt(
           result: result,
           allBytesList: allBytesList,
-          allImagesList: allImagesList,
           activeEvent: _activeEvent!,
           rejectionReason:
               'الحد الأدنى لقيمة المشتريات غير مستوفى ($totalValue / $minSpendGate ${activeCountry.currencySymbol})',
@@ -3193,7 +3187,6 @@ class _ClientReceiptUploadScreenState
           reasons: unfulfilledPromoList,
           campaigns: [_activeEvent!],
           allBytesList: allBytesList,
-          allImagesList: allImagesList,
           recordEvent: _activeEvent!,
         )) {
           return;
@@ -3203,7 +3196,6 @@ class _ClientReceiptUploadScreenState
         _recordRejectedReceipt(
           result: result,
           allBytesList: allBytesList,
-          allImagesList: allImagesList,
           activeEvent: _activeEvent!,
           rejectionReason: unfulfilledPromoList.isNotEmpty
               ? unfulfilledPromoList.join(' • ')
@@ -4538,7 +4530,6 @@ class _ClientReceiptUploadScreenState
     required List<String> reasons,
     required List<EventModel> campaigns,
     required List<Uint8List> allBytesList,
-    required List<XFile> allImagesList,
     required EventModel recordEvent,
   }) {
     if (!mounted) return false;
@@ -4569,7 +4560,6 @@ class _ClientReceiptUploadScreenState
       _recordRejectedReceipt(
         result: result,
         allBytesList: allBytesList,
-        allImagesList: allImagesList,
         activeEvent: recordEvent,
         rejectionReason:
             'تعذر تحميل كتالوج الشركة والمبلغ المؤهل أقل من الحد - طُلب إعادة المحاولة',
@@ -4603,7 +4593,6 @@ class _ClientReceiptUploadScreenState
     _recordRejectedReceipt(
       result: result,
       allBytesList: allBytesList,
-      allImagesList: allImagesList,
       activeEvent: recordEvent,
       rejectionReason:
           'قريبة من الحد الأدنى (${miss.total.toStringAsFixed(2)} / ${miss.threshold.toStringAsFixed(2)} $cur) - طُلب إعادة التصوير',
@@ -5069,8 +5058,6 @@ class _ClientReceiptUploadScreenState
     required String cleanReceiptNumber,
     required double totalValue,
     required Map<String, String> extraMetadata,
-    UploadTask Function(Reference file, int part, SettableMetadata metadata)?
-    put,
     Duration putTimeout = const Duration(seconds: 15),
     Duration urlTimeout = const Duration(seconds: 10),
   }) async {
@@ -5114,7 +5101,6 @@ class _ClientReceiptUploadScreenState
           ...extraMetadata,
         },
       ),
-      put: put,
       putTimeout: putTimeout,
       urlTimeout: urlTimeout,
     );
@@ -5148,7 +5134,6 @@ class _ClientReceiptUploadScreenState
   Future<void> _recordRejectedReceipt({
     required AiReceiptAnalysisResult result,
     required List<Uint8List> allBytesList,
-    required List<XFile> allImagesList,
     required EventModel activeEvent,
     required String rejectionReason,
     required List<String> unfulfilledConditions,
@@ -5174,10 +5159,6 @@ class _ClientReceiptUploadScreenState
         cleanReceiptNumber: cleanReceiptNumber,
         totalValue: totalValue,
         extraMetadata: {'campaignId': activeEvent.id, 'status': 'rejected'},
-        put: kIsWeb || opened != null
-            ? null
-            : (file, part, metadata) =>
-                  file.putFile(File(allImagesList[part - 1].path), metadata),
         putTimeout: const Duration(seconds: 10),
         urlTimeout: const Duration(seconds: 8),
       );

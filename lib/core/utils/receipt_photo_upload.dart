@@ -80,7 +80,6 @@ class ReceiptPhotoUpload {
     required List<Uint8List> photos,
     required String Function(int part) pathOf,
     required SettableMetadata Function(int part) metadataOf,
-    UploadTask Function(Reference file, int part, SettableMetadata metadata)? put,
     Duration putTimeout = const Duration(seconds: 15),
     Duration urlTimeout = const Duration(seconds: 10),
   }) async {
@@ -96,9 +95,7 @@ class ReceiptPhotoUpload {
           try {
             final file = storage.ref().child(paths[i]);
             final metadata = metadataOf(i + 1);
-            task = put != null
-                ? put(file, i + 1, metadata)
-                : file.putData(photos[i], metadata);
+            task = file.putData(photos[i], metadata);
             await task.timeout(putTimeout);
             stage = 'url';
             urls[i] = await file.getDownloadURL().timeout(urlTimeout);
