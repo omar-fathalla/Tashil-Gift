@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -1042,7 +1043,7 @@ class _ChainProductsMatrixTableState extends ConsumerState<ChainProductsMatrixTa
                                 child: LayoutBuilder(
                                   builder: (context, innerConstraints) {
                                     final double actualTrackWidth = innerConstraints.maxWidth;
-                                    final double actualThumbWidth = (actualTrackWidth * visibleRatio).clamp(36.0, actualTrackWidth);
+                                    final double actualThumbWidth = (actualTrackWidth * visibleRatio).clamp(math.min(36.0, actualTrackWidth), actualTrackWidth);
                                     final double actualTravel = (actualTrackWidth - actualThumbWidth).clamp(0.0, actualTrackWidth);
                                     final double actualThumbOffset = (actualTravel * progressRatio).clamp(0.0, actualTravel);
 
