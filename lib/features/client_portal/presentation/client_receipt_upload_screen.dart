@@ -1048,7 +1048,7 @@ class _ClientReceiptUploadScreenState
         onPrimary: _receiptImages.isEmpty
             ? null
             : () {
-                _forceDeviceCheck = true;
+                _forceDeviceCheck = !(_appCheckProblem?.isUnanswered ?? false);
                 _submitAndValidateReceipt();
               },
       );
