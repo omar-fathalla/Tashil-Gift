@@ -18,7 +18,7 @@
 const { onCall, HttpsError } = require("firebase-functions/v2/https");
 const admin = require("./admin_sdk");
 const { RateLimitError, clientKey, consumeRateLimit, hash } = require("./rate_limit");
-const { LoginThrottledError, beginLoginAttempt, loginClientIp, recordLoginSuccess } = require("./login_throttle");
+const { LoginThrottledError, beginLoginAttempt, isContention, loginClientIp, recordLoginSuccess } = require("./login_throttle");
 const { portalPasswordFallback } = require("./env_config");
 const {
   SECRETS, LOOKUP, companySecretId, campaignSecretId, lookupKey,
@@ -334,6 +334,11 @@ async function beginAttempt(request, db, identifier) {
     return await beginLoginAttempt({ db, identifier, ip: loginClientIp(request.rawRequest) });
   } catch (err) {
     if (err instanceof LoginThrottledError) throw tooManyAttempts(request, err.retryAfterSec);
+    // Not counted, so no password is checked: the app says "try again".
+    if (isContention(err)) {
+      console.warn("login attempt not counted", { event: "login_begin_contention" });
+      throw new HttpsError("unavailable", "Busy. Please try again.", { retryAfterSec: 5 });
+    }
     throw err;
   }
 }
