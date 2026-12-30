@@ -259,7 +259,7 @@ abstract final class GiftStockReport {
   }
 
   /// [dataOf] reads one of [transactionDocs]: a receipt, or a ready total shaped
-  /// like one (`SummaryReceipts`).
+  /// like one (`DailySummaryRow.asReceipt`).
   static GiftStockNumbers<T> compute<T>({
     required List<EventModel> companyEvents,
     required List<CompanyGiftModel> masterGifts,
