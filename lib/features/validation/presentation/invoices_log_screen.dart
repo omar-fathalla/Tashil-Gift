@@ -189,6 +189,20 @@ class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> with Live
   /// The list on screen holds only the newest receipts.
   bool _partialList = false;
 
+  /// Moves when the receipts or [_partialList] move. A window over the page
+  /// is not rebuilt with it, so the number search listens here (TAG-376).
+  final ValueNotifier<int> _listMoved = ValueNotifier(0);
+  (String, bool)? _announcedList;
+
+  void _announceList(String cacheKey) {
+    final now = (cacheKey, _partialList);
+    if (_announcedList == now) return;
+    _announcedList = now;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _listMoved.value++;
+    });
+  }
+
   // TAG-264 step 2 (portal): with a ready daily summary the totals come from
   // it, and the whole list is loaded only when something needs it.
   _TotalsFrom _totalsFrom = _TotalsFrom.receipts;
@@ -569,6 +583,7 @@ class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> with Live
   @override
   void dispose() {
     _freshness.dispose();
+    _listMoved.dispose();
     _window?.close();
     _openedSubscription?.cancel();
     _searchController.dispose();
@@ -3491,6 +3506,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
       _cachedAllInvoices = allInvoices;
       _lastAllInvoicesCacheKey = allInvoicesCacheKey;
     }
+    _announceList(allInvoicesCacheKey);
 
     // 3. Dropdown list of branches: STRICTLY CANONICAL BRANCHES
     final List<String> sortedBranches;
@@ -5753,7 +5769,9 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
     await showDialog(
       context: context,
       builder: (dialogCtx) {
-        return StatefulBuilder(
+        return ListenableBuilder(
+          listenable: _listMoved,
+          builder: (_, _) => StatefulBuilder(
           builder: (context, setDialogState) {
             final transRaw = transController.text.trim().toEnglishDigits();
             final posRaw = posController.text.trim().toEnglishDigits();
@@ -6058,8 +6076,8 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                                         Text(
                                           _partialList
                                               ? (isAr
-                                                  ? 'مش في الفواتير اللي ظهرت لحد دلوقتي. الباقي لسه بيتحمّل، جرّب تاني بعد شوية.'
-                                                  : 'Not in the receipts listed so far. The rest is still loading, try again shortly.')
+                                                  ? 'مش في الفواتير اللي ظهرت لحد دلوقتي. الباقي لسه بيتحمّل، والنتيجة هتظهر لوحدها.'
+                                                  : 'Not in the receipts listed so far. The rest is still loading, the result will show by itself.')
                                               : isAr
                                               ? 'لم يتم العثور على فاتورة برقم حركة ($effectiveTrans)${effectivePos.isNotEmpty ? " وكاشير ($effectivePos)" : ""}'
                                               : 'No receipt found matching Trans ($effectiveTrans)',
@@ -6267,6 +6285,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
               ),
             );
           },
+          ),
         );
       },
     );
