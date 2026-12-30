@@ -38,7 +38,7 @@ class CampaignActivationSummaryDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
+    final cs = adminColors(context);
     final tt = Theme.of(context).textTheme;
     final e = review.event;
     final products = e.requiredProducts.where((p) => p.trim().isNotEmpty).toList();

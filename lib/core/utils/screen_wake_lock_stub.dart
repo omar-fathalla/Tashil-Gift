@@ -5,17 +5,18 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 /// TAG-243: the phone app's side of ScreenWakeLock and PageVisibility.
-/// Keeping the screen on is Android only for now (iOS: TAG-248).
 
-/// The native side only sets and clears one flag (MainActivity.kt); how many
-/// scans still need it is counted here.
+/// The native side only sets and clears one flag (MainActivity.kt,
+/// AppDelegate.swift); how many scans still need it is counted here.
 @visibleForTesting
 const MethodChannel screenAwakeChannel = MethodChannel('tashil/screen_awake');
 
 final Set<Object> _held = {};
 
 bool screenWakeLockSupported() =>
-    !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+    !kIsWeb &&
+    (defaultTargetPlatform == TargetPlatform.android ||
+        defaultTargetPlatform == TargetPlatform.iOS);
 
 /// A new handle for each call. The flag goes on with the first one.
 Future<Object?> requestScreenWakeLock() async {

@@ -41,6 +41,24 @@ class PortalGrant {
   int get hashCode => Object.hash(role, canEdit, eventId);
 }
 
+/// A branch as the server names it; one that is gone shows its id.
+typedef PortalBranch = ({String id, String name, String chain});
+
+/// The branch of one marketing person, and which of the two kinds they are.
+typedef MarketingPlace = ({PortalBranch branch, bool manager});
+
+/// A chain and its branches, to pick from.
+typedef PortalChain = ({String id, String name, List<PortalBranch> branches});
+
+PortalBranch _branch(Map<dynamic, dynamic> json, [String? chain]) {
+  final id = json['id'] as String, name = json['name'] as String? ?? '';
+  return (id: id, name: name.isEmpty ? id : name, chain: chain ?? json['chainName'] as String? ?? '');
+}
+
+List<PortalBranch> _branches(Object? json) => [
+  for (final b in ((json as List?) ?? const []).cast<Map<dynamic, dynamic>>()) _branch(b),
+];
+
 Map<String, PortalGrant> _grants(Object? json) => {
   for (final e in ((json as Map?) ?? const {}).entries)
     e.key as String: PortalGrant.fromJson(e.value as Map),
@@ -60,6 +78,8 @@ class PortalPerson {
       phone = localPhone(json['phone'] as String),
       active = json['status'] == 'approved',
       companies = _grants(json['companies']),
+      branches = _branches(json['branches']),
+      manager = json['manager'] == true,
       lastLoginAt = _time(json['lastLoginAt']);
 
   final String id;
@@ -69,6 +89,11 @@ class PortalPerson {
   final String phone;
   final bool active;
   final Map<String, PortalGrant> companies;
+
+  /// Of branch marketing, who has no company. A [manager]'s home branch: they
+  /// see its whole chain (TAG-367).
+  final List<PortalBranch> branches;
+  final bool manager;
   final DateTime? lastLoginAt;
 
   bool get canEdit => companies.values.any((g) => g.canEdit);
@@ -81,12 +106,7 @@ class JoinRequest {
       name = json['name'] as String,
       phone = localPhone(json['phone'] as String),
       marketing = json['role'] == 'marketing',
-      branch = json['branch'] == null
-          ? null
-          : (
-              id: (json['branch'] as Map)['id'] as String,
-              name: '${(json['branch'] as Map)['name'] ?? ''}',
-            ),
+      branch = json['branch'] == null ? null : _branch(json['branch'] as Map),
       companySlug = json['companySlug'] as String? ?? '',
       role = PartnerPortalRole.fromString(json['role'] as String?),
       createdAt = _time(json['createdAt']);
@@ -97,7 +117,7 @@ class JoinRequest {
 
   /// Branch marketing (TAG-323): asks for a [branch], not for a company.
   final bool marketing;
-  final NamedId? branch;
+  final PortalBranch? branch;
   final String companySlug;
   final PartnerPortalRole role;
   final DateTime? createdAt;
@@ -143,6 +163,10 @@ class PeopleLogLine {
       byName = json['byName'] as String,
       before = _grants((json['before'] as Map?)?['companies']),
       after = _grants((json['after'] as Map?)?['companies']),
+      branchesBefore = _branches((json['before'] as Map?)?['branches']),
+      branchesAfter = _branches((json['after'] as Map?)?['branches']),
+      managerBefore = (json['before'] as Map?)?['manager'] as bool?,
+      managerAfter = (json['after'] as Map?)?['manager'] as bool?,
       companySlug = (json['after'] as Map?)?['companySlug'] as String?,
       at = _time(json['at']);
 
@@ -153,6 +177,12 @@ class PeopleLogLine {
   final String byName;
   final Map<String, PortalGrant> before;
   final Map<String, PortalGrant> after;
+  final List<PortalBranch> branchesBefore;
+  final List<PortalBranch> branchesAfter;
+
+  /// Null on the lines of before TAG-367.
+  final bool? managerBefore;
+  final bool? managerAfter;
 
   /// Of an invitation or a refused request.
   final String? companySlug;
@@ -185,11 +215,14 @@ class PortalPeopleService {
       await _call('portalInvite', {'action': action, ...data}) as Map;
 
   /// Everyone with [role] somewhere, newest first: the search covers them all.
-  Future<List<PortalPerson>> people(PartnerPortalRole role) async {
+  Future<List<PortalPerson>> people(PartnerPortalRole role) => _everyone(role.value);
+  Future<List<PortalPerson>> marketing() => _everyone('marketing');
+
+  Future<List<PortalPerson>> _everyone(String role) async {
     final out = <PortalPerson>[];
     String? cursor;
     do {
-      final json = await _people('people', {'role': role.value, 'cursor': ?cursor});
+      final json = await _people('people', {'role': role, 'cursor': ?cursor});
       out.addAll((json['people'] as List).cast<Map<dynamic, dynamic>>().map(PortalPerson.fromJson));
       cursor = json['next'] as String?;
     } while (cursor != null);
@@ -206,15 +239,17 @@ class PortalPeopleService {
   Future<bool> _change(String action, Map<String, Object?> data) async =>
       (await _people(action, data))['accountUpdated'] == true;
 
-  Future<bool> approve(JoinRequest request, String companySlug) => _change('approve', {
-    'requestId': request.id,
-    if (request.marketing) 'branchIds': [request.branch!.id] else 'companySlugs': [companySlug],
-  });
+  Future<bool> approve(String requestId, String companySlug) =>
+      _change('approve', {'requestId': requestId, 'companySlugs': [companySlug]});
+  Future<bool> approveMarketing(String requestId, MarketingPlace place) =>
+      _change('approve', {'requestId': requestId, 'branchIds': [place.branch.id], 'manager': place.manager});
   Future<bool> reject(String requestId) => _change('reject', {'requestId': requestId});
   Future<bool> update(String personId, Map<String, PortalGrant> companies) => _change('update', {
     'personId': personId,
     'companies': {for (final e in companies.entries) e.key: e.value.toJson()},
   });
+  Future<bool> updateMarketing(String personId, MarketingPlace place) =>
+      _change('updateBranches', {'personId': personId, 'branchIds': [place.branch.id], 'manager': place.manager});
   Future<bool> disable(String personId) => _change('disable', {'personId': personId});
   Future<bool> enable(String personId) => _change('enable', {'personId': personId});
   Future<bool> remove(String personId) => _change('remove', {'personId': personId});
@@ -230,6 +265,19 @@ class PortalPeopleService {
       next: json['next'] as String?,
     );
   }
+
+  /// The same list the sign-up page picks from.
+  Future<List<PortalChain>> chains() async => [
+    for (final c in ((await _call('portalJoin', {'action': 'branches'}) as Map)['chains'] as List)
+        .cast<Map<dynamic, dynamic>>())
+      (
+        id: c['id'] as String,
+        name: c['nameEn'] as String,
+        branches: [
+          for (final b in (c['branches'] as List).cast<Map<dynamic, dynamic>>()) _branch(b, c['nameEn'] as String),
+        ],
+      ),
+  ];
 
   Future<List<PortalInvite>> invites({String? companySlug}) async => [
     for (final i in ((await _invite('list', {'companySlug': ?companySlug}))['invites'] as List)

@@ -1,4 +1,4 @@
-import '../services/company_gifts_service.dart';
+import 'branch_names.dart';
 import 'store_code_branch_resolver.dart';
 
 /// One campaign branch, or an explicit refusal to guess.
@@ -42,7 +42,7 @@ class CanonicalBranchResolver {
     'جناكليس',
   ];
 
-  static String norm(String raw) => CompanyGiftsService.normalizeBranchToken(raw);
+  static String norm(String raw) => BranchNames.normalizeBranchToken(raw);
 
   /// Campaign name for [detectedRaw], or null when the name is missing,
   /// unknown, or could belong to more than one branch.

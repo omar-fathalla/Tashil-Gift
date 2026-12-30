@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/theme/admin_look.dart';
 import '../../../../core/config/app_env.dart';
 import '../../../../core/localization/locale_provider.dart';
 import '../../../../core/services/partner_portal_auth_service.dart';
@@ -372,7 +373,7 @@ class _PortalCredentialsDialogState extends ConsumerState<PortalCredentialsDialo
 
   Widget _stateChip(PortalLoginStatus login) {
     final isAr = _isAr;
-    final scheme = Theme.of(context).colorScheme;
+    final scheme = adminColors(context);
     final String label;
     final Color bg;
     final Color fg;

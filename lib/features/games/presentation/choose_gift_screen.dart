@@ -404,6 +404,9 @@ class _ChooseGiftScreenState extends ConsumerState<ChooseGiftScreen>
       cs.onTertiaryFixedVariant,
       cs.onSecondaryFixedVariant,
     ];
+    // The gift picture keeps a white tile in both themes (TAG-361), and the
+    // first three are pale in the dark one.
+    if (cs.brightness == Brightness.dark) return colors[3 + index % 3];
     return colors[index % colors.length];
   }
 
@@ -1030,7 +1033,12 @@ class _ChooseGiftScreenState extends ConsumerState<ChooseGiftScreen>
                                       decoration: BoxDecoration(
                                         gradient: LinearGradient(
                                           colors: totalChances > 1
-                                              ? [colorScheme.primary, colorScheme.onPrimaryFixedVariant]
+                                              ? [
+                                                  colorScheme.primary,
+                                                  colorScheme.brightness == Brightness.dark
+                                                      ? colorScheme.primaryFixed
+                                                      : colorScheme.onPrimaryFixedVariant,
+                                                ]
                                               : [colorScheme.primary, colorScheme.primary.withValues(alpha: 0.85)],
                                         ),
                                         borderRadius: BorderRadius.circular(30),
@@ -1047,14 +1055,14 @@ class _ChooseGiftScreenState extends ConsumerState<ChooseGiftScreen>
                                         children: [
                                           Icon(
                                             totalChances > 1 ? Icons.emoji_events_rounded : Icons.card_giftcard_rounded,
-                                            color: Colors.white,
+                                            color: colorScheme.onPrimary,
                                             size: isMobile ? 16 : 18,
                                           ),
                                           const SizedBox(width: 6),
                                           Text(
                                             strings.chooseTotalWins(totalChances),
                                             style: GoogleFonts.cairo(
-                                              color: Colors.white,
+                                              color: colorScheme.onPrimary,
                                               fontWeight: FontWeight.w900,
                                               fontSize: isMobile ? 11.5 : 13,
                                             ),
@@ -1072,7 +1080,7 @@ class _ChooseGiftScreenState extends ConsumerState<ChooseGiftScreen>
                                               vertical: isMobile ? 4 : 6,
                                             ),
                                             decoration: BoxDecoration(
-                                              color: Colors.white.withValues(alpha: 0.92),
+                                              color: colorScheme.surfaceContainerLowest.withValues(alpha: 0.92),
                                               borderRadius: BorderRadius.circular(20),
                                               border: Border.all(
                                                 color: colorScheme.primary.withValues(alpha: 0.3),
@@ -1157,7 +1165,7 @@ class _ChooseGiftScreenState extends ConsumerState<ChooseGiftScreen>
                                         color: colorScheme.primary,
                                         shape: BoxShape.circle,
                                       ),
-                                      child: Icon(Icons.touch_app_rounded, color: Colors.white, size: isMobile ? 18 : 22),
+                                      child: Icon(Icons.touch_app_rounded, color: colorScheme.onPrimary, size: isMobile ? 18 : 22),
                                     ),
                                     SizedBox(width: isMobile ? 10 : 14),
                                     Expanded(
@@ -1232,7 +1240,11 @@ class _ChooseGiftScreenState extends ConsumerState<ChooseGiftScreen>
                                                       ? Icons.radio_button_checked_rounded
                                                       : Icons.radio_button_unchecked_rounded,
                                               size: isMobile ? 13 : 15,
-                                              color: isCompleted || isCurrent ? Colors.white : colorScheme.onSurfaceVariant,
+                                              color: isCurrent
+                                                  ? colorScheme.onPrimary
+                                                  : isCompleted
+                                                      ? colorScheme.onTertiary
+                                                      : colorScheme.onSurfaceVariant,
                                             ),
                                             const SizedBox(width: 5),
                                             Text(
@@ -1246,7 +1258,11 @@ class _ChooseGiftScreenState extends ConsumerState<ChooseGiftScreen>
                                               style: GoogleFonts.cairo(
                                                 fontSize: isMobile ? 10 : 11.5,
                                                 fontWeight: FontWeight.bold,
-                                                color: isCompleted || isCurrent ? Colors.white : colorScheme.onSurfaceVariant,
+                                                color: isCurrent
+                                                  ? colorScheme.onPrimary
+                                                  : isCompleted
+                                                      ? colorScheme.onTertiary
+                                                      : colorScheme.onSurfaceVariant,
                                               ),
                                             ),
                                           ],
@@ -1456,9 +1472,11 @@ class _ChooseGiftScreenState extends ConsumerState<ChooseGiftScreen>
                                                             fontWeight: FontWeight.bold,
                                                             fontSize: isMobile ? 12 : 13.5,
                                                             height: 1.25,
-                                                            color: isSelected
-                                                                ? colorScheme.primary
-                                                                : colorScheme.onSurface,
+                                                            color: !isSelected
+                                                                ? colorScheme.onSurface
+                                                                : colorScheme.brightness == Brightness.dark
+                                                                    ? colorScheme.onPrimaryContainer
+                                                                    : colorScheme.primary,
                                                           ),
                                                         ),
                                                       ),
@@ -1498,7 +1516,7 @@ class _ChooseGiftScreenState extends ConsumerState<ChooseGiftScreen>
                                                             Icon(
                                                               isSelected ? Icons.check_circle_rounded : Icons.touch_app_rounded,
                                                               size: isMobile ? 12 : 14,
-                                                              color: isSelected ? Colors.white : colorScheme.primary,
+                                                              color: isSelected ? colorScheme.onPrimary : colorScheme.primary,
                                                             ),
                                                             const SizedBox(width: 4),
                                                             Flexible(
@@ -1516,7 +1534,7 @@ class _ChooseGiftScreenState extends ConsumerState<ChooseGiftScreen>
                                                                   fontSize: isMobile ? 9.5 : 11,
                                                                   fontWeight: FontWeight.bold,
                                                                   height: 1.2,
-                                                                  color: isSelected ? Colors.white : colorScheme.primary,
+                                                                  color: isSelected ? colorScheme.onPrimary : colorScheme.primary,
                                                                 ),
                                                               ),
                                                             ),
@@ -1561,7 +1579,7 @@ class _ChooseGiftScreenState extends ConsumerState<ChooseGiftScreen>
                                                 child: isSelected
                                                     ? Icon(
                                                         Icons.check_rounded,
-                                                        color: Colors.white,
+                                                        color: colorScheme.onPrimary,
                                                         size: isMobile ? 15 : 18,
                                                       )
                                                     : null,

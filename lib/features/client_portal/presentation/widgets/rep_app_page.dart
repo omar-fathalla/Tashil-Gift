@@ -71,6 +71,8 @@ class RepAppPage extends ConsumerWidget {
               body: SafeArea(
                 child: Center(
                   child: SingleChildScrollView(
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
                     padding: const EdgeInsets.all(TashilSpacing.page),
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 560),

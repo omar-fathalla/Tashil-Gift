@@ -4,11 +4,12 @@ import 'package:cloud_firestore/cloud_firestore.dart' show QueryDocumentSnapshot
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../../../core/services/company_gifts_service.dart';
+import '../../../core/utils/branch_names.dart';
 import '../../../core/services/daily_sales_aggregation_service.dart';
 import '../../../core/utils/branch_search.dart';
 import '../../../core/utils/store_code_branch_resolver.dart';
 import '../../admin/domain/event_model.dart';
+import '../../admin/domain/retail_chain_model.dart';
 
 /// TAG-193: one branch of the company, as the brand portal's branch picker
 /// shows it.
@@ -20,7 +21,7 @@ class PortalBranchOption {
   final String name;
 
   /// Same branch: the ids decide when both have one, else the full name.
-  bool isSame(PortalBranchOption other) => CompanyGiftsService.isSameBranch(
+  bool isSame(PortalBranchOption other) => BranchNames.isSameBranch(
         rowBranchId: id,
         rowBranchName: name,
         branchId: other.id,
@@ -123,6 +124,40 @@ class PortalBranchIndex {
 
   static bool usesWholeChain(EventModel e) => e.isAllBranches || e.branchNames.every((n) => n.trim().isEmpty);
 
+  /// The chains a campaign's `retailChainId` names (it can hold several).
+  static List<String> chainIdsOf(String key) =>
+      key.split(RegExp(r'[,،]')).map((s) => s.trim()).where((s) => s.isNotEmpty).take(30).toList();
+
+  /// A chain's branch under the display name the campaign editor saves in
+  /// `branchNames`; null when it has no name.
+  static PortalBranchOption? chainOption({required String id, required String branchName, required String city}) {
+    final name = branchName.trim(), place = city.trim();
+    if (name.isEmpty) return null;
+    final display = place.isNotEmpty && !name.contains(place) && !name.contains('(') ? '$name ($place)' : name;
+    return PortalBranchOption(id: id, name: display);
+  }
+
+  /// `chainBranches` for [build] out of [branches] already in memory. A chain
+  /// with no branch there stays out of the map: its list is not known yet.
+  static Map<String, List<PortalBranchOption>> chainBranchesFrom(
+    Iterable<EventModel> events,
+    Iterable<BranchModel> branches,
+  ) {
+    final out = <String, List<PortalBranchOption>>{};
+    for (final e in events.where(usesWholeChain)) {
+      final key = e.retailChainId.trim();
+      if (key.isEmpty || out.containsKey(key)) continue;
+      final ids = chainIdsOf(key).toSet();
+      final options = [
+        for (final b in branches)
+          if (ids.contains(b.retailChainId.trim()))
+            ?chainOption(id: b.id, branchName: b.branchName, city: b.city),
+      ];
+      if (options.isNotEmpty) out[key] = options;
+    }
+    return out;
+  }
+
   static String signatureOf(Iterable<EventModel> events, Map<String, List<PortalBranchOption>> chainBranches) {
     final b = StringBuffer();
     for (final e in events) {
@@ -146,7 +181,7 @@ class PortalBranchIndex {
     }
     final sameName = <int>[
       for (var i = 0; i < options.length; i++)
-        if (CompanyGiftsService.matchesBranchName(options[i].name, name)) i,
+        if (BranchNames.matchesBranchName(options[i].name, name)) i,
     ];
     if (id.isEmpty) {
       if (sameName.isEmpty) options.add(PortalBranchOption(name: name));
@@ -259,7 +294,7 @@ class PortalBranchIndex {
     required String name,
   }) {
     PortalBranchOption? byName(String n) =>
-        n.isEmpty ? null : _unique(options, (o) => CompanyGiftsService.matchesBranchName(o.name, n));
+        n.isEmpty ? null : _unique(options, (o) => BranchNames.matchesBranchName(o.name, n));
 
     if (id.isNotEmpty) {
       final byId = _unique(options, (o) => o.id.toLowerCase() == id.toLowerCase());
@@ -278,7 +313,7 @@ class PortalBranchIndex {
     if (i != null) return options[i];
     final named = byName(name);
     if (named != null) return named;
-    final ambiguous = options.any((o) => CompanyGiftsService.matchesBranchName(o.name, name));
+    final ambiguous = options.any((o) => BranchNames.matchesBranchName(o.name, name));
     return open && name.isNotEmpty && !ambiguous ? PortalBranchOption(name: name) : null;
   }
 
@@ -326,6 +361,10 @@ class PortalBranchFilter {
     // A row with a name only, where two branches share that name.
     return index._optionsOf(event).where(row.isSame).length <= 1;
   }
+
+  /// True when a branch is picked and none of [events] has it.
+  static bool missingIn(PortalBranchFilter? filter, Iterable<EventModel> events) =>
+      filter != null && events.isNotEmpty && !events.any(filter.hasBranch);
 
   /// All its stock rows are shared by every branch (no row names a branch).
   static bool sharesStock(EventModel event) =>

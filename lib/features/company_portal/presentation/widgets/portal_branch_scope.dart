@@ -102,7 +102,7 @@ class PortalBranchMissing extends StatelessWidget {
 
   /// True when a branch is picked and none of [events] has it.
   static bool applies(PortalBranchFilter? filter, Iterable<EventModel> events) =>
-      filter != null && events.isNotEmpty && !events.any(filter.hasBranch);
+      PortalBranchFilter.missingIn(filter, events);
 
   @override
   Widget build(BuildContext context) {

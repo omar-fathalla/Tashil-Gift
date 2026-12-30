@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../../../core/localization/rep_label.dart';
+import '../../../../core/services/receipt_save_failure.dart' show isLostConnectionOnIphone;
 import '../../../../core/widgets/rep_app_scope.dart';
 import '../../../../core/utils/receipt_scan_checks.dart';
 import '../../../../core/localization/app_strings.dart';
@@ -115,6 +116,7 @@ String receiptErrorText(Object error, {bool web = kIsWeb}) {
 
 /// Maps any exception (Firebase, network, AI) to a rep-friendly kind.
 ReceiptIssueKind classifyReceiptException(Object error) {
+  if (isLostConnectionOnIphone(error)) return ReceiptIssueKind.network;
   final text = receiptErrorText(error);
   final s = text.toLowerCase();
   bool has(List<String> k) => k.any(s.contains);

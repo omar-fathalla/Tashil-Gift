@@ -1496,12 +1496,16 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                           ),
                           onPressed: () async {
                             Navigator.of(ctx).pop();
-                            await ref.read(retailChainsServiceProvider).applyBranchEnrichment(branch.id);
+                            final merged = await ref.read(retailChainsServiceProvider).applyBranchEnrichment(branch.id);
                             if (mounted) {
                               ScaffoldMessenger.of(context).showSnackBar(
                                 SnackBar(
                                   content: Text(
-                                    isAr
+                                    !merged
+                                        ? (isAr
+                                            ? 'البيانات دي من فاتورة فرع تاني، فاتشالت من غير دمج.'
+                                            : 'This data came from another branch, so it was removed and not merged.')
+                                        : isAr
                                         ? '✅ تم دمج البيانات التكميلية واعتماد البصمة الذكية لـ (${branch.branchName}) بنجاح!'
                                         : '✅ Branch metadata successfully merged and verified!',
                                     style: adminText(context, fontWeight: FontWeight.bold),
@@ -1591,14 +1595,20 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
             FilledButton(
               onPressed: () async {
                 Navigator.of(ctx).pop();
-                final count = await ref.read(retailChainsServiceProvider).applyAllPendingEnrichments();
+                final done = await ref.read(retailChainsServiceProvider).applyAllPendingEnrichments();
                 if (mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
                       content: Text(
-                        isAr
-                            ? '✅ تم بنجاح دمج وتحديث بيانات $count فرع في قاعدة البيانات!'
-                            : '✅ Successfully merged metadata for $count branches!',
+                        [
+                          isAr
+                              ? '✅ تم بنجاح دمج وتحديث بيانات ${done.merged} فرع في قاعدة البيانات!'
+                              : '✅ Successfully merged metadata for ${done.merged} branches!',
+                          if (done.removed > 0)
+                            isAr
+                                ? 'واتشال ${done.removed} اقتراح لأنه من فاتورة فرع تاني.'
+                                : '${done.removed} suggestions came from another branch and were removed.',
+                        ].join('\n'),
                         style: adminText(context, fontWeight: FontWeight.bold),
                       ),
                     ),

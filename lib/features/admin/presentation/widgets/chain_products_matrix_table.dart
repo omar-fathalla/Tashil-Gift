@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -43,12 +44,30 @@ class _ChainProductsMatrixTableState extends ConsumerState<ChainProductsMatrixTa
   final ValueNotifier<int?> _hoveredRow = ValueNotifier<int?>(null);
   bool _lastCanStart = false;
   bool _lastCanEnd = false;
-  final ScrollController _horizontalScrollController = ScrollController();
+  // TAG-359: one controller per layout. While the window crosses 700 the new
+  // scroller attaches before the old one lets go, so they can't share one.
+  final ScrollController _phoneScrollController = ScrollController();
+  final ScrollController _wideScrollController = ScrollController();
+  bool _phone = false;
+  ScrollController get _horizontalScrollController => _phone ? _phoneScrollController : _wideScrollController;
 
   @override
   void initState() {
     super.initState();
-    _horizontalScrollController.addListener(_onHorizontalScrollChanged);
+    _phoneScrollController.addListener(_onHorizontalScrollChanged);
+    _wideScrollController.addListener(_onHorizontalScrollChanged);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final phone = MediaQuery.sizeOf(context).width < 700;
+    if (phone == _phone) return;
+    _phone = phone;
+    // The bar above the table reads the new scroller's limits once it is laid out.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) setState(() {});
     });
@@ -68,8 +87,8 @@ class _ChainProductsMatrixTableState extends ConsumerState<ChainProductsMatrixTa
 
   @override
   void dispose() {
-    _horizontalScrollController.removeListener(_onHorizontalScrollChanged);
-    _horizontalScrollController.dispose();
+    _phoneScrollController.dispose();
+    _wideScrollController.dispose();
     _hoveredRow.dispose();
     super.dispose();
   }
@@ -94,7 +113,7 @@ class _ChainProductsMatrixTableState extends ConsumerState<ChainProductsMatrixTa
 
   /// Whether the scroller has been laid out, so its limits can be read.
   bool get _scrollReady =>
-  _horizontalScrollController.hasClients && _horizontalScrollController.position.hasContentDimensions;
+      _horizontalScrollController.hasClients && _horizontalScrollController.position.hasContentDimensions;
 
   bool get _canScrollTowardsStart {
     if (!_scrollReady) return false;
@@ -221,7 +240,7 @@ class _ChainProductsMatrixTableState extends ConsumerState<ChainProductsMatrixTa
     final double colFathallaWidth = _isDenseMode ? 145.0 : 155.0;
     // On a phone the first columns are wider than the screen, so nothing is
     // pinned there and the whole table scrolls sideways.
-    final bool phone = MediaQuery.sizeOf(context).width < 700;
+    final bool phone = _phone;
     final double totalPinnedWidth = colProductWidth + colBrandWidth + colFathallaWidth;
 
     return Card(
@@ -452,6 +471,7 @@ class _ChainProductsMatrixTableState extends ConsumerState<ChainProductsMatrixTa
           ListenableBuilder(
             listenable: _horizontalScrollController,
             builder: (context, _) => _buildTopScrollControlBar(
+              phone: phone,
               cs: cs,
               isAr: isAr,
               totalPinnedWidth: totalPinnedWidth,
@@ -896,6 +916,7 @@ class _ChainProductsMatrixTableState extends ConsumerState<ChainProductsMatrixTa
   Widget _sidePane({required bool phone, required Widget child}) => phone ? child : Expanded(child: child);
 
   Widget _buildTopScrollControlBar({
+    required bool phone,
     required ColorScheme cs,
     required bool isAr,
     required double totalPinnedWidth,
@@ -918,7 +939,7 @@ class _ChainProductsMatrixTableState extends ConsumerState<ChainProductsMatrixTa
       child: Row(
         children: [
           // Pinned Reference Info (aligns exactly with PANE A)
-          if (MediaQuery.sizeOf(context).width >= 700) Container(
+          if (!phone) Container(
             width: totalPinnedWidth,
             padding: const EdgeInsets.symmetric(horizontal: 12),
             child: Row(
@@ -1040,7 +1061,7 @@ class _ChainProductsMatrixTableState extends ConsumerState<ChainProductsMatrixTa
                                 child: LayoutBuilder(
                                   builder: (context, innerConstraints) {
                                     final double actualTrackWidth = innerConstraints.maxWidth;
-                                    final double actualThumbWidth = (actualTrackWidth * visibleRatio).clamp(36.0, actualTrackWidth);
+                                    final double actualThumbWidth = (actualTrackWidth * visibleRatio).clamp(math.min(36.0, actualTrackWidth), actualTrackWidth);
                                     final double actualTravel = (actualTrackWidth - actualThumbWidth).clamp(0.0, actualTrackWidth);
                                     final double actualThumbOffset = (actualTravel * progressRatio).clamp(0.0, actualTravel);
 

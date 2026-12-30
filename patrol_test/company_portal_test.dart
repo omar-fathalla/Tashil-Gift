@@ -11,7 +11,7 @@ import 'support/emulator.dart';
 import 'support/flows.dart';
 
 const _loginTitle = 'البوابة التنفيذية للشركة والـ ROI';
-const _signIn = 'تسجيل الدخول للبوابة';
+const _signIn = 'تسجيل الدخول';
 const _brandLabel = 'البوابة التنفيذية للعلامة التجارية';
 const _readOnlyBanner = 'وضع الاطلاع والمتابعة التنفيذية (للقراءة فقط)';
 

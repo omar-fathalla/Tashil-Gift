@@ -13,6 +13,7 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/enter_motion.dart';
 import '../../../../core/widgets/switch_point_branding.dart';
 import '../../../../core/widgets/tashil_gift_logo.dart';
+import 'privacy_policy_tile.dart';
 
 /// One line of the rep app's menu.
 class RepMenuItem {
@@ -39,11 +40,15 @@ class RepAppMenu extends ConsumerWidget {
     this.onSignOut,
     this.onTerms,
     this.byCompany = false,
+    this.changeLabel,
+    this.lastItems = const [],
     this.branchName,
   });
 
   final List<RepMenuItem> items;
-  final VoidCallback onChangeBranch;
+
+  /// Null: this account has nothing to change to (TAG-368).
+  final VoidCallback? onChangeBranch;
 
   /// Null when the phone was not signed in with a branch code (TAG-314).
   final VoidCallback? onSignOut;
@@ -53,6 +58,12 @@ class RepAppMenu extends ConsumerWidget {
 
   /// The change is of the company, not the branch (TAG-279).
   final bool byCompany;
+
+  /// The change in other words than [byCompany] gives (TAG-368).
+  final String? changeLabel;
+
+  /// After the sign-out (TAG-368).
+  final List<RepMenuItem> lastItems;
   final String? branchName;
 
   /// Where the text of every line starts: the tile's margin and padding, its
@@ -68,12 +79,6 @@ class RepAppMenu extends ConsumerWidget {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
     final strings = AppStrings.of(ref);
-    final change = RepMenuItem(
-      identifier: E2eIds.repChangeCompany,
-      icon: Icons.swap_horiz_rounded,
-      label: byCompany ? strings.repSwitchCompany : strings.repChangeCompany,
-      onTap: onChangeBranch,
-    );
     // An open drawer alone does not tell Android that the app handles "back",
     // so newer Android versions closed the whole app from the menu.
     return PopScope(
@@ -118,12 +123,27 @@ class RepAppMenu extends ConsumerWidget {
                       ),
                     ),
                     for (final (i, item) in items.indexed) _tile(context, i, item),
-                    const Divider(
-                      height: TashilSpacing.lg,
-                      indent: TashilSpacing.xl,
-                      endIndent: TashilSpacing.xl,
-                    ),
-                    _tile(context, items.length, change),
+                    if (items.isNotEmpty)
+                      const Divider(
+                        height: TashilSpacing.lg,
+                        indent: TashilSpacing.xl,
+                        endIndent: TashilSpacing.xl,
+                      ),
+                    if (onChangeBranch case final change?)
+                      _tile(
+                        context,
+                        items.length,
+                        RepMenuItem(
+                          identifier: E2eIds.repChangeCompany,
+                          icon: Icons.swap_horiz_rounded,
+                          label:
+                              changeLabel ??
+                              (byCompany
+                                  ? strings.repSwitchCompany
+                                  : strings.repChangeCompany),
+                          onTap: change,
+                        ),
+                      ),
                     EnterMotion(
                       order: items.length + 1,
                       child: Padding(
@@ -152,6 +172,8 @@ class RepAppMenu extends ConsumerWidget {
                           onTap: signOut,
                         ),
                       ),
+                    for (final (i, item) in lastItems.indexed)
+                      _tile(context, items.length + 3 + i, item),
                   ],
                 ),
               ),
@@ -277,6 +299,10 @@ class RepAppMenu extends ConsumerWidget {
             },
           ),
         ),
+      const PrivacyPolicyTile(
+        identifier: E2eIds.repPrivacy,
+        contentPadding: _settingPadding,
+      ),
     ];
   }
 

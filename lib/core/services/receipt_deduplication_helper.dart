@@ -7,6 +7,7 @@ import 'ai_receipt_service.dart';
 import 'emulator_callable.dart';
 import 'firebase_emulator_config.dart';
 import 'firebase_scope.dart';
+import '../utils/receipt_numbers.dart';
 
 /// What the rep page needs to go on with a saved receipt.
 typedef ReceiptResume = ({
@@ -142,39 +143,20 @@ class ReceiptDuplicateCheckResult {
 /// Authoritative helper for receipt deduplication, deterministic document ID generation,
 /// and pre-write uniqueness enforcement across single-scan and multi-campaign scan modes.
 class ReceiptDeduplicationHelper {
-  /// Cleans and normalizes a receipt number for consistent queries and comparisons.
-  static String normalizeReceiptNumber(String? raw) {
-    if (raw == null) return '';
-    return raw.trim().replaceAll(RegExp(r'\s+'), '');
-  }
+  /// See [ReceiptNumbers.normalizeReceiptNumber].
+  static String normalizeReceiptNumber(String? raw) =>
+      ReceiptNumbers.normalizeReceiptNumber(raw);
 
   /// Firestore field holding every physical receipt number in an upload.
-  static const String componentsField = 'component_receipt_numbers';
+  static const String componentsField = ReceiptNumbers.componentsField;
 
-  /// Physical receipt numbers inside one upload. A combined upload stores
-  /// them joined with ' + '; a single receipt yields one entry.
-  static List<String> componentReceiptNumbers(String? raw) {
-    final out = <String>[];
-    for (final part in normalizeReceiptNumber(raw).split('+')) {
-      if (part.isNotEmpty && !out.contains(part)) out.add(part);
-    }
-    return out;
-  }
+  /// See [ReceiptNumbers.componentReceiptNumbers].
+  static List<String> componentReceiptNumbers(String? raw) =>
+      ReceiptNumbers.componentReceiptNumbers(raw);
 
-  /// Components of a stored receipt. Records saved before the array field
-  /// existed fall back to splitting their joined receipt_number.
-  static List<String> storedComponents(Map<String, dynamic> data) {
-    final raw = data[componentsField];
-    if (raw is List && raw.isNotEmpty) {
-      final out = <String>[];
-      for (final v in raw) {
-        final n = normalizeReceiptNumber(v?.toString());
-        if (n.isNotEmpty && !out.contains(n)) out.add(n);
-      }
-      if (out.isNotEmpty) return out;
-    }
-    return componentReceiptNumbers(data['receipt_number']?.toString());
-  }
+  /// See [ReceiptNumbers.storedComponents].
+  static List<String> storedComponents(Map<String, dynamic> data) =>
+      ReceiptNumbers.storedComponents(data);
 
   /// First physical receipt number shared by an upload and a stored record.
   static String? sharedComponent(String? receiptNumber, Map<String, dynamic> stored) {

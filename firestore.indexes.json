@@ -338,6 +338,15 @@
       ]
     },
     {
+      "collectionGroup": "portal_people",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "kind", "order": "ASCENDING" },
+        { "fieldPath": "status", "order": "ASCENDING" },
+        { "fieldPath": "createdAt", "order": "DESCENDING" }
+      ]
+    },
+    {
       "collectionGroup": "portal_people_log",
       "queryScope": "COLLECTION",
       "fields": [

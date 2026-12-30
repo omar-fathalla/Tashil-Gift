@@ -1,4 +1,4 @@
-import '../../../core/services/company_gifts_service.dart';
+import '../../../core/utils/branch_names.dart';
 import '../../../core/utils/store_code_branch_resolver.dart';
 import '../../admin/domain/event_model.dart';
 
@@ -43,7 +43,7 @@ List<EventModel> withUniqueBranchNames(List<EventModel> events) {
     // A name with no id is the one branch it can mean, else it stays as it is.
     final same = [
       for (final e in nameById.entries)
-        if (CompanyGiftsService.matchesBranchName(e.value, name)) e.key,
+        if (BranchNames.matchesBranchName(e.value, name)) e.key,
     ];
     return same.length == 1 ? labelById[same.single]! : name;
   }

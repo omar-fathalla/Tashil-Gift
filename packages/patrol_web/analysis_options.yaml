@@ -1,0 +1,4 @@
+# Copied code: analyzed by its authors, not here.
+analyzer:
+  exclude:
+    - "**"

@@ -16,6 +16,7 @@ import 'package:al_mraay/features/client_portal/domain/rep_entry_store.dart';
 import 'package:al_mraay/features/client_portal/presentation/rep_companies_screen.dart';
 import 'package:al_mraay/features/client_portal/presentation/rep_home_page.dart';
 import 'package:al_mraay/features/client_portal/presentation/rep_sign_in_screen.dart';
+import 'package:al_mraay/features/client_portal/presentation/widgets/rep_branch_field.dart';
 import 'package:al_mraay/features/client_portal/presentation/rep_start_screen.dart';
 import 'package:al_mraay/main_rep.dart';
 import 'package:cloud_functions/cloud_functions.dart';
@@ -117,8 +118,10 @@ final _code = find.descendant(
 );
 final _submit = find.byKey(const ValueKey(E2eIds.repSignInSubmit));
 final _chainMenu = find.byKey(const ValueKey(E2eIds.repSignInChain));
-Finder _branchMenu(String chain) =>
-    find.byKey(ValueKey('${E2eIds.repSignInBranch}-$chain'));
+final _branchField = find.byKey(const ValueKey(E2eIds.repSignInBranch));
+final _branchSearch = find.byKey(
+  ValueKey(RepBranchField.searchId(E2eIds.repSignInBranch)),
+);
 Finder _textOf(Finder menu) =>
     find.descendant(of: menu, matching: find.byType(TextField));
 String _shown(WidgetTester t, Finder menu) =>
@@ -172,7 +175,11 @@ Future<void> _open(
 Future<void> _pick(WidgetTester t, Finder menu, String option) async {
   await t.tap(_textOf(menu));
   await _settle(t);
-  await t.tap(find.widgetWithText(MenuItemButton, option).last);
+  await t.tap(
+    menu == _branchField
+        ? find.widgetWithText(ListTile, option)
+        : find.widgetWithText(MenuItemButton, option).last,
+  );
   await _settle(t);
 }
 
@@ -185,7 +192,7 @@ Future<void> _enter(WidgetTester t, String code) async {
 }
 
 Future<void> _signIn(WidgetTester t) async {
-  await _pick(t, _branchMenu('fathalla'), 'سموحة');
+  await _pick(t, _branchField, 'سموحة');
   await _enter(t, '48217350');
 }
 
@@ -270,7 +277,7 @@ void main() {
     expect(_shown(t, _chainMenu), 'Fathalla Market');
     expect(_canSubmit(t), isFalse);
     expect(find.text('دخول بلينك'), findsNothing);
-    await _pick(t, _branchMenu('fathalla'), 'سموحة');
+    await _pick(t, _branchField, 'سموحة');
     expect(_canSubmit(t), isFalse);
     await _enter(t, '٤٨٢١ ٧٣٥٠');
     expect(server.calls.last.$2, {
@@ -303,13 +310,13 @@ void main() {
   testWidgets('another chain clears the branch and the code', (t) async {
     final server = _Server();
     await _open(t, server);
-    await _pick(t, _branchMenu('fathalla'), 'سموحة');
+    await _pick(t, _branchField, 'سموحة');
     await t.enterText(_code, '48217350');
     await t.pump();
     expect(_canSubmit(t), isTrue);
     await _pick(t, _chainMenu, 'Carrefour');
     expect(_shown(t, _chainMenu), 'Carrefour');
-    expect(_shown(t, _branchMenu('carrefour')), '');
+    expect(_shown(t, _branchField), '');
     expect(t.widget<TextField>(_code).controller!.text, '');
     expect(_canSubmit(t), isFalse);
   });
@@ -319,28 +326,85 @@ void main() {
   ) async {
     await _open(t, _Server());
     await t.enterText(_code, '48217350');
-    final menu = _branchMenu('fathalla');
-    await t.tap(_textOf(menu));
+    await t.tap(_textOf(_branchField));
     await _settle(t);
-    await t.enterText(_textOf(menu), 'ابو');
+    await t.enterText(_branchSearch, 'ابو');
     await _settle(t);
-    // Not a whole name yet: nothing is chosen.
+    expect(find.widgetWithText(ListTile, 'سموحة'), findsNothing);
+    await t.enterText(_branchSearch, 'مش موجود');
+    await _settle(t);
+    expect(find.text('مفيش فرع بالاسم ده'), findsOneWidget);
+    await t.enterText(_branchSearch, 'ابو');
+    await _settle(t);
+    // Closing without a tap on a branch chooses nothing.
+    await t.binding.handlePopRoute();
+    await _settle(t);
+    expect(find.byType(RepSignInScreen), findsOneWidget);
     expect(_canSubmit(t), isFalse);
-    expect(find.widgetWithText(MenuItemButton, 'سموحة').hitTestable(), findsNothing);
-    await t.tap(find.widgetWithText(MenuItemButton, 'أبو قير').last);
-    await _settle(t);
-    expect(_shown(t, menu), 'أبو قير');
+    await _pick(t, _branchField, 'أبو قير');
+    expect(_shown(t, _branchField), 'أبو قير');
     expect(_canSubmit(t), isTrue);
-    // Changing the text afterwards takes the choice back.
-    await t.enterText(_textOf(menu), 'أبو');
+  });
+
+  // TAG-372: on an iPhone 15 Pro the keyboard covered the whole list.
+  testWidgets('the branches stay above the keyboard', (t) async {
+    await _open(t, _Server());
+    t.view.physicalSize = const Size(393, 852);
     await _settle(t);
-    expect(_canSubmit(t), isFalse);
+    // From the code field, with its keyboard open.
+    await t.showKeyboard(_code);
+    t.view.viewInsets = const FakeViewPadding(bottom: 336);
+    await _settle(t);
+    await t.tap(_textOf(_branchField));
+    t.view.viewInsets = FakeViewPadding.zero;
+    await _settle(t);
+    expect(t.testTextInput.isVisible, isFalse, reason: 'the list comes first');
+    for (final name in ['سموحة', 'أبو قير']) {
+      expect(find.widgetWithText(ListTile, name).hitTestable(), findsOneWidget);
+    }
+
+    await t.tap(_branchSearch);
+    t.view.viewInsets = const FakeViewPadding(bottom: 336);
+    await _settle(t);
+    expect(t.testTextInput.isVisible, isTrue);
+    for (final name in ['سموحة', 'أبو قير']) {
+      expect(
+        t.getRect(find.widgetWithText(ListTile, name)).bottom,
+        lessThanOrEqualTo(852 - 336),
+      );
+    }
+    expect(t.takeException(), isNull);
+    await t.tap(find.widgetWithText(ListTile, 'سموحة'));
+    t.view.viewInsets = FakeViewPadding.zero;
+    await _settle(t);
+    expect(_shown(t, _branchField), 'سموحة');
+    expect(t.testTextInput.isVisible, isFalse);
+  });
+
+  testWidgets('a whole code closes the number pad, which has no «done» key', (
+    t,
+  ) async {
+    await _open(t, _Server());
+    await t.showKeyboard(_code);
+    await t.enterText(_code, '4821735');
+    await _settle(t);
+    expect(t.testTextInput.isVisible, isTrue);
+    await t.enterText(_code, '48217350');
+    await _settle(t);
+    expect(t.testTextInput.isVisible, isFalse);
+    // A drag closes it too.
+    await t.showKeyboard(_code);
+    t.view.viewInsets = const FakeViewPadding(bottom: 336);
+    await _settle(t);
+    await t.drag(find.byType(SingleChildScrollView), const Offset(0, -60));
+    await _settle(t);
+    expect(t.testTextInput.isVisible, isFalse);
   });
 
   testWidgets('a wrong code, a short code and too many tries', (t) async {
     final server = _Server();
     await _open(t, server);
-    await _pick(t, _branchMenu('fathalla'), 'سموحة');
+    await _pick(t, _branchField, 'سموحة');
     await _enter(t, '1234');
     expect(find.text('الكود 8 أرقام'), findsOneWidget);
     expect(server.count('activate'), 0);
@@ -361,7 +425,7 @@ void main() {
     server.activateError = _refused('unavailable');
     await _enter(t, '48217350');
     expect(find.textContaining('مفيش رد من السيرفر'), findsOneWidget);
-    expect(_shown(t, _branchMenu('fathalla')), 'سموحة');
+    expect(_shown(t, _branchField), 'سموحة');
     server.activateError = null;
     await _enter(t, '48217350');
     expect(find.byType(_Rep), findsOneWidget);
@@ -512,7 +576,7 @@ void main() {
       if (i == 1) await _open(t, server); // A restart.
       expect(find.byType(RepSignInScreen), findsOneWidget);
       expect(find.text('اختار فرعك واكتب الكود. مرة واحدة بس.'), findsOneWidget);
-      expect(_shown(t, _branchMenu('fathalla')), 'سموحة');
+      expect(_shown(t, _branchField), 'سموحة');
     }
     expect(await RepEntryStore().load(), isNull);
     await _enter(t, '48217350');
@@ -539,12 +603,12 @@ void main() {
         findsOneWidget,
       );
       expect(_shown(t, _chainMenu), 'Fathalla Market');
-      expect(_shown(t, _branchMenu('fathalla')), 'سموحة');
+      expect(_shown(t, _branchField), 'سموحة');
       expect(await RepEntryStore().load(), isNull);
 
       // Closed and opened again: the same page.
       await _open(t, server);
-      expect(_shown(t, _branchMenu('fathalla')), 'سموحة');
+      expect(_shown(t, _branchField), 'سموحة');
       await _enter(t, '48217350');
       expect(find.byType(_Rep), findsOneWidget);
     });
@@ -619,7 +683,7 @@ void main() {
     _rep(t).host.onChangeCompany();
     await _settle(t);
     expect(_shown(t, _chainMenu), 'Fathalla Market');
-    expect(_shown(t, _branchMenu('fathalla')), 'سموحة');
+    expect(_shown(t, _branchField), 'سموحة');
     await t.tap(find.byType(BackButton));
     await _settle(t);
     expect(_rep(t).entry.slug, 'acme');
@@ -630,11 +694,11 @@ void main() {
     server
       ..branch = {..._smouha.toJson(), 'id': 'fathalla_224', 'name': 'أبو قير'}
       ..companies = [_company('beta')];
-    await t.tap(_textOf(_branchMenu('fathalla')));
+    await t.tap(_textOf(_branchField));
     await _settle(t);
-    await t.enterText(_textOf(_branchMenu('fathalla')), 'قير');
+    await t.enterText(_branchSearch, 'قير');
     await _settle(t);
-    await t.tap(find.widgetWithText(MenuItemButton, 'أبو قير').last);
+    await t.tap(find.widgetWithText(ListTile, 'أبو قير'));
     await _settle(t);
     await _enter(t, '48217350');
     expect(server.calls.last.$2['branchId'], 'fathalla_224');
@@ -685,10 +749,10 @@ void main() {
       final server = _Server()..companies = [_company('acme'), _company('beta')];
       await _open(t, server, dark: dark);
       await shot('app-1-open');
-      await t.tap(_textOf(_branchMenu('fathalla')));
+      await t.tap(_textOf(_branchField));
       await _settle(t);
       await shot('app-2-branches');
-      await t.tap(find.widgetWithText(MenuItemButton, 'سموحة').last);
+      await t.tap(find.widgetWithText(ListTile, 'سموحة'));
       await _settle(t);
       await _enter(t, '1111 1111');
       await shot('app-3-wrong');

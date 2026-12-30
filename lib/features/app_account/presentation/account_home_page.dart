@@ -16,9 +16,11 @@ import '../../client_portal/presentation/rep_update_screen.dart';
 import '../../client_portal/presentation/widgets/rep_app_page.dart';
 import '../domain/account_controller.dart';
 import '../domain/account_models.dart';
+import 'account_delete_dialog.dart';
 import 'account_screens.dart';
 import 'account_sign_in_form.dart' show accountErrorText;
-import 'marketing_parts.dart' show MarketingBranchTitle;
+import 'company_frame.dart';
+import 'marketing_frame.dart';
 
 /// TAG-324: a signed-in company or marketing person: the list of companies, or
 /// the open one under its header.
@@ -76,19 +78,22 @@ class _AccountHomePageState extends ConsumerState<AccountHomePage> {
     final strings = AppStrings.of(ref);
     final leave = await showTashilDialog<bool>(
       context: context,
-      builder: (c) => AlertDialog(
-        title: Text(strings.accountUnsavedTitle),
-        content: Text(strings.accountUnsavedBody),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(c, false),
-            child: Text(strings.accountKeepEditing),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(c, true),
-            child: Text(strings.accountDiscard),
-          ),
-        ],
+      // This context is above the scope of the page.
+      builder: (c) => M3Scope(
+        child: AlertDialog(
+          title: Text(strings.accountUnsavedTitle),
+          content: Text(strings.accountUnsavedBody),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(c, false),
+              child: Text(strings.accountKeepEditing),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(c, true),
+              child: Text(strings.accountDiscard),
+            ),
+          ],
+        ),
       ),
     );
     return leave ?? false;
@@ -102,6 +107,17 @@ class _AccountHomePageState extends ConsumerState<AccountHomePage> {
     if (await _mayLeave()) await _account.signOut();
   }
 
+  Future<void> _delete() async {
+    if (!await _mayLeave() || !mounted) return;
+    final answer = await showTashilDialog<AccountDeleteAnswer>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => M3Scope(child: AccountDeleteDialog(account: _account)),
+    );
+    if (answer == null) return;
+    await _account.closeDeleted(finished: answer.finished, why: answer.ended);
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_mustUpdate) return const RepUpdateScreen();
@@ -109,7 +125,7 @@ class _AccountHomePageState extends ConsumerState<AccountHomePage> {
       child: ListenableBuilder(
         listenable: _account,
         builder: (context, _) => switch (_account.stage) {
-          AccountStage.open => _openPage(context, _account.open!),
+          AccountStage.open => _openPage(_account.open!),
           AccountStage.choosing => _companiesPage(context),
           // "none" for the one frame before the rep app is back.
           AccountStage.starting || AccountStage.none => _startingPage(context),
@@ -162,6 +178,15 @@ class _AccountHomePageState extends ConsumerState<AccountHomePage> {
             label: strings.accountSignOut,
             icon: Icons.logout,
             onPressed: _signOut,
+          ),
+        ),
+        Semantics(
+          identifier: E2eIds.accountDelete,
+          child: MenuOption(
+            key: const ValueKey(E2eIds.accountDelete),
+            label: strings.accountDelete,
+            icon: Icons.delete_outlined,
+            onPressed: _delete,
           ),
         ),
       ],
@@ -259,69 +284,33 @@ class _AccountHomePageState extends ConsumerState<AccountHomePage> {
 
   // --- The open company, or marketing ---
 
-  Widget _openPage(BuildContext context, OpenAccount open) {
-    final strings = AppStrings.of(ref);
-    final theme = Theme.of(context);
-    final company = open.company;
-    final canEdit = company?.canEdit ?? false;
-    final many = (_account.profile?.companies.length ?? 0) > 1;
-    final firstName = open.personName.split(' ').first;
-    return Scaffold(
-      appBar: AppBar(
-        // A company whose numbers can be changed looks different at a glance.
-        backgroundColor: canEdit ? theme.colorScheme.primaryContainer : null,
-        foregroundColor: canEdit ? theme.colorScheme.onPrimaryContainer : null,
-        toolbarHeight: MediaQuery.textScalerOf(
-          context,
-        ).scale(TashilSizes.keypadKey),
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (company == null)
-              const MarketingBranchTitle()
-            else
-              Text(company.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-            Text(
-              canEdit
-                  ? '$firstName · ${strings.accountEdit}'
-                  : '$firstName · ${strings.accountViewOnly}',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.bodyMedium,
-            ),
-          ],
-        ),
-        actions: [
-          if (many)
-            Semantics(
-              identifier: E2eIds.accountSwitch,
-              child: FilledButton.icon(
-                key: const ValueKey(E2eIds.accountSwitch),
-                onPressed: _switch,
-                icon: const Icon(Icons.swap_horiz),
-                label: Text(strings.accountSwitch),
-              ),
-            ),
-          _menu(strings),
-          const SizedBox(width: TashilSpacing.xs),
-        ],
-      ),
-      body: SafeArea(
-        // The marketing screen's own bar reaches the bottom of the phone.
-        bottom: company != null,
-        child: Column(
-          children: [
-            if (_account.offline)
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: TashilSpacing.page,
-                ),
-                child: _Offline(onRetry: () => _account.check(force: true)),
-              ),
-            Expanded(child: accountScreen(open)),
-          ],
-        ),
-      ),
+  Widget _openPage(OpenAccount open) {
+    Widget page(AccountExtra? extra) => Column(
+      children: [
+        if (_account.offline)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.page),
+            child: _Offline(onRetry: () => _account.check(force: true)),
+          ),
+        Expanded(child: accountScreen(open, extra: extra)),
+      ],
+    );
+    if (open.company == null) {
+      return MarketingFrame(
+        personName: open.personName,
+        onSignOut: _signOut,
+        onDelete: _delete,
+        child: page(null),
+      );
+    }
+    return CompanyFrame(
+      // A page left open in one company does not open in the next.
+      key: ValueKey(open.company!.slug),
+      open: open,
+      onSwitch: (_account.profile?.companies.length ?? 0) > 1 ? _switch : null,
+      onSignOut: _signOut,
+      onDelete: _delete,
+      page: page,
     );
   }
 }

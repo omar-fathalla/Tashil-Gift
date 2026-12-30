@@ -1,5 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-import '../../../../core/services/company_gifts_service.dart';
+import '../../../../core/utils/branch_names.dart';
 import '../../../../core/utils/receipt_date_window.dart';
 import 'linked_gift_cleanup.dart';
 import 'playable_chances.dart';
@@ -911,8 +911,8 @@ class AllocatedPrize {
     if (branchId.trim().isEmpty && branchName.trim().isEmpty) return true;
     if (branchId.trim().toLowerCase() == b.toLowerCase()) return true;
     if (branchName.trim().toLowerCase() == b.toLowerCase()) return true;
-    return CompanyGiftsService.matchesBranchName(branchName, b) ||
-        CompanyGiftsService.matchesBranchName(branchId, b);
+    return BranchNames.matchesBranchName(branchName, b) ||
+        BranchNames.matchesBranchName(branchId, b);
   }
 }
 
@@ -1130,6 +1130,19 @@ class EventModel {
   /// [allocatedPrizes] says what is left.
   List<AllocatedPrize> get stockGifts => repStock?.gifts ?? allocatedPrizes;
 
+  /// How many gifts all branches were given for this campaign, or null when it
+  /// tracks no stock or that is not known (TAG-365). Same as `giftUnits` in
+  /// functions/rep_view.js.
+  int? get giftUnits {
+    final stock = repStock;
+    if (stock != null) return stock.giftUnits;
+    if (allocatedPrizes.isEmpty) return null;
+    final strict = strictBranchStock;
+    return allocatedPrizes
+        .where((p) => !(strict && p.isGeneral) && !isRemovedBranchRow(p))
+        .fold<int>(0, (n, p) => n + (p.allocatedQuantity > 0 ? p.allocatedQuantity : 0));
+  }
+
   /// The branches that have a stock row.
   Iterable<StockBranch> get stockBranches =>
       repStock?.stockBranches ??
@@ -1157,7 +1170,7 @@ class EventModel {
     return [for (final p in _rowsOf(missing, branch.trim())) (id: p.branchId, name: p.branchName)];
   }
 
-  static bool _sameBranch(StockBranch a, StockBranch b) => CompanyGiftsService.isSameBranch(
+  static bool _sameBranch(StockBranch a, StockBranch b) => BranchNames.isSameBranch(
         rowBranchId: a.id,
         rowBranchName: a.name,
         branchId: b.id,
@@ -1188,21 +1201,21 @@ class EventModel {
     if (query.isEmpty) return const {};
 
     final aliases = <String>{query.toLowerCase()};
-    final normQuery = CompanyGiftsService.normalizeBranchToken(query);
+    final normQuery = BranchNames.normalizeBranchToken(query);
     if (normQuery.isNotEmpty) aliases.add(normQuery.toLowerCase());
 
     // 1. Cross-reference with event.branchIds and event.branchNames
     for (int i = 0; i < branchIds.length; i++) {
       final bId = branchIds[i].trim().toLowerCase();
       final bName = i < branchNames.length ? branchNames[i].trim() : '';
-      final bNameNorm = CompanyGiftsService.normalizeBranchToken(bName).toLowerCase();
+      final bNameNorm = BranchNames.normalizeBranchToken(bName).toLowerCase();
 
       final matchesId = bId == query.toLowerCase() ||
           (query.contains('_') && bId.endsWith(query.toLowerCase())) ||
           (bId.contains('_') && query == bId.split('_').last);
       final matchesName = bName.toLowerCase() == query.toLowerCase() ||
           (bNameNorm.isNotEmpty && bNameNorm == normQuery.toLowerCase()) ||
-          CompanyGiftsService.matchesBranchName(bName, query);
+          BranchNames.matchesBranchName(bName, query);
 
       if (matchesId || matchesName) {
         if (bId.isNotEmpty) aliases.add(bId);
@@ -1217,14 +1230,14 @@ class EventModel {
     for (final p in stockBranches) {
       final pId = p.id.toLowerCase();
       final pName = p.name;
-      final pNameNorm = CompanyGiftsService.normalizeBranchToken(pName).toLowerCase();
+      final pNameNorm = BranchNames.normalizeBranchToken(pName).toLowerCase();
 
       final matchesId = pId.isNotEmpty &&
           (pId == query.toLowerCase() || (pId.contains('_') && query == pId.split('_').last));
       final matchesName = pName.isNotEmpty &&
           (pName.toLowerCase() == query.toLowerCase() ||
               (pNameNorm.isNotEmpty && pNameNorm == normQuery.toLowerCase()) ||
-              CompanyGiftsService.matchesBranchName(pName, query));
+              BranchNames.matchesBranchName(pName, query));
 
       if (matchesId || matchesName) {
         if (pId.isNotEmpty) aliases.add(pId);
@@ -1251,13 +1264,13 @@ class EventModel {
     for (final p in stockBranches) {
       if (p.id.toLowerCase() == ql) return p.id;
     }
-    final fromList = CompanyGiftsService.branchIdForName(q, branchNames, branchIds);
+    final fromList = BranchNames.branchIdForName(q, branchNames, branchIds);
     if (fromList.isNotEmpty) return fromList;
     final rowNames = {
       for (final p in stockBranches)
         if (p.name.isNotEmpty && p.id.isNotEmpty) p.name,
     };
-    final hit = CompanyGiftsService.resolveBranchName(q, rowNames);
+    final hit = BranchNames.resolveBranchName(q, rowNames);
     if (hit == null) return '';
     final ids = {
       for (final p in stockBranches)
@@ -1321,7 +1334,7 @@ class EventModel {
   bool isRemovedBranchRow(AllocatedPrize p) {
     if (isAllBranches || p.isGeneral || branchNames.every((n) => n.trim().isEmpty)) return false;
     for (var i = 0; i < branchNames.length; i++) {
-      if (CompanyGiftsService.isSameBranch(
+      if (BranchNames.isSameBranch(
         rowBranchId: p.branchId,
         rowBranchName: p.branchName,
         branchId: i < branchIds.length ? branchIds[i] : '',

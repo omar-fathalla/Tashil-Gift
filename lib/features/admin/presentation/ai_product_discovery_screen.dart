@@ -1061,20 +1061,23 @@ class _AiProductDiscoveryScreenState extends ConsumerState<AiProductDiscoveryScr
     AiProductDiscoveryService discoveryService,
   ) async {
     final messenger = ScaffoldMessenger.of(context);
+    // Read before the wait: the page may be closed by the time it ends.
+    final savedStyle = adminText(context, fontWeight: FontWeight.bold);
+    final errorStyle = adminText(context);
     try {
       await discoveryService.approveAndMergeDiscoveredDocuments(documents: [item]);
       messenger.showSnackBar(
         SnackBar(
           content: Row(
             children: [
-              Icon(Icons.check_circle_rounded, color: cs.onPrimaryContainer),
+              Icon(Icons.check_circle_rounded, color: cs.onInverseSurface),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
                   isAr
                       ? 'تم اعتماد الصنف "${item.canonicalName}" وإضافته لكتالوج ${item.companyName} بنجاح!'
                       : 'Approved "${item.canonicalName}" and saved to ${item.companyName} catalog!',
-                  style: adminText(context, color: cs.onPrimaryContainer, fontWeight: FontWeight.bold),
+                  style: savedStyle,
                 ),
               ),
             ],
@@ -1085,7 +1088,7 @@ class _AiProductDiscoveryScreenState extends ConsumerState<AiProductDiscoveryScr
     } catch (e) {
       messenger.showSnackBar(
         SnackBar(
-          content: Text('حدث خطأ أثناء الحفظ: $e', style: adminText(context)),
+          content: Text('حدث خطأ أثناء الحفظ: $e', style: errorStyle),
           backgroundColor: cs.error,
         ),
       );
@@ -1101,6 +1104,9 @@ class _AiProductDiscoveryScreenState extends ConsumerState<AiProductDiscoveryScr
     AiProductDiscoveryService discoveryService,
   ) async {
     final messenger = ScaffoldMessenger.of(context);
+    // Read before the wait: the page may be closed by the time it ends.
+    final savedStyle = adminText(context, fontWeight: FontWeight.bold);
+    final errorStyle = adminText(context);
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -1153,7 +1159,7 @@ class _AiProductDiscoveryScreenState extends ConsumerState<AiProductDiscoveryScr
         SnackBar(
           content: Text(
             strings.productsSavedSuccess(saved, isAr ? 'الشركات' : 'Companies'),
-            style: adminText(context, color: cs.onPrimaryContainer, fontWeight: FontWeight.bold),
+            style: savedStyle,
           ),
           behavior: SnackBarBehavior.floating,
         ),
@@ -1161,7 +1167,7 @@ class _AiProductDiscoveryScreenState extends ConsumerState<AiProductDiscoveryScr
     } catch (e) {
       messenger.showSnackBar(
         SnackBar(
-          content: Text('حدث خطأ: $e', style: adminText(context)),
+          content: Text('حدث خطأ: $e', style: errorStyle),
           backgroundColor: cs.error,
         ),
       );
@@ -1301,6 +1307,8 @@ class _AiProductDiscoveryScreenState extends ConsumerState<AiProductDiscoveryScr
     final companySlug = _selectedCompany != 'all' ? _selectedCompany : 'unilever';
     final companyName = _selectedCompany != 'all' ? _selectedCompany : 'يونيليفر';
     final messenger = ScaffoldMessenger.of(context);
+    // Read before the wait: the page may be closed by the time it ends.
+    final savedStyle = adminText(context, fontWeight: FontWeight.bold);
     final nav = Navigator.of(context, rootNavigator: true);
 
     showDialog(
@@ -1346,13 +1354,13 @@ class _AiProductDiscoveryScreenState extends ConsumerState<AiProductDiscoveryScr
       SnackBar(
         content: Row(
           children: [
-            Icon(Icons.task_alt_rounded, color: cs.onPrimaryContainer),
+            Icon(Icons.task_alt_rounded, color: cs.onInverseSurface),
             const SizedBox(width: 8),
             Text(
               isAr
                   ? 'اكتمل الفحص! تم رصد وتحديث الأصناف المكتشفة بنجاح.'
                   : 'Scan complete! Discovered items updated in inbox.',
-              style: adminText(context, color: cs.onPrimaryContainer, fontWeight: FontWeight.bold),
+              style: savedStyle,
             ),
           ],
         ),
@@ -1446,6 +1454,7 @@ class _AiProductDiscoveryScreenState extends ConsumerState<AiProductDiscoveryScr
     if (confirmed != true || !context.mounted) return;
 
     final messenger = ScaffoldMessenger.of(context);
+    final errorStyle = adminText(context);
     final nav = Navigator.of(context, rootNavigator: true);
 
     showDialog(
@@ -1489,7 +1498,7 @@ class _AiProductDiscoveryScreenState extends ConsumerState<AiProductDiscoveryScr
       nav.pop();
       messenger.showSnackBar(
         SnackBar(
-          content: Text('حدث خطأ أثناء تنظيف الصندوق: $e', style: adminText(context)),
+          content: Text('حدث خطأ أثناء تنظيف الصندوق: $e', style: errorStyle),
           backgroundColor: cs.error,
         ),
       );

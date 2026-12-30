@@ -35,6 +35,7 @@ class RepQueueController extends ChangeNotifier with WidgetsBindingObserver impl
     Future<void> Function({bool fresh})? schedule,
     Future<SharedPreferences> Function()? prefs,
     RepQueueLock? lock,
+    this.lockedWait = const Duration(seconds: 3),
   }) : _native = native,
        _schedule = schedule ?? scheduleRepQueue,
        _prefs = prefs ?? SharedPreferences.getInstance,
@@ -46,6 +47,9 @@ class RepQueueController extends ChangeNotifier with WidgetsBindingObserver impl
   final Future<void> Function({bool fresh}) _schedule;
   final Future<SharedPreferences> Function() _prefs;
   final RepQueueLock _lock;
+
+  /// How soon the list is read again while the background task is sending.
+  final Duration lockedWait;
 
   static const String enabledKey = 'rep_queue_enabled';
   static const int maxReceipts = 50;
@@ -89,6 +93,7 @@ class RepQueueController extends ChangeNotifier with WidgetsBindingObserver impl
   int purged = 0;
   Timer? _netTimer;
   Timer? _sendTimer;
+  Timer? _lockedTimer;
 
   bool get online => _online;
 
@@ -113,7 +118,8 @@ class RepQueueController extends ChangeNotifier with WidgetsBindingObserver impl
   void _stopTimers() {
     _netTimer?.cancel();
     _sendTimer?.cancel();
-    _netTimer = _sendTimer = null;
+    _lockedTimer?.cancel();
+    _netTimer = _sendTimer = _lockedTimer = null;
   }
 
   @override
@@ -229,6 +235,7 @@ class RepQueueController extends ChangeNotifier with WidgetsBindingObserver impl
     try {
       if (!await _lock.take()) {
         await _reload();
+        _sendAfterTask(force);
         return;
       }
       try {
@@ -253,6 +260,19 @@ class RepQueueController extends ChangeNotifier with WidgetsBindingObserver impl
     if (notSent > 0) unawaited(_quietly('schedule', () => _schedule(fresh: false)));
   }
 
+  /// TAG-347: the background task is sending and nothing tells this page what
+  /// it did, so look again soon. One timer, set only after a try has ended.
+  void _sendAfterTask(bool force) {
+    // No send timer: the app is in the background.
+    if (_paused || _disposed || _sendTimer == null) return;
+    _lockedTimer ??= Timer(lockedWait, () {
+      _lockedTimer = null;
+      final again = force || _again;
+      _again = false;
+      unawaited(send(force: again));
+    });
+  }
+
   @override
   Future<bool> confirmLeave(BuildContext context) async =>
       notSent == 0 || await confirmLeaveCompany(context, stringsOf(context), notSent);
@@ -260,6 +280,8 @@ class RepQueueController extends ChangeNotifier with WidgetsBindingObserver impl
   @override
   void pause() {
     _paused = true;
+    _lockedTimer?.cancel();
+    _lockedTimer = null;
     _lock.askStop();
   }
 
@@ -525,7 +547,11 @@ class RepQueueController extends ChangeNotifier with WidgetsBindingObserver impl
       (i) => i.status == RepQueueStatus.waitingStock || (i.status.isFinal && i.seenAtMs == null),
     );
     final (IconData icon, String title, String body) = switch (0) {
-      _ when !_online && waiting > 0 => (Icons.schedule, s.waitingTitle(waiting), s.waitingBody(waiting)),
+      _ when !_online && waiting > 0 => (
+        Icons.schedule,
+        s.waitingTitle(waiting),
+        s.waitingBody(waiting),
+      ),
       _ when ready > 0 => (Icons.redeem, s.readyTitle(ready), s.readyBody),
       _ when allPaused => (Icons.pause_circle_outline, s.pausedTitle(waiting), s.pausedBody),
       _ when waiting > 0 => (Icons.sync, s.sendingTitle(waiting), s.sendingBody),

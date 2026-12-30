@@ -19,6 +19,7 @@ import '../../../core/utils/screen_wake_lock.dart';
 import '../../../core/services/rep_campaign_source.dart';
 import '../../../core/services/receipt_scan_scope.dart';
 import '../../../core/utils/receipt_branch_resolver.dart';
+import '../../../core/utils/store_code_branch_resolver.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
@@ -2125,10 +2126,25 @@ class _ClientReceiptUploadScreenState
       // TAG-120: the rep sees a translated hint, the details stay in the log.
       debugPrint('[RepReceipt] image pick failed: $e');
       if (mounted) {
+        final strings = AppStrings.of(ref);
+        // TAG-350: the iPhone asks once. After a no, only its settings help.
+        final refused =
+            !kIsWeb &&
+            defaultTargetPlatform == TargetPlatform.iOS &&
+            e is PlatformException &&
+            e.code == 'camera_access_denied';
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(AppStrings.of(ref).pickImageFailedAlert),
+            content: Text(
+              refused ? strings.cameraRefusedAlert : strings.pickImageFailedAlert,
+            ),
             behavior: SnackBarBehavior.floating,
+            action: refused
+                ? SnackBarAction(
+                    label: strings.repMenuSettings,
+                    onPressed: () => launchUrl(Uri.parse('app-settings:')),
+                  )
+                : null,
           ),
         );
       }
@@ -2942,6 +2958,11 @@ class _ClientReceiptUploadScreenState
           ref
               .read(retailChainsServiceProvider)
               .stageBranchEnrichment(
+                branchId: StoreCodeBranchResolver.campaignBranchId(
+                  result.receiptNumber,
+                  result.storeId,
+                  primaryTargetEvent.branchIds,
+                ),
                 chainName: result.storeChainDetected.isNotEmpty
                     ? result.storeChainDetected
                     : primaryTargetEvent.retailChainName,

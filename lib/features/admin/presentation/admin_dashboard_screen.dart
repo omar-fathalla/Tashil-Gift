@@ -97,6 +97,10 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
         for (var i = 4; i <= 11; i++) i,
       ];
 
+  /// The pages behind the first buttons of the phone bar. Every other page
+  /// opens from «المزيد», the last button (TAG-342).
+  static const _phoneBarTabs = [0, 1, 2, 5];
+
   void _selectTab(int index) {
     if (_selectedIndex != index) {
       setState(() {
@@ -119,11 +123,12 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (ctx) {
+      // Watched: the role can arrive while the sheet is open (TAG-355).
+      builder: (_) => Consumer(builder: (ctx, ref, _) {
         final colorScheme = adminColors(ctx);
         final items = [
           (3, Icons.storefront_rounded, strings.navRetailChains),
-          if (ref.read(isSuperAdminProvider)) (_usersTab, Icons.group_rounded, strings.navUsers),
+          if (ref.watch(isSuperAdminProvider)) (_usersTab, Icons.group_rounded, strings.navUsers),
           (4, Icons.inventory_2_rounded, strings.navProductsIntelligence),
           (6, Icons.card_giftcard_rounded, strings.navCompanyGifts),
           (7, Icons.casino_rounded, strings.navGameTypes),
@@ -204,7 +209,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
             ),
           ),
         );
-      },
+      }),
     );
   }
 
@@ -525,7 +530,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                   const SizedBox(height: 4),
                   Text(
                     strings.systemAdminRole,
-                    maxLines: 1,
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     textAlign: TextAlign.center,
                     style: adminText(
@@ -801,10 +806,12 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
       ),
       bottomNavigationBar: isMobile
           ? NavigationBar(
-              selectedIndex: _selectedIndex.clamp(0, 4),
+              selectedIndex: _phoneBarTabs.contains(_selectedIndex)
+                  ? _phoneBarTabs.indexOf(_selectedIndex)
+                  : _phoneBarTabs.length,
               onDestinationSelected: (idx) {
-                if (idx < 4) {
-                  _selectTab(idx);
+                if (idx < _phoneBarTabs.length) {
+                  _selectTab(_phoneBarTabs[idx]);
                 } else {
                   _showMobileMoreSheet(context, strings, isAr);
                 }

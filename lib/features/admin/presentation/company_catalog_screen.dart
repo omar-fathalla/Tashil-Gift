@@ -988,6 +988,38 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
     }
   }
 
+  /// TAG-362: one press on the bin used to delete the product at once.
+  Future<bool> _confirmDeleteProduct(CompanyProductModel item) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        icon: Icon(Icons.delete_outline_rounded, color: colorScheme.error, size: 44),
+        title: Text('مسح "${item.productName}"؟', style: adminText(context, fontWeight: FontWeight.bold, fontSize: 17)),
+        content: Text(
+          '${item.barcode.isEmpty ? '' : 'الباركود: ${item.barcode}\n\n'}هيتمسح من كتالوج الشركة نهائيًا، ومفيش رجوع بعد المسح.',
+          style: adminText(context, fontSize: 13, height: 1.5),
+        ),
+        actions: [
+          TextButton(
+            autofocus: true,
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text('إلغاء', style: adminText(context, fontWeight: FontWeight.bold)),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: colorScheme.error,
+              foregroundColor: colorScheme.onError,
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text('امسح المنتج', style: adminText(context, fontWeight: FontWeight.bold)),
+          ),
+        ],
+      ),
+    );
+    return confirm == true && mounted;
+  }
+
   /// Wipes all products for a specific company from Firestore in batch
   Future<void> _deleteAllProductsForCompany(String slug, String name) async {
     final confirm = await showDialog<bool>(
@@ -1395,13 +1427,8 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
             const SizedBox(height: 16),
 
             // Dropdown & Search for selecting company
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: colorScheme.outlineVariant.withValues(alpha: 0.6)),
-              ),
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -1635,13 +1662,8 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
   }
 
   Widget _buildManualEntryWorkspace(ColorScheme colorScheme, CompanyModel? currentCompany) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: colorScheme.outlineVariant.withValues(alpha: 0.5)),
-      ),
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -2862,7 +2884,9 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                 width: 130,
                 child: Align(
                   alignment: AlignmentDirectional.centerStart,
-                  child: Container(
+                  child: Tooltip(
+                    message: comp.slug,
+                    child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
                     decoration: BoxDecoration(
                       color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.45),
@@ -2877,7 +2901,8 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                       children: [
                         Icon(Icons.tag_rounded, size: 12, color: colorScheme.primary),
                         const SizedBox(width: 4),
-                        Text(
+                        Flexible(
+                          child: Text(
                           comp.slug,
                           style: adminText(
                             context,
@@ -2885,10 +2910,12 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                             fontWeight: FontWeight.bold,
                             color: colorScheme.onSurface,
                           ),
-                        ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        )),
                       ],
                     ),
-                  ),
+                  )),
                 ),
               ),
 
@@ -3873,6 +3900,7 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                           tooltip: 'حذف هذا الصنف وباركوده من النظام نهائياً',
                           onPressed: () async {
                             final messenger = ScaffoldMessenger.of(context);
+                            if (!await _confirmDeleteProduct(item)) return;
                             final batch = firestore.batch();
                             batch.delete(firestore.collection('company_products').doc(item.id));
                             if (item.companySlug.isNotEmpty) {

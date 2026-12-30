@@ -72,6 +72,7 @@ List<Object> _rows(Iterable<AllocatedPrize> rows) => [
 
 void _same(EventModel small, EventModel whole, String branch, String why) {
   expect(small.coversBranch(branch), isTrue, reason: why);
+  expect(small.giftUnits ?? 0, whole.giftUnits ?? 0, reason: why);
   expect(small.remainingUnitsForBranch(branch), whole.remainingUnitsForBranch(branch), reason: why);
   expect(_rows(small.availablePrizesForBranch(branch)), _rows(whole.availablePrizesForBranch(branch)), reason: why);
   expect(BranchStockGate.blocksBranch(small, branch), BranchStockGate.blocksBranch(whole, branch), reason: why);

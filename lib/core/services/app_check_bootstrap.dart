@@ -23,9 +23,8 @@ const String kAppCheckRecaptchaSiteKey = String.fromEnvironment(
 
 /// Activates Firebase App Check.
 ///
-/// Android follows the environment, see [androidAppCheckProvider]. Apple uses
-/// App Attest (debug builds: the debug provider) and the web uses reCAPTCHA
-/// Enterprise.
+/// The phone app follows the environment, see [androidAppCheckProvider] and
+/// [appleAppCheckProvider]. The web uses reCAPTCHA Enterprise.
 ///
 /// Web activation is skipped only if [kAppCheckRecaptchaSiteKey] is empty.
 /// Callable functions still reject requests that arrive without an App Check token.
@@ -60,6 +59,12 @@ AndroidAppCheckProvider androidAppCheckProvider({bool isDev = kIsDevEnv}) =>
     ? const AndroidDebugProvider()
     : const AndroidPlayIntegrityProvider();
 
+/// TAG-350: the same rule on the iPhone. App Attest needs the app's own signing
+/// profile, which only the store build has.
+AppleAppCheckProvider appleAppCheckProvider({bool isDev = kIsDevEnv}) => isDev
+    ? const AppleDebugProvider()
+    : const AppleAppAttestProvider();
+
 /// TAG-258: the web plugin never turns the SDK's own token refresh on, so a
 /// token was only replaced after it had expired, in the middle of a scan.
 /// With it on, the SDK renews the token around half of its lifetime, while the
@@ -69,9 +74,7 @@ AndroidAppCheckProvider androidAppCheckProvider({bool isDev = kIsDevEnv}) =>
 Future<void> startAppCheck(FirebaseAppCheck appCheck) async {
   await appCheck.activate(
     providerAndroid: androidAppCheckProvider(),
-    providerApple: kDebugMode
-        ? const AppleDebugProvider()
-        : const AppleAppAttestProvider(),
+    providerApple: appleAppCheckProvider(),
     providerWeb: kAppCheckRecaptchaSiteKey.isEmpty
         ? null
         : ReCaptchaEnterpriseProvider(kAppCheckRecaptchaSiteKey),

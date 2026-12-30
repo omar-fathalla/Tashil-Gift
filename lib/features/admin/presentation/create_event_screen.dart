@@ -5654,7 +5654,15 @@ alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.ce
       appBar: AppBar(
         title: Semantics(
           identifier: E2eIds.campaignEditorTitle,
-          child: Text(title, style: adminText(context, fontWeight: FontWeight.bold)),
+          child: Text(
+            title,
+            // The whole title on a phone, in two lines if it needs them.
+            style: MediaQuery.sizeOf(context).width < 700
+                ? Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)
+                : adminText(context, fontWeight: FontWeight.bold),
+            maxLines: 2,
+            textAlign: TextAlign.center,
+          ),
         ),
         centerTitle: true,
       ),
@@ -6645,16 +6653,21 @@ alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.ce
                       );
                       // Both labels need the whole width of a phone.
                       if (isMobile) {
-  return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
                             saveButton,
                             if (isEditing) ...[const SizedBox(height: 8), deleteButton],
-  ]);
+                          ],
+                        );
                       }
-return Row(children: [
+                      return Row(
+                        children: [
                           if (isEditing) ...[Expanded(child: deleteButton), const SizedBox(width: 14)],
                           Expanded(flex: 2, child: saveButton),
-]);
-}),
+                        ],
+                      );
+                    }),
                         ],
                   ),
                 const SizedBox(height: 20),
@@ -6768,15 +6781,17 @@ return Row(children: [
                         size: 22,
                       ),
                       const SizedBox(width: 10),
-                      Text(
-                        totalCount > 0
-                            ? 'العرض يسري على كافة منتجات الشركة ($totalCount صنف)'
-                            : 'العرض يسري على كافة فواتير الشركة',
-                        style: adminText(
-                          context,
-                          fontSize: 13,
-                          fontWeight: FontWeight.bold,
-                          color: colorScheme.onSurface,
+                      Flexible(
+                        child: Text(
+                          totalCount > 0
+                              ? 'العرض يسري على كافة منتجات الشركة ($totalCount صنف)'
+                              : 'العرض يسري على كافة فواتير الشركة',
+                          style: adminText(
+                            context,
+                            fontSize: 13,
+                            fontWeight: FontWeight.bold,
+                            color: colorScheme.onSurface,
+                          ),
                         ),
                       ),
                     ],
@@ -10352,44 +10367,51 @@ alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.ce
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
+                  // The buttons go under the text when both do not fit.
+                  OverflowBar(
+                    alignment: MainAxisAlignment.spaceBetween,
+                    overflowSpacing: 8,
+                    overflowAlignment: OverflowBarAlignment.start,
                     children: [
-                      Icon(Icons.storefront_rounded, size: 18, color: colorScheme.primary),
-                      const SizedBox(width: 8),
-                      Text(
-                        'اضغط على الفرع لضبط حصته من الهدايا (إجمالي الفروع: ${_selectedBranchIds.length} فرع):',
-                        style: adminText(context, fontSize: 13, fontWeight: FontWeight.bold),
-                      ),
-                      const Spacer(),
-                      if (_selectedBranchIds.length > 1) ...[
+                      Row(mainAxisSize: MainAxisSize.min, children: [
+                        Icon(Icons.storefront_rounded, size: 18, color: colorScheme.primary),
+                        const SizedBox(width: 8),
+                        Flexible(child: Text(
+                          'اضغط على الفرع لضبط حصته من الهدايا (إجمالي الفروع: ${_selectedBranchIds.length} فرع):',
+                          style: adminText(context, fontSize: 13, fontWeight: FontWeight.bold),
+                        )),
+                      ]),
+                      Row(mainAxisSize: MainAxisSize.min, children: [
+                        if (_selectedBranchIds.length > 1) ...[
+                          Tooltip(
+                            message: 'توزيع المخزون المتاح بالتساوي على الفروع المحددة',
+                            child: OutlinedButton.icon(
+                              onPressed: _distributeEvenlyAcrossBranches,
+                              icon: const Icon(Icons.balance_rounded, size: 14),
+                              label: Text('توزيع متساوٍ', style: adminText(context, fontSize: 11, fontWeight: FontWeight.bold)),
+                              style: OutlinedButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                minimumSize: Size.zero,
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                        ],
                         Tooltip(
-                          message: 'توزيع المخزون المتاح بالتساوي على الفروع المحددة',
-                          child: OutlinedButton.icon(
-                            onPressed: _distributeEvenlyAcrossBranches,
-                            icon: const Icon(Icons.balance_rounded, size: 14),
-                            label: Text('توزيع متساوٍ', style: adminText(context, fontSize: 11, fontWeight: FontWeight.bold)),
-                            style: OutlinedButton.styleFrom(
+                          message: 'تصفير هدايا الفرع الحالي',
+                          child: TextButton.icon(
+                            onPressed: () => _clearBranchAllocations(activeBranchId),
+                            icon: Icon(Icons.clear_rounded, size: 14, color: colorScheme.error),
+                            label: Text('تصفير الفرع', style: adminText(context, fontSize: 11, color: colorScheme.error)),
+                            style: TextButton.styleFrom(
                               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                               minimumSize: Size.zero,
                               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                             ),
                           ),
                         ),
-                        const SizedBox(width: 6),
-                      ],
-                      Tooltip(
-                        message: 'تصفير هدايا الفرع الحالي',
-                        child: TextButton.icon(
-                          onPressed: () => _clearBranchAllocations(activeBranchId),
-                          icon: Icon(Icons.clear_rounded, size: 14, color: colorScheme.error),
-                          label: Text('تصفير الفرع', style: adminText(context, fontSize: 11, color: colorScheme.error)),
-                          style: TextButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                            minimumSize: Size.zero,
-                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          ),
-                        ),
-                      ),
+                      ]),
                     ],
                   ),
                   const SizedBox(height: 10),

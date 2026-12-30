@@ -23,6 +23,11 @@ void main() {
       expect(AppVersionConfig.envLabel, 'prod');
     });
 
+    test('people accounts in the rep app: on in dev only (TAG-353)', () {
+      expect(kPeopleAccountsEnabled, kIsDevEnv);
+      expect(kPeopleAccountsEnabled, isFalse);
+    });
+
     test('parse accepts only known values', () {
       expect(parseAppEnvironment(''), AppEnvironment.prod);
       expect(parseAppEnvironment('prod'), AppEnvironment.prod);
@@ -51,7 +56,7 @@ void main() {
         () => firebaseOptionsFor(
           AppEnvironment.dev,
           isWeb: false,
-          platform: TargetPlatform.iOS,
+          platform: TargetPlatform.windows,
         ),
         throwsUnsupportedError,
       );
@@ -108,6 +113,85 @@ void main() {
     });
   });
 
+  group('iOS flavor (TAG-349)', () {
+    FirebaseOptions ios(
+      AppEnvironment env,
+      String? flavor, [
+      FirebaseOptions? options,
+    ]) => firebaseOptionsFor(
+      env,
+      isWeb: false,
+      platform: TargetPlatform.iOS,
+      flavor: flavor,
+      devIosOptions: options,
+    );
+
+    test('dev flavor + APP_ENV=dev is the tashil-gift-dev iOS app', () {
+      final o = ios(AppEnvironment.dev, 'dev');
+      expect(o, same(DevFirebaseOptions.ios));
+      expect(o.projectId, 'tashil-gift-dev');
+      expect(o.messagingSenderId, '871169518648');
+      expect(o.appId, startsWith('1:871169518648:ios:'));
+      expect(o.iosBundleId, 'com.tashil.gift.dev');
+      expect(o.storageBucket, 'tashil-gift-dev.firebasestorage.app');
+      expect(o.apiKey, isNot(DefaultFirebaseOptions.ios.apiKey));
+    });
+
+    test('prod flavor is the tashil-gift iOS app, not the web one (TAG-351)', () {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      final o = ios(AppEnvironment.prod, 'prod');
+      expect(o, same(DefaultFirebaseOptions.ios));
+      expect(o.projectId, 'tashil-gift');
+      expect(o.messagingSenderId, '940605090190');
+      expect(o.appId, startsWith('1:940605090190:ios:'));
+      expect(o.iosBundleId, 'com.tashil.gift');
+      expect(o.storageBucket, 'tashil-gift.firebasestorage.app');
+      // The browser key only answers pages of our own sites.
+      expect(o.apiKey, isNot(DefaultFirebaseOptions.web.apiKey));
+    });
+
+    test('a flavor that does not match APP_ENV, or none, is refused', () {
+      for (final (env, flavor) in [
+        (AppEnvironment.dev, 'prod'),
+        (AppEnvironment.prod, 'dev'),
+        (AppEnvironment.dev, null),
+        (AppEnvironment.prod, null),
+      ]) {
+        expect(
+          () => ios(env, flavor),
+          throwsA(isA<EnvFlavorMismatch>()),
+          reason: '$env + $flavor',
+        );
+      }
+    });
+
+    test('dev iOS options must be filled in and point at dev', () {
+      final o = DevFirebaseOptions.ios;
+      expect(
+        () => ios(AppEnvironment.dev, 'dev', o.copyWith(projectId: 'tashil-gift')),
+        throwsA(isA<DevFirebaseProjectMismatch>()),
+      );
+      expect(
+        () => ios(AppEnvironment.dev, 'dev', o.copyWith(apiKey: 'TODO_KEY')),
+        throwsA(isA<DevFirebaseConfigMissing>()),
+      );
+    });
+
+    test('the rep link in a browser on iPhone ignores platform and flavor', () {
+      for (final flavor in [null, 'dev', 'prod']) {
+        FirebaseOptions web(AppEnvironment env) => firebaseOptionsFor(
+          env,
+          isWeb: true,
+          platform: TargetPlatform.iOS,
+          flavor: flavor,
+        );
+        expect(web(AppEnvironment.dev), same(DevFirebaseOptions.web));
+        expect(web(AppEnvironment.prod).projectId, 'tashil-gift');
+      }
+    });
+  });
+
   group('Android flavor (TAG-238)', () {
     FirebaseOptions android(AppEnvironment env, String? flavor) =>
         firebaseOptionsFor(
@@ -125,6 +209,13 @@ void main() {
       expect(o.appId, startsWith('1:871169518648:android:'));
       expect(o.storageBucket, 'tashil-gift-dev.firebasestorage.app');
       expect(o.apiKey, isNot(DefaultFirebaseOptions.android.apiKey));
+    });
+
+    test('prod Android has its own app and key: the web key refuses an app (TAG-353)', () {
+      const android = DefaultFirebaseOptions.android;
+      expect(android.projectId, 'tashil-gift');
+      expect(android.appId, startsWith('1:940605090190:android:'));
+      expect(android.apiKey, isNot(DefaultFirebaseOptions.web.apiKey));
     });
 
     test('prod flavor without APP_ENV is production', () {

@@ -49,8 +49,8 @@ Future<void> main() async {
   final links = RepAppLinks()..start();
   final savedLocale = RepAppLanguage.load();
   // TAG-324: reads the phone only. Its Firebase app starts when it is used.
-  final account = AccountController();
-  final savedAccount = account.load().timeout(
+  final account = repAppAccount();
+  final savedAccount = account?.load().timeout(
     const Duration(seconds: 1),
     onTimeout: () {},
   );
@@ -92,13 +92,11 @@ Future<void> main() async {
           ref.onDispose(source.dispose);
           return source;
         }),
-        // TAG-245: the settings document is the Android app's.
-        if (defaultTargetPlatform == TargetPlatform.android)
-          repAppUpdateProvider.overrideWithValue(
-            RepAppUpdate(
-              read: () => readRepAppConfig(scopedAuth(), scopedFirestore()),
-            ),
+        repAppUpdateProvider.overrideWithValue(
+          RepAppUpdate(
+            read: () => readRepAppConfig(scopedAuth(), scopedFirestore()),
           ),
+        ),
       ],
       child: AppRoot(
         rep: (_) => const RepApp(),
@@ -108,10 +106,15 @@ Future<void> main() async {
   );
 }
 
-/// TAG-271: receipts taken with no network, on Android only for now. The app
-/// opens without it when it cannot start.
+/// TAG-353: null (the rep sign-in alone, nothing read or asked for accounts)
+/// where people accounts are off, which is production for now.
+@visibleForTesting
+AccountController? repAppAccount({bool enabled = kPeopleAccountsEnabled}) =>
+    enabled ? AccountController() : null;
+
+/// TAG-271: receipts taken with no network. The app opens without it when it
+/// cannot start.
 Future<RepQueue?> _startQueue() async {
-  if (defaultTargetPlatform != TargetPlatform.android) return null;
   try {
     final queue = RepQueueController(
       store: await openRepQueueStore(),

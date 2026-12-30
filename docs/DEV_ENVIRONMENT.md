@@ -240,7 +240,8 @@ PR على `dev` ← معاينة على dev ← دمج في `dev` ← تجربة
 
 ## 6. ملحوظات
 * `deploy-production.yml` بيبني prod بس، وبيرفض build الـ `env` بتاعه مش `prod`، وبيرفض لو الـ secret بتاع الإنتاج فيه مفتاح `tashil-gift-dev`. وما يعرفش أي secret بتاع dev.
-* النسخة dev على الويب وأندرويد (TAG-238). iOS لسه مالوش تطبيق dev، ونسخة iOS بـ `APP_ENV=dev` بتعرض رسالة وما بتشتغلش.
+* النسخة dev على الويب وأندرويد (TAG-238) وiPhone (TAG-349).
+* **بناء iPhone (على Mac بس) لازم بـ `--flavor`:** `flutter build ios --release --no-codesign --flavor dev --dart-define=APP_ENV=dev -t lib/main_rep.dart`، والـ bundle id بيبقى `com.tashil.gift.dev`. لو الـ flavor مختلف عن `APP_ENV` البناء بيقف (`ios/check_app_env.sh`)، ونسخة الـ emulators لازم `--debug`. نسخة `prod` بتكلم الإنتاج الحقيقي (TAG-351)، فما تتبنيش للتجربة. المكتبات من Swift Package Manager، من غير Podfile، والنسخ مثبتة في `Package.resolved`.
 * **بناء أندرويد لازم بـ `--flavor`:**
 
   | | الأمر | الحزمة | المشروع |
@@ -251,5 +252,5 @@ PR على `dev` ← معاينة على dev ← دمج في `dev` ← تجربة
   أبلكيشن المناديب (TAG-239) بنفس الأوامر ومعاها `-t lib/main_rep.dart`، وكود الشركة للتجربة على dev هو `devco-choco`.
 
   لو الـ flavor و`APP_ENV` مش متطابقين، أو مفيش flavor، التطبيق بيعرض رسالة وما بيكلمش Firebase. الويب ما بيتأثرش بالـ flavor. ومن TAG-246 البناء نفسه بيفشل لو الـ flavor مختلف عن `APP_ENV` (`android/app/build.gradle.kts`)، ماعدا نسخة الـ emulators (`FIREBASE_EMULATOR=true`). ونسخة debug بس هي اللي مسموح لها HTTP، فنسخة الـ emulators على أندرويد لازم تبقى `--debug`، والبناء بيرفض `FIREBASE_EMULATOR=true` مع profile أو release.
-* إعدادات أندرويد dev مكتوبة بالإيد في `lib/firebase_options_dev.dart`. ما تشغّلش `flutterfire configure`، لأنه بيكتب فوق `lib/firebase_options.dart` بتاع الإنتاج.
+* إعدادات أندرويد وiOS بتوع dev مكتوبة بالإيد في `lib/firebase_options_dev.dart`. ما تشغّلش `flutterfire configure`، لأنه بيكتب فوق `lib/firebase_options.dart` بتاع الإنتاج.
 * السكربتات المحلية القديمة اللي كانت بتكلم الإنتاج (`bootstrap-super-admin.js` و `shared_pool_report.js` وغيرهم) اتشالت في TAG-83. إزاي تدي super admin من غيرهم: شوف `docs/05-cloud-functions.md`.

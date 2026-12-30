@@ -111,6 +111,10 @@ class NewestWindow {
 
   int get length => _docs.length;
 
+  /// The server answered: an empty list means that there are no documents.
+  bool get isAnswered => _answered;
+  bool _answered = false;
+
   /// Completes when the server answered, the query failed or waiting longer
   /// would hold the whole query back.
   Future<void> get started => _started.future;
@@ -170,6 +174,7 @@ class NewestWindow {
         _startTimer?.cancel();
         _startTimer = Timer(savedHeadStart, _start);
       }
+      if (!saved) _answered = true;
       onDocs(_docs);
       if (!saved && !answered.isCompleted) answered.complete();
     }, onError: (Object e, StackTrace s) {

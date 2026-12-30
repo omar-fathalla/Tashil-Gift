@@ -4,9 +4,11 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'firebase_service.dart';
 import 'chain_products_intelligence_service.dart';
+import 'company_gifts_service.dart';
 import '../utils/arabic_numbers_utils.dart';
 import '../../features/admin/domain/retail_chain_model.dart';
 import '../utils/confirmed_write.dart';
+import '../utils/store_code_branch_resolver.dart';
 
 final retailChainsServiceProvider = Provider<RetailChainsService>((ref) {
   final firestore = ref.watch(firestoreProvider);
@@ -359,24 +361,26 @@ class RetailChainsService {
     return _deduplicateBranchList(filtered.isNotEmpty ? filtered : allBranches);
   }
 
-  Stream<List<BranchModel>> getAllBranchesStream() {
+  /// [withDuplicates] keeps every document: a receipt saved on one copy of a
+  /// branch still finds it (TAG-341).
+  Stream<List<BranchModel>> getAllBranchesStream({bool withDuplicates = false}) {
     return _branchesCollection
         .snapshots()
         .map((snapshot) {
           final rawList = snapshot.docs
               .map((doc) => BranchModel.fromFirestore(doc))
               .toList();
-          return _deduplicateBranchList(rawList);
+          return withDuplicates ? rawList : _deduplicateBranchList(rawList);
         });
   }
 
   /// TAG-96: see [getBranchesForChain] for [fromServer].
-  Future<List<BranchModel>> getAllBranches({bool fromServer = false}) async {
+  Future<List<BranchModel>> getAllBranches({bool fromServer = false, bool withDuplicates = false}) async {
     final snapshot = await _branchesCollection.get(_getOptions(fromServer));
     final rawList = snapshot.docs
         .map((doc) => BranchModel.fromFirestore(doc))
         .toList();
-    return _deduplicateBranchList(rawList);
+    return withDuplicates ? rawList : _deduplicateBranchList(rawList);
   }
 
   /// Adds a branch with strict deduplication validation.
@@ -766,21 +770,42 @@ class RetailChainsService {
 
   // --- AUTOMATED BRANCH ENRICHMENT & MERGE GOVERNANCE ---
 
-  static String _normalizeBranchSearchToken(String s) {
-    var str = s.trim().toLowerCase();
-    // Strip parentheticals like (القاهرة), (الإسكندرية), (الجيزة), etc.
-    str = str.replaceAll(RegExp(r'\(.*?\)'), ' ');
-    // Strip common store prefixes
-    str = str.replaceAll(RegExp(r'^(?:فرع|هايبر|سوبر|ماركت|اسواق|أسواق|مجمع)\s+'), '');
-    // Normalize Arabic characters
-    str = str
-        .replaceAll(RegExp(r'[أإآ]'), 'ا')
-        .replaceAll('ة', 'ه')
-        .replaceAll('ى', 'ي')
-        .replaceAll(RegExp(r'[^\w\s\u0600-\u06FF]'), ' ')
-        .replaceAll(RegExp(r'\s+'), ' ')
-        .trim();
-    return str;
+  /// The one branch a receipt's data may be suggested on, or null (TAG-343).
+  ///
+  /// [branchId] wins. Without it only the whole name counts, and only when a
+  /// single branch has it: «كفر الدوار» is not «كفر الدوار مول». A printed
+  /// store number that is not the branch's own, or that belongs to another
+  /// branch of the chain, means the name was read wrong: nothing is suggested.
+  static BranchModel? branchForEnrichment(
+    List<BranchModel> branches, {
+    String branchId = '',
+    required String chainName,
+    required String branchName,
+    required String storeId,
+  }) {
+    String chainOf(String name) => name.trim().isEmpty
+        ? ''
+        : ChainProductsIntelligenceService.normalizeRetailChain(name).toLowerCase();
+    final chain = chainOf(chainName);
+    // Two chains can use the same store number, so an id counts only in the
+    // receipt's own chain. An unknown chain on either side rules nothing out.
+    bool sameChain(BranchModel b) {
+      final own = chainOf(b.retailChainName);
+      return chain.isEmpty || own.isEmpty || own == chain;
+    }
+
+    final id = branchId.trim();
+    var found = id.isEmpty ? null : branches.where((b) => b.id == id && sameChain(b)).firstOrNull;
+    if (found == null) {
+      final named = [
+        for (final b in branches)
+          if (CompanyGiftsService.matchesBranchName(b.branchName, branchName) && sameChain(b)) b,
+      ];
+      if (named.length != 1) return null;
+      found = named.single;
+    }
+
+    return StoreCodeBranchResolver.mayBelongTo(storeId, found, branches) ? found : null;
   }
 
   /// Finds an existing branch that matches the detected chain and branch name (or direct branchId),
@@ -813,45 +838,20 @@ class RetailChainsService {
         branchAddress.trim().isNotEmpty;
     if (!hasHarvestedData) return false;
 
-    BranchModel? matchedBranch;
-
-    // 1. Direct branchId lookup if provided
-    if (branchId.trim().isNotEmpty) {
-      final doc = await _branchesCollection.doc(branchId.trim()).get();
-      if (doc.exists) {
-        matchedBranch = BranchModel.fromFirestore(doc);
-      }
+    var branches = await getAllBranches();
+    // The list drops duplicate documents, so an id missing from it is read.
+    final id = branchId.trim();
+    if (id.isNotEmpty && !branches.any((b) => b.id == id)) {
+      final doc = await _branchesCollection.doc(id).get();
+      if (doc.exists) branches = [...branches, BranchModel.fromFirestore(doc)];
     }
-
-    // 2. Fuzzy match across all branches if not matched by ID
-    if (matchedBranch == null) {
-      final branches = await getAllBranches();
-      final canonicalChain = ChainProductsIntelligenceService.normalizeRetailChain(cleanChain);
-      final detBranchNorm = _normalizeBranchSearchToken(cleanBranch);
-
-      for (final b in branches) {
-        final bCanonicalChain = ChainProductsIntelligenceService.normalizeRetailChain(b.retailChainName);
-        final bBranchNorm = _normalizeBranchSearchToken(b.branchName);
-
-        final bool chainMatches = canonicalChain.isEmpty ||
-            bCanonicalChain.isEmpty ||
-            canonicalChain.toLowerCase() == bCanonicalChain.toLowerCase() ||
-            cleanChain.toLowerCase().contains(b.retailChainName.toLowerCase()) ||
-            b.retailChainName.toLowerCase().contains(cleanChain.toLowerCase());
-
-        final bool branchMatches = detBranchNorm.isNotEmpty &&
-            bBranchNorm.isNotEmpty &&
-            (detBranchNorm == bBranchNorm ||
-                detBranchNorm.contains(bBranchNorm) ||
-                bBranchNorm.contains(detBranchNorm));
-
-        if (chainMatches && branchMatches) {
-          matchedBranch = b;
-          break;
-        }
-      }
-    }
-
+    final matchedBranch = branchForEnrichment(
+      branches,
+      branchId: id,
+      chainName: cleanChain,
+      branchName: cleanBranch,
+      storeId: storeId,
+    );
     if (matchedBranch == null) return false;
 
     // Check if the branch actually misses any of these data points
@@ -891,12 +891,25 @@ class RetailChainsService {
   }
 
   /// Merges pending enrichment into official branch fields and clears the pending state
-  Future<void> applyBranchEnrichment(String branchId) async {
+  ///
+  /// False when nothing was merged.
+  Future<bool> applyBranchEnrichment(String branchId) async {
     final doc = await _branchesCollection.doc(branchId).get();
-    if (!doc.exists) return;
+    if (!doc.exists) return false;
     final branch = BranchModel.fromFirestore(doc);
     final pe = branch.pendingEnrichment;
-    if (pe == null) return;
+    if (pe == null) return false;
+    // Read from another branch's receipt: none of it belongs here (TAG-343).
+    // Asked again here because older suggestions were matched by part of the
+    // name, and another branch may have taken the number since.
+    final chain = await _branchesCollection
+        .where('retailChainId', isEqualTo: branch.retailChainId)
+        .get();
+    if (!StoreCodeBranchResolver.mayBelongTo(
+        pe.storeId, branch, chain.docs.map(BranchModel.fromFirestore))) {
+      await dismissBranchEnrichment(branchId);
+      return false;
+    }
 
     final existingSig = branch.receiptSignature ?? BranchReceiptSignature(
       storeId: '',
@@ -911,19 +924,24 @@ class RetailChainsService {
       extractedSummary: '',
     );
 
+    // Only what is missing: a value the branch already has is never replaced.
+    String fill(String current, String found) => current.trim().isEmpty ? found : current;
+    final noCode = branch.branchCode.isEmpty || branch.branchCode == 'DEF';
+    // A short number next to a known code may be the till, not the store.
+    final storeIdFits = noCode || StoreCodeBranchResolver.printedStoreCode(pe.storeId).isNotEmpty;
     final updatedSig = existingSig.copyWith(
-      storeId: pe.storeId.isNotEmpty ? pe.storeId : existingSig.storeId,
-      posNumberPattern: pe.posNumber.isNotEmpty ? pe.posNumber : existingSig.posNumberPattern,
-      taxNumber: pe.taxNumber.isNotEmpty ? pe.taxNumber : existingSig.taxNumber,
-      commercialReg: pe.commercialReg.isNotEmpty ? pe.commercialReg : existingSig.commercialReg,
-      hotline: pe.hotline.isNotEmpty ? pe.hotline : existingSig.hotline,
-      sampleReceiptUrl: pe.sourceReceiptUrl.isNotEmpty ? pe.sourceReceiptUrl : existingSig.sampleReceiptUrl,
+      storeId: storeIdFits ? fill(existingSig.storeId, pe.storeId) : existingSig.storeId,
+      posNumberPattern: fill(existingSig.posNumberPattern, pe.posNumber),
+      taxNumber: fill(existingSig.taxNumber, pe.taxNumber),
+      commercialReg: fill(existingSig.commercialReg, pe.commercialReg),
+      hotline: fill(existingSig.hotline, pe.hotline),
+      sampleReceiptUrl: fill(existingSig.sampleReceiptUrl, pe.sourceReceiptUrl),
       scannedAt: DateTime.now(),
     );
 
     final updatedBranch = branch.copyWith(
-      branchCode: (branch.branchCode.isEmpty || branch.branchCode == 'DEF') && pe.storeId.isNotEmpty
-          ? pe.storeId
+      branchCode: noCode && updatedSig.storeId.isNotEmpty
+          ? updatedSig.storeId
           : branch.branchCode,
       address: branch.address.isEmpty && pe.branchAddress.isNotEmpty
           ? pe.branchAddress
@@ -938,6 +956,7 @@ class RetailChainsService {
       'receiptSignature': updatedSig.toMap(),
       'pendingEnrichment': FieldValue.delete(),
     });
+    return true;
   }
 
   /// Dismisses / deletes a pending enrichment from a branch
@@ -947,16 +966,16 @@ class RetailChainsService {
     });
   }
 
-  /// Bulk merges all pending enrichments across all branches
-  Future<int> applyAllPendingEnrichments() async {
+  /// Bulk merges all pending enrichments across all branches. `removed` counts
+  /// the suggestions read from another branch's receipt.
+  Future<({int merged, int removed})> applyAllPendingEnrichments() async {
     final branches = await getAllBranches();
-    int count = 0;
+    int merged = 0, removed = 0;
     for (final b in branches) {
       if (b.pendingEnrichment != null && b.pendingEnrichment!.hasActionableData) {
-        await applyBranchEnrichment(b.id);
-        count++;
+        await applyBranchEnrichment(b.id) ? merged++ : removed++;
       }
     }
-    return count;
+    return (merged: merged, removed: removed);
   }
 }

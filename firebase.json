@@ -171,6 +171,19 @@
         ]
       },
       {
+        "source": "/account/**",
+        "headers": [
+          {
+            "key": "Referrer-Policy",
+            "value": "no-referrer"
+          },
+          {
+            "key": "X-Robots-Tag",
+            "value": "noindex"
+          }
+        ]
+      },
+      {
         "regex": "^/(?:c|portal|client|promoter|ops|agency|p|ep|event|share)/[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*/?$",
         "headers": [
           {
@@ -264,6 +277,10 @@
       },
       {
         "source": "/join/**",
+        "destination": "/join.html"
+      },
+      {
+        "source": "/account/**",
         "destination": "/join.html"
       },
       {

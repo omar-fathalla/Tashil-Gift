@@ -1,12 +1,24 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/localization/locale_provider.dart';
 import '../../../core/services/e2e_semantics.dart';
 import '../../../core/services/firebase_service.dart';
 import '../../../core/services/partner_portal_auth_service.dart';
 import '../../../core/widgets/tashil_gift_logo.dart';
+
+/// web/join.js reads `to` and accepts only a portal of the same site.
+Uri portalPasswordPage(Uri here) {
+  // What lib/main.dart reads of a portal link.
+  final kept = {
+    for (final k in ['company', 'slug', 'event', 'id'])
+      if ((here.queryParameters[k] ?? '').isNotEmpty) k: here.queryParameters[k],
+  };
+  final to = Uri(path: here.path, queryParameters: kept.isEmpty ? null : kept);
+  return here.resolve('/account/password').replace(queryParameters: {'to': '$to'});
+}
 
 /// Material Design 3 Auth Guard for Partner Portals:
 /// - Brand Executive Portal (`/portal/:slug`, `/p/:slug`, `/brand/:slug`, `/company/:slug`)
@@ -266,6 +278,11 @@ class _PartnerPortalLoginScreenState extends ConsumerState<PartnerPortalLoginScr
     }
   }
 
+  /// TAG-328: for an account with a mobile number; the page comes back here.
+  void _forgotPassword() {
+    launchUrl(portalPasswordPage(Uri.base), webOnlyWindowName: '_self').ignore();
+  }
+
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
@@ -293,16 +310,19 @@ class _PartnerPortalLoginScreenState extends ConsumerState<PartnerPortalLoginScr
         ? (isAr ? 'بوابة المدير العام والعلامة التجارية' : 'Brand Manager Access')
         : (isAr ? 'بوابة مشرفي العمليات والوكالة' : 'Agency Operations Access');
 
+    // A 320 wide phone: the field labels need the room (TAG-355).
+    final narrow = MediaQuery.sizeOf(context).width < 360;
+
     return Scaffold(
       backgroundColor: colorScheme.surfaceContainerLowest,
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+            padding: EdgeInsets.symmetric(horizontal: narrow ? 16 : 24, vertical: 32),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 460),
               child: Container(
-                padding: const EdgeInsets.all(32),
+                padding: EdgeInsets.symmetric(horizontal: narrow ? 16 : 32, vertical: 32),
                 decoration: BoxDecoration(
                   color: colorScheme.surface,
                   borderRadius: BorderRadius.circular(24),
@@ -481,7 +501,7 @@ class _PartnerPortalLoginScreenState extends ConsumerState<PartnerPortalLoginScr
                           autocorrect: false,
                           onFieldSubmitted: (_) => _passwordFocus.requestFocus(),
                           decoration: InputDecoration(
-                            labelText: isAr ? 'رقم الموبايل أو اسم المستخدم' : 'Mobile number or username',
+                            labelText: isAr ? 'الموبايل أو اسم المستخدم' : 'Mobile number or username',
                             hintText: isBrandRole
                                 ? 'brand_${widget.companySlug.isNotEmpty ? widget.companySlug : 'company'}'
                                 : 'ops_${widget.companySlug.isNotEmpty ? widget.companySlug : 'company'}',
@@ -570,9 +590,9 @@ class _PartnerPortalLoginScreenState extends ConsumerState<PartnerPortalLoginScr
                       ),
                       const SizedBox(height: 20),
 
-                      // Submit Button
-                      SizedBox(
-                        height: 50,
+                      // Submit Button (the forgotten password is under it)
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: 50),
                         child: FilledButton.icon(
                           onPressed: _isSubmitting ? null : _submitLogin,
                           icon: _isSubmitting
@@ -588,7 +608,7 @@ class _PartnerPortalLoginScreenState extends ConsumerState<PartnerPortalLoginScr
                           label: Text(
                             _isSubmitting
                                 ? (isAr ? 'جاري تسجيل الدخول...' : 'Signing in...')
-                                : (isAr ? 'تسجيل الدخول للبوابة' : 'Sign In to Portal'),
+                                : (isAr ? 'تسجيل الدخول' : 'Sign In to Portal'),
                             style: GoogleFonts.cairo(
                               fontSize: 15,
                               fontWeight: FontWeight.bold,
@@ -598,6 +618,16 @@ class _PartnerPortalLoginScreenState extends ConsumerState<PartnerPortalLoginScr
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                           ),
                         ),
+                      ),
+                      const SizedBox(height: 8),
+                      TextButton(
+                        onPressed: _isSubmitting ? null : _forgotPassword,
+                        child: Text(isAr ? 'نسيت كلمة السر' : 'Forgot password'),
+                      ),
+                      Text(
+                        isAr ? 'لحسابات رقم الموبايل بس' : 'Only for accounts with a mobile number',
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
                       ),
                     ],
                   ),

@@ -1,4 +1,4 @@
-import '../services/receipt_deduplication_helper.dart';
+import 'receipt_numbers.dart';
 import 'receipt_print_time.dart';
 
 /// `trans/pos/store/ddmmyy`: the store and the day are part of the number.
@@ -22,7 +22,7 @@ String? _paperKey(Map<String, dynamic> r, String number) {
 }
 
 String _numberOf(Map<String, dynamic> r) =>
-    ReceiptDeduplicationHelper.normalizeReceiptNumber(
+    ReceiptNumbers.normalizeReceiptNumber(
       r['receipt_number']?.toString(),
     );
 
@@ -31,7 +31,7 @@ String _numberOf(Map<String, dynamic> r) =>
 Iterable<String> _acceptedPaperKeys(Map<String, dynamic> r) sync* {
   for (final number in {
     _numberOf(r),
-    ...ReceiptDeduplicationHelper.storedComponents(r),
+    ...ReceiptNumbers.storedComponents(r),
   }) {
     final key = _paperKey(r, number);
     if (key != null) yield key;

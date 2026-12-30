@@ -1,18 +1,17 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/localization/app_strings.dart';
-import '../../../../core/services/partner_portal_auth_service.dart';
 import '../../data/portal_people_service.dart';
 import 'user_parts.dart';
 
-/// One person: companies, the four actions, and what happened last. Beside
+/// One person: companies or branches, the four actions, and what happened last. Beside
 /// the list on a wide screen, in a sheet on a phone.
 class UserPanel extends StatefulWidget {
   const UserPanel({
     super.key,
     required this.strings,
     required this.person,
-    required this.role,
+    required this.kind,
     required this.companies,
     required this.service,
     required this.busy,
@@ -24,7 +23,9 @@ class UserPanel extends StatefulWidget {
 
   final AppStrings strings;
   final PortalPerson person;
-  final PartnerPortalRole role;
+
+  /// «مدير تسويق الفرع», «شركة الدعاية»…
+  final String kind;
   final List<NamedId> companies;
   final PortalPeopleService service;
   final bool busy;
@@ -104,7 +105,7 @@ class _UserPanelState extends State<UserPanel> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(person.name, style: text.titleLarge),
-                  Text(usersRoleName(_strings, widget.role), style: text.bodySmall),
+                  Text(widget.kind, style: text.bodySmall),
                   UserPhone(person.phone),
                 ],
               ),
@@ -113,8 +114,14 @@ class _UserPanelState extends State<UserPanel> {
           ],
         ),
         const SizedBox(height: 16),
-        Text(_strings.usersCompanies, style: text.titleSmall),
+        Text(switch (person.branches.length) {
+          0 => _strings.usersCompanies,
+          1 => _strings.usersBranch,
+          _ => _strings.usersBranches,
+        }, style: text.titleSmall),
         const SizedBox(height: 8),
+        for (final b in person.branches) ...[UserBranch(b), const SizedBox(height: 8)],
+        if (person.manager) Text(_strings.usersMarketingSees(true), style: text.bodySmall),
         for (final e in person.companies.entries) ...[
           UsersCard(
             child: Row(

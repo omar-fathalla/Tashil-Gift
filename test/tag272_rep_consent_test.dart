@@ -154,10 +154,9 @@ void main() {
   for (final lang in ['ar', 'en', 'hi']) {
     testWidgets('the terms page in $lang', (t) async {
       await _open(t, RepTermsPage(events: [_event(_dated)], currency: 'EGP'), lang: lang, text: 1.3);
-      expect(find.text(AppStrings(lang).repTermsDraft), findsOneWidget);
       final all = await _allText(t);
       expect(t.takeException(), isNull);
-      for (final part in ['Acme', '20/12/2026', '9/1/2027', 'Smouha', '250', 'Mug', 'OWN-TERMS', '18', 'support@sw-point.com', 'Google', 'Apple', kRepTermsVersion]) {
+      for (final part in ['Acme', '20/12/2026', '9/1/2027', 'Smouha', '250', 'Mug', 'OWN-TERMS', '18', 'support@sw-point.com', 'Google', 'Apple', 'Switch Point', kRepTermsVersion]) {
         expect(all, contains(part));
       }
       expect('Mug'.allMatches(all).length, 1, reason: 'one gift, however many branches');

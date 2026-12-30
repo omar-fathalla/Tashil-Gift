@@ -1533,6 +1533,12 @@ class AppStrings {
     en: "Couldn't open the camera or the photo. Try again or pick from the gallery.",
     hi: 'कैमरा या फ़ोटो नहीं खुल सका। दोबारा कोशिश करें या गैलरी से चुनें।',
   );
+  // TAG-350: the iPhone app was refused the camera.
+  String get cameraRefusedAlert => _t(
+    ar: 'الكاميرا مقفولة للتطبيق. افتحها من إعدادات الموبايل.',
+    en: "The camera is off for this app. Turn it on in the phone's settings.",
+    hi: 'इस ऐप के लिए कैमरा बंद है। फ़ोन की सेटिंग्स से चालू करें।',
+  );
   // TAG-300: a newer version is live and the page updates before the photo.
   String get updatingPageNotice => _t(
     ar: 'فيه نسخة أحدث، بنحدّث الصفحة. اسم ورقم العميل محفوظين، صوّر الفاتورة بعد ما تفتح.',
@@ -1767,10 +1773,10 @@ class AppStrings {
   );
   String get repUpdateNow => _t(ar: 'حدّث', en: 'Update', hi: 'अपडेट करें');
   String get repUpdateLater => _t(ar: 'بعدين', en: 'Later', hi: 'बाद में');
-  String get repUpdateNoStore => _t(
-    ar: 'المتجر ما فتحش. افتح Google Play وحدّث Tashil Gift من هناك.',
-    en: 'The store did not open. Open Google Play and update Tashil Gift there.',
-    hi: 'स्टोर नहीं खुला। Google Play खोलें और वहाँ Tashil Gift अपडेट करें।',
+  String repUpdateNoStore(String store) => _t(
+    ar: 'المتجر ما فتحش. افتح $store وحدّث Tashil Gift من هناك.',
+    en: 'The store did not open. Open $store and update Tashil Gift there.',
+    hi: 'स्टोर नहीं खुला। $store खोलें और वहाँ Tashil Gift अपडेट करें।',
   );
   String get repUpdateOfferTitle =>
       _t(ar: 'فيه نسخة جديدة', en: 'New version', hi: 'नया वर्शन');
@@ -1790,7 +1796,21 @@ class AppStrings {
   String get usersInvite => _t(ar: 'دعوة', en: 'Invite', hi: 'निमंत्रण');
   String get usersInvites => _t(ar: 'الدعوات', en: 'Invitations', hi: 'निमंत्रण सूची');
   String get usersLog => _t(ar: 'السجل', en: 'Log', hi: 'लॉग');
-  String get usersMarketingEmpty => _t(ar: 'حسابات التسويق لسه مش متاحة. هتظهر هنا لما تجهز.', en: 'Marketing accounts are not available yet. They will show here once ready.', hi: 'मार्केटिंग खाते अभी उपलब्ध नहीं हैं। तैयार होने पर यहाँ दिखेंगे।');
+  String get usersNoMarketing => _t(ar: 'مفيش حد من التسويق لسه. لما حد يسجّل هيظهر في «الاعتمادات».', en: 'No marketing people yet. Those who sign up show under Approvals.', hi: 'अभी कोई मार्केटिंग व्यक्ति नहीं। साइन-अप करने वाले स्वीकृतियों में दिखेंगे।');
+  String get usersSearchBranch => _t(ar: 'اسم أو رقم أو فرع', en: 'Name, number or branch', hi: 'नाम, नंबर या शाखा');
+  String get usersBranches => _t(ar: 'الفروع', en: 'Branches', hi: 'शाखाएँ');
+  String get usersChain => _t(ar: 'السلسلة', en: 'Chain', hi: 'चेन');
+  // TAG-367: the two kinds of branch marketing.
+  String get usersKind => _t(ar: 'النوع', en: 'Kind', hi: 'प्रकार');
+  String usersMarketingKind(bool manager) => manager
+      ? _t(ar: 'مدير تسويق الفرع', en: 'Branch marketing manager', hi: 'शाखा मार्केटिंग मैनेजर')
+      : _t(ar: 'موظف تسويق الفرع', en: 'Branch marketing staff', hi: 'शाखा मार्केटिंग कर्मचारी');
+  String usersMarketingKindShort(bool manager) => manager
+      ? _t(ar: 'مدير', en: 'Manager', hi: 'मैनेजर')
+      : _t(ar: 'موظف', en: 'Staff', hi: 'कर्मचारी');
+  String usersMarketingSees(bool manager) => manager
+      ? _t(ar: 'بيشوف كل فروع السلسلة', en: 'Sees every branch of the chain', hi: 'चेन की सभी शाखाएँ देखते हैं')
+      : _t(ar: 'بيشوف فرعه بس', en: 'Sees their own branch only', hi: 'सिर्फ़ अपनी शाखा देखते हैं');
   String get usersSearch => _t(ar: 'اسم أو رقم أو شركة', en: 'Name, number or company', hi: 'नाम, नंबर या कंपनी');
   String get usersCompany => _t(ar: 'الشركة', en: 'Company', hi: 'कंपनी');
   String get usersCompanies => _t(ar: 'الشركات', en: 'Companies', hi: 'कंपनियाँ');
@@ -1891,9 +1911,12 @@ class AppStrings {
         'approve' => _t(ar: 'موافقة على $who', en: 'Approved $who', hi: '$who स्वीकृत'),
         'reject' => _t(ar: 'رفض طلب $who', en: 'Refused $who', hi: '$who अस्वीकृत'),
         'update' => _t(ar: 'تعديل صلاحيات $who', en: 'Changed access of $who', hi: '$who की अनुमति बदली'),
+        'updateBranches' => _t(ar: 'تعديل فروع $who', en: 'Changed branches of $who', hi: '$who की शाखाएँ बदलीं'),
         'disable' => _t(ar: 'إيقاف $who', en: 'Stopped $who', hi: '$who को रोका'),
         'enable' => _t(ar: 'رجوع $who', en: 'Brought back $who', hi: '$who को वापस लाया'),
         'resetPassword' => _t(ar: 'كلمة سر جديدة لـ $who', en: 'New password for $who', hi: '$who के लिए नया पासवर्ड'),
+        'resetOwnPassword' => _t(ar: '$who غيّر كلمة السر بنفسه', en: '$who set a new password', hi: '$who ने खुद नया पासवर्ड बनाया'),
+        'deleteSelf' => _t(ar: '$who مسح حسابه بنفسه', en: '$who deleted their own account', hi: '$who ने खुद अपना खाता हटाया'),
         'remove' => _t(ar: 'حذف $who', en: 'Deleted $who', hi: '$who को हटाया'),
         'invite' => _t(ar: 'دعوة لـ $who', en: 'Invitation for $who', hi: '$who के लिए निमंत्रण'),
         'stopInvite' => _t(ar: 'وقف دعوة $who', en: 'Stopped an invitation for $who', hi: '$who का निमंत्रण रोका'),
@@ -2285,6 +2308,56 @@ class AppStrings {
     en: 'Sign out',
     hi: 'साइन आउट',
   );
+  String get accountForgot => _t(
+    ar: 'نسيت السر؟',
+    en: 'Forgot password?',
+    hi: 'पासवर्ड भूले?',
+  );
+  String get accountDelete => _t(
+    ar: 'حذف الحساب',
+    en: 'Delete account',
+    hi: 'खाता हटाएँ',
+  );
+  String get accountDeleteTitle => _t(
+    ar: 'تمسح حسابك؟',
+    en: 'Delete your account?',
+    hi: 'अपना खाता हटाएँ?',
+  );
+  String get accountDeleteBody => _t(
+    ar: 'هيتمسح رقمك وكلمة السر ودخولك على كل الشركات. اسمك بيفضل في سجل الشغل اللي عملته، من غير رقمك. مش هتقدر ترجّعه.',
+    en: 'Your number, your password and your access to every company are deleted. Your name stays, without your number, in the log of the work you did. This cannot be undone.',
+    hi: 'आपका नंबर, पासवर्ड और सभी कंपनियों की पहुँच हट जाएगी। आपके किए काम के लॉग में आपका नाम, नंबर के बिना, रहेगा। इसे वापस नहीं किया जा सकता।',
+  );
+  String get accountDeleteYes => _t(
+    ar: 'حذف',
+    en: 'Delete',
+    hi: 'हटाएँ',
+  );
+  String get accountDeleteNo => _t(
+    ar: 'إلغاء',
+    en: 'Cancel',
+    hi: 'रद्द करें',
+  );
+  String get accountDeleteWrong => _t(
+    ar: 'كلمة السر غلط',
+    en: 'The password is wrong',
+    hi: 'पासवर्ड ग़लत है',
+  );
+  String get accountDeleted => _t(
+    ar: 'الحساب اتمسح',
+    en: 'The account is deleted',
+    hi: 'खाता हटा दिया गया',
+  );
+  String get accountClosing => _t(
+    ar: 'الحساب اتقفل ورقمك اتمسح. باقي الحذف بيخلص عند تسهيل.',
+    en: 'The account is closed and your number is deleted. Tashil will finish the rest.',
+    hi: 'खाता बंद है और आपका नंबर हटा दिया गया। बाकी काम तसहील पूरा करेगा।',
+  );
+  String accountOpenPage(String page) => _t(
+    ar: 'افتح $page في المتصفح',
+    en: 'Open $page in your browser',
+    hi: 'ब्राउज़र में $page खोलें',
+  );
   String get accountUnsavedTitle => _t(
     ar: 'تتجاهل التعديلات؟',
     en: 'Discard changes?',
@@ -2331,11 +2404,6 @@ class AppStrings {
     ar: 'الأرصدة',
     en: 'Balances',
     hi: 'स्टॉक',
-  );
-  String get marketingMore => _t(
-    ar: 'المزيد',
-    en: 'More',
-    hi: 'और',
   );
   String get marketingEnded => _t(
     ar: 'المنتهية',
@@ -2677,7 +2745,9 @@ class AppStrings {
   String marketingReceipts(int n, {bool more = false}) {
     final count = more ? '+$n' : '$n';
     return _t(
-      ar: '$count ${!more && n >= 3 && n <= 10 ? 'فواتير' : 'فاتورة'}',
+      ar: n == 2 && !more
+          ? 'فاتورتين'
+          : '$count ${!more && n >= 3 && n <= 10 ? 'فواتير' : 'فاتورة'}',
       en: '$count ${n == 1 && !more ? 'receipt' : 'receipts'}',
       hi: '$count रसीदें',
     );
@@ -2887,25 +2957,42 @@ class AppStrings {
     hi: 'फ़ोन पर सहेजी गई संख्याएँ, अपडेट हो रही हैं…',
   );
 
-  // TAG-272: terms of the rep app. A temporary text: change
+  // TAG-272, TAG-365: the official terms of the rep app, approved by Mohamed
+  // on 2026-12-30. Every line must stay true for what the server does. Change
   // kRepTermsVersion (rep_consent.dart) with every change here.
   String get repTermsTitle => _t(ar: 'شروط العرض', en: 'Offer terms', hi: 'ऑफ़र की शर्तें');
-  String get repTermsDraft => _t(
-    ar: 'نص مؤقت، لسه ما اتراجعش قانونيًا',
-    en: 'Temporary text, not legally reviewed yet',
-    hi: 'अस्थायी पाठ, अभी कानूनी समीक्षा नहीं हुई है',
+  String get privacyPolicy => _t(ar: 'سياسة الخصوصية', en: 'Privacy policy', hi: 'गोपनीयता नीति');
+  String privacyPolicyFailed(String url) => _t(
+    ar: 'الصفحة ما فتحتش. افتحها من المتصفح: $url',
+    en: 'The page did not open. Open it in your browser: $url',
+    hi: 'पेज नहीं खुला। इसे अपने ब्राउज़र में खोलें: $url',
   );
   String repTermsVersion(String version) =>
       _t(ar: 'نسخة الشروط $version', en: 'Terms version $version', hi: 'शर्तों का संस्करण $version');
-  String repTermsOrganiser(String company) =>
-      _t(ar: 'الشركة المنظمة: $company', en: 'Organiser: $company', hi: 'आयोजक: $company');
+  String repTermsOrganiser(String company) => _t(
+    ar: 'المنظم: Switch Point هي منظم هذا السحب وراعيه الرسمي، وهي المسؤولة عن تشغيله وعن قواعده. تقدم شركة $company المنتجات والهدايا.',
+    en: 'Organiser: Switch Point organises and is the official sponsor of this draw, and is responsible for running it and for its rules. $company supplies the products and gifts.',
+    hi: 'आयोजक: Switch Point इस ड्रॉ का आयोजक और आधिकारिक प्रायोजक है, और इसे चलाने तथा इसके नियमों के लिए ज़िम्मेदार है। उत्पाद और उपहार $company देती है।',
+  );
   String repTermsPeriod(String first, String last, {required bool hasFirst, required bool hasLast}) {
-    if (!hasFirst) return _t(ar: 'العرض لحد يوم $last', en: 'Until $last', hi: '$last तक');
-    if (!hasLast) return _t(ar: 'العرض من يوم $first', en: 'From $first', hi: '$first से');
+    if (!hasFirst) {
+      return _t(
+        ar: 'المدة: حتى $last بتوقيت القاهرة. آخر موعد للمشاركة هو نهاية هذا اليوم.',
+        en: 'Period: until $last, Cairo time. Entry closes at the end of that day.',
+        hi: 'अवधि: $last तक, काहिरा समय। भागीदारी उस दिन के अंत में बंद होती है।',
+      );
+    }
+    if (!hasLast) {
+      return _t(
+        ar: 'المدة: من $first بتوقيت القاهرة.',
+        en: 'Period: from $first, Cairo time.',
+        hi: 'अवधि: $first से, काहिरा समय।',
+      );
+    }
     return _t(
-      ar: 'العرض من يوم $first لحد يوم $last بتوقيت القاهرة، واليومين داخلين',
-      en: 'From $first to $last, both days included, Cairo time',
-      hi: '$first से $last तक, दोनों दिन शामिल, काहिरा समय',
+      ar: 'المدة: من $first إلى $last بتوقيت القاهرة. آخر موعد للمشاركة هو نهاية آخر يوم.',
+      en: 'Period: from $first to $last, Cairo time. Entry closes at the end of the last day.',
+      hi: 'अवधि: $first से $last तक, काहिरा समय। भागीदारी अंतिम दिन के अंत में बंद होती है।',
     );
   }
   String get repTermsAllBranches => _t(
@@ -2921,69 +3008,86 @@ class AppStrings {
     hi: 'ऑफ़र के उत्पादों की न्यूनतम राशि: $amount $currency',
   );
   String repTermsPick(RepGiftPick pick) => switch (pick) {
+    // The server picks (pickWheelPrize in functions/security_functions.js).
     RepGiftPick.wheel => _t(
-      ar: 'العجلة بتختار الهدية عشوائيًا وبفرص متساوية بين أنواع هدايا شريحة الفاتورة الموجودة في الفرع وقتها. ممكن تظهر على العجلة هدايا خلصت من الفرع، ودي ما بتدخلش في الاختيار.',
-      en: 'The wheel picks the gift at random, with equal chances between the kinds of gifts for the tier of the receipt that the branch has at that time. It may also show gifts the branch has run out of; those are not part of the pick.',
-      hi: 'पहिया रसीद के स्तर के, उस समय शाखा में मौजूद उपहारों के प्रकारों में से बराबर संभावना के साथ यादृच्छिक रूप से चुनता है। पहिये पर वे उपहार भी दिख सकते हैं जो शाखा में खत्म हो चुके हैं; वे चुनाव में शामिल नहीं हैं।',
+      ar: 'اختيار الهدية في العجلة: يختار النظام الهدية عشوائيًا وقت اللعب، وبفرصة متساوية بين أنواع هدايا شريحة الفاتورة المتاحة في الفرع وقتها. مثال: لو المتاح 4 أنواع، ففرصة كل نوع 1 من 4. لا يستطيع المندوب ولا العميل التأثير في النتيجة. قد تظهر على العجلة هدايا نفدت من الفرع، وهذه لا تدخل في الاختيار.',
+      en: 'How the wheel picks: the system picks at random at the time of play, with equal chances between the kinds of gifts for the receipt’s tier that the branch has at that time. For example, with 4 kinds available each has a 1 in 4 chance. Neither the representative nor the customer can affect the result. The wheel may show gifts the branch has run out of; those are not part of the pick.',
+      hi: 'पहिया कैसे चुनता है: खेलते समय सिस्टम रसीद के स्तर के, उस समय शाखा में मौजूद उपहारों के प्रकारों में से बराबर संभावना के साथ यादृच्छिक रूप से चुनता है। उदाहरण: 4 प्रकार उपलब्ध हों तो हर एक की संभावना 4 में से 1 है। प्रतिनिधि या ग्राहक परिणाम को प्रभावित नहीं कर सकते। पहिये पर वे उपहार भी दिख सकते हैं जो शाखा में खत्म हो चुके हैं; वे चुनाव में शामिल नहीं हैं।',
     ),
+    // The phone picks between the gifts of the rule, whatever the branch has
+    // left, and the server refuses a gift that has run out.
     RepGiftPick.scratch => _t(
-      ar: 'الكارت بيكشف هدية مختارة عشوائيًا وبفرص متساوية بين أنواع الهدايا الموجودة في الفرع وقتها.',
-      en: 'The card shows a gift picked at random, with equal chances between the kinds of gifts the branch has at that time.',
-      hi: 'कार्ड उस समय शाखा में मौजूद उपहारों के प्रकारों में से बराबर संभावना के साथ यादृच्छिक रूप से चुना गया उपहार दिखाता है।',
+      ar: 'اختيار الهدية في كارت الكشط: يختار التطبيق الهدية عشوائيًا وبفرصة متساوية بين أنواع هدايا الشريحة التي حققتها الفاتورة، ولا تُسلّم إلا إذا كان لها رصيد في الفرع.',
+      en: 'How the scratch card picks: the app picks at random, with equal chances between the kinds of gifts for the tier the receipt reached. It is handed over only if the branch has it in stock.',
+      hi: 'स्क्रैच कार्ड कैसे चुनता है: ऐप रसीद के स्तर के उपहारों के प्रकारों में से बराबर संभावना के साथ यादृच्छिक रूप से चुनता है। उपहार तभी दिया जाता है जब वह शाखा में बचा हो।',
     ),
     RepGiftPick.choose => _t(
-      ar: 'العميل بيختار هديته بنفسه من الهدايا الموجودة في الفرع.',
-      en: 'The customer chooses the gift from what the branch has.',
-      hi: 'ग्राहक शाखा में मौजूद उपहारों में से स्वयं चुनता है।',
+      ar: 'اختيار الهدية: يختار العميل هديته بنفسه من المتاح في الفرع.',
+      en: 'How the gift is picked: the customer chooses from what the branch has.',
+      hi: 'उपहार का चुनाव: ग्राहक शाखा में मौजूद उपहारों में से स्वयं चुनता है।',
     ),
     RepGiftPick.direct => _t(
-      ar: 'الهدية محددة في العرض وبتتسلّم على طول، من غير سحب.',
-      en: 'The gift is set by the offer and given at once, with no draw.',
-      hi: 'उपहार ऑफ़र में तय है और बिना ड्रॉ के तुरंत दिया जाता है।',
+      ar: 'اختيار الهدية: الهدية محددة في العرض من دون سحب.',
+      en: 'How the gift is picked: the offer sets the gift, with no draw.',
+      hi: 'उपहार का चुनाव: उपहार ऑफ़र में तय है, कोई ड्रॉ नहीं।',
     ),
   };
   String repTermsGifts(String names) => _t(ar: 'الهدايا: $names', en: 'Gifts: $names', hi: 'उपहार: $names');
-  String get repTermsEveryOffer => _t(ar: 'شروط عامة', en: 'General terms', hi: 'सामान्य शर्तें');
-  List<String> repTermsGeneral(String companies) => [
+
+  /// Not a promise: the balances can change while the offer runs.
+  String repTermsGiftUnits(String count) => _t(
+    ar: 'العدد المخصص للعرض حاليًا: $count. وقد يغيّر المنظم هذا العدد خلال مدة العرض.',
+    en: 'The number of gifts set aside for the offer at the moment is $count; the organiser may change it during the offer.',
+    hi: 'ऑफ़र के लिए अभी तय उपहारों की संख्या $count है; आयोजक ऑफ़र के दौरान इसे बदल सकता है।',
+  );
+  String get repTermsEveryOffer => _t(ar: 'الشروط العامة', en: 'General terms', hi: 'सामान्य शर्तें');
+  List<String> get repTermsGeneral => [
     _t(
-      ar: 'المشاركة لأي حد عنده 18 سنة أو أكتر، ومن غير أي رسوم.',
-      en: 'Anyone aged 18 or older may take part. There is no fee.',
-      hi: '18 वर्ष या उससे अधिक उम्र का कोई भी व्यक्ति भाग ले सकता है। कोई शुल्क नहीं है।',
+      ar: 'من يشارك: أي شخص أتم 18 سنة. لا توجد أي رسوم للمشاركة.',
+      en: 'Who may enter: anyone aged 18 or over. There is no fee.',
+      hi: 'कौन भाग ले सकता है: 18 वर्ष या उससे अधिक उम्र का कोई भी व्यक्ति। कोई शुल्क नहीं है।',
     ),
     _t(
-      ar: 'لازم فاتورة كاشير أصلية وواضحة، من فرع مشترك وفي أيام العرض. منتجات العرض بس هي اللي بتتحسب.',
-      en: 'An original, readable till receipt is needed, from a branch in the offer and dated within it. Only the offer items count.',
-      hi: 'ऑफ़र की शाखा और अवधि की असली, साफ़ रसीद ज़रूरी है। केवल ऑफ़र के उत्पाद गिने जाते हैं।',
+      ar: 'طريقة المشاركة: اشترِ منتجات العرض من فرع مشارك خلال المدة، ثم قدم الفاتورة الأصلية للمندوب. منتجات العرض فقط هي التي تُحسب.',
+      en: 'How to enter: buy the offer’s products in a participating branch during the period and give the original receipt to the representative. Only the offer’s products count.',
+      hi: 'भाग कैसे लें: अवधि के दौरान भाग लेने वाली शाखा से ऑफ़र के उत्पाद खरीदें और असली रसीद प्रतिनिधि को दें। केवल ऑफ़र के उत्पाद गिने जाते हैं।',
     ),
     _t(
-      ar: 'الفاتورة بتتستخدم مرة واحدة في نفس العرض.',
-      en: 'A receipt is used once in the same offer.',
-      hi: 'एक ही ऑफ़र में रसीद एक बार इस्तेमाल होती है।',
+      ar: 'عدد الفرص: حسب شرائح العرض المكتوبة أعلاه. تُستخدم الفاتورة مرة واحدة في نفس العرض.',
+      en: 'Number of chances: by the tiers of the offer above. A receipt is used once per offer.',
+      hi: 'मौकों की संख्या: ऊपर लिखे ऑफ़र के स्तरों के अनुसार। एक ऑफ़र में रसीद एक बार इस्तेमाल होती है।',
     ),
     _t(
-      ar: 'الفاتورة ممكن تترفض لو مش واضحة أو متعدّلة أو متصوّرة من شاشة أو مكتوبة بخط اليد، أو لو الشروط مش متحققة.',
-      en: 'A receipt may be refused if it is unclear, altered, a photo of a screen or handwritten, or if the conditions are not met.',
-      hi: 'रसीद अस्वीकार हो सकती है यदि वह अस्पष्ट, बदली हुई, स्क्रीन की फ़ोटो या हाथ से लिखी हो, या शर्तें पूरी न हों।',
+      ar: 'التسليم: تُسلّم الهدية في الفرع بعد ظهور النتيجة مباشرة. لا تُستبدل بنقود، إلا إذا نص القانون على ذلك. وتسري على الفاوتشر شروط الجهة التي أصدرته.',
+      en: 'Delivery: in the branch, straight after the result is shown. Gifts are not exchanged for cash unless the law says so. A voucher follows the terms of whoever issued it.',
+      hi: 'वितरण: परिणाम दिखते ही शाखा में। उपहार नकद में नहीं बदले जाते, जब तक कानून ऐसा न कहे। वाउचर पर उसे जारी करने वाले की शर्तें लागू होती हैं।',
     ),
     _t(
-      ar: 'الهدية بتتسلّم في الفرع، وحسب المتاح فيه وقتها.',
-      en: 'The gift is handed over in the branch, from what it has at that time.',
-      hi: 'उपहार शाखा में, उस समय की उपलब्धता के अनुसार दिया जाता है।',
+      ar: 'الفواتير التي لا تُقبل: غير الواضحة، أو المعدلة، أو المصورة من شاشة، أو المكتوبة بخط اليد، أو المرتجعة، أو المستخدمة من قبل، أو التي لا تحقق شروط العرض.',
+      en: 'Receipts that are refused: unclear, altered, photographed from a screen, handwritten, returned, already used, or not meeting the conditions.',
+      hi: 'अस्वीकार की जाने वाली रसीदें: अस्पष्ट, बदली हुई, स्क्रीन से खींची गई, हाथ से लिखी, लौटाई गई, पहले इस्तेमाल हुई, या शर्तें पूरी न करने वाली।',
+    ),
+    // The game itself must be over by then: the server looks at the campaign
+    // and the stock when it is played, not when the receipt arrived.
+    _t(
+      ar: 'ضعف الإنترنت ونفاد الهدايا: يجب أن تصل الفاتورة إلى النظام وأن يلعب العميل قبل نهاية آخر يوم في العرض، وطالما توجد هدايا في الفرع. بعد ذلك لا تُستحق هدية.',
+      en: 'Slow internet or no gifts left: the receipt must reach the system, and the customer must play, before the end of the last day of the offer and while the branch still has gifts. After that no gift is due.',
+      hi: 'धीमा इंटरनेट या उपहार खत्म: रसीद का सिस्टम तक पहुँचना और ग्राहक का खेलना ऑफ़र के अंतिम दिन के अंत से पहले, और शाखा में उपहार रहते होना चाहिए। उसके बाद कोई उपहार देय नहीं है।',
     ),
     _t(
-      ar: 'بياناتك: الاسم والرقم وصورة الفاتورة بيتسجلوا لـ $companies علشان الفحص وتسليم الهدية ومنع التكرار. صورة الفاتورة بتقراها خدمة من Google على سيرفرات برّه مصر.',
-      en: 'Your data: the name, number and receipt photo are recorded for $companies to check the receipt, give the gift and stop repeats. A Google service on servers outside Egypt reads the photo.',
-      hi: 'आपका डेटा: रसीद की जाँच, उपहार देने और दोहराव रोकने के लिए नाम, नंबर और रसीद की फ़ोटो $companies के लिए दर्ज होती है। फ़ोटो को मिस्र के बाहर के सर्वर पर Google की सेवा पढ़ती है।',
+      ar: 'البيانات الشخصية: يُستخدم رقم الهاتف والاسم وصورة الفاتورة لفحص الفاتورة وتسليم الهدية ومنع التكرار، وتقرأ خدمة ذكاء اصطناعي من Google صورة الفاتورة على خوادم خارج مصر. التفاصيل في سياسة الخصوصية.',
+      en: 'Personal data: the phone number, name and receipt photo are used to check the receipt, give the gift and stop repeats. An artificial intelligence service from Google reads the receipt photo on servers outside Egypt. The privacy policy has the details.',
+      hi: 'व्यक्तिगत डेटा: फ़ोन नंबर, नाम और रसीद की फ़ोटो रसीद जाँचने, उपहार देने और दोहराव रोकने के लिए इस्तेमाल होती है। Google की कृत्रिम बुद्धिमत्ता सेवा मिस्र के बाहर के सर्वर पर रसीद की फ़ोटो पढ़ती है। विवरण गोपनीयता नीति में है।',
     ),
     _t(
-      ar: 'للشكاوى أو تعديل بياناتك أو مسحها: \u2066support@sw-point.com\u2069',
-      en: 'Complaints, or to change or delete your data: support@sw-point.com',
-      hi: 'शिकायत, या अपना डेटा बदलने या हटाने के लिए: support@sw-point.com',
+      ar: 'الشكاوى: \u2066support@sw-point.com\u2069 ويحق للعميل أيضًا التواصل مع جهاز حماية المستهلك.',
+      en: 'Complaints: support@sw-point.com. The customer may also contact the Consumer Protection Agency.',
+      hi: 'शिकायतें: support@sw-point.com। ग्राहक उपभोक्ता संरक्षण एजेंसी से भी संपर्क कर सकता है।',
     ),
     _t(
-      ar: 'Google وApple مش رعاة للعرض ومالهمش أي علاقة بيه.',
-      en: 'Google and Apple are not sponsors of this offer and are not involved in it.',
-      hi: 'Google और Apple इस ऑफ़र के प्रायोजक नहीं हैं और इससे उनका कोई संबंध नहीं है।',
+      ar: 'Apple وGoogle ليستا من رعاة هذا العرض، ولا علاقة لهما به بأي شكل.',
+      en: 'Apple and Google are not sponsors of this offer and are not involved in it in any way.',
+      hi: 'Apple और Google इस ऑफ़र के प्रायोजक नहीं हैं और इससे उनका किसी भी तरह का संबंध नहीं है।',
     ),
   ];
 
@@ -6680,6 +6784,88 @@ class AppStrings {
   String choosePick(int? round) => round == null
       ? _t(ar: 'اضغط للاختيار', en: 'Tap to Pick', hi: 'चुनने के लिए दबाएँ')
       : _t(ar: 'اختيار للفرصة $round', en: 'Pick for #$round', hi: 'मौका $round के लिए चुनें');
+
+  // The product company's screens in the phone app (TAG-326).
+  String get phoneIndicators => _t(ar: 'المؤشرات', en: 'Totals', hi: 'सारांश');
+  String get phoneReceipts => _t(ar: 'الفواتير', en: 'Receipts', hi: 'रसीदें');
+  String get phoneSales => _t(ar: 'المبيعات', en: 'Sales', hi: 'बिक्री');
+  String get phoneBalances => _t(ar: 'الأرصدة', en: 'Balances', hi: 'शेष');
+  String get phoneVouchers => _t(ar: 'الفواتشر', en: 'Vouchers', hi: 'वाउचर');
+  String get phoneStock => _t(ar: 'مخزون الهدايا', en: 'Gift stock', hi: 'उपहार स्टॉक');
+  String get phoneCampaign => _t(ar: 'الحملة', en: 'Campaign', hi: 'अभियान');
+  String get phoneAllCampaigns => _t(ar: 'كل الحملات', en: 'All campaigns', hi: 'सभी अभियान');
+  String get phoneCampaignsTotal => _t(ar: 'إجمالي الحملات', en: 'All campaigns together', hi: 'सभी अभियानों का योग');
+  String get phoneToday => _t(ar: 'النهارده', en: 'Today', hi: 'आज');
+  String get phoneYesterday => _t(ar: 'امبارح', en: 'Yesterday', hi: 'कल');
+  String get phonePickDay => _t(ar: 'تاريخ تاني', en: 'Another day', hi: 'दूसरा दिन');
+  String get phoneDay => _t(ar: 'اليوم', en: 'Day', hi: 'दिन');
+  String get phoneAccepted => _t(ar: 'فواتير مقبولة', en: 'Accepted receipts', hi: 'स्वीकृत रसीदें');
+  String get phoneGiven => _t(ar: 'هدايا اتصرفت', en: 'Gifts given', hi: 'दिए गए उपहार');
+  String get phoneUnits => _t(ar: 'قطع اتباعت', en: 'Units sold', hi: 'बिकी इकाइयाँ');
+  String get phoneVoucherValue => _t(ar: 'قيمة الفواتشر', en: 'Voucher value', hi: 'वाउचर मूल्य');
+  String get phoneQuota => _t(ar: 'المخصص', en: 'Allocated', hi: 'आवंटित');
+  String get phoneGivenOut => _t(ar: 'المنصرف', en: 'Given', hi: 'वितरित');
+  String get phoneLeft => _t(ar: 'المتبقي', en: 'Left', hi: 'शेष');
+  String get phoneGivenValue => _t(ar: 'قيمة المنصرف', en: 'Value given', hi: 'वितरित मूल्य');
+  String get phoneFiveDays => _t(ar: 'الفواتير في 5 أيام', en: 'Receipts in 5 days', hi: '5 दिनों की रसीदें');
+  String get phoneTopProducts => _t(ar: 'الأصناف الأكتر مبيعاً', en: 'Best selling products', hi: 'सबसे ज़्यादा बिके उत्पाद');
+  String get phoneTopBranches => _t(ar: 'الفروع الأكتر فواتير', en: 'Branches with most receipts', hi: 'सबसे ज़्यादा रसीद वाली शाखाएँ');
+  String get phoneByBranch => _t(ar: 'حسب الفرع', en: 'By branch', hi: 'शाखा के अनुसार');
+  String get phoneByValue => _t(ar: 'حسب القيمة', en: 'By value', hi: 'मूल्य के अनुसार');
+  String get phoneByGift => _t(ar: 'حسب الهدية', en: 'By gift', hi: 'उपहार के अनुसार');
+  String get phoneNothing => _t(ar: 'مفيش بيانات هنا لسه', en: 'Nothing here yet', hi: 'यहाँ अभी कुछ नहीं है');
+  String get phoneNoCampaigns => _t(ar: 'مفيش حملات للشركة دي لسه', en: 'This company has no campaigns yet', hi: 'इस कंपनी का अभी कोई अभियान नहीं है');
+  String get phoneCampaignGone => _t(ar: 'الحملة دي اتمسحت', en: 'This campaign was deleted', hi: 'यह अभियान हटा दिया गया');
+  String get phoneSuspended => _t(ar: 'المتابعة موقوفة لحملات الشركة دلوقتي', en: 'Following is paused for the company campaigns', hi: 'कंपनी के अभियानों की निगरानी अभी रुकी है');
+  String get phoneNeedsReceipts => _t(ar: 'الأرقام دي محتاجة تحميل الفواتير، وممكن ياخد وقت ونت أكتر.', en: 'These numbers need the receipts to be downloaded. It can take longer and use more data.', hi: 'इन संख्याओं के लिए रसीदें डाउनलोड करनी होंगी। इसमें अधिक समय और डेटा लग सकता है।');
+  String get phoneLoad => _t(ar: 'تحميل الفواتير', en: 'Download receipts', hi: 'रसीदें डाउनलोड करें');
+  String get phoneFailed => _t(ar: 'الأرقام ما وصلتش من السيرفر', en: 'The numbers did not arrive from the server', hi: 'संख्याएँ सर्वर से नहीं आईं');
+  String get phoneSlow => _t(ar: 'لسه بتتحمّل من السيرفر، والأرقام دي محفوظة على الموبايل', en: 'Still loading from the server. These numbers are saved on this phone', hi: 'सर्वर से अभी लोड हो रहा है। ये संख्याएँ फ़ोन पर सहेजी हैं');
+  String get phoneRefresh => _t(ar: 'تحديث', en: 'Refresh', hi: 'ताज़ा करें');
+  String get phoneByPrintedDay => _t(ar: 'حسب التاريخ المطبوع على الفاتورة', en: 'By the date printed on the receipt', hi: 'रसीद पर छपी तारीख़ के अनुसार');
+  String get phoneByUploadDay => _t(ar: 'حسب يوم رفع الفاتورة', en: 'By the day the receipt was uploaded', hi: 'रसीद अपलोड होने के दिन के अनुसार');
+  String get phoneRefused => _t(ar: 'مرفوضة', en: 'Refused', hi: 'अस्वीकृत');
+  String get phoneAcceptedOne => _t(ar: 'مقبولة', en: 'Accepted', hi: 'स्वीकृत');
+  String get phoneUnderReview => _t(ar: 'تحت المراجعة', en: 'Under review', hi: 'समीक्षा में');
+  String get phoneOlder => _t(ar: 'فواتير أقدم', en: 'Older receipts', hi: 'पुरानी रसीदें');
+  String get phoneNoReceipts => _t(ar: 'مفيش فواتير هنا', en: 'No receipts here', hi: 'यहाँ कोई रसीद नहीं');
+  String get phoneNoReceiptsYet => _t(ar: 'مفيش فواتير بالاختيار ده في اللي اتحمّل', en: 'No such receipts among those loaded', hi: 'लोड की गई रसीदों में ऐसी कोई नहीं');
+  String get phoneBranchUnknown => _t(ar: 'فرعها مش معروف', en: 'Branch not known', hi: 'शाखा अज्ञात');
+  String get phoneReceipt => _t(ar: 'الفاتورة', en: 'Receipt', hi: 'रसीद');
+  String get phoneReceiptNumber => _t(ar: 'رقم الفاتورة', en: 'Receipt number', hi: 'रसीद संख्या');
+  String get phoneReceiptDate => _t(ar: 'تاريخ الفاتورة', en: 'Receipt date', hi: 'रसीद की तारीख़');
+  String get phoneUploadedAt => _t(ar: 'وقت الرفع', en: 'Uploaded at', hi: 'अपलोड का समय');
+  String get phoneBranch => _t(ar: 'الفرع', en: 'Branch', hi: 'शाखा');
+  String get phoneCustomer => _t(ar: 'العميل', en: 'Customer', hi: 'ग्राहक');
+  String get phoneCustomerPhone => _t(ar: 'رقم العميل', en: 'Customer phone', hi: 'ग्राहक का फ़ोन');
+  String get phoneCompanyItems => _t(ar: 'أصناف الشركة', en: 'Company products', hi: 'कंपनी के उत्पाद');
+  String get phoneReceiptTotal => _t(ar: 'إجمالي الفاتورة', en: 'Receipt total', hi: 'रसीद का कुल');
+  String get phoneCompanyTotal => _t(ar: 'إجمالي أصناف الشركة', en: 'Company products total', hi: 'कंपनी के उत्पादों का योग');
+  String get phoneReason => _t(ar: 'سبب الرفض', en: 'Why it was refused', hi: 'अस्वीकृति का कारण');
+  String get phoneGifts => _t(ar: 'الهدايا', en: 'Gifts', hi: 'उपहार');
+  String get phonePhoto => _t(ar: 'صورة الفاتورة', en: 'Receipt photo', hi: 'रसीद की फ़ोटो');
+  String get phoneNoPhoto => _t(ar: 'الصورة مش موجودة', en: 'The photo is not available', hi: 'फ़ोटो उपलब्ध नहीं है');
+  String get phoneBack => _t(ar: 'رجوع', en: 'Back', hi: 'वापस');
+  String phoneReceiptsAndGifts(String receipts, String gifts) => _t(
+    ar: 'فواتير: $receipts · هدايا: $gifts',
+    en: 'Receipts: $receipts · Gifts: $gifts',
+    hi: 'रसीदें: $receipts · उपहार: $gifts',
+  );
+  String phoneLeftOf(String left, String quota) => _t(
+    ar: 'المتبقي $left من $quota',
+    en: '$left left of $quota',
+    hi: '$quota में से $left शेष',
+  );
+  String phoneGivenOf(String given, String quota) => _t(
+    ar: 'اتصرف $given من $quota',
+    en: '$given given of $quota',
+    hi: '$quota में से $given वितरित',
+  );
+  String phoneShown(String count, bool more) => _t(
+    ar: 'معروض $count${more ? '، وفيه أقدم' : ''}',
+    en: '$count shown${more ? ', there are older ones' : ''}',
+    hi: '$count दिखाई गईं${more ? ', पुरानी भी हैं' : ''}',
+  );
 
   // --- TAG-340: who made a stock movement -----------------------------------
 

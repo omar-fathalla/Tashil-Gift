@@ -14,6 +14,7 @@ import '../../../core/services/firebase_service.dart';
 import '../../../core/services/branch_stock_gate.dart';
 import '../../../core/services/company_gifts_service.dart';
 import '../../../core/services/game_audio_service.dart';
+import '../../../core/services/receipt_save_failure.dart' show isLostConnectionOnIphone;
 import '../../../core/widgets/game_sound_controls.dart';
 import '../../../core/localization/app_strings.dart';
 import '../../../core/localization/locale_provider.dart';
@@ -423,6 +424,7 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
   /// press again. The web SDK reports a dropped connection as `internal`.
   bool _isConnectionLost(Object e) =>
       e is TimeoutException ||
+      isLostConnectionOnIphone(e) ||
       e is FirebaseFunctionsException && const {'internal', 'unavailable', 'deadline-exceeded'}.contains(e.code);
 
   /// TAG-154: the server picks the gift among the ones with stock in the

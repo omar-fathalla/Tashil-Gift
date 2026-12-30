@@ -22,13 +22,13 @@ class DevFirebaseConfigMissing implements Exception, EnvConfigException {
       '(docs/DEV_ENVIRONMENT.md).';
 }
 
-/// Dev has no Firebase app for this platform (iOS until TAG-248).
+/// Dev has a Firebase app for web, Android and iOS only.
 class DevPlatformNotSupported extends UnsupportedError
     implements EnvConfigException {
   DevPlatformNotSupported()
     : super(
-        'APP_ENV=dev runs on web and Android only. Register an app for this '
-        'platform in tashil-gift-dev first.',
+        'APP_ENV=dev runs on web, Android and iOS only. Register an app for '
+        'this platform in tashil-gift-dev first.',
       );
 }
 
@@ -39,7 +39,7 @@ class DevFirebaseProjectMismatch extends StateError
     : super('Dev FirebaseOptions point at $projectId, expected $kDevProjectId.');
 }
 
-/// TAG-238: the Android flavor (package name) and APP_ENV (Firebase project)
+/// TAG-238: the flavor (package name, bundle id) and APP_ENV (Firebase project)
 /// are two separate build flags. If they disagree, or the flavor is missing,
 /// a "DEV" app could talk to production.
 class EnvFlavorMismatch implements Exception, EnvConfigException {
@@ -49,7 +49,7 @@ class EnvFlavorMismatch implements Exception, EnvConfigException {
 
   @override
   String toString() =>
-      'Android flavor "${flavor ?? 'none'}" does not match '
+      'Flavor "${flavor ?? 'none'}" does not match '
       'APP_ENV "${AppEnv.labelOf(env)}". Build with "--flavor dev '
       '--dart-define=APP_ENV=dev", or "--flavor prod" without APP_ENV '
       '(docs/DEV_ENVIRONMENT.md).';
@@ -58,11 +58,11 @@ class EnvFlavorMismatch implements Exception, EnvConfigException {
 /// FirebaseOptions for [env].
 ///
 /// prod returns [DefaultFirebaseOptions.currentPlatform], unchanged.
-/// dev returns [DevFirebaseOptions.web] or [DevFirebaseOptions.android] and
-/// throws an [EnvConfigException] if they are not filled in, point at another
+/// dev returns [DevFirebaseOptions.web], [DevFirebaseOptions.android] or
+/// [DevFirebaseOptions.ios] and throws an [EnvConfigException] if they are not filled in, point at another
 /// project, or the platform has no dev app.
 ///
-/// On Android [flavor] must also match [env] (TAG-238). The web is decided
+/// On Android and iOS [flavor] must also match [env] (TAG-238, TAG-349). The web is decided
 /// first and never looks at [platform] or [flavor]: in Chrome on an Android
 /// phone [defaultTargetPlatform] is Android too, and that is the rep link.
 ///
@@ -75,11 +75,13 @@ FirebaseOptions firebaseOptionsFor(
   String? flavor = appFlavor,
   FirebaseOptions? devWebOptions,
   FirebaseOptions? devAndroidOptions,
+  FirebaseOptions? devIosOptions,
 }) {
   final onWeb = isWeb ?? kIsWeb;
-  final onAndroid =
-      !onWeb && (platform ?? defaultTargetPlatform) == TargetPlatform.android;
-  if (onAndroid && flavor != AppEnv.labelOf(env)) {
+  final target = platform ?? defaultTargetPlatform;
+  final onAndroid = !onWeb && target == TargetPlatform.android;
+  final onIos = !onWeb && target == TargetPlatform.iOS;
+  if ((onAndroid || onIos) && flavor != AppEnv.labelOf(env)) {
     throw EnvFlavorMismatch(flavor: flavor, env: env);
   }
   switch (env) {
@@ -91,6 +93,8 @@ FirebaseOptions firebaseOptionsFor(
         options = devWebOptions ?? DevFirebaseOptions.web;
       } else if (onAndroid) {
         options = devAndroidOptions ?? DevFirebaseOptions.android;
+      } else if (onIos) {
+        options = devIosOptions ?? DevFirebaseOptions.ios;
       } else {
         throw DevPlatformNotSupported();
       }

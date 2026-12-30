@@ -9,6 +9,7 @@ import 'package:http/http.dart' as http;
 
 import '../../../core/config/app_env.dart';
 import '../../../core/constants/app_version_config.dart';
+import '../domain/rep_app_update.dart' show repAppConfigPath;
 import '../domain/rep_entry.dart' show kRepLinkHosts;
 import 'rep_queue_item.dart';
 import 'rep_queue_controller.dart' show RepQueueBack;
@@ -143,7 +144,7 @@ class FirebaseRepQueueServer implements RepQueueBack {
   @override
   Future<bool?> enabled() async {
     final snap = await firestore
-        .doc('rep_app_config/android')
+        .doc(repAppConfigPath)
         .get(const GetOptions(source: Source.server))
         .timeout(_limit);
     return snap.data()?['offlineQueueEnabled'] as bool?;

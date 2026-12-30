@@ -10,9 +10,10 @@ class EnvConfigErrorApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final title = error is EnvFlavorMismatch
-        ? 'النسخة دي متبنية غلط، ومش هتشتغل.'
-        : 'بيئة التطوير (dev) لسه ما اتظبطتش.';
+    final title = switch (error) {
+      EnvFlavorMismatch() => 'النسخة دي متبنية غلط، ومش هتشتغل.',
+      _ => 'بيئة التطوير (dev) لسه ما اتظبطتش.',
+    };
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       home: Scaffold(

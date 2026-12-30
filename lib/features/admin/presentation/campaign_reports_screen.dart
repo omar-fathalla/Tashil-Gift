@@ -14,7 +14,7 @@ import '../../../core/services/live_pace.dart';
 import '../../../core/widgets/report_scope_line.dart';
 import '../../../core/widgets/saved_data_notice.dart';
 import '../../../core/services/retail_chains_service.dart';
-import '../../../core/services/chain_products_intelligence_service.dart';
+import '../../company_portal/domain/campaign_report.dart';
 import '../../company_portal/domain/daily_summary.dart';
 import '../../company_portal/domain/portal_branch_filter.dart';
 import '../../company_portal/domain/campaign_choice.dart';
@@ -30,7 +30,6 @@ import '../../../core/widgets/m3_button_groups.dart';
 import '../../../core/widgets/m3_list_tile.dart';
 import '../domain/event_model.dart';
 import '../../../core/utils/file_download_helper.dart';
-import '../../../core/utils/arabic_numbers_utils.dart';
 import '../../../core/utils/slug_utils.dart';
 import '../../../core/utils/branch_chain_resolver.dart';
 import '../../../core/widgets/portal_screen_header_card.dart';
@@ -44,37 +43,12 @@ import '../../../core/widgets/admin_stat_card.dart';
 typedef _ReportExport = void Function({
   required BuildContext context,
   required List<QueryDocumentSnapshot> filteredTransactions,
-  required List<_ProductStat> sortedProducts,
-  required List<_BranchStat> sortedBranches,
+  required List<ReportProductStat> sortedProducts,
+  required List<ReportBranchStat> sortedBranches,
   required String effectiveCompanyName,
   required bool isAr,
   required CountryCurrency activeCountry,
 });
-
-/// High-performance data structure for memoized report analytics
-class _ReportAggregationResult {
-  final int totalScans;
-  final int acceptedInvoices;
-  final int rejectedInvoices;
-  final double totalSalesVolume;
-  final int totalUnitsSold;
-  final List<_ProductStat> sortedProducts;
-  final List<_BranchStat> sortedBranches;
-  final List<_BranchStat> sortedChains;
-  final String topProductName;
-
-  const _ReportAggregationResult({
-    required this.totalScans,
-    required this.acceptedInvoices,
-    required this.rejectedInvoices,
-    required this.totalSalesVolume,
-    required this.totalUnitsSold,
-    required this.sortedProducts,
-    required this.sortedBranches,
-    required this.sortedChains,
-    required this.topProductName,
-  });
-}
 
 /// Comprehensive Reports & Analytics Screen (منظومة التقارير والتحليلات الشاملة)
 /// Adheres strictly to Material Design 3, M3 Button Groups, Trilingual Localization,
@@ -113,6 +87,30 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
   /// Names each receipt's branch by its certain id in the brand portal, so
   /// «سموحة» and «سموحة ميني» stay two branches (TAG-156).
   PortalBranchIndex? _portalIndex;
+
+  /// TAG-341: the same index built here for the admin dashboard, which has no
+  /// portal scope. Kept apart from [_portalIndex], which also decides how a
+  /// receipt with no printed chain is counted.
+  PortalBranchIndex? _ownIndex;
+
+  PortalBranchIndex? get _branchIndex => _portalIndex ?? _ownIndex;
+
+  /// The campaigns the index is built from: the company's, as in its portal,
+  /// so a branch keeps the same name in both.
+  void _ensureOwnIndex(List<EventModel> scopedEvents, List<BranchModel> dbBranches) {
+    if (_portalIndex != null) return;
+    final selected = _selectedEvent;
+    final events = selected == null
+        ? scopedEvents
+        : [
+            for (final e in scopedEvents)
+              if (e.id == selected.id || (e.companySlug.isNotEmpty && e.companySlug == selected.companySlug)) e,
+            if (scopedEvents.every((e) => e.id != selected.id)) selected,
+          ];
+    final chains = PortalBranchIndex.chainBranchesFrom(events, dbBranches);
+    if (_ownIndex?.signature == PortalBranchIndex.signatureOf(events, chains)) return;
+    _ownIndex = PortalBranchIndex.build(events, chainBranches: chains);
+  }
 
   @override
   void didChangeDependencies() {
@@ -240,7 +238,7 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
   static final Map<String, List<QueryDocumentSnapshot>> _persistentTransactionsCache = {};
 
   // Memoization cache for lightning-fast UI rendering
-  _ReportAggregationResult? _cachedMetrics;
+  CampaignReportNumbers? _cachedMetrics;
   String? _lastMetricsCacheKey;
 
   // Memoized stream lifecycle outside build()
@@ -305,7 +303,7 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
 
       if (_branchesStream == null || force) {
         try {
-          _branchesStream = ref.read(retailChainsServiceProvider).getAllBranchesStream();
+          _branchesStream = ref.read(retailChainsServiceProvider).getAllBranchesStream(withDuplicates: true);
         } catch (_) {
           _branchesStream = Stream.value([]);
         }
@@ -666,14 +664,8 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
   static String _dayKey(DateTime d) =>
       '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
-  List<QueryDocumentSnapshot> _ofPickedDay(List<QueryDocumentSnapshot> receipts) {
-    if (_isAllDays) return receipts;
-    final day = _dayKey(_selectedDate);
-    return [
-      for (final d in receipts)
-        if (DailySalesAggregationService.dayOf(d.data() as Map<String, dynamic>) == day) d,
-    ];
-  }
+  List<QueryDocumentSnapshot> _ofPickedDay(List<QueryDocumentSnapshot> receipts) =>
+      CampaignReport.ofDay(receipts, _isAllDays ? null : _dayKey(_selectedDate));
 
   /// The exports list every receipt, so with the ready totals on screen the
   /// receipts are downloaded now. The whole file is counted from them.
@@ -703,110 +695,8 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
     }
   }
 
-  String _branchLabel(PortalBranchOption? branch, bool isAr) => branch == null
-      ? (isAr ? 'فرع غير محدد' : 'Unspecified Branch')
-      : _portalIndex?.refresh(branch).name ?? branch.name;
-
-  /// The numbers of [rows], the server's ready totals (TAG-263).
-  _ReportAggregationResult _aggregateSummary(
-    List<DailySummaryRow> rows, {
-    required bool isAr,
-    required bool isHi,
-    required bool companyOnly,
-    required String productSortBy,
-  }) {
-    final products = <String, _ProductStat>{};
-    final branches = <String, _BranchStat>{};
-    final chains = <String, _BranchStat>{};
-    void add(Map<String, _BranchStat> to, String name, int receipts, double sales) {
-      if (receipts == 0) return;
-      to.putIfAbsent(name, () => _BranchStat(branchName: name))
-        ..receiptCount += receipts
-        ..totalRevenue += sales;
-    }
-
-    var scans = 0, accepted = 0, rejected = 0, units = 0;
-    var sales = 0.0;
-    for (final r in rows) {
-      scans += r.receipts;
-      accepted += r.accepted;
-      rejected += r.rejected;
-      sales += r.sales;
-      final branch = _portalBranch?.branch.name ?? _branchLabel(r.branch, isAr);
-      add(branches, branch, r.accepted, r.sales);
-      var unnamed = r.accepted;
-      var unnamedSales = r.sales;
-      for (final c in r.chains) {
-        add(chains, ChainProductsIntelligenceService.normalizeRetailChain(c.name), c.accepted, c.sales);
-        unnamed -= c.accepted;
-        unnamedSales -= c.sales;
-      }
-      add(chains, ChainProductsIntelligenceService.normalizeRetailChain(branch), unnamed, unnamedSales);
-      for (final p in r.products) {
-        if (companyOnly && !p.isTarget) continue;
-        units += p.quantity;
-        final stat = products.putIfAbsent(
-          p.name,
-          () => _ProductStat(name: p.name, totalQty: 0, totalRevenue: 0, isTargetCompany: p.isTarget),
-        );
-        stat.totalQty += p.quantity;
-        stat.totalRevenue += p.sales;
-        if (stat.barcode.isEmpty) stat.barcode = p.barcode;
-      }
-    }
-    return _sorted(
-      totalScans: scans,
-      acceptedInvoices: accepted,
-      rejectedInvoices: rejected,
-      totalSalesVolume: sales,
-      totalUnitsSold: units,
-      products: products,
-      branches: branches,
-      chains: chains,
-      productSortBy: productSortBy,
-      isAr: isAr,
-      isHi: isHi,
-    );
-  }
-
-  static _ReportAggregationResult _sorted({
-    required int totalScans,
-    required int acceptedInvoices,
-    required int rejectedInvoices,
-    required double totalSalesVolume,
-    required int totalUnitsSold,
-    required Map<String, _ProductStat> products,
-    required Map<String, _BranchStat> branches,
-    required Map<String, _BranchStat> chains,
-    required String productSortBy,
-    required bool isAr,
-    required bool isHi,
-  }) {
-    final sortedProducts = products.values.toList();
-    if (productSortBy == 'QTY') {
-      sortedProducts.sort((a, b) => b.totalQty.compareTo(a.totalQty));
-    } else if (productSortBy == 'REVENUE') {
-      sortedProducts.sort((a, b) => b.totalRevenue.compareTo(a.totalRevenue));
-    } else {
-      sortedProducts.sort((a, b) => a.name.compareTo(b.name));
-    }
-    return _ReportAggregationResult(
-      totalScans: totalScans,
-      acceptedInvoices: acceptedInvoices,
-      rejectedInvoices: rejectedInvoices,
-      totalSalesVolume: totalSalesVolume,
-      totalUnitsSold: totalUnitsSold,
-      sortedProducts: sortedProducts,
-      sortedBranches: branches.values.toList()..sort((a, b) => b.totalRevenue.compareTo(a.totalRevenue)),
-      sortedChains: chains.values.toList()..sort((a, b) => b.totalRevenue.compareTo(a.totalRevenue)),
-      topProductName: sortedProducts.isNotEmpty
-          ? sortedProducts.first.name
-          : (isAr ? 'لا توجد منتجات مسجلة' : (isHi ? 'कोई उत्पाद नहीं' : 'No items recorded')),
-    );
-  }
-
   /// Memoized computation of report metrics & aggregations (Ultra-Fast O(1) cache on rebuilds)
-  _ReportAggregationResult _computeMetrics({
+  CampaignReportNumbers _computeMetrics({
     required List<QueryDocumentSnapshot> filteredTransactions,
     List<DailySummaryRow>? summaryRows,
     required List<EventModel> scopedEvents,
@@ -816,21 +706,24 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
     required bool effectiveFilterCompanyOnly,
     required String productSortBy,
   }) {
+    _ensureOwnIndex(scopedEvents, dbBranches);
     final firstId = filteredTransactions.isNotEmpty ? filteredTransactions.first.id : '';
     final lastId = filteredTransactions.isNotEmpty ? filteredTransactions.last.id : '';
     final dateFilterKey = _isAllDays
         ? 'all_days'
         : '${_selectedDate.year}_${_selectedDate.month}_${_selectedDate.day}';
     final cacheKey =
-        '${filteredTransactions.length}_${firstId}_${lastId}_${productSortBy}_${effectiveFilterCompanyOnly}_${_selectedEvent?.id}_${dateFilterKey}_${isAr}_${_freshness.revision}_${_portalBranch?.cacheKey ?? ''}_${_portalIndex?.signature.hashCode}_${summaryRows != null}';
+        '${filteredTransactions.length}_${firstId}_${lastId}_${productSortBy}_${effectiveFilterCompanyOnly}_${_selectedEvent?.id}_${dateFilterKey}_${isAr}_${_freshness.revision}_${_portalBranch?.cacheKey ?? ''}_${_branchIndex?.signature.hashCode}_${summaryRows != null}';
 
     if (_cachedMetrics != null && _lastMetricsCacheKey == cacheKey) {
       return _cachedMetrics!;
     }
     _lastMetricsCacheKey = cacheKey;
     if (summaryRows != null) {
-      return _cachedMetrics = _aggregateSummary(
+      return _cachedMetrics = CampaignReport.fromSummary(
         summaryRows,
+        portalBranch: _portalBranch,
+        index: _branchIndex,
         isAr: isAr,
         isHi: isHi,
         companyOnly: effectiveFilterCompanyOnly,
@@ -838,107 +731,15 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
       );
     }
 
-    int totalScans = filteredTransactions.length;
-    int acceptedInvoices = 0;
-    int rejectedInvoices = 0;
-    double totalSalesVolume = 0.0;
-    int totalUnitsSold = 0;
-    final Map<String, _ProductStat> productStatsMap = {};
-    final Map<String, _BranchStat> branchStatsMap = {};
-    final Map<String, _BranchStat> chainStatsMap = {};
-
-    final allKnownBranches = _selectedEvent != null
-        ? _selectedEvent!.branchNames
-        : scopedEvents.expand((e) => e.branchNames).toSet().toList();
-
-    for (final doc in filteredTransactions) {
-      final data = doc.data() as Map<String, dynamic>;
-      final bool isValid = DailySalesAggregationService.isValidInvoice(data);
-
-      if (isValid) {
-        acceptedInvoices++;
-        final spendVal = (data['target_company_total'] ?? data['total_value'] as num?)?.toDouble() ?? 0.0;
-        totalSalesVolume += spendVal;
-
-        // Smart Branch aggregation with canonical matching & deduplication
-        final rawBranch = (data['branch_detected'] ?? data['branchName'] ?? data['store_chain_detected'] ?? '').toString().trim();
-        final effectiveBranch = _portalBranch?.branch.name ??
-            (_portalIndex != null
-                ? _branchLabel(_portalIndex!.companyBranchOf(data), isAr)
-                : _normalizeBranchName(
-                    rawBranch,
-                    allKnownBranches,
-                    isAr,
-                    dbBranches: dbBranches,
-                  ));
-        if (!branchStatsMap.containsKey(effectiveBranch)) {
-          branchStatsMap[effectiveBranch] = _BranchStat(branchName: effectiveBranch);
-        }
-        branchStatsMap[effectiveBranch]!.receiptCount++;
-        branchStatsMap[effectiveBranch]!.totalRevenue += spendVal;
-
-        // Smart Retail Chain Consolidation
-        final printedChain = DailySalesAggregationService.chainOf(data);
-        final rawStoreChain = printedChain.isEmpty && _portalIndex == null ? rawBranch : printedChain;
-        final canonicalChain = ChainProductsIntelligenceService.normalizeRetailChain(rawStoreChain.isNotEmpty ? rawStoreChain : effectiveBranch);
-        if (!chainStatsMap.containsKey(canonicalChain)) {
-          chainStatsMap[canonicalChain] = _BranchStat(branchName: canonicalChain);
-        }
-        chainStatsMap[canonicalChain]!.receiptCount++;
-        chainStatsMap[canonicalChain]!.totalRevenue += spendVal;
-
-        // Product aggregation
-        final rawProducts = data['extracted_products'];
-        if (rawProducts is List) {
-          for (final p in rawProducts) {
-            if (p is Map) {
-              final (:name, :price, quantity: qty) = DailySalesAggregationService.productOf(p);
-              if (name.isEmpty) continue;
-
-              final isTarget = p['isTargetCompany'] == true;
-              final barcode = p['barcode']?.toString().trim() ?? '';
-
-              // Strict company product filtering when scoped
-              if (effectiveFilterCompanyOnly && !isTarget) {
-                continue;
-              }
-
-              totalUnitsSold += qty;
-
-              if (!productStatsMap.containsKey(name)) {
-                productStatsMap[name] = _ProductStat(
-                  name: name,
-                  totalQty: 0,
-                  totalRevenue: 0.0,
-                  isTargetCompany: isTarget,
-                  barcode: barcode,
-                );
-              }
-              productStatsMap[name]!.totalQty += qty;
-              productStatsMap[name]!.totalRevenue += (price * qty);
-              if (barcode.isNotEmpty && productStatsMap[name]!.barcode.isEmpty) {
-                productStatsMap[name]!.barcode = barcode;
-              }
-            }
-          }
-        }
-      } else {
-        rejectedInvoices++;
-      }
-    }
-
-    return _cachedMetrics = _sorted(
-      totalScans: totalScans,
-      acceptedInvoices: acceptedInvoices,
-      rejectedInvoices: rejectedInvoices,
-      totalSalesVolume: totalSalesVolume,
-      totalUnitsSold: totalUnitsSold,
-      products: productStatsMap,
-      branches: branchStatsMap,
-      chains: chainStatsMap,
-      productSortBy: productSortBy,
+    return _cachedMetrics = CampaignReport.fromReceipts(
+      filteredTransactions,
+      portalBranch: _portalBranch,
+      index: _branchIndex!,
+      inPortal: _portalIndex != null,
       isAr: isAr,
       isHi: isHi,
+      companyOnly: effectiveFilterCompanyOnly,
+      productSortBy: productSortBy,
     );
   }
 
@@ -984,7 +785,7 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
     final bool effectiveFilterCompanyOnly = isLockedToCompany || _onlyCompanyProductsFilter;
 
     // Use memoized metrics computation
-    _ReportAggregationResult metricsOf(List<QueryDocumentSnapshot> receipts, [List<DailySummaryRow>? summaryRows]) =>
+    CampaignReportNumbers metricsOf(List<QueryDocumentSnapshot> receipts, [List<DailySummaryRow>? summaryRows]) =>
         _computeMetrics(
           filteredTransactions: receipts,
           summaryRows: summaryRows,
@@ -998,7 +799,7 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
     final metrics = metricsOf(filteredTransactions, summaryRows);
 
     void export(_ReportExport exporter) {
-      void run(List<QueryDocumentSnapshot> receipts, _ReportAggregationResult metrics) => exporter(
+      void run(List<QueryDocumentSnapshot> receipts, CampaignReportNumbers metrics) => exporter(
             context: context,
             filteredTransactions: receipts,
             sortedProducts: metrics.sortedProducts,
@@ -1019,9 +820,9 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
     final int rejectedInvoices = metrics.rejectedInvoices;
     final double totalSalesVolume = metrics.totalSalesVolume;
     final int totalUnitsSold = metrics.totalUnitsSold;
-    final List<_ProductStat> sortedProducts = metrics.sortedProducts;
-    final List<_BranchStat> sortedBranches = metrics.sortedBranches;
-    final List<_BranchStat> sortedChains = metrics.sortedChains;
+    final List<ReportProductStat> sortedProducts = metrics.sortedProducts;
+    final List<ReportBranchStat> sortedBranches = metrics.sortedBranches;
+    final List<ReportBranchStat> sortedChains = metrics.sortedChains;
     final String topProductName = metrics.topProductName;
 
     return LayoutBuilder(
@@ -1238,134 +1039,6 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
       isMobile: isMobile,
       actions: const [],
     );
-  }
-
-
-
-  // ---------------------------------------------------------------------------
-  // Canonical Branch Name Normalization Helpers
-  // ---------------------------------------------------------------------------
-  static String _normalizeBranchName(
-    String rawBranch,
-    List<String> canonicalBranches,
-    bool isAr, {
-    List<BranchModel> dbBranches = const [],
-  }) {
-    final clean = rawBranch.trim();
-    if (clean.isEmpty) return isAr ? 'فرع غير محدد' : 'Unspecified Branch';
-
-    // 1. Direct match against campaign canonical branches
-    for (final canonical in canonicalBranches) {
-      if (_isBranchMatch(clean, canonical)) {
-        return canonical;
-      }
-    }
-
-    // 2. Resolve via dbBranches by code, storeId, or branchName
-    if (dbBranches.isNotEmpty) {
-      final englishClean = clean.toEnglishDigits();
-
-      // Extract candidate codes (e.g. from "Store: 418", "فرع كود 418", "كود 418", "418")
-      final candidateCodes = <String>{};
-      final codeMatches = RegExp(
-        r'(?:store|كود|فرع|pos)?[\s:]*([0-9a-zA-Z\-]+)',
-        caseSensitive: false,
-      ).allMatches(englishClean);
-
-      for (final m in codeMatches) {
-        final val = m.group(1)?.trim();
-        if (val != null &&
-            val.isNotEmpty &&
-            val.toLowerCase() != 'فرع' &&
-            val.toLowerCase() != 'كود' &&
-            val.toLowerCase() != 'store' &&
-            val.toLowerCase() != 'pos') {
-          candidateCodes.add(val.toLowerCase());
-        }
-      }
-
-      final digitMatch = RegExp(r'\b\d+\b').firstMatch(englishClean);
-      if (digitMatch != null) {
-        candidateCodes.add(digitMatch.group(0)!);
-      }
-
-      for (final branch in dbBranches) {
-        final bCode = branch.branchCode.trim().toLowerCase().toEnglishDigits();
-        final storeId = (branch.receiptSignature?.storeId ?? '').trim().toLowerCase().toEnglishDigits();
-        final bName = branch.branchName.trim();
-
-        bool isCodeMatched = false;
-        if (candidateCodes.isNotEmpty) {
-          if (bCode.isNotEmpty && bCode != '0' && bCode != 'def' && candidateCodes.contains(bCode)) {
-            isCodeMatched = true;
-          }
-          if (storeId.isNotEmpty && storeId != '0' && candidateCodes.contains(storeId)) {
-            isCodeMatched = true;
-          }
-        }
-
-        if (isCodeMatched || _isBranchMatch(clean, bName)) {
-          // If this DB branch matches one of the canonical branches in the event, return that canonical branch
-          for (final canonical in canonicalBranches) {
-            if (_isBranchMatch(bName, canonical) ||
-                (bCode.isNotEmpty && canonical.toEnglishDigits().contains(bCode)) ||
-                (storeId.isNotEmpty && canonical.toEnglishDigits().contains(storeId))) {
-              return canonical;
-            }
-          }
-          return _standardizeBranchName(bName);
-        }
-      }
-    }
-
-    // 3. Fallback: normalize store code variations if unmatched (e.g. "Store: 418" / "فرع 418 :Store" -> "فرع كود 418")
-    final englishDigitsStr = clean.toEnglishDigits();
-    final codeRegex = RegExp(r'(?:store|كود|فرع|pos)[\s:]*(\d+)|(\d+)[\s:]*(?:store|كود|فرع|pos)', caseSensitive: false);
-    final match = codeRegex.firstMatch(englishDigitsStr);
-    if (match != null) {
-      final codeNum = match.group(1) ?? match.group(2);
-      if (codeNum != null && codeNum.isNotEmpty) {
-        // Check if any canonical branch contains this code
-        for (final canonical in canonicalBranches) {
-          if (canonical.toEnglishDigits().contains(codeNum)) {
-            return canonical;
-          }
-        }
-        return 'فرع كود $codeNum';
-      }
-    }
-
-    // 4. Standardize formatting
-    return _standardizeBranchName(clean);
-  }
-
-  static bool _isBranchMatch(String a, String b) {
-    final normA = _cleanBranchForComparison(a);
-    final normB = _cleanBranchForComparison(b);
-    if (normA.isEmpty || normB.isEmpty) return false;
-    return normA == normB || normA.contains(normB) || normB.contains(normA);
-  }
-
-  static String _cleanBranchForComparison(String s) {
-    String str = s.toLowerCase().trim();
-    str = str.replaceAll(RegExp(r'[\u064B-\u065F]'), ''); // diacritics
-    str = str.replaceAll(RegExp(r'[أإآ]'), 'ا');
-    str = str.replaceAll('ة', 'ه');
-    str = str.replaceAll('ى', 'ي');
-    str = str.replaceAll(RegExp(r'\(.*?\)'), ''); // remove city in parentheses
-    str = str.replaceAll(RegExp(r'^(فرع|branch|مفرع)\s+'), ''); // remove prefix
-    str = str.replaceAll(RegExp(r'\s+'), ' ').trim();
-    return str;
-  }
-
-  static String _standardizeBranchName(String raw) {
-    String clean = raw.trim();
-    if (!clean.startsWith('فرع ') &&
-        !clean.toLowerCase().startsWith('branch ') &&
-        !clean.startsWith('سلسلة ')) {
-      return 'فرع $clean';
-    }
-    return clean;
   }
 
   // ---------------------------------------------------------------------------
@@ -2391,7 +2064,7 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
   // 6. Tab 1: Product Sales & Ranking Breakdown
   // ---------------------------------------------------------------------------
   Widget _buildProductsBreakdownTab({
-    required List<_ProductStat> sortedProducts,
+    required List<ReportProductStat> sortedProducts,
     required ColorScheme colorScheme,
     required AppStrings strings,
     required bool isAr,
@@ -2482,7 +2155,7 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
     final endIndex = (startIndex + _reportPageSize).clamp(0, totalItems);
     final pagedProducts = isMobile
         ? displayedList.take(_productsMobileLimit).toList()
-        : (totalItems > 0 ? displayedList.sublist(startIndex, endIndex) : <_ProductStat>[]);
+        : (totalItems > 0 ? displayedList.sublist(startIndex, endIndex) : <ReportProductStat>[]);
 
     return Container(
       padding: EdgeInsets.all(isMobile ? 14 : 20),
@@ -2710,8 +2383,8 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
   // 7. Tab 2: Branches & Store Distribution
   // ---------------------------------------------------------------------------
   Widget _buildBranchesBreakdownTab({
-    required List<_BranchStat> sortedBranches,
-    required List<_BranchStat> sortedChains,
+    required List<ReportBranchStat> sortedBranches,
+    required List<ReportBranchStat> sortedChains,
     required double totalSales,
     required int totalReceipts,
     required ColorScheme colorScheme,
@@ -2782,7 +2455,7 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
     }
 
     // Sort active dataset
-    final currentStats = List<_BranchStat>.from(rawStats)..sort((a, b) {
+    final currentStats = List<ReportBranchStat>.from(rawStats)..sort((a, b) {
       if (isByRevenue) {
         return b.totalRevenue.compareTo(a.totalRevenue);
       } else {
@@ -2820,7 +2493,7 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
         receiptCount: stat.receiptCount,
         percentageOfTotal: pct,
         isChain: isChainMode,
-        color: M3ChartPalette.getColor(idx),
+        color: M3ChartPalette.getColor(idx, AdminScope.of(context) ? Theme.of(context).colorScheme : null),
       );
     }).toList();
 
@@ -3164,8 +2837,8 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
   void _exportAnalyticsExcel({
     required BuildContext context,
     required List<QueryDocumentSnapshot> filteredTransactions,
-    required List<_ProductStat> sortedProducts,
-    required List<_BranchStat> sortedBranches,
+    required List<ReportProductStat> sortedProducts,
+    required List<ReportBranchStat> sortedBranches,
     required String effectiveCompanyName,
     required bool isAr,
     required CountryCurrency activeCountry,
@@ -3333,8 +3006,8 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
   void _exportAnalyticsCSV({
     required BuildContext context,
     required List<QueryDocumentSnapshot> filteredTransactions,
-    required List<_ProductStat> sortedProducts,
-    required List<_BranchStat> sortedBranches,
+    required List<ReportProductStat> sortedProducts,
+    required List<ReportBranchStat> sortedBranches,
     required String effectiveCompanyName,
     required bool isAr,
     required CountryCurrency activeCountry,
@@ -3467,30 +3140,6 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
       }
     }
   }
-}
-
-class _ProductStat {
-  final String name;
-  int totalQty;
-  double totalRevenue;
-  final bool isTargetCompany;
-  String barcode;
-
-  _ProductStat({
-    required this.name,
-    required this.totalQty,
-    required this.totalRevenue,
-    required this.isTargetCompany,
-    this.barcode = '',
-  });
-}
-
-class _BranchStat {
-  final String branchName;
-  int receiptCount = 0;
-  double totalRevenue = 0.0;
-
-  _BranchStat({required this.branchName});
 }
 
 // =============================================================================

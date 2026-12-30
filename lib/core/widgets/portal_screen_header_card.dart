@@ -250,7 +250,7 @@ class _PortalScreenHeaderCardState extends ConsumerState<PortalScreenHeaderCard>
               Row(
                 children: [
                   Icon(
-                    _showOnlyActive ? Icons.bolt_rounded : Icons.public_rounded,
+                    Icons.public_rounded,
                     size: 17,
                     color: colorScheme.primary,
                   ),
@@ -259,9 +259,7 @@ class _PortalScreenHeaderCardState extends ConsumerState<PortalScreenHeaderCard>
                     child: Text(
                       (widget.lockedCompanySlug != null && widget.lockedCompanySlug!.isNotEmpty)
                           ? strings.companyAllCampaigns
-                          : (_showOnlyActive
-                              ? (isAr ? 'كافة الحملات النشطة (${activeEvents.length})' : 'All Active Campaigns (${activeEvents.length})')
-                              : (isAr ? 'كافة الحملات والفعاليات (${cleanEvents.length})' : 'All Campaigns & Events (${cleanEvents.length})')),
+                          : (isAr ? 'كافة الحملات والفعاليات (${cleanEvents.length})' : 'All Campaigns & Events (${cleanEvents.length})'),
                       style: adminText(context, fontSize: 12.5, fontWeight: FontWeight.bold, color: colorScheme.onSurface),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -270,9 +268,11 @@ class _PortalScreenHeaderCardState extends ConsumerState<PortalScreenHeaderCard>
                 ],
               ),
               // Closed view for each campaign
-              ...displayedEvents.map((evt) => Row(
+              ...displayedEvents.map((evt) => LayoutBuilder(builder: (context, box) => Row(
                     children: [
+                      // The campaign name comes first: the company gets a third at most.
                       Container(
+                        constraints: BoxConstraints(maxWidth: box.maxWidth / 3),
                         padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                         decoration: BoxDecoration(
                           color: colorScheme.primaryContainer.withValues(alpha: 0.8),
@@ -287,6 +287,8 @@ class _PortalScreenHeaderCardState extends ConsumerState<PortalScreenHeaderCard>
                             fontWeight: FontWeight.bold,
                             color: colorScheme.onPrimaryContainer,
                           ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
                       const SizedBox(width: 8),
@@ -299,7 +301,7 @@ class _PortalScreenHeaderCardState extends ConsumerState<PortalScreenHeaderCard>
                         ),
                       ),
                     ],
-                  )),
+                  ))),
               if (showDropdownToggleItem)
                 const SizedBox.shrink(),
             ];
@@ -318,7 +320,7 @@ class _PortalScreenHeaderCardState extends ConsumerState<PortalScreenHeaderCard>
                         shape: BoxShape.circle,
                       ),
                       child: Icon(
-                        _showOnlyActive ? Icons.bolt_rounded : Icons.public_rounded,
+                        Icons.public_rounded,
                         size: 18,
                         color: colorScheme.onPrimaryContainer,
                       ),
@@ -332,9 +334,7 @@ class _PortalScreenHeaderCardState extends ConsumerState<PortalScreenHeaderCard>
                           Text(
                             (widget.lockedCompanySlug != null && widget.lockedCompanySlug!.isNotEmpty)
                                 ? strings.companyAllCampaigns
-                                : (_showOnlyActive
-                                    ? (isAr ? 'كافة الحملات النشطة (${activeEvents.length})' : 'All Active Campaigns (${activeEvents.length})')
-                                    : (isAr ? 'كافة الحملات والفعاليات (${cleanEvents.length})' : 'All Campaigns & Events (${cleanEvents.length})')),
+                                : (isAr ? 'كافة الحملات والفعاليات (${cleanEvents.length})' : 'All Campaigns & Events (${cleanEvents.length})'),
                             style: adminText(
                               context,
                               fontSize: 13,
@@ -345,9 +345,7 @@ class _PortalScreenHeaderCardState extends ConsumerState<PortalScreenHeaderCard>
                             overflow: TextOverflow.ellipsis,
                           ),
                           Text(
-                            _showOnlyActive
-                                ? (isAr ? 'عرض فواتير جميع الفعاليات النشطة حالياً' : 'Audited invoices for all active events')
-                                : (isAr ? 'عرض شامل لكافة الفواتير والفعاليات المسجلة' : 'Comprehensive view across all events'),
+                            isAr ? 'عرض شامل لكافة الفواتير والفعاليات المسجلة' : 'Comprehensive view across all events',
                             style: adminText(
                               context,
                               fontSize: 10.5,
@@ -430,7 +428,7 @@ class _PortalScreenHeaderCardState extends ConsumerState<PortalScreenHeaderCard>
                             const SizedBox(height: 3),
                             Row(
                               children: [
-                                Container(
+                                Flexible(child: Container(
                                   padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
                                   decoration: BoxDecoration(
                                     color: colorScheme.primaryContainer,
@@ -445,7 +443,7 @@ class _PortalScreenHeaderCardState extends ConsumerState<PortalScreenHeaderCard>
                                     children: [
                                       Icon(Icons.business_rounded, size: 10, color: colorScheme.primary),
                                       const SizedBox(width: 3),
-                                      Text(
+                                      Flexible(child: Text(
                                         evt.targetCompany.isNotEmpty ? evt.targetCompany : (isAr ? 'عام' : 'General'),
                                         style: adminText(
                                           context,
@@ -453,10 +451,12 @@ class _PortalScreenHeaderCardState extends ConsumerState<PortalScreenHeaderCard>
                                           fontWeight: FontWeight.bold,
                                           color: colorScheme.onPrimaryContainer,
                                         ),
-                                      ),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      )),
                                     ],
                                   ),
-                                ),
+                                )),
                                 if (evt.retailChainName.isNotEmpty) ...[
                                   const SizedBox(width: 6),
                                   Flexible(
@@ -518,19 +518,23 @@ class _PortalScreenHeaderCardState extends ConsumerState<PortalScreenHeaderCard>
                         color: colorScheme.primary,
                       ),
                       const SizedBox(width: 8),
-                      Text(
-                        _showOnlyActive
-                            ? (isAr
-                                ? 'إظهار كافة الحملات والفعاليات المنتهية (${cleanEvents.length})'
-                                : 'Show All Campaigns Including Ended (${cleanEvents.length})')
-                            : (isAr
-                                ? 'العودة لعرض الحملات النشطة فقط (${activeEvents.length})'
-                                : 'Return to Active Campaigns Only (${activeEvents.length})'),
-                        style: adminText(
-                          context,
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.bold,
-                          color: colorScheme.primary,
+                      Flexible(
+                        child: Text(
+                          _showOnlyActive
+                              ? (isAr
+                                  ? 'إظهار كافة الحملات والفعاليات المنتهية (${cleanEvents.length})'
+                                  : 'Show All Campaigns Including Ended (${cleanEvents.length})')
+                              : (isAr
+                                  ? 'العودة لعرض الحملات النشطة فقط (${activeEvents.length})'
+                                  : 'Return to Active Campaigns Only (${activeEvents.length})'),
+                          style: adminText(
+                            context,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.bold,
+                            color: colorScheme.primary,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
                     ],
