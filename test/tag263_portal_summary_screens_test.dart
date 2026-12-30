@@ -9,6 +9,7 @@ import 'package:al_mraay/core/services/live_data_freshness.dart';
 import 'package:al_mraay/features/admin/domain/event_model.dart';
 import 'package:al_mraay/features/admin/presentation/campaign_reports_screen.dart';
 import 'package:al_mraay/features/company_portal/domain/portal_branch_filter.dart';
+import 'package:al_mraay/features/company_portal/presentation/company_prizes_stock_report_screen.dart';
 import 'package:al_mraay/features/company_portal/presentation/daily_branch_sales_screen.dart';
 import 'package:al_mraay/features/company_portal/presentation/widgets/portal_branch_scope.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -31,6 +32,16 @@ final _fixture = () {
 /// Counts the server reads an export asks for.
 class _Source extends LiveQuerySource {
   int asked = 0;
+
+  /// The collections the screens follow, as they are opened.
+  final List<String> followed = [];
+  @override
+  Stream<QuerySnapshot> watch(Query query) => super.watch(query).map((s) {
+        // The fake names a query's collection only on its documents.
+        followed.addAll({for (final d in s.docs) d.reference.parent.id});
+        return s;
+      });
+
   @override
   Future<QuerySnapshot> fetchFromServer(Query query) {
     asked++;
@@ -46,7 +57,28 @@ class _World {
 
   /// The screens keep documents in static maps, so every world is a new campaign.
   final String id = 'camp${++_runs}';
-  late final Map<String, dynamic> campaign = {..._fixture['campaign'] as Map<String, dynamic>, 'id': id};
+  late final Map<String, dynamic> campaign = {
+    ..._fixture['campaign'] as Map<String, dynamic>,
+    'id': id,
+    'allocatedPrizes': [
+      ...(_fixture['campaign'] as Map)['allocatedPrizes'] as List,
+      for (final (gift, name, value) in [('v50', 'فاوتشر 50 جنيه', 50), ('g1', 'كوب', 0)])
+        for (final (branch, branchName) in [
+          if (gift == 'v50') ('fathalla_201', 'فرع سموحة (الإسكندرية)'),
+          ('fathalla_202', 'فرع سموحة ميني (الإسكندرية)'),
+        ])
+          {
+            'giftId': gift,
+            'name': name,
+            'giftType': value > 0 ? 'voucher' : 'product',
+            'unitValue': value,
+            'branchId': branch,
+            'branchName': branchName,
+            'allocatedQuantity': 9,
+            'remainingQuantity': 9,
+          },
+    ],
+  };
 
   Map<String, dynamic> _own(Object raw) => {...raw as Map<String, dynamic>, 'campaignId': id};
 
@@ -104,6 +136,8 @@ class _World {
   Widget reports() => CampaignReportsScreen(
       lockedCompanySlug: '2027', lockedCompanyName: 'co', initialEventId: id, isEmbedded: true);
   Widget daily() => DailyBranchSalesScreen(lockedCompanySlug: '2027', initialEventId: id);
+  Widget stock() => CompanyPrizesStockReportScreen(
+      lockedCompanySlug: '2027', lockedCompanyName: 'co', initialEventId: id, isEmbedded: true);
 }
 
 Future<void> _settle(WidgetTester tester) async {
@@ -231,5 +265,36 @@ void main() {
     await _settle(tester);
     expect(w.source.asked, 1);
     await tester.pumpWidget(const SizedBox());
+  });
+
+  // TAG-377. The view by campaign and day always reads the receipts.
+  group('gift stock', () {
+    const campaigns = 'الأرصدة حسب الفعاليات';
+    Future<List<String>> read(WidgetTester tester, String view, PortalBranchOption? branch, {required bool summary}) async {
+      final w = await _show(tester, (w) => w.stock(),
+          receipts: true, docs: summary, ready: summary ? true : null, branch: branch);
+      await tester.tap(find.textContaining(view).hitTestable().first);
+      await _settle(tester);
+      if (view == campaigns) {
+        await tester.tap(find.textContaining('كافة الأيام').hitTestable().first);
+        await _settle(tester);
+      }
+      expect(w.source.followed, summary ? contains('daily_campaign_branch_sales') : isNot(contains('daily_campaign_branch_sales')));
+      expect(w.source.followed.contains('receipts_transactions'), !summary || view == campaigns);
+      final texts = _texts(tester);
+      await tester.pumpWidget(const SizedBox());
+      return texts;
+    }
+
+    for (final branch in [null, mini]) {
+      for (final view in ['جرد الأصناف والهدايا', 'الأرصدة حسب الفروع', campaigns]) {
+        testWidgets('ready totals = receipts, branch ${branch?.id}, view "$view"', (tester) async {
+          final fromReceipts = await read(tester, view, branch, summary: false);
+          // 2 vouchers and 3 cups were handed out, 1 cup of them at the picked branch.
+          expect(fromReceipts, contains(branch == null ? '5' : '1'));
+          expect(await read(tester, view, branch, summary: true), fromReceipts);
+        });
+      }
+    }
   });
 }

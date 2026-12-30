@@ -194,7 +194,7 @@ abstract final class VoucherReport {
   }
 
   /// [dataOf] reads one of [txDocs]: a receipt, or a ready total shaped like one
-  /// (`SummaryReceipts`).
+  /// (`DailySummaryRow.asReceipt`).
   static VoucherNumbers<T> compute<T>({
     required String? eventId,
     required PortalBranchFilter? portalBranch,
