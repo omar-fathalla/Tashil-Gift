@@ -121,6 +121,11 @@ flutter:
   # the material Icons class.
   uses-material-design: true
 
+  # The iOS build has no Podfile. Without this, a Mac whose own Flutter
+  # settings turn Swift Package Manager off goes back to CocoaPods (TAG-349).
+  config:
+    enable-swift-package-manager: true
+
   assets:
     - assets/audio/
     # TAG-239: the "Tashil Gift" logo on the rep app start page.
