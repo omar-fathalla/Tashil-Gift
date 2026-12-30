@@ -8,7 +8,10 @@ import 'package:al_mraay/core/services/firebase_service.dart';
 import 'package:al_mraay/core/services/live_data_freshness.dart';
 import 'package:al_mraay/features/admin/domain/event_model.dart';
 import 'package:al_mraay/features/admin/presentation/campaign_reports_screen.dart';
+import 'package:al_mraay/features/company_portal/domain/campaign_day.dart';
+import 'package:al_mraay/features/company_portal/domain/daily_summary.dart';
 import 'package:al_mraay/features/company_portal/domain/portal_branch_filter.dart';
+import 'package:al_mraay/features/company_portal/presentation/campaigns_comparison_analytics_screen.dart';
 import 'package:al_mraay/features/company_portal/presentation/company_prizes_stock_report_screen.dart';
 import 'package:al_mraay/features/company_portal/presentation/daily_branch_sales_screen.dart';
 import 'package:al_mraay/features/company_portal/presentation/widgets/portal_branch_scope.dart';
@@ -105,7 +108,16 @@ class _World {
   Future<void> setReady(bool ready) => db
       .collection('daily_campaign_branch_sales')
       .doc('state_$id')
-      .set({'campaignId': id, 'companySlug': '2027', 'kind': 'state', 'ready': ready});
+      .set({'campaignId': id, 'companySlug': '2027', 'kind': 'state', 'ready': ready, 'rev': 2});
+
+  /// Another campaign of the company, with receipts only.
+  Future<void> addOther() async {
+    await db.collection('events').doc('$id-other').set(
+        {...campaign, 'id': '$id-other', 'eventName': 'Other', 'targetCompany': 'co', 'isActive': false});
+    for (final (i, r) in (_fixture['receipts'] as List).take(2).indexed) {
+      await db.collection('receipts_transactions').doc('$id-other-$i').set({..._own(r as Object), 'campaignId': '$id-other'});
+    }
+  }
 
   Widget app(Widget screen, PortalBranchOption? branch) {
     final index = PortalBranchIndex.build([
@@ -136,6 +148,8 @@ class _World {
   Widget reports() => CampaignReportsScreen(
       lockedCompanySlug: '2027', lockedCompanyName: 'co', initialEventId: id, isEmbedded: true);
   Widget daily() => DailyBranchSalesScreen(lockedCompanySlug: '2027', initialEventId: id);
+  Widget comparison() => CampaignsComparisonAnalyticsScreen(
+      lockedCompanySlug: '2027', lockedCompanyName: 'co', initialEventId: id, isEmbedded: true);
   Widget stock() => CompanyPrizesStockReportScreen(
       lockedCompanySlug: '2027', lockedCompanyName: 'co', initialEventId: id, isEmbedded: true);
 }
@@ -296,5 +310,96 @@ void main() {
         });
       }
     }
+  });
+
+  // TAG-377. A campaign without ready totals beside it always reads its own receipts.
+  group('comparison', () {
+    Future<List<String>> read(WidgetTester tester, String mode, PortalBranchOption? branch, {required bool summary}) async {
+      final original = FlutterError.onError;
+      FlutterError.onError = (d) {
+        if (!d.toString().contains('A RenderFlex overflowed by')) original?.call(d);
+      };
+      addTearDown(() => FlutterError.onError = original);
+      tester.view.physicalSize = const Size(1280, 3000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final w = _World();
+      // With ready totals the campaign has no receipts here: only the totals can give its numbers.
+      await w.init(receipts: !summary, docs: true, ready: summary);
+      await w.addOther();
+      await tester.pumpWidget(w.app(w.comparison(), branch));
+      await _settle(tester);
+      await tester.tap(find.text(mode).hitTestable().first);
+      await _settle(tester);
+      expect(w.source.followed.contains('daily_campaign_branch_sales'), summary);
+      final texts = _texts(tester);
+      await tester.pumpWidget(const SizedBox());
+      return texts;
+    }
+
+    for (final branch in [null, mini]) {
+      for (final mode in ['المصفوفة', 'مقارنة حملتين', 'مقارنة ويك إند']) {
+        testWidgets('ready totals = receipts, branch ${branch?.id}, "$mode"', (tester) async {
+          final fromReceipts = await read(tester, mode, branch, summary: false);
+          expect(await read(tester, mode, branch, summary: true), fromReceipts);
+          final all = fromReceipts.join('|');
+          if (mode == 'المصفوفة') expect(all, contains(branch == null ? '3,032.70' : '560.00'));
+          if (mode == 'مقارنة حملتين' && branch == null) expect(all, contains('1869.8 ج.م'));
+        });
+      }
+    }
+
+    testWidgets('totals taken back while the page is open: the receipts', (tester) async {
+      final w = await _show(tester, (w) => w.comparison(), receipts: true, docs: true, ready: true);
+      await tester.tap(find.text('المصفوفة').hitTestable().first);
+      await _settle(tester);
+      final before = _texts(tester);
+      expect(w.source.followed, isNot(contains('receipts_transactions')));
+      await w.setReady(false);
+      await _settle(tester);
+      expect(w.source.followed, contains('receipts_transactions'));
+      expect(_texts(tester), before);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('totals of an older rule have no customers yet: the receipts', (tester) async {
+      final w = await _show(tester, (w) => w.comparison(), receipts: true, docs: true);
+      await w.db.collection('daily_campaign_branch_sales').doc('state_${w.id}').set(
+          {'campaignId': w.id, 'companySlug': '2027', 'kind': 'state', 'ready': true});
+      await _settle(tester);
+      expect(w.source.followed, isNot(contains('daily_campaign_branch_sales')));
+      await tester.pumpWidget(const SizedBox());
+    });
+  });
+
+  test('a day of the comparison: the same numbers from the receipts and the totals', () {
+    final receipts = (_fixture['receipts'] as List).cast<Map<String, dynamic>>();
+    final docs = (_fixture['docs'] as Map<String, dynamic>).entries;
+    List<DailySummaryRow> rows(String type) => [
+          for (final e in docs)
+            if ((e.value as Map)['dayType'] == type) DailySummaryRow(e.key, e.value as Map<String, dynamic>),
+        ];
+    final from = {
+      'receipts': CampaignDay.fromReceipts(receipts, (_) => 'camp1'),
+      'totals': CampaignDay.fromSummary('camp1', rows('receipt'), rows('shopper')),
+    };
+    List<Object> numbers(CampaignTotals t) => [t.invoices, t.sales.toStringAsFixed(2), t.units, t.prizes, t.prizesValue, t.shoppers, t.activeDays];
+    for (final MapEntry(key: source, value: days) in from.entries) {
+      // 3 customers: one bought on both days, one in two branches; the refused receipt's is not one.
+      expect(numbers(CampaignTotals.of(days)), [8, '1869.85', 19, 5, 100.0, 3, 2], reason: source);
+      expect(numbers(CampaignTotals.of(const [])), [0, '0.00', 0, 0, 0.0, 0, 1]);
+    }
+    Map<String, List<Object>> byDay(String source) =>
+        {for (final d in from[source]!) d.day: numbers(CampaignTotals.of([d]))};
+    expect(byDay('totals'), byDay('receipts'));
+  });
+
+  test('the value of the gifts: a number in the name of a gift is not its price', () {
+    CampaignTotals of(Map<String, dynamic> gift) => CampaignTotals.of(CampaignDay.fromReceipts([
+          {'status': 'accepted', 'receipt_date': '26/12/2026', 'claimed_gifts': [gift]},
+        ], (_) => 'c'));
+    expect(of({'giftName': 'شنطة 5 قطع', 'quantity': 2}).prizesValue, 0);
+    expect(of({'giftName': 'شنطة 5 قطع', 'unitValue': 80, 'quantity': 2}).prizesValue, 160);
+    expect(of({'giftName': 'فاوتشر 50 جنيه', 'quantity': 2}).prizesValue, 100);
   });
 }
