@@ -163,7 +163,7 @@ class AccountException implements Exception {
         'bad_phone' => AccountProblem.badPhone,
         'bad_login' => AccountProblem.badLogin,
         'person_pending' => AccountProblem.pending,
-        'person_stopped' => AccountProblem.stopped,
+        'person_stopped' || 'account_stopped' => AccountProblem.stopped,
         'session_ended' => AccountProblem.ended,
         'company_not_allowed' => AccountProblem.companyRemoved,
         _ => AccountProblem.noAnswer,

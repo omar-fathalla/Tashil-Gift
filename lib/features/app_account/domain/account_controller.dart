@@ -74,6 +74,11 @@ class AccountController extends ChangeNotifier {
   /// Set by a screen while the person has changes that were not saved.
   final ValueNotifier<bool> unsaved = ValueNotifier(false);
 
+  /// Set after the person deleted the account here, until the next step: true
+  /// when all of it is gone, false when the server still has to finish.
+  bool? get deleted => _deleted;
+  bool? _deleted;
+
   /// The company to go back to from the list.
   AccountCompany? get lastCompany => _last?.company;
 
@@ -143,6 +148,7 @@ class AccountController extends ChangeNotifier {
     _chosen = true;
     _choice = choice;
     _error = null;
+    _deleted = null;
     _otherType = null;
     notifyListeners();
     // Never before the read: it would write over the kept account.
@@ -153,6 +159,7 @@ class AccountController extends ChangeNotifier {
   /// person is in. Throws [AccountException].
   Future<AccountChoice?> signIn(String phone, String password) async {
     _error = null;
+    _deleted = null;
     _otherType = null;
     await load();
     // The phone kept an account after all: that one is opening now.
@@ -361,6 +368,32 @@ class AccountController extends ChangeNotifier {
     if (_busy) return;
     _busy = true;
     await _close(null);
+    _busy = false;
+    notifyListeners();
+  }
+
+  /// TAG-328: deletes the person's own account on the server; [closeDeleted]
+  /// then takes it off the phone. True when all of it is gone. Throws
+  /// [AccountException]; the account stays open unless it ended.
+  Future<bool> requestDelete(String password) async {
+    if (_busy) throw const AccountException(AccountProblem.noAnswer);
+    _busy = true;
+    try {
+      final answer = await backend.call({
+        'action': 'deleteSelf',
+        'password': password,
+      }, to: 'portalJoin');
+      return answer['finished'] == true;
+    } finally {
+      _busy = false;
+    }
+  }
+
+  /// The same as a sign-out: nothing of the rep is touched.
+  Future<void> closeDeleted({bool? finished, AccountException? why}) async {
+    _deleted = finished;
+    _busy = true;
+    await _close(why);
     _busy = false;
     notifyListeners();
   }

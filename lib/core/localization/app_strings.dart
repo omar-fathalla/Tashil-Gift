@@ -1894,6 +1894,8 @@ class AppStrings {
         'disable' => _t(ar: 'إيقاف $who', en: 'Stopped $who', hi: '$who को रोका'),
         'enable' => _t(ar: 'رجوع $who', en: 'Brought back $who', hi: '$who को वापस लाया'),
         'resetPassword' => _t(ar: 'كلمة سر جديدة لـ $who', en: 'New password for $who', hi: '$who के लिए नया पासवर्ड'),
+        'resetOwnPassword' => _t(ar: '$who غيّر كلمة السر بنفسه', en: '$who set a new password', hi: '$who ने खुद नया पासवर्ड बनाया'),
+        'deleteSelf' => _t(ar: '$who مسح حسابه بنفسه', en: '$who deleted their own account', hi: '$who ने खुद अपना खाता हटाया'),
         'remove' => _t(ar: 'حذف $who', en: 'Deleted $who', hi: '$who को हटाया'),
         'invite' => _t(ar: 'دعوة لـ $who', en: 'Invitation for $who', hi: '$who के लिए निमंत्रण'),
         'stopInvite' => _t(ar: 'وقف دعوة $who', en: 'Stopped an invitation for $who', hi: '$who का निमंत्रण रोका'),
@@ -2289,6 +2291,56 @@ class AppStrings {
     ar: 'تسجيل خروج',
     en: 'Sign out',
     hi: 'साइन आउट',
+  );
+  String get accountForgot => _t(
+    ar: 'نسيت السر؟',
+    en: 'Forgot password?',
+    hi: 'पासवर्ड भूले?',
+  );
+  String get accountDelete => _t(
+    ar: 'حذف الحساب',
+    en: 'Delete account',
+    hi: 'खाता हटाएँ',
+  );
+  String get accountDeleteTitle => _t(
+    ar: 'تمسح حسابك؟',
+    en: 'Delete your account?',
+    hi: 'अपना खाता हटाएँ?',
+  );
+  String get accountDeleteBody => _t(
+    ar: 'هيتمسح رقمك وكلمة السر ودخولك على كل الشركات. اسمك بيفضل في سجل الشغل اللي عملته، من غير رقمك. مش هتقدر ترجّعه.',
+    en: 'Your number, your password and your access to every company are deleted. Your name stays, without your number, in the log of the work you did. This cannot be undone.',
+    hi: 'आपका नंबर, पासवर्ड और सभी कंपनियों की पहुँच हट जाएगी। आपके किए काम के लॉग में आपका नाम, नंबर के बिना, रहेगा। इसे वापस नहीं किया जा सकता।',
+  );
+  String get accountDeleteYes => _t(
+    ar: 'حذف',
+    en: 'Delete',
+    hi: 'हटाएँ',
+  );
+  String get accountDeleteNo => _t(
+    ar: 'إلغاء',
+    en: 'Cancel',
+    hi: 'रद्द करें',
+  );
+  String get accountDeleteWrong => _t(
+    ar: 'كلمة السر غلط',
+    en: 'The password is wrong',
+    hi: 'पासवर्ड ग़लत है',
+  );
+  String get accountDeleted => _t(
+    ar: 'الحساب اتمسح',
+    en: 'The account is deleted',
+    hi: 'खाता हटा दिया गया',
+  );
+  String get accountClosing => _t(
+    ar: 'الحساب اتقفل ورقمك اتمسح. باقي الحذف بيخلص عند تسهيل.',
+    en: 'The account is closed and your number is deleted. Tashil will finish the rest.',
+    hi: 'खाता बंद है और आपका नंबर हटा दिया गया। बाकी काम तसहील पूरा करेगा।',
+  );
+  String accountOpenPage(String page) => _t(
+    ar: 'افتح $page في المتصفح',
+    en: 'Open $page in your browser',
+    hi: 'ब्राउज़र में $page खोलें',
   );
   String get accountUnsavedTitle => _t(
     ar: 'تتجاهل التعديلات؟',

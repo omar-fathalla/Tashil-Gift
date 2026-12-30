@@ -8,6 +8,7 @@
  *   token, never from the form. A request opens nothing by itself.
  *   TAG-323: branches | submitMarketing: branch marketing signs up with no
  *   invitation, for a branch they pick; the super admin still approves.
+ *   TAG-328: resetPassword | deleteSelf are in portal_self.js.
  */
 const crypto = require("node:crypto");
 const { HttpsError } = require("firebase-functions/v2/https");
@@ -333,6 +334,6 @@ async function portalJoinHandler(db, request, { auth, now = Date.now() }) {
 }
 
 module.exports = {
-  portalInviteHandler, portalJoinHandler,
+  portalInviteHandler, portalJoinHandler, phoneSignIn,
   INVITE_DAYS, MAX_REQUESTS, inviteState, requestId, sha256, slugOf,
 };
