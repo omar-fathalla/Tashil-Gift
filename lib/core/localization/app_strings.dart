@@ -1441,6 +1441,15 @@ class AppStrings {
     en: 'For long receipts exceeding a single camera frame, capture consecutive parts of the same receipt top-to-bottom for 100% accurate stitching.',
     hi: 'एक फ्रेम में न आने वाली लंबी रसीदों के लिए, 100% सटीक मिलान के लिए एक ही रसीद के लगातार भागों को ऊपर से नीचे तक कैप्चर करें।',
   );
+  String partOf(int index, int count) => _t(
+    ar: 'جزء $index من $count',
+    en: 'Part $index of $count',
+    hi: 'भाग $index / $count',
+  );
+  String get repClearName =>
+      _t(ar: 'مسح اسم العميل', en: 'Clear name', hi: 'नाम साफ़ करें');
+  String get repClearPhone =>
+      _t(ar: 'مسح رقم الهاتف', en: 'Clear phone', hi: 'फ़ोन नंबर साफ़ करें');
   String partIndexLabel(int index) => _t(
     ar: 'جزء $index',
     en: 'Part $index',
@@ -1717,6 +1726,12 @@ class AppStrings {
     en: 'Change branch?',
     hi: 'शाखा बदलें?',
   );
+  /// TAG-279: the phone was opened by the company code, so the same button
+  /// goes back to that page and not to the branches.
+  String get repSwitchCompany =>
+      _t(ar: 'تغيير الشركة', en: 'Change company', hi: 'कंपनी बदलें');
+  String get repSwitchCompanyTitle =>
+      _t(ar: 'تغيّر الشركة؟', en: 'Change company?', hi: 'कंपनी बदलें?');
   String get repChangeCompanyBody => _t(
     ar: 'صورة الفاتورة وبيانات العميل اللي على الشاشة هتتمسح.',
     en: 'The receipt photo and customer details on this page will be cleared.',
@@ -2216,7 +2231,7 @@ class AppStrings {
   );
   String get repAutoAllCampaignsOption => _t(
     ar: 'كل عروض الشركة (تلقائي)',
-    en: 'Smart auto-match (all company offers)',
+    en: 'All company offers (auto)',
     hi: 'कंपनी के सभी ऑफ़र (स्वचालित)',
   );
   String get minSpendPrefix => _t(
@@ -3069,6 +3084,155 @@ class AppStrings {
     en: 'No invoices matching search criteria.',
     hi: 'खोज मानदंडों से मेल खाने वाली कोई रसीद नहीं मिली।',
   );
+  // TAG-279: the receipts log and the campaign guide. [app] is the rep app,
+  // which has the short texts; the web link keeps its Arabic as it was.
+  String repLogAccepted({bool app = false}) => app
+      ? _t(ar: 'مقبولة', en: 'Accepted', hi: 'स्वीकृत')
+      : _t(ar: 'معتمدة ومقبولة', en: 'Accepted', hi: 'स्वीकृत');
+  String repLogRejected({bool app = false}) => app
+      ? _t(ar: 'مرفوضة', en: 'Rejected', hi: 'अस्वीकृत')
+      : _t(ar: 'مرفوضة وغير مقبولة', en: 'Rejected', hi: 'अस्वीकृत');
+  String repLogReason({bool app = false}) => app
+      ? _t(ar: 'سبب الرفض', en: 'Reason', hi: 'कारण')
+      : _t(ar: 'سبب الرفض وعدم الاستحقاق:', en: 'Rejection Reason:', hi: 'अस्वीकृति का कारण:');
+  String get repLogNoReason => _t(
+    ar: 'الفاتورة غير مطابقة لشروط الحملة أو تفتقر للمنتجات المؤهلة.',
+    en: 'Receipt does not meet promotion conditions.',
+    hi: 'रसीद अभियान की शर्तें पूरी नहीं करती।',
+  );
+  String get repLogShown => _t(ar: 'الفواتير المعروضة', en: 'Shown receipts', hi: 'दिखाई गई रसीदें');
+  /// [shown] is a count, or «…» while it is not known; a «+» means more.
+  String repLogCount(String shown, {bool app = false}) {
+    final n = int.tryParse(shown);
+    if (app && n != null) {
+      return _t(
+        ar: arabicCount(n, one: 'فاتورة واحدة', two: 'فاتورتين', few: 'فواتير', many: 'فاتورة'),
+        en: n == 1 ? '1 receipt' : '$n receipts',
+        hi: '$n रसीदें',
+      );
+    }
+    return _t(ar: '$shown فاتورة', en: shown == '1' ? '1 receipt' : '$shown receipts', hi: '$shown रसीदें');
+  }
+  String get repLogRejectedFilter => _t(ar: 'المرفوضة', en: 'Rejected', hi: 'अस्वीकृत');
+  String repLogRejectedCount(String n) => _t(ar: '$n مرفوضة', en: '$n Rejected', hi: '$n अस्वीकृत');
+  String get repLogSales => _t(ar: 'المبيعات', en: 'Sales', hi: 'बिक्री');
+  String repLogAcceptedFilter({bool app = false}) => app
+      ? _t(ar: 'المقبولة', en: 'Accepted', hi: 'स्वीकृत')
+      : _t(ar: 'المعتمدة', en: 'Accepted', hi: 'स्वीकृत');
+  String repLogToday({bool app = false}) =>
+      _t(ar: app ? 'النهارده' : 'اليوم', en: 'Today', hi: 'आज');
+  String get repLogAllDays => _t(ar: 'الكل', en: 'All', hi: 'सभी');
+  String repLogDate({bool app = false}) => app
+      ? _t(ar: 'التاريخ', en: 'Date', hi: 'तारीख')
+      : _t(ar: 'يوم / فترة...', en: 'Date / Range...', hi: 'तारीख / अवधि...');
+  String repLogDateTitle({bool app = false}) =>
+      app ? _t(ar: 'التاريخ', en: 'Date', hi: 'तारीख') : pickDateOrRangeTitle;
+  String repLogOneDay({bool app = false}) =>
+      app ? _t(ar: 'يوم واحد', en: 'One day', hi: 'एक दिन') : singleDayOption;
+  String repLogDayRange({bool app = false}) =>
+      app ? _t(ar: 'من يوم ليوم', en: 'From day to day', hi: 'एक दिन से दूसरे दिन तक') : dateRangeOption;
+  String repLogSearch({bool app = false}) => app
+      ? _t(ar: 'رقم الفاتورة أو الموبايل', en: 'Receipt or phone number', hi: 'रसीद या फ़ोन नंबर')
+      : searchInvoicesPlaceholder;
+  String get repLogClear => _t(ar: 'مسح', en: 'Clear', hi: 'साफ़ करें');
+  String get repLogDeviceNote => _t(
+    ar: 'تظهر فواتيرك المرفوعة من هذا الجهاز فقط (السجل محفوظ على هذا الجهاز)',
+    en: 'Showing receipts uploaded from this device (history saved on this device)',
+    hi: 'केवल इस डिवाइस से अपलोड की गई रसीदें दिख रही हैं (सूची इसी डिवाइस पर है)',
+  );
+  String repLogOtherDevice(int n) => _t(
+    ar: 'يتضمن السجل $n فاتورة لهذا الفرع مسجلة من جلسة/جهاز آخر.',
+    en: 'Includes $n receipt(s) for this branch from another session/device.',
+    hi: 'इसमें इस शाखा की $n रसीदें किसी दूसरे सत्र/डिवाइस की हैं।',
+  );
+  String repLogNewestOnly(int n) => _t(
+    ar: 'الأرقام من أحدث $n فاتورة في الفرع، وفيه أقدم.',
+    en: 'Counted from the newest $n receipts of the branch. There are older ones.',
+    hi: 'संख्या शाखा की सबसे नई $n रसीदों की है। पुरानी भी हैं।',
+  );
+  String get repLogOlderFailed => _t(
+    ar: 'الفواتير الأقدم ما اتحمّلتش. جرّب تاني.',
+    en: 'Older receipts did not load. Try again.',
+    hi: 'पुरानी रसीदें लोड नहीं हुईं। फिर कोशिश करें।',
+  );
+  String get repLogOlder => _t(ar: 'فواتير أقدم', en: 'Older receipts', hi: 'पुरानी रसीदें');
+  String get repLogLoadFailed => _t(
+    ar: 'حدث خطأ أثناء تحميل الفواتير',
+    en: 'The receipts did not load',
+    hi: 'रसीदें लोड नहीं हुईं',
+  );
+  String repLogNet(double total) =>
+      _t(ar: 'صافي الفاتورة $total', en: 'Receipt net $total', hi: 'रसीद की कुल राशि $total');
+  String get repLogCopyNumber => _t(ar: 'نسخ الرقم', en: 'Copy number', hi: 'नंबर कॉपी करें');
+  String repLogPrize(String prize) => _t(ar: 'الجائزة: $prize', en: 'Gift: $prize', hi: 'उपहार: $prize');
+  String repLogPlayed(int chances) =>
+      _t(ar: 'تم السحب ($chances فرص)', en: 'Played ($chances chances)', hi: 'खेला गया ($chances मौके)');
+  String repLogVouchers(String serials) =>
+      _t(ar: 'كروت الفواتشر: $serials', en: 'Voucher Cards: $serials', hi: 'वाउचर कार्ड: $serials');
+  String repLogNote(String text) =>
+      _t(ar: 'ملاحظة الذكاء الاصطناعي: $text', en: 'AI note: $text', hi: 'एआई टिप्पणी: $text');
+  String repLogProducts(int n) => _t(
+    ar: 'المنتجات المكتشفة في الفاتورة ($n):',
+    en: 'Products found on the receipt ($n):',
+    hi: 'रसीद में मिले उत्पाद ($n):',
+  );
+  String get repLogProduct => _t(ar: 'منتج', en: 'Product', hi: 'उत्पाद');
+  String repLogProductLine(int qty, String price, String line, String currency) => _t(
+    ar: 'الكمية: $qty | السعر: $price | السطر $line $currency',
+    en: 'Quantity: $qty | Price: $price | Line $line $currency',
+    hi: 'मात्रा: $qty | मूल्य: $price | पंक्ति $line $currency',
+  );
+  /// The empty list on the web link.
+  String get repLogNoneInCampaign => _t(
+    ar: 'لا توجد فواتير مسجلة في هذه الحملة حتى الآن.',
+    en: 'No receipts in this campaign yet.',
+    hi: 'इस अभियान में अभी तक कोई रसीद नहीं है।',
+  );
+  String get repLogNoneHint => _t(
+    ar: 'ستظهر جميع الفواتير التي يقوم المندوب برفعها وتدقيقها بالذكاء الاصطناعي هنا مباشرة.',
+    en: 'Every receipt the rep uploads shows here.',
+    hi: 'प्रतिनिधि की अपलोड की गई हर रसीद यहाँ दिखेगी।',
+  );
+  /// The empty list in the app. It says what was looked at, so a branch with
+  /// older receipts is never said to have none. [accepted] is the state filter.
+  String repLogNone({bool? accepted, required bool oneDay, required bool range}) {
+    final state = switch (accepted) {
+      null => '',
+      true => _t(ar: ' مقبولة', en: 'accepted ', hi: 'स्वीकृत '),
+      false => _t(ar: ' مرفوضة', en: 'rejected ', hi: 'अस्वीकृत '),
+    };
+    if (oneDay) {
+      return _t(ar: 'مفيش فواتير$state في اليوم ده', en: 'No ${state}receipts on this day', hi: 'इस दिन कोई $stateरसीद नहीं');
+    }
+    if (range) {
+      return _t(ar: 'مفيش فواتير$state في الفترة دي', en: 'No ${state}receipts in this period', hi: 'इस अवधि में कोई $stateरसीद नहीं');
+    }
+    return _t(ar: 'مفيش فواتير$state لسه', en: 'No ${state}receipts yet', hi: 'अभी कोई $stateरसीद नहीं');
+  }
+
+  String repGuideHeading({bool app = false}) => app ? repMenuGuide : campaignBriefTitle;
+  String repGuideOffers({bool app = false}) =>
+      app ? _t(ar: 'العروض', en: 'Offers', hi: 'ऑफ़र') : promotionalConditionsListTitle;
+  String repGuideGift({bool app = false}) =>
+      app ? _t(ar: 'هدية', en: 'Gift', hi: 'उपहार') : freeProductRewardLabel;
+  String repGuideActive({bool app = false}) =>
+      app ? _t(ar: 'شغالة', en: 'Active', hi: 'सक्रिय') : repGuideActiveLabel;
+  String repGuideTo({bool app = false}) =>
+      app ? _t(ar: 'لحد', en: 'Until', hi: 'तक') : repGuideToInclusive;
+  String repGuideCondition({bool app = false}) =>
+      app ? _t(ar: 'الشرط', en: 'Condition', hi: 'शर्त') : ruleConditionBuy;
+  String get repGuideOfferItems => _t(ar: 'أصناف العرض', en: 'the offer items', hi: 'ऑफ़र के आइटम');
+  String repGuideSpendFromShort(String amount, String currency, String products) => _t(
+    ar: 'اشتري بـ $amount $currency أو أكتر من $products',
+    en: 'Spend $amount $currency or more on $products',
+    hi: '$products पर $amount $currency या अधिक खर्च करें',
+  );
+  String repGuideSpendRangeShort(String min, String max, String currency, String products) => _t(
+    ar: 'اشتري بـ $min لحد $max $currency من $products',
+    en: 'Spend $min to $max $currency on $products',
+    hi: '$products पर $min से $max $currency तक खर्च करें',
+  );
+
   String get viewReceiptDetails => _t(
     ar: 'تفاصيل الفاتورة',
     en: 'Receipt Details',

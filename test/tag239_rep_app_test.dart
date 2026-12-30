@@ -97,7 +97,7 @@ final _field = find.descendant(
   matching: find.byType(TextField),
 );
 final _submit = find.byKey(const ValueKey(E2eIds.repEntrySubmit));
-final _change = find.text('تغيير الفرع');
+final _change = find.text('تغيير الشركة');
 
 Future<void> _settle(WidgetTester tester) async {
   for (var i = 0; i < 12; i++) {
