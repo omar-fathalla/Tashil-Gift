@@ -12,8 +12,12 @@ import 'package:al_mraay/core/localization/locale_provider.dart';
 import 'package:al_mraay/core/services/e2e_semantics.dart';
 import 'package:al_mraay/core/services/firebase_service.dart';
 import 'package:al_mraay/core/services/live_data_freshness.dart';
+import 'package:al_mraay/core/widgets/rep_app_scope.dart';
+import 'package:al_mraay/core/widgets/tashil_gift_logo.dart';
 import 'package:al_mraay/features/admin/domain/event_model.dart';
 import 'package:al_mraay/features/admin/presentation/campaign_reports_screen.dart';
+import 'package:al_mraay/features/app_account/domain/account_models.dart';
+import 'package:al_mraay/features/app_account/presentation/company_frame.dart';
 import 'package:al_mraay/features/company_portal/domain/company_phone_data.dart';
 import 'package:al_mraay/features/company_portal/domain/portal_branch_filter.dart';
 import 'package:al_mraay/features/company_portal/presentation/branch_stock_balances_screen.dart';
@@ -191,7 +195,33 @@ class _World {
       );
 
   Widget phone({String language = 'ar'}) =>
-      scope(M3Scope(child: CompanyPhonePage(slug)), language: language);
+      scope(M3Scope(child: CompanyPhonePage(slug, extra: extra)), language: language);
+
+  /// As it opens in the app, with the header and the menu (TAG-369).
+  Widget framed({String language = 'ar'}) => scope(
+        AppLogoScope(
+          asset: 'assets/branding/rep_app_logo.png',
+          child: RepAppScope(
+            child: M3Scope(
+              child: CompanyFrame(
+                open: OpenAccount(
+                  personId: 'p1',
+                  personName: 'سارة محمود',
+                  company: AccountCompany(slug: slug, name: 'شركة النور', role: 'brand_manager', access: 'read'),
+                ),
+                onSwitch: () {},
+                onSignOut: () {},
+                onDelete: () {},
+                page: (extra) => CompanyPhonePage(slug, extra: extra),
+              ),
+            ),
+          ),
+        ),
+        language: language,
+      );
+
+  /// The page picked in the menu.
+  final extra = ValueNotifier<PhonePage?>(null);
 
   Widget web(Widget screen, PortalBranchOption? branch) {
     final campaign = _fixture['campaign'] as Map<String, dynamic>;
@@ -220,6 +250,9 @@ class _World {
   }
 }
 
+/// The header and the menu carry their ids for screen tests.
+Finder _id(String id) => find.byKey(ValueKey(id));
+
 Future<void> _settle(WidgetTester t) async {
   for (var i = 0; i < 12; i++) {
     await t.pump(const Duration(milliseconds: 100));
@@ -233,9 +266,13 @@ void _size(WidgetTester t, Size size) {
   addTearDown(t.view.reset);
 }
 
-Future<void> _openPhone(WidgetTester t, _World w, {String language = 'ar', Size size = const Size(390, 4000)}) async {
+Future<void> _openPhone(WidgetTester t, _World w, {
+  String language = 'ar',
+  Size size = const Size(390, 4000),
+  bool framed = false,
+}) async {
   _size(t, size);
-  await t.pumpWidget(w.phone(language: language));
+  await t.pumpWidget(framed ? w.framed(language: language) : w.phone(language: language));
   await _settle(t);
 }
 
@@ -263,11 +300,12 @@ Future<void> _tap(WidgetTester t, Finder f) async {
 }
 
 Future<void> _page(WidgetTester t, PhonePage page) async {
+  final extra = t.widget<CompanyPhonePage>(find.byType(CompanyPhonePage)).extra;
   final s = _ar;
   switch (page) {
     case PhonePage.vouchers || PhonePage.stock:
-      await _tap(t, find.text(s.phoneMore));
-      await _tap(t, find.byKey(ValueKey('phone_more_${page.name}')));
+      extra.value = page;
+      await _settle(t);
     default:
       await _tap(
         t,
@@ -635,6 +673,53 @@ void main() {
     await t.pumpWidget(const SizedBox());
   });
 
+  testWidgets('a page from the menu opens over the tab, and back returns to it', (t) async {
+    final w = _World();
+    await w.campaign(w.id, docs: true, ready: true);
+    await _openPhone(t, w);
+    await _page(t, PhonePage.receipts);
+    await _tap(t, find.byKey(ValueKey('phone_receipt_${w.id}-0-1')));
+    // From an open receipt: the receipt closes, so one back is enough.
+    await _page(t, PhonePage.vouchers);
+    expect(find.text(_ar.phoneVouchers), findsOneWidget);
+    await _page(t, PhonePage.stock);
+    expect(find.text(_ar.phoneStock), findsOneWidget);
+    await t.binding.handlePopRoute();
+    await _settle(t);
+    expect(find.byKey(const ValueKey('phone_back')), findsNothing);
+    expect(find.byKey(ValueKey('phone_receipt_${w.id}-0-1')), findsOneWidget);
+    // The bar leaves a menu page too.
+    await _page(t, PhonePage.stock);
+    await _page(t, PhonePage.sales);
+    expect(w.extra.value, isNull);
+    expect(find.byKey(const ValueKey('phone_back')), findsNothing);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('the menu opens vouchers and stock, and back closes the menu before the page', (t) async {
+    final w = _World();
+    await w.campaign(w.id, docs: true, ready: true);
+    await _openPhone(t, w, framed: true, size: const Size(390, 844));
+    final menu = _id(E2eIds.repMenu);
+    final back = find.byKey(const ValueKey('phone_back'));
+    expect(find.text('شركة النور'), findsOneWidget);
+    for (final id in [E2eIds.companyVouchers, E2eIds.companyStock]) {
+      await _tap(t, menu);
+      await _tap(t, _id(id));
+      expect(back, findsOneWidget, reason: id);
+      expect(_id(id), findsNothing, reason: 'the menu closed');
+    }
+    await _tap(t, menu);
+    await t.binding.handlePopRoute();
+    await _settle(t);
+    expect(_id(E2eIds.companyStock), findsNothing);
+    expect(back, findsOneWidget);
+    await t.binding.handlePopRoute();
+    await _settle(t);
+    expect(back, findsNothing);
+    await t.pumpWidget(const SizedBox());
+  });
+
   testWidgets('a campaign that was deleted says so, and no other takes its place', (t) async {
     final w = _World();
     await w.campaign(w.id, docs: true, ready: true);
@@ -684,7 +769,7 @@ void main() {
       }
       t.platformDispatcher.textScaleFactorTestValue = shots == null || language != 'ar' ? 1.3 : 1;
       addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
-      await _openPhone(t, w, language: language, size: Size(language == 'ar' ? 360 : 320, 780));
+      await _openPhone(t, w, language: language, size: Size(language == 'ar' ? 360 : 320, 780), framed: true);
       Future<void> shot(String name) async {
         expect(t.takeException(), isNull, reason: name);
         if (language != 'ar') {
@@ -692,11 +777,17 @@ void main() {
           for (final x in t.widgetList<Text>(find.byType(Text))) {
             final text = x.data ?? '';
             if (RegExp('[\u0621-\u064A]').hasMatch(text)) {
-              expect('${jsonEncode(_fixture)}حملة تانية', contains(text.split(' ').first), reason: text);
+              expect('${jsonEncode(_fixture)}حملة تانية شركة النور سارة محمود العربية', contains(text.split(' ').first), reason: text);
             }
           }
         }
         if (shots == null) return;
+        await t.runAsync(() async {
+          for (final e in find.byType(Image).evaluate()) {
+            await precacheImage((e.widget as Image).image, e);
+          }
+        });
+        await t.pump();
         await t.runAsync(() async {
           final layer = t.binding.renderViews.first.debugLayer! as OffsetLayer;
           final image = await layer.toImage(Offset.zero & t.view.physicalSize, pixelRatio: 2);
@@ -724,13 +815,15 @@ void main() {
       await shot('6-sales');
       await tab(s.phoneBalances);
       await shot('7-balances');
-      await tab(s.phoneMore);
-      await shot('8-more');
-      for (final (i, extra) in ['vouchers', 'stock', 'settings'].indexed) {
-        await _tap(t, find.byKey(ValueKey('phone_more_$extra')));
-        await shot('${9 + i}-$extra');
+      final menu = _id(E2eIds.repMenu);
+      for (final (name, id) in [('8-vouchers', E2eIds.companyVouchers), ('9-stock', E2eIds.companyStock)]) {
+        await _tap(t, menu);
+        await _tap(t, _id(id));
+        await shot(name);
         await _tap(t, find.byKey(const ValueKey('phone_back')));
       }
+      await _tap(t, menu);
+      await shot('0-menu');
       await t.pumpWidget(const SizedBox());
     });
   }

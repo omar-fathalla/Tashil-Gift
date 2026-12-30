@@ -18,6 +18,7 @@ import 'package:al_mraay/features/client_portal/presentation/rep_home_page.dart'
 import 'package:al_mraay/features/client_portal/presentation/rep_sign_in_screen.dart';
 import 'package:al_mraay/features/company_portal/domain/portal_branch_filter.dart';
 import 'package:al_mraay/main_rep.dart';
+import 'package:al_mraay/features/app_account/presentation/account_frame.dart';
 import 'package:al_mraay/features/app_account/presentation/marketing_frame.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
@@ -310,9 +311,22 @@ Future<void> _signIn(
 }
 
 Future<void> _menuSignOut(WidgetTester t) async {
-  await t.tap(find.byIcon(Icons.person_outlined));
+  // The list of companies has its own small menu.
+  final list = find.byIcon(Icons.person_outlined);
+  await t.tap(list.evaluate().isEmpty ? _key(E2eIds.repMenu) : list);
   await _settle(t);
   await t.tap(find.text('تسجيل خروج'));
+  await _settle(t);
+}
+
+/// The open company in the header. Its numbers can be changed, and it says so.
+final _noor = find.text('شركة noor · تعديل');
+
+/// «تبديل» in the menu of the open company.
+Future<void> _switch(WidgetTester t) async {
+  await t.tap(_key(E2eIds.repMenu));
+  await _settle(t);
+  await t.tap(_key(E2eIds.repChangeCompany));
   await _settle(t);
 }
 
@@ -363,13 +377,10 @@ void main() {
       for (final c in AccountChoice.values) {
         expect(_choice(c), findsNothing);
       }
-      await t.enterText(
-        find.descendant(
-          of: _key('${E2eIds.repSignInBranch}-c1'),
-          matching: find.byType(TextField),
-        ),
-        'سموحة',
-      );
+      await t.ensureVisible(_key(E2eIds.repSignInBranch));
+      await t.tap(_key(E2eIds.repSignInBranch));
+      await _settle(t);
+      await t.tap(find.widgetWithText(ListTile, 'سموحة'));
       await _settle(t);
       await t.enterText(_field(E2eIds.repSignInCode), '48217350');
       await t.pump();
@@ -397,13 +408,10 @@ void main() {
     testWidgets('the rep still signs in from here', (t) async {
       final backend = _Backend();
       await _open(t, backend);
-      await t.enterText(
-        find.descendant(
-          of: _key('${E2eIds.repSignInBranch}-c1'),
-          matching: find.byType(TextField),
-        ),
-        'سموحة',
-      );
+      await t.ensureVisible(_key(E2eIds.repSignInBranch));
+      await t.tap(_key(E2eIds.repSignInBranch));
+      await _settle(t);
+      await t.tap(find.widgetWithText(ListTile, 'سموحة'));
       await _settle(t);
       await t.enterText(_field(E2eIds.repSignInCode), '48217350');
       await t.pump();
@@ -440,9 +448,15 @@ void main() {
       final backend = _Backend();
       await _open(t, backend);
       await _signIn(t);
-      expect(find.text('شركة noor'), findsOneWidget);
-      expect(find.text('سارة · تعديل'), findsOneWidget);
-      expect(_key(E2eIds.accountSwitch), findsNothing);
+      expect(_noor, findsOneWidget);
+      // One company: nothing to change to, in the header or the menu.
+      await t.tap(_key(E2eIds.repMenu));
+      await _settle(t);
+      expect(find.textContaining('سارة'), findsOneWidget);
+      expect(_key(E2eIds.repSignOut), findsOneWidget);
+      expect(_key(E2eIds.repChangeCompany), findsNothing);
+      await t.binding.handlePopRoute();
+      await _settle(t);
       expect(backend.log.take(5), [
         'start',
         'login',
@@ -453,7 +467,7 @@ void main() {
       // A new start shows the company without the sign-in screen.
       backend.log.clear();
       await _open(t, backend);
-      expect(find.text('شركة noor'), findsOneWidget);
+      expect(_noor, findsOneWidget);
       expect(backend.log, containsAllInOrder(['start', 'companies']));
       expect(backend.log, isNot(contains('wipe')));
     });
@@ -471,7 +485,7 @@ void main() {
       await _settle(t);
       reads.complete();
       await _settle(t);
-      expect(find.text('شركة noor'), findsOneWidget);
+      expect(_noor, findsOneWidget);
       expect((await AccountStore().load()).profile?.personId, 'person-1');
     });
 
@@ -494,11 +508,11 @@ void main() {
       await _signIn(t);
       backend.uidError = StateError('plugin');
       await _open(t, backend);
-      expect(find.text('شركة noor'), findsNothing);
+      expect(_noor, findsNothing);
       backend.uidError = null;
       await t.tap(find.byType(FilledButton));
       await _settle(t);
-      expect(find.text('شركة noor'), findsOneWidget);
+      expect(_noor, findsOneWidget);
     });
 
     testWidgets('a wrong password tells nothing about the type', (t) async {
@@ -517,7 +531,7 @@ void main() {
       await t.ensureVisible(_key(E2eIds.accountOtherType));
       await t.tap(_key(E2eIds.accountOtherType));
       await _settle(t);
-      expect(find.text('شركة noor'), findsOneWidget);
+      expect(_noor, findsOneWidget);
       expect(account.choice, AccountChoice.agency);
       expect(backend.count('login'), 1);
     });
@@ -608,8 +622,7 @@ void main() {
         PortalBranchFilterStore.keyFor('noor'): '{}',
         PortalBranchFilterStore.keyFor('wadi'): '{}',
       });
-      await t.tap(_key(E2eIds.accountSwitch));
-      await _settle(t);
+      await _switch(t);
       await t.tap(_key(E2eIds.accountCompany('wadi')));
       await _settle(t);
       expect(account.open!.company!.slug, 'wadi');
@@ -625,7 +638,7 @@ void main() {
         'signIn open:wadi',
         'screens off',
       ]);
-      expect(find.text('سارة · عرض بس'), findsOneWidget);
+      expect(find.text('شركة wadi'), findsOneWidget);
       final kept = (await SharedPreferences.getInstance()).getKeys();
       expect(kept, isNot(contains(PortalBranchFilterStore.keyFor('noor'))));
       expect(kept, contains(PortalBranchFilterStore.keyFor('wadi')));
@@ -634,8 +647,7 @@ void main() {
     testWidgets('a wipe that fails lets no company in', (t) async {
       final account = await opened(t);
       backend.wipeFails = true;
-      await t.tap(_key(E2eIds.accountSwitch));
-      await _settle(t);
+      await _switch(t);
       await t.tap(_key(E2eIds.accountCompany('wadi')));
       await _settle(t);
       expect(account.open, isNull);
@@ -668,8 +680,7 @@ void main() {
 
     testWidgets('back from the list asks the server nothing', (t) async {
       final account = await opened(t);
-      await t.tap(_key(E2eIds.accountSwitch));
-      await _settle(t);
+      await _switch(t);
       backend.callError = StateError('no network');
       await t.tap(find.byType(BackButton));
       await _settle(t);
@@ -680,13 +691,11 @@ void main() {
     testWidgets('changes that were not saved are asked about', (t) async {
       final account = await opened(t);
       account.unsaved.value = true;
-      await t.tap(_key(E2eIds.accountSwitch));
-      await _settle(t);
+      await _switch(t);
       await t.tap(find.text('كمّل تعديل'));
       await _settle(t);
       expect(account.open, isNotNull);
-      await t.tap(_key(E2eIds.accountSwitch));
-      await _settle(t);
+      await _switch(t);
       await t.tap(find.text('تجاهل'));
       await _settle(t);
       expect(account.stage, AccountStage.choosing);
@@ -715,7 +724,7 @@ void main() {
       );
       unawaited(account.check(force: true));
       await _settle(t);
-      expect(find.text('شركة noor'), findsOneWidget);
+      expect(_noor, findsOneWidget);
       expect(find.text('لا يوجد اتصال'), findsOneWidget);
       backend.callError = null;
       await t.tap(find.text('حاول تاني'));
@@ -787,7 +796,7 @@ void main() {
       );
       await _signIn(t);
       final inside = ProviderScope.containerOf(
-        t.element(find.text('شركة noor')),
+        t.element(_noor),
       );
       expect(inside.read(firebaseAuthProvider), same(backend.auth));
       expect(inside.read(firestoreProvider), same(backend.firestore));
@@ -797,7 +806,7 @@ void main() {
       expect(inside.read(authClaimsProvider).value!.role, 'partner');
       expect(inside.read(isAdminProvider), isFalse);
       // A window opens above the page, still on the account's Firebase.
-      final page = t.element(find.text('شركة noor'));
+      final page = t.element(_noor);
       unawaited(
         showDialog<void>(
           context: page,
@@ -830,12 +839,12 @@ void main() {
       await _open(t, _Backend());
       await _signIn(t);
       ProviderScope.containerOf(
-        t.element(find.text('شركة noor')),
+        t.element(_noor),
       ).read(localeProvider.notifier).state = const Locale(
         'en',
       );
       await _settle(t);
-      await t.tap(find.byIcon(Icons.person_outlined));
+      await t.tap(_key(E2eIds.repMenu));
       await _settle(t);
       await t.tap(find.text('Sign out'));
       await _settle(t);
@@ -897,7 +906,7 @@ void main() {
 
   group('TAG-328: the own account', () {
     Future<void> openDelete(WidgetTester t) async {
-      await t.tap(find.byIcon(Icons.person_outlined));
+      await t.tap(_key(E2eIds.repMenu));
       await _settle(t);
       await t.tap(find.text('حذف الحساب'));
       await _settle(t);
@@ -1057,9 +1066,7 @@ void main() {
         await t.tap(_key(E2eIds.accountCompany(slug)));
         await _settle(t);
         expect(t.takeException(), isNull);
-        expect(_key(E2eIds.accountSwitch), findsOneWidget);
-        await t.tap(_key(E2eIds.accountSwitch));
-        await _settle(t);
+        await _switch(t);
       }
     });
   }
@@ -1112,7 +1119,7 @@ void main() {
       await t.tap(_key(E2eIds.accountCompany('noor')));
       await _settle(t);
       await shot('$locale-4-open');
-      await t.tap(find.byIcon(Icons.person_outlined));
+      await t.tap(_key(E2eIds.repMenu));
       await _settle(t);
       await shot('$locale-4-menu');
       await t.tap(find.byIcon(Icons.delete_outlined));
@@ -1129,7 +1136,7 @@ void main() {
       await _settle(t);
       if (locale == 'ar') {
         ProviderScope.containerOf(
-          t.element(find.text('شركة النور')),
+          t.element(find.byType(AccountFrame)),
         ).read(themeModeProvider.notifier).state = legacy.ThemeMode.dark;
         await _settle(t);
         await shot('ar-5-open-dark');

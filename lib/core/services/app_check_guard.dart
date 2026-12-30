@@ -107,6 +107,37 @@ class AppCheckProblem {
     return const AppCheckProblem('unknown');
   }
 
+  /// TAG-350: the iPhone SDK. Only the English part of its text is used: the
+  /// rest follows the phone's language, and the plugin's own codes are one step
+  /// off the SDK's.
+  static AppCheckProblem ofApple(Object error) {
+    if (error is TimeoutException) return const AppCheckProblem('timeout');
+    final text = error.toString().toLowerCase();
+    if (text.contains('too many attempts')) {
+      return const AppCheckProblem('too-many-attempts');
+    }
+    final status = RegExp(r'http status code: (\d{3})').firstMatch(text)?.group(1);
+    if (status != null) {
+      final http = int.parse(status);
+      return AppCheckProblem(
+        http == 403 || http == 404 ? 'not-registered' : 'server',
+        httpStatus: http,
+      );
+    }
+    if (text.contains('api request error') ||
+        text.contains('dcerrorserverunavailable')) {
+      return const AppCheckProblem('offline');
+    }
+    if (text.contains('is not supported on current platform') ||
+        text.contains('dcerrorfeatureunsupported')) {
+      return const AppCheckProblem('unsupported');
+    }
+    if (text.contains('app attest service')) {
+      return const AppCheckProblem('attest');
+    }
+    return const AppCheckProblem('unknown');
+  }
+
   bool get isOffline => code == 'offline';
 }
 
@@ -115,7 +146,7 @@ class AppCheckGuard {
   final Future<void> Function(Duration) _wait;
   final Duration limit;
 
-  /// TAG-240: the Android app. There is no page to reload: a scan without a
+  /// TAG-240: the phone app. There is no page to reload: a scan without a
   /// token stops with a retry instead of going on to be refused.
   final bool isApp;
 
@@ -128,16 +159,19 @@ class AppCheckGuard {
        _wait = wait ?? Future<void>.delayed;
 
   /// The page's own guard, or null where no token is expected (a web build
-  /// without a site key, the emulators, or a platform with no app yet).
+  /// without a site key, the emulators, or a platform with no app).
   static AppCheckGuard? forPage() {
     if (kIsWeb) {
       return kAppCheckRecaptchaSiteKey.isNotEmpty
           ? AppCheckGuard(getToken: scopedAppCheck().getToken)
           : null;
     }
+    final phone =
+        defaultTargetPlatform == TargetPlatform.android ||
+        defaultTargetPlatform == TargetPlatform.iOS;
     // Firebase.apps is empty in widget tests, which report Android too.
     if (kFirebaseEmulator ||
-        defaultTargetPlatform != TargetPlatform.android ||
+        !phone ||
         Firebase.apps.isEmpty) {
       return null;
     }
@@ -166,7 +200,10 @@ class AppCheckGuard {
       final token = await _getToken(forceRefresh).timeout(limit);
       return (token ?? '').isEmpty ? const AppCheckProblem('empty-token') : null;
     } catch (e) {
-      return isApp ? AppCheckProblem.ofAndroid(e) : AppCheckProblem.of(e);
+      if (!isApp) return AppCheckProblem.of(e);
+      return defaultTargetPlatform == TargetPlatform.iOS
+          ? AppCheckProblem.ofApple(e)
+          : AppCheckProblem.ofAndroid(e);
     }
   }
 }

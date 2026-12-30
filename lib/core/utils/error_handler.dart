@@ -1,6 +1,7 @@
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
+import '../services/receipt_save_failure.dart' show isLostConnectionOnIphone;
 import 'confirmed_write.dart';
 
 /// AppErrorHandler provides centralized, user-friendly Arabic error messaging
@@ -277,10 +278,13 @@ class AppErrorHandler {
     return null;
   }
 
+  static const _noServer = 'تعذر الاتصال بالخادم. تأكد من الإنترنت ثم أعد المحاولة.';
+
   /// Real Arabic reason for a failed gift claim (server English messages
   /// are translated; Arabic server messages are shown as-is).
   static String claimFailureMessage(dynamic error) {
     if (error is FirebaseFunctionsException) {
+      if (isLostConnectionOnIphone(error)) return _noServer;
       final msg = (error.message ?? '').trim();
       // Checked first: the English stock message embeds Arabic gift/branch names.
       if (claimRejectionReason(error) == 'insufficient_stock' && error.details is Map) {
@@ -302,7 +306,7 @@ class AppErrorHandler {
       if (m.contains('app check')) return 'فشل التحقق من التطبيق (App Check). أغلق التطبيق وافتحه ثم أعد المحاولة.';
       if (m.contains('nothing to claim')) return 'لا توجد هدية لصرفها لهذه الفاتورة.';
       if (error.code == 'unauthenticated') return 'انتهت جلسة الدخول. سجّل الدخول مرة أخرى ثم أعد المحاولة.';
-      if (error.code == 'unavailable' || error.code == 'deadline-exceeded') return 'تعذر الاتصال بالخادم. تأكد من الإنترنت ثم أعد المحاولة.';
+      if (error.code == 'unavailable' || error.code == 'deadline-exceeded') return _noServer;
       return 'تعذر صرف الهدية (${error.code})${msg.isNotEmpty ? ': $msg' : ''}';
     }
     return getFriendlyMessage(error, defaultMessage: 'حدث خطأ أثناء صرف الهدية');

@@ -104,6 +104,15 @@ dev_dependencies:
 dependency_overrides:
   record_ios:
     path: packages/record_ios_empty
+  # TAG-371: two packages the iPhone app never uses, but Flutter puts the iOS
+  # code of every plugin in it, dev ones too (flutter/flutter#163874). The iOS
+  # part of file_picker (admin pages only) holds location code, and Apple warned
+  # about it (90683). Patrol runs on the web only. These are copies of the same
+  # versions without the iOS part: copy again with every upgrade.
+  file_picker:
+    path: packages/file_picker_no_ios
+  patrol:
+    path: packages/patrol_web
 
 # Patrol web tests (TAG-82 PR 2): emulator-only, see patrol_test/README.md.
 patrol:

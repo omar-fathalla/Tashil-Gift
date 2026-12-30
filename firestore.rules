@@ -325,6 +325,10 @@ service cloud.firestore {
       allow get: if isAnonymous() || isAdmin();
       allow write: if isAdmin();
     }
+    match /rep_app_config/ios {
+      allow get: if isAnonymous() || isAdmin();
+      allow write: if isAdmin();
+    }
 
     match /company_gifts/{giftId} {
       allow read: if isAdmin() || sameCompany(resource.data.companySlug);

@@ -1558,10 +1558,13 @@ class _CompanyPrizesStockReportScreenState
                                               Row(
                                                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                                 children: [
-                                                  Text(
-                                                    '${isAr ? 'دفعة توريد' : 'Supply Batch'} +${batch.quantity} ${gift.isVoucher ? (isAr ? 'كارت' : 'cards') : (isAr ? 'قطعة' : 'pcs')}',
-                                                    style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 13, color: colorScheme.onSurface),
+                                                  Expanded(
+                                                    child: Text(
+                                                      '${isAr ? 'دفعة توريد' : 'Supply Batch'} +${batch.quantity} ${gift.isVoucher ? (isAr ? 'كارت' : 'cards') : (isAr ? 'قطعة' : 'pcs')}',
+                                                      style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 13, color: colorScheme.onSurface),
+                                                    ),
                                                   ),
+                                                  const SizedBox(width: 8),
                                                   Text(
                                                     _formatDate(batch.supplyDate),
                                                     style: GoogleFonts.cairo(fontSize: 11, color: colorScheme.onSurfaceVariant),
@@ -1645,9 +1648,11 @@ class _CompanyPrizesStockReportScreenState
                                             Row(
                                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                               children: [
-                                                Text(
-                                                  isAr ? m.typeLabelAr : m.typeLabelEn,
-                                                  style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 13, color: colorScheme.onSurface),
+                                                Expanded(
+                                                  child: Text(
+                                                    isAr ? m.typeLabelAr : m.typeLabelEn,
+                                                    style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 13, color: colorScheme.onSurface),
+                                                  ),
                                                 ),
                                                 Text(
                                                   '${m.quantityChange > 0 ? '+' : ''}${m.quantityChange}',
@@ -2907,9 +2912,11 @@ class _CompanyPrizesStockReportScreenState
                 children: [
                   Icon(Icons.inventory_rounded, size: 14, color: colorScheme.onSurfaceVariant),
                   const SizedBox(width: 4),
-                  Text(
-                    '${isAr ? 'الرصيد بعد الحركة:' : 'Stock After:'} ${movement.newTotal} (${movement.newAvailable} ${isAr ? 'متاح' : 'avail'})',
-                    style: GoogleFonts.cairo(fontSize: 11, fontWeight: FontWeight.w600, color: colorScheme.onSurfaceVariant),
+                  Flexible(
+                    child: Text(
+                      '${isAr ? 'الرصيد بعد الحركة:' : 'Stock After:'} ${movement.newTotal} (${movement.newAvailable} ${isAr ? 'متاح' : 'avail'})',
+                      style: GoogleFonts.cairo(fontSize: 11, fontWeight: FontWeight.w600, color: colorScheme.onSurfaceVariant),
+                    ),
                   ),
                 ],
               ),
@@ -2919,9 +2926,11 @@ class _CompanyPrizesStockReportScreenState
                   children: [
                     Icon(Icons.tag_rounded, size: 14, color: colorScheme.primary),
                     const SizedBox(width: 4),
-                    Text(
-                      '${isAr ? 'المرجع:' : 'Ref:'} ${movement.reference}',
-                      style: GoogleFonts.cairo(fontSize: 11, color: colorScheme.primary, fontWeight: FontWeight.bold),
+                    Flexible(
+                      child: Text(
+                        '${isAr ? 'المرجع:' : 'Ref:'} ${movement.reference}',
+                        style: GoogleFonts.cairo(fontSize: 11, color: colorScheme.primary, fontWeight: FontWeight.bold),
+                      ),
                     ),
                   ],
                 ),
@@ -3306,20 +3315,20 @@ class _CompanyPrizesStockReportScreenState
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        Flexible(
-                          child: Text(
-                            gift.giftName,
-                            style: GoogleFonts.cairo(
-                              fontSize: 15,
-                              fontWeight: FontWeight.bold,
-                              color: colorScheme.onSurface,
-                            ),
+                        Text(
+                          gift.giftName,
+                          style: GoogleFonts.cairo(
+                            fontSize: 15,
+                            fontWeight: FontWeight.bold,
+                            color: colorScheme.onSurface,
                           ),
                         ),
                         if (isVoucher && denom > 0) ...[
-                          const SizedBox(width: 6),
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                             decoration: BoxDecoration(
@@ -3337,7 +3346,6 @@ class _CompanyPrizesStockReportScreenState
                             ),
                           ),
                         ],
-                        const SizedBox(width: 8),
                         Container(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 8,
@@ -3374,7 +3382,6 @@ class _CompanyPrizesStockReportScreenState
                           ),
                         ),
                         if (masterGift != null && masterGift.batchCount > 1) ...[
-                          const SizedBox(width: 6),
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                             decoration: BoxDecoration(

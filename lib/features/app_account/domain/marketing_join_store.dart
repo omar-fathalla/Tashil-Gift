@@ -26,7 +26,7 @@ class JoinTicket {
 }
 
 /// The sent request, sealed with the phone's own key (the one of the waiting
-/// receipts, in the Android Keystore). A phone that cannot seal keeps it until
+/// receipts). A phone that cannot seal keeps it until
 /// the app closes; the person then signs in and is told to wait.
 class JoinStore {
   JoinStore({

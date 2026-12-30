@@ -17,7 +17,7 @@
 const { HttpsError } = require("firebase-functions/v2/https");
 const { Timestamp } = require("firebase-admin/firestore");
 const { softRateLimit, clientKey, RateLimitError } = require("./rate_limit");
-const { PEOPLE, isMarketing, credVersion } = require("./portal_people");
+const { PEOPLE, isMarketing, isManager, credVersion } = require("./portal_people");
 const { cleanId, branchGroups, groupOf, branchView, readBranches, readChains } = require("./rep_access");
 const { isCampaignRunning } = require("./public_company_slugs");
 const { isCampaignEnded, cairoDayKey, toMillis } = require("./campaign_eligibility");
@@ -326,7 +326,7 @@ async function marketingViewHandler(db, request, { now = Date.now() } = {}) {
   }
 }
 
-/** The person's branches, each once under the id that is asked with. A deleted one is left out. */
+/** Branches each once under the id that is asked with. A deleted one is left out. */
 function branchesOf(ids, { groups, chains }) {
   const seen = new Set();
   const out = [];
@@ -339,22 +339,35 @@ function branchesOf(ids, { groups, chains }) {
   return out;
 }
 
+/**
+ * The branches of the home branch's chain, home first (TAG-367). Of a home
+ * without a chain, or one that is gone, only itself.
+ */
+function chainBranches(own, directory) {
+  const home = groupOf(directory.groups, own[0]);
+  if (!home || !home.chainId) return branchesOf(own, directory);
+  const mates = directory.groups.filter((g) => g !== home && g.chainId === home.chainId).map((g) => g.chosen.id);
+  const [first, ...rest] = branchesOf([own[0], ...mates], directory);
+  return [first, ...rest.sort((a, b) => a.name.localeCompare(b.name, "ar"))];
+}
+
 async function answer(db, person, request, now) {
   const data = request.data || {};
   const action = Object.prototype.hasOwnProperty.call(ACTIONS, data.action) ? ACTIONS[data.action] : null;
   if (!action) throw new HttpsError("invalid-argument", "Unknown action.");
   const own = list(person.branchIds).map(cleanId).filter(Boolean);
+  const manager = isManager(person);
   // The app learns the person's branches from the answer, so its first call
   // names none and gets the first of them.
   const first = data.action === "campaigns" && data.branchId == null;
   const branchId = first ? own[0] : cleanId(data.branchId);
-  if (!branchId || !own.includes(branchId)) throw denied("not_your_branch");
+  if (!own.length || !branchId || !(manager || own.includes(branchId))) throw denied("not_your_branch");
   const directory = await readDirectory(db, first ? own : [branchId]);
-  const branches = branchesOf(own, directory);
+  const branches = manager ? chainBranches(own, directory) : branchesOf(own, directory);
   const group = groupOf(directory.groups, first && branches.length ? branches[0].id : branchId);
-  if (!group) throw denied("not_your_branch");
+  if (!group || (manager && !branches.some((b) => group.ids.includes(b.id)))) throw denied("not_your_branch");
   const result = await action(db, { data, group, directory, now });
-  return data.action === "campaigns" ? { ...result, branches } : result;
+  return data.action === "campaigns" ? { ...result, branches, manager } : result;
 }
 
 module.exports = { marketingViewHandler, runsIn, branchIn, stateOf, ENDED_DAYS };

@@ -5,6 +5,10 @@ library;
 
 import 'dart:async';
 
+import 'package:cloud_functions/cloud_functions.dart'
+    show FirebaseFunctionsException;
+import 'package:flutter/foundation.dart';
+
 enum ReceiptSaveFailureKind {
   alreadyUploaded,
   sessionExpired,
@@ -23,6 +27,7 @@ class ReceiptSaveFailure {
 
 /// Extracts a short error code (e.g. permission-denied) from any exception.
 String receiptErrorCode(Object error) {
+  if (isLostConnectionOnIphone(error)) return 'unavailable';
   // 2.0.151+212: timeouts report "timeout", never "unknown".
   if (error is TimeoutException) return 'timeout';
   try {
@@ -40,6 +45,15 @@ String receiptErrorCode(Object error) {
   if (s.contains('timeoutexception') || s.contains('timed out') || s.contains('deadline-exceeded')) return 'timeout';
   return 'unknown';
 }
+
+/// TAG-350: on the iPhone a server call that got no answer comes back as
+/// `unknown`, with a text in the phone's own language (the plugin names only
+/// the errors that the server sent, and our server never sends `unknown`).
+bool isLostConnectionOnIphone(Object error) =>
+    !kIsWeb &&
+    defaultTargetPlatform == TargetPlatform.iOS &&
+    error is FirebaseFunctionsException &&
+    error.code == 'unknown';
 
 bool _tooLong(Object? v, int max) => v is String && v.length > max;
 

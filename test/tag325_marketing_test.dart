@@ -18,7 +18,7 @@ import 'package:al_mraay/features/app_account/presentation/app_root.dart';
 import 'package:al_mraay/features/app_account/presentation/marketing_join_page.dart';
 import 'package:al_mraay/features/client_portal/domain/rep_access.dart';
 import 'package:al_mraay/features/client_portal/presentation/rep_home_page.dart';
-import 'package:al_mraay/features/client_portal/presentation/widgets/rep_pick_menu.dart';
+import 'package:al_mraay/features/client_portal/presentation/widgets/rep_branch_field.dart';
 import 'package:al_mraay/main_rep.dart';
 import 'package:al_mraay/features/app_account/presentation/account_delete_dialog.dart';
 import 'package:al_mraay/features/app_account/presentation/marketing_campaign_page.dart';
@@ -460,10 +460,10 @@ Future<void> _fill(
   await t.enterText(_field(E2eIds.joinPassword), password);
   // Coming back to the details, the branch is still there.
   if (branch != null && find.text(branch).evaluate().isEmpty) {
-    await t.ensureVisible(_key('${E2eIds.joinBranch}-c1'));
-    await t.enterText(_field('${E2eIds.joinBranch}-c1'), branch);
+    await t.ensureVisible(_key(E2eIds.joinBranch));
+    await t.tap(_key(E2eIds.joinBranch));
     await _settle(t);
-    await t.tap(find.widgetWithText(MenuItemButton, branch).last);
+    await t.tap(find.widgetWithText(ListTile, branch));
     await _settle(t);
   }
   await _tap(t, _key(E2eIds.joinNext));
@@ -985,7 +985,7 @@ void main() {
       await _open(t, _Backend(), join: _Join());
       await _tap(t, _key(E2eIds.accountChoice(AccountChoice.marketing.name)));
       await _tap(t, _key(E2eIds.accountNew));
-      final branches = t.widget<RepPickMenu>(_key('${E2eIds.joinBranch}-c1'));
+      final branches = t.widget<RepBranchField>(_key(E2eIds.joinBranch));
       expect(
         [for (final (_, name) in branches.options) name],
         ['سموحة', 'العجمي'],

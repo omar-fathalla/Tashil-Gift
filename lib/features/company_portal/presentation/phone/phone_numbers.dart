@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/design/bidi.dart';
 import '../../../../core/design/tokens.dart';
+import '../../../../core/localization/app_strings.dart';
 import '../../../../core/services/daily_sales_aggregation_service.dart';
 import '../../../admin/domain/event_model.dart';
 import '../../../client_portal/presentation/widgets/rep_message.dart';
@@ -28,6 +29,10 @@ enum PhonePage {
   /// The page can show one day.
   final bool hasDay;
 }
+
+/// The name of a page that opens from the menu.
+String phoneExtraName(AppStrings strings, PhonePage page) =>
+    page == PhonePage.vouchers ? strings.phoneVouchers : strings.phoneStock;
 
 /// What is picked above the numbers.
 typedef PhoneFilters = ({PortalBranchOption? branch, DateTime? day});
@@ -165,8 +170,6 @@ List<Widget> _sales(CompanyPhoneData data, EventModel event, PhoneFilters filter
   final branches = BranchSalesReport.consolidate(
     data.sales(event, branch: filters.branch, day: phoneDayKey(filters.day)).records,
     isAr: s.isAr,
-    // As on the product company's portal, one row per branch code.
-    byBranchId: true,
   );
   if (branches.isEmpty) return [_empty(s.phoneNothing)];
   return [

@@ -12,5 +12,22 @@ import UIKit
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    // TAG-350: the screen stays on while a receipt is read and saved. Dart
+    // counts who still needs it (lib/core/utils/screen_wake_lock_stub.dart).
+    FlutterMethodChannel(
+      name: "tashil/screen_awake",
+      binaryMessenger: engineBridge.applicationRegistrar.messenger()
+    ).setMethodCallHandler { call, result in
+      switch call.method {
+      case "acquire":
+        UIApplication.shared.isIdleTimerDisabled = true
+        result(nil)
+      case "release":
+        UIApplication.shared.isIdleTimerDisabled = false
+        result(nil)
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
   }
 }

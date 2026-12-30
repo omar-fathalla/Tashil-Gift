@@ -19,6 +19,7 @@ import '../../../core/utils/file_download_helper.dart';
 import '../../../core/localization/locale_provider.dart';
 import '../../../core/localization/app_strings.dart';
 import '../../admin/domain/event_model.dart';
+import '../../admin/domain/retail_chain_model.dart';
 import '../../admin/domain/company_gift_model.dart';
 import '../domain/branch_sales_report.dart';
 import '../domain/daily_branch_sales_model.dart';
@@ -55,6 +56,21 @@ class _DailyBranchSalesScreenState extends ConsumerState<DailyBranchSalesScreen>
 
   /// The brand portal's branches; null in the other portals and the admin.
   PortalBranchIndex? _portalIndex;
+
+  /// TAG-348: the same index built here for the portals without one, so a
+  /// receipt's branch is never guessed from part of a name.
+  final _ownIndex = Memo<PortalBranchIndex>();
+
+  /// The company's whole campaign list, or the locked campaign alone.
+  PortalBranchIndex get _index =>
+      _portalIndex ??
+      _ownIndex.of([_queries.docs('events'), _branches, widget.lockedEventId], () {
+        final events = BranchSalesReport.companyEvents(_queries.docs('events') ?? const [], widget.lockedEventId);
+        return PortalBranchIndex.build(
+          events,
+          chainBranches: PortalBranchIndex.chainBranchesFrom(events, _branches),
+        );
+      });
 
   @override
   void didChangeDependencies() {
@@ -94,14 +110,18 @@ class _DailyBranchSalesScreenState extends ConsumerState<DailyBranchSalesScreen>
 
   /// branch id (lower-case) -> retail chain name from the branch doc.
   Map<String, String> _branchChainById = const {};
+
+  /// Every branch document; empty until read, and when the read failed.
+  List<BranchModel> _branches = const [];
   bool _branchChainsRequested = false;
 
   void _ensureBranchChains() {
     if (_branchChainsRequested) return;
     _branchChainsRequested = true;
-    ref.read(retailChainsServiceProvider).getAllBranches().then((branches) {
+    ref.read(retailChainsServiceProvider).getAllBranches(withDuplicates: true).then((branches) {
       if (!mounted) return;
       setState(() {
+        _branches = branches;
         _branchChainById = {
           for (final b in branches)
             if (b.id.trim().isNotEmpty && b.retailChainName.trim().isNotEmpty)
@@ -563,7 +583,7 @@ class _DailyBranchSalesScreenState extends ConsumerState<DailyBranchSalesScreen>
       _selectedEventId,
       _isAllDays ? null : _formatDateStr(_selectedDate),
       _portalBranch?.cacheKey,
-      _portalIndex?.signature,
+      _index.signature,
     ], () => BranchSalesReport.compute(
           eventDocs: _queries.docs('events') ?? const [],
           giftDocs: _queries.docs('gifts') ?? const [],
@@ -574,7 +594,7 @@ class _DailyBranchSalesScreenState extends ConsumerState<DailyBranchSalesScreen>
           eventId: _selectedEventId,
           day: _isAllDays ? null : _formatDateStr(_selectedDate),
           portalBranch: _portalBranch,
-          portalIndex: _portalIndex,
+          portalIndex: _index,
         ));
     return _buildContent(
       context: context,
@@ -673,7 +693,6 @@ class _DailyBranchSalesScreenState extends ConsumerState<DailyBranchSalesScreen>
       consolidatedRecords = BranchSalesReport.consolidate(
         filteredRecords,
         isAr: isAr,
-        byBranchId: _portalIndex != null,
       );
     } else {
       consolidatedRecords = filteredRecords;

@@ -1533,6 +1533,12 @@ class AppStrings {
     en: "Couldn't open the camera or the photo. Try again or pick from the gallery.",
     hi: 'कैमरा या फ़ोटो नहीं खुल सका। दोबारा कोशिश करें या गैलरी से चुनें।',
   );
+  // TAG-350: the iPhone app was refused the camera.
+  String get cameraRefusedAlert => _t(
+    ar: 'الكاميرا مقفولة للتطبيق. افتحها من إعدادات الموبايل.',
+    en: "The camera is off for this app. Turn it on in the phone's settings.",
+    hi: 'इस ऐप के लिए कैमरा बंद है। फ़ोन की सेटिंग्स से चालू करें।',
+  );
   // TAG-300: a newer version is live and the page updates before the photo.
   String get updatingPageNotice => _t(
     ar: 'فيه نسخة أحدث، بنحدّث الصفحة. اسم ورقم العميل محفوظين، صوّر الفاتورة بعد ما تفتح.',
@@ -1767,10 +1773,10 @@ class AppStrings {
   );
   String get repUpdateNow => _t(ar: 'حدّث', en: 'Update', hi: 'अपडेट करें');
   String get repUpdateLater => _t(ar: 'بعدين', en: 'Later', hi: 'बाद में');
-  String get repUpdateNoStore => _t(
-    ar: 'المتجر ما فتحش. افتح Google Play وحدّث Tashil Gift من هناك.',
-    en: 'The store did not open. Open Google Play and update Tashil Gift there.',
-    hi: 'स्टोर नहीं खुला। Google Play खोलें और वहाँ Tashil Gift अपडेट करें।',
+  String repUpdateNoStore(String store) => _t(
+    ar: 'المتجر ما فتحش. افتح $store وحدّث Tashil Gift من هناك.',
+    en: 'The store did not open. Open $store and update Tashil Gift there.',
+    hi: 'स्टोर नहीं खुला। $store खोलें और वहाँ Tashil Gift अपडेट करें।',
   );
   String get repUpdateOfferTitle =>
       _t(ar: 'فيه نسخة جديدة', en: 'New version', hi: 'नया वर्शन');
@@ -1794,9 +1800,17 @@ class AppStrings {
   String get usersSearchBranch => _t(ar: 'اسم أو رقم أو فرع', en: 'Name, number or branch', hi: 'नाम, नंबर या शाखा');
   String get usersBranches => _t(ar: 'الفروع', en: 'Branches', hi: 'शाखाएँ');
   String get usersChain => _t(ar: 'السلسلة', en: 'Chain', hi: 'चेन');
-  String get usersAddBranch => _t(ar: 'ضيف فرع', en: 'Add branch', hi: 'शाखा जोड़ें');
-  String get usersRemoveBranch => _t(ar: 'شيل الفرع', en: 'Remove branch', hi: 'शाखा हटाएँ');
-  String get usersNeedBranch => _t(ar: 'لازم فرع واحد على الأقل.', en: 'At least one branch is needed.', hi: 'कम से कम एक शाखा चाहिए।');
+  // TAG-367: the two kinds of branch marketing.
+  String get usersKind => _t(ar: 'النوع', en: 'Kind', hi: 'प्रकार');
+  String usersMarketingKind(bool manager) => manager
+      ? _t(ar: 'مدير تسويق الفرع', en: 'Branch marketing manager', hi: 'शाखा मार्केटिंग मैनेजर')
+      : _t(ar: 'موظف تسويق الفرع', en: 'Branch marketing staff', hi: 'शाखा मार्केटिंग कर्मचारी');
+  String usersMarketingKindShort(bool manager) => manager
+      ? _t(ar: 'مدير', en: 'Manager', hi: 'मैनेजर')
+      : _t(ar: 'موظف', en: 'Staff', hi: 'कर्मचारी');
+  String usersMarketingSees(bool manager) => manager
+      ? _t(ar: 'بيشوف كل فروع السلسلة', en: 'Sees every branch of the chain', hi: 'चेन की सभी शाखाएँ देखते हैं')
+      : _t(ar: 'بيشوف فرعه بس', en: 'Sees their own branch only', hi: 'सिर्फ़ अपनी शाखा देखते हैं');
   String get usersSearch => _t(ar: 'اسم أو رقم أو شركة', en: 'Name, number or company', hi: 'नाम, नंबर या कंपनी');
   String get usersCompany => _t(ar: 'الشركة', en: 'Company', hi: 'कंपनी');
   String get usersCompanies => _t(ar: 'الشركات', en: 'Companies', hi: 'कंपनियाँ');
@@ -6776,11 +6790,8 @@ class AppStrings {
   String get phoneReceipts => _t(ar: 'الفواتير', en: 'Receipts', hi: 'रसीदें');
   String get phoneSales => _t(ar: 'المبيعات', en: 'Sales', hi: 'बिक्री');
   String get phoneBalances => _t(ar: 'الأرصدة', en: 'Balances', hi: 'शेष');
-  String get phoneMore => _t(ar: 'المزيد', en: 'More', hi: 'अधिक');
   String get phoneVouchers => _t(ar: 'الفواتشر', en: 'Vouchers', hi: 'वाउचर');
   String get phoneStock => _t(ar: 'مخزون الهدايا', en: 'Gift stock', hi: 'उपहार स्टॉक');
-  String get phoneSettings => _t(ar: 'الإعدادات', en: 'Settings', hi: 'सेटिंग');
-  String get phoneDark => _t(ar: 'الوضع الغامق', en: 'Dark mode', hi: 'डार्क मोड');
   String get phoneCampaign => _t(ar: 'الحملة', en: 'Campaign', hi: 'अभियान');
   String get phoneAllCampaigns => _t(ar: 'كل الحملات', en: 'All campaigns', hi: 'सभी अभियान');
   String get phoneCampaignsTotal => _t(ar: 'إجمالي الحملات', en: 'All campaigns together', hi: 'सभी अभियानों का योग');

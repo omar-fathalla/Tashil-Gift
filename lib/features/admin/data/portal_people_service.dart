@@ -44,6 +44,9 @@ class PortalGrant {
 /// A branch as the server names it; one that is gone shows its id.
 typedef PortalBranch = ({String id, String name, String chain});
 
+/// The branch of one marketing person, and which of the two kinds they are.
+typedef MarketingPlace = ({PortalBranch branch, bool manager});
+
 /// A chain and its branches, to pick from.
 typedef PortalChain = ({String id, String name, List<PortalBranch> branches});
 
@@ -76,6 +79,7 @@ class PortalPerson {
       active = json['status'] == 'approved',
       companies = _grants(json['companies']),
       branches = _branches(json['branches']),
+      manager = json['manager'] == true,
       lastLoginAt = _time(json['lastLoginAt']);
 
   final String id;
@@ -86,8 +90,10 @@ class PortalPerson {
   final bool active;
   final Map<String, PortalGrant> companies;
 
-  /// Of branch marketing, who has no company.
+  /// Of branch marketing, who has no company. A [manager]'s home branch: they
+  /// see its whole chain (TAG-367).
   final List<PortalBranch> branches;
+  final bool manager;
   final DateTime? lastLoginAt;
 
   bool get canEdit => companies.values.any((g) => g.canEdit);
@@ -159,6 +165,8 @@ class PeopleLogLine {
       after = _grants((json['after'] as Map?)?['companies']),
       branchesBefore = _branches((json['before'] as Map?)?['branches']),
       branchesAfter = _branches((json['after'] as Map?)?['branches']),
+      managerBefore = (json['before'] as Map?)?['manager'] as bool?,
+      managerAfter = (json['after'] as Map?)?['manager'] as bool?,
       companySlug = (json['after'] as Map?)?['companySlug'] as String?,
       at = _time(json['at']);
 
@@ -171,6 +179,10 @@ class PeopleLogLine {
   final Map<String, PortalGrant> after;
   final List<PortalBranch> branchesBefore;
   final List<PortalBranch> branchesAfter;
+
+  /// Null on the lines of before TAG-367.
+  final bool? managerBefore;
+  final bool? managerAfter;
 
   /// Of an invitation or a refused request.
   final String? companySlug;
@@ -229,15 +241,15 @@ class PortalPeopleService {
 
   Future<bool> approve(String requestId, String companySlug) =>
       _change('approve', {'requestId': requestId, 'companySlugs': [companySlug]});
-  Future<bool> approveMarketing(String requestId, List<PortalBranch> branches) =>
-      _change('approve', {'requestId': requestId, 'branchIds': [for (final b in branches) b.id]});
+  Future<bool> approveMarketing(String requestId, MarketingPlace place) =>
+      _change('approve', {'requestId': requestId, 'branchIds': [place.branch.id], 'manager': place.manager});
   Future<bool> reject(String requestId) => _change('reject', {'requestId': requestId});
   Future<bool> update(String personId, Map<String, PortalGrant> companies) => _change('update', {
     'personId': personId,
     'companies': {for (final e in companies.entries) e.key: e.value.toJson()},
   });
-  Future<bool> updateBranches(String personId, List<PortalBranch> branches) =>
-      _change('updateBranches', {'personId': personId, 'branchIds': [for (final b in branches) b.id]});
+  Future<bool> updateMarketing(String personId, MarketingPlace place) =>
+      _change('updateBranches', {'personId': personId, 'branchIds': [place.branch.id], 'manager': place.manager});
   Future<bool> disable(String personId) => _change('disable', {'personId': personId});
   Future<bool> enable(String personId) => _change('enable', {'personId': personId});
   Future<bool> remove(String personId) => _change('remove', {'personId': personId});

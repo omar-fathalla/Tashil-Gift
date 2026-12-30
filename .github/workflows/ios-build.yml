@@ -1,7 +1,8 @@
 # TAG-349: the rep app's iPhone dev build still builds, asks for no new
 # permission and holds no microphone code. No signing, no secret, nothing is
 # uploaded to Apple. Runs only when a file that shapes the iOS build changed;
-# the Dart code itself is covered by checks.yml.
+# the Dart code itself is covered by checks.yml. TAG-350 adds the Swift test of
+# the waiting receipts.
 name: ios-build
 
 on:
@@ -41,6 +42,13 @@ jobs:
 
       - name: iOS checks, their own tests
         run: python3 -m unittest discover -s tool/ci -p "test_check_ios_app.py"
+
+      - name: Waiting receipts are sealed and opened (TAG-350)
+        working-directory: packages/rep_queue_native/ios
+        run: |
+          swiftc -parse-as-library rep_queue_native/Sources/rep_queue_native/RepQueueCipher.swift \
+            tests/cipher_test.swift -o "$RUNNER_TEMP/cipher_test"
+          "$RUNNER_TEMP/cipher_test"
 
       - name: Flutter version from .fvmrc
         id: flutter

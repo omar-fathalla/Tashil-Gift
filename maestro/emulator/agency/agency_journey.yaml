@@ -46,7 +46,7 @@ env:
 - extendedWaitUntil:
     visible: ".*•.*بوابة شركة الدعاية والعمليات.*"
     timeout: 60000
-- assertNotVisible: "تسجيل الدخول للبوابة"
+- assertNotVisible: "تسجيل الدخول"
 - extendedWaitUntil:
     visible: ".*520(\\.0)? ج\\.م.*"
     timeout: 45000
@@ -106,5 +106,5 @@ env:
     centerElement: true
 - tapOn: "(?s)(.*\\s)?تسجيل الخروج من البوابة(\\s.*)?"
 - extendedWaitUntil:
-    visible: "تسجيل الدخول للبوابة"
+    visible: "تسجيل الدخول"
     timeout: 30000

@@ -1,0 +1,45 @@
+# patrol 4.12.0 from pub.dev (Apache 2.0), web part only (TAG-371).
+# lib/ and web_runner/ are untouched copies; web_runner's own tests are left out.
+name: patrol
+description: >
+  A powerful, multiplatform E2E UI testing framework for Flutter apps that
+  overcomes the limitations of integration_test by handling native interactions.
+version: 4.12.0
+publish_to: none
+homepage: https://patrol.leancode.co
+repository: https://github.com/leancodepl/patrol/tree/master/packages/patrol
+issue_tracker: https://github.com/leancodepl/patrol/issues
+documentation: https://patrol.leancode.co
+topics:
+  - test
+  - integration-test
+  - ui-test
+  - e2e
+  - native-automation
+
+environment:
+  sdk: '>=3.8.0 <4.0.0'
+  flutter: '>=3.32.0'
+
+dependencies:
+  boolean_selector: ^2.1.1
+  equatable: '>=2.1.0 <4.0.0'
+  flutter:
+    sdk: flutter
+  flutter_test:
+    sdk: flutter
+  http: '^1.1.0'
+  http_multi_server: ^3.2.2
+  json_annotation: ^4.9.0
+  meta: ^1.10.0
+  patrol_finders: ^3.6.0
+  patrol_log: ^0.10.2
+  shelf: ^1.4.1
+  test_api: '^0.7.0'
+  vm_service: ^15.0.0
+  web: ^1.0.0
+
+flutter:
+  plugin:
+    platforms:
+      web:
