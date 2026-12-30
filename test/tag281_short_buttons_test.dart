@@ -152,12 +152,13 @@ void main() {
       final q = RepQueueStrings(lang == 'ar');
       for (final b in [
         s.repAppGallery, s.repAppNextPart, s.repAppClear, s.repSignInByLink, s.repSignInRetry,
-        s.repEntrySubmit, s.repCompaniesRefresh, s.repChangeBranch, s.repChangeCompany, s.repSwitchCompany,
+        s.repEntrySubmit, s.repCompaniesRefresh, s.repChangeBranch, s.repChangeCompany, s.repSwitchCompany, s.repSignOut,
+        s.repLogToday(app: true), s.repLogDate(app: true), s.repLogAllDays(app: true),
         s.repOpenLinkStay, s.repOpenLinkGo, s.repLeaveScanLeave, s.repLeaveScanStay,
         s.repChancesCancelledOk, s.branchFirstChange, s.branchPinOfferNo, s.branchPinOfferYes,
         s.repBranchClear, s.repBranchContinue, s.repGuidePrizesBtn, s.repGuideInvoicesBtn,
         q.checkYes, q.photographAgain, q.told, q.unreadableOk, q.customerHere, q.call, q.close,
-        q.actionOpen, q.actionCheck, q.actionWhy, q.tryAgain, q.goOn, q.cancel, q.ok,
+        q.actionOpen, q.actionCheck, q.tryAgain, q.goOn, q.cancel, q.ok,
       ]) {
         expect(_words(b), inInclusiveRange(1, 2), reason: b);
       }

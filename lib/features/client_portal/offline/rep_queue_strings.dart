@@ -116,21 +116,24 @@ class RepQueueStrings {
   String get customer => _('عميل', 'Customer');
   String tail(String digits) => _('آخر 3 أرقام ${Bidi.ltr(digits)}', 'Phone ends with $digits');
 
-  String get statusWaiting => _('مستنية دورها', 'Waiting its turn');
-  String get statusWaitingNet => _('مستنية النت', 'Waits for the internet');
-  String get statusSending => _('بتتبعت دلوقتي', 'Being sent now');
-  String get statusPaused =>
-      _('لسه ما اتقبلتش، هنجرّب تاني', 'Not taken yet, we will try again');
-  String get statusArrived => _('وصلت', 'Arrived');
-  String get statusAccepted => _('اتقبلت، مستنية العميل', 'Accepted, waits for the customer');
-  String get statusStock => _('مستنية رصيد', 'Waits for stock');
-  String get statusRefused => _('اترفضت', 'Refused');
-  String get statusDuplicate => _('اترفعت قبل كده', 'Already uploaded');
-  String get statusLate => _('وصلت متأخر', 'Arrived late');
-  String get statusWrongRep => _('مش هينفع تتبعت', 'Cannot be sent');
+  // One short line under each customer: what happens next, or what is wrong.
+  String get lineWaiting => _('مستنية دورها، هتتبعت لوحدها', 'Waiting its turn, sent on its own');
+  String get lineWaitingNet =>
+      _('مفيش نت، هتتبعت لوحدها', 'No internet, sent on its own when it is back');
+  String get lineSending => _('بتتبعت دلوقتي', 'Being sent now');
+  String get linePaused => _('لسه ما اتقبلتش، هنجرّب تاني', 'Not taken yet, we will try again');
+  String get lineArrived => _('وصلت، ولسه ما اتفحصتش', 'Arrived, not checked yet');
+  String get lineAccepted =>
+      _('اتقبلت، مستنية العميل ييجي يلعب', 'Accepted, waits for the customer to play');
+  String get lineStock =>
+      _('الفرع مفيهوش رصيد هدايا دلوقتي', 'The branch has no gifts right now');
+  String get lineDuplicate => _('اترفعت قبل كده', 'Already uploaded');
+  String get lineEnded =>
+      _('وصلت بعد ما الحملة خلصت', 'Arrived after the campaign ended');
+  String get lineRefused => _('اترفضت', 'Refused');
+  String get lineWrongRep => _('مش هينفع تتبعت', 'Cannot be sent');
   String get actionOpen => _('افتح', 'Open');
   String get actionCheck => _('افحصها', 'Check it');
-  String get actionWhy => _('السبب', 'Why');
 
   // One receipt.
   String receiptOf(String name) => _('فاتورة ${Bidi.auto(name)}', 'Receipt of ${Bidi.auto(name)}');

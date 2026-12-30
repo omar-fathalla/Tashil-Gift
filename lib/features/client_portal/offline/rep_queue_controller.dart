@@ -196,6 +196,9 @@ class RepQueueController extends ChangeNotifier with WidgetsBindingObserver impl
   @override
   int get notSent => _items.where((i) => i.status.notSent).length;
 
+  @override
+  int get unfinished => _items.where((i) => !i.status.isFinal).length;
+
   /// Nothing is being sent: the server took none of the unsent ones yet (TAG-302).
   bool get allPaused =>
       notSent > 0 &&
@@ -354,6 +357,24 @@ class RepQueueController extends ChangeNotifier with WidgetsBindingObserver impl
       debugPrint('[RepQueue] phone not read: ${e.runtimeType}');
       return null;
     }
+  }
+
+  /// Receipts kept by an older version have no number on the phone: one read
+  /// each, then it is kept (TAG-314).
+  Future<void> _fillPhones() async {
+    if (!_online || _disposed) return;
+    final read = await Future.wait([
+      for (final item in _items)
+        if (item.phone == null) phoneOf(item).then((phone) => (item.id, phone)),
+    ]);
+    if (_disposed) return;
+    var any = false;
+    for (final (id, phone) in read) {
+      if (phone == null || phone.isEmpty) continue;
+      any = true;
+      await _quietly('phone', () => store.update(id, (i) => i.phone = phone));
+    }
+    if (any) await _reload();
   }
 
   /// Leaves every page above the rep screen and hands it the receipt.
@@ -519,7 +540,7 @@ class RepQueueController extends ChangeNotifier with WidgetsBindingObserver impl
 
   @override
   void openList(BuildContext context, {required bool Function() formStarted}) {
-    unawaited(_reload());
+    unawaited(_reload().then((_) => _fillPhones()));
     unawaited(send());
     unawaited(
       pushQueuePage<void>(context, (_) => RepQueueListPage(queue: this, formStarted: formStarted)),

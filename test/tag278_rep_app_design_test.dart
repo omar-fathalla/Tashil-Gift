@@ -2,6 +2,7 @@
 // and chances card. The web link keeps its look.
 import 'dart:io';
 
+import 'package:al_mraay/core/constants/country_currency_config.dart';
 import 'package:al_mraay/core/constants/app_version_config.dart';
 import 'package:al_mraay/core/localization/app_strings.dart';
 import 'package:al_mraay/core/services/e2e_semantics.dart';
@@ -418,7 +419,7 @@ void main() {
       testWidgets('TAG-283: the version stays at the bottom at $size in $lang', (t) async {
         await _open(t, size: size, lang: lang, text: size.width < 400 ? 1.5 : 1);
         await _menu(t);
-        final version = find.text(AppVersionConfig.fullBuildDisplay);
+        final version = find.text(AppVersionConfig.versionDisplay);
         final bottom = t.getRect(version).bottom;
         expect(size.height - bottom, inInclusiveRange(0, 24));
         expect(t.renderObject<RenderParagraph>(version).didExceedMaxLines, isFalse);
@@ -443,6 +444,14 @@ void main() {
       await _settle(t);
       expect(c.read(themeModeProvider), ThemeMode.dark);
       expect(find.text('الإصدار'), findsNothing);
+      expect(find.text('English'), findsNothing, reason: 'TAG-314: one line until it is tapped');
+      await t.tap(_key(E2eIds.repCountry));
+      await _settle(t);
+      await t.tap(find.textContaining('السعودية').last);
+      await _settle(t);
+      expect(c.read(activeCountryProvider).code, 'SA');
+      await t.tap(_key(E2eIds.repLanguage));
+      await _settle(t);
       await t.tap(find.text('English'));
       await _settle(t);
       expect(c.read(localeProvider).languageCode, 'en');

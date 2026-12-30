@@ -63,6 +63,7 @@ class ButtonGroupItem<T> {
     this.label,
     this.icon,
     this.tooltip,
+    this.flex = 1,
   }) : assert(label != null || icon != null);
 
   final T value;
@@ -71,6 +72,9 @@ class ButtonGroupItem<T> {
 
   /// Required for icon-only items (accessibility).
   final String? tooltip;
+
+  /// Share of the width when the group expands.
+  final int flex;
 }
 
 class ButtonGroup<T> extends StatefulWidget {
@@ -100,7 +104,7 @@ class ButtonGroup<T> extends StatefulWidget {
   /// When true, the last selected button cannot be unselected.
   final bool selectionRequired;
 
-  /// Stretch to the available width, buttons sharing it equally.
+  /// Stretch to the available width, shared by [ButtonGroupItem.flex].
   final bool expand;
 
   @override
@@ -247,7 +251,7 @@ class _ButtonGroupState<T> extends State<ButtonGroup<T>> {
         );
       }
       if (i > 0) children.add(SizedBox(width: gap));
-      children.add(widget.expand ? Expanded(child: button) : button);
+      children.add(widget.expand ? Expanded(flex: item.flex, child: button) : button);
     }
 
     return Row(

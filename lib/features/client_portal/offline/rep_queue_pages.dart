@@ -62,39 +62,50 @@ String lastPlayDayOf(RepQueueItem item) {
   return _day(DateTime(last.year, last.month, last.day + kPlayDaysAfterCampaignEnd));
 }
 
-/// The look of a status, on the list and on the receipt's own page.
-(IconData, String, Color, Color) _look(
+/// The look of a receipt: its icon, one line on what happens next or what is
+/// wrong, and the line's colour. [onItsPage]: the page has its own heading
+/// with the reason, so the line does not say it again.
+(IconData, String, Color) _look(
   BuildContext context,
   RepQueueStrings s,
-  RepQueueStatus status, {
+  RepQueueItem item, {
   required bool online,
+  RepQueueStatus? status,
+  bool onItsPage = false,
 }) {
   final cs = Theme.of(context).colorScheme;
-  final m = TashilSemanticColors.of(context);
-  final good = (m.successContainer, m.onSuccessContainer);
-  final warn = (m.warningContainer, m.onWarningContainer);
-  final going = (cs.secondaryContainer, cs.onSecondaryContainer);
-  final bad = (cs.errorContainer, cs.onErrorContainer);
-  final quiet = (cs.surfaceContainerLow, cs.onSurfaceVariant);
-  final (icon, text, (back, front)) = switch (status) {
-    RepQueueStatus.waiting => (
-      Icons.schedule,
-      online ? s.statusWaiting : s.statusWaitingNet,
-      quiet,
+  final (icon, text) = switch (status ?? item.status) {
+    RepQueueStatus.waiting => (Icons.schedule, online ? s.lineWaiting : s.lineWaitingNet),
+    RepQueueStatus.sending => (Icons.sync, s.lineSending),
+    RepQueueStatus.campaignPaused => (Icons.pause_circle_outline, s.linePaused),
+    RepQueueStatus.arrived => (Icons.cloud_done_outlined, s.lineArrived),
+    RepQueueStatus.accepted => (Icons.redeem, s.lineAccepted),
+    RepQueueStatus.waitingStock => (Icons.inventory_2_outlined, s.lineStock),
+    RepQueueStatus.refused => (
+      Icons.close,
+      onItsPage ? s.lineRefused : _orElse(item.reason, s.refusedTitle),
     ),
-    RepQueueStatus.sending => (Icons.sync, s.statusSending, going),
-    RepQueueStatus.campaignPaused => (Icons.pause_circle_outline, s.statusPaused, warn),
-    RepQueueStatus.arrived => (Icons.cloud_done_outlined, s.statusArrived, going),
-    RepQueueStatus.accepted => (Icons.redeem, s.statusAccepted, good),
-    RepQueueStatus.waitingStock => (Icons.inventory_2_outlined, s.statusStock, warn),
-    RepQueueStatus.refused => (Icons.close, s.statusRefused, bad),
-    RepQueueStatus.duplicate => (Icons.content_copy, s.statusDuplicate, bad),
-    RepQueueStatus.campaignEnded => (Icons.event_busy, s.statusLate, bad),
-    RepQueueStatus.wrongRep => (Icons.no_accounts_outlined, s.statusWrongRep, bad),
+    RepQueueStatus.duplicate => (Icons.content_copy, s.lineDuplicate),
+    RepQueueStatus.campaignEnded => (Icons.event_busy, s.lineEnded),
+    RepQueueStatus.wrongRep => (
+      Icons.no_accounts_outlined,
+      onItsPage ? s.lineWrongRep : s.wrongRepTitle,
+    ),
   };
-  return (icon, text, back, front);
+  final color = switch (status ?? item.status) {
+    RepQueueStatus.accepted => TashilSemanticColors.of(context).success,
+    RepQueueStatus.waitingStock => cs.error,
+    final other when other.isFinal => cs.error,
+    _ => cs.onSurfaceVariant,
+  };
+  return (icon, text, color);
 }
 
+String _orElse(String? text, String other) =>
+    text == null || text.trim().isEmpty ? other : text;
+
+/// The customer's name and phone in a light weight, and one small line under
+/// them (TAG-314).
 class _CustomerCard extends StatelessWidget {
   const _CustomerCard({
     required this.item,
@@ -106,18 +117,36 @@ class _CustomerCard extends StatelessWidget {
 
   final RepQueueItem item;
   final RepQueueStrings strings;
-  final (IconData, String, Color, Color) look;
+  final (IconData, String, Color) look;
   final List<SummaryFact> facts;
   final Widget? action;
 
   @override
   Widget build(BuildContext context) {
-    final (icon, text, back, front) = look;
+    final (icon, text, color) = look;
+    final tt = Theme.of(context).textTheme;
+    final name = item.name.isEmpty ? strings.customer : item.name;
+    final phone = item.phone;
     return SummaryCard(
       icon: icon,
-      title: item.name.isEmpty ? strings.customer : item.name,
-      subtitle: strings.tail(item.phoneTail),
-      labels: [SummaryLabel(text, container: back, onContainer: front)],
+      title: name,
+      content: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(name, style: tt.bodyLarge, maxLines: 1, overflow: TextOverflow.ellipsis),
+          Text(
+            phone == null || phone.isEmpty ? strings.tail(item.phoneTail) : Bidi.ltr(phone),
+            style: tt.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+          ),
+          const SizedBox(height: TashilSpacing.xs),
+          Text(
+            text,
+            style: tt.bodySmall?.copyWith(color: color),
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ],
+      ),
       facts: facts,
       action: action,
     );
@@ -280,7 +309,6 @@ class RepQueueKeptPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final m = TashilSemanticColors.of(context);
     // The rep says it to the customer, then taps: back does not skip it.
     return PopScope(
       canPop: false,
@@ -294,8 +322,7 @@ class RepQueueKeptPage extends StatelessWidget {
             look: (
               Icons.schedule,
               strings.notAcceptedYet,
-              m.warningContainer,
-              m.onWarningContainer,
+              Theme.of(context).colorScheme.onSurfaceVariant,
             ),
           ),
           _gap,
@@ -356,7 +383,7 @@ class RepQueueListPage extends StatelessWidget {
             _CustomerCard(
               item: item,
               strings: s,
-              look: _look(context, s, item.status, online: queue.online),
+              look: _look(context, s, item, online: queue.online),
               action: switch (item.status) {
                 RepQueueStatus.waiting ||
                 RepQueueStatus.sending ||
@@ -365,11 +392,7 @@ class RepQueueListPage extends StatelessWidget {
                   onPressed: () => _open(context, item.id),
                   child: Text(s.actionCheck),
                 ),
-                RepQueueStatus.accepted || RepQueueStatus.waitingStock => TextButton(
-                  onPressed: () => _page(context, item.id),
-                  child: Text(s.actionOpen),
-                ),
-                _ => TextButton(onPressed: () => _page(context, item.id), child: Text(s.actionWhy)),
+                _ => TextButton(onPressed: () => _page(context, item.id), child: Text(s.actionOpen)),
               },
             ),
         ],
@@ -511,7 +534,14 @@ class _RepQueueItemPageState extends State<RepQueueItemPage> {
           _CustomerCard(
             item: item,
             strings: s,
-            look: _look(context, s, status, online: queue.online),
+            look: _look(
+              context,
+              s,
+              item,
+              status: status,
+              online: queue.online,
+              onItsPage: true,
+            ),
             facts: facts,
           ),
           _gap,
