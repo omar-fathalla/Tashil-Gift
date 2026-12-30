@@ -204,11 +204,26 @@ test("gifts handed out: the branches and the unknown receipts add up to the admi
 
 test("only the person's own branches and campaigns", opts, async () => {
   const token = await marketing("t323-m6", ["t323-a1"]);
-  for (const branchId of ["t323-b1", "t323-a2", NAMES.b1, "", undefined]) await refused(token, { action: "campaigns", branchId }, "not_your_branch");
+  for (const branchId of ["t323-b1", "t323-a2", NAMES.b1, ""]) await refused(token, { action: "campaigns", branchId }, "not_your_branch");
+  for (const action of ["receipts", "receipt", "spend"]) {
+    await refused(token, { action, branchId: undefined, campaignId: "t323-both", receiptId: "t323-r1", period: "all" }, "not_your_branch");
+  }
   for (const campaignId of ["t323-onlyb", "t323-old", "none"]) {
     await refused(token, { action: "receipts", campaignId }, "not_in_branch");
     await refused(token, { action: "spend", campaignId, period: "all" }, "not_in_branch");
   }
+});
+
+test("TAG-325: the first call names no branch and gets the person's branches", opts, async () => {
+  const token = await marketing("t325-m1", ["t323-gone", "t323-b1", "t323-a1"]);
+  const first = await view(token, "campaigns", { branchId: undefined });
+  assert.deepEqual(first.branches.map((b) => b.id), ["t323-b1", "t323-a1"]);
+  assert.ok(first.branches.every((b) => b.name && b.chainId === "t323"));
+  assert.deepEqual(first, await view(token, "campaigns", { branchId: "t323-b1" }));
+  assert.equal("branches" in (await view(token, "receipts", { branchId: "t323-a1" })), false);
+
+  const none = await marketing("t325-m2", ["t323-gone"]);
+  await refused(none, { action: "campaigns", branchId: undefined }, "not_your_branch");
 });
 
 test("a changed branch, a new password and a stopped account count from the next call", opts, async () => {
