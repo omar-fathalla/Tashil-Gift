@@ -83,6 +83,11 @@ function throttleKeys(identifier, ip) {
   };
 }
 
+/** Firestore gave up on a transaction because others kept writing its docs. */
+function isContention(err) {
+  return Boolean(err) && (err.code === 10 || err.code === "aborted");
+}
+
 function ms(v) {
   if (!v) return 0;
   if (typeof v.toMillis === "function") return v.toMillis();
@@ -215,16 +220,23 @@ async function beginLoginAttempt({ db, identifier, ip, now = Date.now() }) {
 /**
  * Successful login: clear the username+IP doc and refund this attempt on the
  * global username counter (which is otherwise left as is, see above).
+ * The password was right, so counters that are too busy to update never fail
+ * the sign-in (TAG-354): they only stay higher until the next one or their end.
  */
 async function recordLoginSuccess({ db, userIpKey, userKey, now = Date.now() }) {
   const col = db.collection(COLLECTION);
   const uRef = col.doc(userKey);
-  await db.runTransaction(async (tx) => {
-    const d = liveData(await tx.get(uRef), now);
-    const failures = Number(d.failures) || 0;
-    if (failures > 0 && !(ms(d.lockedUntil) > now)) tx.set(uRef, { ...d, failures: failures - 1 });
-    tx.delete(col.doc(userIpKey));
-  });
+  try {
+    await db.runTransaction(async (tx) => {
+      const d = liveData(await tx.get(uRef), now);
+      const failures = Number(d.failures) || 0;
+      if (failures > 0 && !(ms(d.lockedUntil) > now)) tx.set(uRef, { ...d, failures: failures - 1 });
+      tx.delete(col.doc(userIpKey));
+    });
+  } catch (err) {
+    if (!isContention(err)) throw err;
+    logger.warn("login counters not cleared", { event: "login_success_contention", key: userIpKey });
+  }
 }
 
 module.exports = {
@@ -237,6 +249,7 @@ module.exports = {
   USER_IP_MAX,
   LoginThrottledError,
   beginLoginAttempt,
+  isContention,
   liveData,
   loginClientIp,
   normalizeIdentifier,

@@ -594,7 +594,7 @@ void main() {
     expect(find.text('شركة النور: تعديل ← عرض، حملة واحدة'), findsOneWidget);
     expect(find.text('دعوة لـ شركة النور'), findsOneWidget);
     expect(find.text('محمد · امبارح'), findsOneWidget);
-    expect(find.text('تعديل فروع ندى فؤاد'), findsOneWidget);
+    expect(find.text('تعديل بيانات ندى فؤاد'), findsOneWidget);
     expect(find.text('الفروع: سموحة ← سموحة، ميامي'), findsOneWidget);
     expect(find.text('الفروع: سموحة ← —'), findsOneWidget);
     expect(find.text('الفروع: ميامي'), findsOneWidget);

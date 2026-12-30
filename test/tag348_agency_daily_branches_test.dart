@@ -19,6 +19,13 @@ import 'package:flutter_test/flutter_test.dart';
 const _unknown = 'فرع غير محدد';
 var _runs = 0;
 
+/// Noon in Cairo on the date the screen opens on, the machine's own: "now" can
+/// be another day in Cairo, and CI runs in the zone where it is noon.
+Timestamp _cairoNoon() {
+  final now = DateTime.now();
+  return Timestamp.fromDate(DateTime.utc(now.year, now.month, now.day, 10));
+}
+
 class _BranchesFail extends RetailChainsService {
   _BranchesFail(super.db);
   @override
@@ -63,7 +70,7 @@ class _World {
       'status': 'accepted',
       'is_valid': true,
       'receipt_number': number ?? 'n$n',
-      'timestamp': Timestamp.now(),
+      'timestamp': _cairoNoon(),
       'target_company_total': total,
       'branch_detected': branch,
       'branch_id': ?id,
