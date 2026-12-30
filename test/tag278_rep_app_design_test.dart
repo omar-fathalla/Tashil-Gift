@@ -239,6 +239,52 @@ void main() {
       expect(handled.last, isFalse);
     }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
+    // TAG-288
+    testWidgets('back closes the open offers menu, not the app', (t) async {
+      final handled = <bool>[];
+      t.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (c) async {
+        if (c.method == 'SystemNavigator.setFrameworkHandlesBack') handled.add(c.arguments as bool);
+        return null;
+      });
+      addTearDown(() => t.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+      await _open(t);
+      await _fs.collection('events').doc('Ev2').set(_campaign(name: 'عرض تاني'));
+      await _settle(t);
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final picker = find.byWidgetPredicate((w) => w.runtimeType.toString() == 'DropdownMenu<String>');
+      final offer = find.text('عرض تاني').hitTestable();
+      expect(picker, findsOneWidget);
+
+      for (var i = 0; i < 2; i++) {
+        await t.tap(picker);
+        await _settle(t);
+        expect(offer, findsWidgets);
+        expect(handled.last, isTrue, reason: 'Android 13+ asks the app only after this');
+        expect(await t.binding.handlePopRoute(), isTrue);
+        await _settle(t);
+        expect(offer, findsNothing);
+        expect(find.byType(ClientReceiptUploadScreen), findsOneWidget);
+        expect(handled.last, isFalse, reason: 'the next back leaves the app');
+      }
+
+      // Choosing an offer closes the menu too.
+      await t.tap(picker);
+      await _settle(t);
+      await t.tap(offer.last);
+      await _settle(t);
+      expect(handled.last, isFalse);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
+    testWidgets('web: the offers menu adds no back handling', (t) async {
+      await _open(t, app: false);
+      await _fs.collection('events').doc('Ev2').set(_campaign(name: 'عرض تاني'));
+      await _settle(t);
+      final icon = find.byIcon(Icons.layers_rounded);
+      expect(icon, findsOneWidget);
+      final menu = find.byWidgetPredicate((w) => w.runtimeType.toString() == 'DropdownMenu<String>');
+      expect(find.descendant(of: menu, matching: find.byWidgetPredicate((w) => w is PopScope)), findsNothing);
+    });
+
     testWidgets('on the right in Arabic, on the left in English', (t) async {
       await _open(t);
       expect(t.getCenter(_key(E2eIds.repMenu)).dx, greaterThan(300));

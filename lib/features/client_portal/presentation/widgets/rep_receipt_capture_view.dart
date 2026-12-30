@@ -10,6 +10,7 @@ import '../../../../core/design/widgets/summary_card.dart';
 import '../../../../core/localization/app_strings.dart';
 import '../../../../core/services/e2e_semantics.dart';
 import '../../../../core/widgets/enter_motion.dart';
+import '../../../../core/widgets/rep_app_scope.dart';
 import 'rep_scan_card.dart';
 
 /// One campaign in the picker (C-10 select menu).
@@ -617,7 +618,7 @@ class RepReceiptCaptureView extends StatelessWidget {
       expandedInsets: EdgeInsets.zero,
       initialSelection: selectedCampaignId,
       label: Text(strings.repCampaignPickerLabel),
-      leadingIcon: const Icon(Icons.layers_rounded),
+      leadingIcon: const _BackClosesMenu(child: Icon(Icons.layers_rounded)),
       helperText: strings.repOffersAvailable(campaigns.length - 1),
       onSelected: (id) {
         if (id != null) onCampaignSelected(id);
@@ -1265,4 +1266,26 @@ class _RenderNoIntrinsicHeight extends RenderProxyBox {
 
   @override
   double computeMaxIntrinsicHeight(double width) => 0;
+}
+
+/// TAG-288: the offers menu is an overlay, not a page, so Android's back used
+/// to leave the app while it was open. In the app, back closes the open menu.
+/// Must sit inside the menu's anchor: that is where its open state is read.
+class _BackClosesMenu extends StatelessWidget {
+  const _BackClosesMenu({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!RepAppScope.of(context)) return child;
+    final open = MenuController.maybeIsOpenOf(context) ?? false;
+    return PopScope(
+      canPop: !open,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && open) MenuController.maybeOf(context)?.close();
+      },
+      child: child,
+    );
+  }
 }
