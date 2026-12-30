@@ -1,7 +1,6 @@
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../../core/services/retail_chains_service.dart';
 import '../../../core/services/branch_signature_ai_service.dart';
@@ -11,6 +10,7 @@ import '../../../core/animations/m3_motion.dart';
 import '../../../core/localization/locale_provider.dart';
 import '../../../core/localization/app_strings.dart';
 import '../domain/retail_chain_model.dart';
+import '../../../core/theme/admin_look.dart';
 
 class RetailChainsScreen extends ConsumerStatefulWidget {
   const RetailChainsScreen({super.key});
@@ -24,7 +24,7 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
   int _branchCountFor(RetailChainModel chain) =>
       _liveBranchCounts.isEmpty ? chain.branchesCount : (_liveBranchCounts[chain.id] ?? 0);
 
-  ColorScheme get colorScheme => Theme.of(context).colorScheme;
+  ColorScheme get colorScheme => adminColors(context);
 
   // Card 1: Chain Form Controllers
   final _chainFormKey = GlobalKey<FormState>();
@@ -249,7 +249,6 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
             SnackBar(
               content: Text('تم حذف سلسلة "${chain.name}" وفروعها بنجاح'),
               behavior: SnackBarBehavior.floating,
-              backgroundColor: colorScheme.onTertiaryFixedVariant,
             ),
           );
         }
@@ -391,7 +390,6 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
             SnackBar(
               content: Text('تم حذف "${branch.branchName}" بنجاح'),
               behavior: SnackBarBehavior.floating,
-              backgroundColor: colorScheme.onTertiaryFixedVariant,
             ),
           );
         }
@@ -475,7 +473,7 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
             canPop: false,
             child: Dialog(
               backgroundColor: cs.surfaceContainerHighest,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 26),
                 child: Column(
@@ -493,7 +491,8 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                     Text(
                       isAr ? 'جاري تحليل بصمة البونة بالذكاء الاصطناعي...' : 'Analyzing receipt signature with AI...',
                       textAlign: TextAlign.center,
-                      style: GoogleFonts.cairo(
+                      style: adminText(
+                        context,
                         fontSize: 16,
                         fontWeight: FontWeight.bold,
                         color: cs.onSurface,
@@ -505,7 +504,7 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                           ? 'استخراج كود المتجر، رقم الـ POS، نسق الباركود، والكلمات الدلالية للفرع والسلسلة.'
                           : 'Extracting Store ID, POS pattern, Barcode structure, and Brand keywords.',
                       textAlign: TextAlign.center,
-                      style: GoogleFonts.cairo(fontSize: 12, color: cs.onSurfaceVariant),
+                      style: adminText(context, fontSize: 12, color: cs.onSurfaceVariant),
                     ),
                     const SizedBox(height: 24),
                     SizedBox(
@@ -580,13 +579,13 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
       builder: (dialogCtx) {
         return StatefulBuilder(
           builder: (context, setDialogState) {
-            final cs = Theme.of(context).colorScheme;
+            final cs = adminColors(context);
 
             return Dialog(
               backgroundColor: cs.surface,
               surfaceTintColor: Colors.transparent,
               insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 780, maxHeight: 720),
                 child: Column(
@@ -606,7 +605,7 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                               color: cs.primary,
                               shape: BoxShape.circle,
                             ),
-                            child: const Icon(Icons.auto_awesome_rounded, color: Colors.white, size: 20),
+                            child: Icon(Icons.auto_awesome_rounded, color: cs.onPrimary, size: 20),
                           ),
                           const SizedBox(width: 12),
                           Expanded(
@@ -615,7 +614,8 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                               children: [
                                 Text(
                                   strings.signatureExtractedSuccess,
-                                  style: GoogleFonts.cairo(
+                                  style: adminText(
+                                    context,
                                     fontSize: 16,
                                     fontWeight: FontWeight.bold,
                                     color: cs.onPrimaryContainer,
@@ -625,7 +625,8 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                                   isAr
                                       ? 'تم تحليل بنية البونة واستخراج بصمة الكاشير بنجاح. راجع البيانات واعتمدها.'
                                       : 'Receipt structure analyzed successfully. Review and save.',
-                                  style: GoogleFonts.cairo(
+                                  style: adminText(
+                                    context,
                                     fontSize: 12,
                                     color: cs.onPrimaryContainer.withValues(alpha: 0.8),
                                   ),
@@ -638,7 +639,7 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                             decoration: BoxDecoration(
                               color: cs.surface,
-                              borderRadius: BorderRadius.circular(20),
+                              borderRadius: BorderRadius.circular(16),
                               border: Border.all(color: cs.primary.withValues(alpha: 0.3)),
                             ),
                             child: Row(
@@ -648,7 +649,8 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                                 const SizedBox(width: 4),
                                 Text(
                                   '${strings.confidenceScoreLabel}: ${(result.confidenceScore * 100).toInt()}%',
-                                  style: GoogleFonts.cairo(
+                                  style: adminText(
+                                    context,
                                     fontSize: 11.5,
                                     fontWeight: FontWeight.bold,
                                     color: cs.onSurface,
@@ -680,7 +682,7 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   ClipRRect(
-                                    borderRadius: BorderRadius.circular(10),
+                                    borderRadius: BorderRadius.circular(12),
                                     child: Image.memory(
                                       imageBytes,
                                       width: 90,
@@ -699,7 +701,8 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                                             const SizedBox(width: 6),
                                             Text(
                                               isAr ? 'ملخص البصمة المكتشفة' : 'Detected Signature Summary',
-                                              style: GoogleFonts.cairo(
+                                              style: adminText(
+                                                context,
                                                 fontSize: 14,
                                                 fontWeight: FontWeight.bold,
                                                 color: cs.onSurface,
@@ -714,7 +717,8 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                                               : (isAr
                                                   ? 'تم التعرف على كود المتجر [${result.storeId}] ونمط باركود [${result.receiptPattern}].'
                                                   : 'Store ID [${result.storeId}] & receipt pattern identified.'),
-                                          style: GoogleFonts.cairo(
+                                          style: adminText(
+                                            context,
                                             fontSize: 12.5,
                                             height: 1.4,
                                             color: cs.onSurfaceVariant,
@@ -730,11 +734,12 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                                                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                                                 decoration: BoxDecoration(
                                                   color: cs.primary.withValues(alpha: 0.1),
-                                                  borderRadius: BorderRadius.circular(6),
+                                                  borderRadius: BorderRadius.circular(8),
                                                 ),
                                                 child: Text(
                                                   k,
-                                                  style: GoogleFonts.cairo(
+                                                  style: adminText(
+                                                    context,
                                                     fontSize: 11,
                                                     fontWeight: FontWeight.w600,
                                                     color: cs.primary,
@@ -756,7 +761,8 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                             // Section 1: Retail Chain Selection
                             Text(
                               isAr ? '1. السلسلة التجارية التابع لها الفرع' : '1. Retail Chain Organization',
-                              style: GoogleFonts.cairo(
+                              style: adminText(
+                                context,
                                 fontSize: 14,
                                 fontWeight: FontWeight.bold,
                                 color: cs.onSurface,
@@ -770,12 +776,12 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                                 segments: [
                                   ButtonSegment<bool>(
                                     value: true,
-                                    label: Text(strings.linkWithExistingChain, style: GoogleFonts.cairo(fontSize: 12)),
+                                    label: Text(strings.linkWithExistingChain, style: adminText(context, fontSize: 12)),
                                     icon: const Icon(Icons.link_rounded, size: 16),
                                   ),
                                   ButtonSegment<bool>(
                                     value: false,
-                                    label: Text(strings.createNewChain, style: GoogleFonts.cairo(fontSize: 12)),
+                                    label: Text(strings.createNewChain, style: adminText(context, fontSize: 12)),
                                     icon: const Icon(Icons.add_business_rounded, size: 16),
                                   ),
                                 ],
@@ -802,13 +808,11 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                                     decoration: InputDecoration(
                                       labelText: isAr ? 'اختر السلسلة المسجلة' : 'Select Existing Chain',
                                       prefixIcon: const Icon(Icons.storefront_rounded),
-                                      filled: true,
-                                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                                     ),
                                     items: existingChains.map((c) {
                                       return DropdownMenuItem<String>(
                                         value: c.id,
-                                        child: Text('${c.name} (${_branchCountFor(c)} فرع)', style: GoogleFonts.cairo(fontSize: 13)),
+                                        child: Text('${c.name} (${_branchCountFor(c)} فرع)', style: adminText(context, fontSize: 13)),
                                       );
                                     }).toList(),
                                     onChanged: (val) {
@@ -826,8 +830,6 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                                       decoration: InputDecoration(
                                         labelText: isAr ? 'اسم السلسلة التجارية *' : 'Chain Name *',
                                         prefixIcon: const Icon(Icons.storefront_rounded),
-                                        filled: true,
-                                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                                       ),
                                     ),
                                   ),
@@ -838,8 +840,6 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                                       decoration: InputDecoration(
                                         labelText: isAr ? 'المعرف اللاتيني (Slug)' : 'Chain Slug',
                                         prefixIcon: const Icon(Icons.tag_rounded),
-                                        filled: true,
-                                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                                       ),
                                     ),
                                   ),
@@ -852,7 +852,8 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                             // Section 2: Branch Info
                             Text(
                               isAr ? '2. بيانات الفرع المستخرجة' : '2. Extracted Branch Details',
-                              style: GoogleFonts.cairo(
+                              style: adminText(
+                                context,
                                 fontSize: 14,
                                 fontWeight: FontWeight.bold,
                                 color: cs.onSurface,
@@ -869,8 +870,6 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                                     decoration: InputDecoration(
                                       labelText: isAr ? 'اسم الفرع *' : 'Branch Name *',
                                       prefixIcon: const Icon(Icons.store_rounded),
-                                      filled: true,
-                                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                                     ),
                                   ),
                                 ),
@@ -881,8 +880,6 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                                     decoration: InputDecoration(
                                       labelText: isAr ? 'المدينة' : 'City',
                                       prefixIcon: const Icon(Icons.location_city_rounded),
-                                      filled: true,
-                                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                                     ),
                                   ),
                                 ),
@@ -893,8 +890,6 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                                     decoration: InputDecoration(
                                       labelText: isAr ? 'كود الفرع المختصر' : 'Branch Code',
                                       prefixIcon: const Icon(Icons.pin_outlined),
-                                      filled: true,
-                                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                                     ),
                                   ),
                                 ),
@@ -910,7 +905,8 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                                 const SizedBox(width: 6),
                                 Text(
                                   isAr ? '3. البصمة الهيكلية لنظام الكاشير (Smart POS Signature)' : '3. POS Receipt Signature',
-                                  style: GoogleFonts.cairo(
+                                  style: adminText(
+                                    context,
                                     fontSize: 14,
                                     fontWeight: FontWeight.bold,
                                     color: cs.onSurface,
@@ -929,8 +925,6 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                                       labelText: strings.posStoreId,
                                       hintText: '502, 440, 4, 3912...',
                                       prefixIcon: const Icon(Icons.confirmation_number_rounded),
-                                      filled: true,
-                                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                                     ),
                                   ),
                                 ),
@@ -942,8 +936,6 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                                       labelText: isAr ? 'نسق رقم الـ POS' : 'POS Format',
                                       hintText: 'PoS: 1, POS: 21...',
                                       prefixIcon: const Icon(Icons.point_of_sale_rounded),
-                                      filled: true,
-                                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                                     ),
                                   ),
                                 ),
@@ -957,8 +949,6 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                                 labelText: strings.receiptBarcodePattern,
                                 hintText: 'Trans/PoS/Store/Date أو 66{Store}{POS}{Receipt}{Date}',
                                 prefixIcon: const Icon(Icons.qr_code_2_rounded),
-                                filled: true,
-                                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                               ),
                             ),
                             const SizedBox(height: 12),
@@ -971,8 +961,6 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                                     decoration: InputDecoration(
                                       labelText: isAr ? 'الرقم الضريبي (ب.ض)' : 'Tax Number',
                                       prefixIcon: const Icon(Icons.receipt_outlined),
-                                      filled: true,
-                                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                                     ),
                                   ),
                                 ),
@@ -983,8 +971,6 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                                     decoration: InputDecoration(
                                       labelText: isAr ? 'الخط الساخن' : 'Hotline',
                                       prefixIcon: const Icon(Icons.phone_in_talk_rounded),
-                                      filled: true,
-                                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                                     ),
                                   ),
                                 ),
@@ -1008,7 +994,7 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                         children: [
                           TextButton(
                             onPressed: () => Navigator.of(dialogCtx).pop(),
-                            child: Text(strings.cancel, style: GoogleFonts.cairo()),
+                            child: Text(strings.cancel, style: adminText(context)),
                           ),
                           const SizedBox(width: 12),
                           FilledButton.icon(
@@ -1133,7 +1119,7 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                             icon: const Icon(Icons.verified_rounded, size: 18),
                             label: Text(
                               strings.saveChainAndBranchWithSignature,
-                              style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+                              style: adminText(context, fontWeight: FontWeight.bold),
                             ),
                           ),
                         ],
@@ -1155,14 +1141,14 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
 
     final isAr = ref.isArabic;
     final strings = AppStrings.of(ref);
-    final cs = Theme.of(context).colorScheme;
+    final cs = adminColors(context);
 
     showDialog(
       context: context,
       builder: (ctx) {
         return Dialog(
           backgroundColor: cs.surface,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 550),
             child: Padding(
@@ -1188,7 +1174,8 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                           children: [
                             Text(
                               '${branch.branchName} (${branch.retailChainName})',
-                              style: GoogleFonts.cairo(
+                              style: adminText(
+                                context,
                                 fontSize: 16,
                                 fontWeight: FontWeight.bold,
                                 color: cs.onSurface,
@@ -1196,7 +1183,8 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                             ),
                             Text(
                               strings.hasSmartSignatureBadge,
-                              style: GoogleFonts.cairo(
+                              style: adminText(
+                                context,
                                 fontSize: 12,
                                 color: colorScheme.onTertiaryFixedVariant,
                                 fontWeight: FontWeight.w600,
@@ -1241,7 +1229,7 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                     const SizedBox(height: 14),
                     Text(
                       sig.extractedSummary,
-                      style: GoogleFonts.cairo(fontSize: 12, color: cs.onSurfaceVariant, height: 1.4),
+                      style: adminText(context, fontSize: 12, color: cs.onSurfaceVariant, height: 1.4),
                     ),
                   ],
                   const SizedBox(height: 20),
@@ -1249,7 +1237,7 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                     alignment: Alignment.centerLeft,
                     child: FilledButton.tonal(
                       onPressed: () => Navigator.of(ctx).pop(),
-                      child: Text(isAr ? 'إغلاق' : 'Close', style: GoogleFonts.cairo()),
+                      child: Text(isAr ? 'إغلاق' : 'Close', style: adminText(context)),
                     ),
                   ),
                 ],
@@ -1265,15 +1253,17 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(label, style: GoogleFonts.cairo(fontSize: 12.5, color: cs.onSurfaceVariant)),
-        Text(
+        Text(label, style: adminText(context, fontSize: 12.5, color: cs.onSurfaceVariant)),
+        const SizedBox(width: 12),
+        Flexible(child: Text(
           value,
-          style: GoogleFonts.cairo(
+          style: adminText(
+            context,
             fontSize: 13,
             fontWeight: FontWeight.bold,
             color: cs.onSurface,
           ),
-        ),
+        )),
       ],
     );
   }
@@ -1285,7 +1275,7 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
     if (pe == null) return;
 
     final isAr = ref.isArabic;
-    final cs = Theme.of(context).colorScheme;
+    final cs = adminColors(context);
     final sig = branch.receiptSignature;
 
     final List<_BranchFieldDiff> diffs = [];
@@ -1354,7 +1344,7 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
       builder: (ctx) {
         return Dialog(
           backgroundColor: cs.surface,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 640, maxHeight: 750),
             child: Column(
@@ -1364,12 +1354,7 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 18),
                   decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [
-                        colorScheme.primary,
-                        colorScheme.primary,
-                      ],
-                    ),
+                    color: colorScheme.primaryContainer,
                     borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
                   ),
                   child: Row(
@@ -1377,10 +1362,10 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                       Container(
                         padding: const EdgeInsets.all(10),
                         decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.2),
+                          color: colorScheme.surface,
                           borderRadius: BorderRadius.circular(12),
                         ),
-                        child: const Icon(Icons.auto_awesome, color: Colors.white, size: 24),
+                        child: Icon(Icons.auto_awesome, color: colorScheme.onPrimaryContainer, size: 24),
                       ),
                       const SizedBox(width: 14),
                       Expanded(
@@ -1389,24 +1374,26 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                           children: [
                             Text(
                               isAr ? 'مراجعة وإثراء بيانات الفرع من الفاتورة الحية' : 'Live Receipt Branch Data Review & Merge',
-                              style: GoogleFonts.cairo(
+                              style: adminText(
+                                context,
                                 fontSize: 16,
                                 fontWeight: FontWeight.bold,
-                                color: Colors.white,
+                                color: colorScheme.onPrimaryContainer,
                               ),
                             ),
                             Text(
                               '${branch.branchName} • ${branch.retailChainName}',
-                              style: GoogleFonts.cairo(
+                              style: adminText(
+                                context,
                                 fontSize: 12.5,
-                                color: Colors.white.withValues(alpha: 0.9),
+                                color: colorScheme.onPrimaryContainer,
                               ),
                             ),
                           ],
                         ),
                       ),
                       IconButton(
-                        icon: const Icon(Icons.close_rounded, color: Colors.white),
+                        icon: Icon(Icons.close_rounded, color: colorScheme.onPrimaryContainer),
                         onPressed: () => Navigator.of(ctx).pop(),
                       ),
                     ],
@@ -1427,7 +1414,8 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                           isAr
                               ? 'مصدر الرصد: فاتورة كاشير ${pe.receiptNumber.isNotEmpty ? "#${pe.receiptNumber}" : ""} ${pe.receiptDate.isNotEmpty ? "بتاريخ ${pe.receiptDate}" : ""}'
                               : 'Source: Live Receipt ${pe.receiptNumber.isNotEmpty ? "#${pe.receiptNumber}" : ""} ${pe.receiptDate.isNotEmpty ? "dated ${pe.receiptDate}" : ""}',
-                          style: GoogleFonts.cairo(
+                          style: adminText(
+                            context,
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
                             color: colorScheme.onPrimaryContainer,
@@ -1448,7 +1436,7 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                         isAr
                             ? 'رصد الذكاء الاصطناعي بيانات تكميلية غير مكتملة في الفرع. يمكنك مراجعتها أدناه ودمجها مباشرة في قاعدة البيانات:'
                             : 'AI detected missing metadata from a live receipt. Review and merge it into the database:',
-                        style: GoogleFonts.cairo(fontSize: 12.5, color: cs.onSurfaceVariant, height: 1.4),
+                        style: adminText(context, fontSize: 12.5, color: cs.onSurfaceVariant, height: 1.4),
                       ),
                       const SizedBox(height: 16),
                       ...diffs.map((diff) => _buildEnrichmentDiffRow(cs, isAr, diff)),
@@ -1464,64 +1452,66 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                     borderRadius: const BorderRadius.vertical(bottom: Radius.circular(24)),
                     border: Border(top: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.4))),
                   ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      TextButton.icon(
-                        style: TextButton.styleFrom(
-                          foregroundColor: cs.error,
-                        ),
-                        icon: const Icon(Icons.delete_sweep_outlined, size: 18),
-                        label: Text(
-                          isAr ? 'تجاهل المقترح' : 'Dismiss Proposal',
-                          style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
-                        ),
-                        onPressed: () async {
-                          Navigator.of(ctx).pop();
-                          await ref.read(retailChainsServiceProvider).dismissBranchEnrichment(branch.id);
-                          if (mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  isAr ? 'تم تجاهل المقترح بنجاح' : 'Proposal dismissed',
-                                  style: GoogleFonts.cairo(),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        TextButton.icon(
+                          style: TextButton.styleFrom(
+                            foregroundColor: cs.error,
+                          ),
+                          icon: const Icon(Icons.delete_sweep_outlined, size: 18),
+                          label: Text(
+                            isAr ? 'تجاهل المقترح' : 'Dismiss Proposal',
+                            style: adminText(context, fontWeight: FontWeight.bold),
+                          ),
+                          onPressed: () async {
+                            Navigator.of(ctx).pop();
+                            await ref.read(retailChainsServiceProvider).dismissBranchEnrichment(branch.id);
+                            if (mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    isAr ? 'تم تجاهل المقترح بنجاح' : 'Proposal dismissed',
+                                    style: adminText(context),
+                                  ),
                                 ),
-                              ),
-                            );
-                          }
-                        },
-                      ),
-                      FilledButton.icon(
-                        style: FilledButton.styleFrom(
-                          backgroundColor: colorScheme.primary,
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                              );
+                            }
+                          },
                         ),
-                        icon: const Icon(Icons.check_circle_rounded, size: 20),
-                        label: Text(
-                          isAr ? 'قبول ودمج البيانات التكميلية ✅' : 'Approve & Merge Metadata ✅',
-                          style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 13.5),
-                        ),
-                        onPressed: () async {
-                          Navigator.of(ctx).pop();
-                          await ref.read(retailChainsServiceProvider).applyBranchEnrichment(branch.id);
-                          if (mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                backgroundColor: colorScheme.onTertiaryFixedVariant,
-                                content: Text(
-                                  isAr
-                                      ? '✅ تم دمج البيانات التكميلية واعتماد البصمة الذكية لـ (${branch.branchName}) بنجاح!'
-                                      : '✅ Branch metadata successfully merged and verified!',
-                                  style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+                        FilledButton.icon(
+                          style: FilledButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                          ),
+                          icon: const Icon(Icons.check_circle_rounded, size: 20),
+                          label: Text(
+                            isAr ? 'قبول ودمج البيانات التكميلية ✅' : 'Approve & Merge Metadata ✅',
+                            style: adminText(context, fontWeight: FontWeight.bold, fontSize: 13.5),
+                          ),
+                          onPressed: () async {
+                            Navigator.of(ctx).pop();
+                            await ref.read(retailChainsServiceProvider).applyBranchEnrichment(branch.id);
+                            if (mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    isAr
+                                        ? '✅ تم دمج البيانات التكميلية واعتماد البصمة الذكية لـ (${branch.branchName}) بنجاح!'
+                                        : '✅ Branch metadata successfully merged and verified!',
+                                    style: adminText(context, fontWeight: FontWeight.bold),
+                                  ),
                                 ),
-                              ),
-                            );
-                          }
-                        },
-                      ),
-                    ],
+                              );
+                            }
+                          },
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ],
@@ -1534,14 +1524,14 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
 
   void _applyAllPendingEnrichmentsModal(List<BranchModel> pendingBranches) {
     final isAr = ref.isArabic;
-    final cs = Theme.of(context).colorScheme;
+    final cs = adminColors(context);
 
     showDialog(
       context: context,
       builder: (ctx) {
         return AlertDialog(
           backgroundColor: cs.surface,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
           icon: Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
@@ -1552,61 +1542,63 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
           ),
           title: Text(
             isAr ? 'دمج بيانات جميع الفروع المرصودة' : 'Merge All Detected Branch Metadata',
-            style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 16),
+            style: adminText(context, fontWeight: FontWeight.bold, fontSize: 16),
             textAlign: TextAlign.center,
           ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                isAr
-                    ? 'هل تريد دمج واعتماد البيانات التكميلية لـ ${pendingBranches.length} فرع دفعة واحدة؟ سيتم تحديث أكواد المتاجر ونقاط البيع والعناوين والبصمات الذكية تلقائياً.'
-                    : 'Do you want to merge and verify harvested metadata for ${pendingBranches.length} branches at once? Store codes, POS numbers, addresses, and smart signatures will be updated.',
-                style: GoogleFonts.cairo(fontSize: 13, height: 1.5),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 12),
-              Container(
-                constraints: const BoxConstraints(maxHeight: 150),
-                decoration: BoxDecoration(
-                  color: cs.surfaceContainerHighest.withValues(alpha: 0.4),
-                  borderRadius: BorderRadius.circular(10),
+          content: SizedBox(
+            // A list has no width of its own to give a dialog.
+            width: double.maxFinite,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  isAr
+                      ? 'هل تريد دمج واعتماد البيانات التكميلية لـ ${pendingBranches.length} فرع دفعة واحدة؟ سيتم تحديث أكواد المتاجر ونقاط البيع والعناوين والبصمات الذكية تلقائياً.'
+                      : 'Do you want to merge and verify harvested metadata for ${pendingBranches.length} branches at once? Store codes, POS numbers, addresses, and smart signatures will be updated.',
+                  style: adminText(context, fontSize: 13, height: 1.5),
+                  textAlign: TextAlign.center,
                 ),
-                child: ListView.separated(
-                  shrinkWrap: true,
-                  padding: const EdgeInsets.all(10),
-                  itemCount: pendingBranches.length,
-                  separatorBuilder: (ctx, i) => const Divider(height: 8),
-                  itemBuilder: (_, i) {
-                    final b = pendingBranches[i];
-                    return Text(
-                      '• ${b.branchName} (${b.retailChainName})',
-                      style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.w600),
-                    );
-                  },
+                const SizedBox(height: 12),
+                Container(
+                  constraints: const BoxConstraints(maxHeight: 150),
+                  decoration: BoxDecoration(
+                    color: cs.surfaceContainerHighest.withValues(alpha: 0.4),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: ListView.separated(
+                    shrinkWrap: true,
+                    padding: const EdgeInsets.all(10),
+                    itemCount: pendingBranches.length,
+                    separatorBuilder: (ctx, i) => const Divider(height: 8),
+                    itemBuilder: (_, i) {
+                      final b = pendingBranches[i];
+                      return Text(
+                        '• ${b.branchName} (${b.retailChainName})',
+                        style: adminText(context, fontSize: 12, fontWeight: FontWeight.w600),
+                      );
+                    },
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(ctx).pop(),
-              child: Text(isAr ? 'إلغاء' : 'Cancel', style: GoogleFonts.cairo()),
+              child: Text(isAr ? 'إلغاء' : 'Cancel', style: adminText(context)),
             ),
             FilledButton(
-              style: FilledButton.styleFrom(backgroundColor: colorScheme.primary),
               onPressed: () async {
                 Navigator.of(ctx).pop();
                 final count = await ref.read(retailChainsServiceProvider).applyAllPendingEnrichments();
                 if (mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
-                      backgroundColor: colorScheme.onTertiaryFixedVariant,
                       content: Text(
                         isAr
                             ? '✅ تم بنجاح دمج وتحديث بيانات $count فرع في قاعدة البيانات!'
                             : '✅ Successfully merged metadata for $count branches!',
-                        style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+                        style: adminText(context, fontWeight: FontWeight.bold),
                       ),
                     ),
                   );
@@ -1614,7 +1606,7 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
               },
               child: Text(
                 isAr ? 'تأكيد دمج الكل ✨' : 'Confirm Merge All ✨',
-                style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+                style: adminText(context, fontWeight: FontWeight.bold),
               ),
             ),
           ],
@@ -1641,7 +1633,7 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
               const SizedBox(width: 8),
               Text(
                 diff.fieldLabel,
-                style: GoogleFonts.cairo(fontSize: 13, fontWeight: FontWeight.bold, color: cs.onSurface),
+                style: adminText(context, fontSize: 13, fontWeight: FontWeight.bold, color: cs.onSurface),
               ),
             ],
           ),
@@ -1661,12 +1653,13 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                     children: [
                       Text(
                         isAr ? 'البيانات الحالية:' : 'Current Value:',
-                        style: GoogleFonts.cairo(fontSize: 10, color: cs.onSurfaceVariant),
+                        style: adminText(context, fontSize: 10, color: cs.onSurfaceVariant),
                       ),
                       const SizedBox(height: 2),
                       Text(
                         diff.oldValue.isNotEmpty ? diff.oldValue : (isAr ? 'غير مسجل' : 'None'),
-                        style: GoogleFonts.cairo(
+                        style: adminText(
+                          context,
                           fontSize: 12,
                           color: diff.oldValue.isNotEmpty && diff.oldValue != 'غير مسجل' && diff.oldValue != 'Not set'
                               ? cs.onSurface
@@ -1697,12 +1690,13 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                     children: [
                       Text(
                         isAr ? 'المقترح من الفاتورة:' : 'Harvested from Receipt:',
-                        style: GoogleFonts.cairo(fontSize: 10, color: colorScheme.onTertiaryFixedVariant, fontWeight: FontWeight.w600),
+                        style: adminText(context, fontSize: 10, color: colorScheme.onTertiaryFixedVariant, fontWeight: FontWeight.w600),
                       ),
                       const SizedBox(height: 2),
                       Text(
                         diff.newValue,
-                        style: GoogleFonts.cairo(
+                        style: adminText(
+                          context,
                           fontSize: 12,
                           fontWeight: FontWeight.bold,
                           color: colorScheme.onTertiaryContainer,
@@ -1727,126 +1721,113 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
     return Container(
       margin: const EdgeInsets.only(bottom: 24),
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            colorScheme.primaryContainer,
-            colorScheme.tertiaryContainer.withValues(alpha: 0.7),
-          ],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(20),
+        color: colorScheme.primaryContainer,
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(
           color: colorScheme.primary.withValues(alpha: 0.25),
           width: 1.5,
         ),
-        boxShadow: [
-          BoxShadow(
-            color: colorScheme.shadow.withValues(alpha: 0.05),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
       ),
       padding: const EdgeInsets.all(20),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: colorScheme.surface,
-              shape: BoxShape.circle,
-              boxShadow: [
-                BoxShadow(
-                  color: colorScheme.primary.withValues(alpha: 0.15),
-                  blurRadius: 8,
-                  offset: const Offset(0, 2),
-                ),
-              ],
-            ),
-            child: Icon(
-              Icons.document_scanner_rounded,
-              color: colorScheme.primary,
-              size: 32,
+      child: LayoutBuilder(builder: (context, box) {
+        final phone = box.maxWidth < 560;
+        final scanButton = FilledButton.icon(
+          onPressed: _isScanningReceipt ? null : () => _scanReceiptWithAi(chains),
+          style: FilledButton.styleFrom(
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+          ),
+          icon: _isScanningReceipt
+              ? const SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+          )
+              : const Icon(Icons.camera_alt_rounded, size: 20),
+          label: Text(
+            _isScanningReceipt ? strings.loading : strings.uploadReceiptSampleBtn,
+            style: adminText(
+              context,
+              fontSize: 13,
+              fontWeight: FontWeight.bold,
             ),
           ),
-          const SizedBox(width: 18),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Text(
-                      strings.aiScanReceiptTemplate,
-                      style: GoogleFonts.cairo(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                        color: colorScheme.onPrimaryContainer,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: colorScheme.primary,
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Text(
-                        'AI Vision',
-                        style: GoogleFonts.cairo(
-                          fontSize: 10,
-                          fontWeight: FontWeight.bold,
-                          color: colorScheme.onPrimary,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  strings.aiScanReceiptTemplateSub,
-                  style: GoogleFonts.cairo(
-                    fontSize: 12.5,
-                    color: colorScheme.onPrimaryContainer.withValues(alpha: 0.85),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 16),
-          FilledButton.icon(
-            onPressed: _isScanningReceipt ? null : () => _scanReceiptWithAi(chains),
-            style: FilledButton.styleFrom(
-              backgroundColor: colorScheme.primary,
-              foregroundColor: colorScheme.onPrimary,
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-            ),
-            icon: _isScanningReceipt
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                  )
-                : const Icon(Icons.camera_alt_rounded, size: 20),
-            label: Text(
-              _isScanningReceipt ? strings.loading : strings.uploadReceiptSampleBtn,
-              style: GoogleFonts.cairo(
-                fontSize: 13,
-                fontWeight: FontWeight.bold,
+        );
+        final head = Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: colorScheme.surface,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                Icons.document_scanner_rounded,
+                color: colorScheme.primary,
+                size: 32,
               ),
             ),
-          ),
-        ],
-      ),
+            const SizedBox(width: 18),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    runSpacing: 8,
+                    children: [
+                      Text(
+                        strings.aiScanReceiptTemplate,
+                        style: adminText(
+                          context,
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                          color: colorScheme.onPrimaryContainer,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: colorScheme.primary,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          'AI Vision',
+                          style: adminText(
+                            context,
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                            color: colorScheme.onPrimary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    strings.aiScanReceiptTemplateSub,
+                    style: adminText(
+                      context,
+                      fontSize: 12.5,
+                      color: colorScheme.onPrimaryContainer.withValues(alpha: 0.85),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 16),
+            if (!phone) scanButton,
+          ],
+        );
+        if (!phone) return head;
+        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [head, const SizedBox(height: 12), scanButton]);
+      }),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
+    final colorScheme = adminColors(context);
     _ensureStreams();
     final chainsStream = _chainsStream;
     final branchesStream = _branchesStream;
@@ -1910,106 +1891,126 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Row(
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.all(10),
-                                decoration: BoxDecoration(
-                                  color: colorScheme.primaryContainer,
-                                  borderRadius: BorderRadius.circular(12),
+                          LayoutBuilder(
+                            builder: (context, box) {
+                              final title = [
+                                Container(
+                                  padding: const EdgeInsets.all(10),
+                                  decoration: BoxDecoration(
+                                    color: colorScheme.primaryContainer,
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: Icon(
+                                    Icons.storefront_rounded,
+                                    color: colorScheme.onPrimaryContainer,
+                                    size: 26,
+                                  ),
                                 ),
-                                child: Icon(
-                                  Icons.storefront_rounded,
-                                  color: colorScheme.onPrimaryContainer,
-                                  size: 26,
+                                const SizedBox(width: 14),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        strings.retailChainsTitle,
+                                        style: adminText(
+                                          context,
+                                          fontSize: 20,
+                                          fontWeight: FontWeight.bold,
+                                          color: colorScheme.onSurface,
+                                        ),
+                                      ),
+                                      Text(
+                                        strings.retailChainsSubtitle,
+                                        style: adminText(
+                                          context,
+                                          fontSize: 13,
+                                          color: colorScheme.onSurfaceVariant,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
-                              ),
-                              const SizedBox(width: 14),
-                              Expanded(
-                                child: Column(
+                              ];
+                              final actions = [
+                                // AI Scan Header Action Button
+                                FilledButton.icon(
+                                  onPressed: _isScanningReceipt ? null : () => _scanReceiptWithAi(chains),
+                                  style: FilledButton.styleFrom(
+                                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                                  ),
+                                  icon: _isScanningReceipt
+                                      ? const SizedBox(
+                                        width: 16,
+                                        height: 16,
+                                        child: CircularProgressIndicator(strokeWidth: 2),
+                                  )
+                                      : const Icon(Icons.document_scanner_rounded, size: 18),
+                                  label: Text(
+                                    _isScanningReceipt ? strings.loading : strings.uploadReceiptSampleBtn,
+                                    style: adminText(
+                                      context,
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                ),
+                                // Predefined seed button
+                                FilledButton.tonalIcon(
+                                  onPressed: _isSeeding ? null : _seedChains,
+                                  icon: _isSeeding
+                                      ? const SizedBox(
+                                        width: 16,
+                                        height: 16,
+                                        child: CircularProgressIndicator(strokeWidth: 2),
+                                  )
+                                      : const Icon(Icons.auto_fix_high_rounded, size: 18),
+                                  label: Text(
+                                    _isSeeding ? strings.loading : (isAr ? 'تهيئة السلاسل الشهيرة تلقائياً' : 'Auto-Seed Popular Chains'),
+                                    style: adminText(
+                                      context,
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                ),
+                                // Auto-deduplicate button
+                                FilledButton.tonalIcon(
+                                  onPressed: _isDeduplicating ? null : _deduplicateRecords,
+                                  icon: _isDeduplicating
+                                      ? const SizedBox(
+                                        width: 16,
+                                        height: 16,
+                                        child: CircularProgressIndicator(strokeWidth: 2),
+                                  )
+                                      : const Icon(Icons.cleaning_services_rounded, size: 18),
+                                  label: Text(
+                                    _isDeduplicating ? strings.loading : (isAr ? 'تنظيف التكرارات' : 'Auto-Deduplicate'),
+                                    style: adminText(
+                                      context,
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                ),
+                              ];
+                              if (box.maxWidth < 1000) {
+                                return Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Text(
-                                      strings.retailChainsTitle,
-                                      style: GoogleFonts.cairo(
-                                        fontSize: 20,
-                                        fontWeight: FontWeight.bold,
-                                        color: colorScheme.onSurface,
-                                      ),
-                                    ),
-                                    Text(
-                                      strings.retailChainsSubtitle,
-                                      style: GoogleFonts.cairo(
-                                        fontSize: 13,
-                                        color: colorScheme.onSurfaceVariant,
-                                      ),
-                                    ),
+                                    Row(children: title),
+                                    const SizedBox(height: 12),
+                                    Wrap(spacing: 8, runSpacing: 8, children: actions),
                                   ],
-                                ),
-                              ),
-                              // AI Scan Header Action Button
-                              FilledButton.icon(
-                                onPressed: _isScanningReceipt ? null : () => _scanReceiptWithAi(chains),
-                                style: FilledButton.styleFrom(
-                                  backgroundColor: colorScheme.primary,
-                                  foregroundColor: colorScheme.onPrimary,
-                                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                                ),
-                                icon: _isScanningReceipt
-                                    ? const SizedBox(
-                                        width: 16,
-                                        height: 16,
-                                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                                      )
-                                    : const Icon(Icons.document_scanner_rounded, size: 18),
-                                label: Text(
-                                  _isScanningReceipt ? strings.loading : strings.uploadReceiptSampleBtn,
-                                  style: GoogleFonts.cairo(
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 13,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-                              // Predefined seed button
-                              FilledButton.tonalIcon(
-                                onPressed: _isSeeding ? null : _seedChains,
-                                icon: _isSeeding
-                                    ? const SizedBox(
-                                        width: 16,
-                                        height: 16,
-                                        child: CircularProgressIndicator(strokeWidth: 2),
-                                      )
-                                    : const Icon(Icons.auto_fix_high_rounded, size: 18),
-                                label: Text(
-                                  _isSeeding ? strings.loading : (isAr ? 'تهيئة السلاسل الشهيرة تلقائياً' : 'Auto-Seed Popular Chains'),
-                                  style: GoogleFonts.cairo(
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 13,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-                              // Auto-deduplicate button
-                              FilledButton.tonalIcon(
-                                onPressed: _isDeduplicating ? null : _deduplicateRecords,
-                                icon: _isDeduplicating
-                                    ? const SizedBox(
-                                        width: 16,
-                                        height: 16,
-                                        child: CircularProgressIndicator(strokeWidth: 2),
-                                      )
-                                    : const Icon(Icons.cleaning_services_rounded, size: 18),
-                                label: Text(
-                                  _isDeduplicating ? strings.loading : (isAr ? 'تنظيف التكرارات' : 'Auto-Deduplicate'),
-                                  style: GoogleFonts.cairo(
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 13,
-                                  ),
-                                ),
-                              ),
-                            ],
+                                );
+                              }
+                              return Row(
+                                children: [
+                                  ...title,
+                                  for (final action in actions) Padding(padding: const EdgeInsetsDirectional.only(start: 10), child: action),
+                                ],
+                              );
+                            },
                           ),
                         ],
                       ),
@@ -2098,7 +2099,8 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                   const SizedBox(width: 8),
                   Text(
                     _editingChainId == null ? '1. تكويد سلسلة تجارية جديدة' : 'تعديل السلسلة التجارية',
-                    style: GoogleFonts.cairo(
+                    style: adminText(
+                      context,
                       fontSize: 16,
                       fontWeight: FontWeight.bold,
                       color: colorScheme.onSurface,
@@ -2124,7 +2126,7 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
               const SizedBox(height: 6),
               Text(
                 'مثل: أسواق فتح الله، كارفور مصر، سبينس، سعودي ماركت، زهران ماركت، بيت الجملة.',
-                style: GoogleFonts.cairo(fontSize: 12, color: colorScheme.onSurfaceVariant),
+                style: adminText(context, fontSize: 12, color: colorScheme.onSurfaceVariant),
               ),
               const SizedBox(height: 16),
 
@@ -2138,9 +2140,6 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                   labelText: 'اسم السلسلة / المنظمة *',
                   hintText: 'مثال: أسواق فتح الله',
                   prefixIcon: const Icon(Icons.storefront_outlined),
-                  filled: true,
-                  fillColor: colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                 ),
                 validator: (val) {
                   if (val == null || val.trim().isEmpty) return 'يرجى كتابة اسم السلسلة';
@@ -2158,11 +2157,9 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                 decoration: InputDecoration(
                   labelText: 'الاسم بالإنجليزي',
                   hintText: 'Fathalla Market',
+                  helperMaxLines: 3,
                   helperText: 'بيظهر للمندوب في الأبلكيشن. لو فاضي بيظهر الاسم العربي',
                   prefixIcon: const Icon(Icons.translate_rounded),
-                  filled: true,
-                  fillColor: colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                 ),
               ),
               const SizedBox(height: 12),
@@ -2178,10 +2175,8 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                   labelText: 'الكود المعرف للسلسلة (Slug) *',
                   hintText: 'مثال: fathalla أو carrefour',
                   prefixIcon: const Icon(Icons.qr_code_2_rounded),
+                  helperMaxLines: 3,
                   helperText: 'يستخدم داخلياً باللغة الإنجليزية أو الأرقام لربط السلسلة بالحملة',
-                  filled: true,
-                  fillColor: colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                 ),
                 validator: (val) {
                   if (val == null || val.trim().isEmpty) return 'يرجى كتابة الكود المعرف';
@@ -2235,7 +2230,8 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                   const SizedBox(width: 8),
                   Text(
                     _editingBranchId == null ? '2. إضافة فرع للسلسلة' : 'تعديل بيانات الفرع',
-                    style: GoogleFonts.cairo(
+                    style: adminText(
+                      context,
                       fontSize: 16,
                       fontWeight: FontWeight.bold,
                       color: colorScheme.onSurface,
@@ -2262,7 +2258,7 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
               const SizedBox(height: 6),
               Text(
                 'اختر السلسلة ثم أضف الفرع مع المحافظة/المنطقة الخاصة به.',
-                style: GoogleFonts.cairo(fontSize: 12, color: colorScheme.onSurfaceVariant),
+                style: adminText(context, fontSize: 12, color: colorScheme.onSurfaceVariant),
               ),
               const SizedBox(height: 16),
 
@@ -2276,7 +2272,7 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                   ),
                   child: Text(
                     'يرجى تكويد سلسلة تجارية واحدة على الأقل أعلاه لتتمكن من إضافة فروع.',
-                    style: GoogleFonts.cairo(fontSize: 12, color: colorScheme.onErrorContainer),
+                    style: adminText(context, fontSize: 12, color: colorScheme.onErrorContainer),
                   ),
                 )
               else
@@ -2294,16 +2290,13 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                       decoration: InputDecoration(
                         labelText: 'السلسلة التجارية التابع لها الفرع *',
                         prefixIcon: const Icon(Icons.apartment_rounded),
-                        filled: true,
-                        fillColor: colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                       ),
                       items: chains.map((c) {
                         return DropdownMenuItem<String>(
                           value: c.id,
                           child: Text(
                             '${c.name} (${c.slug})',
-                            style: GoogleFonts.cairo(fontWeight: FontWeight.w600),
+                            style: adminText(context, fontWeight: FontWeight.w600),
                           ),
                         );
                       }).toList(),
@@ -2325,9 +2318,6 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                   labelText: 'اسم الفرع *',
                   hintText: 'مثال: فرع الهانوفيل أو فرع سموحة',
                   prefixIcon: const Icon(Icons.store_outlined),
-                  filled: true,
-                  fillColor: colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                 ),
                 validator: (val) {
                   if (val == null || val.trim().isEmpty) return 'يرجى كتابة اسم الفرع';
@@ -2346,9 +2336,6 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                   labelText: 'المحافظة / المنطقة',
                   hintText: 'مثال: الإسكندرية (العجمي)',
                   prefixIcon: const Icon(Icons.location_city_rounded),
-                  filled: true,
-                  fillColor: colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                 ),
               ),
               const SizedBox(height: 12),
@@ -2364,9 +2351,6 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                   labelText: 'كود الفرع الداخلي (اختياري)',
                   hintText: 'مثال: FAT-HNF أو 102',
                   prefixIcon: const Icon(Icons.tag_rounded),
-                  filled: true,
-                  fillColor: colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                 ),
               ),
               const SizedBox(height: 12),
@@ -2381,9 +2365,6 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                   labelText: 'عنوان الفرع (اختياري)',
                   hintText: 'مثال: طريق إسكندرية مطروح، العجمي',
                   prefixIcon: const Icon(Icons.map_outlined),
-                  filled: true,
-                  fillColor: colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                 ),
               ),
               const SizedBox(height: 18),
@@ -2430,7 +2411,7 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
     return Card(
       elevation: 0,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(16),
         side: BorderSide(color: colorScheme.outlineVariant.withValues(alpha: 0.6)),
       ),
       color: colorScheme.surfaceContainerLow,
@@ -2463,7 +2444,8 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                         _selectedDirectoryTab == 0
                             ? 'دليل السلاسل التجارية المركزية'
                             : 'دليل الفروع ونقاط البيع (POS)',
-                        style: GoogleFonts.cairo(
+                        style: adminText(
+                          context,
                           fontSize: 16,
                           fontWeight: FontWeight.bold,
                           color: colorScheme.onSurface,
@@ -2473,7 +2455,8 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                         _selectedDirectoryTab == 0
                             ? 'إدارة وحوكمة أسماء وشعارات السلاسل الرسمية'
                             : 'استعراض وإدارة جميع الفروع وتعديل بصمات الكاشير الذكية',
-                        style: GoogleFonts.cairo(
+                        style: adminText(
+                          context,
                           fontSize: 12,
                           color: colorScheme.onSurfaceVariant,
                         ),
@@ -2486,10 +2469,9 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                   OutlinedButton.icon(
                     style: OutlinedButton.styleFrom(
                       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                     ),
                     icon: const Icon(Icons.refresh_rounded, size: 16),
-                    label: Text('تحديث', style: GoogleFonts.cairo(fontSize: 12)),
+                    label: Text('تحديث', style: adminText(context, fontSize: 12)),
                     onPressed: () => setState(() {}),
                   ),
               ],
@@ -2501,7 +2483,7 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
               padding: const EdgeInsets.all(4),
               decoration: BoxDecoration(
                 color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(12),
                 border: Border.all(color: colorScheme.outlineVariant.withValues(alpha: 0.4)),
               ),
               child: Row(
@@ -2509,22 +2491,13 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                   Expanded(
                     child: InkWell(
                       onTap: () => setState(() => _selectedDirectoryTab = 0),
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: BorderRadius.circular(12),
                       child: AnimatedContainer(
                         duration: const Duration(milliseconds: 200),
                         padding: const EdgeInsets.symmetric(vertical: 10),
                         decoration: BoxDecoration(
                           color: _selectedDirectoryTab == 0 ? colorScheme.surface : Colors.transparent,
-                          borderRadius: BorderRadius.circular(10),
-                          boxShadow: _selectedDirectoryTab == 0
-                              ? [
-                                  BoxShadow(
-                                    color: Colors.black.withValues(alpha: 0.06),
-                                    blurRadius: 4,
-                                    offset: const Offset(0, 2),
-                                  ),
-                                ]
-                              : null,
+                          borderRadius: BorderRadius.circular(12),
                         ),
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.center,
@@ -2535,14 +2508,15 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                               color: _selectedDirectoryTab == 0 ? colorScheme.primary : colorScheme.onSurfaceVariant,
                             ),
                             const SizedBox(width: 8),
-                            Text(
+                            Flexible(child: Text(
                               '🏬 السلاسل الرئيسية (${chains.length})',
-                              style: GoogleFonts.cairo(
+                              style: adminText(
+                                context,
                                 fontWeight: _selectedDirectoryTab == 0 ? FontWeight.bold : FontWeight.w600,
                                 fontSize: 13,
                                 color: _selectedDirectoryTab == 0 ? colorScheme.primary : colorScheme.onSurfaceVariant,
                               ),
-                            ),
+                              maxLines: 1, overflow: TextOverflow.ellipsis,)),
                           ],
                         ),
                       ),
@@ -2552,22 +2526,13 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                   Expanded(
                     child: InkWell(
                       onTap: () => setState(() => _selectedDirectoryTab = 1),
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: BorderRadius.circular(12),
                       child: AnimatedContainer(
                         duration: const Duration(milliseconds: 200),
                         padding: const EdgeInsets.symmetric(vertical: 10),
                         decoration: BoxDecoration(
                           color: _selectedDirectoryTab == 1 ? colorScheme.surface : Colors.transparent,
-                          borderRadius: BorderRadius.circular(10),
-                          boxShadow: _selectedDirectoryTab == 1
-                              ? [
-                                  BoxShadow(
-                                    color: Colors.black.withValues(alpha: 0.06),
-                                    blurRadius: 4,
-                                    offset: const Offset(0, 2),
-                                  ),
-                                ]
-                              : null,
+                          borderRadius: BorderRadius.circular(12),
                         ),
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.center,
@@ -2578,28 +2543,30 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                               color: _selectedDirectoryTab == 1 ? colorScheme.primary : colorScheme.onSurfaceVariant,
                             ),
                             const SizedBox(width: 8),
-                            Text(
+                            Flexible(child: Text(
                               '📍 الفروع والمنافذ ($totalBranchesCount)',
-                              style: GoogleFonts.cairo(
+                              style: adminText(
+                                context,
                                 fontWeight: _selectedDirectoryTab == 1 ? FontWeight.bold : FontWeight.w600,
                                 fontSize: 13,
                                 color: _selectedDirectoryTab == 1 ? colorScheme.primary : colorScheme.onSurfaceVariant,
                               ),
-                            ),
+                              maxLines: 1, overflow: TextOverflow.ellipsis,)),
                             if (pendingEnrichmentBranches.isNotEmpty) ...[
                               const SizedBox(width: 6),
                               Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                                 decoration: BoxDecoration(
                                   color: colorScheme.primary,
-                                  borderRadius: BorderRadius.circular(10),
+                                  borderRadius: BorderRadius.circular(12),
                                 ),
                                 child: Text(
                                   '${pendingEnrichmentBranches.length} رادار ✨',
-                                  style: GoogleFonts.cairo(
+                                  style: adminText(
+                                    context,
                                     fontSize: 10,
                                     fontWeight: FontWeight.bold,
-                                    color: Colors.white,
+                                    color: colorScheme.onPrimary,
                                   ),
                                 ),
                               ),
@@ -2632,9 +2599,6 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                           },
                         )
                       : null,
-                  filled: true,
-                  fillColor: colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                 ),
               ),
               const SizedBox(height: 16),
@@ -2650,12 +2614,12 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                         const SizedBox(height: 12),
                         Text(
                           'لا توجد سلاسل تجارية مضافة حتى الآن',
-                          style: GoogleFonts.cairo(fontSize: 16, fontWeight: FontWeight.bold),
+                          style: adminText(context, fontSize: 16, fontWeight: FontWeight.bold),
                         ),
                         const SizedBox(height: 6),
                         Text(
                           'قم بإضافة سلسلة من النموذج الأيمن أو اضغط على "تهيئة السلاسل الشهيرة تلقائياً".',
-                          style: GoogleFonts.cairo(fontSize: 13, color: colorScheme.onSurfaceVariant),
+                          style: adminText(context, fontSize: 13, color: colorScheme.onSurfaceVariant),
                         ),
                       ],
                     ),
@@ -2671,7 +2635,7 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                         const SizedBox(height: 12),
                         Text(
                           'لم يتم العثور على سلاسل مطابقة لـ "$_chainSearchQuery"',
-                          style: GoogleFonts.cairo(fontSize: 14, fontWeight: FontWeight.w600),
+                          style: adminText(context, fontSize: 14, fontWeight: FontWeight.w600),
                         ),
                       ],
                     ),
@@ -2698,71 +2662,68 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                   margin: const EdgeInsets.only(bottom: 16),
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                   decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [
-                        colorScheme.primary,
-                        colorScheme.primary,
-                      ],
-                    ),
-                    borderRadius: BorderRadius.circular(14),
-                    boxShadow: [
-                      BoxShadow(
-                        color: colorScheme.primary.withValues(alpha: 0.25),
-                        blurRadius: 8,
-                        offset: const Offset(0, 3),
-                      ),
-                    ],
+                    color: colorScheme.primaryContainer,
+                    borderRadius: BorderRadius.circular(12),
                   ),
-                  child: Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.2),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: const Icon(Icons.radar_rounded, color: Colors.white, size: 24),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'رادار الذكاء الاصطناعي: تم رصد بيانات تكميلية لـ ${pendingEnrichmentBranches.length} فرع من الفواتير الحية',
-                              style: GoogleFonts.cairo(
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.bold,
-                                color: Colors.white,
-                              ),
-                            ),
-                            Text(
-                              'تم استخراج كود المتجر وPOS والعناوين والأرقام الضريبية تلقائياً من البونات الممسوحة.',
-                              style: GoogleFonts.cairo(
-                                fontSize: 11,
-                                color: Colors.white.withValues(alpha: 0.9),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      ElevatedButton.icon(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.white,
-                          foregroundColor: colorScheme.onPrimaryFixedVariant,
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  child: LayoutBuilder(
+                    builder: (context, box) {
+                      final narrow = box.maxWidth < 560;
+                      final merge = FilledButton.icon(
+                        style: FilledButton.styleFrom(
                           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                          elevation: 0,
                         ),
                         icon: const Icon(Icons.done_all_rounded, size: 16),
                         label: Text(
                           'دمج الكل (${pendingEnrichmentBranches.length})',
-                          style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold),
+                          style: adminText(context, fontSize: 12, fontWeight: FontWeight.bold),
                         ),
                         onPressed: () => _applyAllPendingEnrichmentsModal(pendingEnrichmentBranches),
-                      ),
-                    ],
+                      );
+                      final message = Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(8),
+                            decoration: BoxDecoration(
+                              color: colorScheme.surface,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Icon(Icons.radar_rounded, color: colorScheme.onPrimaryContainer, size: 24),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'رادار الذكاء الاصطناعي: تم رصد بيانات تكميلية لـ ${pendingEnrichmentBranches.length} فرع من الفواتير الحية',
+                                  style: adminText(
+                                    context,
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.bold,
+                                    color: colorScheme.onPrimaryContainer,
+                                  ),
+                                ),
+                                Text(
+                                  'تم استخراج كود المتجر وPOS والعناوين والأرقام الضريبية تلقائياً من البونات الممسوحة.',
+                                  style: adminText(
+                                    context,
+                                    fontSize: 11,
+                                    color: colorScheme.onPrimaryContainer,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                      
+                          if (!narrow) ...[const SizedBox(width: 10), merge],
+                        ],
+                      );
+                      if (!narrow) return message;
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [message, const SizedBox(height: 8), merge],
+                      );
+                    },
                   ),
                 ),
               ],
@@ -2783,9 +2744,6 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                           },
                         )
                       : null,
-                  filled: true,
-                  fillColor: colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                 ),
               ),
               const SizedBox(height: 14),
@@ -2796,7 +2754,7 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                 child: Row(
                   children: [
                     ChoiceChip(
-                      label: Text('كل الفروع ($totalBranchesCount)', style: GoogleFonts.cairo(fontWeight: FontWeight.w600)),
+                      label: Text('كل الفروع ($totalBranchesCount)', style: adminText(context, fontWeight: FontWeight.w600)),
                       selected: _activeFilterChainId == null,
                       onSelected: (selected) {
                         if (selected) setState(() => _activeFilterChainId = null);
@@ -2811,7 +2769,7 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                           label: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Text(chain.name, style: GoogleFonts.cairo(fontWeight: FontWeight.w600)),
+                              Text(chain.name, style: adminText(context, fontWeight: FontWeight.w600)),
                               const SizedBox(width: 6),
                               Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
@@ -2819,11 +2777,12 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                                   color: isSelected
                                       ? colorScheme.primary
                                       : colorScheme.surfaceContainerHighest,
-                                  borderRadius: BorderRadius.circular(10),
+                                  borderRadius: BorderRadius.circular(12),
                                 ),
                                 child: Text(
                                   '${_branchCountFor(chain)}',
-                                  style: GoogleFonts.cairo(
+                                  style: adminText(
+                                    context,
                                     fontSize: 11,
                                     color: isSelected ? colorScheme.onPrimary : colorScheme.onSurfaceVariant,
                                     fontWeight: FontWeight.bold,
@@ -2857,12 +2816,12 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                         const SizedBox(height: 12),
                         Text(
                           'لا توجد سلاسل تجارية مضافة حتى الآن',
-                          style: GoogleFonts.cairo(fontSize: 15, fontWeight: FontWeight.bold),
+                          style: adminText(context, fontSize: 15, fontWeight: FontWeight.bold),
                         ),
                         const SizedBox(height: 6),
                         Text(
                           'قم بإضافة سلسلة يدوياً من النموذج أو اضغط "تهيئة السلاسل الشهيرة تلقائياً"',
-                          style: GoogleFonts.cairo(fontSize: 13, color: colorScheme.onSurfaceVariant),
+                          style: adminText(context, fontSize: 13, color: colorScheme.onSurfaceVariant),
                         ),
                       ],
                     ),
@@ -2878,7 +2837,7 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                         const SizedBox(height: 12),
                         Text(
                           'لم يتم العثور على فروع مطابقة لنتائج البحث أو الفلتر',
-                          style: GoogleFonts.cairo(fontSize: 14, fontWeight: FontWeight.w600),
+                          style: adminText(context, fontSize: 14, fontWeight: FontWeight.w600),
                         ),
                       ],
                     ),
@@ -2913,7 +2872,7 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
         color: isEditingThis
             ? colorScheme.primaryContainer.withValues(alpha: 0.25)
             : colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(
           color: isEditingThis
               ? colorScheme.primary
@@ -2949,11 +2908,14 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
+                    Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      runSpacing: 8,
                       children: [
                         Text(
                           chain.name,
-                          style: GoogleFonts.cairo(
+                          style: adminText(
+                            context,
                             fontSize: 15,
                             fontWeight: FontWeight.bold,
                             color: colorScheme.onSurface,
@@ -2965,11 +2927,12 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
                             decoration: BoxDecoration(
                               color: colorScheme.primary,
-                              borderRadius: BorderRadius.circular(6),
+                              borderRadius: BorderRadius.circular(8),
                             ),
                             child: Text(
                               'قيد التعديل الآن',
-                              style: GoogleFonts.cairo(
+                              style: adminText(
+                                context,
                                 fontSize: 10,
                                 fontWeight: FontWeight.bold,
                                 color: colorScheme.onPrimary,
@@ -2980,25 +2943,27 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                       ],
                     ),
                     const SizedBox(height: 2),
-                    Row(
+                    Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      runSpacing: 8,
                       children: [
                         Text(
                           'المعرف (Slug): ',
-                          style: GoogleFonts.cairo(fontSize: 11, color: colorScheme.onSurfaceVariant),
+                          style: adminText(context, fontSize: 11, color: colorScheme.onSurfaceVariant),
                         ),
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
                           decoration: BoxDecoration(
                             color: colorScheme.surfaceContainerHighest,
-                            borderRadius: BorderRadius.circular(6),
+                            borderRadius: BorderRadius.circular(8),
                           ),
                           child: Text(
                             chain.slug,
-                            style: const TextStyle(
+                            style: adminStyle(context, const TextStyle(
                               fontFamily: 'monospace',
                               fontSize: 11,
                               fontWeight: FontWeight.bold,
-                            ),
+                            )),
                           ),
                         ),
                       ],
@@ -3013,7 +2978,7 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                   color: hasBranches
                       ? colorScheme.secondaryContainer
                       : colorScheme.errorContainer.withValues(alpha: 0.6),
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(12),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
@@ -3026,7 +2991,8 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                     const SizedBox(width: 4),
                     Text(
                       hasBranches ? '${_branchCountFor(chain)} فروع' : '0 فرع (سلسلة فارغة)',
-                      style: GoogleFonts.cairo(
+                      style: adminText(
+                        context,
                         fontSize: 11,
                         fontWeight: FontWeight.bold,
                         color: hasBranches ? colorScheme.onSecondaryContainer : colorScheme.onErrorContainer,
@@ -3042,60 +3008,69 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
           const SizedBox(height: 10),
 
           // Action Buttons Bar
-          Row(
-            children: [
-              // View Branches Button
-              OutlinedButton.icon(
-                onPressed: () {
-                  setState(() {
-                    _selectedDirectoryTab = 1;
-                    _activeFilterChainId = chain.id;
-                  });
-                },
-                icon: const Icon(Icons.visibility_outlined, size: 16),
-                label: Text(
-                  'استعراض الفروع (${_branchCountFor(chain)})',
-                  style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold),
-                ),
-                style: OutlinedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                ),
-              ),
-              const Spacer(),
-              // Edit Chain Button
-              FilledButton.tonalIcon(
-                onPressed: () => _editChain(chain),
-                icon: const Icon(Icons.edit_note_rounded, size: 17),
-                label: Text(
-                  'تعديل السلسلة',
-                  style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold),
-                ),
-                style: FilledButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                ),
-              ),
-              const SizedBox(width: 8),
-              // Delete Chain Button
-              OutlinedButton.icon(
-                onPressed: () => _deleteChain(chain),
-                icon: Icon(Icons.delete_forever_rounded, size: 17, color: colorScheme.error),
-                label: Text(
-                  'حذف السلسلة',
-                  style: GoogleFonts.cairo(
-                    fontSize: 12,
-                    fontWeight: FontWeight.bold,
-                    color: colorScheme.error,
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                // View Branches Button
+                OutlinedButton.icon(
+                  onPressed: () {
+                    setState(() {
+                      _selectedDirectoryTab = 1;
+                      _activeFilterChainId = chain.id;
+                    });
+                  },
+                  icon: const Icon(Icons.visibility_outlined, size: 16),
+                  label: Text(
+                    'استعراض الفروع (${_branchCountFor(chain)})',
+                    style: adminText(context, fontSize: 12, fontWeight: FontWeight.bold),
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                   ),
                 ),
-                style: OutlinedButton.styleFrom(
-                  side: BorderSide(color: colorScheme.error.withValues(alpha: 0.5)),
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    // Edit Chain Button
+                    FilledButton.tonalIcon(
+                      onPressed: () => _editChain(chain),
+                      icon: const Icon(Icons.edit_note_rounded, size: 17),
+                      label: Text(
+                        'تعديل السلسلة',
+                        style: adminText(context, fontSize: 12, fontWeight: FontWeight.bold),
+                      ),
+                      style: FilledButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      ),
+                    ),
+                    // Delete Chain Button
+                    OutlinedButton.icon(
+                      onPressed: () => _deleteChain(chain),
+                      icon: Icon(Icons.delete_forever_rounded, size: 17, color: colorScheme.error),
+                      label: Text(
+                        'حذف السلسلة',
+                        style: adminText(
+                          context,
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                          color: colorScheme.error,
+                        ),
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        side: BorderSide(color: colorScheme.error.withValues(alpha: 0.5)),
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ],
       ),
@@ -3127,11 +3102,14 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
+                Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  runSpacing: 8,
                   children: [
                     Text(
                       branch.branchName,
-                      style: GoogleFonts.cairo(
+                      style: adminText(
+                        context,
                         fontSize: 14,
                         fontWeight: FontWeight.bold,
                         color: colorScheme.onSurface,
@@ -3142,11 +3120,12 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                       decoration: BoxDecoration(
                         color: colorScheme.secondaryContainer,
-                        borderRadius: BorderRadius.circular(6),
+                        borderRadius: BorderRadius.circular(8),
                       ),
                       child: Text(
                         branch.retailChainName,
-                        style: GoogleFonts.cairo(
+                        style: adminText(
+                          context,
                           fontSize: 11,
                           fontWeight: FontWeight.w600,
                           color: colorScheme.onSecondaryContainer,
@@ -3159,11 +3138,12 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                         decoration: BoxDecoration(
                           color: colorScheme.surfaceContainerHighest,
-                          borderRadius: BorderRadius.circular(6),
+                          borderRadius: BorderRadius.circular(8),
                         ),
                         child: Text(
                           branch.branchCode,
-                          style: GoogleFonts.cairo(
+                          style: adminText(
+                            context,
                             fontSize: 10,
                             fontWeight: FontWeight.bold,
                             color: colorScheme.onSurfaceVariant,
@@ -3182,7 +3162,7 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                         const SizedBox(width: 3),
                         Text(
                           branch.city,
-                          style: GoogleFonts.cairo(fontSize: 12, color: colorScheme.onSurfaceVariant),
+                          style: adminText(context, fontSize: 12, color: colorScheme.onSurfaceVariant),
                         ),
                       ],
                       if (branch.city.isNotEmpty && branch.address.isNotEmpty) ...[
@@ -3192,7 +3172,7 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                         Expanded(
                           child: Text(
                             branch.address,
-                            style: GoogleFonts.cairo(fontSize: 11, color: colorScheme.onSurfaceVariant),
+                            style: adminText(context, fontSize: 11, color: colorScheme.onSurfaceVariant),
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
@@ -3203,12 +3183,12 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                   const SizedBox(height: 4),
                   InkWell(
                     onTap: () => _showSignatureDetailsModal(branch),
-                    borderRadius: BorderRadius.circular(6),
+                    borderRadius: BorderRadius.circular(8),
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                       decoration: BoxDecoration(
                         color: colorScheme.tertiary.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(6),
+                        borderRadius: BorderRadius.circular(8),
                         border: Border.all(color: colorScheme.tertiary.withValues(alpha: 0.3)),
                       ),
                       child: Row(
@@ -3216,14 +3196,15 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                         children: [
                           Icon(Icons.verified_user_rounded, size: 13, color: colorScheme.tertiary),
                           const SizedBox(width: 4),
-                          Text(
+                          Flexible(child: Text(
                             'بصمة ذكية معتمدة (Store ID: ${branch.receiptSignature!.storeId.isNotEmpty ? branch.receiptSignature!.storeId : 'نشط'})',
-                            style: GoogleFonts.cairo(
+                            style: adminText(
+                              context,
                               fontSize: 10.5,
                               fontWeight: FontWeight.bold,
                               color: colorScheme.onTertiaryFixedVariant,
                             ),
-                          ),
+                          )),
                           const SizedBox(width: 4),
                           Icon(Icons.info_outline_rounded, size: 12, color: colorScheme.tertiary),
                         ],
@@ -3243,14 +3224,16 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                         borderRadius: BorderRadius.circular(8),
                         border: Border.all(color: colorScheme.primary.withValues(alpha: 0.35)),
                       ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
+                      child: Wrap(
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        runSpacing: 8,
                         children: [
                           Icon(Icons.auto_awesome, size: 14, color: colorScheme.primary),
                           const SizedBox(width: 6),
                           Text(
                             'بيانات تكميلية مرصودة من فاتورة حية (${branch.pendingEnrichment!.receiptNumber.isNotEmpty ? "فاتورة #${branch.pendingEnrichment!.receiptNumber}" : "جاهزة للمراجعة"})',
-                            style: GoogleFonts.cairo(
+                            style: adminText(
+                              context,
                               fontSize: 11,
                               fontWeight: FontWeight.bold,
                               color: colorScheme.primary,
@@ -3261,14 +3244,15 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                             decoration: BoxDecoration(
                               color: colorScheme.primary,
-                              borderRadius: BorderRadius.circular(6),
+                              borderRadius: BorderRadius.circular(8),
                             ),
                             child: Text(
                               'مراجعة ودمج 🪄',
-                              style: GoogleFonts.cairo(
+                              style: adminText(
+                                context,
                                 fontSize: 10.5,
                                 fontWeight: FontWeight.bold,
-                                color: Colors.white,
+                                color: colorScheme.onPrimary,
                               ),
                             ),
                           ),
@@ -3302,7 +3286,7 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
     required String chainName,
   }) {
     final isAr = ref.isArabic;
-    final cs = Theme.of(context).colorScheme;
+    final cs = adminColors(context);
 
     final existingSig = existingBranch.receiptSignature;
     final newSig = newBranch.receiptSignature;
@@ -3372,7 +3356,7 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
       builder: (ctx) {
         return Dialog(
           backgroundColor: cs.surface,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 680, maxHeight: 720),
             child: Column(
@@ -3395,7 +3379,7 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                           color: colorScheme.secondary,
                           borderRadius: BorderRadius.circular(12),
                         ),
-                        child: const Icon(Icons.published_with_changes_rounded, color: Colors.white, size: 22),
+                        child: Icon(Icons.published_with_changes_rounded, color: colorScheme.onSecondary, size: 22),
                       ),
                       const SizedBox(width: 14),
                       Expanded(
@@ -3404,7 +3388,8 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                           children: [
                             Text(
                               isAr ? 'الفرع مسجل مسبقاً - مراجعة وتأكيد التحديث' : 'Branch Already Registered - Review Update',
-                              style: GoogleFonts.cairo(
+                              style: adminText(
+                                context,
                                 fontSize: 16,
                                 fontWeight: FontWeight.bold,
                                 color: cs.onSurface,
@@ -3415,7 +3400,8 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                               isAr
                                   ? 'تم العثور على سجل سابق لفرع "${existingBranch.branchName}" بسلسلة "$chainName". يرجى مراجعة التغييرات قبل الاعتماد.'
                                   : 'Existing record found for "${existingBranch.branchName}" in "$chainName". Review changes before applying.',
-                              style: GoogleFonts.cairo(
+                              style: adminText(
+                                context,
                                 fontSize: 12.5,
                                 color: cs.onSurfaceVariant,
                               ),
@@ -3451,7 +3437,7 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                                   isAr
                                       ? 'جميع بيانات وبصمة الفاتورة متطابقة تماماً مع السجل الحالي في قاعدة البيانات.'
                                       : 'All extracted receipt details match the existing database record.',
-                                  style: GoogleFonts.cairo(fontSize: 12.5, color: colorScheme.onTertiaryFixedVariant, fontWeight: FontWeight.w600),
+                                  style: adminText(context, fontSize: 12.5, color: colorScheme.onTertiaryFixedVariant, fontWeight: FontWeight.w600),
                                 ),
                               ),
                             ],
@@ -3479,20 +3465,16 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                         icon: const Icon(Icons.close_rounded, size: 18),
                         label: Text(
                           isAr ? 'إلغاء والإبقاء على البيانات الحالية' : 'Cancel & Keep Existing',
-                          style: GoogleFonts.cairo(fontWeight: FontWeight.w600),
+                          style: adminText(context, fontWeight: FontWeight.w600),
                         ),
                       ),
                       const SizedBox(width: 12),
                       FilledButton.icon(
                         onPressed: () => Navigator.of(ctx).pop(true),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: colorScheme.onSecondaryFixedVariant,
-                          foregroundColor: Colors.white,
-                        ),
                         icon: const Icon(Icons.check_rounded, size: 18),
                         label: Text(
                           isAr ? 'تأكيد وتحديث بيانات الفرع' : 'Confirm & Apply Update',
-                          style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+                          style: adminText(context, fontWeight: FontWeight.bold),
                         ),
                       ),
                     ],
@@ -3507,7 +3489,7 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
   }
 
   Widget _buildDiffRow(BuildContext context, _BranchFieldDiff diff, bool isAr) {
-    final cs = Theme.of(context).colorScheme;
+    final cs = adminColors(context);
     final isChanged = diff.isChanged;
     final oldDisplay = diff.oldValue.trim().isNotEmpty ? diff.oldValue.trim() : (isAr ? '(فارغ)' : '(Empty)');
     final newDisplay = diff.newValue.trim().isNotEmpty ? diff.newValue.trim() : (isAr ? '(غير مستخرج)' : '(Not extracted)');
@@ -3534,7 +3516,8 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
             width: 140,
             child: Text(
               diff.fieldLabel,
-              style: GoogleFonts.cairo(
+              style: adminText(
+                context,
                 fontSize: 12.5,
                 fontWeight: FontWeight.bold,
                 color: cs.onSurface,
@@ -3555,7 +3538,8 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                     ),
                     child: Text(
                       oldDisplay,
-                      style: GoogleFonts.cairo(
+                      style: adminText(
+                        context,
                         fontSize: 12,
                         color: cs.onSurfaceVariant,
                         decoration: isChanged ? TextDecoration.lineThrough : null,
@@ -3584,7 +3568,8 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
                     ),
                     child: Text(
                       newDisplay,
-                      style: GoogleFonts.cairo(
+                      style: adminText(
+                        context,
                         fontSize: 12,
                         fontWeight: isChanged ? FontWeight.bold : FontWeight.normal,
                         color: isChanged ? colorScheme.onSecondaryContainer : cs.onSurface,
@@ -3603,14 +3588,15 @@ class _RetailChainsScreenState extends ConsumerState<RetailChainsScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
               decoration: BoxDecoration(
                 color: colorScheme.secondary,
-                borderRadius: BorderRadius.circular(6),
+                borderRadius: BorderRadius.circular(8),
               ),
               child: Text(
                 isAr ? 'محدث' : 'Updated',
-                style: GoogleFonts.cairo(
+                style: adminText(
+                  context,
                   fontSize: 10,
                   fontWeight: FontWeight.bold,
-                  color: Colors.white,
+                  color: colorScheme.onSecondary,
                 ),
               ),
             )
