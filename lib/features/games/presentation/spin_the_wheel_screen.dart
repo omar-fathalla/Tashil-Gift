@@ -112,6 +112,11 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
   final Map<String, String> _prizeImages = {};
   Timer? _tickTimer;
 
+  /// TAG-290, the app: the slice under the pointer and the last tick's time.
+  int? _focusedSlice;
+  DateTime? _lastTickAt;
+  static const Duration _minTickGap = Duration(milliseconds: 90);
+
   /// TAG-173: true from the moment a spin is sent to the wheel until that spin
   /// stops. Any other animation end must not claim a gift.
   bool _spinSent = false;
@@ -339,20 +344,38 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
 
     _endSlowHint();
 
-    // Start periodic wheel tick audio effects
+    // The web link: a fixed tick for the first 4.5 seconds. In the app the
+    // ticks come from the wheel itself ([_onSliceFocused]).
     _tickTimer?.cancel();
-    int ticks = 0;
-    _tickTimer = Timer.periodic(const Duration(milliseconds: 150), (timer) {
-      ticks++;
-      if (ticks > 30 || !_isSpinning || !mounted) {
-        timer.cancel();
-      } else {
-        ref.read(gameAudioServiceProvider).playWheelTick();
-      }
-    });
+    if (!RepAppScope.of(context)) {
+      int ticks = 0;
+      _tickTimer = Timer.periodic(const Duration(milliseconds: 150), (timer) {
+        ticks++;
+        if (ticks > 30 || !_isSpinning || !mounted) {
+          timer.cancel();
+        } else {
+          ref.read(gameAudioServiceProvider).playWheelTick();
+        }
+      });
+    }
 
     _spinSent = true;
     selected.add(_prizeIndex);
+  }
+
+  /// TAG-290: one tick for each slice that passes the pointer, so the sound
+  /// slows down and stops with the wheel. Runs inside the wheel's build: no
+  /// setState here.
+  void _onSliceFocused(int slice) {
+    if (slice == _focusedSlice) return;
+    _focusedSlice = slice;
+    if (!_spinSent) return;
+    final audio = ref.read(gameAudioServiceProvider);
+    final now = audio.clock();
+    final last = _lastTickAt;
+    if (last != null && now.difference(last) < _minTickGap) return;
+    _lastTickAt = now;
+    unawaited(audio.playWheelTick());
   }
 
   /// Ends a spin that never reached the wheel. The bar covers the spin button,
@@ -819,6 +842,7 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
         palette: palette,
         spinning: _isSpinning,
         onAnimationEnd: _onWheelStopped,
+        onSliceFocused: RepAppScope.of(context) ? _onSliceFocused : null,
       ),
     );
 
