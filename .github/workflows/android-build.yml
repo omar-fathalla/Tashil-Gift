@@ -62,6 +62,11 @@ jobs:
           flutter build apk --profile --flavor dev -t lib/main_rep.dart
           --dart-define=APP_ENV=dev --target-platform android-arm64
 
+      - name: Where each permission comes from
+        run: |
+          grep -h -A4 "^uses-permission#" build/app/outputs/logs/manifest-merger-dev-profile-report.txt \
+            | grep -v "android:name" || true
+
       - name: Permissions, https only, package name
         run: >
           python3 tool/ci/check_android_apk.py --package com.tashil.gift.dev

@@ -22,6 +22,10 @@ ALLOWED = {
     # TAG-271: the background sender of receipts taken with no network.
     "android.permission.WAKE_LOCK",
     "android.permission.RECEIVE_BOOT_COMPLETED",
+    # Google's own libraries behind Firebase. The phone never asks the rep
+    # about them, and Firebase calls may depend on them, so they stay.
+    "com.google.android.c2dm.permission.RECEIVE",
+    "com.google.android.providers.gsf.permission.READ_GSERVICES",
 }
 # androidx: the app's own, not asked from anybody.
 OWN = ".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
