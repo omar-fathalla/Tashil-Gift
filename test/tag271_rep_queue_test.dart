@@ -171,7 +171,7 @@ void main() {
       cipher.failNext();
       await expectLater(add('b-2', parts: 2), throwsStateError);
       expect(files(), ['a-1.item', 'a-1_0.photo']);
-      await add('c-3');
+      await add('c-3', minute: 1);
       expect((await store.load()).map((i) => i.id), ['a-1', 'c-3']);
     }, timeout: const Timeout(Duration(seconds: 10)));
 
