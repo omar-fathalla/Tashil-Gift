@@ -2126,6 +2126,8 @@ class _ClientReceiptUploadScreenState
       // TAG-163: set when the rep continues an own saved, unplayed receipt:
       // no upload and no save, straight to the game on the saved chances.
       ReceiptDuplicateCheckResult? resumeFrom;
+      // TAG-234: set when another paper of the day already holds this number.
+      String? ownPrintDocId;
       final paperHints = ReceiptDeduplicationHelper.paperHints(
         result,
         branchId: ReceiptBranchResolver.resolve(
@@ -2152,6 +2154,8 @@ class _ClientReceiptUploadScreenState
               isMultiScan: isMultiScan,
               paperHints: paperHints,
             );
+
+        ownPrintDocId = duplicateCheck.receiptDocId;
 
         // 2.0.149: the same-campaign receipt is re-uploaded through
         // replaceReceipt below (rejected -> re-upload, approved -> replace).
@@ -2548,11 +2552,10 @@ class _ClientReceiptUploadScreenState
         return;
       }
 
-      final deterministicDocId =
-          ReceiptDeduplicationHelper.getDeterministicDocId(
-            campaignId: _activeEvent!.id,
-            receiptNumber: receiptNumber,
-          );
+      final fixedDocId = ReceiptDeduplicationHelper.getDeterministicDocId(
+        campaignId: _activeEvent!.id,
+        receiptNumber: receiptNumber,
+      );
 
       // Duplicate detection runs server-side (checkReceiptDuplicate) before this
       // point. Anonymous reps cannot read receipts (firestore.rules), so the
@@ -2575,6 +2578,10 @@ class _ClientReceiptUploadScreenState
         // 2.0.149: an existing doc no longer blocks; it is re-uploaded or
         // replaced server-side (replaceReceipt) and its old version archived.
         existingExact = exact.isDuplicate ? exact : null;
+        // «Not a duplicate» with no document may also mean no answer came:
+        // the first answer stands then.
+        ownPrintDocId =
+            exact.receiptDocId ?? (exact.isDuplicate ? null : ownPrintDocId);
         if (exact.isDuplicate && exact.locked) {
           if (!mounted) return;
           final counted = await _recountMisread(
@@ -2689,7 +2696,7 @@ class _ClientReceiptUploadScreenState
       final int calculatedChances = stockCap.granted;
       final DocumentReference<Map<String, dynamic>> transactionRef = firestore
           .collection('receipts_transactions')
-          .doc(resumeFrom?.resumeReceiptId ?? deterministicDocId);
+          .doc(resumeFrom?.resumeReceiptId ?? ownPrintDocId ?? fixedDocId);
 
       final Map<String, dynamic> transactionData = {
         'app_version': AppVersionConfig.appVersion,
@@ -2783,7 +2790,10 @@ class _ClientReceiptUploadScreenState
         // TAG-163: the write may have reached the server with its reply
         // lost (or a resend was denied because the first one landed).
         // If this rep's own receipt is there, go on to the game.
-        final own = await _confirmOwnSavedReceipt(receiptNumber);
+        final own = await _confirmOwnSavedReceipt(
+          receiptNumber,
+          paperHints,
+        );
         unawaited(
           reportReceiptSaveFailure(
             step: 'save_confirm:${own != null ? 'found' : 'missing'}',
@@ -2800,7 +2810,12 @@ class _ClientReceiptUploadScreenState
           resumeFrom = own;
           run.step = ReceiptSaveStep.after;
         } else if (denied) {
-          await _handleSaveDenied(e, transactionData, receiptNumber);
+          await _handleSaveDenied(
+            e,
+            transactionData,
+            receiptNumber,
+            paperHints,
+          );
           return;
         } else {
           rethrow;
@@ -3553,6 +3568,7 @@ class _ClientReceiptUploadScreenState
   /// error counts as "not visible yet".
   Future<ReceiptDuplicateCheckResult?> _confirmOwnSavedReceipt(
     String receiptNumber,
+    Map<String, Object?> paperHints,
   ) async {
     final ev = _activeEvent;
     if (ev == null || receiptNumber.trim().isEmpty) return null;
@@ -3567,6 +3583,7 @@ class _ClientReceiptUploadScreenState
           campaignId: ev.id,
           exactDocId: true,
           rethrowErrors: true,
+          paperHints: paperHints,
         );
         // TAG-211: a save that just landed was never played.
         if (dup.resumable && dup.resumeGiftsWon.isEmpty) return dup;
@@ -3584,6 +3601,7 @@ class _ClientReceiptUploadScreenState
     Object error,
     Map<String, dynamic> data,
     String receiptNumber,
+    Map<String, Object?> paperHints,
   ) async {
     final firestore = ref.read(firestoreProvider);
     final ev = _activeEvent!;
@@ -3593,6 +3611,7 @@ class _ClientReceiptUploadScreenState
       companySlug: ev.companySlug,
       campaignId: ev.id,
       exactDocId: true,
+      paperHints: paperHints,
     );
     if (!mounted) return;
     if (dup.isDuplicate) {
@@ -4309,6 +4328,7 @@ class _ClientReceiptUploadScreenState
         'total_value': invoiceSpend,
         'target_company_total': eligibleSpend,
         'receipt_date': result.receiptDate,
+        if (result.receiptTime.isNotEmpty) 'receipt_time': result.receiptTime,
         'extracted_products': result.extractedProducts
             .map((p) => p.toJson())
             .toList(),

@@ -27,6 +27,15 @@ class PendingStock {
   final Map<String, List<Map<String, dynamic>>> _used = {};
   final Map<String, List<AllocatedPrize>> _rows = {};
   FirebaseFirestore? _db;
+  int _revision = 0;
+
+  /// Changes with every change of the counts. A screen that keeps its computed
+  /// numbers (`Memo`) must have it among the inputs, or it keeps old stock.
+  int get revision => _revision;
+
+  /// Campaigns whose first counts arrived: those show at once (`liveStatus`),
+  /// later ones at the pace of the screen.
+  int get counted => _used.length;
 
   /// Follows the campaigns of [events] that track stock, and no other. Safe to
   /// call from build.
@@ -41,7 +50,7 @@ class PendingStock {
     };
     for (final id in _following.keys.where((id) => !ids.contains(id)).toList()) {
       _following.remove(id)?.cancel();
-      _used.remove(id);
+      if (_used.remove(id) != null) _revision++;
       _rows.remove(id);
     }
     for (final id in ids) {
@@ -64,6 +73,7 @@ class PendingStock {
     final docs = [for (final d in snapshot.docs) d.data()];
     if (docs.isEmpty && (_used[id] ?? const []).isEmpty) return;
     _used[id] = docs;
+    _revision++;
     onChanged();
   }
 

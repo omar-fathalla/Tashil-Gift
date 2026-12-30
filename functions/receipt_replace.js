@@ -1,7 +1,8 @@
 const { HttpsError } = require("firebase-functions/v2/https");
 const { FieldValue } = require("firebase-admin/firestore");
 const { consumeRateLimit, clientKey, RateLimitError } = require("./rate_limit");
-const { deterministicDocId, normalizeReceiptNumber, isTransactionClaimed, isAdminCaller, redeemedSummary, LOCKED_MESSAGE_AR } = require("./receipt_duplicate_check");
+const { normalizeReceiptNumber, isTransactionClaimed, isAdminCaller, redeemedSummary, LOCKED_MESSAGE_AR } = require("./receipt_duplicate_check");
+const { resolvePaperDoc } = require("./receipt_identity");
 
 /**
  * replaceReceipt (callable, Admin SDK, 2.0.149): a rep re-uploads a receipt
@@ -135,10 +136,12 @@ async function replaceReceiptHandler(db, request) {
   if (!isAnon && !isAdmin && role === "partner" && token.lockedEventId && token.lockedEventId !== campaignId) {
     throw new HttpsError("permission-denied", "Not allowed.");
   }
-  const ref = db.collection("receipts_transactions").doc(deterministicDocId(campaignId, receiptNumber));
   const uid = request.auth.uid;
   return db.runTransaction(async (tx) => {
-    const snap = await tx.get(ref);
+    // TAG-234: the second paper of a number printed twice has its own document.
+    const { ref, snap } = await resolvePaperDoc({
+      db, campaignId, receiptNumber, paper: data.receipt, get: (x) => tx.get(x),
+    });
     if (!snap.exists) return { replaced: false, mode: "create", receiptId: ref.id };
     const old = snap.data() || {};
     if (old.companySlug !== ev.companySlug || old.campaignId !== campaignId) {

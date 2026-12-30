@@ -5,12 +5,15 @@ import 'dart:io';
 
 import 'package:al_mraay/core/services/branch_stock_gate.dart';
 import 'package:al_mraay/core/services/firebase_service.dart';
+import 'package:al_mraay/core/services/live_pace.dart';
 import 'package:al_mraay/core/services/pending_stock.dart';
 import 'package:al_mraay/features/admin/domain/event_model.dart';
 import 'package:al_mraay/features/client_portal/domain/branch_spend.dart';
 import 'package:al_mraay/features/client_portal/presentation/widgets/campaign_gift_balance_dialog.dart';
 import 'package:al_mraay/features/company_portal/domain/portal_branch_filter.dart';
 import 'package:al_mraay/features/company_portal/presentation/branch_stock_balances_screen.dart';
+import 'package:al_mraay/features/company_portal/presentation/company_prizes_stock_report_screen.dart';
+import 'package:al_mraay/features/company_portal/presentation/company_vouchers_report_screen.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter/material.dart';
@@ -209,4 +212,63 @@ void main() {
     expect(find.descendant(of: cell, matching: find.textContaining('17')), findsOneWidget);
     expect(warning, findsNothing);
   });
+
+  // The portal pages keep their computed numbers (TAG-261): a change in what
+  // waits must compute them again, also while the campaign stays the same.
+  for (final (name, screen) in <(String, Widget)>[
+    ('balances', const BranchStockBalancesScreen(
+        lockedCompanySlug: 'tag266p', initialEventId: 'p', isEmbedded: true, isReadOnly: true)),
+    ('vouchers', const CompanyVouchersReportScreen(lockedCompanySlug: 'tag266p', lockedCompanyName: 'شركة')),
+    ('gift stock', const CompanyPrizesStockReportScreen(
+        lockedCompanySlug: 'tag266p', lockedCompanyName: 'شركة', isEmbedded: true, isReadOnly: true)),
+  ]) {
+    testWidgets('portal $name: the first count and every later one reach the numbers', (tester) async {
+      final original = FlutterError.onError;
+      FlutterError.onError = (d) {
+        if (!d.toString().contains('A RenderFlex overflowed by')) original?.call(d);
+      };
+      addTearDown(() => FlutterError.onError = original);
+      tester.view.physicalSize = const Size(1400, 3000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final db = FakeFirebaseFirestore();
+      await db.doc('company_gifts/v50').set({
+        'giftName': 'فاوتشر 50 جنيه', 'companySlug': 'tag266p', 'targetCompany': 'شركة',
+        'giftType': 'voucher', 'unitValue': 50, 'totalQuantity': 987, 'availableQuantity': 987,
+      });
+      await db.doc('events/p').set({
+        ..._campaign('p', const []).toFirestore(),
+        'companySlug': 'tag266p',
+        'allocatedPrizes': [
+          {
+            'giftId': 'v50', 'giftName': 'فاوتشر 50 جنيه', 'giftType': 'voucher', 'unitValue': 50,
+            'branchId': 'b1', 'branchName': 'فرع b1', 'allocatedQuantity': 987, 'remainingQuantity': 987,
+          },
+        ],
+      });
+      Future<void> wait(int n) => db.doc('events/p/stock_used/b_b1').set({
+            'eventId': 'p', 'bucket': 'b_b1', 'units': n,
+            'used': {
+              'g:v50#0': {'n': n, 'giftId': 'v50', 'name': 'فاوتشر 50 جنيه', 'branchId': 'b1', 'branchName': 'فرع b1'},
+            },
+          });
+      await tester.pumpWidget(ProviderScope(
+        overrides: [firestoreProvider.overrideWithValue(db)],
+        child: MaterialApp(home: Scaffold(body: screen)),
+      ));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('983'), findsNothing);
+
+      await wait(4);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('983'), findsWidgets, reason: 'the first count shows at once');
+
+      await wait(9);
+      await tester.pump();
+      await tester.pump(LivePace.every);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('978'), findsWidgets, reason: 'a later count, with the next pace');
+      expect(find.textContaining('983'), findsNothing);
+    });
+  }
 }

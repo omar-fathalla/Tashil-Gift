@@ -300,7 +300,7 @@ function boundedString(v, max) {
 
 /**
  * TAG-165: optional hints from the page (older app versions send none):
- * the resolved branch, the printed date, the company total and the lines
+ * the resolved branch, the printed date and time, the company total and the lines
  * ({barcode, price, quantity}). Anything malformed is dropped, not refused.
  */
 function paperHints(data) {
@@ -308,6 +308,7 @@ function paperHints(data) {
   return {
     branchId: text(data.branchId, 128),
     receiptDate: text(data.receiptDate, 40),
+    receiptTime: text(data.receiptTime, 10),
     total: Number.isFinite(data.companyTotal) ? data.companyTotal : null,
     lines: Array.isArray(data.lines) ? data.lines.slice(0, 80).filter((l) => l && typeof l === "object") : [],
   };
@@ -367,16 +368,30 @@ async function checkReceiptDuplicateHandler(db, request) {
     existingStatus: statusOf(d),
     summary: await redeemedSummary(db, d, evCache),
   });
+  const { anotherPrint, findAcceptedTwin, resolvePaperDoc } = require("./receipt_identity");
+  const hints = paperHints(data);
+  // TAG-234: the number may be printed twice in one day. Only a page that sends
+  // the printed time can be told so; «كل العروض» saves at fixed ids, so never.
+  if (isMultiScan) hints.receiptTime = "";
+  const paper = {
+    receipt_number: receiptNumber, receipt_time: hints.receiptTime,
+    target_company_total: hints.total, extracted_products: hints.lines,
+  };
+  let paperDocId;
+  let ownDoc = {};
   if (campaignId) {
-    const direct = await db.collection("receipts_transactions")
-      .doc(deterministicDocId(campaignId, receiptNumber)).get();
+    const { ref, snap: direct, reused } = await resolvePaperDoc({
+      db, campaignId, receiptNumber, paper: isMultiScan ? null : paper,
+    });
+    paperDocId = ref.id;
+    if (reused) ownDoc = { receiptDocId: ref.id };
     if (direct.exists) {
       const d = direct.data();
       existingStatus = statusOf(d);
       // 2.0.147: any doc at the exact id blocks the rep's create under the
       // rules (create-only), so report it as already uploaded whatever its status.
       if (isRedeemed(d) || isLockedForUpload(d) || data.exactDocId === true) {
-        const out = { ...(await hit(d)), exactDocExists: true };
+        const out = { ...(await hit(d)), exactDocExists: true, ...ownDoc };
         const resume = resumeInfo(d, { uid: request.auth.uid, isMultiScan, nowMs: Date.now() });
         // `locked` stays true so older app versions keep today's message.
         if (resume) Object.assign(out, { resumable: true, receiptId: direct.id, resume });
@@ -407,6 +422,7 @@ async function checkReceiptDuplicateHandler(db, request) {
       const d = doc.data() || {};
       if (!isRedeemed(d) || !inScope(d)) continue;
       if (components && !sharedComponent(components, d)) continue;
+      if (!isMultiScan && d.campaignId === campaignId && anotherPrint(paper, d, [null, doc.createTime])) continue;
       return hit(d);
     }
     return null;
@@ -454,9 +470,7 @@ async function checkReceiptDuplicateHandler(db, request) {
   // Not repeated for the page's second look at one exact document
   // (exactDocId, just before saving): the first check already did it, and the
   // claim transaction refuses whatever was saved in between.
-  if (data.exactDocId === true) return { duplicate: false, existingStatus };
-  const { findAcceptedTwin } = require("./receipt_identity");
-  const hints = paperHints(data);
+  if (data.exactDocId === true) return { duplicate: false, existingStatus, ...ownDoc };
   let campaigns = eventData ? [{ id: eventId, event: eventData }] : [];
   if (isMultiScan && !eventData) {
     const active = await db.collection("events")
@@ -465,7 +479,7 @@ async function checkReceiptDuplicateHandler(db, request) {
   }
   const maxReads = campaigns.length > 1 ? Math.floor(MAX_TWIN_READS / campaigns.length) : undefined;
   const twins = await Promise.all(campaigns.map((c) =>
-    findAcceptedTwin({ db, event: c.event, campaignId: c.id, receiptNumber, maxReads, ...hints })));
+    findAcceptedTwin({ db, event: c.event, campaignId: c.id, receiptNumber, maxReads, receiptId: paperDocId, ...hints })));
   const twin = twins.find(Boolean);
   if (twin) {
     const out = await hit(twin.data);
@@ -479,7 +493,7 @@ async function checkReceiptDuplicateHandler(db, request) {
     if (other) out.otherDevice = other;
     return out;
   }
-  return { duplicate: false, existingStatus };
+  return { duplicate: false, existingStatus, ...ownDoc };
 }
 
 module.exports = {

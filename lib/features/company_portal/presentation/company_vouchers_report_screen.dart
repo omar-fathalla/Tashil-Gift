@@ -11,8 +11,10 @@ import '../../../core/utils/file_download_helper.dart';
 import '../../../core/widgets/switch_point_branding.dart';
 import '../../../core/services/firebase_service.dart';
 import '../../../core/services/live_data_freshness.dart';
+import '../../../core/services/live_pace.dart';
 import '../../../core/services/live_queries.dart';
 import '../../../core/services/pending_stock.dart';
+import '../../../core/utils/memo.dart';
 import '../../../core/widgets/live_queries_placeholder.dart';
 import '../../../core/widgets/saved_data_notice.dart';
 import '../../../core/utils/slug_utils.dart';
@@ -181,8 +183,19 @@ class CompanyVouchersReportScreen extends ConsumerStatefulWidget {
   }
 }
 
+typedef _VoucherNumbers = ({
+  List<EventModel> companyEvents,
+  List<QueryDocumentSnapshot> txDocs,
+  Set<String> distinctBranches,
+  AggregatedVoucherMetrics metrics,
+  bool branchMissing,
+  bool sharedStock,
+  int unknownBranch,
+  int unknownBranchAccepted,
+});
+
 class _CompanyVouchersReportScreenState extends ConsumerState<CompanyVouchersReportScreen>
-    with AutomaticKeepAliveClientMixin {
+    with AutomaticKeepAliveClientMixin, LivePace {
   ColorScheme get colorScheme => Theme.of(context).colorScheme;
 
   @override
@@ -219,19 +232,14 @@ class _CompanyVouchersReportScreenState extends ConsumerState<CompanyVouchersRep
   final TextEditingController _branchSearchController = TextEditingController();
 
   /// TAG-266: gifts handed out that the campaign document does not show yet.
-  late final PendingStock _pendingStock = PendingStock(
-    onChanged: () {
-      if (mounted) setState(() {});
-    },
-  );
+  late final PendingStock _pendingStock = PendingStock(onChanged: liveDataChanged);
 
   /// TAG-194: every live query behind the numbers. Exports stay closed until
   /// the server confirmed all of them.
-  late final LiveQueries _queries = LiveQueries(
-    onChanged: () {
-      if (mounted) setState(() {});
-    },
-  );
+  late final LiveQueries _queries = LiveQueries(onChanged: liveDataChanged);
+
+  @override
+  Object get liveStatus => (_queries.status, _pendingStock.counted);
 
   /// Branch names and chains only label the numbers, so they are not part of
   /// [_queries].
@@ -248,10 +256,7 @@ class _CompanyVouchersReportScreenState extends ConsumerState<CompanyVouchersRep
     Query receipts = db.collection('receipts_transactions');
     if (slug.isNotEmpty) {
       gifts = gifts.where('companySlug', isEqualTo: slug);
-      receipts = PortalScope.byCampaign(
-        db.collection('receipts_transactions').where('companySlug', isEqualTo: slug),
-        lockedEventId: locked,
-      );
+      receipts = PortalScope.receipts(db, slug, campaignId: locked);
     }
     _queries
       ..open(
@@ -527,6 +532,10 @@ class _CompanyVouchersReportScreenState extends ConsumerState<CompanyVouchersRep
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    return paced(context, () => _compute(context));
+  }
+
+  Widget _compute(BuildContext context) {
     final currentLocale = ref.watch(localeProvider);
     final isAr = currentLocale.languageCode == 'ar';
     final isHi = currentLocale.languageCode == 'hi';
@@ -590,7 +599,7 @@ class _CompanyVouchersReportScreenState extends ConsumerState<CompanyVouchersRep
           }).toList()
         : rawTxDocs;
 
-    return StreamBuilder<QuerySnapshot>(
+    return PacedStreamBuilder<QuerySnapshot>(
       stream: _branchesStream,
       builder: (context, branchesSnapshot) {
         final branches = _parse(branchesSnapshot.data?.docs, BranchModel.fromFirestore);
@@ -638,6 +647,143 @@ class _CompanyVouchersReportScreenState extends ConsumerState<CompanyVouchersRep
     final effectiveCompanyName = widget.lockedCompanyName?.trim() ??
         (effectiveSlug.isNotEmpty ? SlugUtils.formatSlugToName(effectiveSlug) : '');
 
+    if (_portalBranch != null) {
+      // The portal's branch replaces this screen's own branch filter.
+      _selectedBranch = null;
+    }
+    final numbers = _numbers.of([
+      for (final name in const ['events', 'gifts', 'receipts']) _queries.docs(name),
+      _pendingStock.revision,
+      effectiveSlug,
+      effectiveCompanyName,
+      widget.lockedEventId,
+      _selectedEventId,
+      _selectedBranch,
+      _portalBranch?.cacheKey,
+      _sharedIndex?.signature,
+      isAr,
+    ], () => _computeNumbers(
+          companyEvents: companyEvents,
+          masterGifts: masterGifts,
+          txDocs: txDocs,
+          isAr: isAr,
+        ));
+    companyEvents = numbers.companyEvents;
+    txDocs = numbers.txDocs;
+    final distinctBranches = numbers.distinctBranches;
+    final voucherMetrics = numbers.metrics;
+    final isMobile = MediaQuery.of(context).size.width < 768;
+
+    final content = Directionality(
+      textDirection: isAr ? TextDirection.rtl : TextDirection.ltr,
+      child: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(
+          isMobile ? 12 : 20,
+          isMobile ? 12 : 20,
+          isMobile ? 12 : 20,
+          isMobile ? 96 : 20,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // 1. Executive Top Header Title (Clean, Title only, No Subtitle)
+            _buildHeaderTitle(
+              colorScheme: colorScheme,
+              strings: strings,
+              isAr: isAr,
+              branchCount: distinctBranches.length,
+            ),
+            const SizedBox(height: 14),
+
+            SavedDataNotice(
+              freshness: _queries,
+              isAr: isAr,
+              onRefresh: _queries.refresh,
+            ),
+            if (!numbers.branchMissing)
+              PortalBranchLine(
+                strings: strings,
+                unknown: numbers.unknownBranch,
+                unknownAccepted: numbers.unknownBranchAccepted,
+                sharedStock: numbers.sharedStock,
+              ),
+
+            // 2. Hero KPI Grid (2x2 on Mobile & Tablet, 4-across on Desktop, Pure Theme Colors)
+            if (!numbers.branchMissing) _buildVoucherKpiGrid(
+              colorScheme: colorScheme,
+              strings: strings,
+              isAr: isAr,
+              isHi: isHi,
+              isMobile: isMobile,
+              voucherMetrics: voucherMetrics,
+            ),
+            const SizedBox(height: 14),
+
+            // 3. Dropdowns (Campaign & Branch) + Connected Action Buttons Group ("كشف الفروع" | "إكسل")
+            _buildDropdownFiltersCard(
+              context: context,
+              colorScheme: colorScheme,
+              strings: strings,
+              isAr: isAr,
+              isHi: isHi,
+              isMobile: isMobile,
+              companyEvents: companyEvents,
+              distinctBranches: distinctBranches.toList(),
+              voucherMetrics: voucherMetrics,
+              txDocs: txDocs,
+            ),
+            const SizedBox(height: 14),
+
+            if (numbers.branchMissing) PortalBranchMissing(strings: strings) else ...[
+            // 4. Denominations Button Group (كافة الفئات، فئة 25، فئة 50...)
+            if (voucherMetrics.denominations.isNotEmpty) ...[
+              _buildDenominationButtonGroup(
+                colorScheme: colorScheme,
+                strings: strings,
+                isAr: isAr,
+                voucherMetrics: voucherMetrics,
+              ),
+              const SizedBox(height: 16),
+            ],
+
+            // 5. On-page Branch Allocation Matrix Table & Breakdown
+            _buildBranchDistributionMatrixCard(
+              colorScheme: colorScheme,
+              strings: strings,
+              isAr: isAr,
+              isHi: isHi,
+              isMobile: isMobile,
+              voucherMetrics: voucherMetrics,
+              distinctBranches: distinctBranches.toList(),
+              dbBranches: dbBranches,
+            ),
+            ],
+          ],
+        ),
+      ),
+    );
+
+    if (widget.isEmbedded) {
+      return content;
+    }
+
+    return Scaffold(
+      backgroundColor: colorScheme.surface,
+      appBar: SwitchPointHeader(
+        subtitle: '${effectiveCompanyName.isNotEmpty ? effectiveCompanyName : strings.companyScopeBanner} • ${strings.vouchersNavTitle}',
+      ),
+      body: content,
+    );
+  }
+  final _numbers = Memo<_VoucherNumbers>();
+
+  /// Everything read here must be an input of [_numbers].
+  _VoucherNumbers _computeNumbers({
+    required List<EventModel> companyEvents,
+    required List<CompanyGiftModel> masterGifts,
+    required List<QueryDocumentSnapshot> txDocs,
+    required bool isAr,
+  }) {
     final portalBranch = _portalBranch;
     // TAG-195: the branch comes from the shared index, never from part of a name.
     final branchIndex = _indexFor(companyEvents);
@@ -655,8 +801,6 @@ class _CompanyVouchersReportScreenState extends ConsumerState<CompanyVouchersRep
     final bool sharedStock = portalBranch != null && filteredEvents.any(PortalBranchFilter.sharesStock);
     var unknownBranch = 0, unknownBranchAccepted = 0;
     if (portalBranch != null) {
-      // The portal's branch replaces this screen's own branch filter.
-      _selectedBranch = null;
       final split = portalBranch.split(txDocs.where((d) {
         final data = d.data() as Map<String, dynamic>;
         final id = (data['campaignId'] ?? data['event_id'] ?? data['eventId'] ?? '').toString();
@@ -729,107 +873,15 @@ class _CompanyVouchersReportScreenState extends ConsumerState<CompanyVouchersRep
       isAr: isAr,
     );
 
-    final isMobile = MediaQuery.of(context).size.width < 768;
-
-    final content = Directionality(
-      textDirection: isAr ? TextDirection.rtl : TextDirection.ltr,
-      child: SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(
-          isMobile ? 12 : 20,
-          isMobile ? 12 : 20,
-          isMobile ? 12 : 20,
-          isMobile ? 96 : 20,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // 1. Executive Top Header Title (Clean, Title only, No Subtitle)
-            _buildHeaderTitle(
-              colorScheme: colorScheme,
-              strings: strings,
-              isAr: isAr,
-              branchCount: distinctBranches.length,
-            ),
-            const SizedBox(height: 14),
-
-            SavedDataNotice(
-              freshness: _queries,
-              isAr: isAr,
-              onRefresh: _queries.refresh,
-            ),
-            if (!branchMissing)
-              PortalBranchLine(
-                strings: strings,
-                unknown: unknownBranch,
-                unknownAccepted: unknownBranchAccepted,
-                sharedStock: sharedStock,
-              ),
-
-            // 2. Hero KPI Grid (2x2 on Mobile & Tablet, 4-across on Desktop, Pure Theme Colors)
-            if (!branchMissing) _buildVoucherKpiGrid(
-              colorScheme: colorScheme,
-              strings: strings,
-              isAr: isAr,
-              isHi: isHi,
-              isMobile: isMobile,
-              voucherMetrics: voucherMetrics,
-            ),
-            const SizedBox(height: 14),
-
-            // 3. Dropdowns (Campaign & Branch) + Connected Action Buttons Group ("كشف الفروع" | "إكسل")
-            _buildDropdownFiltersCard(
-              context: context,
-              colorScheme: colorScheme,
-              strings: strings,
-              isAr: isAr,
-              isHi: isHi,
-              isMobile: isMobile,
-              companyEvents: companyEvents,
-              distinctBranches: distinctBranches.toList(),
-              voucherMetrics: voucherMetrics,
-              txDocs: txDocs,
-            ),
-            const SizedBox(height: 14),
-
-            if (branchMissing) PortalBranchMissing(strings: strings) else ...[
-            // 4. Denominations Button Group (كافة الفئات، فئة 25، فئة 50...)
-            if (voucherMetrics.denominations.isNotEmpty) ...[
-              _buildDenominationButtonGroup(
-                colorScheme: colorScheme,
-                strings: strings,
-                isAr: isAr,
-                voucherMetrics: voucherMetrics,
-              ),
-              const SizedBox(height: 16),
-            ],
-
-            // 5. On-page Branch Allocation Matrix Table & Breakdown
-            _buildBranchDistributionMatrixCard(
-              colorScheme: colorScheme,
-              strings: strings,
-              isAr: isAr,
-              isHi: isHi,
-              isMobile: isMobile,
-              voucherMetrics: voucherMetrics,
-              distinctBranches: distinctBranches.toList(),
-              dbBranches: dbBranches,
-            ),
-            ],
-          ],
-        ),
-      ),
-    );
-
-    if (widget.isEmbedded) {
-      return content;
-    }
-
-    return Scaffold(
-      backgroundColor: colorScheme.surface,
-      appBar: SwitchPointHeader(
-        subtitle: '${effectiveCompanyName.isNotEmpty ? effectiveCompanyName : strings.companyScopeBanner} • ${strings.vouchersNavTitle}',
-      ),
-      body: content,
+    return (
+      companyEvents: companyEvents,
+      txDocs: txDocs,
+      distinctBranches: distinctBranches,
+      metrics: voucherMetrics,
+      branchMissing: branchMissing,
+      sharedStock: sharedStock,
+      unknownBranch: unknownBranch,
+      unknownBranchAccepted: unknownBranchAccepted,
     );
   }
 
@@ -1124,13 +1176,13 @@ class _CompanyVouchersReportScreenState extends ConsumerState<CompanyVouchersRep
                   child: Material(
                     color: Colors.transparent,
                     child: InkWell(
-                      onTap: _queries.blocksExport ? null : () => _exportVouchersExcel(
+                      onTap: _queries.blocksExport ? null : withLatest('excel', () => _exportVouchersExcel(
                         context: context,
                         voucherMetrics: voucherMetrics,
                         distinctBranches: distinctBranches,
                         txDocs: txDocs,
                         isAr: isAr,
-                      ),
+                      )),
                       child: Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
                         child: Row(
