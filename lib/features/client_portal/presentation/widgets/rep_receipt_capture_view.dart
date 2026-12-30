@@ -1,12 +1,16 @@
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/localization/rep_label.dart';
 import '../../../../core/design/m3_scope.dart';
 import '../../../../core/design/tokens.dart';
 import '../../../../core/design/widgets/loading_indicator.dart';
 import '../../../../core/design/widgets/summary_card.dart';
 import '../../../../core/localization/app_strings.dart';
 import '../../../../core/services/e2e_semantics.dart';
+import '../../../../core/widgets/enter_motion.dart';
+import 'rep_scan_card.dart';
 
 /// One campaign in the picker (C-10 select menu).
 class RepCampaignOption {
@@ -95,6 +99,10 @@ class RepReceiptCaptureView extends StatelessWidget {
     this.previewNotice,
     this.inAppBrowserNotice,
     this.branchLine,
+    this.fillScreen = false,
+    this.offlineBanner,
+    this.queueCard,
+    this.phoneHint,
   });
 
   final AppStrings strings;
@@ -162,6 +170,16 @@ class RepReceiptCaptureView extends StatelessWidget {
   /// TAG-198: null hides the line (portal preview, branch list not known).
   final RepBranchLine? branchLine;
 
+  /// TAG-278: the rep app's layout: the camera, then the photo, take all the
+  /// height the phone has left. The web keeps the plain list.
+  final bool fillScreen;
+
+  /// TAG-271, the rep app: no internet, the kept receipts, and why the phone
+  /// number is asked for now.
+  final Widget? offlineBanner;
+  final Widget? queueCard;
+  final String? phoneHint;
+
   bool get _isPreview => previewNotice != null;
 
   bool get _isAr => strings.isAr;
@@ -169,6 +187,7 @@ class RepReceiptCaptureView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    if (fillScreen) return _appPage(context);
     return Material(
       color: cs.surface,
       child: Column(
@@ -267,6 +286,238 @@ class RepReceiptCaptureView extends StatelessWidget {
           ?footer,
         ],
       ),
+    );
+  }
+
+  Widget _appPage(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    Widget page(Widget child, {double top = 0, double bottom = 0}) => Align(
+      alignment: Alignment.topCenter,
+      heightFactor: 1,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 640),
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(TashilSpacing.page, top, TashilSpacing.page, bottom),
+          child: child,
+        ),
+      ),
+    );
+    return Material(
+      color: cs.surface,
+      // Newer Android draws the app under its gesture bar.
+      child: SafeArea(
+        top: false,
+        child: Column(
+          children: [
+            Expanded(
+              child: CustomScrollView(
+                slivers: [
+                  if (offlineBanner != null) SliverToBoxAdapter(child: offlineBanner),
+                  SliverToBoxAdapter(
+                    child: page(
+                      top: TashilSpacing.md,
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        spacing: TashilSpacing.lg,
+                        children: [
+                          // With a photo its place goes to the photo and its buttons.
+                          if (partCount == 0)
+                            EnterMotion(
+                              child: _CampaignCard(
+                                title: title,
+                                campaignName: campaignName,
+                                message: message,
+                                logoUrl: logoUrl,
+                                minSpendLabel: strings.minSpendPrefix,
+                                minSpendText: minSpendText,
+                              ),
+                            ),
+                          if (campaigns.length > 1 && !isScanning)
+                            EnterMotion(key: const ValueKey('picker'), order: 1, child: _campaignPicker(context)),
+                          if (!isScanning) ?queueCard,
+                          EnterMotion(
+                            key: const ValueKey('customer'),
+                            order: 2,
+                            child: RepCustomerSection(
+                              strings: strings,
+                              name: nameController.text,
+                              phone: phoneController.text,
+                              hasPhoto: partCount > 0,
+                              isScanning: isScanning,
+                              fields: _customerFields(context),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: page(
+                      top: TashilSpacing.lg,
+                      bottom: TashilSpacing.lg,
+                      EnterMotion(
+                        order: 3,
+                        child: partCount == 0 ? _appCamera(context) : _appPhoto(context),
+                      ),
+                    ),
+                  ),
+                  if (terms.isNotEmpty)
+                    SliverToBoxAdapter(
+                      child: page(
+                        bottom: TashilSpacing.xl,
+                        _TermsCard(title: strings.participationTermsTitle, terms: terms),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            // Always on screen, however short the phone or long the page.
+            if (partCount > 0)
+              page(
+                top: TashilSpacing.sm,
+                bottom: TashilSpacing.sm,
+                Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: TashilSpacing.sm,
+                  children: [scanProgress ?? _scanButton(context)],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// No photo yet: the camera is the page's one big button.
+  Widget _appCamera(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final tt = Theme.of(context).textTheme;
+    // A short phone puts the icon beside the text.
+    final short = MediaQuery.sizeOf(context).height < 720;
+    final icon = CircleAvatar(
+      radius: short ? 32 : 48,
+      backgroundColor: cs.primary,
+      foregroundColor: cs.onPrimary,
+      child: Icon(Icons.camera_alt_rounded, size: short ? 32 : 48),
+    );
+    final text = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: short ? CrossAxisAlignment.start : CrossAxisAlignment.center,
+      spacing: TashilSpacing.xs,
+      children: [
+        Text(
+          strings.repAppCapture,
+          textAlign: short ? TextAlign.start : TextAlign.center,
+          style: tt.headlineSmall?.copyWith(color: cs.onPrimaryContainer),
+        ),
+        Text(
+          strings.repAppCaptureTip,
+          textAlign: short ? TextAlign.start : TextAlign.center,
+          style: tt.bodyMedium?.copyWith(color: cs.onPrimaryContainer),
+        ),
+      ],
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: TashilSpacing.md,
+      children: [
+        Expanded(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 120),
+            child: Semantics(
+              identifier: E2eIds.repCamera,
+              button: true,
+              child: Card.filled(
+                key: const ValueKey(E2eIds.repCamera),
+                margin: EdgeInsets.zero,
+                color: cs.primaryContainer,
+                clipBehavior: Clip.antiAlias,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(TashilRadius.extraLarge),
+                ),
+                child: InkWell(
+                  onTap: onCamera,
+                  child: Padding(
+                    padding: const EdgeInsets.all(TashilSpacing.lg),
+                    child: short
+                        ? Row(
+                            spacing: TashilSpacing.lg,
+                            children: [icon, Expanded(child: text)],
+                          )
+                        : Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            spacing: TashilSpacing.lg,
+                            children: [icon, text],
+                          ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        FilledButton.tonalIcon(
+          style: FilledButton.styleFrom(
+            minimumSize: const Size.fromHeight(TashilSizes.posButtonHeight),
+          ),
+          onPressed: onGallery,
+          icon: const Icon(Icons.photo_library_rounded),
+          label: Text(strings.repAppGallery),
+        ),
+        if (onSyntheticReceipt != null)
+          Semantics(
+            identifier: E2eIds.useSyntheticReceipt,
+            child: OutlinedButton.icon(
+              onPressed: onSyntheticReceipt,
+              icon: const Icon(Icons.science_rounded),
+              label: const Text('فاتورة تجريبية (emulator)'),
+            ),
+          ),
+      ],
+    );
+  }
+
+  /// The photo takes the height left by the buttons under it.
+  Widget _appPhoto(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: TashilSpacing.md,
+      children: [
+        Expanded(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 240),
+            child: _NoIntrinsicHeight(child: _preview(context, height: null)),
+          ),
+        ),
+        // While it is read the photo has this height too.
+        if (!isScanning) ...[
+          if (partCount > 1) _partsStrip(context),
+          _retakeButton(context),
+          Row(
+            spacing: TashilSpacing.sm,
+            children: [
+              if (onAddPart != null)
+                Expanded(
+                  child: FilledButton.tonalIcon(
+                    onPressed: () => onAddPart!(context),
+                    icon: const Icon(Icons.add_a_photo_rounded),
+                    label: Text(strings.repAppNextPart),
+                  ),
+                ),
+              Expanded(
+                child: TextButton.icon(
+                  onPressed: onClearAll,
+                  style: TextButton.styleFrom(foregroundColor: cs.error),
+                  icon: const Icon(Icons.delete_sweep_rounded),
+                  label: Text(strings.repAppClear),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ],
     );
   }
 
@@ -416,7 +667,7 @@ class RepReceiptCaptureView extends StatelessWidget {
                   ? null
                   : clear(
                       nameController,
-                      _isAr ? 'مسح اسم العميل' : 'Clear name',
+                      strings.repClearName,
                     ),
             ),
           ),
@@ -434,15 +685,15 @@ class RepReceiptCaptureView extends StatelessWidget {
             decoration: InputDecoration(
               labelText: strings.customerPhoneLabel,
               prefixIcon: const Icon(Icons.phone_outlined),
-              helperText: showWhatsappHint
-                  ? strings.repPhoneWhatsappHelper
-                  : null,
+              helperText:
+                  phoneHint ??
+                  (showWhatsappHint ? strings.repPhoneWhatsappHelper : null),
               helperMaxLines: 2,
               suffixIcon: phoneController.text.isEmpty
                   ? null
                   : clear(
                       phoneController,
-                      _isAr ? 'مسح رقم الهاتف' : 'Clear phone',
+                      strings.repClearPhone,
                     ),
             ),
           ),
@@ -514,13 +765,13 @@ class RepReceiptCaptureView extends StatelessWidget {
   }
 
   // 5. Preview: P-02 status label, C-02 remove, C-01 tonal retake.
-  Widget _preview(BuildContext context) {
+  Widget _preview(BuildContext context, {double? height = 320}) {
     final cs = Theme.of(context).colorScheme;
     return Card.outlined(
       margin: EdgeInsets.zero,
       clipBehavior: Clip.antiAlias,
       child: SizedBox(
-        height: 320,
+        height: height,
         child: Stack(
           fit: StackFit.expand,
           children: [
@@ -528,49 +779,49 @@ class RepReceiptCaptureView extends StatelessWidget {
               color: cs.surfaceContainerHighest,
               child: partImageBuilder(selectedPart, thumbnail: false),
             ),
+            if (fillScreen && isScanning) const RepScanLine(),
             PositionedDirectional(
               top: TashilSpacing.sm,
               start: TashilSpacing.sm,
               child: SummaryLabel(
-                _isAr
-                    ? 'جزء ${selectedPart + 1} من $partCount'
-                    : 'Part ${selectedPart + 1} of $partCount',
+                strings.partOf(selectedPart + 1, partCount),
                 container: cs.inverseSurface,
                 onContainer: cs.onInverseSurface,
               ),
             ),
-            PositionedDirectional(
-              top: TashilSpacing.xs,
-              end: TashilSpacing.xs,
-              child: IconButton.filled(
-                tooltip: strings.deletePartTooltip,
-                style: IconButton.styleFrom(
-                  backgroundColor: cs.errorContainer,
-                  foregroundColor: cs.onErrorContainer,
-                ),
-                icon: const Icon(Icons.close_rounded),
-                onPressed: () => onRemovePart(selectedPart),
-              ),
-            ),
-            PositionedDirectional(
-              bottom: TashilSpacing.md,
-              start: 0,
-              end: 0,
-              child: Center(
-                child: FilledButton.tonalIcon(
-                  onPressed: () => onRetake(context),
-                  icon: const Icon(Icons.cached_rounded),
-                  label: Text(
-                    _isAr ? 'إعادة التقاط / تغيير' : 'Retake / Change',
+            if (!(fillScreen && isScanning))
+              PositionedDirectional(
+                top: TashilSpacing.xs,
+                end: TashilSpacing.xs,
+                child: IconButton.filled(
+                  tooltip: strings.deletePartTooltip,
+                  style: IconButton.styleFrom(
+                    backgroundColor: cs.errorContainer,
+                    foregroundColor: cs.onErrorContainer,
                   ),
+                  icon: const Icon(Icons.close_rounded),
+                  onPressed: () => onRemovePart(selectedPart),
                 ),
               ),
-            ),
+            // The app has it under the photo, off the receipt's total.
+            if (!fillScreen)
+              PositionedDirectional(
+                bottom: TashilSpacing.md,
+                start: 0,
+                end: 0,
+                child: Center(child: _retakeButton(context)),
+              ),
           ],
         ),
       ),
     );
   }
+
+  Widget _retakeButton(BuildContext context) => FilledButton.tonalIcon(
+    onPressed: () => onRetake(context),
+    icon: const Icon(Icons.cached_rounded),
+    label: Text(RepLabel.retake.or(context, _isAr ? 'إعادة التقاط / تغيير' : 'Retake / Change')),
+  );
 
   // 6. Parts strip: selectable thumbnails.
   Widget _partsStrip(BuildContext context) {
@@ -997,4 +1248,21 @@ class _PreviewNoticeCard extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A receipt photo is far taller than the phone: its own height must not
+/// stretch the page that is measuring it.
+class _NoIntrinsicHeight extends SingleChildRenderObjectWidget {
+  const _NoIntrinsicHeight({required super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderNoIntrinsicHeight();
+}
+
+class _RenderNoIntrinsicHeight extends RenderProxyBox {
+  @override
+  double computeMinIntrinsicHeight(double width) => 0;
+
+  @override
+  double computeMaxIntrinsicHeight(double width) => 0;
 }

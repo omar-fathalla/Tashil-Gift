@@ -10,11 +10,13 @@ library;
 
 import 'dart:async';
 
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 
 import '../update/page_reload.dart';
 import '../utils/page_session_storage.dart';
 import 'app_check_bootstrap.dart';
+import 'firebase_emulator_config.dart';
 import 'firebase_scope.dart';
 
 /// Why the page has no device-check token. Never holds a token.
@@ -71,6 +73,41 @@ class AppCheckProblem {
     }
     return const AppCheckProblem('unknown');
   }
+
+  /// TAG-240: the Android SDK has other texts, and no page to reload, so none
+  /// of these is ever [blockedUntilReload].
+  static AppCheckProblem ofAndroid(Object error) {
+    if (error is TimeoutException) return const AppCheckProblem('timeout');
+    final text = error.toString().toLowerCase();
+    bool has(List<String> parts) => parts.any(text.contains);
+    if (has(['too many attempts'])) {
+      return const AppCheckProblem('too-many-attempts');
+    }
+    final status = RegExp(r'code: (\d{3})').firstMatch(text)?.group(1);
+    if (status != null) {
+      final http = int.parse(status);
+      return AppCheckProblem(
+        http == 403 || http == 404 ? 'not-registered' : 'server',
+        httpStatus: http,
+      );
+    }
+    if (has([
+      'unable to resolve host',
+      'failed to connect',
+      'network error',
+      'timed out',
+      'connection reset',
+      'connection abort',
+    ])) {
+      return const AppCheckProblem('offline');
+    }
+    if (has(['no appcheckprovider installed'])) {
+      return const AppCheckProblem('no-provider');
+    }
+    return const AppCheckProblem('unknown');
+  }
+
+  bool get isOffline => code == 'offline';
 }
 
 class AppCheckGuard {
@@ -78,18 +115,38 @@ class AppCheckGuard {
   final Future<void> Function(Duration) _wait;
   final Duration limit;
 
+  /// TAG-240: the Android app. There is no page to reload: a scan without a
+  /// token stops with a retry instead of going on to be refused.
+  final bool isApp;
+
   AppCheckGuard({
     required Future<String?> Function(bool forceRefresh) getToken,
     Future<void> Function(Duration)? wait,
     this.limit = const Duration(seconds: 5),
+    this.isApp = false,
   }) : _getToken = getToken,
        _wait = wait ?? Future<void>.delayed;
 
-  /// The page's own guard, or null where no token is expected (not the web,
-  /// or a build without a site key).
-  static AppCheckGuard? forPage() => kIsWeb && kAppCheckRecaptchaSiteKey.isNotEmpty
-      ? AppCheckGuard(getToken: scopedAppCheck().getToken)
-      : null;
+  /// The page's own guard, or null where no token is expected (a web build
+  /// without a site key, the emulators, or a platform with no app yet).
+  static AppCheckGuard? forPage() {
+    if (kIsWeb) {
+      return kAppCheckRecaptchaSiteKey.isNotEmpty
+          ? AppCheckGuard(getToken: scopedAppCheck().getToken)
+          : null;
+    }
+    // Firebase.apps is empty in widget tests, which report Android too.
+    if (kFirebaseEmulator ||
+        defaultTargetPlatform != TargetPlatform.android ||
+        Firebase.apps.isEmpty) {
+      return null;
+    }
+    return AppCheckGuard(getToken: scopedAppCheck().getToken, isApp: true);
+  }
+
+  /// True when a scan must not start: the server would refuse every step.
+  bool stopsScan(AppCheckProblem? problem) =>
+      problem != null && (isApp || problem.blockedUntilReload);
 
   /// Null when a token is ready (a stored one answers at once). Otherwise one
   /// more try, except where it cannot help: the SDK is blocked until a reload,
@@ -109,7 +166,7 @@ class AppCheckGuard {
       final token = await _getToken(forceRefresh).timeout(limit);
       return (token ?? '').isEmpty ? const AppCheckProblem('empty-token') : null;
     } catch (e) {
-      return AppCheckProblem.of(e);
+      return isApp ? AppCheckProblem.ofAndroid(e) : AppCheckProblem.of(e);
     }
   }
 }

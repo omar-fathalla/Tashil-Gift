@@ -55,6 +55,9 @@ class GameAudioService {
   final DateTime Function() clock;
   DateTime? _failedAt;
 
+  /// Off the web: the last time each sound failed to play.
+  final Map<GameSoundEffect, DateTime> _playFailedAt = {};
+
   /// The wheel plays a tick every 150 ms: without a gap, a phone that lost its
   /// connection would ask for the file on every tick.
   static const Duration _retryGap = Duration(seconds: 10);
@@ -72,7 +75,16 @@ class GameAudioService {
     }
   }
 
-  /// Returns the corresponding embedded byte source or data URL for an effect
+  static const Map<GameSoundEffect, String> _assetNames = {
+    GameSoundEffect.wheelTick: 'wheel_tick.wav',
+    GameSoundEffect.winFanfare: 'win_fanfare.wav',
+    GameSoundEffect.scratchReveal: 'scratch_reveal.wav',
+    GameSoundEffect.giftUnlock: 'gift_unlock.wav',
+    GameSoundEffect.buttonPop: 'button_pop.wav',
+    GameSoundEffect.countdown: 'countdown.wav',
+  };
+
+  /// Returns the data URL (web) or the packed file (app) of an effect
   Source _getSourceForEffect(GameSoundEffect effect) {
     if (kIsWeb) {
       // On Web, Base64 Data URL is decoded directly by HTML5 Audio without network latency
@@ -90,23 +102,11 @@ class GameAudioService {
         case GameSoundEffect.countdown:
           return UrlSource(audio_data.GameAudioData.countdownDataUrl);
       }
-    } else {
-      // On native platforms, BytesSource directly loads from memory
-      switch (effect) {
-        case GameSoundEffect.wheelTick:
-          return BytesSource(audio_data.GameAudioData.wheelTickBytes);
-        case GameSoundEffect.winFanfare:
-          return BytesSource(audio_data.GameAudioData.winFanfareBytes);
-        case GameSoundEffect.scratchReveal:
-          return BytesSource(audio_data.GameAudioData.scratchRevealBytes);
-        case GameSoundEffect.giftUnlock:
-          return BytesSource(audio_data.GameAudioData.giftUnlockBytes);
-        case GameSoundEffect.buttonPop:
-          return BytesSource(audio_data.GameAudioData.buttonPopBytes);
-        case GameSoundEffect.countdown:
-          return BytesSource(audio_data.GameAudioData.countdownBytes);
-      }
     }
+    // Off the web the same sounds are packed in the app (assets/audio). The
+    // plugin copies each one to its cache once: Android's low latency player
+    // reads files and URLs, never bytes (TAG-284).
+    return AssetSource('audio/${_assetNames[effect]!}');
   }
 
   AudioPlayer? _getOrCreatePlayer(GameSoundEffect effect) {
@@ -158,6 +158,10 @@ class GameAudioService {
   }
 
   Future<void> _executeAudioPlay(GameSoundEffect effect, double volume) async {
+    // A sound that failed stays silent for the gap: without it, every tick of
+    // a spin would make a new player and fail again (TAG-284).
+    final failedAt = _playFailedAt[effect];
+    if (failedAt != null && clock().difference(failedAt) < _retryGap) return;
     try {
       final player = _getOrCreatePlayer(effect);
       if (player == null) return;
@@ -168,6 +172,7 @@ class GameAudioService {
       await player.play(source);
     } catch (e) {
       debugPrint('Error playing sound $effect: $e');
+      if (!kIsWeb) _playFailedAt[effect] = clock();
       // If cached player got into an invalid state, clear and recreate on next play
       try {
         _cachedPlayers[effect]?.dispose();

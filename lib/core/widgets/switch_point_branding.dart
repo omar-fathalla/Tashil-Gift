@@ -6,7 +6,10 @@ import '../theme/app_theme.dart';
 import '../constants/country_currency_config.dart';
 import '../constants/app_version_config.dart';
 import '../localization/locale_provider.dart';
+import '../localization/app_strings.dart';
+import '../services/e2e_semantics.dart';
 import 'm3_action_menu.dart';
+import 'rep_app_scope.dart';
 import 'tashil_gift_logo.dart';
 
 /// Company constants & metadata for Switch Point & Tashil Gift System
@@ -62,6 +65,9 @@ class SwitchPointHeader extends ConsumerWidget implements PreferredSizeWidget {
   /// is shown as an "About" entry inside the settings menu instead (M3 review #11).
   final bool showVersionInSettings;
 
+  /// The rep app's menu button (TAG-278); off while a receipt is being read.
+  final bool menuEnabled;
+
   const SwitchPointHeader({
     super.key,
     this.leading,
@@ -74,6 +80,7 @@ class SwitchPointHeader extends ConsumerWidget implements PreferredSizeWidget {
     this.showCountryCurrencySelector = true,
     this.showDarkModeToggle = true,
     this.showVersionInSettings = false,
+    this.menuEnabled = true,
   });
 
   @override
@@ -93,6 +100,9 @@ class SwitchPointHeader extends ConsumerWidget implements PreferredSizeWidget {
     final activeCountry = ref.watch(activeCountryProvider);
     final isAr = ref.isArabic;
 
+    if (RepAppScope.of(context)) {
+      return _buildRepAppHeader(context, AppStrings.of(ref));
+    }
     if (isMobile) {
       return Directionality(
         textDirection: Directionality.of(context),
@@ -317,6 +327,78 @@ class SwitchPointHeader extends ConsumerWidget implements PreferredSizeWidget {
               showTheme: showDarkModeToggle,
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  /// TAG-278, the rep app: the menu at the start, the brand at the end. The
+  /// settings and the version are in the menu.
+  Widget _buildRepAppHeader(BuildContext context, AppStrings strings) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final scaffold = Scaffold.maybeOf(context);
+    return Material(
+      color: cs.surfaceContainerLow,
+      child: SafeArea(
+        bottom: false,
+        child: SizedBox(
+          height: 64,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: Row(
+              children: [
+                if (scaffold?.hasDrawer ?? false)
+                  Semantics(
+                    identifier: E2eIds.repMenu,
+                    child: IconButton(
+                      key: const ValueKey(E2eIds.repMenu),
+                      tooltip: strings.repMenu,
+                      icon: const Icon(Icons.menu_rounded),
+                      onPressed: menuEnabled ? scaffold!.openDrawer : null,
+                    ),
+                  ),
+                ?leading,
+                ...?customActions,
+                const SizedBox(width: 8),
+                Expanded(
+                  // One size at any text scale: the bar's height is fixed.
+                  child: MediaQuery.withClampedTextScaling(
+                    maxScaleFactor: 1.15,
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Text(
+                          SwitchPointInfo.platformName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleLarge?.copyWith(
+                            color: cs.primary,
+                            fontWeight: FontWeight.w700,
+                            height: 1.15,
+                          ),
+                        ),
+                        if ((subtitle ?? '').isNotEmpty)
+                          Text(
+                            subtitle!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: cs.onSurfaceVariant,
+                              height: 1.2,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                const TashilGiftLogo(size: 44),
+                const SizedBox(width: 4),
+              ],
+            ),
+          ),
         ),
       ),
     );

@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/localization/rep_label.dart';
 import '../../../core/services/firebase_service.dart';
 import '../../../core/services/branch_stock_gate.dart';
 import '../../../core/services/company_gifts_service.dart';
@@ -18,6 +19,7 @@ import '../../../core/localization/locale_provider.dart';
 import '../../../core/utils/error_handler.dart';
 import '../../../core/animations/m3_motion.dart';
 import '../../../core/widgets/switch_point_branding.dart';
+import '../../../core/widgets/rep_app_scope.dart';
 import '../../admin/domain/campaign_branding.dart';
 import '../../admin/domain/event_model.dart';
 import '../../client_portal/presentation/widgets/chances_cancelled_dialog.dart';
@@ -26,6 +28,7 @@ import '../../company_portal/domain/whatsapp_winner_notification_service.dart';
 import 'winner_celebration_dialog.dart';
 import 'game_demo_banner.dart';
 import 'widgets/prize_wheel.dart';
+import 'widgets/chances_card.dart';
 import 'widgets/wheel_logo_strip.dart';
 import '../domain/wheel_palette.dart';
 import 'widgets/leave_with_chances_dialog.dart';
@@ -599,6 +602,7 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
         context: context,
         prizeName: prize,
         remainingChances: _remainingChances,
+        wonPrizes: _wonPrizes,
         imageUrl: imgUrl,
         recipientPhone: effectivePhone.isNotEmpty ? effectivePhone : null,
         whatsappEnabled: _isWhatsAppEnabled,
@@ -905,6 +909,7 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
     final textTheme = Theme.of(context).textTheme;
     final hintStyle = (compact ? textTheme.bodySmall : textTheme.bodyMedium)
         ?.copyWith(color: colorScheme.onPrimaryContainer);
+    final chancesCard = widget.totalChances > 1 && RepAppScope.of(context);
     // TAG-174: both hints keep their place, so nothing below moves when the
     // spin starts.
     Widget hint(String text, {required bool visible}) => Visibility(
@@ -926,6 +931,15 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
         mainAxisSize: MainAxisSize.min,
         spacing: 4,
         children: [
+          if (chancesCard)
+            ChancesCard(
+              strings: AppStrings.fromLocale(ref.watch(localeProvider).languageCode),
+              won: _wonPrizes,
+              left: _remainingChances,
+              boxed: false,
+              compact: compact,
+            )
+          else
           Text(
             'مبروك! لقد تأهلت للسحب الفوري',
             textAlign: TextAlign.center,
@@ -934,7 +948,7 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
               color: colorScheme.onPrimaryContainer,
             ),
           ),
-          if (widget.totalChances > 1)
+          if (widget.totalChances > 1 && !chancesCard)
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
               decoration: BoxDecoration(
@@ -954,7 +968,7 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
             alignment: Alignment.center,
             children: [
               hint(
-                widget.totalChances > 1
+                widget.totalChances > 1 && !chancesCard
                     ? 'اسحب العجلة لاستخدام الفرصة رقم ($_currentRound)'
                     : 'اضغط على زر "لف العجلة" لتدوير العجلة وربح هديتك فوراً',
                 visible: !_isSpinning,
@@ -1015,7 +1029,9 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
         child: Container(
           constraints: const BoxConstraints(maxWidth: 320),
           child: M3ActionButton(
-            label: _isSpinning ? 'العجلة تدور الآن...' : 'لف العجلة واربح!',
+            label: _isSpinning
+                ? RepLabel.spinning.or(context, 'العجلة تدور الآن...')
+                : RepLabel.spin.or(context, 'لف العجلة واربح!'),
             icon: _isSpinning ? Icons.refresh_rounded : Icons.play_arrow_rounded,
             isLoading: _isSpinning,
             variant: M3ButtonVariant.filled,
@@ -1065,7 +1081,7 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
               FilledButton.icon(
                 onPressed: () => Navigator.of(context).pop(),
                 icon: const Icon(Icons.arrow_back_rounded),
-                label: const Text('الرجوع للشاشة السابقة'),
+                label: Text(RepLabel.back.or(context, 'الرجوع للشاشة السابقة')),
               ),
             ],
           ),

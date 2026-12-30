@@ -47,6 +47,20 @@ const LIMITS = {
     { name: "min", windowMs: MINUTE, max: 20 },
     { name: "day", windowMs: DAY, max: 600 },
   ],
+  // TAG-270: rep app sign-in lists and session check. Code attempts have their
+  // own limits (rep_access.js).
+  repDirectory: [
+    { name: "min", windowMs: MINUTE, max: 20 },
+    { name: "day", windowMs: DAY, max: 300 },
+  ],
+  repStatus: [
+    { name: "min", windowMs: MINUTE, max: 20 },
+    { name: "day", windowMs: DAY, max: 600 },
+  ],
+  repCodesAdmin: [
+    { name: "min", windowMs: MINUTE, max: 60 },
+    { name: "day", windowMs: DAY, max: 2000 },
+  ],
   // Winner WhatsApp sends (sendWinnerWhatsApp) per uid/IP and per company.
   branchAlloc: [
     { name: "min", windowMs: MINUTE, max: 20 },

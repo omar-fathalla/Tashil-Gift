@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../../../core/localization/rep_label.dart';
 import '../../../core/services/firebase_service.dart';
 import '../../../core/services/company_gifts_service.dart';
 import '../../../core/services/game_audio_service.dart';
@@ -1622,14 +1623,14 @@ class _DirectGiftClaimScreenState extends ConsumerState<DirectGiftClaimScreen>
                                   ? null
                                   : _claimAndHandoverGift,
                               label: _isHandoverConfirmed
-                                  ? (isAr ? 'تم الصرف وتأكيد التسليم' : 'Dispensed & handed over')
+                                  ? RepLabel.handedOver.or(context, isAr ? 'تم الصرف وتأكيد التسليم' : 'Dispensed & handed over')
                                   : _isClaimed
-                                      ? (isAr ? 'تأكيد تسليم الهدية للعميل' : 'Confirm handover')
+                                      ? RepLabel.handOver.or(context, isAr ? 'تأكيد تسليم الهدية للعميل' : 'Confirm handover')
                                       : (isOutOfStock
                                           ? (isAr ? 'المخزون نافد' : 'Out of Stock')
                                           : (_claimError != null
-                                              ? (isAr ? 'إعادة محاولة الصرف' : 'Retry dispensing')
-                                              : strings.claimDirectGift)),
+                                              ? RepLabel.retry.or(context, isAr ? 'إعادة محاولة الصرف' : 'Retry dispensing')
+                                              : RepLabel.handOver.or(context, strings.claimDirectGift))),
                               icon: _isHandoverConfirmed
                                   ? Icons.done_all_rounded
                                   : _isClaimed

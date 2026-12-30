@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/localization/rep_label.dart';
 import '../../../../core/design/m3_scope.dart';
 import '../../../../core/design/widgets/dialogs.dart';
 import '../../../../core/localization/app_strings.dart';
@@ -29,7 +30,7 @@ Future<bool> confirmLeaveWithChances(
           FilledButton(
             key: const ValueKey('leave_chances_stay'),
             onPressed: () => Navigator.pop(dialogCtx, false),
-            child: Text(strings.leaveChancesStay),
+            child: Text(RepLabel.playOn.or(dialogCtx, strings.leaveChancesStay)),
           ),
         ],
       ),

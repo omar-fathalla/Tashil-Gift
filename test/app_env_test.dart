@@ -2,9 +2,11 @@ import 'package:al_mraay/core/config/app_env.dart';
 import 'package:al_mraay/core/config/firebase_env_options.dart';
 import 'package:al_mraay/core/constants/app_version_config.dart';
 import 'package:al_mraay/core/utils/url_builder.dart';
+import 'package:al_mraay/core/widgets/env_config_error_app.dart';
 import 'package:al_mraay/firebase_options.dart';
 import 'package:al_mraay/firebase_options_dev.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -32,7 +34,7 @@ void main() {
     });
 
     test('prod options are the unchanged tashil-gift options', () {
-      final o = firebaseOptionsFor(AppEnvironment.prod);
+      final o = firebaseOptionsFor(AppEnvironment.prod, flavor: 'prod');
       expect(o, same(DefaultFirebaseOptions.currentPlatform));
       expect(o.projectId, 'tashil-gift');
     });
@@ -46,7 +48,11 @@ void main() {
         );
       }
       expect(
-        () => firebaseOptionsFor(AppEnvironment.dev, isWeb: false),
+        () => firebaseOptionsFor(
+          AppEnvironment.dev,
+          isWeb: false,
+          platform: TargetPlatform.iOS,
+        ),
         throwsUnsupportedError,
       );
       const filled = FirebaseOptions(
@@ -99,6 +105,104 @@ void main() {
       expect(AppEnv.projectIdOf(AppEnvironment.dev), 'tashil-gift-dev');
       expect(AppEnv.hostingOriginOf(AppEnvironment.dev), 'https://tashil-gift-dev.web.app');
       expect(AppEnv.hostingOriginOf(AppEnvironment.prod), 'https://tashil-gift.web.app');
+    });
+  });
+
+  group('Android flavor (TAG-238)', () {
+    FirebaseOptions android(AppEnvironment env, String? flavor) =>
+        firebaseOptionsFor(
+          env,
+          isWeb: false,
+          platform: TargetPlatform.android,
+          flavor: flavor,
+        );
+
+    test('dev flavor + APP_ENV=dev is the tashil-gift-dev Android app', () {
+      final o = android(AppEnvironment.dev, 'dev');
+      expect(o, same(DevFirebaseOptions.android));
+      expect(o.projectId, 'tashil-gift-dev');
+      expect(o.messagingSenderId, '871169518648');
+      expect(o.appId, startsWith('1:871169518648:android:'));
+      expect(o.storageBucket, 'tashil-gift-dev.firebasestorage.app');
+      expect(o.apiKey, isNot(DefaultFirebaseOptions.android.apiKey));
+    });
+
+    test('prod flavor without APP_ENV is production', () {
+      expect(AppEnv.current, AppEnvironment.prod);
+      expect(android(AppEnv.current, 'prod').projectId, 'tashil-gift');
+    });
+
+    test('a flavor that does not match APP_ENV, or none, is refused', () {
+      for (final (env, flavor) in [
+        (AppEnvironment.dev, 'prod'),
+        (AppEnvironment.prod, 'dev'),
+        (AppEnvironment.dev, null),
+        (AppEnvironment.prod, null),
+      ]) {
+        expect(
+          () => android(env, flavor),
+          throwsA(isA<EnvFlavorMismatch>()),
+          reason: '$env + $flavor',
+        );
+      }
+    });
+
+    test('dev Android options must be filled in and point at dev', () {
+      FirebaseOptions build(FirebaseOptions o) => firebaseOptionsFor(
+        AppEnvironment.dev,
+        isWeb: false,
+        platform: TargetPlatform.android,
+        flavor: 'dev',
+        devAndroidOptions: o,
+      );
+      expect(
+        () => build(
+          DevFirebaseOptions.android.copyWith(projectId: 'tashil-gift'),
+        ),
+        throwsA(isA<DevFirebaseProjectMismatch>()),
+      );
+      expect(
+        () => build(DevFirebaseOptions.android.copyWith(apiKey: 'TODO_KEY')),
+        throwsA(isA<DevFirebaseConfigMissing>()),
+      );
+    });
+
+    test('the rep link in Chrome on Android ignores platform and flavor', () {
+      for (final flavor in [null, 'dev', 'prod']) {
+        expect(
+          firebaseOptionsFor(
+            AppEnvironment.dev,
+            isWeb: true,
+            platform: TargetPlatform.android,
+            flavor: flavor,
+          ),
+          same(DevFirebaseOptions.web),
+        );
+        expect(
+          firebaseOptionsFor(
+            AppEnvironment.prod,
+            isWeb: true,
+            platform: TargetPlatform.android,
+            flavor: flavor,
+          ).projectId,
+          'tashil-gift',
+        );
+      }
+    });
+
+    testWidgets('every refusal shows a message screen', (tester) async {
+      final refusals = <EnvConfigException>[
+        const EnvFlavorMismatch(flavor: 'prod', env: AppEnvironment.dev),
+        const EnvFlavorMismatch(flavor: null, env: AppEnvironment.prod),
+        const DevFirebaseConfigMissing(),
+        DevPlatformNotSupported(),
+        DevFirebaseProjectMismatch('tashil-gift'),
+      ];
+      for (final e in refusals) {
+        await tester.pumpWidget(EnvConfigErrorApp(error: e));
+        expect(find.textContaining(e.toString()), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      }
     });
   });
 }

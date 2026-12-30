@@ -70,11 +70,18 @@ function fakeDb(initial = {}) {
         }
         return { docs, empty: docs.length === 0, size: docs.length };
       },
+      count: () => ({
+        get: async () => {
+          const { size } = await query(filters, max).get();
+          return { data: () => ({ count: size }) };
+        },
+      }),
     });
     return {
       doc: (id) => ref(`${name}/${id === undefined ? `auto${++autoId}` : id}`),
       where: (field, op, value) => query([[field, op, value]]),
       select: () => query([]),
+      limit: (n) => query([], n),
       get: async () => {
         const docs = [...store.keys()]
           .filter((p) => p.startsWith(name + "/") && !p.slice(name.length + 1).includes("/"))

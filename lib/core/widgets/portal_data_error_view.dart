@@ -14,12 +14,19 @@ class PortalDataErrorView extends StatelessWidget {
   /// Optional small technical code shown under the message.
   final String? detail;
 
+  /// TAG-239: a second way out under the retry button. Hidden without
+  /// [onSecondary].
+  final String? secondaryLabel;
+  final VoidCallback? onSecondary;
+
   const PortalDataErrorView({
     super.key,
     this.error,
     this.onRetry,
     this.message,
     this.detail,
+    this.secondaryLabel,
+    this.onSecondary,
   });
 
   static bool isPermissionDenied(Object? e) =>
@@ -65,6 +72,14 @@ class PortalDataErrorView extends StatelessWidget {
                 if (onRetry != null) ...[
                   const SizedBox(height: 12),
                   FilledButton.tonal(onPressed: onRetry, child: const Text('إعادة المحاولة')),
+                ],
+                if (onSecondary != null) ...[
+                  const SizedBox(height: 4),
+                  TextButton(
+                    onPressed: onSecondary,
+                    style: TextButton.styleFrom(foregroundColor: cs.onErrorContainer),
+                    child: Text(secondaryLabel ?? ''),
+                  ),
                 ],
               ],
             ),

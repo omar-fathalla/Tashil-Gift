@@ -19,7 +19,9 @@ let db;
 
 test.before(() => {
   if (!RUN) return;
-  admin.initializeApp({ projectId: PROJECT });
+  // Its own project: the functions emulator reads the real switch (off) and
+  // would bring these campaigns up to date in the middle of the test.
+  admin.initializeApp({ projectId: `${PROJECT}-tag266` });
   db = admin.firestore();
 });
 
@@ -51,7 +53,7 @@ const shown = (id) => db.runTransaction(async (tx) => {
     .reduce((sum, r) => sum + r.remainingQuantity, 0);
 }, { readOnly: true });
 
-test("200 claims together: the campaign doc is not written, the shown stock is right", opts, async () => {
+test("200 claims together: the campaign doc is not written, the shown stock is right", opts, async (t) => {
   fixSwitch(db, true, true);
   const id = "T266_rush";
   await seed(id);
@@ -59,20 +61,20 @@ test("200 claims together: the campaign doc is not written, the shown stock is r
   const start = (await ref.get()).updateTime;
   let campaignSends = -1; // the first snapshot
   const stop = ref.onSnapshot(() => { campaignSends++; });
-  const t = Date.now();
+  t.after(stop); // an open listener keeps the process alive when the test fails
+  const began = Date.now();
   await Promise.all(Array.from({ length: 200 }, (_, i) => claim(id, i)));
   assert.ok((await ref.get()).updateTime.isEqual(start), "a claim wrote the campaign doc");
   assert.strictEqual(await shown(id), 360 * 100 - 200);
   assert.strictEqual(campaignSends, 0);
   const size = (d) => Buffer.byteLength(JSON.stringify(d));
   const branch = await usedCollection(db, id).doc("b_fathalla_200").get();
-  console.log(`TAG-266 | 200 claims ${Date.now() - t} ms | per claim an open page got ${size((await ref.get()).data())} bytes, now ${size(branch.data())}`);
+  console.log(`TAG-266 | 200 claims ${Date.now() - began} ms | per claim an open page got ${size((await ref.get()).data())} bytes, now ${size(branch.data())}`);
 
   const totals = await sweepStockUsed(db);
   assert.strictEqual(totals.failed, 0);
   assert.strictEqual(await shown(id), 360 * 100 - 200);
   assert.strictEqual((await ref.get()).data().allocatedPrizes.reduce((sum, r) => sum + r.remainingQuantity, 0), 360 * 100 - 200);
-  stop();
 });
 
 test("claims while the counts are being moved: nothing is lost or taken twice", opts, async () => {

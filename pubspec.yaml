@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 2.0.254+314
+version: 2.0.256+316
 
 environment:
   sdk: ^3.11.0
@@ -70,6 +70,16 @@ dependencies:
   dynamic_color: ^2.1.0
   # Tonal palette of the campaign brand colour on the wheel (TAG-169)
   material_color_utilities: ^0.13.0
+  # TAG-271: receipts kept on the phone with no network (rep app, Android).
+  # workmanager_android alone: the umbrella package also registers on the web.
+  path: ^1.9.1
+  path_provider: ^2.1.6
+  crypto: ^3.0.8
+  uuid: ^4.6.0
+  workmanager_android: 0.10.10
+  workmanager_platform_interface: 0.10.5
+  rep_queue_native:
+    path: packages/rep_queue_native
 
 dev_dependencies:
   flutter_test:
@@ -104,6 +114,8 @@ flutter:
 
   assets:
     - assets/audio/
+    # TAG-239: the "Tashil Gift" logo on the rep app start page.
+    - assets/branding/rep_app_logo.png
     # Cairo variable font for the M3 kit playground (OFL, TAG-104). A plain
     # asset, not under `fonts:`, so the main app's FontManifest and web
     # start-up stay as they are; lib/main_playground.dart loads it with a
@@ -112,6 +124,13 @@ flutter:
     # App pages built with the kit (M3Scope, TAG-105) do not load this file:
     # they swap the kit's family for GoogleFonts.cairo, like the rest of the app.
     - assets/fonts/cairo/
+    # TAG-269: Cairo for the rep app (OFL), found by google_fonts through the
+    # file names. Only the Android flavors carry it: the web has no flavor and
+    # keeps fetching the font as before.
+    - path: assets/fonts/cairo_static/
+      flavors:
+        - dev
+        - prod
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images

@@ -1,0 +1,19 @@
+name: rep_queue_native
+description: "TAG-271: the rep app's offline queue on Android: encryption with a Keystore key, and network state."
+publish_to: none
+version: 0.0.1
+
+environment:
+  sdk: ^3.5.0
+  flutter: ">=3.24.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: com.tashil.gift.repqueue
+        pluginClass: RepQueueNativePlugin

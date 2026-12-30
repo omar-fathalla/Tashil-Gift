@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.tashil.gift.dev",
+      "sha256_cert_fingerprints": [
+        "B0:16:5E:3D:E6:4C:83:33:61:8B:17:FA:FA:82:34:02:D9:6D:1A:3F:3A:24:01:C7:92:1A:B8:94:2B:C0:09:22"
+      ]
+    }
+  }
+]

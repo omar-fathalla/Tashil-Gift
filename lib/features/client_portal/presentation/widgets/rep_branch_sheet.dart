@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/localization/rep_label.dart';
 import '../../../../core/design/m3_scope.dart';
 import '../../../../core/design/tokens.dart';
 import '../../../../core/design/widgets/dialogs.dart';
@@ -168,7 +169,7 @@ Future<bool> showRepBranchMismatchDialog(
             TextButton(
               key: const ValueKey('rep_branch_change'),
               onPressed: () => Navigator.pop(dialogCtx, true),
-              child: Text(strings.repBranchChange),
+              child: Text(RepLabel.changeMyBranch.or(dialogCtx, strings.repBranchChange)),
             ),
           FilledButton(
             key: const ValueKey('rep_branch_continue'),

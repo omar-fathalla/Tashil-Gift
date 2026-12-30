@@ -13,6 +13,7 @@ const { evaluateClaimEligibility, metRules, ELIGIBILITY_REASONS, REASONS } = req
 const { withCampaignContent, CampaignContentUnavailable } = require("./campaign_content");
 const { hydrateEventProductSets, ProductSetUnavailable } = require("./product_set");
 const { guardClaim } = require("./receipt_identity");
+const { guardCapture } = require("./receipt_inbox");
 const { ClaimStock, LIVE_STALE_MS, stockLiveOn, stockQueueOn } = require("./stock_used");
 const admin = require("./admin_sdk");
 const crypto = require("crypto");
@@ -1455,6 +1456,10 @@ async function applyCampaignPrizeClaim(db, input) {
       });
     }
 
+    // TAG-271: one photo taken by the app, read twice under two numbers.
+    const capture = receipt && decrements.length > 0 && !confirmOnly
+      ? await guardCapture({ db, tx, eventId, receiptId, receipt }) : null;
+
     if (wheelPick && event.spendLadderMode === "consuming") {
       throw new HttpsError("failed-precondition", "العجلة مش متاحة لحملة شرائح الإنفاق.", { reason: "wheel_pick_unsupported" });
     }
@@ -1684,6 +1689,7 @@ async function applyCampaignPrizeClaim(db, input) {
     for (const lock of paperLocks) {
       tx.set(lock.ref, Object.assign({ updatedAt: admin.firestore.FieldValue.serverTimestamp() }, lock.data));
     }
+    if (capture) tx.set(capture.ref, capture.data, { merge: true });
     const pooledSources = applied.filter((a) => a.stockEventId !== eventId)
       .map((a) => ({ prizeIdentifier: a.prizeIdentifier, count: a.count, stockEventId: a.stockEventId }));
     if (receipt && decrements.length > 0) {
