@@ -4823,7 +4823,9 @@ class _ClientReceiptUploadScreenState
         companyLogoUrl: event.companyLogoUrl,
         menuEnabled: !_isAiLoading,
       ),
-      drawerEnableOpenDragGesture: !_isAiLoading,
+      // TAG-296: the edge belongs to Android's back swipe. Its first moves
+      // started to open the menu, and "back" then only closed the menu.
+      drawerEnableOpenDragGesture: false,
       drawer: !inApp
           ? null
           : RepAppMenu(

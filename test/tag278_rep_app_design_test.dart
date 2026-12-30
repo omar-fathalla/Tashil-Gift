@@ -267,6 +267,45 @@ void main() {
       expect(t.takeException(), isNull);
     });
 
+    for (final lang in ['ar', 'en', 'hi']) {
+      testWidgets('TAG-296: back leaves the app after a touch on the menu side ($lang)', (t) async {
+        final handled = <bool>[];
+        t.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (c) async {
+          if (c.method == 'SystemNavigator.setFrameworkHandlesBack') handled.add(c.arguments as bool);
+          return null;
+        });
+        addTearDown(() => t.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+        await _open(t, lang: lang);
+        t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        final edge = Offset(lang == 'ar' ? 410 : 2, 400);
+        final inward = Offset(lang == 'ar' ? -300 : 300, 0);
+
+        // Android takes the swipe over after the first moves, and sends "back"
+        // when the finger leaves: the menu must not have started to open.
+        final touch = await t.startGesture(edge);
+        for (var i = 0; i < 4; i++) {
+          await touch.moveBy(inward / 20);
+          await t.pump(const Duration(milliseconds: 16));
+        }
+        await touch.cancel();
+        await t.pump(const Duration(milliseconds: 16));
+        expect(handled.lastOrNull ?? false, isFalse);
+        expect(await t.binding.handlePopRoute(), isFalse, reason: 'back leaves the app');
+
+        await t.dragFrom(edge, inward);
+        await _settle(t);
+        expect(find.byType(Drawer), findsNothing);
+
+        // The button opens the menu, and a swipe still closes it.
+        await _menu(t);
+        expect(find.byType(Drawer), findsOneWidget);
+        await t.drag(find.byType(Drawer), -inward);
+        await _settle(t);
+        expect(find.byType(Drawer), findsNothing);
+        expect(find.byType(ClientReceiptUploadScreen), findsOneWidget);
+      }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+    }
+
     testWidgets('changing the branch asks only when something is typed', (t) async {
       await _open(t);
       await _menu(t, E2eIds.repChangeCompany);
