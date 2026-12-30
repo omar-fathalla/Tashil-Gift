@@ -444,7 +444,7 @@ Hosting rewrites (`firebase.json`): `/waha/**` ← `wahaProxy`، روابط ال
 
 لوحة M3 مقفولة على شركة واحدة (و`lockedEventId` لو `/ep/`). التبويبات بتتبني lazy (`_loadedTabs` + `Offstage` + `TickerMode`) عشان ما تفتحش كل الـ streams مرة واحدة (AGENTS.md #9). فيها إعدادات (اللغة، العملة، الثيم، روابط المشاركة) وتسجيل خروج من جلسة البوابة. لو كل حملات الشركة موقوفة للبوابة دي (`isManagerActive` للبراند، `isActive && isAgencyActive` للعمليات) بتظهر `CampaignSuspendedScreen`.
 
-**وضع البراند (`/portal/`)**: 0 التحليلات (`CampaignReportsScreen`) · 1 مقارنة الحملات (`CampaignsComparisonAnalyticsScreen`) · 2 الفواتير (`InvoicesLogScreen`) · 3 المبيعات اليومية (`DailyBranchSalesScreen`) · 4 أرصدة الفروع (`BranchStockBalancesScreen`، read-only) · 5 الفواتشر (`CompanyVouchersReportScreen`) · 6 محاكاة المندوب (نسخة حية من شاشة الرفع) · 7 مخزون الهدايا (`CompanyPrizesStockReportScreen`، read-only، TAG-79).
+**وضع البراند (`/portal/`)**: 0 التحليلات (`CampaignReportsScreen`) · 1 مقارنة الحملات (`CampaignsComparisonAnalyticsScreen`) · 2 الفواتير (`InvoicesLogScreen`) · 3 المبيعات اليومية (`DailyBranchSalesScreen`) · 4 أرصدة الفروع (`BranchStockBalancesScreen`، read-only) · 5 الفواتشر (`CompanyVouchersReportScreen`) · 6 محاكاة المندوب (نسخة حية من شاشة الرفع) · 7 مخزون الهدايا (`CompanyPrizesStockReportScreen`، read-only، TAG-79). **TAG-340:** اسم اللي عمل حركة المخزون بيتعرض وبيتبحث بيه من `AppStrings.movementActor` بس، فالإيميل عمره ما يظهر.
 
 **وضع العمليات (`/ops/`, `/ep/`)**: 0 الفواتير · 1 أرصدة الفروع (قابلة للتعديل) · 2 الفواتشر · 3 المبيعات اليومية · 4 مخزون الهدايا (read-only، TAG-79؛ في `/ep/` مقفول على الحملة ومن غير سجل الحركات).
 
