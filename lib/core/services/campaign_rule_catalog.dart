@@ -19,7 +19,7 @@
 ///   empty entry): the pairs can't be trusted, so the list is not used.
 library;
 
-import '../../features/admin/domain/event_model.dart';
+import '../../features/admin/domain/promotional_rule.dart';
 import 'catalog_barcode_fill.dart';
 
 /// `catalog_load.source` when the scan used the campaign rule lists.

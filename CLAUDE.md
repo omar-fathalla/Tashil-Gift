@@ -77,6 +77,7 @@ lib/
 ├── core/
 │   ├── config/                   # app_env (prod/dev)، ai_config، firebase_env_options
 │   ├── constants/                # ai_models، app_version_config (الإصدار)، country_currency_config
+│   ├── scan/                     # قواعد فحص الفاتورة من غير Flutter ولا Firebase (TAG-273)، بتتبني للسيرفر كمان
 │   ├── services/                 # منطق الأعمال الحقيقي (AI، الهدايا، السلاسل، البوابات...)
 │   ├── utils/                    # حل الفروع، نافذة التاريخ، أرقام عربي، slugs، ضغط الصور
 │   ├── widgets/                  # مكونات M3 مشتركة + CampaignSuspendedScreen + EnvBadge
@@ -241,6 +242,8 @@ Hosting rewrites (`firebase.json`): `/waha/**` ← `wahaProxy`، روابط ال
 
 **أسباب الرفض** (بتظهر للمندوب في `ReceiptIssueDialog` بصياغة مفهومة مش نص تقني): صورة مش واضحة، خط يد، تلاعب، سكرين شوت، مش فاتورة POS حرارية، فرع أو سلسلة مش في الحملة، تاريخ برّه الفترة، قواعد العرض ما اتحققتش، مكررة، أو مصروفة قبل كده.
 **الشاشة متقفلش والفحص يستكمل (TAG-118):** طول ما الفحص والحفظ شغالين الصفحة بتطلب Screen Wake Lock (`ScreenWakeLock.hold`، `core/utils/screen_wake_lock.dart`)، ويتفك في الآخر، ومن غير أي رسالة لو المتصفح مش بيدعمه. وكل run لـ `_submitAndValidateReceiptImpl` جوه `ReceiptScanScope` بـ `scanId` جديد بيتبعت مع `receipt_fast`/`receipt_deep` بس. لو الصفحة اتخبّت (الشاشة قفلت) والطلب فشل بخطأ شبكة، `CloudGenerativeModel` بيستنى الصفحة ترجع ويعيد نفس الطلب بنفس الـ `scanId` مرة واحدة، والسيرفر (`receipt_scan_resume.js`) بيرجّع النتيجة اللي خلصت أو يستنى الطلب الأول من غير ما يكلّم الموديل تاني. مهلات الفحص على العميل (40s للطلب، 60s للفحص الأول، 75s للمرحلة) بتتحسب على الوقت اللي الصفحة كانت ظاهرة فيه بس (`PageVisibility.visibleTimeout`)، فقفل الشاشة مش بيقطع الاستكمال لما المندوب يفتحها. لو الصفحة ما اتخبّتش، المهلات زي الأول بالظبط. كل ده fail-open. رفع جديد أو إعادة تصوير = `scanId` جديد، فالنتيجة القديمة ما بتتستخدمش.
+
+**نفس قواعد الفحص على السيرفر (TAG-273، خطوة 1، لسه مفيش function بتستعملها):** `lib/core/scan/` (سطور الفاتورة، `PromotionalRuleMatcher`، ومجموعات المنتجات) وكل اللي بتعمله import من غير Flutter ولا Firebase، و`tool/scan_server/build.sh` بيبنيها JavaScript في `functions/scan/scan_rules.js`. الملف المبني متسجل في الريبو عن قصد، علشان أي نشر أو رجوع لـ SHA ياخد قواعد نفس الـ SHA. **أي تعديل في القواعد أو التكميل أو `known_brands` لازم بعده `build.sh` ويتسجل الناتج**، وإلا الـ CI بيقف (`tool/scan_server/check.sh`: الملف متحدّث، و200 فاتورة متولّدة بنفس نتيجة Dart). الحالات المشتركة في `eligibility_parity.json` و`barcode_fill_parity.json`. `ai_receipt_service.dart` و`event_model.dart` بيعملوا export للملفات دي، فالـ imports القديمة شغالة.
 
 **«تعذّر التحقق من الجهاز» (TAG-231، `core/services/app_check_guard.dart`):** الـ SDK عمره ما بيفشّل الـ callable لو مفيش App Check token: بيبعت الطلب من غيره والسيرفر بيرد `unauthenticated`. وبعد 403 من Google ما بيطلبش token تاني لمدة يوم، والمنع ده في ذاكرة الصفحة بس، فالتحديث بيمسحه. علشان كده الفحص بيطلب الـ token الأول (`AppCheckGuard.ensureToken`، 5 ثواني ومحاولة تانية واحدة)، والإعادة الصامتة بعد `unauthenticated` بتجدده مع جلسة الدخول. لو الـ SDK ممنوع لحد التحديث (`blockedUntilReload`) الرسالة بتظهر على طول من غير قراية؛ وأي مشكلة تانية بتكمّل والسيرفر هو اللي بيقرر. زرار `ReceiptIssueKind.appCheck` بقى «حدّث الصفحة» (`softReloadPage`، تحديث عادي مش `tashilHardReload`)، والاسم والرقم بيرجعوا من الـ draft والصورة بتتاخد تاني. والصفحة الفاضية الممنوعة بتتحدّث لوحدها مرة كل 10 دقايق (`DeviceCheckReload`، `sessionStorage`)، وعمرها ما بتتحدّث لو فيه صورة أو كاميرا مفتوحة أو فحص أو اسم مكتوب أو نافذة فوقها. الكود الحقيقي بيتسجّل في `code` بتاع `logReceiptSaveFailure` (`appcheck:throttled:403`).
 
@@ -600,7 +603,7 @@ feature branch ──PR──► dev ──(version PR)──► release PR ─�
 | عايز تعدّل | ابدأ من |
 |---|---|
 | قراية الفاتورة / البرومبت | `lib/core/services/ai_receipt_service.dart` (+ directive جديد) |
-| قواعد العرض والفرص (عميل) | `PromotionalRuleMatcher` في نفس الملف |
+| قواعد العرض والفرص (عميل) | `PromotionalRuleMatcher` في `lib/core/scan/promotional_rule_matcher.dart` (بعد أي تعديل: `tool/scan_server/build.sh`) |
 | الأهلية والصرف (سيرفر) | `functions/campaign_eligibility.js`, `functions/security_functions.js`, `*_spend_ladder.js` |
 | مسار رفع الفاتورة | `client_receipt_upload_screen.dart` (`_submitAndValidateReceiptImpl`) |
 | تحديد الفرع | `core/services/smart_branch_matcher_service.dart`, `core/utils/*branch*_resolver.dart` |
