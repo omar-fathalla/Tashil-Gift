@@ -76,10 +76,14 @@ Future<bool> runRepQueueTask({
     if (!(await store.load()).any((i) => i.status.notSent)) return true;
     await repQueueStep('start', start);
     final server = openServer();
-    final token = await repQueueStep('device check', deviceToken);
-    if (token == null) return false;
-    final signedIn = await repQueueStep('sign-in', server.signIn);
-    if (!signedIn) return false;
+    // TAG-344: both need the network and neither needs the other, so they run
+    // together. Without the device check the server may refuse, and without
+    // the sign-in it will; Android asks again.
+    final (token, signedIn) = await (
+      repQueueStep('device check', deviceToken),
+      repQueueStep('sign-in', server.signIn),
+    ).wait;
+    if (token == null || !signedIn) return false;
     return await RepQueueSender(
       store: store,
       server: server,
