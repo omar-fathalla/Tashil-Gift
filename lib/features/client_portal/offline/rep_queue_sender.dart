@@ -115,11 +115,11 @@ class RepQueueSender {
       await _change(item.id, (i) => i.sentParts = part + 1);
     }
     await server.createRecord(item);
-    // From here the server has the photos and the phone number.
+    // From here the server has the photos. The customer's name and phone stay
+    // for the list, until the receipt is closed (TAG-314).
     await _change(item.id, (i) {
       i
         ..status = RepQueueStatus.arrived
-        ..phone = null
         ..arrivedAtMs = _clock().millisecondsSinceEpoch;
     });
     await store.removePhotos(item.id);

@@ -1688,6 +1688,38 @@ class _ClientReceiptUploadScreenState
     widget.appHost?.onChangeCompany();
   }
 
+  /// TAG-314.
+  Future<void> _signOut() async {
+    final signOut = widget.appHost?.onSignOut;
+    if (signOut == null) return;
+    final strings = AppStrings.of(ref);
+    final yes = await confirmSignOut(
+      context,
+      strings,
+      kept: _queue?.unfinished ?? 0,
+      started: _receiptStarted,
+    );
+    if (!yes || !mounted) return;
+    final result = await signOut(() {
+      // A scan may have started meanwhile.
+      if (!mounted || _isAiLoading) return false;
+      _clearCustomerDraft();
+      return true;
+    });
+    if (!mounted || result == RepSignOutResult.done) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            result == RepSignOutResult.offline
+                ? strings.repSignOutOffline
+                : strings.repSignOutBusy,
+          ),
+        ),
+      );
+  }
+
   Future<void> _applyLiveEventDocs(
     List<DocumentSnapshot<Map<String, dynamic>>> docs, {
     required String? targetEventId,
@@ -4981,6 +5013,7 @@ class _ClientReceiptUploadScreenState
           : RepAppMenu(
               branchName: _repBranch?.name,
               onChangeBranch: _changeCompany,
+              onSignOut: widget.appHost?.onSignOut == null ? null : _signOut,
               byCompany: _byCompany,
               items: [
                 RepMenuItem(

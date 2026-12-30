@@ -46,6 +46,28 @@ class SearchResultGroup {
   final List<SearchResult> items;
 }
 
+/// The texts of [TashilSearch] itself, for screens in more than one language.
+class TashilSearchTexts {
+  const TashilSearchTexts({
+    this.recent = 'الأخيرة',
+    this.removeRecent = 'شيل من الأخيرة',
+    this.clear,
+    this.noResults = _noResults,
+    this.results = _results,
+  });
+
+  final String recent;
+  final String removeRecent;
+
+  /// Tooltip of the clear button. Null: Flutter's own "Delete".
+  final String? clear;
+  final String Function(String query) noResults;
+  final String Function(int count) results;
+
+  static String _noResults(String query) => 'مفيش نتايج لـ "$query"';
+  static String _results(int count) => 'نتايج سريعة: $count';
+}
+
 class TashilSearch extends StatefulWidget {
   const TashilSearch({
     super.key,
@@ -58,6 +80,10 @@ class TashilSearch extends StatefulWidget {
     this.onSubmitted,
     this.asIconButton = false,
     this.tooltip = 'بحث',
+    this.controller,
+    this.flat = false,
+    this.clearable = false,
+    this.texts = const TashilSearchTexts(),
   }) : assert(trailing.length <= 2, 'M3: at most two trailing icons');
 
   /// Short description of what can be searched: "ابحث في الأصناف".
@@ -84,24 +110,36 @@ class TashilSearch extends StatefulWidget {
   final bool asIconButton;
   final String tooltip;
 
+  /// The query, when the screen reads it too. The caller disposes it.
+  final SearchController? controller;
+
+  /// No shadow under the bar.
+  final bool flat;
+
+  /// A clear button in the bar while a query stays in it.
+  final bool clearable;
+  final TashilSearchTexts texts;
+
   @override
   State<TashilSearch> createState() => _TashilSearchState();
 }
 
 class _TashilSearchState extends State<TashilSearch> {
-  final _controller = SearchController();
+  SearchController? _own;
+  SearchController get _controller =>
+      widget.controller ?? (_own ??= SearchController());
   late final List<String> _recent = [...widget.recent];
   String? _filter;
 
   @override
   void dispose() {
-    _controller.dispose();
+    _own?.dispose();
     super.dispose();
   }
 
   void _submit(String q) {
     final query = q.trim();
-    if (query.isEmpty) return;
+    if (query.isEmpty) return _controller.closeView('');
     setState(() {
       _recent
         ..remove(query)
@@ -116,6 +154,10 @@ class _TashilSearchState extends State<TashilSearch> {
     _controller.closeView(r.title);
     widget.onSelected?.call(r);
   }
+
+  String _clearTooltip(BuildContext context) =>
+      widget.texts.clear ??
+      MaterialLocalizations.of(context).deleteButtonTooltip;
 
   @override
   Widget build(BuildContext context) {
@@ -132,8 +174,7 @@ class _TashilSearchState extends State<TashilSearch> {
           builder: (context, _) => _controller.text.isEmpty
               ? const SizedBox.shrink()
               : IconButton(
-                  tooltip: MaterialLocalizations.of(context)
-                      .deleteButtonTooltip,
+                  tooltip: _clearTooltip(context),
                   icon: const Icon(Icons.close),
                   onPressed: _controller.clear,
                 ),
@@ -146,17 +187,30 @@ class _TashilSearchState extends State<TashilSearch> {
               icon: const Icon(Icons.search),
               onPressed: controller.openView,
             )
-          : SearchBar(
-              controller: controller,
-              hintText: widget.hintText,
-              leading: const ExcludeSemantics(child: Icon(Icons.search)),
-              trailing: widget.trailing,
-              onTap: controller.openView,
-              onChanged: (_) => controller.openView(),
+          : ListenableBuilder(
+              listenable: controller,
+              builder: (context, _) => SearchBar(
+                controller: controller,
+                hintText: widget.hintText,
+                elevation: widget.flat ? const WidgetStatePropertyAll(0) : null,
+                leading: const ExcludeSemantics(child: Icon(Icons.search)),
+                trailing: [
+                  if (widget.clearable && controller.text.isNotEmpty)
+                    IconButton(
+                      tooltip: _clearTooltip(context),
+                      icon: const Icon(Icons.close),
+                      onPressed: controller.clear,
+                    ),
+                  ...widget.trailing,
+                ],
+                onTap: controller.openView,
+                onChanged: (_) => controller.openView(),
+              ),
             ),
       suggestionsBuilder: (context, controller) => [
         StatefulBuilder(
           builder: (context, setLocal) => _Suggestions(
+            texts: widget.texts,
             query: controller.text,
             recent: _recent,
             filters: widget.filters,
@@ -184,6 +238,7 @@ class _TashilSearchState extends State<TashilSearch> {
 
 class _Suggestions extends StatelessWidget {
   const _Suggestions({
+    required this.texts,
     required this.query,
     required this.recent,
     required this.filters,
@@ -195,6 +250,7 @@ class _Suggestions extends StatelessWidget {
     required this.onSelected,
   });
 
+  final TashilSearchTexts texts;
   final String query;
   final List<String> recent;
   final List<String> filters;
@@ -238,7 +294,7 @@ class _Suggestions extends StatelessWidget {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          label('الأخيرة'),
+          label(texts.recent),
           group([
             for (final r in recent)
               ListTile(
@@ -246,7 +302,7 @@ class _Suggestions extends StatelessWidget {
                 title: Text(r),
                 onTap: () => onRecent(r),
                 trailing: IconButton(
-                  tooltip: 'شيل من الأخيرة',
+                  tooltip: texts.removeRecent,
                   icon: const Icon(Icons.close),
                   onPressed: () => onRemoveRecent(r),
                 ),
@@ -288,22 +344,25 @@ class _Suggestions extends StatelessWidget {
         Semantics(
           liveRegion: true,
           child: label(
-            count == 0 ? 'مفيش نتايج لـ "$query"' : 'نتايج سريعة: $count',
+            count == 0 ? texts.noResults(query) : texts.results(count),
           ),
         ),
         for (final (i, g)
             in groups.where((g) => g.items.isNotEmpty).indexed) ...[
           if (i > 0) const SizedBox(height: TashilSpacing.sm),
-          Padding(
-            padding: const EdgeInsetsDirectional.only(
-              start: TashilSpacing.lg,
-              bottom: TashilSpacing.xs,
+          if (g.label.isNotEmpty)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(
+                start: TashilSpacing.lg,
+                bottom: TashilSpacing.xs,
+              ),
+              child: Text(
+                g.label,
+                style: text.labelMedium?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
             ),
-            child: Text(
-              g.label,
-              style: text.labelMedium?.copyWith(color: scheme.onSurfaceVariant),
-            ),
-          ),
           group([
             for (final r in g.items)
               ListTile(

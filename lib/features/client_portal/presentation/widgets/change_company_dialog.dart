@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../core/design/m3_scope.dart';
 import '../../../../core/design/widgets/dialogs.dart';
 import '../../../../core/localization/app_strings.dart';
+import '../../../../core/localization/rep_label.dart';
 
 /// TAG-239: asked before the rep app leaves a receipt that was started.
 Future<bool> confirmChangeCompany(
@@ -16,6 +17,26 @@ Future<bool> confirmChangeCompany(
       body: strings.repChangeCompanyBody,
       stay: strings.cancel,
       leave: byCompany ? strings.repSwitchCompany : strings.repChangeCompany,
+    );
+
+/// TAG-314: before the rep signs out. [kept] receipts stay on the phone;
+/// [started]: what is on the page is lost.
+Future<bool> confirmSignOut(
+  BuildContext context,
+  AppStrings strings, {
+  required int kept,
+  required bool started,
+}) =>
+    _confirm(
+      context,
+      title: strings.repSignOutTitle,
+      body: [
+        strings.repSignOutBody,
+        if (kept > 0) strings.repSignOutKept(kept),
+        if (started) strings.repChangeCompanyBody,
+      ].join('\n\n'),
+      stay: strings.cancel,
+      leave: RepLabel.leave.or(context, strings.repSignOut),
     );
 
 /// TAG-244: the same question when a rep link was tapped in another app.

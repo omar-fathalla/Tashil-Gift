@@ -187,7 +187,7 @@ void main() {
   });
 
   group('sender', () {
-    test('sends the oldest first and keeps no photo or phone after arrival', () async {
+    test('sends the oldest first and keeps no photo after arrival', () async {
       await add('b-2', minute: 5);
       await add('a-1', parts: 2);
       expect(await sender().run(), isTrue);
@@ -200,7 +200,7 @@ void main() {
       ]);
       final a = await read('a-1');
       expect(a.status, RepQueueStatus.arrived);
-      expect(a.phone, isNull);
+      expect(a.phone, '01000000482', reason: 'TAG-314: until the receipt is closed');
       expect(a.phoneTail, '482');
       expect(files(), ['a-1.item', 'b-2.item']);
       server.calls.clear();

@@ -97,7 +97,8 @@ class RepQueueItem {
   final List<String> sha256;
   final String name;
 
-  /// Null once the server has it.
+  /// In full until the receipt is closed (TAG-314). Null on a receipt kept by
+  /// an older version, until it is read back from the server.
   String? phone;
   final String phoneTail;
   final RepConsent? consent;

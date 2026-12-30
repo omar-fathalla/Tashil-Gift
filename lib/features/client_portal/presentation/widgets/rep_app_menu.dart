@@ -3,7 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/constants/app_version_config.dart';
 import '../../../../core/constants/country_currency_config.dart';
+import '../../../../core/design/m3_scope.dart';
 import '../../../../core/design/tokens.dart';
+import '../../../../core/design/widgets/sheets.dart';
 import '../../../../core/localization/app_strings.dart';
 import '../../../../core/localization/locale_provider.dart';
 import '../../../../core/services/e2e_semantics.dart';
@@ -34,6 +36,7 @@ class RepAppMenu extends ConsumerWidget {
     super.key,
     required this.items,
     required this.onChangeBranch,
+    this.onSignOut,
     this.byCompany = false,
     this.branchName,
   });
@@ -41,9 +44,16 @@ class RepAppMenu extends ConsumerWidget {
   final List<RepMenuItem> items;
   final VoidCallback onChangeBranch;
 
+  /// Null when the phone was not signed in with a branch code (TAG-314).
+  final VoidCallback? onSignOut;
+
   /// The change is of the company, not the branch (TAG-279).
   final bool byCompany;
   final String? branchName;
+
+  /// Where the text of every line starts: the tile's margin and padding, its
+  /// icon and the gap after it.
+  static const double _textStart = TashilSpacing.md + 16 + 24 + 16;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -123,20 +133,63 @@ class RepAppMenu extends ConsumerWidget {
                         ),
                       ),
                     ),
+                    if (onSignOut case final signOut?)
+                      _tile(
+                        context,
+                        items.length + 2,
+                        RepMenuItem(
+                          identifier: E2eIds.repSignOut,
+                          icon: Icons.logout_rounded,
+                          label: strings.repSignOut,
+                          onTap: signOut,
+                        ),
+                      ),
                   ],
                 ),
               ),
-              // Always on screen, whatever is open above it.
+              // Always on screen, whatever is open above them.
               Padding(
-                padding: const EdgeInsets.all(TashilSpacing.md),
-                child: Text(
-                  AppVersionConfig.fullBuildDisplay,
-                  key: const ValueKey('rep_menu_version'),
-                  textDirection: TextDirection.ltr,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: cs.onSurfaceVariant,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: TashilSpacing.md,
+                ),
+                child: Semantics(
+                  identifier: E2eIds.repDarkMode,
+                  child: SwitchListTile(
+                    key: const ValueKey(E2eIds.repDarkMode),
+                    shape: const StadiumBorder(),
+                    secondary: const Icon(Icons.dark_mode_outlined),
+                    title: Text(
+                      strings.repMenuDarkMode,
+                      style: theme.textTheme.titleMedium,
+                    ),
+                    value: theme.brightness == Brightness.dark,
+                    onChanged: (dark) =>
+                        ref.read(themeModeProvider.notifier).state = dark
+                        ? ThemeMode.dark
+                        : ThemeMode.light,
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsetsDirectional.fromSTEB(
+                  _textStart,
+                  TashilSpacing.xs,
+                  TashilSpacing.xl,
+                  TashilSpacing.lg,
+                ),
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  // The build number is for support only: a long press.
+                  child: Tooltip(
+                    message: AppVersionConfig.fullBuildDisplay,
+                    child: Text(
+                      AppVersionConfig.versionDisplay,
+                      key: const ValueKey('rep_menu_version'),
+                      textDirection: TextDirection.ltr,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: cs.onSurfaceVariant,
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -175,58 +228,75 @@ class RepAppMenu extends ConsumerWidget {
         ),
       );
 
+  /// One line per setting, with its value; a tap opens the choices (TAG-314).
   List<Widget> _settings(
     BuildContext context,
     WidgetRef ref,
     AppStrings strings,
   ) {
-    final cs = Theme.of(context).colorScheme;
     final lang = ref.watch(localeProvider).languageCode;
     final country = ref.watch(activeCountryProvider);
+    String nameOf(CountryCurrency c) =>
+        '${c.name(lang)} (${c.currencySymbolFor(lang)})';
     return [
-      SwitchListTile(
-        title: Text(strings.repMenuDarkMode),
-        value: Theme.of(context).brightness == Brightness.dark,
-        onChanged: (dark) => ref.read(themeModeProvider.notifier).state = dark
-            ? ThemeMode.dark
-            : ThemeMode.light,
+      _choice<AppLanguage>(
+        identifier: E2eIds.repLanguage,
+        title: strings.repMenuLanguage,
+        value: AppLanguage.values.firstWhere((l) => l.code == lang),
+        values: AppLanguage.values,
+        nameOf: (l) => l.label,
+        onPicked: (l) => ref.setLocale(l.code),
       ),
-      for (final l in AppLanguage.values)
-        ListTile(
-          title: Text(l.label),
-          selected: lang == l.code,
-          trailing: lang == l.code
-              ? Icon(Icons.check_rounded, color: cs.primary)
-              : null,
-          onTap: () => ref.setLocale(l.code),
-        ),
-      ListTile(
-        title: Text(strings.repMenuCountry),
-        subtitle: Text(
-          '${country.fullName(lang)} (${country.currencySymbolFor(lang)})',
-        ),
-        onTap: () async {
-          final picked = await showDialog<CountryCurrency>(
-            context: context,
-            builder: (c) => SimpleDialog(
-              title: Text(strings.repMenuCountry),
-              children: [
-                for (final o in CountryCurrencyConfig.supportedCountries)
-                  ListTile(
-                    title: Text(
-                      '${o.fullName(lang)} (${o.currencySymbolFor(lang)})',
-                    ),
-                    selected: o.code == country.code,
-                    onTap: () => Navigator.pop(c, o),
-                  ),
-              ],
-            ),
-          );
-          if (picked != null && context.mounted) {
-            ref.read(activeCountryProvider.notifier).state = picked;
-          }
-        },
+      _choice<CountryCurrency>(
+        identifier: E2eIds.repCountry,
+        title: strings.repMenuCountry,
+        value: country,
+        values: CountryCurrencyConfig.supportedCountries,
+        nameOf: nameOf,
+        onPicked: (c) => ref.read(activeCountryProvider.notifier).state = c,
       ),
     ];
   }
+
+  Widget _choice<T>({
+    required String identifier,
+    required String title,
+    required T value,
+    required List<T> values,
+    required String Function(T) nameOf,
+    required ValueChanged<T> onPicked,
+  }) => M3Scope(
+    child: Builder(
+      builder: (context) => Semantics(
+        identifier: identifier,
+        child: ListTile(
+          key: ValueKey(identifier),
+          contentPadding: const EdgeInsetsDirectional.only(
+            start: _textStart - TashilSpacing.md,
+            end: TashilSpacing.lg,
+          ),
+          title: Text(title),
+          subtitle: Text(nameOf(value)),
+          trailing: const Icon(Icons.chevron_right_rounded),
+          onTap: () async {
+            final picked = await showActionSheet<T>(
+              context: context,
+              title: title,
+              groups: [
+                [
+                  for (final v in values)
+                    SheetAction(
+                      label: nameOf(v),
+                      value: v,
+                      selected: v == value,
+                    ),
+                ],
+              ],
+            );
+            if (picked != null && context.mounted) onPicked(picked);
+          },
+        ),
+      ),
+    ),
+  );
 }

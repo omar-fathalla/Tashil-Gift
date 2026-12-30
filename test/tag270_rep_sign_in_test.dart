@@ -483,6 +483,42 @@ void main() {
     expect(await RepEntryStore().load(), isNull);
   });
 
+  testWidgets('TAG-314: the rep signs out: no stop message, also next time', (t) async {
+    await _savedSignIn();
+    final server = _Server();
+    await _open(t, server);
+    final host = _rep(t).host;
+    expect(host.byCompany, isFalse);
+
+    // Without internet the rep stays inside, and so does a refused leave.
+    server.status = _refused('unavailable');
+    expect(await host.onSignOut!(() => true), RepSignOutResult.offline);
+    server.status = 'active';
+    expect(await host.onSignOut!(() => false), RepSignOutResult.busy);
+    await _settle(t);
+    expect(find.byType(_Rep), findsOneWidget);
+    expect((await RepEntryStore().loadSignIn())!.signedIn, isTrue);
+
+    expect(await host.onSignOut!(() => true), RepSignOutResult.done);
+    await _settle(t);
+    for (var i = 0; i < 2; i++) {
+      if (i == 1) await _open(t, server); // A restart.
+      expect(find.byType(RepSignInScreen), findsOneWidget);
+      expect(find.text('اختار فرعك واكتب الكود. مرة واحدة بس.'), findsOneWidget);
+      expect(_shown(t, _branchMenu('fathalla')), 'سموحة');
+    }
+    expect(await RepEntryStore().load(), isNull);
+    await _enter(t, '48217350');
+    expect(_rep(t).entry.slug, 'acme');
+    expect((await RepEntryStore().loadSignIn())!.byRep, isFalse);
+  });
+
+  testWidgets('TAG-314: opened by a company link, there is nothing to sign out of', (t) async {
+    await RepEntryStore().save(const RepEntry(slug: 'acme'));
+    await _open(t, _Server(), allowLink: true);
+    expect(_rep(t).host.onSignOut, isNull);
+  });
+
   for (final state in ['revoked', 'none']) {
     testWidgets('signed out by the admin ($state): only the code is typed', (
       t,

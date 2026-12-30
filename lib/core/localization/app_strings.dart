@@ -2127,6 +2127,34 @@ class AppStrings {
   String get repMenuDarkMode => _t(ar: 'الوضع الداكن', en: 'Dark mode', hi: 'डार्क मोड');
   String get repMenuCountry =>
       _t(ar: 'الدولة والعملة', en: 'Country and currency', hi: 'देश और मुद्रा');
+  // TAG-314: the menu's choices and signing out of the branch.
+  String get repMenuLanguage => _t(ar: 'اللغة', en: 'Language', hi: 'भाषा');
+  String get repSignOut => _t(ar: 'تسجيل خروج', en: 'Sign out', hi: 'साइन आउट');
+  String get repSignOutTitle => _t(ar: 'تسجيل خروج؟', en: 'Sign out?', hi: 'साइन आउट करें?');
+  String get repSignOutBody => _t(
+    ar: 'هتحتاج كود الفرع علشان تدخل تاني.',
+    en: 'You will need the branch code to sign in again.',
+    hi: 'दोबारा साइन इन करने के लिए शाखा कोड चाहिए होगा।',
+  );
+  String repSignOutKept(int n) => _t(
+    ar: n == 2
+        ? 'فيه فاتورتين مستنيين. هيفضلوا محفوظين على الموبايل، وتكمّلهم بعد ما تدخل.'
+        : 'فيه ${arabicCount(n, one: 'فاتورة واحدة', two: '', few: 'فواتير', many: 'فاتورة')} مستنية. هتفضل محفوظة على الموبايل، وتكمّلها بعد ما تدخل.',
+    en: n == 1
+        ? '1 receipt is waiting. It stays on the phone, and you can continue it after you sign in.'
+        : '$n receipts are waiting. They stay on the phone, and you can continue them after you sign in.',
+    hi: '$n रसीदें बाकी हैं। वे फ़ोन में सेव रहेंगी, और साइन इन के बाद आप उन्हें जारी रख सकते हैं।',
+  );
+  String get repSignOutOffline => _t(
+    ar: 'تسجيل الخروج محتاج نت. جرّب لما يرجع.',
+    en: 'Signing out needs internet. Try when it is back.',
+    hi: 'साइन आउट के लिए इंटरनेट चाहिए। नेट आने पर कोशिश करें।',
+  );
+  String get repSignOutBusy => _t(
+    ar: 'فيه فاتورة بتتحفظ دلوقتي. جرّب كمان شوية.',
+    en: 'A receipt is being saved now. Try again in a moment.',
+    hi: 'अभी एक रसीद सेव हो रही है। थोड़ी देर में कोशिश करें।',
+  );
   String get repAppCapture => _t(ar: 'صوّر الفاتورة', en: 'Take a photo of the receipt', hi: 'रसीद की फ़ोटो लें');
   String get repAppCaptureTip => _t(
     ar: 'الفاتورة طويلة؟ صوّرها على أجزاء من فوق لتحت',
@@ -3292,9 +3320,11 @@ class AppStrings {
       : _t(ar: 'المعتمدة', en: 'Accepted', hi: 'स्वीकृत');
   String repLogToday({bool app = false}) =>
       _t(ar: app ? 'النهارده' : 'اليوم', en: 'Today', hi: 'आज');
-  String get repLogAllDays => _t(ar: 'الكل', en: 'All', hi: 'सभी');
+  String repLogAllDays({bool app = false}) => app
+      ? _t(ar: 'كل الأيام', en: 'All days', hi: 'सभी दिन')
+      : _t(ar: 'الكل', en: 'All', hi: 'सभी');
   String repLogDate({bool app = false}) => app
-      ? _t(ar: 'التاريخ', en: 'Date', hi: 'तारीख')
+      ? _t(ar: 'تاريخ', en: 'Date', hi: 'तारीख')
       : _t(ar: 'يوم / فترة...', en: 'Date / Range...', hi: 'तारीख / अवधि...');
   String repLogDateTitle({bool app = false}) =>
       app ? _t(ar: 'التاريخ', en: 'Date', hi: 'तारीख') : pickDateOrRangeTitle;
@@ -3305,6 +3335,14 @@ class AppStrings {
   String repLogSearch({bool app = false}) => app
       ? _t(ar: 'رقم الفاتورة أو الموبايل', en: 'Receipt or phone number', hi: 'रसीद या फ़ोन नंबर')
       : searchInvoicesPlaceholder;
+  String get repLogRecent => _t(ar: 'الأخيرة', en: 'Recent', hi: 'हाल की खोज');
+  String get repLogRemoveRecent => _t(ar: 'شيل', en: 'Remove', hi: 'हटाएँ');
+  String repLogNoResults(String query) => _t(
+    ar: 'مفيش نتايج لـ "$query"',
+    en: 'No results for "$query"',
+    hi: '"$query" के लिए कुछ नहीं मिला',
+  );
+  String repLogResults(int n) => _t(ar: 'النتايج: $n', en: 'Results: $n', hi: 'परिणाम: $n');
   String get repLogClear => _t(ar: 'مسح', en: 'Clear', hi: 'साफ़ करें');
   String get repLogDeviceNote => _t(
     ar: 'تظهر فواتيرك المرفوعة من هذا الجهاز فقط (السجل محفوظ على هذا الجهاز)',

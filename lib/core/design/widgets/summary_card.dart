@@ -49,6 +49,7 @@ class SummaryCard extends StatelessWidget {
     this.onTap,
     this.action,
     this.leading,
+    this.content,
     this.margin = const EdgeInsetsDirectional.only(bottom: TashilSpacing.sm),
   });
 
@@ -76,6 +77,9 @@ class SummaryCard extends StatelessWidget {
 
   /// Replaces the icon circle (a small thumbnail of the record's photo).
   final Widget? leading;
+
+  /// Replaces [title], [subtitle] and [labels], centred beside the icon.
+  final Widget? content;
   final EdgeInsetsGeometry margin;
 
   @override
@@ -84,7 +88,9 @@ class SummaryCard extends StatelessWidget {
     final tt = Theme.of(context).textTheme;
 
     final header = Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: content == null
+          ? CrossAxisAlignment.start
+          : CrossAxisAlignment.center,
       children: [
         leading ??
             Container(
@@ -97,32 +103,34 @@ class SummaryCard extends StatelessWidget {
             ),
         const SizedBox(width: TashilSpacing.md),
         Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: tt.titleMedium,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+          child:
+              content ??
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: tt.titleMedium,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  if (subtitle != null && subtitle!.isNotEmpty)
+                    Text(
+                      subtitle!,
+                      style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  if (labels.isNotEmpty) ...[
+                    const SizedBox(height: TashilSpacing.xs),
+                    Wrap(
+                      spacing: TashilSpacing.sm,
+                      runSpacing: TashilSpacing.xs,
+                      children: labels,
+                    ),
+                  ],
+                ],
               ),
-              if (subtitle != null && subtitle!.isNotEmpty)
-                Text(
-                  subtitle!,
-                  style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              if (labels.isNotEmpty) ...[
-                const SizedBox(height: TashilSpacing.xs),
-                Wrap(
-                  spacing: TashilSpacing.sm,
-                  runSpacing: TashilSpacing.xs,
-                  children: labels,
-                ),
-              ],
-            ],
-          ),
         ),
         if (trailingValue != null) ...[
           const SizedBox(width: TashilSpacing.md),

@@ -48,6 +48,10 @@ abstract final class E2eIds {
   static const repCamera = 'e2e-rep-camera';
   static const repQueue = 'e2e-rep-queue';
   static const repTerms = 'e2e-rep-terms';
+  static const repLanguage = 'e2e-rep-language';
+  static const repCountry = 'e2e-rep-country';
+  static const repDarkMode = 'e2e-rep-dark-mode';
+  static const repSignOut = 'e2e-rep-sign-out';
 
   // TAG-270: the rep app's branch sign-in.
   static const repSignInChain = 'e2e-rep-sign-in-chain';
