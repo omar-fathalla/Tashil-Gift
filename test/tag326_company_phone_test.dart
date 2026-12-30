@@ -386,6 +386,42 @@ void main() {
     }
   });
 
+  testWidgets('the upload day is Cairo\'s on any phone, in the number and in the list', (t) async {
+    final w = _World();
+    await w.campaign(w.id, receipts: true, docs: false, ready: false);
+    final all = (await w.db.collection('receipts_transactions').get()).docs;
+    // 23 December in Cairo: the first and the last minute, given in UTC.
+    final inside = [DateTime.utc(2026, 12, 22, 22), DateTime.utc(2026, 12, 23, 21, 59)];
+    final outside = [DateTime.utc(2026, 12, 22, 21, 59), DateTime.utc(2026, 12, 23, 22)];
+    final accepted = [for (final d in all) if (d.data()['status'] == 'accepted') d.reference];
+    for (final d in all) {
+      await d.reference.update({'timestamp': Timestamp.fromDate(DateTime.utc(2026, 12, 20, 12))});
+    }
+    for (final (i, at) in [...inside, ...outside].indexed) {
+      await accepted[i].update({'timestamp': Timestamp.fromDate(at)});
+    }
+    await _openPhone(t, w);
+    final data = CompanyPhoneData(
+      ProviderScope.containerOf(t.element(find.byType(CompanyPhonePage))),
+      companySlug: w.slug,
+      onChanged: () {},
+    );
+    await _settle(t);
+    final event = data.events.single;
+    data.show([event]);
+    data.loadReceipts(event.id);
+    for (final need in CampaignNeed.values) {
+      data.stateOf(event.id, need);
+    }
+    await _settle(t);
+    final day = DateTime(2026, 12, 23);
+    expect(data.uploads(event, day: day).accepted, 2);
+    final listed = (await data.receiptsQuery(eventId: event.id, day: day).get()).docs;
+    expect({for (final d in listed) d.id}, {accepted[0].id, accepted[1].id});
+    data.dispose();
+    await t.pumpWidget(const SizedBox());
+  });
+
   testWidgets('one day: the printed day, and the upload day for the receipts', (t) async {
     final w = _World();
     await w.campaign(w.id, receipts: false, docs: true, ready: true);

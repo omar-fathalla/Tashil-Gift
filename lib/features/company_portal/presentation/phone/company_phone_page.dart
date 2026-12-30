@@ -18,6 +18,7 @@ import '../../../../core/services/firebase_service.dart';
 import '../../../../core/services/live_data_freshness.dart';
 import '../../../../core/services/live_pace.dart';
 import '../../../../core/theme/app_theme.dart' show themeModeProvider;
+import '../../../../core/utils/cairo_day.dart';
 import '../../../admin/domain/event_model.dart';
 import '../../../app_account/domain/account_controller.dart';
 import '../../../client_portal/presentation/widgets/quiet_line.dart';
@@ -465,9 +466,8 @@ class _CompanyPhonePageState extends ConsumerState<CompanyPhonePage> with LivePa
   }
 
   Future<void> _pickDay(AppStrings strings) async {
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final yesterday = DateTime(now.year, now.month, now.day - 1);
+    final today = cairoCalendarDay(DateTime.now());
+    final yesterday = DateTime(today.year, today.month, today.day - 1);
     final picked = await showActionSheet<String>(
       context: context,
       title: strings.phoneDay,

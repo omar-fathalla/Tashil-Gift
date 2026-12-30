@@ -6,6 +6,7 @@ import '../../../core/services/firebase_service.dart';
 import '../../../core/services/live_data_freshness.dart';
 import '../../../core/services/live_queries.dart';
 import '../../../core/services/pending_stock.dart';
+import '../../../core/utils/cairo_day.dart';
 import '../../../core/utils/memo.dart';
 import '../../admin/domain/company_gift_model.dart';
 import '../../admin/domain/event_model.dart';
@@ -281,7 +282,8 @@ class CompanyPhoneData {
       });
 
   /// The accepted receipts of the receipts page and their sales, uploaded on
-  /// [day] or on any day.
+  /// [day] or on any day. The day is Cairo's, as in the daily summary, not the
+  /// phone's own.
   ({int accepted, double sales}) uploads(EventModel event, {PortalBranchOption? branch, DateTime? day}) =>
       _memo('uploads', event.id, [branch, day], () {
         final c = _campaigns[event.id]!;
@@ -294,7 +296,8 @@ class CompanyPhoneData {
           for (final d in filter?.split(receipts).mine ?? receipts) {
             final data = d.data() as Map<String, dynamic>;
             final at = data['timestamp'];
-            if (!sameDay(at is Timestamp ? at.toDate() : DateTime.tryParse('$at'))) continue;
+            final instant = at is Timestamp ? at.toDate() : DateTime.tryParse('$at');
+            if (!sameDay(instant == null ? null : cairoCalendarDay(instant))) continue;
             if (!DailySalesAggregationService.isValidInvoice(data)) continue;
             accepted++;
             sales += DailySalesAggregationService.extractSalesAmount(data);
@@ -405,13 +408,13 @@ class CompanyPhoneData {
   // --- The receipts list ---
 
   /// Newest first, of one campaign or of the whole company, uploaded on [day]
-  /// or any day. The list asks for 50 at a time.
+  /// (a Cairo day) or any day. The list asks for 50 at a time.
   Query receiptsQuery({String? eventId, DateTime? day}) {
     Query q = PortalScope.receipts(_db, slug, campaignId: locked ?? eventId);
     if (day != null) {
       q = q
-          .where('timestamp', isGreaterThanOrEqualTo: Timestamp.fromDate(day))
-          .where('timestamp', isLessThan: Timestamp.fromDate(DateTime(day.year, day.month, day.day + 1)));
+          .where('timestamp', isGreaterThanOrEqualTo: Timestamp.fromDate(cairoStartOfDay(day.year, day.month, day.day)))
+          .where('timestamp', isLessThan: Timestamp.fromDate(cairoStartOfDay(day.year, day.month, day.day + 1)));
     }
     return q.orderBy('timestamp', descending: true);
   }
