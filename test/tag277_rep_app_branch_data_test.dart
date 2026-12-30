@@ -18,7 +18,6 @@ import 'package:al_mraay/features/client_portal/domain/rep_entry.dart';
 import 'package:al_mraay/features/client_portal/domain/rep_entry_store.dart';
 import 'package:al_mraay/features/client_portal/presentation/rep_companies_screen.dart';
 import 'package:al_mraay/features/client_portal/presentation/widgets/receipt_issue_dialog.dart';
-import 'package:al_mraay/features/client_portal/presentation/widgets/rep_consent_card.dart';
 import 'package:al_mraay/features/client_portal/presentation/widgets/rep_receipt_capture_view.dart';
 import 'package:al_mraay/features/client_portal/presentation/widgets/rep_stock_page.dart';
 import 'package:al_mraay/features/company_portal/domain/portal_branch_filter.dart';
@@ -265,7 +264,6 @@ void main() {
     page(t).nameController.text = 'منى';
     page(t).phoneController.text = '01000000482';
     page(t).onFieldsChanged();
-    (page(t).consent! as RepConsentCard).onAgreed(true);
     await t.pump();
     page(t).onScan();
     await settle(
