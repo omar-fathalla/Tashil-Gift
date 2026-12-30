@@ -241,7 +241,7 @@ PR على `dev` ← معاينة على dev ← دمج في `dev` ← تجربة
 ## 6. ملحوظات
 * `deploy-production.yml` بيبني prod بس، وبيرفض build الـ `env` بتاعه مش `prod`، وبيرفض لو الـ secret بتاع الإنتاج فيه مفتاح `tashil-gift-dev`. وما يعرفش أي secret بتاع dev.
 * النسخة dev على الويب وأندرويد (TAG-238) وiPhone (TAG-349).
-* **بناء iPhone (على Mac بس) لازم بـ `--flavor`:** `flutter build ios --release --no-codesign --flavor dev --dart-define=APP_ENV=dev -t lib/main_rep.dart`، والـ bundle id بيبقى `com.tashil.gift.dev`. لو الـ flavor مختلف عن `APP_ENV` البناء بيقف (`ios/check_app_env.sh`)، ونسخة الـ emulators لازم `--debug`. نسخة `prod` بتعرض رسالة وما بتكلمش Firebase لحد ما أبلكيشن iOS يتسجّل في مشروع الإنتاج (TAG-351). المكتبات من Swift Package Manager، من غير Podfile، والنسخ مثبتة في `Package.resolved`.
+* **بناء iPhone (على Mac بس) لازم بـ `--flavor`:** `flutter build ios --release --no-codesign --flavor dev --dart-define=APP_ENV=dev -t lib/main_rep.dart`، والـ bundle id بيبقى `com.tashil.gift.dev`. لو الـ flavor مختلف عن `APP_ENV` البناء بيقف (`ios/check_app_env.sh`)، ونسخة الـ emulators لازم `--debug`. نسخة `prod` بتكلم الإنتاج الحقيقي (TAG-351)، فما تتبنيش للتجربة. المكتبات من Swift Package Manager، من غير Podfile، والنسخ مثبتة في `Package.resolved`.
 * **بناء أندرويد لازم بـ `--flavor`:**
 
   | | الأمر | الحزمة | المشروع |

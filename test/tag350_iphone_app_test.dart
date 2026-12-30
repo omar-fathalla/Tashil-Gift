@@ -163,7 +163,8 @@ void main() {
 
   test('the iPhone has its own settings document, and no Google Play', () {
     expect(repAppConfigPath, 'rep_app_config/ios');
-    expect(repAppStoreUrl, isNull);
+    // The tests run as the production app (no APP_ENV).
+    expect(repAppStoreUrl.toString(), 'https://apps.apple.com/app/id6854279694');
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     expect(repAppConfigPath, 'rep_app_config/android');
     expect(repAppStoreUrl!.host, 'play.google.com');
@@ -191,7 +192,12 @@ void main() {
 
     test('each app build has its own entitlements and address', () {
       final project = _read('ios/Runner.xcodeproj/project.pbxproj');
-      final appId = RegExp(r"appId: '([^']+:ios:[^']+)'").firstMatch(_read('lib/firebase_options_dev.dart'))![1]!;
+      String appId(String file) =>
+          RegExp(r"appId: '([^']+:ios:[^']+)'").firstMatch(_read(file))![1]!;
+      final appIds = {
+        'dev': appId('lib/firebase_options_dev.dart'),
+        'prod': appId('lib/firebase_options.dart'),
+      };
       var builds = 0;
       for (final m in RegExp(r'buildSettings = \{(.*?)\n\t\t\t\};\n\t\t\tname = "?([\w-]+)', dotAll: true).allMatches(project)) {
         if (!m[1]!.contains('INFOPLIST_FILE = Runner/Info.plist;')) continue;
@@ -202,7 +208,7 @@ void main() {
         // without it Firebase stops the app.
         expect(
           m[1],
-          contains(env == 'dev' ? '"app-${appId.replaceAll(':', '-')}"' : r'"$(PRODUCT_BUNDLE_IDENTIFIER)"'),
+          contains('"app-${appIds[env]!.replaceAll(':', '-')}"'),
           reason: m[2],
         );
       }

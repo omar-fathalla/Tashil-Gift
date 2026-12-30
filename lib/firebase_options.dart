@@ -61,12 +61,12 @@ class DefaultFirebaseOptions {
   );
 
   static const FirebaseOptions ios = FirebaseOptions(
-    apiKey: 'AIzaSyBiuLXCswnl2_xCQT9M3YCnaSc0nGZ94Nw',
-    appId: '1:940605090190:web:4975e06b02850accf2dcdf',
+    apiKey: 'AIzaSyBmKTqYNKbuitDNgxnlj4egXztYTS7rJdQ',
+    appId: '1:940605090190:ios:054a6c3c45bd4d76f2dcdf',
     messagingSenderId: '940605090190',
     projectId: 'tashil-gift',
     storageBucket: 'tashil-gift.firebasestorage.app',
-    iosBundleId: 'com.example.alMraay',
+    iosBundleId: 'com.tashil.gift',
   );
 
   static const FirebaseOptions macos = FirebaseOptions(

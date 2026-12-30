@@ -40,6 +40,10 @@ def problems(info, privacy, bundle):
     ats = info.get("NSAppTransportSecurity", {})
     if any(k.startswith("NSAllows") and v for k, v in ats.items()) or ats.get("NSExceptionDomains"):
         out.append("NSAppTransportSecurity allows http")
+    # Without it App Store Connect asks at every upload. false = only standard
+    # encryption: https, and the phone's own for the waiting receipts.
+    if info.get("ITSAppUsesNonExemptEncryption") is not False:
+        out.append("ITSAppUsesNonExemptEncryption is not false")
     if privacy is None:
         out.append("PrivacyInfo.xcprivacy is not in the app")
     elif privacy.get("NSPrivacyTracking") is not False:

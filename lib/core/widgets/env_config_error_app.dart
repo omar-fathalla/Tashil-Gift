@@ -12,7 +12,6 @@ class EnvConfigErrorApp extends StatelessWidget {
   Widget build(BuildContext context) {
     final title = switch (error) {
       EnvFlavorMismatch() => 'النسخة دي متبنية غلط، ومش هتشتغل.',
-      ProdIosNotReady() => 'نسخة الآيفون لسه مش جاهزة.',
       _ => 'بيئة التطوير (dev) لسه ما اتظبطتش.',
     };
     return MaterialApp(

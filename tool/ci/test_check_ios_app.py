@@ -13,6 +13,7 @@ GOOD = {
     "CFBundleIdentifier": "com.tashil.gift.dev",
     "MinimumOSVersion": "15.0",
     "UIDeviceFamily": [1],
+    "ITSAppUsesNonExemptEncryption": False,
     "NSCameraUsageDescription": "x",
     "NSPhotoLibraryUsageDescription": "x",
 }
@@ -34,6 +35,7 @@ class AppTest(unittest.TestCase):
             {"NSMicrophoneUsageDescription": "x"},
             {"NSAppTransportSecurity": {"NSAllowsArbitraryLoads": True}},
             {"NSAppTransportSecurity": {"NSExceptionDomains": {"a.com": {}}}},
+            {"ITSAppUsesNonExemptEncryption": True},
             {"privacy": None},
             {"privacy": {"NSPrivacyTracking": True}},
         ):

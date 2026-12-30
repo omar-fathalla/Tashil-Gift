@@ -111,13 +111,13 @@ bool get _onIphone => defaultTargetPlatform == TargetPlatform.iOS;
 String get repAppConfigPath =>
     _onIphone ? 'rep_app_config/ios' : 'rep_app_config/android';
 
-/// This app's number in App Store Connect; it is not known before the entry
-/// is read there, and then the update page says to open the store by hand.
-const String kAppleAppId = String.fromEnvironment('APPLE_APP_ID');
+/// com.tashil.gift's number in App Store Connect (TAG-351). The dev app has no
+/// store page, so its update page says to open the store by hand.
+const String kAppleAppId = '6854279694';
 
 /// The store's page of this app: the phone opens it in the store itself.
 Uri? get repAppStoreUrl => _onIphone
-    ? (kAppleAppId.isEmpty
+    ? (kIsDevEnv
           ? null
           : Uri.https('apps.apple.com', '/app/id$kAppleAppId'))
     : Uri.https('play.google.com', '/store/apps/details', {
