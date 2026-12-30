@@ -55,6 +55,9 @@ abstract final class E2eIds {
   static const repSignInSubmit = 'e2e-rep-sign-in-submit';
   static const repChangeBranch = 'e2e-rep-change-branch';
 
+  // TAG-245: the rep app's "update needed" page.
+  static const repUpdate = 'e2e-rep-update';
+
   // TAG-91: agency (ops) portal journey. Every editable branch balance cell
   // carries this id; a flow picks one with `index:`.
   static const balanceCell = 'e2e-balance-cell';

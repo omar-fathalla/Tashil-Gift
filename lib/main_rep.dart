@@ -31,6 +31,7 @@ import 'core/widgets/env_config_error_app.dart';
 import 'core/widgets/rep_app_scope.dart';
 import 'core/widgets/tashil_gift_logo.dart';
 import 'features/client_portal/domain/rep_app_links.dart';
+import 'features/client_portal/domain/rep_app_update.dart';
 import 'features/client_portal/domain/rep_queue.dart';
 import 'features/client_portal/offline/rep_queue_controller.dart';
 import 'features/client_portal/offline/rep_queue_worker.dart';
@@ -74,6 +75,13 @@ Future<void> main() async {
         cameraRecoveryProvider.overrideWithValue(recovery),
         repAppLinksProvider.overrideWithValue(links),
         repQueueProvider.overrideWithValue(queue),
+        // TAG-245: the settings document is the Android app's.
+        if (defaultTargetPlatform == TargetPlatform.android)
+          repAppUpdateProvider.overrideWithValue(
+            RepAppUpdate(
+              read: () => readRepAppConfig(scopedAuth(), scopedFirestore()),
+            ),
+          ),
       ],
       child: const RepApp(),
     ),

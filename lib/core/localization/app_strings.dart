@@ -1743,6 +1743,26 @@ class AppStrings {
     en: 'The receipt photo and customer details on this page will be cleared.',
     hi: 'इस पेज की रसीद की फ़ोटो और ग्राहक का विवरण हट जाएगा।',
   );
+  // TAG-245: an old version of the rep app.
+  String get repUpdateNeeded => _t(
+    ar: 'النسخة دي قديمة ومابقتش شغالة. حدّث الأبلكيشن علشان تكمّل. الفواتير المحفوظة على الموبايل مش هتضيع.',
+    en: 'This version is old and no longer works. Update the app to continue. Receipts saved on the phone are not lost.',
+    hi: 'यह वर्शन पुराना है और अब काम नहीं करता। जारी रखने के लिए ऐप अपडेट करें। फ़ोन में सेव रसीदें सुरक्षित रहेंगी।',
+  );
+  String get repUpdateNow => _t(ar: 'حدّث', en: 'Update', hi: 'अपडेट करें');
+  String get repUpdateLater => _t(ar: 'بعدين', en: 'Later', hi: 'बाद में');
+  String get repUpdateNoStore => _t(
+    ar: 'المتجر ما فتحش. افتح Google Play وحدّث Tashil Gift من هناك.',
+    en: 'The store did not open. Open Google Play and update Tashil Gift there.',
+    hi: 'स्टोर नहीं खुला। Google Play खोलें और वहाँ Tashil Gift अपडेट करें।',
+  );
+  String get repUpdateOfferTitle =>
+      _t(ar: 'فيه نسخة جديدة', en: 'New version', hi: 'नया वर्शन');
+  String get repUpdateOfferBody => _t(
+    ar: 'حدّث الأبلكيشن لما تكون فاضي. النسخة دي لسه شغالة.',
+    en: 'Update the app when you have a moment. This version still works.',
+    hi: 'समय मिलने पर ऐप अपडेट करें। यह वर्शन अभी भी काम करता है।',
+  );
   // TAG-270: the super admin's branch codes page.
   String get navBranchCodes => _t(
     ar: 'أكواد الفروع',
