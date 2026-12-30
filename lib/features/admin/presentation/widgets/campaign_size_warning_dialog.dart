@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import '../../domain/campaign_doc_size.dart';
+import '../../../../core/theme/admin_look.dart';
 
 /// TAG-99 (1A): asks before saving a campaign whose doc is near Firestore's
 /// 1 MiB limit. True = go on with the save.
@@ -23,12 +23,12 @@ class CampaignSizeWarningDialog extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     return AlertDialog(
       icon: Icon(Icons.warning_amber_rounded, color: scheme.error),
-      title: Text('حجم الحملة كبير', style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
+      title: Text('حجم الحملة كبير', style: adminText(context, fontWeight: FontWeight.bold)),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(size.message, style: GoogleFonts.cairo()),
+          Text(size.message, style: adminText(context)),
           const SizedBox(height: 16),
           ClipRRect(
             borderRadius: BorderRadius.circular(8),
@@ -42,18 +42,18 @@ class CampaignSizeWarningDialog extends StatelessWidget {
           const SizedBox(height: 8),
           Text(
             '${size.kib} من 1024 كيلوبايت',
-            style: GoogleFonts.cairo(fontSize: 12, color: scheme.onSurfaceVariant),
+            style: adminText(context, fontSize: 12, color: scheme.onSurfaceVariant),
           ),
         ],
       ),
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(false),
-          child: Text('رجوع', style: GoogleFonts.cairo()),
+          child: Text('رجوع', style: adminText(context)),
         ),
         FilledButton(
           onPressed: () => Navigator.of(context).pop(true),
-          child: Text('كمّل الحفظ', style: GoogleFonts.cairo()),
+          child: Text('كمّل الحفظ', style: adminText(context)),
         ),
       ],
     );

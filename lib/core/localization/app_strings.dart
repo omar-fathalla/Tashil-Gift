@@ -2207,11 +2207,6 @@ class AppStrings {
     en: 'Open the invitation link you got from Tashil and sign up there. If you have none, ask them for it.',
     hi: 'तसहील से मिला निमंत्रण लिंक खोलें और वहीं पंजीकरण करें। लिंक नहीं मिला तो उनसे माँगें।',
   );
-  String get accountNewMarketing => _t(
-    ar: 'التسجيل من الأبلكيشن لسه ما فتحش. كلّم تسهيل.',
-    en: 'Sign-up in the app is not open yet. Please contact Tashil.',
-    hi: 'ऐप में पंजीकरण अभी शुरू नहीं हुआ है। तसहील से संपर्क करें।',
-  );
   String get accountBadPhone => _t(
     ar: 'اكتب رقم موبايل مصري صح، زي 01000000000',
     en: 'Enter a valid Egyptian mobile number, like 01000000000',
@@ -2376,6 +2371,383 @@ class AppStrings {
     ar: 'الحساب ده تبع $type',
     en: 'This account is for: $type',
     hi: 'यह खाता इसका है: $type',
+  );
+  // TAG-325: the branch marketing screens and their sign-up. The sign-up says
+  // the same as web/join.js.
+  String get marketingCampaigns => _t(
+    ar: 'الحملات',
+    en: 'Campaigns',
+    hi: 'अभियान',
+  );
+  String get marketingStock => _t(
+    ar: 'الأرصدة',
+    en: 'Balances',
+    hi: 'स्टॉक',
+  );
+  String get marketingMore => _t(
+    ar: 'المزيد',
+    en: 'More',
+    hi: 'और',
+  );
+  String get marketingEnded => _t(
+    ar: 'المنتهية',
+    en: 'Ended',
+    hi: 'समाप्त',
+  );
+  String get marketingEndedTitle => _t(
+    ar: 'حملات خلصت أو وقفت',
+    en: 'Campaigns that ended or stopped',
+    hi: 'समाप्त या रुके हुए अभियान',
+  );
+  String get marketingEndedNone => _t(
+    ar: 'مفيش حملات خلصت في آخر 30 يوم',
+    en: 'No campaign ended in the last 30 days',
+    hi: 'पिछले 30 दिनों में कोई अभियान समाप्त नहीं हुआ',
+  );
+  String get marketingRunningTag => _t(
+    ar: 'شغالة',
+    en: 'Running',
+    hi: 'चालू',
+  );
+  String get marketingEndedTag => _t(
+    ar: 'خلصت',
+    en: 'Ended',
+    hi: 'समाप्त',
+  );
+  String get marketingStoppedTag => _t(
+    ar: 'واقفة',
+    en: 'Stopped',
+    hi: 'रुका हुआ',
+  );
+  String get marketingAccepted => _t(
+    ar: 'فواتير مقبولة',
+    en: 'Accepted receipts',
+    hi: 'स्वीकृत रसीदें',
+  );
+  String get marketingLeft => _t(
+    ar: 'هدايا باقية',
+    en: 'Gifts left',
+    hi: 'बचे उपहार',
+  );
+  String get marketingCampaign => _t(
+    ar: 'الحملة',
+    en: 'Campaign',
+    hi: 'अभियान',
+  );
+  String get marketingDay => _t(
+    ar: 'اليوم',
+    en: 'Day',
+    hi: 'दिन',
+  );
+  String get marketingOtherDay => _t(
+    ar: 'يوم تاني',
+    en: 'Another day',
+    hi: 'दूसरा दिन',
+  );
+  String get marketingPickBranch => _t(
+    ar: 'اختار الفرع',
+    en: 'Choose the branch',
+    hi: 'शाखा चुनें',
+  );
+  String get marketingAcceptedTag => _t(
+    ar: 'مقبولة',
+    en: 'Accepted',
+    hi: 'स्वीकृत',
+  );
+  String get marketingRejectedTag => _t(
+    ar: 'مرفوضة',
+    en: 'Refused',
+    hi: 'अस्वीकृत',
+  );
+  String get marketingOlder => _t(
+    ar: 'الأقدم',
+    en: 'Older',
+    hi: 'पुरानी',
+  );
+  String get marketingNoReceipts => _t(
+    ar: 'مفيش فواتير هنا',
+    en: 'No receipts here',
+    hi: 'यहाँ कोई रसीद नहीं',
+  );
+  String get marketingUnknownBranch => _t(
+    ar: 'الفواتير اللي فرعها مش معروف ما بتظهرش هنا',
+    en: 'Receipts whose branch is unknown do not show here',
+    hi: 'जिन रसीदों की शाखा पता नहीं, वे यहाँ नहीं दिखतीं',
+  );
+  String get marketingReceipt => _t(
+    ar: 'الفاتورة',
+    en: 'Receipt',
+    hi: 'रसीद',
+  );
+  String get marketingItems => _t(
+    ar: 'الأصناف',
+    en: 'Items',
+    hi: 'सामान',
+  );
+  String get marketingNoItems => _t(
+    ar: 'مفيش أصناف متسجلة',
+    en: 'No items were recorded',
+    hi: 'कोई सामान दर्ज नहीं',
+  );
+  String get marketingCounted => _t(
+    ar: 'من أصناف الشركة',
+    en: 'A product of the company',
+    hi: 'कंपनी का उत्पाद',
+  );
+  String get marketingReasons => _t(
+    ar: 'سبب الرفض',
+    en: 'Why it was refused',
+    hi: 'अस्वीकृति का कारण',
+  );
+  String get marketingGifts => _t(
+    ar: 'الهدايا',
+    en: 'Gifts',
+    hi: 'उपहार',
+  );
+  String get marketingCustomer => _t(
+    ar: 'رقم العميل',
+    en: 'Customer number',
+    hi: 'ग्राहक का नंबर',
+  );
+  String get marketingCompanyTotal => _t(
+    ar: 'منتجات الشركة',
+    en: 'Company products',
+    hi: 'कंपनी के उत्पाद',
+  );
+  String get marketingTotal => _t(
+    ar: 'إجمالي الفاتورة',
+    en: 'Receipt total',
+    hi: 'रसीद का कुल',
+  );
+  String get marketingReceiptDate => _t(
+    ar: 'تاريخ الفاتورة',
+    en: 'Receipt date',
+    hi: 'रसीद की तारीख',
+  );
+  String get marketingSentAt => _t(
+    ar: 'وقت التسجيل',
+    en: 'Recorded at',
+    hi: 'दर्ज होने का समय',
+  );
+  String get marketingNoBranch => _t(
+    ar: 'مفيش فرع على حسابك دلوقتي. كلّم تسهيل',
+    en: 'There is no branch on your account now. Please contact Tashil',
+    hi: 'अभी आपके खाते में कोई शाखा नहीं है। तसहील से संपर्क करें',
+  );
+  String get marketingCampaignGone => _t(
+    ar: 'الحملة دي مابقتش في فرعك',
+    en: 'This campaign is no longer in your branch',
+    hi: 'यह अभियान अब आपकी शाखा में नहीं है',
+  );
+  String get joinName => _t(
+    ar: 'الاسم الثنائي',
+    en: 'First and last name',
+    hi: 'नाम और उपनाम',
+  );
+  String get joinPasswordNote => _t(
+    ar: '8 حروف على الأقل',
+    en: 'At least 8 characters',
+    hi: 'कम से कम 8 अक्षर',
+  );
+  String get joinNext => _t(
+    ar: 'التالي',
+    en: 'Next',
+    hi: 'आगे',
+  );
+  String get joinCodeTitle => _t(
+    ar: 'كود التأكيد',
+    en: 'Confirmation code',
+    hi: 'पुष्टि कोड',
+  );
+  String get joinConfirm => _t(
+    ar: 'تأكيد',
+    en: 'Confirm',
+    hi: 'पुष्टि करें',
+  );
+  String get joinResend => _t(
+    ar: 'إعادة الإرسال',
+    en: 'Send again',
+    hi: 'फिर भेजें',
+  );
+  String get joinChangePhone => _t(
+    ar: 'غيّر الرقم',
+    en: 'Change number',
+    hi: 'नंबर बदलें',
+  );
+  String get joinPendingTitle => _t(
+    ar: 'طلبك وصل',
+    en: 'Request received',
+    hi: 'अनुरोध मिल गया',
+  );
+  String get joinPendingText => _t(
+    ar: 'هنراجع بياناتك، وتقدر تدخل بعد الموافقة برقم موبايلك وكلمة السر.',
+    en: 'We will review your details. After approval, sign in with your mobile number and password.',
+    hi: 'हम आपकी जानकारी देखेंगे। मंज़ूरी के बाद अपने मोबाइल नंबर और पासवर्ड से साइन इन करें।',
+  );
+  String get joinApprovedTitle => _t(
+    ar: 'تمت الموافقة',
+    en: 'Approved',
+    hi: 'मंज़ूरी मिल गई',
+  );
+  String get joinApprovedText => _t(
+    ar: 'ادخل برقم موبايلك وكلمة السر.',
+    en: 'Sign in with your mobile number and password.',
+    hi: 'अपने मोबाइल नंबर और पासवर्ड से साइन इन करें।',
+  );
+  String get joinRejectedTitle => _t(
+    ar: 'الطلب اترفض',
+    en: 'Request declined',
+    hi: 'अनुरोध अस्वीकृत',
+  );
+  String get joinRejectedText => _t(
+    ar: 'كلّم تسهيل لو محتاج تعرف السبب.',
+    en: 'Please contact Tashil if you need to know why.',
+    hi: 'कारण जानने के लिए तसहील से संपर्क करें।',
+  );
+  String get joinRefresh => _t(
+    ar: 'تحديث',
+    en: 'Refresh',
+    hi: 'अपडेट करें',
+  );
+  String get joinEnter => _t(
+    ar: 'دخول',
+    en: 'Sign in',
+    hi: 'साइन इन',
+  );
+  String get joinStatusFailed => _t(
+    ar: 'ما قدرناش نحدّث. جرّب تاني.',
+    en: 'Could not refresh. Try again.',
+    hi: 'अपडेट नहीं हो सका। फिर कोशिश करें।',
+  );
+  String get joinBadName => _t(
+    ar: 'اكتب الاسم الثنائي، بالحروف بس.',
+    en: 'Enter first and last name, letters only.',
+    hi: 'नाम और उपनाम लिखें, सिर्फ़ अक्षरों में।',
+  );
+  String get joinPassShort => _t(
+    ar: '8 حروف على الأقل.',
+    en: 'At least 8 characters.',
+    hi: 'कम से कम 8 अक्षर।',
+  );
+  String get joinPassDigits => _t(
+    ar: 'كلمة السر لازم يكون فيها حروف، مش أرقام بس.',
+    en: 'The password needs letters, not only digits.',
+    hi: 'पासवर्ड में अक्षर भी होने चाहिए, सिर्फ़ अंक नहीं।',
+  );
+  String get joinPassPhone => _t(
+    ar: 'ما تكتبش رقم موبايلك في كلمة السر.',
+    en: 'Do not use your mobile number in the password.',
+    hi: 'पासवर्ड में अपना मोबाइल नंबर न लिखें।',
+  );
+  String get joinPassSpace => _t(
+    ar: 'شيل المسافة من أول أو آخر كلمة السر.',
+    en: 'Remove the space at the start or end of the password.',
+    hi: 'पासवर्ड के शुरू या अंत की खाली जगह हटाएँ।',
+  );
+  String get joinPassWeak => _t(
+    ar: 'اختار كلمة سر أقوى.',
+    en: 'Choose a stronger password.',
+    hi: 'ज़्यादा मज़बूत पासवर्ड चुनें।',
+  );
+  String get joinBadBranch => _t(
+    ar: 'اختار الفرع من القايمة.',
+    en: 'Choose the branch from the list.',
+    hi: 'सूची से शाखा चुनें।',
+  );
+  String get joinCodeLength => _t(
+    ar: 'اكتب الـ 6 أرقام.',
+    en: 'Enter the 6 digits.',
+    hi: '6 अंक लिखें।',
+  );
+  String get joinCodeWrong => _t(
+    ar: 'الكود غلط.',
+    en: 'The code is wrong.',
+    hi: 'कोड ग़लत है।',
+  );
+  String get joinCodeOld => _t(
+    ar: 'الكود انتهى. اطلب كود جديد.',
+    en: 'The code has expired. Ask for a new one.',
+    hi: 'कोड की समय-सीमा खत्म हो गई। नया कोड माँगें।',
+  );
+  String get joinTooMany => _t(
+    ar: 'محاولات كتير. استنى شوية وحاول تاني.',
+    en: 'Too many tries. Wait a little and try again.',
+    hi: 'बहुत ज़्यादा कोशिशें हुईं। थोड़ा रुककर फिर कोशिश करें।',
+  );
+  String get joinNoSms => _t(
+    ar: 'مش قادرين نبعت كود للرقم ده دلوقتي. كلّم تسهيل.',
+    en: 'We cannot send a code to this number now. Please contact Tashil.',
+    hi: 'अभी इस नंबर पर कोड नहीं भेजा जा सकता। तसहील से संपर्क करें।',
+  );
+  String get joinLocked => _t(
+    ar: 'الرقم ده ليه طلب مستني أو حساب متوقف. كلّم تسهيل.',
+    en: 'This number has a waiting request or a stopped account. Please contact Tashil.',
+    hi: 'इस नंबर का अनुरोध लंबित है या खाता बंद है। तसहील से संपर्क करें।',
+  );
+  String get joinInUse => _t(
+    ar: 'الرقم ده متسجل قبل كده. كلّم تسهيل.',
+    en: 'This number is already registered. Please contact Tashil.',
+    hi: 'यह नंबर पहले से पंजीकृत है। तसहील से संपर्क करें।',
+  );
+  String get joinMember => _t(
+    ar: 'عندك حساب شغال. ادخل برقم موبايلك وكلمة السر.',
+    en: 'You already have an account. Sign in with your mobile number and password.',
+    hi: 'आपका खाता पहले से है। मोबाइल नंबर और पासवर्ड से साइन इन करें।',
+  );
+  String get joinOtherKind => _t(
+    ar: 'الرقم ده على حساب من نوع تاني. استعمل رقم تاني.',
+    en: 'This number belongs to another kind of account. Use another number.',
+    hi: 'यह नंबर दूसरे प्रकार के खाते का है। दूसरा नंबर इस्तेमाल करें।',
+  );
+  String get joinStale => _t(
+    ar: 'وقت التأكيد انتهى. دوس «التالي» لكود جديد.',
+    en: 'The confirmation has expired. Press Next for a new code.',
+    hi: 'पुष्टि का समय खत्म हो गया। नए कोड के लिए «आगे» दबाएँ।',
+  );
+  String get joinAgain => _t(
+    ar: 'حصلت مشكلة. حاول تاني.',
+    en: 'Something went wrong. Try again.',
+    hi: 'कुछ गड़बड़ हुई। फिर कोशिश करें।',
+  );
+  String marketingRunning(int n) => _t(
+    ar: switch (n) {
+      0 => 'مفيش حملات شغالة',
+      1 => 'حملة واحدة شغالة',
+      2 => 'حملتين شغالين',
+      <= 10 => '$n حملات شغالة',
+      _ => '$n حملة شغالة',
+    },
+    en: n == 1 ? '1 running campaign' : '$n running campaigns',
+    hi: '$n चालू अभियान',
+  );
+  String marketingAgency(String name) => _t(
+    ar: 'الدعاية: $name',
+    en: 'Agency: $name',
+    hi: 'एजेंसी: $name',
+  );
+  /// [more]: older ones were not asked for yet.
+  String marketingReceipts(int n, {bool more = false}) {
+    final count = more ? '+$n' : '$n';
+    return _t(
+      ar: '$count ${!more && n >= 3 && n <= 10 ? 'فواتير' : 'فاتورة'}',
+      en: '$count ${n == 1 && !more ? 'receipt' : 'receipts'}',
+      hi: '$count रसीदें',
+    );
+  }
+  String joinCodeSent(String phone) => _t(
+    ar: 'بعتنا كود في رسالة للرقم $phone',
+    en: 'We sent a code by SMS to $phone',
+    hi: 'हमने $phone पर SMS से कोड भेजा है',
+  );
+  String joinResendIn(int seconds) => _t(
+    ar: 'إعادة الإرسال بعد $seconds ثانية',
+    en: 'Send again in $seconds seconds',
+    hi: '$seconds सेकंड बाद फिर भेजें',
+  );
+  String joinStill(String time) => _t(
+    ar: 'لسه مستني الموافقة. آخر تحديث $time',
+    en: 'Still waiting for approval. Last checked $time',
+    hi: 'अभी मंज़ूरी बाकी है। पिछली जाँच $time',
   );
   // TAG-270: the rep app's branch sign-in.
   String get repSignInBody => _t(
@@ -6360,4 +6732,17 @@ class AppStrings {
   String choosePick(int? round) => round == null
       ? _t(ar: 'اضغط للاختيار', en: 'Tap to Pick', hi: 'चुनने के लिए दबाएँ')
       : _t(ar: 'اختيار للفرصة $round', en: 'Pick for #$round', hi: 'मौका $round के लिए चुनें');
+
+  // --- TAG-340: who made a stock movement -----------------------------------
+
+  /// The name to show for a stock movement, '' for none. An e-mail is never
+  /// shown: the server stores one for any account that has no person.
+  String movementActor(String performedBy) {
+    final name = performedBy.trim();
+    return name.contains('@')
+        ? _t(ar: 'حساب من غير اسم', en: 'Unnamed account', hi: 'बिना नाम का खाता')
+        : name;
+  }
+
+  String movementBy(String name) => _t(ar: 'بواسطة: $name', en: 'By: $name', hi: 'द्वारा: $name');
 }

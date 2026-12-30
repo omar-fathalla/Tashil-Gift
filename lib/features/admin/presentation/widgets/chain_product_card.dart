@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:google_fonts/google_fonts.dart';
 import '../../../../core/localization/locale_provider.dart';
 import '../../../../core/constants/country_currency_config.dart';
 import '../../domain/chain_product_model.dart';
 import 'product_price_history_dialog.dart';
+import '../../../../core/theme/admin_look.dart';
 
 class ChainProductCard extends ConsumerWidget {
   final ChainProductItem product;
@@ -19,8 +19,7 @@ class ChainProductCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
-    final cs = theme.colorScheme;
+    final cs = adminColors(context);
     final activeCountry = ref.watch(activeCountryProvider);
     final currency = activeCountry.currencySymbol;
     final isAr = ref.isArabic;
@@ -75,11 +74,12 @@ class ChainProductCard extends ConsumerWidget {
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
                       decoration: BoxDecoration(
                         color: cs.primaryContainer,
-                        borderRadius: BorderRadius.circular(6),
+                        borderRadius: BorderRadius.circular(8),
                       ),
                       child: Text(
                         product.brand,
-                        style: GoogleFonts.cairo(
+                        style: adminText(
+                          context,
                           fontSize: 10.5,
                           fontWeight: FontWeight.w700,
                           color: cs.onPrimaryContainer,
@@ -95,11 +95,12 @@ class ChainProductCard extends ConsumerWidget {
                         padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
                         decoration: BoxDecoration(
                           color: cs.surfaceContainerLow,
-                          borderRadius: BorderRadius.circular(6),
+                          borderRadius: BorderRadius.circular(8),
                         ),
                         child: Text(
                           product.category,
-                          style: GoogleFonts.cairo(
+                          style: adminText(
+                            context,
                             fontSize: 10,
                             color: cs.onSurfaceVariant,
                           ),
@@ -115,7 +116,7 @@ class ChainProductCard extends ConsumerWidget {
                       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
                       decoration: BoxDecoration(
                         color: cs.errorContainer,
-                        borderRadius: BorderRadius.circular(6),
+                        borderRadius: BorderRadius.circular(8),
                         border: Border.all(color: cs.error.withValues(alpha: 0.3), width: 0.8),
                       ),
                       child: Row(
@@ -125,7 +126,8 @@ class ChainProductCard extends ConsumerWidget {
                           const SizedBox(width: 3),
                           Text(
                             isAr ? 'المنافس أرخص' : 'Threat',
-                            style: GoogleFonts.cairo(
+                            style: adminText(
+                              context,
                               fontSize: 9.5,
                               fontWeight: FontWeight.w800,
                               color: cs.onErrorContainer,
@@ -139,7 +141,7 @@ class ChainProductCard extends ConsumerWidget {
                       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
                       decoration: BoxDecoration(
                         color: cs.primaryContainer,
-                        borderRadius: BorderRadius.circular(6),
+                        borderRadius: BorderRadius.circular(8),
                         border: Border.all(color: cs.primary.withValues(alpha: 0.3), width: 0.8),
                       ),
                       child: Row(
@@ -149,7 +151,8 @@ class ChainProductCard extends ConsumerWidget {
                           const SizedBox(width: 3),
                           Text(
                             isAr ? 'أنت الأرخص' : 'Best Price',
-                            style: GoogleFonts.cairo(
+                            style: adminText(
+                              context,
                               fontSize: 9.5,
                               fontWeight: FontWeight.w800,
                               color: cs.onPrimaryContainer,
@@ -163,7 +166,7 @@ class ChainProductCard extends ConsumerWidget {
                       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
                       decoration: BoxDecoration(
                         color: cs.primaryContainer.withValues(alpha: 0.7),
-                        borderRadius: BorderRadius.circular(6),
+                        borderRadius: BorderRadius.circular(8),
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
@@ -172,7 +175,8 @@ class ChainProductCard extends ConsumerWidget {
                           const SizedBox(width: 3),
                           Text(
                             isAr ? 'عرض ترويجي' : 'Promo',
-                            style: GoogleFonts.cairo(
+                            style: adminText(
+                              context,
                               fontSize: 9.5,
                               fontWeight: FontWeight.w700,
                               color: cs.primary,
@@ -186,7 +190,7 @@ class ChainProductCard extends ConsumerWidget {
                       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
                       decoration: BoxDecoration(
                         color: cs.tertiaryContainer.withValues(alpha: 0.6),
-                        borderRadius: BorderRadius.circular(6),
+                        borderRadius: BorderRadius.circular(8),
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
@@ -195,7 +199,8 @@ class ChainProductCard extends ConsumerWidget {
                           const SizedBox(width: 3),
                           Text(
                             isAr ? 'تغير سعر' : 'Price Shift',
-                            style: GoogleFonts.cairo(
+                            style: adminText(
+                              context,
                               fontSize: 9.5,
                               fontWeight: FontWeight.w700,
                               color: cs.onTertiaryContainer,
@@ -214,7 +219,8 @@ class ChainProductCard extends ConsumerWidget {
                 height: 38,
                 child: Text(
                   product.name,
-                  style: GoogleFonts.cairo(
+                  style: adminText(
+                    context,
                     fontSize: 13,
                     fontWeight: FontWeight.w700,
                     height: 1.3,
@@ -250,7 +256,8 @@ class ChainProductCard extends ConsumerWidget {
                         const SizedBox(width: 4),
                         Text(
                           product.barcode,
-                          style: GoogleFonts.cairo(
+                          style: adminText(
+                            context,
                             fontSize: 10.5,
                             color: cs.onSurfaceVariant,
                             fontWeight: FontWeight.w600,
@@ -279,7 +286,8 @@ class ChainProductCard extends ConsumerWidget {
                       children: [
                         Text(
                           '${product.priceHistory.first.effectiveOriginalPrice.toStringAsFixed(product.priceHistory.first.effectiveOriginalPrice == product.priceHistory.first.effectiveOriginalPrice.roundToDouble() ? 0 : 2)} $currency',
-                          style: GoogleFonts.cairo(
+                          style: adminText(
+                            context,
                             fontSize: 11,
                             decoration: TextDecoration.lineThrough,
                             color: cs.error.withValues(alpha: 0.85),
@@ -297,7 +305,7 @@ class ChainProductCard extends ConsumerWidget {
                             product.priceHistory.first.calculatedDiscountPercent > 0
                                 ? 'خصم ${product.priceHistory.first.calculatedDiscountPercent.toStringAsFixed(0)}%'
                                 : 'وفر ${product.priceHistory.first.discountAmount.toStringAsFixed(0)}',
-                            style: GoogleFonts.cairo(fontSize: 9, fontWeight: FontWeight.bold, color: cs.onPrimaryContainer),
+                            style: adminText(context, fontSize: 9, fontWeight: FontWeight.bold, color: cs.onPrimaryContainer),
                           ),
                         ),
                       ],
@@ -310,7 +318,8 @@ class ChainProductCard extends ConsumerWidget {
                     children: [
                       Text(
                         displayPrice.toStringAsFixed(displayPrice == displayPrice.roundToDouble() ? 0 : 2),
-                        style: GoogleFonts.cairo(
+                        style: adminText(
+                          context,
                           fontSize: 19,
                           fontWeight: FontWeight.w900,
                           color: cs.primary,
@@ -320,7 +329,8 @@ class ChainProductCard extends ConsumerWidget {
                       const SizedBox(width: 3),
                       Text(
                         currency,
-                        style: GoogleFonts.cairo(
+                        style: adminText(
+                          context,
                           fontSize: 11,
                           fontWeight: FontWeight.w700,
                           color: cs.primary,
@@ -332,7 +342,7 @@ class ChainProductCard extends ConsumerWidget {
                         const SizedBox(width: 3),
                         Text(
                           displayDate,
-                          style: GoogleFonts.cairo(fontSize: 10, color: cs.onSurfaceVariant),
+                          style: adminText(context, fontSize: 10, color: cs.onSurfaceVariant),
                         ),
                       ],
                     ],
@@ -353,7 +363,7 @@ class ChainProductCard extends ConsumerWidget {
                       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                       decoration: BoxDecoration(
                         color: isMin ? cs.primaryContainer.withValues(alpha: 0.35) : cs.surfaceContainerLow,
-                        borderRadius: BorderRadius.circular(6),
+                        borderRadius: BorderRadius.circular(8),
                         border: Border.all(
                           color: isMin ? cs.primary.withValues(alpha: 0.5) : cs.outlineVariant.withValues(alpha: 0.35),
                           width: isMin ? 1 : 0.5,
@@ -368,7 +378,8 @@ class ChainProductCard extends ConsumerWidget {
                           ],
                           Text(
                             '${e.key}: ${e.value.toStringAsFixed(e.value == e.value.roundToDouble() ? 0 : 1)} $currency',
-                            style: GoogleFonts.cairo(
+                            style: adminText(
+                              context,
                               fontSize: 9.5,
                               fontWeight: isMin ? FontWeight.w700 : FontWeight.normal,
                               color: isMin ? cs.onSurface : cs.onSurfaceVariant,
@@ -391,21 +402,22 @@ class ChainProductCard extends ConsumerWidget {
                   const SizedBox(width: 4),
                   Text(
                     '${product.totalScansCount} ${isAr ? "رصد" : "scans"} (${product.totalQuantitySold} ${isAr ? "قطعة" : "pcs"})',
-                    style: GoogleFonts.cairo(fontSize: 10, color: cs.onSurfaceVariant),
+                    style: adminText(context, fontSize: 10, color: cs.onSurfaceVariant),
                   ),
                   const Spacer(),
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                     decoration: BoxDecoration(
                       color: cs.primaryContainer.withValues(alpha: 0.4),
-                      borderRadius: BorderRadius.circular(6),
+                      borderRadius: BorderRadius.circular(8),
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Text(
                           isAr ? 'عرض السجل' : 'History',
-                          style: GoogleFonts.cairo(
+                          style: adminText(
+                            context,
                             fontSize: 10,
                             fontWeight: FontWeight.w700,
                             color: cs.primary,

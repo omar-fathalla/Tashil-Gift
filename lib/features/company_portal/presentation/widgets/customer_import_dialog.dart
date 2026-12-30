@@ -1,6 +1,5 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import '../../../../core/localization/app_strings.dart';
 import '../../../../core/utils/arabic_numbers_utils.dart';
@@ -8,6 +7,7 @@ import '../../../../core/utils/file_download_helper.dart';
 import '../../domain/customer_marketing_service.dart';
 import '../../domain/marketing_contact_model.dart';
 import '../../domain/whatsapp_gateway_service.dart';
+import '../../../../core/theme/admin_look.dart';
 
 enum _ImportDialogTab { manual, excel }
 
@@ -39,7 +39,7 @@ class CustomerImportDialog extends StatefulWidget {
 }
 
 class _CustomerImportDialogState extends State<CustomerImportDialog> {
-  ColorScheme get colorScheme => Theme.of(context).colorScheme;
+  ColorScheme get colorScheme => adminColors(context);
 
   final CustomerMarketingService _service = CustomerMarketingService();
   _ImportDialogTab _activeTab = _ImportDialogTab.manual;
@@ -108,7 +108,6 @@ class _CustomerImportDialogState extends State<CustomerImportDialog> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(widget.strings.customerAddedSuccess),
-            backgroundColor: colorScheme.tertiary,
             behavior: SnackBarBehavior.floating,
           ),
         );
@@ -159,7 +158,6 @@ class _CustomerImportDialogState extends State<CustomerImportDialog> {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text('${widget.strings.fileParsedSuccessfully}: ${parsed.validContacts.length} ${widget.strings.validNumbersCount}'),
-              backgroundColor: colorScheme.tertiary,
               behavior: SnackBarBehavior.floating,
             ),
           );
@@ -201,7 +199,6 @@ class _CustomerImportDialogState extends State<CustomerImportDialog> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('${widget.strings.customersImportedSuccess} ($savedCount)'),
-            backgroundColor: colorScheme.tertiary,
             behavior: SnackBarBehavior.floating,
           ),
         );
@@ -225,7 +222,6 @@ class _CustomerImportDialogState extends State<CustomerImportDialog> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(widget.isAr ? 'تم تنزيل نموذج الإكسيل التجريبي بنجاح ✅' : 'Sample Excel template downloaded successfully ✅'),
-        backgroundColor: colorScheme.tertiary,
         behavior: SnackBarBehavior.floating,
       ),
     );
@@ -233,18 +229,18 @@ class _CustomerImportDialogState extends State<CustomerImportDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
+    final cs = adminColors(context);
     final isMobile = MediaQuery.of(context).size.width < 650;
 
     return Dialog(
       backgroundColor: cs.surface,
       surfaceTintColor: Colors.transparent,
       insetPadding: EdgeInsets.symmetric(horizontal: isMobile ? 12 : 20, vertical: 20),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 680, maxHeight: 780),
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(24),
+          borderRadius: BorderRadius.circular(16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -252,25 +248,17 @@ class _CustomerImportDialogState extends State<CustomerImportDialog> {
               Container(
                 padding: EdgeInsets.symmetric(horizontal: isMobile ? 16 : 24, vertical: 16),
                 decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [
-                      colorScheme.onTertiaryContainer,
-                      colorScheme.tertiary,
-                      colorScheme.tertiary,
-                    ],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
+                  color: cs.primaryContainer,
                 ),
                 child: Row(
                   children: [
                     Container(
                       padding: const EdgeInsets.all(8),
                       decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.2),
+                        color: colorScheme.surface,
                         borderRadius: BorderRadius.circular(12),
                       ),
-                      child: const Icon(Icons.person_add_alt_1_rounded, color: Colors.white, size: 24),
+                      child: Icon(Icons.person_add_alt_1_rounded, color: colorScheme.onPrimaryContainer, size: 24),
                     ),
                     const SizedBox(width: 14),
                     Expanded(
@@ -279,17 +267,19 @@ class _CustomerImportDialogState extends State<CustomerImportDialog> {
                         children: [
                           Text(
                             widget.strings.customerImportTitle,
-                            style: GoogleFonts.cairo(
+                            style: adminText(
+                              context,
                               fontSize: isMobile ? 16 : 18,
                               fontWeight: FontWeight.bold,
-                              color: Colors.white,
+                              color: colorScheme.onPrimaryContainer,
                             ),
                           ),
                           Text(
                             widget.companyName.isNotEmpty ? widget.companyName : widget.strings.customerImportSubtitle,
-                            style: GoogleFonts.cairo(
+                            style: adminText(
+                              context,
                               fontSize: 12,
-                              color: Colors.white.withValues(alpha: 0.9),
+                              color: colorScheme.onPrimaryContainer,
                             ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
@@ -298,7 +288,7 @@ class _CustomerImportDialogState extends State<CustomerImportDialog> {
                       ),
                     ),
                     IconButton(
-                      icon: const Icon(Icons.close_rounded, color: Colors.white),
+                      icon: Icon(Icons.close_rounded, color: colorScheme.onPrimaryContainer),
                       onPressed: () => Navigator.of(context).pop(),
                     ),
                   ],
@@ -360,21 +350,21 @@ class _CustomerImportDialogState extends State<CustomerImportDialog> {
         decoration: BoxDecoration(
           color: isSelected ? cs.surface : Colors.transparent,
           borderRadius: BorderRadius.circular(12),
-          boxShadow: isSelected
-              ? [BoxShadow(color: Colors.black.withValues(alpha: 0.05), blurRadius: 4, offset: const Offset(0, 2))]
-              : null,
         ),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Icon(icon, size: 18, color: isSelected ? colorScheme.tertiary : cs.onSurfaceVariant),
             const SizedBox(width: 8),
-            Text(
-              label,
-              style: GoogleFonts.cairo(
-                fontSize: 13,
-                fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                color: isSelected ? colorScheme.onTertiaryContainer : cs.onSurfaceVariant,
+            Flexible(
+              child: Text(
+                label,
+                style: adminText(
+                  context,
+                  fontSize: 13,
+                  fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                  color: isSelected ? colorScheme.onTertiaryContainer : cs.onSurfaceVariant,
+                ),
               ),
             ),
           ],
@@ -395,63 +385,54 @@ class _CustomerImportDialogState extends State<CustomerImportDialog> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           // Name Field
-          Text(widget.strings.customerNameField, style: GoogleFonts.cairo(fontSize: 13, fontWeight: FontWeight.bold)),
+          Text(widget.strings.customerNameField, style: adminText(context, fontSize: 13, fontWeight: FontWeight.bold)),
           const SizedBox(height: 6),
           TextField(
             controller: _manualNameController,
             decoration: InputDecoration(
               hintText: widget.isAr ? 'مثال: أحمد محمود' : 'e.g. Ahmed Mahmoud',
-              hintStyle: GoogleFonts.cairo(fontSize: 12),
+              hintStyle: adminText(context, fontSize: 12),
               prefixIcon: const Icon(Icons.badge_outlined, size: 20),
-              filled: true,
-              fillColor: cs.surfaceContainerLow,
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
             ),
-            style: GoogleFonts.cairo(fontSize: 13),
+            style: adminText(context, fontSize: 13),
           ),
           const SizedBox(height: 16),
 
           // Phone Field
-          Text(widget.strings.customerPhoneField, style: GoogleFonts.cairo(fontSize: 13, fontWeight: FontWeight.bold)),
+          Text(widget.strings.customerPhoneField, style: adminText(context, fontSize: 13, fontWeight: FontWeight.bold)),
           const SizedBox(height: 6),
           TextField(
             controller: _manualPhoneController,
             keyboardType: TextInputType.phone,
             decoration: InputDecoration(
               hintText: widget.isAr ? '010XXXXXXXX أو 2010XXXXXXXX' : '010XXXXXXXX',
-              hintStyle: GoogleFonts.robotoMono(fontSize: 12),
+              hintStyle: adminText(context, fontSize: 12),
               prefixIcon: Icon(Icons.phone_iphone_rounded, size: 20, color: colorScheme.tertiary),
               suffixIcon: isValidPhone
                   ? Icon(Icons.check_circle_rounded, color: colorScheme.tertiary, size: 20)
                   : null,
-              filled: true,
-              fillColor: cs.surfaceContainerLow,
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
               helperText: isValidPhone ? 'WhatsApp ID: +$cleanPhone' : null,
-              helperStyle: GoogleFonts.robotoMono(fontSize: 11, color: colorScheme.tertiary),
+              helperStyle: adminText(context, fontSize: 11, color: colorScheme.tertiary),
             ),
-            style: GoogleFonts.robotoMono(fontSize: 14, fontWeight: FontWeight.w600),
+            style: adminText(context, fontSize: 14, fontWeight: FontWeight.w600),
             onChanged: (_) => setState(() {}),
           ),
           const SizedBox(height: 16),
 
           // Branch Field
-          Text(widget.strings.branchNameCol, style: GoogleFonts.cairo(fontSize: 13, fontWeight: FontWeight.bold)),
+          Text(widget.strings.branchNameCol, style: adminText(context, fontSize: 13, fontWeight: FontWeight.bold)),
           const SizedBox(height: 6),
           if (widget.availableBranches.isNotEmpty)
             DropdownButtonFormField<String>(
               initialValue: widget.availableBranches.contains(_manualBranchController.text) ? _manualBranchController.text : null,
               decoration: InputDecoration(
                 hintText: widget.isAr ? 'اختر الفرع التابع له...' : 'Select branch...',
-                hintStyle: GoogleFonts.cairo(fontSize: 12),
+                hintStyle: adminText(context, fontSize: 12),
                 prefixIcon: const Icon(Icons.storefront_rounded, size: 20),
-                filled: true,
-                fillColor: cs.surfaceContainerLow,
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
               ),
               items: widget.availableBranches
                   .where((b) => b != 'all')
-                  .map((b) => DropdownMenuItem(value: b, child: Text(b, style: GoogleFonts.cairo(fontSize: 13))))
+                  .map((b) => DropdownMenuItem(value: b, child: Text(b, style: adminText(context, fontSize: 13))))
                   .toList(),
               onChanged: (val) {
                 if (val != null) {
@@ -464,30 +445,24 @@ class _CustomerImportDialogState extends State<CustomerImportDialog> {
               controller: _manualBranchController,
               decoration: InputDecoration(
                 hintText: widget.isAr ? 'اسم الفرع أو المدينة (اختياري)' : 'Branch or City (optional)',
-                hintStyle: GoogleFonts.cairo(fontSize: 12),
+                hintStyle: adminText(context, fontSize: 12),
                 prefixIcon: const Icon(Icons.storefront_rounded, size: 20),
-                filled: true,
-                fillColor: cs.surfaceContainerLow,
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
               ),
-              style: GoogleFonts.cairo(fontSize: 13),
+              style: adminText(context, fontSize: 13),
             ),
           const SizedBox(height: 16),
 
           // Notes Field
-          Text(widget.isAr ? 'ملاحظات / وسوم (اختياري)' : 'Notes / Tags (Optional)', style: GoogleFonts.cairo(fontSize: 13, fontWeight: FontWeight.bold)),
+          Text(widget.isAr ? 'ملاحظات / وسوم (اختياري)' : 'Notes / Tags (Optional)', style: adminText(context, fontSize: 13, fontWeight: FontWeight.bold)),
           const SizedBox(height: 6),
           TextField(
             controller: _manualNotesController,
             decoration: InputDecoration(
               hintText: widget.isAr ? 'مثال: عميل VIP، مهتم بمنتجات الألبان' : 'e.g. VIP Customer, interested in dairy',
-              hintStyle: GoogleFonts.cairo(fontSize: 12),
+              hintStyle: adminText(context, fontSize: 12),
               prefixIcon: const Icon(Icons.note_alt_outlined, size: 20),
-              filled: true,
-              fillColor: cs.surfaceContainerLow,
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
             ),
-            style: GoogleFonts.cairo(fontSize: 13),
+            style: adminText(context, fontSize: 13),
           ),
           const SizedBox(height: 24),
 
@@ -495,16 +470,12 @@ class _CustomerImportDialogState extends State<CustomerImportDialog> {
           SizedBox(
             height: 48,
             child: FilledButton.icon(
-              style: FilledButton.styleFrom(
-                backgroundColor: colorScheme.tertiary,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-              ),
               icon: _isSavingManual
-                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
                   : const Icon(Icons.save_rounded, size: 20),
               label: Text(
                 _isSavingManual ? (widget.isAr ? 'جاري الحفظ...' : 'Saving...') : widget.strings.confirmImportCustomers,
-                style: GoogleFonts.cairo(fontSize: 14, fontWeight: FontWeight.bold),
+                style: adminText(context, fontSize: 14, fontWeight: FontWeight.bold),
               ),
               onPressed: (!isValidPhone || _isSavingManual) ? null : _handleSaveManual,
             ),
@@ -526,7 +497,7 @@ class _CustomerImportDialogState extends State<CustomerImportDialog> {
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
               color: colorScheme.tertiary.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(12),
               border: Border.all(color: colorScheme.tertiary.withValues(alpha: 0.25)),
             ),
             child: Row(
@@ -535,7 +506,7 @@ class _CustomerImportDialogState extends State<CustomerImportDialog> {
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
                     color: colorScheme.tertiary.withValues(alpha: 0.15),
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(12),
                   ),
                   child: Icon(Icons.file_download_rounded, color: colorScheme.tertiary, size: 22),
                 ),
@@ -546,13 +517,13 @@ class _CustomerImportDialogState extends State<CustomerImportDialog> {
                     children: [
                       Text(
                         widget.strings.downloadExcelTemplate,
-                        style: GoogleFonts.cairo(fontSize: 13, fontWeight: FontWeight.bold, color: colorScheme.onTertiaryContainer),
+                        style: adminText(context, fontSize: 13, fontWeight: FontWeight.bold, color: colorScheme.onTertiaryContainer),
                       ),
                       Text(
                         widget.isAr
                             ? 'قم بتنزيل النموذج وتعبئة الأسماء والأرقام لرفعه مباشرة'
                             : 'Download the template, fill names and numbers, and upload directly',
-                        style: GoogleFonts.cairo(fontSize: 11, color: cs.onSurfaceVariant),
+                        style: adminText(context, fontSize: 11, color: cs.onSurfaceVariant),
                       ),
                     ],
                   ),
@@ -561,10 +532,9 @@ class _CustomerImportDialogState extends State<CustomerImportDialog> {
                   style: OutlinedButton.styleFrom(
                     foregroundColor: colorScheme.tertiary,
                     side: BorderSide(color: colorScheme.tertiary),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                   ),
                   onPressed: _downloadTemplate,
-                  child: Text(widget.isAr ? 'تنزيل النموذج' : 'Download', style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold)),
+                  child: Text(widget.isAr ? 'تنزيل النموذج' : 'Download', style: adminText(context, fontSize: 12, fontWeight: FontWeight.bold)),
                 ),
               ],
             ),
@@ -602,13 +572,13 @@ class _CustomerImportDialogState extends State<CustomerImportDialog> {
                   const SizedBox(height: 12),
                   Text(
                     _pickedFileName ?? widget.strings.selectExcelOrCsvFile,
-                    style: GoogleFonts.cairo(fontSize: 14, fontWeight: FontWeight.bold, color: cs.onSurface),
+                    style: adminText(context, fontSize: 14, fontWeight: FontWeight.bold, color: cs.onSurface),
                     textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: 4),
                   Text(
                     widget.isAr ? 'صيغ الملفات المدعومة: .xlsx, .xls, .csv' : 'Supported formats: .xlsx, .xls, .csv',
-                    style: GoogleFonts.cairo(fontSize: 11, color: cs.onSurfaceVariant),
+                    style: adminText(context, fontSize: 11, color: cs.onSurfaceVariant),
                   ),
                 ],
               ),
@@ -657,7 +627,7 @@ class _CustomerImportDialogState extends State<CustomerImportDialog> {
                 widget.isAr
                     ? 'معاينة جهات الاتصال المستخرجة (أول ${_parseResult!.validContacts.take(5).length} من ${_parseResult!.validContacts.length}):'
                     : 'Extracted Contacts Preview (First ${_parseResult!.validContacts.take(5).length} of ${_parseResult!.validContacts.length}):',
-                style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold, color: cs.onSurfaceVariant),
+                style: adminText(context, fontSize: 12, fontWeight: FontWeight.bold, color: cs.onSurfaceVariant),
               ),
               const SizedBox(height: 8),
               Container(
@@ -682,7 +652,7 @@ class _CustomerImportDialogState extends State<CustomerImportDialog> {
                               flex: 3,
                               child: Text(
                                 c.name,
-                                style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.w600),
+                                style: adminText(context, fontSize: 12, fontWeight: FontWeight.w600),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                               ),
@@ -691,7 +661,7 @@ class _CustomerImportDialogState extends State<CustomerImportDialog> {
                               flex: 3,
                               child: Text(
                                 '+${c.cleanPhone}',
-                                style: GoogleFonts.robotoMono(fontSize: 12, color: colorScheme.onTertiaryContainer),
+                                style: adminText(context, fontSize: 12, color: colorScheme.onTertiaryContainer),
                               ),
                             ),
                             if (c.branch.isNotEmpty)
@@ -699,7 +669,7 @@ class _CustomerImportDialogState extends State<CustomerImportDialog> {
                                 flex: 2,
                                 child: Text(
                                   c.branch,
-                                  style: GoogleFonts.cairo(fontSize: 11, color: cs.onSurfaceVariant),
+                                  style: adminText(context, fontSize: 11, color: cs.onSurfaceVariant),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                 ),
@@ -717,18 +687,14 @@ class _CustomerImportDialogState extends State<CustomerImportDialog> {
               SizedBox(
                 height: 48,
                 child: FilledButton.icon(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: colorScheme.tertiary,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                  ),
                   icon: _isSavingBatch
-                      ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                      ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
                       : const Icon(Icons.cloud_upload_rounded, size: 20),
                   label: Text(
                     _isSavingBatch
                         ? (widget.isAr ? 'جاري الاستيراد والحفظ...' : 'Importing...')
                         : '${widget.strings.confirmImportCustomers} (${_parseResult!.validContacts.length})',
-                    style: GoogleFonts.cairo(fontSize: 14, fontWeight: FontWeight.bold),
+                    style: adminText(context, fontSize: 14, fontWeight: FontWeight.bold),
                   ),
                   onPressed: _isSavingBatch ? null : _handleConfirmBatchImport,
                 ),
@@ -762,14 +728,14 @@ class _CustomerImportDialogState extends State<CustomerImportDialog> {
               const SizedBox(width: 4),
               Text(
                 count.toString(),
-                style: GoogleFonts.robotoMono(fontSize: 16, fontWeight: FontWeight.bold, color: color),
+                style: adminText(context, fontSize: 16, fontWeight: FontWeight.bold, color: color),
               ),
             ],
           ),
           const SizedBox(height: 2),
           Text(
             label,
-            style: GoogleFonts.cairo(fontSize: 10, color: color),
+            style: adminText(context, fontSize: 10, color: color),
             textAlign: TextAlign.center,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,

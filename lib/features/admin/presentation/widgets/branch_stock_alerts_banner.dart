@@ -229,7 +229,6 @@ class _LowStockThresholdDialogState extends State<_LowStockThresholdDialog> {
               inputFormatters: [FilteringTextInputFormatter.digitsOnly],
               onSubmitted: (_) => _save(),
               decoration: InputDecoration(
-                border: const OutlineInputBorder(),
                 errorText: _error,
               ),
             ),

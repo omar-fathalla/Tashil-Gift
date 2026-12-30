@@ -1,10 +1,10 @@
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import '../../../../core/services/firebase_scope.dart';
 import '../../domain/campaign_dry_run.dart';
 import '../../domain/event_model.dart';
+import '../../../../core/theme/admin_look.dart';
 
 /// C-05 "جرّب على فاتورة": checks receipt data against the campaign as it is
 /// in the editor, with the same server check a real claim runs. Nothing is
@@ -153,7 +153,7 @@ class _CampaignTryReceiptDialogState extends State<CampaignTryReceiptDialog> {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: AlertDialog(
-        title: Text('جرّب الحملة على فاتورة', style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
+        title: Text('جرّب الحملة على فاتورة', style: adminText(context, fontWeight: FontWeight.bold)),
         content: SizedBox(
           width: 620,
           child: SingleChildScrollView(
@@ -176,7 +176,6 @@ class _CampaignTryReceiptDialogState extends State<CampaignTryReceiptDialog> {
                   decoration: const InputDecoration(
                     labelText: 'معرّف الفاتورة (من سجل الفواتير)',
                     helperText: 'بيتقرأ تاريخ الفاتورة ووقت رفعها وأصنافها زي ما اتسجلت.',
-                    border: OutlineInputBorder(),
                   ),
                 )
               else ...[
@@ -185,7 +184,6 @@ class _CampaignTryReceiptDialogState extends State<CampaignTryReceiptDialog> {
                   decoration: const InputDecoration(
                     labelText: 'تاريخ الفاتورة كما هو مطبوع (اختياري)',
                     hintText: 'مثال: 24/11/2026',
-                    border: OutlineInputBorder(),
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -197,7 +195,7 @@ class _CampaignTryReceiptDialogState extends State<CampaignTryReceiptDialog> {
                         flex: 4,
                         child: TextField(
                           controller: _lines[i].name,
-                          decoration: const InputDecoration(labelText: 'اسم الصنف', border: OutlineInputBorder(), isDense: true),
+                              decoration: const InputDecoration(labelText: 'اسم الصنف', isDense: true),
                         ),
                       ),
                       const SizedBox(width: 6),
@@ -206,7 +204,7 @@ class _CampaignTryReceiptDialogState extends State<CampaignTryReceiptDialog> {
                         child: TextField(
                           controller: _lines[i].price,
                           keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                          decoration: const InputDecoration(labelText: 'سعر الوحدة', border: OutlineInputBorder(), isDense: true),
+                              decoration: const InputDecoration(labelText: 'سعر الوحدة', isDense: true),
                         ),
                       ),
                       const SizedBox(width: 6),
@@ -215,7 +213,7 @@ class _CampaignTryReceiptDialogState extends State<CampaignTryReceiptDialog> {
                         child: TextField(
                           controller: _lines[i].qty,
                           keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(labelText: 'كمية', border: OutlineInputBorder(), isDense: true),
+                              decoration: const InputDecoration(labelText: 'كمية', isDense: true),
                         ),
                       ),
                       Tooltip(
@@ -241,7 +239,7 @@ class _CampaignTryReceiptDialogState extends State<CampaignTryReceiptDialog> {
                   child: TextButton.icon(
                     onPressed: () => setState(() => _lines.add(_LineControllers())),
                     icon: const Icon(Icons.add_rounded),
-                    label: Text('إضافة صنف', style: GoogleFonts.cairo()),
+                      label: Text('إضافة صنف', style: adminText(context)),
                   ),
                 ),
               ],
@@ -255,13 +253,13 @@ class _CampaignTryReceiptDialogState extends State<CampaignTryReceiptDialog> {
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.of(context).pop(), child: Text('إغلاق', style: GoogleFonts.cairo())),
+          TextButton(onPressed: () => Navigator.of(context).pop(), child: Text('إغلاق', style: adminText(context))),
           FilledButton.icon(
             onPressed: _busy ? null : _run,
             icon: _busy
                 ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
                 : const Icon(Icons.play_arrow_rounded),
-            label: Text('جرّب', style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
+            label: Text('جرّب', style: adminText(context, fontWeight: FontWeight.bold)),
           ),
         ],
       ),

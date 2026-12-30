@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart' show AutofillHints, TextInput;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -15,7 +17,9 @@ import '../../client_portal/presentation/widgets/rep_message.dart';
 import '../../client_portal/presentation/widgets/rep_app_page.dart';
 import '../domain/account_controller.dart';
 import '../domain/account_models.dart';
+import '../domain/marketing_join_store.dart';
 import 'account_choices.dart';
+import 'marketing_join_page.dart';
 
 String accountErrorText(AppStrings strings, AccountException error) =>
     switch (error.problem) {
@@ -34,6 +38,8 @@ String accountErrorText(AppStrings strings, AccountException error) =>
       AccountProblem.offline => strings.accountOffline,
       AccountProblem.noAnswer => strings.repSignInNoAnswer,
       AccountProblem.notWiped => strings.accountNotWiped,
+      AccountProblem.noBranch => strings.marketingNoBranch,
+      AccountProblem.campaignGone => strings.marketingCampaignGone,
     };
 
 /// TAG-324: phone and password of a company or marketing person.
@@ -59,12 +65,16 @@ class _AccountSignInFormState extends ConsumerState<AccountSignInForm> {
   /// The real type of the account, after a right password only.
   AccountChoice? _other;
 
+  /// TAG-325: a sent request to join marketing, until it is answered.
+  JoinTicket? _ticket;
+
   @override
   void initState() {
     super.initState();
     _error = widget.account.error;
     widget.account.addListener(_onChoice);
     _shownChoice = widget.account.choice;
+    unawaited(_loadTicket());
   }
 
   late AccountChoice _shownChoice;
@@ -94,6 +104,28 @@ class _AccountSignInFormState extends ConsumerState<AccountSignInForm> {
       _other = null;
       _newAccount = false;
     });
+  }
+
+  Future<void> _loadTicket() async {
+    final ticket = await ref.read(joinStoreProvider).load();
+    if (mounted && ticket != null) setState(() => _ticket = ticket);
+  }
+
+  Future<void> _leaveTicket() async {
+    setState(() => _ticket = null);
+    await ref.read(joinStoreProvider).clear();
+  }
+
+  Future<void> _new() async {
+    if (widget.account.choice != AccountChoice.marketing) {
+      return setState(() => _newAccount = true);
+    }
+    final sent = await Navigator.of(
+      context,
+    ).push<bool>(MaterialPageRoute(builder: (_) => const MarketingJoinPage()));
+    if (sent != true || !mounted) return;
+    _clear();
+    await _loadTicket();
   }
 
   Future<void> _run(Future<AccountChoice?> Function() work) async {
@@ -154,6 +186,24 @@ class _AccountSignInFormState extends ConsumerState<AccountSignInForm> {
     final error = _error;
     final other = _other;
     final badPhone = error?.problem == AccountProblem.badPhone;
+    final ticket = _ticket;
+    if (ticket != null && widget.account.choice == AccountChoice.marketing) {
+      return RepAppPage(
+        body: '',
+        choices: AccountChoices(account: widget.account),
+        children: [
+          MarketingJoinWaiting(
+            key: ValueKey(ticket.requestId),
+            ticket: ticket,
+            onSignIn: () => unawaited(_leaveTicket()),
+            onAgain: () async {
+              await _leaveTicket();
+              if (mounted) await _new();
+            },
+          ),
+        ],
+      );
+    }
     return RepAppPage(
       body: '',
       choices: AccountChoices(account: widget.account, enabled: !_busy),
@@ -270,18 +320,11 @@ class _AccountSignInFormState extends ConsumerState<AccountSignInForm> {
           identifier: E2eIds.accountNew,
           child: TextButton(
             key: const ValueKey(E2eIds.accountNew),
-            onPressed: _busy ? null : () => setState(() => _newAccount = true),
+            onPressed: _busy ? null : _new,
             child: Text(strings.accountNew),
           ),
         ),
-        if (_newAccount)
-          RepMessage(
-            // TAG-325 opens the marketing sign-up from here.
-            widget.account.choice == AccountChoice.marketing
-                ? strings.accountNewMarketing
-                : strings.accountNewCompany,
-            isError: false,
-          ),
+        if (_newAccount) RepMessage(strings.accountNewCompany, isError: false),
       ],
     );
   }

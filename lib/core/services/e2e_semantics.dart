@@ -76,6 +76,31 @@ abstract final class E2eIds {
   static const accountDeleteConfirm = 'e2e-account-delete-confirm';
   static String accountCompany(String slug) => 'e2e-account-company-$slug';
 
+  // TAG-325: branch marketing.
+  static String marketingTab(String name) => 'e2e-marketing-tab-$name';
+  static String marketingCampaign(String id) => 'e2e-marketing-campaign-$id';
+  static String marketingReceipt(String id) => 'e2e-marketing-receipt-$id';
+  static const marketingBranch = 'e2e-marketing-branch';
+  static const marketingEnded = 'e2e-marketing-ended';
+  static const marketingPickCampaign = 'e2e-marketing-pick-campaign';
+  static const marketingPickDay = 'e2e-marketing-pick-day';
+  static const marketingOlder = 'e2e-marketing-older';
+  static const marketingLanguage = 'e2e-marketing-language';
+  static const marketingDarkMode = 'e2e-marketing-dark-mode';
+  static const marketingSignOut = 'e2e-marketing-sign-out';
+  static const joinName = 'e2e-join-name';
+  static const joinPhone = 'e2e-join-phone';
+  static const joinPassword = 'e2e-join-password';
+  static const joinChain = 'e2e-join-chain';
+  static const joinBranch = 'e2e-join-branch';
+  static const joinNext = 'e2e-join-next';
+  static const joinCode = 'e2e-join-code';
+  static const joinConfirm = 'e2e-join-confirm';
+  static const joinResend = 'e2e-join-resend';
+  static const joinChangePhone = 'e2e-join-change-phone';
+  static const joinRefresh = 'e2e-join-refresh';
+  static const joinEnter = 'e2e-join-enter';
+
   // TAG-245: the rep app's "update needed" page.
   static const repUpdate = 'e2e-rep-update';
 
