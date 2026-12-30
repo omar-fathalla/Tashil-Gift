@@ -1,0 +1,539 @@
+[
+ {
+  "name": "nothing waiting",
+  "rows": [
+   {
+    "giftId": "cup",
+    "name": "كوب",
+    "branchId": "fathalla_214",
+    "branchName": "الدخيلة 1",
+    "allocatedQuantity": 20,
+    "remainingQuantity": 10,
+    "giftType": "product",
+    "unitValue": 0
+   },
+   {
+    "giftId": "cup",
+    "name": "كوب",
+    "branchId": "fathalla_219",
+    "branchName": "الدخيلة 2",
+    "allocatedQuantity": 20,
+    "remainingQuantity": 7,
+    "giftType": "product",
+    "unitValue": 0
+   },
+   {
+    "giftId": "pen",
+    "name": "قلم",
+    "branchId": "fathalla_214",
+    "branchName": "الدخيلة 1",
+    "allocatedQuantity": 20,
+    "remainingQuantity": 3,
+    "giftType": "product",
+    "unitValue": 0
+   }
+  ],
+  "used": [],
+  "left": [
+   10,
+   7,
+   3
+  ]
+ },
+ {
+  "name": "two branches, each from its own rows",
+  "rows": [
+   {
+    "giftId": "cup",
+    "name": "كوب",
+    "branchId": "fathalla_214",
+    "branchName": "الدخيلة 1",
+    "allocatedQuantity": 20,
+    "remainingQuantity": 10,
+    "giftType": "product",
+    "unitValue": 0
+   },
+   {
+    "giftId": "cup",
+    "name": "كوب",
+    "branchId": "fathalla_219",
+    "branchName": "الدخيلة 2",
+    "allocatedQuantity": 20,
+    "remainingQuantity": 7,
+    "giftType": "product",
+    "unitValue": 0
+   },
+   {
+    "giftId": "pen",
+    "name": "قلم",
+    "branchId": "fathalla_214",
+    "branchName": "الدخيلة 1",
+    "allocatedQuantity": 20,
+    "remainingQuantity": 3,
+    "giftType": "product",
+    "unitValue": 0
+   }
+  ],
+  "used": [
+   {
+    "g:cup#0": {
+     "n": 4,
+     "giftId": "cup",
+     "name": "كوب",
+     "branchId": "fathalla_214",
+     "branchName": "الدخيلة 1"
+    },
+    "g:pen#0": {
+     "n": 1,
+     "giftId": "pen",
+     "name": "قلم",
+     "branchId": "fathalla_214",
+     "branchName": "الدخيلة 1"
+    }
+   },
+   {
+    "g:cup#0": {
+     "n": 2,
+     "giftId": "cup",
+     "name": "كوب",
+     "branchId": "fathalla_219",
+     "branchName": "الدخيلة 2"
+    }
+   }
+  ],
+  "left": [
+   6,
+   5,
+   2
+  ]
+ },
+ {
+  "name": "never below zero",
+  "rows": [
+   {
+    "giftId": "cup",
+    "name": "كوب",
+    "branchId": "fathalla_214",
+    "branchName": "الدخيلة 1",
+    "allocatedQuantity": 20,
+    "remainingQuantity": 10,
+    "giftType": "product",
+    "unitValue": 0
+   },
+   {
+    "giftId": "cup",
+    "name": "كوب",
+    "branchId": "fathalla_219",
+    "branchName": "الدخيلة 2",
+    "allocatedQuantity": 20,
+    "remainingQuantity": 7,
+    "giftType": "product",
+    "unitValue": 0
+   },
+   {
+    "giftId": "pen",
+    "name": "قلم",
+    "branchId": "fathalla_214",
+    "branchName": "الدخيلة 1",
+    "allocatedQuantity": 20,
+    "remainingQuantity": 3,
+    "giftType": "product",
+    "unitValue": 0
+   }
+  ],
+  "used": [
+   {
+    "g:pen#0": {
+     "n": 5,
+     "giftId": "pen",
+     "name": "قلم",
+     "branchId": "fathalla_214",
+     "branchName": "الدخيلة 1"
+    }
+   }
+  ],
+  "left": [
+   10,
+   7,
+   0
+  ]
+ },
+ {
+  "name": "a zero count changes nothing",
+  "rows": [
+   {
+    "giftId": "cup",
+    "name": "كوب",
+    "branchId": "fathalla_214",
+    "branchName": "الدخيلة 1",
+    "allocatedQuantity": 20,
+    "remainingQuantity": 10,
+    "giftType": "product",
+    "unitValue": 0
+   },
+   {
+    "giftId": "cup",
+    "name": "كوب",
+    "branchId": "fathalla_219",
+    "branchName": "الدخيلة 2",
+    "allocatedQuantity": 20,
+    "remainingQuantity": 7,
+    "giftType": "product",
+    "unitValue": 0
+   },
+   {
+    "giftId": "pen",
+    "name": "قلم",
+    "branchId": "fathalla_214",
+    "branchName": "الدخيلة 1",
+    "allocatedQuantity": 20,
+    "remainingQuantity": 3,
+    "giftType": "product",
+    "unitValue": 0
+   }
+  ],
+  "used": [
+   {
+    "g:pen#0": {
+     "n": 0,
+     "giftId": "pen",
+     "name": "قلم",
+     "branchId": "fathalla_214",
+     "branchName": "الدخيلة 1"
+    }
+   }
+  ],
+  "left": [
+   10,
+   7,
+   3
+  ]
+ },
+ {
+  "name": "two rows of one gift in one branch",
+  "rows": [
+   {
+    "giftId": "cup",
+    "name": "كوب",
+    "branchId": "b1",
+    "branchName": "نيس",
+    "allocatedQuantity": 20,
+    "remainingQuantity": 5,
+    "giftType": "product",
+    "unitValue": 0
+   },
+   {
+    "giftId": "cup",
+    "name": "كوب",
+    "branchId": "b1",
+    "branchName": "نيس",
+    "allocatedQuantity": 20,
+    "remainingQuantity": 9,
+    "giftType": "product",
+    "unitValue": 0
+   }
+  ],
+  "used": [
+   {
+    "g:cup#1": {
+     "n": 2,
+     "giftId": "cup",
+     "name": "كوب",
+     "branchId": "b1",
+     "branchName": "نيس"
+    }
+   }
+  ],
+  "left": [
+   5,
+   7
+  ]
+ },
+ {
+  "name": "gift id in capitals, stored lower case in the key",
+  "rows": [
+   {
+    "giftId": "Cup-A",
+    "name": "كوب",
+    "branchId": "b1",
+    "branchName": "نيس",
+    "allocatedQuantity": 20,
+    "remainingQuantity": 5,
+    "giftType": "product",
+    "unitValue": 0
+   }
+  ],
+  "used": [
+   {
+    "g:cup-a#0": {
+     "n": 2,
+     "giftId": "Cup-A",
+     "name": "كوب",
+     "branchId": "b1",
+     "branchName": "نيس"
+    }
+   }
+  ],
+  "left": [
+   3
+  ]
+ },
+ {
+  "name": "gift without an id is found by its name",
+  "rows": [
+   {
+    "giftId": "",
+    "name": "كوب حافظ",
+    "branchId": "b1",
+    "branchName": "نيس",
+    "allocatedQuantity": 20,
+    "remainingQuantity": 5,
+    "giftType": "product",
+    "unitValue": 0
+   }
+  ],
+  "used": [
+   {
+    "g:كوب حافظ#0": {
+     "n": 2,
+     "giftId": "",
+     "name": "كوب حافظ",
+     "branchId": "b1",
+     "branchName": "نيس"
+    }
+   }
+  ],
+  "left": [
+   3
+  ]
+ },
+ {
+  "name": "branch without an id: spelling, city and the word branch do not matter",
+  "rows": [
+   {
+    "giftId": "cup",
+    "name": "كوب",
+    "branchId": "",
+    "branchName": "فرع الدخيلة 1 (الاسكندرية)",
+    "allocatedQuantity": 20,
+    "remainingQuantity": 5,
+    "giftType": "product",
+    "unitValue": 0
+   },
+   {
+    "giftId": "cup",
+    "name": "كوب",
+    "branchId": "",
+    "branchName": "الدخيلة 2",
+    "allocatedQuantity": 20,
+    "remainingQuantity": 5,
+    "giftType": "product",
+    "unitValue": 0
+   }
+  ],
+  "used": [
+   {
+    "g:cup#0": {
+     "n": 2,
+     "giftId": "cup",
+     "name": "كوب",
+     "branchId": "",
+     "branchName": "الدخيله 1"
+    }
+   }
+  ],
+  "left": [
+   3,
+   5
+  ]
+ },
+ {
+  "name": "the row got its branch id after the gift was counted",
+  "rows": [
+   {
+    "giftId": "cup",
+    "name": "كوب",
+    "branchId": "b1",
+    "branchName": "سموحة",
+    "allocatedQuantity": 20,
+    "remainingQuantity": 5,
+    "giftType": "product",
+    "unitValue": 0
+   },
+   {
+    "giftId": "cup",
+    "name": "كوب",
+    "branchId": "b2",
+    "branchName": "سموحة ميني",
+    "allocatedQuantity": 20,
+    "remainingQuantity": 5,
+    "giftType": "product",
+    "unitValue": 0
+   }
+  ],
+  "used": [
+   {
+    "g:cup#0": {
+     "n": 2,
+     "giftId": "cup",
+     "name": "كوب",
+     "branchId": "",
+     "branchName": "فرع سموحة"
+    }
+   }
+  ],
+  "left": [
+   3,
+   5
+  ]
+ },
+ {
+  "name": "a moved gift that fits two rows is left alone",
+  "rows": [
+   {
+    "giftId": "cup",
+    "name": "كوب",
+    "branchId": "b1",
+    "branchName": "سموحة",
+    "allocatedQuantity": 20,
+    "remainingQuantity": 5,
+    "giftType": "product",
+    "unitValue": 0
+   },
+   {
+    "giftId": "cup",
+    "name": "كوب",
+    "branchId": "b2",
+    "branchName": "سموحة",
+    "allocatedQuantity": 20,
+    "remainingQuantity": 5,
+    "giftType": "product",
+    "unitValue": 0
+   }
+  ],
+  "used": [
+   {
+    "g:cup#0": {
+     "n": 2,
+     "giftId": "cup",
+     "name": "كوب",
+     "branchId": "",
+     "branchName": "سموحة"
+    }
+   }
+  ],
+  "left": [
+   5,
+   5
+  ]
+ },
+ {
+  "name": "the row was removed from the campaign",
+  "rows": [
+   {
+    "giftId": "cup",
+    "name": "كوب",
+    "branchId": "fathalla_214",
+    "branchName": "الدخيلة 1",
+    "allocatedQuantity": 20,
+    "remainingQuantity": 10,
+    "giftType": "product",
+    "unitValue": 0
+   },
+   {
+    "giftId": "cup",
+    "name": "كوب",
+    "branchId": "fathalla_219",
+    "branchName": "الدخيلة 2",
+    "allocatedQuantity": 20,
+    "remainingQuantity": 7,
+    "giftType": "product",
+    "unitValue": 0
+   },
+   {
+    "giftId": "pen",
+    "name": "قلم",
+    "branchId": "fathalla_214",
+    "branchName": "الدخيلة 1",
+    "allocatedQuantity": 20,
+    "remainingQuantity": 3,
+    "giftType": "product",
+    "unitValue": 0
+   }
+  ],
+  "used": [
+   {
+    "g:cup#0": {
+     "n": 2,
+     "giftId": "cup",
+     "name": "كوب",
+     "branchId": "fathalla_999",
+     "branchName": "نيس2"
+    }
+   }
+  ],
+  "left": [
+   10,
+   7,
+   3
+  ]
+ },
+ {
+  "name": "all-branches campaign: general rows",
+  "rows": [
+   {
+    "giftId": "cup",
+    "name": "كوب",
+    "branchId": "",
+    "branchName": "",
+    "allocatedQuantity": 20,
+    "remainingQuantity": 50,
+    "giftType": "product",
+    "unitValue": 0
+   }
+  ],
+  "used": [
+   {
+    "g:cup#0": {
+     "n": 8,
+     "giftId": "cup",
+     "name": "كوب",
+     "branchId": "",
+     "branchName": ""
+    }
+   }
+  ],
+  "left": [
+   42
+  ]
+ },
+ {
+  "name": "a branch id with characters a doc id cannot hold",
+  "rows": [
+   {
+    "giftId": "cup",
+    "name": "كوب",
+    "branchId": "x/1",
+    "branchName": "نيس",
+    "allocatedQuantity": 20,
+    "remainingQuantity": 5,
+    "giftType": "product",
+    "unitValue": 0
+   }
+  ],
+  "used": [
+   {
+    "g:cup#0": {
+     "n": 2,
+     "giftId": "cup",
+     "name": "كوب",
+     "branchId": "x/1",
+     "branchName": "نيس"
+    }
+   }
+  ],
+  "left": [
+   3
+  ]
+ }
+]

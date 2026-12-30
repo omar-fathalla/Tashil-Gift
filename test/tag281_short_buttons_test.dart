@@ -150,7 +150,7 @@ void main() {
       final q = RepQueueStrings(lang == 'ar');
       for (final b in [
         s.repAppGallery, s.repAppNextPart, s.repAppClear, s.repSignInByLink, s.repSignInRetry,
-        s.repEntrySubmit, s.repCompaniesRefresh, s.repChangeBranch, s.repChangeCompany,
+        s.repEntrySubmit, s.repCompaniesRefresh, s.repChangeBranch, s.repChangeCompany, s.repSwitchCompany,
         s.repOpenLinkStay, s.repOpenLinkGo, s.repLeaveScanLeave, s.repLeaveScanStay,
         s.repChancesCancelledOk, s.branchFirstChange, s.branchPinOfferNo, s.branchPinOfferYes,
         s.repBranchClear, s.repBranchContinue, s.repGuidePrizesBtn, s.repGuideInvoicesBtn,

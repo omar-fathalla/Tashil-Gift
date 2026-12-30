@@ -12,7 +12,12 @@ class RepAppHost {
     this.page,
     this.activity,
     this.queue,
+    this.byCompany = false,
   });
+
+  /// TAG-279: opened by a company code, so [onChangeCompany] asks for another
+  /// company; after a branch sign-in it is about the branch.
+  final bool byCompany;
 
   /// The outcome of each campaign load, after the frame that shows it. A
   /// paused campaign is never [CampaignLoadState.ok].

@@ -97,7 +97,7 @@ final _field = find.descendant(
   matching: find.byType(TextField),
 );
 final _submit = find.byKey(const ValueKey(E2eIds.repEntrySubmit));
-final _change = find.text('تغيير الفرع');
+final _change = find.text('تغيير الشركة');
 
 Future<void> _settle(WidgetTester tester) async {
   for (var i = 0; i < 12; i++) {
@@ -233,7 +233,7 @@ void main() {
     await t.enterText(find.byType(TextField).first, 'Mona');
     await t.pump(const Duration(milliseconds: 500));
     await _tapChange(t);
-    expect(find.text('تغيّر الفرع؟'), findsOneWidget);
+    expect(find.text('تغيّر الشركة؟'), findsOneWidget);
     await t.tap(find.text('إلغاء'));
     await _settle(t);
     expect(find.byType(RepReceiptCaptureView), findsOneWidget);

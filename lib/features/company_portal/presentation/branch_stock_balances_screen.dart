@@ -10,6 +10,7 @@ import '../../../core/services/firebase_service.dart';
 import '../../../core/services/live_data_freshness.dart';
 import '../../../core/services/live_pace.dart';
 import '../../../core/services/live_queries.dart';
+import '../../../core/services/pending_stock.dart';
 import '../../../core/utils/memo.dart';
 import '../../../core/widgets/live_queries_placeholder.dart';
 import '../../../core/widgets/saved_data_notice.dart';
@@ -126,12 +127,15 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
   late final LiveQueries _queries = LiveQueries(onChanged: liveDataChanged);
 
   @override
-  Object get liveStatus => _queries.status;
+  Object get liveStatus => (_queries.status, _pendingStock.counted);
 
   /// TAG-261: balances are typed over here, also by an admin in /portal/, so
   /// the cells follow every update.
   @override
   bool get pacesUpdates => widget.isReadOnly;
+
+  /// TAG-266: gifts handed out that the campaign document does not show yet.
+  late final PendingStock _pendingStock = PendingStock(onChanged: liveDataChanged);
 
   /// TAG-194: a balance typed or settled over old numbers would overwrite newer
   /// ones, so editing waits for the server. What was typed stays in its cell.
@@ -276,6 +280,7 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
   @override
   void dispose() {
     _queries.dispose();
+    _pendingStock.dispose();
     _searchController.dispose();
     _bulkQtyController.dispose();
     _matrixScrollController.dispose();
@@ -1093,7 +1098,11 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
     final selected = effectiveSelectedId != null && effectiveSelectedId.isNotEmpty
         ? allEvents.where((e) => e.id == effectiveSelectedId).toList()
         : const <EventModel>[];
-    final events = selected.isNotEmpty ? selected : allEvents;
+    final shown = selected.isNotEmpty ? selected : allEvents;
+    _pendingStock.follow(db, shown);
+    // For display: the save sends the edited cells only, and the settlement
+    // reads the campaign again.
+    final events = shown.map(_pendingStock.apply).toList();
 
     final rawSettlements = [...parse(_settlements, 'settlements', CampaignStockSettlementModel.fromFirestore)]
       ..sort((a, b) => b.settledAt.compareTo(a.settledAt));
@@ -1167,6 +1176,7 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
     _selectedSettlement = settlements.where((s) => s.id == _selectedSettlementId).firstOrNull;
     final stock = _stock.of([
       for (final name in const ['events', 'gifts', 'settlements', 'receipts']) _queries.docs(name),
+      _pendingStock.revision,
       events.map((e) => e.id).join(','),
       _selectedSettlement?.id,
       portalBranch?.cacheKey,

@@ -237,7 +237,7 @@ exports.onEventWrittenPublicSlugs = onDocumentWritten(
 );
 // TAG-152: low branch gift-stock alerts (branch_stock_alerts) for the admin.
 // Early exit when allocatedPrizes / isActive / threshold did not change.
-const { applyBranchStockAlerts } = require("./branch_stock_alerts");
+const { applyBranchStockAlerts, handleStockUsedWritten } = require("./branch_stock_alerts");
 exports.onEventWrittenBranchStockAlerts = onDocumentWritten(
   { document: "events/{eventId}", region: "us-central1", memory: "256MiB" },
   async (event) => {
@@ -252,27 +252,32 @@ exports.onEventWrittenBranchStockAlerts = onDocumentWritten(
   },
 );
 
-const { foldSoon, addedUnits } = require("./stock_used");
+const { sweepStockUsed } = require("./stock_used");
 /**
  * TAG-218: moves the gifts a claim counted on its branch's stock_used doc onto
  * events.allocatedPrizes a few seconds later, all branches in one write. No
  * platform retry policy (see onCompanyProductWritten); what a failed run
  * leaves is moved by the next claim's run.
+ *
+ * TAG-266: with branchStockLive on the counts stay where they are (the pages
+ * read them) until sweepWaitingStock, unless a gift of the branch just ran
+ * out. The low-stock alerts are then worked out here, from the real numbers.
  */
 exports.onStockUsedWritten = onDocumentWritten(
   { document: "events/{eventId}/stock_used/{bucket}", region: "us-central1", memory: "256MiB", timeoutSeconds: 120 },
   async (event) => {
     const before = event.data && event.data.before && event.data.before.exists ? event.data.before.data() : null;
     const after = event.data && event.data.after && event.data.after.exists ? event.data.after.data() : null;
-    if (!addedUnits(before, after)) return;
-    for (let attempt = 1; ; attempt++) {
-      try {
-        await foldSoon(db, event.params.eventId);
-        return;
-      } catch (e) {
-        if (attempt >= 4) throw e;
-      }
-    }
+    await handleStockUsedWritten(db, admin, event.params, before, after);
+  },
+);
+
+/** TAG-266: brings every campaign doc up to date with the gifts handed out since. */
+exports.sweepWaitingStock = onSchedule(
+  { region: "us-central1", schedule: "every 10 minutes", memory: "256MiB", timeoutSeconds: 300 },
+  async () => {
+    const totals = await sweepStockUsed(db);
+    if (totals.units || totals.failed) console.log(JSON.stringify({ fn: "sweepWaitingStock", ...totals }));
   },
 );
 

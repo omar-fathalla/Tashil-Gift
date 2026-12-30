@@ -5,13 +5,17 @@ import '../../../../core/design/widgets/dialogs.dart';
 import '../../../../core/localization/app_strings.dart';
 
 /// TAG-239: asked before the rep app leaves a receipt that was started.
-Future<bool> confirmChangeCompany(BuildContext context, AppStrings strings) =>
+Future<bool> confirmChangeCompany(
+  BuildContext context,
+  AppStrings strings, {
+  bool byCompany = false,
+}) =>
     _confirm(
       context,
-      title: strings.repChangeCompanyTitle,
+      title: byCompany ? strings.repSwitchCompanyTitle : strings.repChangeCompanyTitle,
       body: strings.repChangeCompanyBody,
       stay: strings.cancel,
-      leave: strings.repChangeCompany,
+      leave: byCompany ? strings.repSwitchCompany : strings.repChangeCompany,
     );
 
 /// TAG-244: the same question when a rep link was tapped in another app.

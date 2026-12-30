@@ -118,6 +118,9 @@ class PromoterInvoicesDialog extends ConsumerStatefulWidget {
 class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog> {
   ColorScheme get colorScheme => Theme.of(context).colorScheme;
 
+  /// TAG-279: the rep app has short texts; the web link keeps its own.
+  bool get _app => RepAppScope.of(context);
+
   final TextEditingController _searchController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
 
@@ -705,7 +708,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
     final strings = AppStrings.of(ref);
     final isAr = strings.isAr;
     final activeCountry = ref.watch(activeCountryProvider);
-    final currencySymbol = activeCountry.currencySymbol;
+    final currencySymbol = activeCountry.currencySymbolFor(strings.languageCode);
 
     final roleUnknown = _roleUnknown;
     final isStaff = _isStaffLog;
@@ -1050,9 +1053,11 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
       return dtB.compareTo(dtA);
     });
 
-    // Compute Summary Stats
+    // TAG-287: only accepted receipts are sales. A refused receipt, or one
+    // still under review, is listed but not added.
     double totalSales = 0.0;
     for (final inv in filteredInvoices) {
+      if (inv['is_computed_valid'] != true) continue;
       final val = (inv['target_company_total'] ?? inv['total_value'] as num?)?.toDouble() ?? 0.0;
       totalSales += val;
     }
@@ -1087,10 +1092,12 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
         strings: strings,
         filteredCount: shown(filteredInvoices.length, staff == null ? '' : more),
         rejected: rejectedCount == 0 ? null : shown(rejectedCount, staff == null ? '' : more),
-        sales: shown(
-          totalSales.toStringAsFixed(totalSales == totalSales.roundToDouble() ? 0 : 2),
-          staff == null ? '' : more,
-        ),
+        sales: _statusFilter == PromoterStatusFilter.rejected
+            ? null
+            : shown(
+                totalSales.toStringAsFixed(totalSales == totalSales.roundToDouble() ? 0 : 2),
+                staff == null ? '' : more,
+              ),
         currencySymbol: currencySymbol,
         isAr: isAr,
       ),
@@ -1115,17 +1122,15 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
               onRefresh: staff.refresh,
             ),
           ),
-        if (_shownHistory case final h? when h.otherSessionCount > 0)
-          SliverToBoxAdapter(child: _buildOtherSessionsNote(context, isAr, h.otherSessionCount)),
+        if (_shownHistory case final h? when h.otherSessionCount > 0 && !_app)
+          SliverToBoxAdapter(child: _buildOtherSessionsNote(context, strings.repLogOtherDevice(h.otherSessionCount))),
         list,
         if (_shownHistory case final h? when _needsOlder(h))
           SliverToBoxAdapter(
             child: _buildOlderFooter(
               context,
-              isAr,
-              text: isAr
-                  ? 'الأرقام من أحدث ${h.rows.length} فاتورة في الفرع، وفيه أقدم.'
-                  : 'Counted from the newest ${h.rows.length} receipts of the branch. There are older ones.',
+              strings,
+              text: strings.repLogNewestOnly(h.rows.length),
               loading: h.isLoading,
               failed: _olderFailed,
               onPressed: () => _loadOlder(h),
@@ -1135,7 +1140,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
           SliverToBoxAdapter(
             child: _buildOlderFooter(
               context,
-              isAr,
+              strings,
               text: strings.receiptsNewestOnly(staff.docs.length),
               loading: staff.isLoadingOlder,
               failed: staff.olderFailed,
@@ -1191,7 +1196,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (isAnonymous && showDeviceNote)
+              if (isAnonymous && showDeviceNote && !_app)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(
                     TashilSpacing.lg,
@@ -1200,9 +1205,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
                     0,
                   ),
                   child: Text(
-                    Directionality.of(context) == TextDirection.rtl
-                        ? 'تظهر فواتيرك المرفوعة من هذا الجهاز فقط (السجل محفوظ على هذا الجهاز)'
-                        : 'Showing receipts uploaded from this device (history saved on this device)',
+                    strings.repLogDeviceNote,
                     key: const Key('promoter_invoices_device_note'),
                     style: textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
                     maxLines: 2,
@@ -1279,13 +1282,14 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
     );
   }
 
-  /// Count, rejected and sales for the current filters (P-07 facts).
+  /// Count, rejected and sales for the current filters (P-07 facts). [sales]
+  /// is null on «المرفوضة», where nothing is a sale.
   Widget _buildSummary({
     required BuildContext context,
     required AppStrings strings,
     required String filteredCount,
     required String? rejected,
-    required String sales,
+    required String? sales,
     required String currencySymbol,
     required bool isAr,
   }) {
@@ -1299,7 +1303,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
       ),
       child: SummaryCard(
         icon: Icons.receipt_long_rounded,
-        title: isAr ? 'الفواتير المعروضة' : 'Shown invoices',
+        title: strings.repLogShown,
         labels: [
           if (_pinnedBranch != null && _pinnedBranch!.isNotEmpty)
             SummaryLabel(
@@ -1308,19 +1312,20 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
               onContainer: scheme.onSecondaryContainer,
             ),
         ],
-        trailingValue: '$filteredCount فاتورة',
+        trailingValue: strings.repLogCount(filteredCount, app: _app),
         facts: [
           if (rejected != null)
             SummaryFact(
-              label: isAr ? 'المرفوضة' : 'Rejected',
-              value: isAr ? '$rejected مرفوضة' : '$rejected Rejected',
+              label: strings.repLogRejectedFilter,
+              value: _app ? rejected : strings.repLogRejectedCount(rejected),
               icon: Icons.cancel_rounded,
             ),
-          SummaryFact(
-            label: isAr ? 'المبيعات' : 'Sales',
-            value: '$sales $currencySymbol',
-            icon: Icons.payments_rounded,
-          ),
+          if (sales != null)
+            SummaryFact(
+              label: strings.repLogSales,
+              value: '$sales $currencySymbol',
+              icon: Icons.payments_rounded,
+            ),
         ],
         margin: EdgeInsets.zero,
       ),
@@ -1420,13 +1425,13 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
   Widget _buildSearchField(AppStrings strings) {
     return SearchBar(
       controller: _searchController,
-      hintText: strings.searchInvoicesPlaceholder,
+      hintText: strings.repLogSearch(app: _app),
       leading: const Icon(Icons.search_rounded),
       trailing: [
         if (_searchController.text.isNotEmpty)
           IconButton(
             icon: const Icon(Icons.clear_rounded),
-            tooltip: strings.isAr ? 'مسح' : 'Clear',
+            tooltip: strings.repLogClear,
             onPressed: () {
               _searchController.clear();
               setState(() {
@@ -1450,13 +1455,13 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
   ) {
     return [
       _buildDateChip(
-        label: isAr ? 'اليوم' : 'Today',
+        label: strings.repLogToday(app: _app),
         filter: PromoterDateFilter.today,
         icon: Icons.today_rounded,
       ),
       _buildCustomDateChip(context: context, strings: strings, isAr: isAr),
       _buildDateChip(
-        label: isAr ? 'الكل' : 'All',
+        label: strings.repLogAllDays,
         filter: PromoterDateFilter.all,
       ),
     ];
@@ -1498,7 +1503,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
       final e = DateFormat('dd/MM').format(_customSelectedRange!.end);
       customLabel = '$s - $e';
     } else {
-      customLabel = isAr ? 'يوم / فترة...' : 'Date / Range...';
+      customLabel = strings.repLogDate(app: _app);
     }
     final hasCustomValue =
         isCustomActive && (_customSelectedDate != null || _customSelectedRange != null);
@@ -1535,18 +1540,18 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
   }) async {
     final choice = await showActionSheet<String>(
       context: context,
-      title: strings.pickDateOrRangeTitle,
+      title: strings.repLogDateTitle(app: _app),
       groups: [
         [
           SheetAction(
-            label: strings.singleDayOption,
-            supportingText: strings.singleDaySubtitle,
+            label: strings.repLogOneDay(app: _app),
+            supportingText: _app ? null : strings.singleDaySubtitle,
             icon: Icons.calendar_today_rounded,
             value: 'day',
           ),
           SheetAction(
-            label: strings.dateRangeOption,
-            supportingText: strings.dateRangeSubtitle,
+            label: strings.repLogDayRange(app: _app),
+            supportingText: _app ? null : strings.dateRangeSubtitle,
             icon: Icons.date_range_rounded,
             value: 'range',
           ),
@@ -1601,13 +1606,13 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
     return [
       _buildStatusChip(label: strings.all, filter: PromoterStatusFilter.all, count: null),
       _buildStatusChip(
-        label: isAr ? 'المعتمدة' : 'Accepted',
+        label: strings.repLogAcceptedFilter(app: _app),
         filter: PromoterStatusFilter.accepted,
         count: acceptedCount,
         icon: Icons.check_circle_rounded,
       ),
       _buildStatusChip(
-        label: isAr ? 'المرفوضة' : 'Rejected',
+        label: strings.repLogRejectedFilter,
         filter: PromoterStatusFilter.rejected,
         count: rejectedCount,
         icon: Icons.cancel_rounded,
@@ -1741,7 +1746,13 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
     final prizeWon = (data['prize_won'] ?? '').toString().trim();
     final gamePlayed = data['game_played'] == true;
     final dt = _parseDateTime(data['timestamp'], receiptDate);
-    final formattedTime = dt != null ? DateFormat('yyyy-MM-dd hh:mm a').format(dt) : receiptDate;
+    final formattedTime = dt == null
+        ? receiptDate
+        : _app
+            // The same time as «الرصيد»; the date is kept left to right.
+            ? '\u2066${DateFormat('dd/MM/yyyy', 'en').format(dt)}\u2069 · '
+                '${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(dt))}'
+            : DateFormat('yyyy-MM-dd hh:mm a').format(dt);
 
     final accepted = _isAccepted(data);
     final isValid = accepted != false;
@@ -1760,7 +1771,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
       unfulfilledConditions.addAll(rejectionReason.split(' • ').map((s) => s.trim()).where((s) => s.isNotEmpty));
     }
     if (unfulfilledConditions.isEmpty && !isValid) {
-      unfulfilledConditions.add(isAr ? 'الفاتورة غير مطابقة لشروط الحملة أو تفتقر للمنتجات المؤهلة.' : 'Receipt does not meet promotion conditions.');
+      unfulfilledConditions.add(strings.repLogNoReason);
     }
 
     final extractedProducts = (data['extracted_products'] as List<dynamic>?) ?? [];
@@ -1799,7 +1810,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
                     ),
                     if (showInvoiceNet)
                       Text(
-                        isAr ? 'صافي الفاتورة $invoiceVal' : 'Invoice net $invoiceVal',
+                        strings.repLogNet(invoiceVal),
                         style: textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
                       ),
                   ],
@@ -1817,7 +1828,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
                     TextButton.icon(
                       onPressed: () => _copyText(receiptNumber, '${strings.receiptNumberCopied}: $receiptNumber'),
                       icon: const Icon(Icons.copy_rounded),
-                      label: Text(isAr ? 'نسخ الرقم' : 'Copy number'),
+                      label: Text(strings.repLogCopyNumber),
                     ),
                     _detail(
                       context,
@@ -1829,8 +1840,8 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
                       underReview
                           ? strings.receiptUnderReview
                           : isValid
-                              ? 'معتمدة ومقبولة'
-                              : 'مرفوضة وغير مقبولة',
+                              ? strings.repLogAccepted(app: _app)
+                              : strings.repLogRejected(app: _app),
                       color: underReview ? null : (isValid ? scheme.primary : scheme.error),
                     ),
                     if (_staff != null && _branchesHaveIds && (data['branch_id'] ?? '').toString().trim().isEmpty)
@@ -1850,16 +1861,14 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
                         customerName.isNotEmpty ? '$customerPhone ($customerName)' : customerPhone,
                       ),
                     if (prizeWon.isNotEmpty)
-                      _detail(context, Icons.card_giftcard_rounded, 'الجائزة: $prizeWon', color: scheme.secondary)
+                      _detail(context, Icons.card_giftcard_rounded, strings.repLogPrize(prizeWon), color: scheme.secondary)
                     else if (gamePlayed)
-                      _detail(context, Icons.casino_rounded, 'تم السحب ($chances فرص)', color: scheme.secondary),
+                      _detail(context, Icons.casino_rounded, strings.repLogPlayed(chances), color: scheme.secondary),
                     if (voucherSerials.isNotEmpty)
                       _detail(
                         context,
                         Icons.confirmation_number_rounded,
-                        isAr
-                            ? 'كروت الفواتشر: ${voucherSerials.join(" | ")}'
-                            : 'Voucher Cards: ${voucherSerials.join(" | ")}',
+                        strings.repLogVouchers(voucherSerials.join(' | ')),
                         color: scheme.secondary,
                       ),
                   ],
@@ -1889,7 +1898,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
                               const SizedBox(width: TashilSpacing.sm),
                               Expanded(
                                 child: Text(
-                                  isAr ? 'سبب الرفض وعدم الاستحقاق:' : 'Rejection Reason:',
+                                  strings.repLogReason(app: _app),
                                   style: textTheme.titleSmall?.copyWith(color: scheme.onErrorContainer),
                                 ),
                               ),
@@ -1933,7 +1942,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
                       0,
                     ),
                     child: Text(
-                      'ملاحظة الذكاء الاصطناعي: $aiMessage',
+                      strings.repLogNote(aiMessage),
                       style: textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
                     ),
                   ),
@@ -1946,13 +1955,13 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
                       0,
                     ),
                     child: Text(
-                      'المنتجات المكتشفة في الفاتورة (${extractedProducts.length}):',
+                      strings.repLogProducts(extractedProducts.length),
                       style: textTheme.titleSmall,
                     ),
                   ),
                   ...extractedProducts.map((p) {
                     final pMap = p is Map ? Map<String, dynamic>.from(p) : <String, dynamic>{};
-                    final name = (pMap['name'] ?? pMap['product_name'] ?? 'منتج').toString();
+                    final name = (pMap['name'] ?? pMap['product_name'] ?? strings.repLogProduct).toString();
                     final qty = (pMap['quantity'] as num?)?.toInt() ?? 1;
                     final price = (pMap['price'] as num?)?.toDouble() ?? 0.0;
                     final lineLabel = ExtractedProductItem.lineTotalLabel(pMap, arabic: isAr);
@@ -1966,7 +1975,12 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
                       ),
                       title: Text(name),
                       subtitle: Text(
-                        'الكمية: $qty | السعر: ${price.toStringAsFixed(price == price.roundToDouble() ? 0 : 2)} | السطر ${lineLabel.primary}${lineLabel.grossNote == null ? '' : ' (${lineLabel.grossNote})'} $currencySymbol',
+                        strings.repLogProductLine(
+                          qty,
+                          price.toStringAsFixed(price == price.roundToDouble() ? 0 : 2),
+                          '${lineLabel.primary}${lineLabel.grossNote == null ? '' : ' (${lineLabel.grossNote})'}',
+                          currencySymbol,
+                        ),
                       ),
                     );
                   }),
@@ -3322,7 +3336,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
   /// TAG-219: the list holds the newest receipts of the branch only.
   Widget _buildOlderFooter(
     BuildContext context,
-    bool isAr, {
+    AppStrings strings, {
     required String text,
     required bool loading,
     required bool failed,
@@ -3335,7 +3349,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
         children: [
           Text(
             failed
-                ? (isAr ? 'الفواتير الأقدم ما اتحمّلتش. جرّب تاني.' : 'Older receipts did not load. Try again.')
+                ? strings.repLogOlderFailed
                 : text,
             textAlign: TextAlign.center,
             style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
@@ -3347,14 +3361,14 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
             icon: loading
                 ? const SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2))
                 : const Icon(Icons.history_rounded),
-            label: Text(isAr ? 'فواتير أقدم' : 'Older receipts'),
+            label: Text(strings.repLogOlder),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildOtherSessionsNote(BuildContext context, bool isAr, int count) {
+  Widget _buildOtherSessionsNote(BuildContext context, String text) {
     final scheme = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.fromLTRB(TashilSpacing.lg, TashilSpacing.sm, TashilSpacing.lg, 0),
@@ -3364,9 +3378,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
         child: ListTile(
           leading: Icon(Icons.devices_other_rounded, color: scheme.onSecondaryContainer),
           title: Text(
-            isAr
-                ? 'يتضمن السجل $count فاتورة لهذا الفرع مسجلة من جلسة/جهاز آخر.'
-                : 'Includes $count receipt(s) for this branch from another session/device.',
+            text,
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: scheme.onSecondaryContainer),
           ),
         ),
@@ -3375,21 +3387,35 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
   }
 
   Widget _buildEmptyState(BuildContext context, AppStrings strings) {
+    if (_app && _searchController.text.isEmpty) {
+      return EmptyState(
+        icon: Icons.receipt_long_outlined,
+        title: strings.repLogNone(
+          accepted: switch (_statusFilter) {
+            PromoterStatusFilter.all => null,
+            PromoterStatusFilter.accepted => true,
+            PromoterStatusFilter.rejected => false,
+          },
+          oneDay: _dateFilter == PromoterDateFilter.today || _customSelectedDate != null,
+          range: _customSelectedRange != null,
+        ),
+      );
+    }
     return EmptyState(
       icon: Icons.receipt_long_outlined,
       title: _searchController.text.isNotEmpty
           ? strings.noInvoicesFoundSearch
           : (_selectedBranch != null && _selectedBranch!.isNotEmpty
               ? strings.noInvoicesForBranch
-              : 'لا توجد فواتير مسجلة في هذه الحملة حتى الآن.'),
-      message: 'ستظهر جميع الفواتير التي يقوم البروموتر برفعها وتدقيقها بالذكاء الاصطناعي هنا مباشرة.',
+              : strings.repLogNoneInCampaign),
+      message: strings.repLogNoneHint,
     );
   }
 
   Widget _buildErrorState(BuildContext context, AppStrings strings, Object? error, {VoidCallback? onRetry}) {
     return EmptyState(
       icon: Icons.error_outline_rounded,
-      title: AppErrorHandler.getFriendlyMessage(error, defaultMessage: 'حدث خطأ أثناء تحميل الفواتير'),
+      title: AppErrorHandler.getFriendlyMessage(error, defaultMessage: strings.repLogLoadFailed),
       action: FilledButton.tonal(
         onPressed: onRetry ?? () => Navigator.of(context).pop(),
         child: Text(onRetry == null ? strings.close : strings.wheelTryAgain),
