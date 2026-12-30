@@ -138,6 +138,16 @@ class StoreCodeBranchResolver {
   static String printedStoreCode(String storeId) =>
       RegExp(r'^\D*0*([1-9]\d{2,5})$').firstMatch(storeId.toEnglishDigits().trim())?.group(1) ?? '';
 
+  /// TAG-343: the printed store number is not one of the store numbers [b] is
+  /// known by, so the receipt is another branch's even when no branch owns
+  /// that number yet. A code without digits (`ZAH-RSH`) is not a store number.
+  static bool contradicts(String storeId, BranchModel b) {
+    final printed = printedStoreCode(storeId);
+    if (printed.isEmpty) return false;
+    final known = codes(b).where((c) => RegExp(r'^\d+$').hasMatch(c));
+    return known.isNotEmpty && !known.contains(printed);
+  }
+
   /// TAG-225: the single branch that owns the printed store code, or null.
   static BranchModel? resolveStoreId(String storeId, List<BranchModel> branches) {
     final code = printedStoreCode(storeId);

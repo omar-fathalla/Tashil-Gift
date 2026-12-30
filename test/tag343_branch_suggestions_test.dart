@@ -81,6 +81,17 @@ void main() {
     });
   }
 
+  test('a store number nobody owns yet is still not the named branch', () async {
+    const noCode = (id: 'fathalla_mall', chain: 'فتح الله', name: 'فرع كفر الدوار مول', code: '');
+    expect(await _suggest([_short, noCode], name: 'كفر الدوار', storeId: '245'), isEmpty);
+    // The mall itself, and a short number that may be the till.
+    expect(await _suggest([_short, noCode], name: 'كفر الدوار مول', storeId: '245'), [noCode.id]);
+    expect(await _suggest([_short, noCode], name: 'كفر الدوار', storeId: '3'), [_short.id]);
+    // A code without digits says nothing about the store number.
+    const letters = (id: 'zahran_rsh', chain: 'فتح الله', name: 'رشدي', code: 'ZAH-RSH');
+    expect(await _suggest([letters], name: 'رشدي', storeId: '245'), [letters.id]);
+  });
+
   test('the same name in two chains', () async {
     const other = (id: 'gomla_7', chain: 'جملة ماركت', name: 'كفر الدوار', code: '7');
     expect(await _suggest([_short, other], name: 'كفر الدوار'), [_short.id]);
@@ -119,7 +130,7 @@ void main() {
   });
 
   group('merge', () {
-    Future<Map<String, dynamic>> merge(Map<String, dynamic> branch) async {
+    Future<Map<String, dynamic>> merge(Map<String, dynamic> branch, {String storeId = '245'}) async {
       final db = FakeFirebaseFirestore();
       await db.collection('branches').doc('b').set({
         'retailChainId': 'fathalla',
@@ -127,7 +138,7 @@ void main() {
         'branchName': 'كفر الدوار',
         ...branch,
         'pendingEnrichment': {
-          'storeId': '245',
+          'storeId': storeId,
           'taxNumber': 'new-tax',
           'hotline': '19999',
           'branchAddress': 'new address',
@@ -142,7 +153,7 @@ void main() {
         'branchCode': '116',
         'address': 'old address',
         'receiptSignature': {'storeId': '116', 'taxNumber': 'old-tax'},
-      });
+      }, storeId: '116');
       final sig = b['receiptSignature'] as Map;
       expect(b['branchCode'], '116');
       expect(b['address'], 'old address');
@@ -152,10 +163,19 @@ void main() {
       expect(b.containsKey('pendingEnrichment'), isFalse);
     });
 
-    test('a branch with a code does not get a second store number', () async {
-      final b = await merge({'branchCode': '116'});
+    test('nothing is taken from a receipt with another store number', () async {
+      final b = await merge({'branchCode': '116', 'address': ''});
       expect(b['branchCode'], '116');
-      expect((b['receiptSignature'] as Map)['storeId'], '');
+      expect(b['address'], '');
+      expect(b['receiptSignature'], isNull);
+      expect(b.containsKey('pendingEnrichment'), isFalse);
+    });
+
+    test('a short number is not saved as a store number', () async {
+      final b = await merge({'branchCode': '116'}, storeId: '3');
+      final sig = b['receiptSignature'] as Map;
+      expect(sig['storeId'], '');
+      expect(sig['taxNumber'], 'new-tax');
     });
 
     test('an empty branch takes everything', () async {

@@ -772,8 +772,8 @@ class RetailChainsService {
   ///
   /// [branchId] wins. Without it only the whole name counts, and only when a
   /// single branch has it: «كفر الدوار» is not «كفر الدوار مول». A printed
-  /// store number that already belongs to another branch of the same chain
-  /// means the name was read wrong, so nothing is suggested.
+  /// store number that is not the branch's own, or that belongs to another
+  /// branch of the chain, means the name was read wrong: nothing is suggested.
   static BranchModel? branchForEnrichment(
     List<BranchModel> branches, {
     String branchId = '',
@@ -803,6 +803,7 @@ class RetailChainsService {
       found = named.single;
     }
 
+    if (StoreCodeBranchResolver.contradicts(storeId, found)) return null;
     final printed = StoreCodeBranchResolver.printedStoreCode(storeId);
     final code = printed.isNotEmpty ? printed : storeId.trim().toEnglishDigits().toUpperCase();
     if (code.isEmpty || StoreCodeBranchResolver.codes(found).contains(code)) return found;
@@ -897,12 +898,19 @@ class RetailChainsService {
   }
 
   /// Merges pending enrichment into official branch fields and clears the pending state
-  Future<void> applyBranchEnrichment(String branchId) async {
+  ///
+  /// False when nothing was merged.
+  Future<bool> applyBranchEnrichment(String branchId) async {
     final doc = await _branchesCollection.doc(branchId).get();
-    if (!doc.exists) return;
+    if (!doc.exists) return false;
     final branch = BranchModel.fromFirestore(doc);
     final pe = branch.pendingEnrichment;
-    if (pe == null) return;
+    if (pe == null) return false;
+    // Read from another branch's receipt: none of it belongs here (TAG-343).
+    if (StoreCodeBranchResolver.contradicts(pe.storeId, branch)) {
+      await dismissBranchEnrichment(branchId);
+      return false;
+    }
 
     final existingSig = branch.receiptSignature ?? BranchReceiptSignature(
       storeId: '',
@@ -920,9 +928,8 @@ class RetailChainsService {
     // Only what is missing: a value the branch already has is never replaced.
     String fill(String current, String found) => current.trim().isEmpty ? found : current;
     final noCode = branch.branchCode.isEmpty || branch.branchCode == 'DEF';
-    final storeIdFits = noCode ||
-        StoreCodeBranchResolver.trailingDigits(branch.branchCode) ==
-            StoreCodeBranchResolver.trailingDigits(pe.storeId);
+    // A short number next to a known code may be the till, not the store.
+    final storeIdFits = noCode || StoreCodeBranchResolver.printedStoreCode(pe.storeId).isNotEmpty;
     final updatedSig = existingSig.copyWith(
       storeId: storeIdFits ? fill(existingSig.storeId, pe.storeId) : existingSig.storeId,
       posNumberPattern: fill(existingSig.posNumberPattern, pe.posNumber),
@@ -950,6 +957,7 @@ class RetailChainsService {
       'receiptSignature': updatedSig.toMap(),
       'pendingEnrichment': FieldValue.delete(),
     });
+    return true;
   }
 
   /// Dismisses / deletes a pending enrichment from a branch
@@ -965,8 +973,7 @@ class RetailChainsService {
     int count = 0;
     for (final b in branches) {
       if (b.pendingEnrichment != null && b.pendingEnrichment!.hasActionableData) {
-        await applyBranchEnrichment(b.id);
-        count++;
+        if (await applyBranchEnrichment(b.id)) count++;
       }
     }
     return count;
