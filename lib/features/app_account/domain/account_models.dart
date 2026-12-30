@@ -16,6 +16,7 @@ class AccountCompany {
     this.logoUrl = '',
     required this.role,
     required this.access,
+    this.eventId = '',
   });
 
   factory AccountCompany.fromJson(Map<dynamic, dynamic> json) => AccountCompany(
@@ -24,6 +25,7 @@ class AccountCompany {
     logoUrl: _text(json['logoUrl']),
     role: _text(json['role']),
     access: _text(json['access']),
+    eventId: _text(json['eventId']),
   );
 
   final String slug;
@@ -36,6 +38,14 @@ class AccountCompany {
   /// `ops` may change balances; anything else only looks.
   final String access;
 
+  /// The only campaign the person was given; empty for the whole company. The
+  /// token is locked on it, so every question to Firestore must name it.
+  final String eventId;
+
+  /// The same right: the token the phone holds is still the right one.
+  bool sameRight(AccountCompany other) =>
+      role == other.role && access == other.access && eventId == other.eventId;
+
   bool get canEdit => access == 'ops';
   AccountChoice get choice =>
       role == 'agency_ops' ? AccountChoice.agency : AccountChoice.product;
@@ -46,6 +56,7 @@ class AccountCompany {
     'logoUrl': logoUrl,
     'role': role,
     'access': access,
+    if (eventId.isNotEmpty) 'eventId': eventId,
   };
 }
 
@@ -117,10 +128,11 @@ class OpenAccount {
 
   AccountChoice get choice => company?.choice ?? AccountChoice.marketing;
 
-  /// One set of providers per (type, person, company). The access is in it
-  /// too: a person who may only look now starts from new screens.
+  /// One set of providers per (type, person, company). The access and the
+  /// campaign are in it too: a changed right starts from new screens.
   String get key =>
-      '${choice.name}|$personId|${company?.slug ?? ''}|${company?.access ?? ''}';
+      '${choice.name}|$personId|${company?.slug ?? ''}|${company?.access ?? ''}'
+      '|${company?.eventId ?? ''}';
 }
 
 enum AccountProblem {

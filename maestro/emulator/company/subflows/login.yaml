@@ -11,7 +11,7 @@ tags:
 - extendedWaitUntil:
     visible: ".*البوابة التنفيذية للشركة والـ ROI.*"
     timeout: 90000
-- tapOn: "(?s)اسم المستخدم.*"
+- tapOn: "(?s)رقم الموبايل أو اسم المستخدم.*"
 - eraseText: 60
 - inputText: ${USER}
 - tapOn: "(?s)كلمة المرور.*"

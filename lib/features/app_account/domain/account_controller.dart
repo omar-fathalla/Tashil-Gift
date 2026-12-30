@@ -236,6 +236,7 @@ class AccountController extends ChangeNotifier {
               ...company.toJson(),
               'role': answer['role'],
               'access': answer['access'],
+              'eventId': answer['eventId'],
             });
       _toWipe = company?.slug ?? '';
       _lastSlug = company?.slug;
@@ -291,9 +292,7 @@ class AccountController extends ChangeNotifier {
     final last = _last, profile = _profile;
     if (_busy || last == null || profile == null) return;
     final now = profile.company(last.company?.slug);
-    if (now != null &&
-        now.role == last.company!.role &&
-        now.access == last.company!.access) {
+    if (now != null && now.sameRight(last.company!)) {
       _show(profile, now);
       return notifyListeners();
     }
@@ -345,8 +344,8 @@ class AccountController extends ChangeNotifier {
         _open = _last = null;
         _error = const AccountException(AccountProblem.companyRemoved);
         _stage = AccountStage.choosing;
-      } else if (now.role != open.role || now.access != open.access) {
-        // The token still carries the old access.
+      } else if (!now.sameRight(open)) {
+        // The token still carries the old right.
         _open = null;
         _stage = AccountStage.choosing;
         notifyListeners();

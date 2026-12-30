@@ -169,7 +169,7 @@ class _CompanyManagerPortalScreenState extends ConsumerState<CompanyManagerPorta
   Stream<QuerySnapshot>? _ensureEventsStream(FirebaseFirestore? firestore, {PartnerPortalSession? session}) {
     if (firestore == null) return null;
     // TAG-135: a session locked to one campaign queries that campaign only.
-    final locked = PortalScope.lockedId(session?.lockedEventId);
+    final locked = PortalScope.lockedId(session?.shownEventId(widget.initialEventId));
     // TAG-146: /ep/<id> has no slug in the route; use the session's company.
     final slug = PortalScope.effectiveSlug(widget.companySlug, session?.companySlug);
     // An admin (preview bypass) may still read every campaign unfiltered.
@@ -644,9 +644,7 @@ class _CompanyManagerPortalScreenState extends ConsumerState<CompanyManagerPorta
       );
     }
 
-    final lockedEventId = (portalSession?.lockedEventId != null && portalSession!.lockedEventId!.isNotEmpty)
-        ? portalSession.lockedEventId
-        : null;
+    final lockedEventId = portalSession?.shownEventId(widget.initialEventId);
     final activeEventId = lockedEventId ?? initialEvent?.id ?? widget.initialEventId;
     final navItems = _getNavItems(strings, isAr, isHi);
     final isSystemAdmin = ref.watch(isAdminProvider);
@@ -2406,8 +2404,8 @@ class _CompanyManagerPortalScreenState extends ConsumerState<CompanyManagerPorta
             }
             if (snapshot.hasData) _campaignsWait?.cancel();
             final rawDocs = snapshot.data?.docs ?? [];
-            final lockedId = session?.lockedEventId;
-            final allDocs = (lockedId != null && lockedId.isNotEmpty)
+            final lockedId = session?.shownEventId(widget.initialEventId);
+            final allDocs = (lockedId != null)
                 ? rawDocs.where((d) => d.id == lockedId).toList()
                 : rawDocs;
             return _buildScaffoldContent(

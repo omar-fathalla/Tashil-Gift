@@ -3,20 +3,25 @@
  * company's shared user.
  *
  * portal_people/{uid}          name, phone (E.164), status, credVersion and
- *                              companies: { slug: { role, access } }.
+ *                              companies: { slug: { role, access, eventId? } }
+ *                              and roles, the list of roles in it (for queries).
+ *                              eventId = this campaign only (TAG-321).
  *                              uid = the Firebase Authentication account.
  *                              TAG-323: a branch marketing person has
  *                              kind: "marketing" and branchIds, no company.
  * portal_people_secrets/{uid}  scrypt hash only (portal_secrets.hashPassword).
  * portal_join_requests/{id}    one per person + company + role.
  * portal_invites/{sha256}      an invitation link; the token is never stored.
+ * portal_people_log/{id}       who changed what for whom (TAG-321).
  *
- * Clients can never read or write any of the four (firestore.rules). The
+ * Clients can never read or write any of the five (firestore.rules). The
  * claims live only in the custom token of a login, never on the account, so a
  * phone sign-in made straight against Firebase carries no permission.
  * Nothing here logs a name, a phone, a password or a link.
  */
 const { HttpsError } = require("firebase-functions/v2/https");
+const { FieldValue } = require("firebase-admin/firestore");
+const logger = require("firebase-functions/logger");
 const { RateLimitError, clientKey, consumeRateLimit } = require("./rate_limit");
 const { ROLE_BRAND, ROLE_AGENCY, verifyPassword, dummyVerify } = require("./portal_secrets");
 
@@ -24,6 +29,8 @@ const PEOPLE = "portal_people";
 const PEOPLE_SECRETS = "portal_people_secrets";
 const REQUESTS = "portal_join_requests";
 const INVITES = "portal_invites";
+const PEOPLE_LOG = "portal_people_log";
+const EP_LOCK = "rules_switches/ep_lock";
 
 const MIN_PERSON_PASSWORD = 8;
 const MAX_PERSON_PASSWORD = 128;
@@ -68,7 +75,20 @@ function companyGrant(person, slug) {
   if (!all || typeof all !== "object" || !Object.prototype.hasOwnProperty.call(all, slug)) return null;
   const g = all[slug];
   if (!g || !isRole(g.role)) return null;
-  return { role: g.role, access: g.role === ROLE_AGENCY && g.access === "ops" ? "ops" : "read" };
+  const grant = { role: g.role, access: g.role === ROLE_AGENCY && g.access === "ops" ? "ops" : "read" };
+  if (g.role === ROLE_AGENCY && s(g.eventId)) grant.eventId = s(g.eventId);
+  return grant;
+}
+
+/** The roles in [companies]; kept on the document so a list can filter by one. */
+const rolesOf = (companies) =>
+  [...new Set(Object.values(companies || {}).map((g) => g && g.role).filter(isRole))].sort();
+
+/** One line in the same transaction as the change. No phone, password or link. */
+function logPersonChange(tx, db, { action, personId, name, by, before = null, after = null }) {
+  tx.set(db.collection(PEOPLE_LOG).doc(), {
+    action, personId, name: s(name), by, before, after, at: FieldValue.serverTimestamp(),
+  });
 }
 
 const credVersion = (person) => {
@@ -101,9 +121,10 @@ async function verifyPerson(db, { phone, password }) {
 
 /**
  * The same for one company and role. null = not a person's login (the caller
- * goes on to the shared users).
+ * goes on to the shared users). [eventId] is the link's campaign: a person
+ * given one campaign is refused on another campaign's link.
  */
-async function verifyPersonLogin(db, { phone, password, slug, role }) {
+async function verifyPersonLogin(db, { phone, password, slug, role, eventId = null }) {
   const person = await verifyPerson(db, { phone, password });
   if (!person || person.error) return person;
   const grant = companyGrant(person.data, slug);
@@ -111,7 +132,20 @@ async function verifyPersonLogin(db, { phone, password, slug, role }) {
   if (grant.role !== role) {
     return { error: role === ROLE_BRAND ? "agency_creds_on_brand" : "brand_creds_on_agency" };
   }
-  return { uid: person.uid, name: s(person.data.name), access: grant.access, credentialVersion: credVersion(person.data) };
+  if (grant.eventId && eventId && grant.eventId !== eventId) return { error: "person_other_campaign" };
+  return {
+    uid: person.uid, name: s(person.data.name), access: grant.access, credentialVersion: credVersion(person.data),
+    ...(grant.eventId ? { eventId: grant.eventId } : {}),
+  };
+}
+
+/** For the users page only, so it never fails a login. */
+async function markPersonLogin(db, uid) {
+  try {
+    await db.collection(PEOPLE).doc(uid).update({ lastLoginAt: FieldValue.serverTimestamp() });
+  } catch (e) {
+    logger.warn("portal people: last login not saved", { event: "portal_last_login", uid, code: e && e.code });
+  }
 }
 
 function personTokenSpec(slug, role, person) {
@@ -124,6 +158,8 @@ function personTokenSpec(slug, role, person) {
       portalRole: role,
       credVersion: person.credentialVersion,
       personId: person.uid,
+      // From what the person was given, never from the link.
+      ...(person.eventId ? { lockedEventId: person.eventId } : {}),
     },
   };
 }
@@ -205,7 +241,8 @@ async function limitCalls(db, scope, request) {
 }
 
 module.exports = {
-  PEOPLE, PEOPLE_SECRETS, REQUESTS, INVITES, MIN_PERSON_PASSWORD,
+  PEOPLE, PEOPLE_SECRETS, REQUESTS, INVITES, PEOPLE_LOG, EP_LOCK, MIN_PERSON_PASSWORD,
   s, isRole, egyptMobile, personName, validPersonPassword, accessFor, companyGrant, credVersion,
-  MARKETING, isMarketing, marketingTokenSpec, verifyPerson, verifyPersonLogin, personTokenSpec, personSessionState, assertActivePerson, assertSuperAdmin, limitCalls,
+  MARKETING, isMarketing, marketingTokenSpec,
+  rolesOf, logPersonChange, verifyPerson, verifyPersonLogin, markPersonLogin, personTokenSpec, personSessionState, assertActivePerson, assertSuperAdmin, limitCalls,
 };

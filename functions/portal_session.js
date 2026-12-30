@@ -20,7 +20,7 @@ const { beginAttempt, companyBrand } = require("./partner_portal");
 const { recordLoginSuccess } = require("./login_throttle");
 const {
   PEOPLE, MARKETING, s, egyptMobile, companyGrant, credVersion, isMarketing,
-  marketingTokenSpec, personTokenSpec, verifyPerson, limitCalls,
+  marketingTokenSpec, personTokenSpec, verifyPerson, markPersonLogin, limitCalls,
 } = require("./portal_people");
 
 const no = (reason) => ({ ok: false, reason });
@@ -38,7 +38,7 @@ async function profile(db, person) {
   const companies = grants.flatMap(({ slug, grant }, i) => {
     if (!snaps[i].exists) return [];
     const { name, logoUrl } = companyBrand(snaps[i].data());
-    return [{ slug, name: name || slug, logoUrl, role: grant.role, access: grant.access }];
+    return [{ slug, name: name || slug, logoUrl, ...grant }];
   });
   companies.sort((a, b) => a.name.localeCompare(b.name, "ar") || a.slug.localeCompare(b.slug));
   return { ...base, kind: "company", companies };
@@ -55,6 +55,7 @@ async function login(db, request, { auth }) {
   if (!found) return no("bad_login");
   if (found.error) return no(found.error);
   await recordLoginSuccess({ db, ...attempt });
+  await markPersonLogin(db, found.uid);
   const claims = { personId: found.uid, credVersion: credVersion(found.data) };
   return {
     ...(await profile(db, found.data)),
@@ -96,9 +97,10 @@ async function open(db, request, { auth }) {
   const grant = slug ? companyGrant(person, slug) : null;
   // A company that no longer exists is not in the list, so it does not open either.
   if (!grant || !(await db.collection("companies").doc(slug).get()).exists) return no("company_not_allowed");
-  const spec = personTokenSpec(slug, grant.role, { uid, access: grant.access, credentialVersion: credVersion(person) });
+  // A person given one campaign (eventId) gets it locked in the token.
+  const spec = personTokenSpec(slug, grant.role, { ...grant, uid, credentialVersion: credVersion(person) });
   return {
-    ok: true, kind: "company", companySlug: slug, role: grant.role, access: grant.access,
+    ok: true, kind: "company", companySlug: slug, ...grant,
     customToken: await auth.createCustomToken(spec.uid, spec.claims),
   };
 }

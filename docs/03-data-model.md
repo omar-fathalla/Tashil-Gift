@@ -32,9 +32,10 @@
 | `portal_credentials/{id}` | بيانات دخول البوابات (مش مستخدمة في الكود) | super_admin | super_admin |
 | `portal_secrets/{company__slug__role \| event__id}` | hash باسورد البوابة (scrypt) + اليوزر + `credentialVersion` + `sessionUid` (TAG-70) | ممنوع | ممنوع (السيرفر بس) |
 | `portal_secrets_by_user/{sha256(slug\|role\|user)}` | lookup بيشاور على `portal_secrets` | ممنوع | ممنوع (السيرفر بس) |
-| `portal_people/{uid}` | TAG-319: شخص بحساب لوحده: `name`, `phone` (E.164), `status` = `pending`/`approved`/`disabled`, `credVersion`, `companies: {slug: {role, access}}`. TAG-323: تسويق الفرع `kind: 'marketing'` و`branchIds` ومن غير شركات | ممنوع | ممنوع (السيرفر بس) |
+| `portal_people/{uid}` | TAG-319: شخص بحساب لوحده: `name`, `phone` (E.164), `status` = `pending`/`approved`/`disabled`, `credVersion`, `companies: {slug: {role, access, eventId?}}` (`eventId` = الحملة دي بس، لشركة الدعاية، TAG-321)، `roles` (للبحث بس)، `lastLoginAt`. TAG-323: تسويق الفرع `kind: 'marketing'` و`branchIds` ومن غير شركات | ممنوع | ممنوع (السيرفر بس) |
 | `portal_people_secrets/{uid}` | TAG-319: hash كلمة السر (scrypt) | ممنوع | ممنوع (السيرفر بس) |
 | `portal_join_requests/{id}` | TAG-319: طلب لكل شخص وشركة ونوع: `personId`, `status` = `pending`/`approved`/`rejected`, `approvedSlugs`, `trackHash`. طلب التسويق (TAG-323) `role: 'marketing'` و`branchId` و`approvedBranchIds`. الرقم بيتمسح مع الرفض | ممنوع | ممنوع (السيرفر بس) |
+| `portal_people_log/{id}` | TAG-321: كل اللي السوبر أدمن عمله: `action`, `personId`, `name`, `by`, `byName`, `before`, `after`, `at`. من غير رقم موبايل ولا لينك | ممنوع | ممنوع (السيرفر بس) |
 | `portal_invites/{sha256(token)}` | TAG-319: لينك دعوة: `companySlug`, `role`, `status`, `expiresAt`, `requests` | ممنوع | ممنوع (السيرفر بس) |
 | `portal_access_logs/{id}` | سجل دخول البوابات | الأدمن | الأدمن/الشريك باليوزر المشترك create |
 | `event_drafts/{id}` | مسودات الحملات (C-05) | الأدمن | الأدمن |
