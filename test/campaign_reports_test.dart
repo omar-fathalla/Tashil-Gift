@@ -1,3 +1,4 @@
+import 'package:al_mraay/features/company_portal/domain/portal_branch_filter.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:al_mraay/core/localization/app_strings.dart';
 import 'package:al_mraay/features/admin/domain/event_model.dart';
@@ -65,112 +66,30 @@ void main() {
       expect(fromMap.remainingQuantity, 6);
     });
 
-    test('Branch names normalize variants (فرع سموحة, سموحة, فرع سموحة (الإسكندرية)) into a single canonical branch', () {
-      final canonicalBranches = [
-        'فرع سموحة (الإسكندرية)',
-        'فرع عجمي ستار (الإسكندرية)',
-        'فرع المحلة الكبرى (الغربية)',
-        'شبين الكوم (شبين الكوم)',
-        'عمارات العبور - صلاح سالم (القاهرة)',
-        'المنصورة (المنصورة)',
-      ];
+    test('spellings of one branch count as that branch, by the real index (TAG-341)', () {
+      final index = PortalBranchIndex.build([
+        EventModel(
+          id: 'e',
+          eventName: 'e',
+          targetCompany: 'c',
+          minimumSpend: 0,
+          isAllBranches: false,
+          branchIds: const ['fathalla_102', 'fathalla_418', 'fathalla_103'],
+          branchNames: const ['فرع سموحة (الإسكندرية)', 'فرع عجمي ستار (الإسكندرية)', 'سموحة ميني (الإسكندرية)'],
+        ),
+      ]);
+      String? branch(String name, {String number = ''}) => index
+          .companyBranchOf({'campaignId': 'e', 'branch_detected': name, 'receipt_number': number})
+          ?.id;
 
-      // Simulated detected branches from 5 invoices
-      final invoiceBranchDetections = [
-        'فرع سموحة',
-        'فرع سموحة',
-        'سموحة',
-        'فرع سموحة',
-        'فرع سموحة',
-      ];
-
-      // Aggregation simulation
-      final Map<String, int> branchInvoiceCounts = {};
-      final Map<String, double> branchRevenues = {};
-
-      for (int i = 0; i < invoiceBranchDetections.length; i++) {
-        final raw = invoiceBranchDetections[i];
-        final spend = (i == 2) ? 299.0 : 171.25; // 4 * 171.25 = 685.0 + 299.0 = 984.0
-
-        // Canonical normalization matching logic
-        String matched = raw;
-        for (final c in canonicalBranches) {
-          final normRaw = raw.replaceAll('فرع ', '').replaceAll('ة', 'ه').trim();
-          final normC = c.replaceAll('فرع ', '').replaceAll(RegExp(r'\(.*?\)'), '').replaceAll('ة', 'ه').trim();
-          if (normRaw == normC || normC.contains(normRaw)) {
-            matched = c;
-            break;
-          }
-        }
-
-        branchInvoiceCounts[matched] = (branchInvoiceCounts[matched] ?? 0) + 1;
-        branchRevenues[matched] = (branchRevenues[matched] ?? 0) + spend;
+      for (final name in ['فرع سموحة', 'سموحة', 'فرع سموحه (الإسكندرية)']) {
+        expect(branch(name), 'fathalla_102', reason: name);
       }
-
-      // Must merge all 5 invoices into 1 single unified branch entry
-      expect(branchInvoiceCounts.length, 1);
-      expect(branchInvoiceCounts['فرع سموحة (الإسكندرية)'], 5);
-      expect(branchRevenues['فرع سموحة (الإسكندرية)'], 984.0);
-    });
-
-    test('Store code variations (Store: 418, فرع كود 418, كود 418) normalize and consolidate without rogue branches', () {
-      final canonicalBranches = [
-        'فرع عجمي ستار (الإسكندرية)',
-        'فرع سموحة (الإسكندرية)',
-        'المنتزه (الإسكندرية)',
-      ];
-
-      // Simulated DB branches mapping code 418 to 'فرع عجمي ستار'
-      final dbBranches = [
-        {
-          'branchName': 'فرع عجمي ستار (الإسكندرية)',
-          'branchCode': '418',
-          'storeId': '418',
-        },
-        {
-          'branchName': 'فرع سموحة (الإسكندرية)',
-          'branchCode': '102',
-          'storeId': '102',
-        },
-      ];
-
-      final rawDetections = [
-        {'raw': 'Store: 418', 'spend': 295.0},
-        {'raw': 'فرع كود 418', 'spend': 120.0},
-        {'raw': 'فرع عجمي ستار', 'spend': 55743.0},
-      ];
-
-      final Map<String, double> branchRevenues = {};
-      final Map<String, int> branchCounts = {};
-
-      for (final item in rawDetections) {
-        final raw = item['raw'] as String;
-        final spend = item['spend'] as double;
-
-        // Code matching simulation
-        String effective = raw;
-        final clean = raw.trim();
-        final codeMatch = RegExp(r'\b418\b').hasMatch(clean);
-        if (codeMatch) {
-          final matchedDb = dbBranches.firstWhere((b) => b['branchCode'] == '418');
-          effective = matchedDb['branchName']!;
-        } else {
-          for (final c in canonicalBranches) {
-            if (c.contains(clean) || clean.contains(c)) {
-              effective = c;
-              break;
-            }
-          }
-        }
-
-        branchRevenues[effective] = (branchRevenues[effective] ?? 0.0) + spend;
-        branchCounts[effective] = (branchCounts[effective] ?? 0) + 1;
-      }
-
-      // Must consolidate all 3 transactions into the single canonical branch
-      expect(branchCounts.length, 1);
-      expect(branchCounts['فرع عجمي ستار (الإسكندرية)'], 3);
-      expect(branchRevenues['فرع عجمي ستار (الإسكندرية)'], 55743.0 + 295.0 + 120.0);
+      expect(branch('سموحة ميني'), 'fathalla_103');
+      expect(branch('فرع عجمي ستار'), 'fathalla_418');
+      expect(branch('Store: 418', number: '12/3/418/301226'), 'fathalla_418');
+      // A code alone in the name names no branch for certain.
+      expect(branch('فرع كود 418'), isNull);
     });
 
     test('Excel button label is strictly "Excel" in English across all locales without verbose prefixes', () {
