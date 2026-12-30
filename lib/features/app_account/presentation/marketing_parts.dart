@@ -94,9 +94,7 @@ class MarketingFreshness extends ConsumerWidget {
     if (at == null) return const SizedBox.shrink();
     final strings = AppStrings.of(ref);
     final theme = Theme.of(context);
-    final time = MaterialLocalizations.of(
-      context,
-    ).formatTimeOfDay(TimeOfDay.fromDateTime(at));
+    final time = marketingClock(context, at);
     if (answer.error == null) {
       return Text(
         strings.repBalanceUpdatedAt(time),
