@@ -2,6 +2,7 @@ const { HttpsError } = require("firebase-functions/v2/https");
 const { FieldValue } = require("firebase-admin/firestore");
 const { consumeRateLimit, clientKey, RateLimitError } = require("./rate_limit");
 const { normalizeReceiptNumber, isTransactionClaimed, isAdminCaller, redeemedSummary, LOCKED_MESSAGE_AR } = require("./receipt_duplicate_check");
+const { assertActivePerson } = require("./portal_people");
 const { resolvePaperDoc } = require("./receipt_identity");
 
 /**
@@ -153,6 +154,7 @@ async function replaceReceiptHandler(db, request) {
   if (!isAnon && !isAdmin && role === "partner" && token.lockedEventId && token.lockedEventId !== campaignId) {
     throw new HttpsError("permission-denied", "Not allowed.");
   }
+  if (!isAnon && !isAdmin) await assertActivePerson(db, request.auth, ev.companySlug); // TAG-322
   const uid = request.auth.uid;
   return db.runTransaction(async (tx) => {
     // TAG-234: the second paper of a number printed twice has its own document.

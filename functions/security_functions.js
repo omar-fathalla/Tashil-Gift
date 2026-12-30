@@ -7,6 +7,7 @@
  * cannot write stock counters directly.
  */
 const { onCall, HttpsError } = require("firebase-functions/v2/https");
+const { assertActivePerson } = require("./portal_people");
 const { planConsumingClaim } = require("./consuming_spend_ladder");
 const { exclusiveLadderUnits } = require("./exclusive_spend_ladder");
 const { evaluateClaimEligibility, metRules, ELIGIBILITY_REASONS, REASONS } = require("./campaign_eligibility");
@@ -1860,6 +1861,8 @@ async function decrementCampaignPrizeImpl(request) {
   const data = request.data || {};
   const token = request.auth.token || {};
   const role = callerRole(request);
+  // TAG-322: a stopped person hands out nothing with a token that is still valid.
+  if (role === "partner") await assertActivePerson(admin.firestore(), request.auth, String(token.companySlug || ""));
   return applyCampaignPrizeClaim(admin.firestore(), {
     eventId: data.eventId,
     receiptId: data.receiptId,
