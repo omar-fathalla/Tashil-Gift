@@ -71,9 +71,8 @@ test("a portal reads the branch history of its own company's campaigns only", as
   await assert.rejects(call({ role: "partner", companySlug: "beta" }), other);
   await assert.rejects(call({ role: "partner" }), other);
   await assert.rejects(call({ role: "partner", companySlug: "acme", lockedEventId: "e2" }), other);
-  // The fake has no orderBy: getting that far means the campaign was opened.
   for (const token of [{}, { role: "partner", companySlug: "ACME" }, { role: "partner", companySlug: "acme", lockedEventId: "e1" }]) {
-    await assert.rejects(call(token), /orderBy/);
+    await assert.doesNotReject(call(token));
   }
 });
 

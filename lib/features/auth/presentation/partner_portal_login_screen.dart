@@ -481,7 +481,7 @@ class _PartnerPortalLoginScreenState extends ConsumerState<PartnerPortalLoginScr
                           autocorrect: false,
                           onFieldSubmitted: (_) => _passwordFocus.requestFocus(),
                           decoration: InputDecoration(
-                            labelText: isAr ? 'اسم المستخدم' : 'Username',
+                            labelText: isAr ? 'رقم الموبايل أو اسم المستخدم' : 'Mobile number or username',
                             hintText: isBrandRole
                                 ? 'brand_${widget.companySlug.isNotEmpty ? widget.companySlug : 'company'}'
                                 : 'ops_${widget.companySlug.isNotEmpty ? widget.companySlug : 'company'}',
@@ -494,7 +494,7 @@ class _PartnerPortalLoginScreenState extends ConsumerState<PartnerPortalLoginScr
                           ),
                           validator: (val) {
                             if (val == null || val.trim().isEmpty) {
-                              return isAr ? 'يرجى إدخال اسم المستخدم' : 'Please enter username';
+                              return isAr ? 'اكتب رقم الموبايل أو اسم المستخدم' : 'Enter your mobile number or username';
                             }
                             return null;
                           },
