@@ -5,6 +5,9 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:al_mraay/core/design/bidi.dart';
+import 'package:al_mraay/core/services/e2e_semantics.dart';
+import 'package:al_mraay/features/client_portal/presentation/rep_sign_in_screen.dart';
 import 'package:al_mraay/core/services/camera_recovery.dart';
 import 'package:al_mraay/core/services/firebase_service.dart';
 import 'package:al_mraay/core/theme/app_theme.dart';
@@ -82,6 +85,7 @@ class _Native extends RepQueueNative {
 class _Back implements RepQueueBack {
   final records = <String>[];
   bool on = true;
+  String phone = '01000000482';
   @override
   Future<String?> uid() async => 'rep-anon';
   @override
@@ -91,7 +95,7 @@ class _Back implements RepQueueBack {
   @override
   Future<DateTime?> now() async => DateTime.now();
   @override
-  Future<String?> customerPhone(String captureId) async => '01000000482';
+  Future<String?> customerPhone(String captureId) async => phone;
   @override
   Future<List<Uint8List>> photos(List<String> paths) async => [for (final _ in paths) _photo];
   @override
@@ -341,7 +345,7 @@ void main() {
     await _settle(t, 40, () => queue.items.single.status == RepQueueStatus.arrived);
     expect(back.records.single, endsWith(' 01000000482'));
     expect(queue.items.single.status, RepQueueStatus.arrived);
-    expect(queue.items.single.phone, isNull);
+    expect(queue.items.single.phone, '01000000482', reason: 'TAG-314: on the list until it is closed');
     expect((await fs.collection('receipts_transactions').get()).docs, isEmpty);
     await closeApp(t);
   });
@@ -486,7 +490,7 @@ void main() {
     );
     await openApp(t);
     await tap(t, find.byKey(const ValueKey('rep-queue-card')));
-    await tap(t, find.text(_s.actionWhy), until: _shown(find.text('310')));
+    await tap(t, find.text(_s.actionOpen), until: _shown(find.text('310')));
     expect(find.text('310'), findsOneWidget);
     await tap(
       t,
@@ -512,7 +516,7 @@ void main() {
     await tap(t, find.byKey(const ValueKey('rep-queue-card')));
     // Marking it as seen is still being written when it is removed.
     cipher.slow = const Duration(milliseconds: 300);
-    await t.tap(find.text(_s.actionWhy));
+    await t.tap(find.text(_s.actionOpen));
     await _settle(t, 6);
     await t.tap(find.text(_s.photographAgain));
     await _settle(t, 100);
@@ -564,6 +568,62 @@ void main() {
     await openApp(t);
     expect(find.text(_s.offlineBanner), findsNothing);
     expect(find.byKey(const ValueKey('rep-queue-card')), findsNothing);
+    await closeApp(t);
+  });
+
+  testWidgets('TAG-314: name, full phone and one line for every status', (t) async {
+    await t.runAsync(() async {
+      for (final status in RepQueueStatus.values) {
+        await keepOnDisk(
+          status.name,
+          status: status,
+          name: 'عميل ${status.name}',
+          change: (i) => i.reason = status == RepQueueStatus.refused ? 'الصورة مش واضحة' : null,
+        );
+      }
+      // Kept by an older version: no number on the phone.
+      await queue.store.update('arrived', (i) => i.phone = null);
+    });
+    back.phone = '01000000613';
+    await openApp(t);
+    t.view.physicalSize = const Size(360, 3000);
+    await tap(t, find.byKey(const ValueKey('rep-queue-card')));
+    await _settle(t, 40, _shown(find.text(Bidi.ltr('01000000613'))));
+    for (final status in RepQueueStatus.values) {
+      expect(find.text('عميل ${status.name}'), findsOneWidget, reason: status.name);
+    }
+    expect(find.text(Bidi.ltr('01000000613')), findsOneWidget);
+    expect(find.textContaining('آخر 3'), findsNothing);
+    expect(queue.itemOf('arrived')!.phone, '01000000613');
+    // What is sent on its own is sent by now; the others say what is wrong.
+    for (final line in [
+      'وصلت، ولسه ما اتفحصتش', 'اتقبلت، مستنية العميل ييجي يلعب', 'الفرع مفيهوش رصيد هدايا دلوقتي',
+      'الصورة مش واضحة', 'اترفعت قبل كده', 'وصلت بعد ما الحملة خلصت', 'اتصورت من تسجيل دخول قديم',
+    ]) {
+      expect(find.text(line), findsAtLeastNWidgets(1), reason: line);
+    }
+    expect('${queue.itemOf('arrived')}', isNot(contains('0100')));
+    expect(t.takeException(), isNull);
+    await closeApp(t);
+  });
+
+  testWidgets('TAG-314: signing out keeps the receipts and still sends them', (t) async {
+    await t.runAsync(() async {
+      await keepOnDisk('w', status: RepQueueStatus.waiting);
+      await keepOnDisk('d', status: RepQueueStatus.duplicate);
+    });
+    native.online = false;
+    await openApp(t);
+    await tap(t, find.byKey(const ValueKey(E2eIds.repMenu)));
+    await tap(t, find.byKey(const ValueKey(E2eIds.repSignOut)), until: _shown(find.text('تسجيل خروج؟')));
+    expect(find.textContaining('فيه فاتورة واحدة مستنية'), findsOneWidget);
+    await tap(t, find.text('خروج'), until: _shown(find.byType(RepSignInScreen)));
+    expect(find.byType(RepSignInScreen), findsOneWidget);
+    expect(queue.items, hasLength(2));
+    native.online = true;
+    await t.runAsync(queue.checkOffline);
+    await _settle(t, 40, () => queue.itemOf('w')!.status == RepQueueStatus.arrived);
+    expect(back.records.single, 'w 01000000482');
     await closeApp(t);
   });
 

@@ -6,8 +6,9 @@ import 'rep_access.dart';
 import 'rep_entry.dart';
 
 /// TAG-270: the branch this phone signed in with. [signedIn] is false once the
-/// super admin signed it out; the branch stays, so only the code is typed again.
-typedef RepSignIn = ({RepBranch branch, bool signedIn});
+/// phone was signed out; the branch stays, so only the code is typed again.
+/// [byRep]: the rep chose it, the super admin did not (TAG-314).
+typedef RepSignIn = ({RepBranch branch, bool signedIn, bool byRep});
 
 /// TAG-239: the company the rep app opens on, kept on the phone. TAG-270 adds
 /// the branch sign-in to the same record.
@@ -72,7 +73,11 @@ class RepEntryStore {
     if (raw is! Map) return null;
     final branch = RepBranch.fromJson(raw);
     if (branch.id.isEmpty) return null;
-    return (branch: branch, signedIn: map['signedIn'] == true);
+    return (
+      branch: branch,
+      signedIn: map['signedIn'] == true,
+      byRep: map['signedOutByRep'] == true,
+    );
   }
 
   /// [campaigns]: the running campaigns of the branch by company (TAG-277);
@@ -80,6 +85,7 @@ class RepEntryStore {
   Future<void> saveSignIn(
     RepBranch branch, {
     required bool signedIn,
+    bool byRep = false,
     Map<String, List<String>>? campaigns,
   }) => _change((map) {
     map.addAll({
@@ -88,6 +94,11 @@ class RepEntryStore {
       'campaigns': ?campaigns,
     });
     if (!signedIn) map.remove('campaigns');
+    if (byRep) {
+      map['signedOutByRep'] = true;
+    } else {
+      map.remove('signedOutByRep');
+    }
   });
 
   /// TAG-277: so the next open asks for its campaigns before the server has

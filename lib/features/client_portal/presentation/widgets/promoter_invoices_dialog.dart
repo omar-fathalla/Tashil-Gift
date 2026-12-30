@@ -4,7 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:intl/intl.dart' hide TextDirection;
+import 'package:intl/intl.dart' hide Bidi, TextDirection;
 import 'package:material_ui/material_ui.dart';
 import 'package:http/http.dart' as http;
 
@@ -15,8 +15,11 @@ import '../../../../core/widgets/rep_app_scope.dart';
 import '../../../../core/widgets/saved_data_notice.dart';
 import '../../../../core/design/m3_scope.dart';
 import '../../../../core/design/tokens.dart';
+import '../../../../core/design/bidi.dart';
+import '../../../../core/design/widgets/button_group.dart';
 import '../../../../core/design/widgets/dialogs.dart';
 import '../../../../core/design/widgets/pos_widgets.dart' show EmptyState;
+import '../../../../core/design/widgets/search.dart';
 import '../../../../core/design/widgets/sheets.dart';
 import '../../../../core/design/widgets/snackbars.dart';
 import '../../../../core/design/widgets/summary_card.dart';
@@ -64,6 +67,8 @@ enum PromoterStatusFilter { all, accepted, rejected }
 /// * Branch: with no pinned branch the log opens on [BranchPickView] and
 ///   reads nothing until one is picked; then [BranchHeader] (TAG-236). The
 ///   brand portal's preview keeps its branch chips.
+/// * In the rep app (TAG-314): C-09 [TashilSearch], one connected C-05 button
+///   group for the date and two C-11 chips for the status.
 /// * Filters: C-11 chips (date, status), C-09 search bar, a C-28
 ///   action sheet for «يوم / فترة» and the C-14 date and date range pickers.
 /// * List: C-22 outlined cards; each invoice is a C-23 row (number, time,
@@ -122,7 +127,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
   /// TAG-279: the rep app has short texts; the web link keeps its own.
   bool get _app => RepAppScope.of(context);
 
-  final TextEditingController _searchController = TextEditingController();
+  final SearchController _searchController = SearchController();
   final ScrollController _scrollController = ScrollController();
 
   String? _selectedBranch; // null or empty string means 'All Branches'
@@ -254,6 +259,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
       _loadPinnedBranch();
     }
     _scrollController.addListener(_onScroll);
+    _searchController.addListener(_onSearchText);
     _branchRefreshTimer = Timer.periodic(const Duration(seconds: 60), (_) {
       final h = _history;
       if (mounted && h != null && h.branchName == _selectedBranch && !h.isLoading) _readHistory(h, h.refresh);
@@ -960,6 +966,21 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
     return parsedInvoices;
   }
 
+  /// [query] in lower case with English digits.
+  static bool _matchesSearch(Map<String, dynamic> inv, String query) {
+    if (query.isEmpty) return true;
+    String text(Object? v) => (v ?? '').toString().trim().toLowerCase();
+    return text(inv['receipt_number']).contains(query) ||
+        text(inv['customerPhone'] ?? inv['customer_phone']).toEnglishDigits().contains(query) ||
+        text(inv['customerName'] ?? inv['customer_name']).contains(query) ||
+        text(inv['receipt_date']).contains(query) ||
+        text(inv['canonical_branch']).contains(query) ||
+        text(inv['raw_branch']).contains(query) ||
+        text(inv['store_chain_detected'] ?? inv['retail_chain_name']).contains(query);
+  }
+
+  static String _searchText(String typed) => typed.trim().toLowerCase().toEnglishDigits();
+
   /// [staff] is null for a rep and in the portal's preview.
   Widget _buildLog({
     required BuildContext context,
@@ -988,11 +1009,12 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
     }
 
     // 4. Apply Search & Filters
-    final searchQuery = _searchController.text.trim().toLowerCase().toEnglishDigits();
+    final searchQuery = _searchText(_searchController.text);
 
     final branchFromServer = staff != null && staff.view.branchIds.isNotEmpty;
 
-    final inScope = campaignInvoices.where((inv) {
+    // The picked branch and period, whatever is typed.
+    final inPeriod = campaignInvoices.where((inv) {
       // 1. Strict Branch Filter (Exact Canonical Match)
       final canonicalBranch = (inv['canonical_branch'] ?? '').toString();
       if (!branchFromServer && _selectedBranch != null && _selectedBranch!.isNotEmpty) {
@@ -1007,35 +1029,9 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
         return false;
       }
 
-      // 3. Search Query Filter
-      if (searchQuery.isNotEmpty) {
-        final rawBranch = (inv['raw_branch'] ?? '').toString();
-        final storeChain = (inv['store_chain_detected'] ?? inv['retail_chain_name'] ?? '').toString().trim();
-        final receiptNumber = (inv['receipt_number'] ?? '').toString().trim().toLowerCase();
-        final customerPhone = (inv['customerPhone'] ?? inv['customer_phone'] ?? '').toString().trim();
-        final customerName = (inv['customerName'] ?? inv['customer_name'] ?? '').toString().trim().toLowerCase();
-        final receiptDate = (inv['receipt_date'] ?? '').toString().trim().toLowerCase();
-
-        final matchesReceipt = receiptNumber.contains(searchQuery);
-        final matchesPhone = customerPhone.toEnglishDigits().contains(searchQuery);
-        final matchesName = customerName.contains(searchQuery);
-        final matchesDate = receiptDate.contains(searchQuery);
-        final matchesBranch = canonicalBranch.toLowerCase().contains(searchQuery) ||
-            rawBranch.toLowerCase().contains(searchQuery);
-        final matchesStore = storeChain.toLowerCase().contains(searchQuery);
-
-        if (!matchesReceipt &&
-            !matchesPhone &&
-            !matchesName &&
-            !matchesDate &&
-            !matchesBranch &&
-            !matchesStore) {
-          return false;
-        }
-      }
-
       return true;
     }).toList();
+    final inScope = inPeriod.where((inv) => _matchesSearch(inv, searchQuery)).toList();
     final filteredInvoices =
         inScope.where((inv) => _matchesStatusFilter(inv['is_computed_valid'] as bool?)).toList();
 
@@ -1105,6 +1101,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
       filters: _buildFilterControls(
         context: context,
         strings: strings,
+        searchable: inPeriod,
         availableBranches: canonicalBranches,
         branchCounts: branchInvoiceCounts,
         totalCount: campaignInvoices.length,
@@ -1306,7 +1303,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
         icon: Icons.receipt_long_rounded,
         title: strings.repLogShown,
         labels: [
-          if (_pinnedBranch != null && _pinnedBranch!.isNotEmpty)
+          if (!_app && _pinnedBranch != null && _pinnedBranch!.isNotEmpty)
             SummaryLabel(
               _pinnedBranch!,
               container: scheme.secondaryContainer,
@@ -1315,10 +1312,11 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
         ],
         trailingValue: strings.repLogCount(filteredCount, app: _app),
         facts: [
-          if (rejected != null)
+          // The app has it on its filter, just below.
+          if (rejected != null && !_app)
             SummaryFact(
               label: strings.repLogRejectedFilter,
-              value: _app ? rejected : strings.repLogRejectedCount(rejected),
+              value: strings.repLogRejectedCount(rejected),
               icon: Icons.cancel_rounded,
             ),
           if (sales != null)
@@ -1336,6 +1334,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
   Widget _buildFilterControls({
     required BuildContext context,
     required AppStrings strings,
+    required List<Map<String, dynamic>> searchable,
     required List<String> availableBranches,
     required Map<String, int> branchCounts,
     required int totalCount,
@@ -1410,23 +1409,145 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
           // 2. Search (C-09)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.lg),
-            child: _buildSearchField(strings),
+            child: _app ? _buildAppSearch(strings, searchable) : _buildSearchField(strings),
           ),
           const SizedBox(height: TashilSpacing.md),
 
           // 3. Date and status (C-11)
-          chipRow(_buildDateFilterChips(context, strings, isAr)),
-          const SizedBox(height: TashilSpacing.sm),
-          chipRow(_buildStatusFilterChips(strings, acceptedCount, rejectedCount, isAr)),
+          if (_app) ...[
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.lg),
+              child: _buildDateGroup(context, strings, isAr),
+            ),
+            const SizedBox(height: TashilSpacing.sm),
+            chipRow([
+              _buildStatusToggle(
+                '${strings.repLogAcceptedFilter(app: true)} $acceptedCount',
+                PromoterStatusFilter.accepted,
+              ),
+              _buildStatusToggle(
+                '${strings.repLogRejectedFilter} $rejectedCount',
+                PromoterStatusFilter.rejected,
+              ),
+            ]),
+          ] else ...[
+            chipRow(_buildDateFilterChips(context, strings, isAr)),
+            const SizedBox(height: TashilSpacing.sm),
+            chipRow(_buildStatusFilterChips(strings, acceptedCount, rejectedCount, isAr)),
+          ],
         ],
       ),
     );
   }
 
+  /// TAG-314: the kit's own search. It looks in the receipts already on the
+  /// page; what is chosen or typed then filters the list.
+  Widget _buildAppSearch(AppStrings strings, List<Map<String, dynamic>> searchable) {
+    return TashilSearch(
+      controller: _searchController,
+      hintText: strings.repLogSearch(app: true),
+      flat: true,
+      clearable: true,
+      texts: TashilSearchTexts(
+        recent: strings.repLogRecent,
+        removeRecent: strings.repLogRemoveRecent,
+        clear: strings.repLogClear,
+        noResults: strings.repLogNoResults,
+        results: strings.repLogResults,
+      ),
+      search: (typed, _) {
+        final query = _searchText(typed);
+        String text(Object? v) => (v ?? '').toString().trim();
+        return [
+          SearchResultGroup('', [
+            for (final inv in searchable)
+              if (_matchesStatusFilter(inv['is_computed_valid'] as bool?) && _matchesSearch(inv, query))
+                () {
+                  final name = text(inv['customerName'] ?? inv['customer_name']);
+                  final phone = text(inv['customerPhone'] ?? inv['customer_phone']);
+                  final number = text(inv['receipt_number']);
+                  final lines = [number, name, phone].where((s) => s.isNotEmpty).toList();
+                  return SearchResult(
+                    leading: const Icon(Icons.receipt_long_rounded),
+                    title: lines.firstOrNull ?? '',
+                    subtitle: lines.length < 2 ? null : lines.skip(1).map(Bidi.auto).join(' · '),
+                  );
+                }(),
+          ]),
+        ];
+      },
+    );
+  }
+
+  String _lastSearch = '';
+
+  /// The app's search is a page of its own, so the list follows its text.
+  void _onSearchText() {
+    if (!mounted || !_app || _searchController.text == _lastSearch) return;
+    setState(() {
+      _lastSearch = _searchController.text;
+      _displayedCount = _pageSize;
+    });
+  }
+
+  /// TAG-314: one connected group; the date button carries the chosen day.
+  Widget _buildDateGroup(BuildContext context, AppStrings strings, bool isAr) {
+    return ButtonGroup<PromoterDateFilter>(
+      key: const ValueKey('promoter_invoices_dates'),
+      variant: ButtonGroupVariant.connected,
+      expand: true,
+      selected: {_dateFilter},
+      // Also for the button already on: the date can be changed again.
+      onPressed: (filter) {
+        if (filter == PromoterDateFilter.custom) {
+          _showAnimatedDateSelectionSheet(context: context, strings: strings, isAr: isAr);
+        } else {
+          _setDateFilter(filter);
+        }
+      },
+      items: [
+        ButtonGroupItem(value: PromoterDateFilter.today, label: strings.repLogToday(app: true)),
+        ButtonGroupItem(
+          value: PromoterDateFilter.custom,
+          label: _customDateLabel ?? strings.repLogDate(app: true),
+          flex: _customDateLabel == null ? 1 : 2,
+        ),
+        ButtonGroupItem(value: PromoterDateFilter.all, label: strings.repLogAllDays(app: true)),
+      ],
+    );
+  }
+
+  void _setDateFilter(PromoterDateFilter filter) => setState(() {
+        _dateFilter = filter;
+        _customSelectedDate = null;
+        _customSelectedRange = null;
+        _displayedCount = _pageSize;
+      });
+
+  /// The chosen day or range, or null.
+  String? get _customDateLabel {
+    if (_customSelectedDate case final day?) return DateFormat('dd/MM/yyyy').format(day);
+    if (_customSelectedRange case final range?) {
+      final format = DateFormat('dd/MM');
+      return '${format.format(range.start)} - ${format.format(range.end)}';
+    }
+    return null;
+  }
+
+  /// Neither chosen means both; a second tap goes back to that.
+  Widget _buildStatusToggle(String label, PromoterStatusFilter filter) => FilterChip(
+        label: Text(label),
+        selected: _statusFilter == filter,
+        onSelected: (on) => setState(() {
+          _statusFilter = on ? filter : PromoterStatusFilter.all;
+          _displayedCount = _pageSize;
+        }),
+      );
+
   Widget _buildSearchField(AppStrings strings) {
     return SearchBar(
       controller: _searchController,
-      hintText: strings.repLogSearch(app: _app),
+      hintText: strings.repLogSearch(),
       leading: const Icon(Icons.search_rounded),
       trailing: [
         if (_searchController.text.isNotEmpty)
@@ -1462,7 +1583,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
       ),
       _buildCustomDateChip(context: context, strings: strings, isAr: isAr),
       _buildDateChip(
-        label: strings.repLogAllDays,
+        label: strings.repLogAllDays(),
         filter: PromoterDateFilter.all,
       ),
     ];
@@ -1477,14 +1598,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
       avatar: icon != null ? Icon(icon) : null,
       label: Text(label),
       selected: _dateFilter == filter,
-      onSelected: (selected) {
-        setState(() {
-          _dateFilter = filter;
-          _customSelectedDate = null;
-          _customSelectedRange = null;
-          _displayedCount = _pageSize;
-        });
-      },
+      onSelected: (_) => _setDateFilter(filter),
     );
   }
 
@@ -1496,16 +1610,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
     required bool isAr,
   }) {
     final isCustomActive = _dateFilter == PromoterDateFilter.custom;
-    String customLabel;
-    if (_customSelectedDate != null) {
-      customLabel = DateFormat('dd/MM/yyyy').format(_customSelectedDate!);
-    } else if (_customSelectedRange != null) {
-      final s = DateFormat('dd/MM').format(_customSelectedRange!.start);
-      final e = DateFormat('dd/MM').format(_customSelectedRange!.end);
-      customLabel = '$s - $e';
-    } else {
-      customLabel = strings.repLogDate(app: _app);
-    }
+    final customLabel = _customDateLabel ?? strings.repLogDate();
     final hasCustomValue =
         isCustomActive && (_customSelectedDate != null || _customSelectedRange != null);
 
@@ -1516,14 +1621,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
       showCheckmark: false,
       deleteIcon: const Icon(Icons.close_rounded),
       onDeleted: hasCustomValue
-          ? () {
-              setState(() {
-                _dateFilter = PromoterDateFilter.today;
-                _customSelectedDate = null;
-                _customSelectedRange = null;
-                _displayedCount = _pageSize;
-              });
-            }
+          ? () => _setDateFilter(PromoterDateFilter.today)
           : null,
       onSelected: (_) => _showAnimatedDateSelectionSheet(
         context: context,
@@ -1607,7 +1705,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
     return [
       _buildStatusChip(label: strings.all, filter: PromoterStatusFilter.all, count: null),
       _buildStatusChip(
-        label: strings.repLogAcceptedFilter(app: _app),
+        label: strings.repLogAcceptedFilter(),
         filter: PromoterStatusFilter.accepted,
         count: acceptedCount,
         icon: Icons.check_circle_rounded,
@@ -1850,7 +1948,8 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
                     ),
                     if (_staff != null && _branchesHaveIds && (data['branch_id'] ?? '').toString().trim().isEmpty)
                       _detail(context, Icons.wrong_location_outlined, strings.receiptWithoutBranch, color: scheme.error),
-                    if (branch.isNotEmpty || storeChain.isNotEmpty)
+                    // TAG-314: on the rep's own branch the name says nothing new.
+                    if (!_onOwnBranch && (branch.isNotEmpty || storeChain.isNotEmpty))
                       _detail(
                         context,
                         Icons.storefront_rounded,

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/localization/rep_label.dart';
+import '../../../../core/widgets/rep_app_scope.dart';
 import '../../../../core/design/tokens.dart';
 import '../../../../core/localization/app_strings.dart';
 import '../../../company_portal/domain/portal_branch_filter.dart';
@@ -67,6 +68,7 @@ class _BranchPickViewState extends State<BranchPickView> {
         SearchBar(
           key: const ValueKey('branch_first_search'),
           hintText: strings.portalBranchSearch,
+          elevation: RepAppScope.of(context) ? const WidgetStatePropertyAll(0) : null,
           leading: const Icon(Icons.search_rounded),
           onChanged: (v) => setState(() => _query = v),
         ),

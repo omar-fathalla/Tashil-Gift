@@ -88,6 +88,10 @@ class _CampaignBriefDialogState extends ConsumerState<CampaignBriefDialog> {
   List<BranchModel> _dbBranches = const [];
   bool _branchesRequested = false;
 
+  /// TAG-311: the offers whose whole product list the rep opened, by place and
+  /// id: two offers of a campaign can have the same id.
+  final Set<String> _openProductLists = {};
+
   /// Loads branch docs once (only for multi-chain campaigns) so chain
   /// membership is resolved by branch ID instead of by name.
   void _ensureDbBranches(EventModel event) {
@@ -272,14 +276,14 @@ class _CampaignBriefDialogState extends ConsumerState<CampaignBriefDialog> {
               ),
             )
           else
-            ...rules.map(
-              (rule) => _buildRuleCard(
+            for (final (index, rule) in rules.indexed)
+              _buildRuleCard(
                 context: context,
                 strings: strings,
                 rule: rule,
+                index: index,
                 currencySymbol: currencySymbol,
               ),
-            ),
           // TAG-289: in the app the first card already has the branches and the
           // minimum spend.
           if (!RepAppScope.of(context)) ...[
@@ -464,12 +468,20 @@ class _CampaignBriefDialogState extends ConsumerState<CampaignBriefDialog> {
                     title: Text(strings.repGuideAllBranches),
                   ),
                 for (final g in groups)
-                  _buildOrganizationTile(
-                    context: context,
-                    orgName: g.key,
-                    branches: g.value,
-                    strings: strings,
-                  ),
+                  if (app && g.value.isNotEmpty)
+                    _buildChainTile(
+                      context: context,
+                      chain: g.key,
+                      branches: g.value,
+                      strings: strings,
+                    )
+                  else
+                    _buildOrganizationTile(
+                      context: context,
+                      orgName: g.key,
+                      branches: g.value,
+                      strings: strings,
+                    ),
               ],
             ),
           ),
@@ -532,6 +544,106 @@ class _CampaignBriefDialogState extends ConsumerState<CampaignBriefDialog> {
     );
   }
 
+  /// TAG-311, app only: a chain is one closed row with its branch count; a tap
+  /// opens its branches, one per line. The key keeps an open chain open when
+  /// the campaign or the branch docs arrive again.
+  Widget _buildChainTile({
+    required BuildContext context,
+    required String chain,
+    required List<String> branches,
+    required AppStrings strings,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    return ExpansionTile(
+      key: PageStorageKey('rep_guide_chain_$chain'),
+      shape: const Border(),
+      leading: CircleAvatar(
+        backgroundColor: scheme.primary,
+        foregroundColor: scheme.onPrimary,
+        child: const Icon(Icons.business_rounded),
+      ),
+      // The count goes under a long name instead of squeezing it.
+      title: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: TashilSpacing.sm,
+        children: [
+          Text(chain),
+          Text(
+            strings.repGuideBranchCount(branches.length),
+            style: Theme.of(context).textTheme.labelMedium,
+          ),
+        ],
+      ),
+      childrenPadding: const EdgeInsetsDirectional.fromSTEB(
+        TashilSpacing.xl,
+        0,
+        TashilSpacing.lg,
+        TashilSpacing.md,
+      ),
+      children: [for (final b in branches) _bullet(context, b)],
+    );
+  }
+
+  /// One line of a list, with a dot before it.
+  Widget _bullet(BuildContext context, String text) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: TashilSpacing.xs),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '•',
+            semanticsLabel: '',
+            style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.primary),
+          ),
+          const SizedBox(width: TashilSpacing.sm),
+          Expanded(
+            child: Text(
+              text,
+              style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// TAG-311, app only: the condition as lines, the amount first and then one
+  /// product per line. A long list shows the first few and a button for the
+  /// rest, built only when it is opened.
+  Widget _buildConditionLines(
+    BuildContext context,
+    AppStrings strings,
+    String offerKey,
+    RuleConditionLines lines,
+  ) {
+    final textTheme = Theme.of(context).textTheme;
+    final open = _openProductLists.contains(offerKey);
+    final long = lines.items.length > _shortListLength;
+    final shown = long && !open ? lines.items.take(_shortListLength) : lines.items;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(lines.amount, style: textTheme.bodyMedium),
+        const SizedBox(height: TashilSpacing.xs),
+        Text(lines.listTitle, style: textTheme.labelMedium),
+        for (final item in shown) _bullet(context, item),
+        if (long)
+          TextButton(
+            key: ValueKey('rep_guide_products_$offerKey'),
+            onPressed: () => setState(
+              () => open ? _openProductLists.remove(offerKey) : _openProductLists.add(offerKey),
+            ),
+            child: Text(
+              open ? strings.repGuideShowLess : strings.repGuideShowAll(lines.items.length),
+            ),
+          ),
+      ],
+    );
+  }
+
   /// A list-style row (C-23 layout: leading, title, supporting text) that
   /// keeps every text as its own semantics node. `ListTile` merges its texts
   /// into one, and the delegate journeys (Maestro on web) look for some of
@@ -542,6 +654,7 @@ class _CampaignBriefDialogState extends ConsumerState<CampaignBriefDialog> {
     required String title,
     String? subtitle,
     Widget? subtitleWidget,
+    CrossAxisAlignment alignment = CrossAxisAlignment.center,
   }) {
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
@@ -551,6 +664,7 @@ class _CampaignBriefDialogState extends ConsumerState<CampaignBriefDialog> {
         vertical: TashilSpacing.md,
       ),
       child: Row(
+        crossAxisAlignment: alignment,
         children: [
           IconTheme.merge(
             data: IconThemeData(color: scheme.onSurfaceVariant),
@@ -581,6 +695,7 @@ class _CampaignBriefDialogState extends ConsumerState<CampaignBriefDialog> {
     required BuildContext context,
     required AppStrings strings,
     required PromotionalRuleItem rule,
+    required int index,
     required String currencySymbol,
   }) {
     final isExplicitVoucher = rule.rewardType == 'voucher' ||
@@ -595,6 +710,7 @@ class _CampaignBriefDialogState extends ConsumerState<CampaignBriefDialog> {
 
     final isVoucher = isExplicitVoucher && !isExplicitProduct;
     final app = RepAppScope.of(context);
+    final lines = app ? ruleConditionLines(strings, rule, currencySymbol) : null;
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
 
@@ -628,6 +744,9 @@ class _CampaignBriefDialogState extends ConsumerState<CampaignBriefDialog> {
             leading: const Icon(Icons.shopping_cart_outlined),
             title: strings.repGuideCondition(app: app),
             subtitle: ruleConditionText(strings, rule, currencySymbol, app: app),
+            subtitleWidget:
+                lines == null ? null : _buildConditionLines(context, strings, '$index:${rule.id}', lines),
+            alignment: lines == null ? CrossAxisAlignment.center : CrossAxisAlignment.start,
           ),
           _row(
             context,
@@ -744,6 +863,8 @@ String ruleRewardText(AppStrings strings, PromotionalRuleItem rule, {bool app = 
   return reward;
 }
 
+String _money(double v) => v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(2);
+
 final _countedItems = RegExp(r'^\d+ صنف( \S+)* محدد من الكتالوج$');
 
 /// TAG-131: the rep guide's condition line. A spend rule shows its amount, and
@@ -754,7 +875,6 @@ String ruleConditionText(
   String currencySymbol, {
   bool app = false,
 }) {
-  String money(double v) => v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(2);
   var trigger = rule.triggerProduct.trim();
   // TAG-279: the editor writes «N صنف محدد من الكتالوج» for more than 3 picked
   // items. That is a count, not a product name; a real name always stays.
@@ -771,14 +891,14 @@ String ruleConditionText(
   }
   if (rule.isSpendBased && app) {
     return rule.hasSpendRange
-        ? strings.repGuideSpendRangeShort(money(rule.minSpend), money(rule.maxSpend!), currencySymbol, products)
-        : strings.repGuideSpendFromShort(money(rule.minSpend), currencySymbol, products);
+        ? strings.repGuideSpendRangeShort(_money(rule.minSpend), _money(rule.maxSpend!), currencySymbol, products)
+        : strings.repGuideSpendFromShort(_money(rule.minSpend), currencySymbol, products);
   }
   if (rule.isSpendBased) {
     if (rule.hasSpendRange) {
-      return strings.repGuideSpendRange(money(rule.minSpend), money(rule.maxSpend!), currencySymbol, products);
+      return strings.repGuideSpendRange(_money(rule.minSpend), _money(rule.maxSpend!), currencySymbol, products);
     }
-    return strings.repGuideSpendFrom(money(rule.minSpend), currencySymbol, products);
+    return strings.repGuideSpendFrom(_money(rule.minSpend), currencySymbol, products);
   }
   if (rule.isCombo) return strings.repGuideBuyQuantityOf(rule.minQuantity, products);
   // No trigger and no list: the TAG-134 text («N قطعة من منتجات العرض»).
@@ -786,3 +906,93 @@ String ruleConditionText(
   return strings.repGuideBuyQuantityOf(rule.minQuantity, products);
 }
 
+/// TAG-311: how many products an offer shows before «الكل».
+const _shortListLength = 5;
+
+/// TAG-311: the app's condition in parts, instead of one long sentence.
+@visibleForTesting
+class RuleConditionLines {
+  final String amount;
+  final String listTitle;
+  final List<String> items;
+
+  const RuleConditionLines(this.amount, this.listTitle, this.items);
+}
+
+/// Null when the rule has nothing to list (no names, or its products live
+/// outside the campaign document): [ruleConditionText] is shown then.
+@visibleForTesting
+RuleConditionLines? ruleConditionLines(
+  AppStrings strings,
+  PromotionalRuleItem rule,
+  String currencySymbol,
+) {
+  final brands = [
+    if (rule.isCombo)
+      for (final b in rule.requiredBrands)
+        if (b.trim().isNotEmpty) b.trim(),
+  ];
+  // «Every company product except ...» is not a list of names either.
+  final unlisted = rule.isSetBacked || rule.productScope != null;
+  final items = brands.isNotEmpty
+      ? brands
+      : unlisted
+          ? const <String>[]
+          : ruleProductNames(rule);
+  if (items.isEmpty) return null;
+
+  final amount = !rule.isSpendBased
+      ? strings.repGuideBuyPieces(rule.minQuantity)
+      : rule.hasSpendRange
+          ? strings.repGuideSpendRangeAmount(_money(rule.minSpend), _money(rule.maxSpend!), currencySymbol)
+          : strings.repGuideSpendAmount(_money(rule.minSpend), currencySymbol);
+
+  // The admin's own words («كل منتجات كلير») stay. The editor's «a، b، c» or
+  // «N صنف محدد من الكتالوج» only repeats the list below it.
+  final trigger = rule.triggerProduct.trim();
+  final ownWords = trigger.isNotEmpty &&
+      !_countedItems.hasMatch(trigger) &&
+      !_onlyRepeats(trigger, rule.selectedProductNames);
+  final title = rule.isCombo
+      ? strings.repGuideAllTogether
+      : ownWords
+          ? strings.repGuideFromProducts(trigger)
+          : strings.repGuideFromThese;
+  return RuleConditionLines(amount, title, items);
+}
+
+bool _onlyRepeats(String text, List<String> names) {
+  final longestFirst = [
+    for (final n in names)
+      if (n.trim().isNotEmpty) n.trim(),
+  ]..sort((a, b) => b.length.compareTo(a.length));
+  var rest = text;
+  for (final n in longestFirst) {
+    rest = rest.replaceAll(n, '');
+  }
+  return rest.replaceAll(RegExp(r'[\s،,]'), '').isEmpty;
+}
+
+/// One name per barcode, so the extra spellings of a product (TAG-256) are not
+/// shown as products. Brands are never in this list. Names and barcodes that
+/// do not line up can't be paired: every different name is kept.
+@visibleForTesting
+List<String> ruleProductNames(PromotionalRuleItem rule) {
+  final names = [for (final n in rule.selectedProductNames) n.trim()];
+  final barcodes = [for (final b in rule.selectedBarcodes) b.trim()];
+  if (names.length != barcodes.length) {
+    return {...names.where((n) => n.isNotEmpty)}.toList();
+  }
+  final letter = RegExp(r'\p{L}', unicode: true);
+  final byBarcode = <String, String>{};
+  for (var i = 0; i < names.length; i++) {
+    if (names[i].isEmpty) continue;
+    final key = barcodes[i].isEmpty ? 'name:${names[i]}' : barcodes[i];
+    final kept = byBarcode[key];
+    // «15225» is a misread price; the product's real name wins over it.
+    if (kept == null || (!letter.hasMatch(kept) && letter.hasMatch(names[i]))) {
+      byBarcode[key] = names[i];
+    }
+  }
+  return {...byBarcode.values}.toList();
+}

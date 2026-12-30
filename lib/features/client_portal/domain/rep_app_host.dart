@@ -9,6 +9,7 @@ class RepAppHost {
   const RepAppHost({
     required this.onLoadState,
     required this.onChangeCompany,
+    this.onSignOut,
     this.page,
     this.activity,
     this.queue,
@@ -29,6 +30,12 @@ class RepAppHost {
   /// the phone stays signed in until another code works.
   final VoidCallback onChangeCompany;
 
+  /// TAG-314: the rep signs out, after agreeing to it. Null when the phone was
+  /// not signed in with a branch code. The server is asked first, so nobody is
+  /// left outside without internet; [leave] is asked last, and when it says no
+  /// the page stays as it is.
+  final Future<RepSignOutResult> Function(bool Function() leave)? onSignOut;
+
   /// TAG-270: how the app asks the open rep screen if it may be closed.
   final RepPageProbe? page;
 
@@ -38,6 +45,8 @@ class RepAppHost {
   /// Receipts taken with no network (TAG-271).
   final RepQueue? queue;
 }
+
+enum RepSignOutResult { done, offline, busy }
 
 /// TAG-270: the rep screen sets [isIdle]; the app reads it before it signs a
 /// stopped phone out, so a scan, a game or a typed customer is never cut off.

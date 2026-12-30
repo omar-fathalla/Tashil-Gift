@@ -1,15 +1,18 @@
 // TAG-279: short texts in the app's receipts log and guide, full translations
 // in English and Hindi, and the web link's Arabic exactly as it was.
+import 'package:al_mraay/core/constants/app_version_config.dart';
 import 'package:al_mraay/core/design/app_localizations.dart' show WesternDigitsMaterialLocalizations;
 import 'package:al_mraay/core/localization/app_strings.dart';
 import 'package:al_mraay/core/localization/locale_provider.dart';
 import 'package:al_mraay/core/services/firebase_service.dart';
 import 'package:al_mraay/core/widgets/rep_app_scope.dart';
 import 'package:al_mraay/features/admin/domain/event_model.dart';
+import 'package:al_mraay/features/client_portal/domain/rep_branch_store.dart';
 import 'package:al_mraay/features/client_portal/presentation/widgets/campaign_brief_dialog.dart';
 import 'package:al_mraay/features/client_portal/presentation/widgets/promoter_invoices_dialog.dart';
 import 'package:al_mraay/features/client_portal/presentation/widgets/receipt_issue_dialog.dart' show refusalTitles;
 import 'package:al_mraay/features/client_portal/presentation/widgets/rep_app_menu.dart';
+import 'package:al_mraay/features/company_portal/domain/portal_branch_filter.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:firebase_auth_mocks/firebase_auth_mocks.dart';
@@ -79,8 +82,9 @@ EventModel _wheel({required bool allBranches, String chain = 'Fathalla'}) => Eve
     );
 
 Future<void> _show(WidgetTester t, String lang, Widget child,
-    {bool app = true, bool rows = true, List<String> reasons = const []}) async {
+    {bool app = true, bool rows = true, bool ownBranch = false, List<String> reasons = const []}) async {
   SharedPreferences.setMockInitialValues({});
+  if (ownBranch) await RepBranchStore().save(const PortalBranchOption(id: 'b1', name: 'Smouha'), RepBranchStore.indexFor([_event]), [_event]);
   t.view.physicalSize = const Size(412, 2600);
   t.view.devicePixelRatio = 1;
   addTearDown(t.view.reset);
@@ -170,8 +174,9 @@ Future<void> _tap(WidgetTester t, Finder f) async {
   await t.pumpAndSettle();
 }
 
-Future<void> _allDays(WidgetTester t, String lang) async {
-  await _tap(t, find.widgetWithText(FilterChip, AppStrings(lang).repLogAllDays).first);
+Future<void> _allDays(WidgetTester t, String lang, {bool app = true}) async {
+  final label = AppStrings(lang).repLogAllDays(app: app);
+  await _tap(t, app ? find.text(label) : find.widgetWithText(FilterChip, label).first);
 }
 
 void main() {
@@ -180,7 +185,7 @@ void main() {
       testWidgets('log and guide have one language ($lang, app: $app)', (t) async {
         await _show(t, lang, PromoterInvoicesDialog(event: _event), app: app);
         _expectTranslated(t, lang);
-        await _allDays(t, lang);
+        await _allDays(t, lang, app: app);
         for (final id in ['R1', 'R2', 'R3']) {
           expect(find.text(id), findsOneWidget);
         }
@@ -207,6 +212,11 @@ void main() {
     expect(find.text('3 فواتير'), findsOneWidget);
     expect(find.text('مقبولة'), findsNWidgets(2));
     expect(find.text('مرفوضة'), findsOneWidget);
+    // TAG-314: one row for the date, one for the status, nothing twice.
+    expect(find.text('الكل'), findsNothing);
+    expect(find.byType(FilterChip), findsNWidgets(2));
+    expect(find.text('المقبولة 2'), findsOneWidget);
+    expect(find.text('المرفوضة 1'), findsOneWidget);
     expect(find.text('سبب الرفض'), findsOneWidget);
     final time = _texts(t).firstWhere((s) => s.contains('52'));
     expect(time, matches(RegExp('^\u2066\\d\\d/\\d\\d/\\d{4}\u2069 · 7:52 م\$')));
@@ -226,9 +236,72 @@ void main() {
     await _show(t, 'ar', PromoterInvoicesDialog(event: _event), rows: false);
     await _allDays(t, 'ar');
     expect(find.text('مفيش فواتير لسه'), findsOneWidget);
-    await _tap(t, find.textContaining('المرفوضة ('));
+    await _tap(t, find.text('المرفوضة 0'));
     expect(find.text('مفيش فواتير مرفوضة لسه'), findsOneWidget);
   });
+
+  testWidgets('TAG-314: a status is chosen, and a second tap shows both again', (t) async {
+    await _show(t, 'ar', PromoterInvoicesDialog(event: _event));
+    await _allDays(t, 'ar');
+    await _tap(t, find.text('المرفوضة 1'));
+    expect(find.text('R3'), findsOneWidget);
+    expect(find.text('R1'), findsNothing);
+    expect(find.text('المبيعات'), findsNothing);
+    await _tap(t, find.text('المقبولة 2'));
+    expect(find.text('R3'), findsNothing);
+    expect(find.text('R1'), findsOneWidget);
+    await _tap(t, find.text('المقبولة 2'));
+    for (final id in ['R1', 'R2', 'R3']) {
+      expect(find.text(id), findsOneWidget);
+    }
+  });
+
+  testWidgets('TAG-314: the date button carries the day and opens again', (t) async {
+    await _show(t, 'ar', PromoterInvoicesDialog(event: _event));
+    for (var i = 0; i < 2; i++) {
+      await _tap(t, i == 0 ? find.text('تاريخ') : find.textContaining(RegExp(r'^\d\d/\d\d/\d{4}$')));
+      await _tap(t, find.text('يوم واحد'));
+      await _tap(t, find.descendant(of: find.byType(DatePickerDialog), matching: find.byType(TextButton)).last);
+    }
+    final now = DateTime.now();
+    String two(int n) => '$n'.padLeft(2, '0');
+    expect(find.text('${two(now.day)}/${two(now.month)}/${now.year}'), findsOneWidget);
+    await _tap(t, find.text('النهارده'));
+    expect(find.text('تاريخ'), findsOneWidget);
+  });
+
+  testWidgets('TAG-314: on the own branch its name is not written', (t) async {
+    for (final app in [true, false]) {
+      await _show(t, 'ar', PromoterInvoicesDialog(event: _event), app: app, ownBranch: true);
+      await _allDays(t, 'ar', app: app);
+      expect(find.text('R1'), findsOneWidget);
+      expect(find.textContaining('Smouha'), app ? findsNothing : findsWidgets);
+    }
+  });
+
+  for (final lang in ['ar', 'en', 'hi']) {
+    testWidgets('TAG-314: search looks in the loaded receipts, then filters ($lang)', (t) async {
+      final s = AppStrings(lang);
+      await _show(t, lang, PromoterInvoicesDialog(event: _event));
+      await _allDays(t, lang);
+      await _tap(t, find.byType(SearchBar));
+      await t.enterText(find.byType(TextField).last, 'x9');
+      await t.pumpAndSettle();
+      expect(find.text(s.repLogNoResults('x9')), findsOneWidget);
+      _expectTranslated(t, lang);
+      await t.enterText(find.byType(TextField).last, 'r2');
+      await t.pumpAndSettle();
+      expect(find.text(s.repLogResults(1)), findsOneWidget);
+      await t.tap(find.widgetWithText(ListTile, 'R2').last);
+      await t.pumpAndSettle();
+      expect(find.text(s.repLogCount('1', app: true)), findsOneWidget);
+      expect(find.text('R1'), findsNothing);
+      _expectTranslated(t, lang);
+      await _tap(t, find.byTooltip(s.repLogClear));
+      expect(find.text('R1'), findsOneWidget);
+      expect(t.takeException(), isNull);
+    });
+  }
 
   testWidgets('the web link keeps its Arabic', (t) async {
     await _show(t, 'ar', PromoterInvoicesDialog(event: _event), app: false);
@@ -242,7 +315,7 @@ void main() {
     ]) {
       expect(find.text(s), findsOneWidget, reason: s);
     }
-    await _allDays(t, 'ar');
+    await _allDays(t, 'ar', app: false);
     await _tap(t, find.text('R1'));
     for (final s in [
       '3 فاتورة', '1 مرفوضة', 'مرفوضة وغير مقبولة', 'سبب الرفض وعدم الاستحقاق:',
@@ -276,7 +349,12 @@ void main() {
         expect(find.text('\u206609/01/2027\u2069'), findsOneWidget);
       }
       await _show(t, lang, CampaignBriefDialog(event: _wheel(allBranches: false)));
-      expect(find.text('Smouha • Agami'), findsOneWidget);
+      // TAG-311: the chain is closed; its branches show on a tap, one per line.
+      expect(find.text(s.repGuideBranchCount(2)), findsOneWidget);
+      expect(find.text('Smouha'), findsNothing);
+      await _tap(t, find.text('Fathalla'));
+      expect(find.text('Smouha'), findsOneWidget);
+      expect(find.text('Agami'), findsOneWidget);
     }
     await _show(t, 'ar', CampaignBriefDialog(event: _wheel(allBranches: true)), app: false);
     for (final x in [
@@ -312,7 +390,7 @@ void main() {
     }
     for (final app in [true, false]) {
       await _show(t, 'ar', PromoterInvoicesDialog(event: _event), reasons: reasons, app: app);
-      await _allDays(t, 'ar');
+      await _allDays(t, 'ar', app: app);
       for (final x in reasons) {
         expect(find.text('• $x'), findsOneWidget);
       }
@@ -355,6 +433,34 @@ void main() {
       for (final x in [s.repInvoicesAction, s.repGuideInvoicesBtn, s.repGuideReceiptAuditCondition, s.repGuideMinInvoiceCondition(5, 'EGP')]) {
         expect(x.toLowerCase(), isNot(anyOf(contains('invoice'), contains('बिल'))));
       }
+    }
+  });
+
+  testWidgets('TAG-314: sign out only after a branch code; dark mode is the last row', (t) async {
+    for (final lang in ['ar', 'en', 'hi']) {
+      final s = AppStrings(lang);
+      for (final signOut in [null, () {}]) {
+        await _show(
+          t,
+          lang,
+          RepAppMenu(items: const [], onChangeBranch: () {}, onSignOut: signOut, byCompany: signOut == null),
+        );
+        expect(find.text(s.repSignOut), signOut == null ? findsNothing : findsOneWidget);
+      }
+      final dark = t.getRect(find.text(s.repMenuDarkMode));
+      final version = t.getRect(find.byKey(const ValueKey('rep_menu_version')));
+      for (final row in [s.repMenuSettings, s.repSignOut]) {
+        expect(t.getRect(find.text(row)).bottom, lessThan(dark.top), reason: row);
+      }
+      expect(version.top, greaterThan(dark.bottom));
+      final rtl = lang == 'ar';
+      for (final row in [s.repMenuSettings, s.repSignOut]) {
+        final r = t.getRect(find.text(row));
+        expect(rtl ? version.right - r.right : version.left - r.left, closeTo(0, 1), reason: row);
+      }
+      expect(rtl ? version.right - dark.right : version.left - dark.left, closeTo(0, 1));
+      expect(find.byTooltip(AppVersionConfig.fullBuildDisplay), findsOneWidget, reason: 'on a long press');
+      expect(find.textContaining('Build'), findsNothing);
     }
   });
 

@@ -128,7 +128,7 @@ class _RepHomePageState extends ConsumerState<RepHomePage> {
       _mustUpdate = _update?.required ?? false;
       _branch = signIn?.branch;
       _signedIn = signIn?.signedIn ?? false;
-      _signedOut = signIn != null && !signIn.signedIn;
+      _signedOut = signIn != null && !signIn.signedIn && !signIn.byRep;
       if (_signedIn || widget.allowLink) {
         _entry = entry;
         _saved = entry != null;
@@ -252,21 +252,47 @@ class _RepHomePageState extends ConsumerState<RepHomePage> {
       _closeTimer = Timer(_closeRetry, _signOutWhenIdle);
       return;
     }
+    _leaveBranch(byRep: false);
+  }
+
+  /// TAG-314: the rep's own sign-out, on this phone only. The session (uid)
+  /// and the kept receipts stay, and they are still sent.
+  Future<RepSignOutResult> _signOut(bool Function() leave) async {
+    try {
+      await ref.read(repAccessServiceProvider).status();
+    } on RepAccessException {
+      // Signing in again needs the server too.
+      return RepSignOutResult.offline;
+    }
+    if (!mounted || !_signedIn) return RepSignOutResult.done;
+    if (CompanyGiftsService.claimOnTheWay || !leave()) {
+      return RepSignOutResult.busy;
+    }
+    _leaveBranch(byRep: true);
+    return RepSignOutResult.done;
+  }
+
+  void _leaveBranch({required bool byRep}) {
     final branch = _branch;
     _session++;
     _source?.signedOut();
+    _closeTimer?.cancel();
     setState(() {
       _signedIn = false;
-      _signedOut = true;
+      _signedOut = !byRep;
       _changingBranch = false;
       _before = null;
       _entry = null;
       _saved = false;
       _companies = null;
       _companiesError = null;
+      _linkPage = false;
+      _noCampaign = false;
     });
     _keep(_store.clear());
-    if (branch != null) _keep(_store.saveSignIn(branch, signedIn: false));
+    if (branch != null) {
+      _keep(_store.saveSignIn(branch, signedIn: false, byRep: byRep));
+    }
   }
 
   void _setCompany(RepCompany company) {
@@ -483,6 +509,7 @@ class _RepHomePageState extends ConsumerState<RepHomePage> {
     final host = RepAppHost(
       onLoadState: _onLoadState,
       onChangeCompany: _changeCompany,
+      onSignOut: _signedIn ? _signOut : null,
       page: _page,
       activity: _activity,
       queue: _queue,

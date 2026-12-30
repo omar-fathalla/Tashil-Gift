@@ -154,6 +154,10 @@ abstract class RepQueue implements Listenable {
   /// Receipts that did not reach the server yet.
   int get notSent;
 
+  /// Receipts on the phone that still need something: to be sent, read or
+  /// played.
+  int get unfinished;
+
   /// Tells the rep how many receipts still wait before the company changes.
   Future<bool> confirmLeave(BuildContext context);
 

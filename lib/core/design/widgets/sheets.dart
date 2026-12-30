@@ -32,6 +32,7 @@ class SheetAction<T> {
     this.icon,
     this.supportingText,
     this.enabled = true,
+    this.selected = false,
   });
 
   final String label;
@@ -39,6 +40,9 @@ class SheetAction<T> {
   final IconData? icon;
   final String? supportingText;
   final bool enabled;
+
+  /// The current choice, when the sheet picks one of several values.
+  final bool selected;
 }
 
 /// Heights used to work out where a modal sheet opens.
@@ -99,6 +103,8 @@ Future<T?> showActionSheet<T>({
             for (final a in g)
               ListTile(
                 enabled: a.enabled,
+                selected: a.selected,
+                trailing: a.selected ? const Icon(Icons.check_rounded) : null,
                 leading: a.icon == null ? null : Icon(a.icon),
                 title: Text(a.label),
                 subtitle: a.supportingText == null
