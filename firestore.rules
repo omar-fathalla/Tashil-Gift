@@ -38,6 +38,13 @@ service cloud.firestore {
         && request.auth.token.get('partnerAccess', 'read') == 'ops';
     }
 
+    // TAG-322: an account of one person (personId in the token) writes through
+    // the server functions only, where its status is checked on every write.
+    // The claim alone decides, so nothing extra is read.
+    function sharedPartner() {
+      return isPartner() && !('personId' in request.auth.token);
+    }
+
     function sameCompany(slug) {
       return isPartner() && partnerSlug().size() > 0 && slug == partnerSlug();
     }
@@ -149,6 +156,7 @@ service cloud.firestore {
 
     function partnerReceiptUpdate() {
       return isPartnerOps()
+        && sharedPartner()
         && sameCompany(resource.data.companySlug)
         && eventAllowed(resource.data.get('campaignId', ''))
         && request.resource.data.companySlug == resource.data.companySlug
@@ -233,6 +241,7 @@ service cloud.firestore {
       allow create: if isAdmin()
         || (isAnonymous() && validAnonymousReceipt(request.resource.data))
         || (isPartnerOps()
+            && sharedPartner()
             && sameCompany(request.resource.data.companySlug)
             && eventAllowed(request.resource.data.get('campaignId', ''))
             && request.resource.data.submittedByUid == request.auth.uid
@@ -504,17 +513,23 @@ service cloud.firestore {
     // (lockedEventId, switch on) gets none of it.
     match /marketing_contacts/{contactId} {
       allow read: if isAdmin() || (sameCompany(resource.data.companySlug) && notCampaignUser());
+      // TAG-322: a view-only (brand) session changes nothing here.
       allow create: if isAdmin()
-        || (sameCompany(request.resource.data.companySlug)
+        || (isPartnerOps()
+            && sharedPartner()
+            && sameCompany(request.resource.data.companySlug)
             && notCampaignUser()
             && request.resource.data.keys().size() <= 40);
       allow update: if isAdmin()
-        || (request.resource.data.keys().size() <= 40
+        || (isPartnerOps()
+            && sharedPartner()
+            && request.resource.data.keys().size() <= 40
             && sameCompany(resource.data.companySlug)
             && sameCompany(request.resource.data.companySlug)
             && notCampaignUser());
       allow delete: if isAdmin()
-        || (isPartner() && sameCompany(resource.data.companySlug) && notCampaignUser());
+        || (isPartnerOps() && sharedPartner()
+            && sameCompany(resource.data.companySlug) && notCampaignUser());
     }
 
     match /discovered_products_inbox/{inboxId} {
@@ -524,7 +539,8 @@ service cloud.firestore {
     match /portal_access_logs/{logId} {
       allow read: if isAdmin();
       allow create: if isAdmin()
-        || (sameCompany(request.resource.data.companySlug)
+        || (sharedPartner()
+            && sameCompany(request.resource.data.companySlug)
             && notCampaignUser()
             && request.resource.data.keys().size() <= 30);
       allow update, delete: if isAdmin();
