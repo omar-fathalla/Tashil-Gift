@@ -6,6 +6,8 @@
  * portalJoin (public web page, App Check enforced): open | submit | status.
  *   submit needs a fresh phone sign-in; the number comes from the verified ID
  *   token, never from the form. A request opens nothing by itself.
+ *   TAG-323: branches | submitMarketing: branch marketing signs up with no
+ *   invitation, for a branch they pick; the super admin still approves.
  */
 const crypto = require("node:crypto");
 const { HttpsError } = require("firebase-functions/v2/https");
@@ -14,8 +16,9 @@ const logger = require("firebase-functions/logger");
 const { hashPassword } = require("./portal_secrets");
 const {
   PEOPLE, PEOPLE_SECRETS, REQUESTS, INVITES,
-  s, isRole, egyptMobile, personName, validPersonPassword, companyGrant, assertSuperAdmin, limitCalls,
+  MARKETING, isMarketing, s, isRole, egyptMobile, personName, validPersonPassword, companyGrant, assertSuperAdmin, limitCalls,
 } = require("./portal_people");
+const { cleanId, branchGroups, groupOf, branchLabels, readBranches, readChains } = require("./rep_access");
 
 const INVITE_DAYS = 7;
 const MAX_REQUESTS = 20;
@@ -167,6 +170,7 @@ async function submitRequest(db, request, { now, auth }) {
     if (!invite || state === "stopped" || state === "expired") return no("invite_inactive");
     if (samePhone.docs.some((d) => d.id !== uid)) return no("phone_in_use");
     if (person && person.status === "disabled") return no("account_stopped");
+    if (isMarketing(person)) return no("phone_in_use"); // one number is one kind of account
     const { companySlug: slug, role } = invite;
     if (person && person.status === "approved" && companyGrant(person, slug)) return no("already_member");
 
@@ -199,6 +203,65 @@ async function submitRequest(db, request, { now, auth }) {
   return { ok: true, requestId: out.id, track };
 }
 
+/** Chains and branches to pick from: names only. Not repSignInDirectory, which leaves out branches without a code. */
+async function listBranches(db) {
+  const [branches, chains] = await Promise.all([readBranches(db), readChains(db)]);
+  const groups = branchGroups(branches);
+  const byName = (a, b) => a.name.localeCompare(b.name, "ar");
+  const out = chains.map((chain) => {
+    const mine = groups.filter((g) => s(g.chosen.data.retailChainId).toLowerCase() === chain.id.toLowerCase());
+    const labels = branchLabels(mine);
+    return {
+      id: chain.id, name: s(chain.data.name), nameEn: s(chain.data.nameEn) || s(chain.data.name),
+      branches: mine.map((g) => ({ id: g.chosen.id, name: labels.get(g.key) })).filter((b) => b.name).sort(byName),
+    };
+  });
+  return { ok: true, chains: out.filter((c) => c.branches.length).sort(byName) };
+}
+
+/** One waiting request per number: sending again replaces it, branch included. */
+async function submitMarketing(db, request, { now, auth }) {
+  const data = request.data || {};
+  const { uid, phone } = phoneSignIn(request, now);
+  const name = personName(data.name);
+  if (!name) return no("bad_name");
+  if (!validPersonPassword(data.password, phone)) return no("weak_password");
+  const branchId = cleanId(data.branchId);
+  const group = branchId ? groupOf(branchGroups(await readBranches(db)), branchId) : null;
+  if (!group) return no("bad_branch");
+  const personRef = db.collection(PEOPLE).doc(uid);
+  const reqRef = db.collection(REQUESTS).doc(requestId(uid, "", MARKETING));
+  const hashed = await hashPassword(data.password);
+  const track = newToken();
+
+  const out = await db.runTransaction(async (tx) => {
+    const [personSnap, samePhone, old] = await Promise.all([
+      tx.get(personRef), tx.get(db.collection(PEOPLE).where("phone", "==", phone).limit(2)), tx.get(reqRef),
+    ]);
+    const person = personSnap.exists ? personSnap.data() || {} : null;
+    if (samePhone.docs.some((d) => d.id !== uid)) return no("phone_in_use");
+    if (person && person.status === "disabled") return no("account_stopped");
+    if (person && !isMarketing(person)) return no("phone_in_use");
+    if (person && person.status === "approved") return no("already_member");
+    const again = old.exists && old.data().status === "pending";
+    tx.set(personRef, {
+      kind: MARKETING, name, phone, status: "pending", companies: {}, branchIds: [], credVersion: 1,
+      createdAt: (person && person.createdAt) || FieldValue.serverTimestamp(),
+    });
+    tx.set(db.collection(PEOPLE_SECRETS).doc(uid), { ...hashed, updatedAt: FieldValue.serverTimestamp() });
+    tx.set(reqRef, {
+      personId: uid, name, phone, role: MARKETING, branchId: group.chosen.id,
+      newPerson: true, status: "pending", trackHash: sha256(track),
+      createdAt: again ? old.data().createdAt : FieldValue.serverTimestamp(),
+    });
+    return { ok: true };
+  });
+  if (!out.ok) return out;
+  await lockNewAccount(db, auth, uid);
+  logger.info("portal join request", { event: "portal_join_request", uid, kind: MARKETING });
+  return { ok: true, requestId: reqRef.id, track };
+}
+
 /**
  * The new account waits locked. Not fatal when it fails: without claims it can
  * do no more than a visitor, and approve/reject set the lock again.
@@ -222,6 +285,7 @@ async function requestStatus(db, data) {
   if (!r || r.trackHash !== sha256(s(data.track))) return no("not_found");
   const out = { ok: true, status: r.status };
   // The company may have been changed at approval: the login link follows it.
+  if (r.role === MARKETING) return { ...out, role: MARKETING };
   if (r.status === "approved") Object.assign(out, { companySlug: r.approvedSlugs[0], role: r.role });
   return out;
 }
@@ -232,7 +296,12 @@ async function portalJoinHandler(db, request, { auth, now = Date.now() }) {
     await limitCalls(db, "portalJoinSubmit", request);
     return submitRequest(db, request, { now, auth });
   }
+  if (data.action === "submitMarketing") {
+    await limitCalls(db, "portalJoinSubmit", request);
+    return submitMarketing(db, request, { now, auth });
+  }
   await limitCalls(db, "portalJoin", request);
+  if (data.action === "branches") return listBranches(db);
   if (data.action === "open") return openInvite(db, data, { now });
   if (data.action === "status") return requestStatus(db, data);
   throw bad("Unknown action.");

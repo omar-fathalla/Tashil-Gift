@@ -14,6 +14,7 @@ const {
 const { handleSharePreview, SHARE_PREVIEW_MAX_INSTANCES } = require("./share_preview");
 const { autoCloseExpiredCampaigns } = require("./auto_close_campaigns");
 const { autoActivateCampaigns } = require("./auto_activate_campaigns");
+const { notForPeople } = require("./caller_guard");
 
 // Firebase Secrets (set via: firebase functions:secrets:set NAME)
 const geminiApiKey = defineSecret("GEMINI_API_KEY");
@@ -58,7 +59,7 @@ exports.logBootTime = onRequest(
 exports.analyzeReceipt = onCall(
   // 2.0.150+211: not in the web scan path (WhatsApp / legacy only), so no minInstances.
   { ...callableOptions, secrets: [geminiApiKey], timeoutSeconds: 60 },
-  async (request) => {
+  notForPeople(async (request) => {
     if (!request.app) {
       throw new HttpsError("failed-precondition", "App Check token is required.");
     }
@@ -95,7 +96,7 @@ exports.analyzeReceipt = onCall(
       }
       throw new HttpsError("internal", err.message);
     }
-  },
+  }),
 );
 
 const { checkReceiptDuplicateHandler } = require("./receipt_duplicate_check");
@@ -104,16 +105,16 @@ const { checkReceiptDuplicateHandler } = require("./receipt_duplicate_check");
  * cannot read other users' receipts under firestore.rules; this returns only
  * {duplicate, existingStatus}.
  */
-exports.checkReceiptDuplicate = onCall(callableOptions, (request) =>
-  checkReceiptDuplicateHandler(db, request));
+exports.checkReceiptDuplicate = onCall(callableOptions, notForPeople((request) =>
+  checkReceiptDuplicateHandler(db, request)));
 
 const { replaceReceiptHandler } = require("./receipt_replace");
 /**
  * Rep re-upload of an existing receipt (2.0.149): rejected -> re-upload,
  * approved -> replace keeping claim fields; old version kept in history.
  */
-exports.replaceReceipt = onCall(callableOptions, (request) =>
-  replaceReceiptHandler(db, request));
+exports.replaceReceipt = onCall(callableOptions, notForPeople((request) =>
+  replaceReceiptHandler(db, request)));
 
 const { recountReceiptHandler } = require("./receipt_recount");
 /**
@@ -121,8 +122,8 @@ const { recountReceiptHandler } = require("./receipt_recount");
  * and reads more (the first photo was misread). Off unless
  * system_settings/claims.recountMisreadReceipts is true.
  */
-exports.recountReceipt = onCall(callableOptions, (request) =>
-  recountReceiptHandler(db, request, { bucket: admin.storage().bucket() }));
+exports.recountReceipt = onCall(callableOptions, notForPeople((request) =>
+  recountReceiptHandler(db, request, { bucket: admin.storage().bucket() })));
 
 const { logReceiptSaveFailureHandler } = require("./receipt_save_failure_log");
 /**
@@ -134,52 +135,52 @@ exports.logReceiptSaveFailure = onCall(httpsOptions, (request) =>
 
 const { listBranchReceiptsHandler } = require("./list_branch_receipts");
 /** Rep branch history for one campaign, independent of the anonymous uid. */
-exports.listBranchReceipts = onCall(callableOptions, (request) =>
-  listBranchReceiptsHandler(db, request));
+exports.listBranchReceipts = onCall(callableOptions, notForPeople((request) =>
+  listBranchReceiptsHandler(db, request)));
 
 const { branchGiftSpendHandler } = require("./branch_gift_spend");
 /** TAG-220: gifts handed out per branch and day, for the rep's balance window. Read only. */
-exports.branchGiftSpend = onCall(callableOptions, (request) =>
-  branchGiftSpendHandler(db, request));
+exports.branchGiftSpend = onCall(callableOptions, notForPeople((request) =>
+  branchGiftSpendHandler(db, request)));
 
 const { sendWinnerWhatsAppHandler } = require("./winner_whatsapp");
 exports.sendWinnerWhatsApp = onCall(
   { ...callableOptions, secrets: [wahaApiKey] },
-  (request) => sendWinnerWhatsAppHandler(db, request, wahaApiKey.value()),
+  notForPeople((request) => sendWinnerWhatsAppHandler(db, request, wahaApiKey.value())),
 );
 
 const { dryRunCampaignEligibilityHandler } = require("./campaign_dry_run");
 /** C-05: staff-only "try with receipt". Same eligibility check as a claim; never writes. */
-exports.dryRunCampaignEligibility = onCall(callableOptions, (request) =>
-  dryRunCampaignEligibilityHandler(db, request));
+exports.dryRunCampaignEligibility = onCall(callableOptions, notForPeople((request) =>
+  dryRunCampaignEligibilityHandler(db, request)));
 
 const { findAcceptedCopyHandler } = require("./receipt_accepted_copy");
 /** TAG-207: staff-only, read-only: the accepted record of the same paper, before a recheck. */
-exports.findAcceptedCopy = onCall(callableOptions, (request) =>
-  findAcceptedCopyHandler(db, request));
+exports.findAcceptedCopy = onCall(callableOptions, notForPeople((request) =>
+  findAcceptedCopyHandler(db, request)));
 
 const { deleteReceiptHandler } = require("./receipt_delete");
 /** TAG-233: admin-only: deletes a receipt and returns its gifts to the branch stock in one transaction. */
-exports.deleteReceipt = onCall(callableOptions, (request) =>
-  deleteReceiptHandler(db, request));
+exports.deleteReceipt = onCall(callableOptions, notForPeople((request) =>
+  deleteReceiptHandler(db, request)));
 
 const { saveCampaignEditHandler } = require("./campaign_edit_save");
 /** TAG-38: campaign edit save (admins). Stock merged from the stored rows; stockRev guards re-allocations. */
-exports.saveCampaignEdit = onCall(callableOptions, (request) =>
-  saveCampaignEditHandler(db, request));
+exports.saveCampaignEdit = onCall(callableOptions, notForPeople((request) =>
+  saveCampaignEditHandler(db, request)));
 
 const { saveCampaignProductSetHandler, resolveReceiptProductSetsHandler } = require("./campaign_product_set");
 /** TAG-101: writes a campaign's rule product sets (events/{id}/products) as one version; admins only. */
-exports.saveCampaignProductSet = onCall({ ...callableOptions, memory: "1GiB", timeoutSeconds: 540 }, (request) =>
-  saveCampaignProductSetHandler(db, request));
+exports.saveCampaignProductSet = onCall({ ...callableOptions, memory: "1GiB", timeoutSeconds: 540 }, notForPeople((request) =>
+  saveCampaignProductSetHandler(db, request)));
 /** TAG-101: members of each set-backed rule that a receipt's lines hit (the app's matcher input). */
-exports.resolveReceiptProductSets = onCall(callableOptions, (request) =>
-  resolveReceiptProductSetsHandler(db, request));
+exports.resolveReceiptProductSets = onCall(callableOptions, notForPeople((request) =>
+  resolveReceiptProductSetsHandler(db, request)));
 
 const { resolveReceiptCatalogHandler } = require("./receipt_catalog");
 /** TAG-157: catalog size, and the catalog products a receipt's lines can name (the phone no longer reads the catalog). */
-exports.resolveReceiptCatalog = onCall({ ...callableOptions, memory: "512MiB" }, (request) =>
-  resolveReceiptCatalogHandler(db, request));
+exports.resolveReceiptCatalog = onCall({ ...callableOptions, memory: "512MiB" }, notForPeople((request) =>
+  resolveReceiptCatalogHandler(db, request)));
 
 // TAG-99 (1A): catalog version for the receipt page's catalog cache.
 const { onDocumentCreated, onDocumentWritten } = require("firebase-functions/v2/firestore");
@@ -325,27 +326,32 @@ exports.checkDailySummaries = onSchedule(
 );
 
 /** TAG-71: branches of a running campaign with no branchIds/chain (anonymous reps). */
-exports.listCampaignBranches = onCall(callableOptions, (request) =>
-  listCampaignBranchesHandler(db, request));
+exports.listCampaignBranches = onCall(callableOptions, notForPeople((request) =>
+  listCampaignBranchesHandler(db, request)));
 
 // TAG-270: rep app sign-in with a branch code, and the super admin's codes page.
 const {
   repSignInDirectoryHandler, repAccessHandler, setRepBranchCodeHandler,
 } = require("./rep_access");
-exports.repSignInDirectory = onCall(callableOptions, (request) =>
-  repSignInDirectoryHandler(db, request));
-exports.repAccess = onCall({ ...callableOptions, secrets: [repCodeSecret] }, (request) =>
-  repAccessHandler(db, request, { secret: repCodeSecret.value() }));
+exports.repSignInDirectory = onCall(callableOptions, notForPeople((request) =>
+  repSignInDirectoryHandler(db, request)));
+exports.repAccess = onCall({ ...callableOptions, secrets: [repCodeSecret] }, notForPeople((request) =>
+  repAccessHandler(db, request, { secret: repCodeSecret.value() })));
 exports.setRepBranchCode = onCall(
   { ...callableOptions, secrets: [repCodeSecret], timeoutSeconds: 120 },
-  (request) => setRepBranchCodeHandler(db, request, { secret: repCodeSecret.value() }),
+  notForPeople((request) => setRepBranchCodeHandler(db, request, { secret: repCodeSecret.value() })),
 );
+
+const { marketingViewHandler } = require("./marketing_view");
+/** TAG-323: the only thing a branch marketing user reads: campaigns, receipts and gifts of their own branch. */
+exports.marketingView = onCall({ ...callableOptions, memory: "512MiB" }, (request) =>
+  marketingViewHandler(db, request));
 
 const { updateBranchAllocationsHandler } = require("./branch_allocations");
 /** Branch balances save + weekend settlement (company portal ops users and staff). */
 // TAG-215: it reads every receipt of the campaign (only the fields it needs).
-exports.updateBranchAllocations = onCall({ ...callableOptions, memory: "1GiB" }, (request) =>
-  updateBranchAllocationsHandler(db, request));
+exports.updateBranchAllocations = onCall({ ...callableOptions, memory: "1GiB" }, notForPeople((request) =>
+  updateBranchAllocationsHandler(db, request)));
 
 // prod: tashil-gift hosts + gift.sw-point.com (unchanged); dev: the
 // tashil-gift-dev site and its preview channels only (functions/env_config.js).

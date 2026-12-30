@@ -2,6 +2,7 @@
  * Shared Gemini generateContent proxy.
  * Client never holds GEMINI_API_KEY — this Function injects it from Secrets.
  */
+const { refusePeople } = require("./caller_guard");
 const { onCall, HttpsError } = require("firebase-functions/v2/https");
 const { consumeRateLimit, clientKey, RateLimitError } = require("./rate_limit");
 const { ALLOWED_MODEL_IDS, GEMINI_UPSTREAM_TIMEOUT_MS } = require("./ai_models");
@@ -81,6 +82,7 @@ function createGeminiGenerate({ geminiApiKey, callableOptions, getDb }) {
           "Authentication is required (anonymous auth is OK).",
         );
       }
+      refusePeople(request.auth);
 
       // TAG-118: the rate limit now runs after the payload checks and after
       // the scan-resume cache read (a finished answer costs no quota).

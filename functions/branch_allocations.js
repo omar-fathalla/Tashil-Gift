@@ -16,6 +16,7 @@
 const { HttpsError } = require("firebase-functions/v2/https");
 const { FieldValue, Timestamp } = require("firebase-admin/firestore");
 const { consumeRateLimit, clientKey, RateLimitError } = require("./rate_limit");
+const { assertActivePerson } = require("./portal_people");
 const { normBranch, readUsed, takeUsedOff, clearUsed, usedCollection } = require("./stock_used");
 
 const MAX_QTY = 10000000;
@@ -247,7 +248,7 @@ function applyEdits(stored, edits) {
 }
 
 /** The stock log of what applyEdits changed, with the numbers really written. */
-function movementsOf(changed, { slug, eventName, notes, performedBy }) {
+function movementsOf(changed, { slug, eventName, notes, performedBy, person = null }) {
   return changed.map(({ before, after }) => {
     const delta = after.allocatedQuantity - allocatedOf(before);
     const branch = s(after.branchName) || "كل الفروع";
@@ -264,7 +265,7 @@ function movementsOf(changed, { slug, eventName, notes, performedBy }) {
       reference: `تعديل حصة ${branch} في ${s(eventName)}`.slice(0, 500),
       notes: notes || (delta > 0 ? `تزويد إضافي (+ ${delta}) لـ ${branch} ${totals}` : `تخفيض حصة (${delta}) لـ ${branch} ${totals}`),
       performedBy,
-    }, slug, BULK_TYPES, performedBy);
+    }, slug, BULK_TYPES, performedBy, person);
   });
 }
 
@@ -487,7 +488,8 @@ async function loadHandedAndClaimed(db, eventId) {
   return { handed: buildHandedOut(docs, cutoff), claimed: buildClaimed(docs, cutoff) };
 }
 
-function cleanMovement(m, slug, types, performedBy) {
+/** [person] (TAG-322): the name comes from the account, whatever the app sent. */
+function cleanMovement(m, slug, types, performedBy, person = null) {
   if (!m || typeof m !== "object") throw bad("movement is invalid.");
   const type = str(m.movementType, 60, "movementType");
   if (!types.has(type)) throw bad("movementType is not allowed.");
@@ -503,7 +505,8 @@ function cleanMovement(m, slug, types, performedBy) {
     newAvailable: int(m.newAvailable, "newAvailable"),
     reference: str(m.reference, 500, "reference"),
     notes: str(m.notes, 1000, "notes"),
-    performedBy: str(m.performedBy, 200, "performedBy") || performedBy,
+    performedBy: person ? person.name : str(m.performedBy, 200, "performedBy") || performedBy,
+    ...(person ? { performedByUid: person.uid } : {}),
     timestamp: Timestamp.now(),
   };
 }
@@ -591,12 +594,12 @@ async function readRows(db, eventId) {
   return takeUsedOff(event.exists ? event.get("allocatedPrizes") : [], pending.docs).rows;
 }
 
-async function bulk(db, data, slug, performedBy, locked = "") {
+async function bulk(db, data, slug, performedBy, locked = "", person = null) {
   const events = data.events;
   if (!Array.isArray(events) || events.length === 0 || events.length > MAX_EVENTS) throw bad("events is invalid.");
   const movements = Array.isArray(data.movements) ? data.movements : [];
   if (movements.length > MAX_MOVEMENTS) throw bad("too many movements.");
-  const sentMoves = movements.map((m) => cleanMovement(m, slug, BULK_TYPES, performedBy));
+  const sentMoves = movements.map((m) => cleanMovement(m, slug, BULK_TYPES, performedBy, person));
   const notes = str(data.notes, 1000, "notes").trim();
   const editor = str(data.performedBy, 200, "performedBy").trim() || performedBy;
   const items = events.map((e, i) => {
@@ -636,7 +639,7 @@ async function bulk(db, data, slug, performedBy, locked = "") {
       assertBranchRowsDistinct(current, rows, snap.get("branchNames"), snap.get("branchIds"));
       warnings.push(...assertConsumedKept(current, rows, loaded[i].handed, earlier[i]));
       adjusted.push(...capRemainingToClaimed(current, rows, loaded[i].claimed));
-      moves.push(...movementsOf(changed, { slug, eventName: snap.get("eventName"), notes, performedBy: editor }));
+      moves.push(...movementsOf(changed, { slug, eventName: snap.get("eventName"), notes, performedBy: editor, person }));
       return rows;
     });
     if (locked) {
@@ -666,7 +669,7 @@ async function bulk(db, data, slug, performedBy, locked = "") {
   return { ok: true, updatedEvents: items.length, ...result };
 }
 
-async function settlement(db, data, slug, performedBy, locked = "") {
+async function settlement(db, data, slug, performedBy, locked = "", person = null) {
   const eventId = str(data.eventId, 128, "eventId");
   if (!eventId || eventId.includes("/")) throw bad("eventId is invalid.");
   assertLockedEvent(locked, eventId);
@@ -678,7 +681,7 @@ async function settlement(db, data, slug, performedBy, locked = "") {
   const eventRef = db.collection("events").doc(eventId);
   const settlementRef = db.collection("campaign_stock_settlements").doc();
   const movement = cleanMovement({ ...(data.movement || {}), reference: settlementRef.id },
-    slug, new Set(["settlement_cycle"]), performedBy);
+    slug, new Set(["settlement_cycle"]), performedBy, person);
   if (locked) {
     // The client logs the settlement under the campaign id; a campaign user
     // may not log it under anything else.
@@ -700,7 +703,8 @@ async function settlement(db, data, slug, performedBy, locked = "") {
       companySlug: slug,
       cycleTitle: str(st.cycleTitle, 300, "cycleTitle").trim() || "تسوية دورة الويك إند",
       settledAt: FieldValue.serverTimestamp(),
-      settledBy: str(st.settledBy, 200, "settledBy") || performedBy,
+      settledBy: person ? person.name : str(st.settledBy, 200, "settledBy") || performedBy,
+      ...(person ? { settledByUid: person.uid } : {}),
       totalAllocatedBefore: int(st.totalAllocatedBefore, "totalAllocatedBefore", { min: 0 }),
       totalClaimed: int(st.totalClaimed, "totalClaimed", { min: 0 }),
       totalReturned: int(st.totalReturned, "totalReturned", { min: 0 }),
@@ -730,11 +734,12 @@ async function updateBranchAllocationsHandler(db, request) {
     if (e instanceof RateLimitError) throw new HttpsError("resource-exhausted", e.message);
     throw e;
   }
+  const person = await assertActivePerson(db, request.auth, slug);
   const performedBy = s(request.auth.token.email) || "مشرف شركة الدعاية / العمليات";
   const action = s(data.action);
   const locked = lockedEventOf(request);
-  if (action === "bulk") return bulk(db, data, slug, performedBy, locked);
-  if (action === "settlement") return settlement(db, data, slug, performedBy, locked);
+  if (action === "bulk") return bulk(db, data, slug, performedBy, locked, person);
+  if (action === "settlement") return settlement(db, data, slug, performedBy, locked, person);
   throw bad("action is invalid.");
 }
 

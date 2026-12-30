@@ -712,6 +712,7 @@ async function setRepBranchCodeHandler(db, request, { secret, now = Date.now(), 
 
 module.exports = {
   ACCESS, LINKS, CONFIG, CONFIG_ID, UID_MAX, IP_MAX, IP_DAY_MAX,
-  normalizeCode, ipBucket, branchGroups, codeGroupKey,
+  cleanId, normalizeCode, ipBucket, branchGroups, groupOf, branchLabels, branchView, codeGroupKey,
+  readBranches, readChains,
   repSignInDirectoryHandler, repAccessHandler, setRepBranchCodeHandler,
 };

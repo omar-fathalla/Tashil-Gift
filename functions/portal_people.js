@@ -5,6 +5,8 @@
  * portal_people/{uid}          name, phone (E.164), status, credVersion and
  *                              companies: { slug: { role, access } }.
  *                              uid = the Firebase Authentication account.
+ *                              TAG-323: a branch marketing person has
+ *                              kind: "marketing" and branchIds, no company.
  * portal_people_secrets/{uid}  scrypt hash only (portal_secrets.hashPassword).
  * portal_join_requests/{id}    one per person + company + role.
  * portal_invites/{sha256}      an invitation link; the token is never stored.
@@ -117,6 +119,19 @@ function personTokenSpec(slug, role, person) {
   };
 }
 
+/** TAG-323: branch marketing: sees every campaign of their own branches, no company. */
+const MARKETING = "marketing";
+const isMarketing = (person) => !!person && person.kind === MARKETING;
+
+/**
+ * Token of an approved marketing person, else null. It names no company and no
+ * branch: marketingView reads the branches from the person on every call.
+ */
+function marketingTokenSpec(uid, person) {
+  if (!uid || !isMarketing(person) || person.status !== "approved") return null;
+  return { uid, claims: { role: MARKETING, credVersion: credVersion(person), personId: uid } };
+}
+
 /** partnerPortalInfo's answer about the caller's own person session, else null. */
 async function personSessionState(db, auth, slug) {
   const token = (auth && auth.token) || {};
@@ -128,6 +143,31 @@ async function personSessionState(db, auth, slug) {
     active: !!grant && person.status === "approved" && grant.role === token.portalRole,
     credentialVersion: credVersion(person),
   };
+}
+
+/**
+ * TAG-322: a token with personId writes only while its person may write now
+ * for [slug]. The claims alone stay valid for up to an hour after a stop.
+ * Fails closed. Returns { uid, name } from the server's own copy, or null for
+ * a shared portal user, an admin or a rep (nothing is read for them).
+ */
+async function assertActivePerson(db, auth, slug) {
+  const token = (auth && auth.token) || {};
+  if (token.personId === undefined || token.personId === null) return null;
+  const refuse = () => {
+    throw new HttpsError("permission-denied", "الحساب ده مش مفعّل للتعديل. سجّل الدخول من جديد.", {
+      reason: "person_inactive",
+    });
+  };
+  if (!auth.uid || token.personId !== auth.uid) refuse();
+  const snap = await db.collection(PEOPLE).doc(auth.uid).get();
+  const person = snap.exists ? snap.data() || {} : null;
+  const grant = person && companyGrant(person, slug);
+  if (!grant || person.status !== "approved" || grant.role !== ROLE_AGENCY || grant.access !== "ops"
+    || Number(token.credVersion) !== credVersion(person)) refuse();
+  const name = s(person.name);
+  if (!name) refuse();
+  return { uid: auth.uid, name };
 }
 
 function assertSuperAdmin(request) {
@@ -158,5 +198,5 @@ async function limitCalls(db, scope, request) {
 module.exports = {
   PEOPLE, PEOPLE_SECRETS, REQUESTS, INVITES, MIN_PERSON_PASSWORD,
   s, isRole, egyptMobile, personName, validPersonPassword, accessFor, companyGrant, credVersion,
-  verifyPersonLogin, personTokenSpec, personSessionState, assertSuperAdmin, limitCalls,
+  MARKETING, isMarketing, marketingTokenSpec, verifyPersonLogin, personTokenSpec, personSessionState, assertActivePerson, assertSuperAdmin, limitCalls,
 };

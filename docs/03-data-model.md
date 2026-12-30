@@ -15,15 +15,15 @@
 | `events/{id}/products/{docId}` | مجموعة منتجات القاعدة (TAG-99 المرحلة 2): `kind: barcode` (`barcode`, `barcodeKeys`, `ruleIds`, `setVersion`) أو `kind: name` (`name`, `normName`, `ruleIds`, `setVersion`)، و`_meta_{version}` (`complete`, `summaries`) بيتكتب آخر حاجة. القاعدة بتشيل الملخص بس (`productSetVersion`, `productSetCount`, `productSetBarcodeCount`, `productSetNameCount`, `productSetHash`, `productSetCoveredBrandTokens`, `productSetBrandHints`...). متوصلة بالصرف والتجربة والمحرر وصفحة المندوب (TAG-101) | الأدمن | السيرفر بس |
 | `company_products/{id}` | كتالوج منتجات الشركة (باركود، اسم، براند) | الأدمن، والشريك لشركته، والمجهول لشركة في `public_company_slugs` بس، والاستعلام لازم يحدد `companySlug` (TAG-71) | الأدمن |
 | `company_gifts/{giftId}` | مخزون الهدايا والفواتشر (`CompanyGiftModel`، دفعات توريد) | الأدمن والشريك | الأدمن |
-| `gift_stock_movements/{id}` | حركات المخزون | الأدمن والشريك | الأدمن |
+| `gift_stock_movements/{id}` | حركات المخزون. `performedBy`، و`performedByUid` لصاحب حساب شخصي (TAG-322) | الأدمن والشريك | الأدمن |
 | `retail_chains/{id}` | السلاسل (`RetailChainModel`؛ `nameEn` اختياري: الاسم في أبلكيشن المندوب، TAG-270) | الأدمن والشريك؛ المجهول `get` بالـ id بس (TAG-71) | الأدمن |
 | `branches/{id}` | الفروع (`BranchModel`، توقيع الفاتورة، كود الفرع) | الأدمن والشريك؛ المجهول `get` بالـ id، و`list` بس بفلتر `retailChainId` (`==`/`in`). حملة «كل الفروع» من غير سلسلة: callable `listCampaignBranches` (TAG-71) | الأدمن |
 | `chain_products_catalog/{id}` | أسعار المنتجات في السلاسل | الأدمن | الأدمن |
 | `daily_campaign_branch_sales/{id}` | ملخص جاهز لكل حملة وفرع ويوم (الشكل تحت الجدول). TAG-267 | الأدمن، والشريك لشركته، ويوزر الحملة لحملته بس | السيرفر بس، ولا حتى الأدمن |
 | `daily_summary_receipts/{receiptId}` | نصيب كل فاتورة من الملخص (TAG-263) | محدش | السيرفر بس |
-| `campaign_stock_settlements/{id}` | تسويات مخزون الحملة | الأدمن والشريك | الأدمن |
+| `campaign_stock_settlements/{id}` | تسويات مخزون الحملة. `settledBy`، و`settledByUid` لصاحب حساب شخصي (TAG-322) | الأدمن والشريك | الأدمن |
 | `company_supervisors/{id}` | مشرفين الشركة (لـ WhatsApp) | الأدمن | الأدمن (بتحقق من الشكل) |
-| `marketing_contacts/{id}` | أرقام العملاء للتسويق | الأدمن والشريك | الأدمن والشريك بشروط |
+| `marketing_contacts/{id}` | أرقام العملاء للتسويق | الأدمن والشريك | الأدمن، وشركة الدعاية (`ops`) باليوزر المشترك بس (TAG-322) |
 | `discovered_products_inbox/{id}` | منتجات اكتشفها الـ AI ومستنية مراجعة | الأدمن | الأدمن |
 | `ai_brain_directives/{id}` | قواعد عقل الـ AI (`AIR-XX`) | الأدمن | الأدمن |
 | `system_settings/{id}` | إعدادات عامة (منها الموديل النشط، و`stock_alerts.lowBranchStockThreshold` حد تنبيه رصيد الفرع، افتراضي 10، TAG-152، و`claims.rejectLegacyWheel` رفض صرف العجلة بالطريقة القديمة، مقفول افتراضيًا، TAG-175) | الأدمن | الأدمن |
@@ -32,11 +32,11 @@
 | `portal_credentials/{id}` | بيانات دخول البوابات (مش مستخدمة في الكود) | super_admin | super_admin |
 | `portal_secrets/{company__slug__role \| event__id}` | hash باسورد البوابة (scrypt) + اليوزر + `credentialVersion` + `sessionUid` (TAG-70) | ممنوع | ممنوع (السيرفر بس) |
 | `portal_secrets_by_user/{sha256(slug\|role\|user)}` | lookup بيشاور على `portal_secrets` | ممنوع | ممنوع (السيرفر بس) |
-| `portal_people/{uid}` | TAG-319: شخص بحساب لوحده: `name`, `phone` (E.164), `status` = `pending`/`approved`/`disabled`, `credVersion`, `companies: {slug: {role, access}}` | ممنوع | ممنوع (السيرفر بس) |
+| `portal_people/{uid}` | TAG-319: شخص بحساب لوحده: `name`, `phone` (E.164), `status` = `pending`/`approved`/`disabled`, `credVersion`, `companies: {slug: {role, access}}`. TAG-323: تسويق الفرع `kind: 'marketing'` و`branchIds` ومن غير شركات | ممنوع | ممنوع (السيرفر بس) |
 | `portal_people_secrets/{uid}` | TAG-319: hash كلمة السر (scrypt) | ممنوع | ممنوع (السيرفر بس) |
-| `portal_join_requests/{id}` | TAG-319: طلب لكل شخص وشركة ونوع: `personId`, `status` = `pending`/`approved`/`rejected`, `approvedSlugs`, `trackHash`. الرقم بيتمسح مع الرفض | ممنوع | ممنوع (السيرفر بس) |
+| `portal_join_requests/{id}` | TAG-319: طلب لكل شخص وشركة ونوع: `personId`, `status` = `pending`/`approved`/`rejected`, `approvedSlugs`, `trackHash`. طلب التسويق (TAG-323) `role: 'marketing'` و`branchId` و`approvedBranchIds`. الرقم بيتمسح مع الرفض | ممنوع | ممنوع (السيرفر بس) |
 | `portal_invites/{sha256(token)}` | TAG-319: لينك دعوة: `companySlug`, `role`, `status`, `expiresAt`, `requests` | ممنوع | ممنوع (السيرفر بس) |
-| `portal_access_logs/{id}` | سجل دخول البوابات | الأدمن | الأدمن/الشريك create |
+| `portal_access_logs/{id}` | سجل دخول البوابات | الأدمن | الأدمن/الشريك باليوزر المشترك create |
 | `event_drafts/{id}` | مسودات الحملات (C-05) | الأدمن | الأدمن |
 | `whatsapp_*` (inbound, status, outbox, sender_links, webhook_config, webhook_campaigns) | WhatsApp | الأدمن | السيرفر بس |
 | `rateLimits`, `loginThrottle` | حماية من الإساءة | محدش | السيرفر بس |
@@ -86,6 +86,7 @@
 
 * الهوية: `id`, `eventName`, `targetCompany`, `companySlug`, `companyLogoUrl`.
 * شكل صفحة العجلة (اختياري، TAG-169): `brandColor` (`#RRGGBB` أو فاضي)، `wheelLogoUrls` (لحد 8 روابط https).
+* شركة الدعاية (اختياري، TAG-323): `agencyName` (لحد 80 حرف، والفاضي = مش مكتوبة). مش بيتنسخ في `rep_view`.
 * الوقت والحالة: `startDate`, `endDate`, `isActive`، وتشغيل كل بوابة: `isPromoterActive`, `isAgencyActive`, `isManagerActive`. الحملة بتتقفل تلقائي بعد يوم النهاية بتوقيت القاهرة (`autoCloseExpiredCampaigns`).
 * الشروط: `minimumSpend`, `requiredProducts`, `customPrompt` (برومبت الـ AI)، `promotionalIdea`, `aiValidationSummary`.
 * `promotionalRules: List<PromotionalRuleItem>`: كل قاعدة ليها `conditionType` (`by_quantity` | `by_spend` | `combo_spend`)، `minQuantity`/`minSpend`/`maxSpend`, `matchMode` (`OR`/`AND`)، `requiredBrands`, `selectedProductIds/Barcodes/Names`، `rewardType` (`voucher` | `free_product` | `game_spin`)، `allowMultipliers`، `linkedGifts: List<LinkedGiftAllocation>` (الكميات نهائية ومش بتتضرب تاني)، `gameType` خاص بالقاعدة، و`rewardOptions` (العميل يختار واحدة).
