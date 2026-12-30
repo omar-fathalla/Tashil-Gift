@@ -115,7 +115,7 @@ class _Backend implements AccountBackend {
         branchId != null && !branches.any((b) => b['id'] == branchId)) {
       throw _refused('permission-denied', 'not_your_branch');
     }
-    final branch = branchId ?? branches.first['id']! as String;
+    final branch = branchId ?? branches.firstOrNull?['id'] as String? ?? 'none';
     switch (action) {
       case 'campaigns':
         return {
@@ -731,6 +731,15 @@ void main() {
       backend.viewError = null;
       await _tap(t, find.text('حاول تاني'));
       expect(_in(_campaignCard('noor'), '64'), findsOneWidget);
+    });
+
+    testWidgets('no branch in the answer: the message says so', (t) async {
+      await _enter(t, _Backend()..branches = []);
+      expect(
+        find.text('مفيش فرع على حسابك دلوقتي. كلّم تسهيل'),
+        findsOneWidget,
+      );
+      expect(find.text('0'), findsNothing);
     });
 
     testWidgets('one number: a dash in its place', (t) async {

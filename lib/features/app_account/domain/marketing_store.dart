@@ -219,6 +219,9 @@ class MarketingStore extends ChangeNotifier {
           for (final b in answer['branches'] as List)
             MarketingBranch.fromJson(b as Map),
         ];
+        if (branches.isEmpty) {
+          throw const AccountException(AccountProblem.noBranch);
+        }
         if (!_disposed) {
           _branches = branches;
           _branchId ??= branches.first.id;

@@ -79,9 +79,10 @@ async function readMarketing(db, { auth, rawRequest }) {
 }
 
 const branchCache = new WeakMap();
-async function readDirectory(db, wantedId) {
+/** The kept copy serves only while it knows one of [wantedIds]; a branch it has not seen is read again. */
+async function readDirectory(db, wantedIds) {
   const hit = branchCache.get(db);
-  if (hit && Date.now() - hit.at < BRANCHES_MS && groupOf(hit.groups, wantedId)) return hit;
+  if (hit && Date.now() - hit.at < BRANCHES_MS && wantedIds.some((id) => groupOf(hit.groups, id))) return hit;
   const [branches, chains] = await Promise.all([readBranches(db), readChains(db)]);
   const byId = new Map(branches.map((b) => [b.id, s(b.data.branchName)]));
   const groups = branchGroups(branches).map((g) => ({
@@ -348,7 +349,7 @@ async function answer(db, person, request, now) {
   const first = data.action === "campaigns" && data.branchId == null;
   const branchId = first ? own[0] : cleanId(data.branchId);
   if (!branchId || !own.includes(branchId)) throw denied("not_your_branch");
-  const directory = await readDirectory(db, branchId);
+  const directory = await readDirectory(db, first ? own : [branchId]);
   const branches = branchesOf(own, directory);
   const group = groupOf(directory.groups, first && branches.length ? branches[0].id : branchId);
   if (!group) throw denied("not_your_branch");
