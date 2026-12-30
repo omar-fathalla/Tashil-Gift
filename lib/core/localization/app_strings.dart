@@ -2013,14 +2013,14 @@ class AppStrings {
     hi: 'इस शाखा में इस कंपनी का कोई चालू अभियान नहीं है। प्रतिनिधि प्रवेश कर सकता है पर कोई अभियान नहीं मिलेगा।',
   );
   String get branchCodesOnce => _t(
-    ar: 'انسخه دلوقتي وابعته للفرع. مش هيظهر تاني، ولو ضاع اعمل كود جديد.',
-    en: 'Copy it now and send it to the branch. It is not shown again; if it is lost, create a new one.',
-    hi: 'इसे अभी कॉपी करके शाखा को भेजें। यह दोबारा नहीं दिखेगा; खो जाए तो नया कोड बनाएं।',
+    ar: 'ابعته لمندوب الفرع بس. تقدر تشوفه تاني من «إظهار».',
+    en: 'Send it to the branch rep only. You can see it again with Show.',
+    hi: 'इसे सिर्फ़ शाखा के प्रतिनिधि को भेजें। «दिखाएं» से दोबारा देख सकते हैं।',
   );
   String get branchCodesOnceAll => _t(
-    ar: 'انسخهم دلوقتي. مش هيظهروا تاني.',
-    en: 'Copy them now. They are not shown again.',
-    hi: 'इन्हें अभी कॉपी करें। ये दोबारा नहीं दिखेंगे।',
+    ar: 'تقدر تشوف أي كود تاني من «إظهار» جنب الفرع.',
+    en: 'You can see any code again with Show beside the branch.',
+    hi: 'शाखा के पास «दिखाएं» से कोई भी कोड दोबारा देख सकते हैं।',
   );
   String get branchCodesAllTitle => _t(
     ar: 'أكواد الفروع الجديدة',
@@ -2120,6 +2120,16 @@ class AppStrings {
   /// Some branches are saved as «فرع …» already.
   static String _branchAr(String branch) =>
       branch.startsWith('فرع ') ? branch : 'فرع $branch';
+  String get branchCodesShow => _t(
+    ar: 'إظهار',
+    en: 'Show',
+    hi: 'दिखाएं',
+  );
+  String get branchCodesNotYet => _t(
+    ar: 'الكود ده معمول قبل التحديث. هيظهر هنا بعد أول مندوب يدخل بيه، أو اعمل كود جديد.',
+    en: 'This code was made before the update. It shows here after the first rep signs in with it, or create a new one.',
+    hi: 'यह कोड अपडेट से पहले बना था। किसी प्रतिनिधि के इससे प्रवेश करने के बाद यहां दिखेगा, या नया कोड बनाएं।',
+  );
   String get branchCodesPick => _t(
     ar: 'اختار الشركة الأول علشان تشوف فروعها وأكوادها.',
     en: 'Choose the company first to see its branches and codes.',
