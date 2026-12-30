@@ -7,11 +7,18 @@
  * the threshold an alert doc is opened (or updated) in
  * branch_stock_alerts/{eventId}__{branchKey}; when stock is refilled above
  * it, or the campaign stops, the alert is resolved. Admins read the open
- * alerts on the dashboard. Only this trigger writes the collection.
+ * alerts on the dashboard. Only these triggers write the collection.
+ *
+ * TAG-266: with branchStockLive on, a claim does not write the campaign, so
+ * onStockUsedWritten calls applyBranchStockAlerts too, with the rows after the
+ * waiting counts were taken off. An alert can then be open while the campaign
+ * doc never showed the branch below the threshold; `check` finds those.
  *
  * Threshold: events.lowBranchStockThreshold (per campaign), else
  * system_settings/stock_alerts.lowBranchStockThreshold, else 10.
  */
+const { addedUnits, foldSoon, stockAfterCount, stockLiveOn } = require("./stock_used");
+
 const DEFAULT_LOW_STOCK_THRESHOLD = 10;
 const ALL_BRANCHES_KEY = "__all__";
 
@@ -71,6 +78,8 @@ function stockUnchanged(before, after) {
 function planBranchStockAlerts(eventId, before, after, threshold) {
   const open = [];
   const resolve = [];
+  // Not below the threshold in either copy, but an alert may be open (TAG-266).
+  const check = [];
   const live = !!after && after.isActive !== false;
   const prev = branchStockTotals(before && before.allocatedPrizes);
   const next = live ? branchStockTotals(after.allocatedPrizes) : new Map();
@@ -84,15 +93,20 @@ function planBranchStockAlerts(eventId, before, after, threshold) {
       }
     } else if (old && old.remaining < threshold) {
       resolve.push({ docId: `${safeKey(eventId)}__${safeKey(key)}`, key });
+    } else if (old && (cur.remaining > old.remaining || cur.allocated > old.allocated ||
+        before.lowBranchStockThreshold !== after.lowBranchStockThreshold)) {
+      check.push({ docId: `${safeKey(eventId)}__${safeKey(key)}`, key });
     }
   }
   for (const [key, old] of prev) {
     if (next.has(key)) continue;
     if (old.allocated > 0 && old.remaining < threshold) {
       resolve.push({ docId: `${safeKey(eventId)}__${safeKey(key)}`, key });
+    } else if (old.allocated > 0) {
+      check.push({ docId: `${safeKey(eventId)}__${safeKey(key)}`, key });
     }
   }
-  return { open, resolve };
+  return { open, resolve, check };
 }
 
 let settingsCache = null;
@@ -115,8 +129,14 @@ async function applyBranchStockAlerts(db, admin, eventId, before, after) {
   const settings = await loadAlertSettings(db);
   const threshold = thresholdFor(after || before, settings);
   const plan = planBranchStockAlerts(eventId, before, after, threshold);
-  if (!plan.open.length && !plan.resolve.length) return { open: 0, resolve: 0 };
   const col = db.collection("branch_stock_alerts");
+  if (plan.check.length) {
+    const snaps = await db.getAll(...plan.check.map((a) => col.doc(a.docId)));
+    snaps.forEach((snap, i) => {
+      if (snap.exists && (snap.data() || {}).status === "open") plan.resolve.push(plan.check[i]);
+    });
+  }
+  if (!plan.open.length && !plan.resolve.length) return { open: 0, resolve: 0 };
   const batch = db.batch();
   const ts = admin.firestore.FieldValue.serverTimestamp();
   const ev = after || before || {};
@@ -142,7 +162,44 @@ async function applyBranchStockAlerts(db, admin, eventId, before, after) {
   return { open: plan.open.length, resolve: plan.resolve.length };
 }
 
+/**
+ * One write of events/{eventId}/stock_used/{bucket} (trigger onStockUsedWritten).
+ * Moves the counts onto the campaign a few seconds later; with branchStockLive
+ * on only when a gift of the branch ran out, and it works out the alerts here.
+ */
+async function handleStockUsedWritten(db, admin, { eventId, bucket }, before, after, fold = foldSoon) {
+  if (!addedUnits(before, after)) return;
+  if (await stockLiveOn(db)) {
+    let stock;
+    try {
+      stock = await stockAfterCount(db, eventId, bucket, before, after);
+    } catch (e) {
+      // The sweep moves the counts; only this alert check is missed.
+      console.error("stock after a claim could not be read", e);
+      return;
+    }
+    if (!stock) return;
+    try {
+      await applyBranchStockAlerts(db, admin, eventId,
+        Object.assign({}, stock.event, { allocatedPrizes: stock.before }),
+        Object.assign({}, stock.event, { allocatedPrizes: stock.rows }));
+    } catch (e) {
+      console.error("branch stock alert failed", e);
+    }
+    if (!stock.ranOut) return;
+  }
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await fold(db, eventId);
+      return;
+    } catch (e) {
+      if (attempt >= 4) throw e;
+    }
+  }
+}
+
 module.exports = {
+  handleStockUsedWritten,
   DEFAULT_LOW_STOCK_THRESHOLD,
   branchStockTotals,
   thresholdFor,

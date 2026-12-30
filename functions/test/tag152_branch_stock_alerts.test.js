@@ -37,7 +37,7 @@ test("crossing below the threshold opens an alert", () => {
 
 test("above the threshold: no write", () => {
   const plan = planBranchStockAlerts("E", ev([row("g1", "b1", 15)]), ev([row("g1", "b1", 14)]), 10);
-  assert.deepEqual(plan, { open: [], resolve: [] });
+  assert.deepEqual(plan, { open: [], resolve: [], check: [] });
 });
 
 test("refill above the threshold resolves the alert", () => {

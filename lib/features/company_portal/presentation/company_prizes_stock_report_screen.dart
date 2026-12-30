@@ -8,6 +8,7 @@ import '../../../core/services/firebase_service.dart';
 import '../../../core/services/live_data_freshness.dart';
 import '../../../core/services/live_pace.dart';
 import '../../../core/services/live_queries.dart';
+import '../../../core/services/pending_stock.dart';
 import '../../../core/widgets/live_queries_placeholder.dart';
 import '../../../core/widgets/saved_data_notice.dart';
 import '../../../core/services/company_gifts_service.dart';
@@ -189,12 +190,15 @@ class _CompanyPrizesStockReportScreenState
   DateTime _selectedDate = DateTime.now();
   bool _isAllTime = false;
 
+  /// TAG-266: gifts handed out that the campaign document does not show yet.
+  late final PendingStock _pendingStock = PendingStock(onChanged: liveDataChanged);
+
   /// TAG-194: every live query behind the numbers. Exports and stock edits stay closed until
   /// the server confirmed all of them.
   late final LiveQueries _queries = LiveQueries(onChanged: liveDataChanged);
 
   @override
-  Object get liveStatus => _queries.status;
+  Object get liveStatus => (_queries.status, _pendingStock.counted);
 
   @override
   bool get pacesUpdates => widget.isReadOnly;
@@ -321,6 +325,7 @@ class _CompanyPrizesStockReportScreenState
   @override
   void dispose() {
     _queries.dispose();
+    _pendingStock.dispose();
     _searchController.dispose();
     super.dispose();
   }
@@ -1848,7 +1853,9 @@ class _CompanyPrizesStockReportScreenState
             e.targetCompany.toLowerCase().contains(slug) ||
             slug.isEmpty)
         .toList();
-    final scopedEvents = CompanyPrizesStockReportScreen.scopeEventsToLock(companyEvents, widget.lockedEventId);
+    final lockedEvents = CompanyPrizesStockReportScreen.scopeEventsToLock(companyEvents, widget.lockedEventId);
+    _pendingStock.follow(firestore, lockedEvents);
+    final scopedEvents = lockedEvents.map(_pendingStock.apply).toList();
     final masterGifts = (_queries.docs('gifts') ?? const <QueryDocumentSnapshot>[])
         .map((d) {
           try {
