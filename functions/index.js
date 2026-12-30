@@ -560,7 +560,7 @@ const { setPortalCredentialsHandler } = require("./portal_credentials_admin");
  * Android/iOS admin builds cannot mint tokens; staff claims + rate limit gate it.
  */
 exports.setPortalCredentials = onCall(
-  { region: "us-central1", memory: "256MiB", enforceAppCheck: false },
+  { region: "us-central1", memory: "512MiB", enforceAppCheck: false },
   (request) => setPortalCredentialsHandler(db, request, { auth: admin.auth() }),
 );
 
@@ -571,14 +571,15 @@ const { portalInviteHandler, portalJoinHandler } = require("./portal_join");
 const { portalApprovalsHandler } = require("./portal_approvals");
 const { isSelfAction, portalSelfHandler } = require("./portal_self");
 const { portalInviteOrigin } = require("./env_config");
-const portalAdminOptions = { region: "us-central1", memory: "256MiB", enforceAppCheck: false };
+// 512MiB: a password hash takes 16 MB of its own, and calls share one instance (TAG-354).
+const portalAdminOptions = { region: "us-central1", memory: "512MiB", enforceAppCheck: false };
 exports.portalJoin = onCall(
-  { region: "us-central1", memory: "256MiB", enforceAppCheck: true },
+  { region: "us-central1", memory: "512MiB", enforceAppCheck: true },
   (request) => (isSelfAction(request) ? portalSelfHandler : portalJoinHandler)(db, request, { auth: admin.auth() }),
 );
 // TAG-324: the app's sign-in for people with an account of their own.
 const { portalSessionHandler } = require("./portal_session");
-exports.portalSession = onCall(callableOptions, (request) =>
+exports.portalSession = onCall({ ...callableOptions, memory: "512MiB" }, (request) =>
   portalSessionHandler(db, request, { auth: admin.auth() }));
 exports.portalInvite = onCall(portalAdminOptions, (request) =>
   portalInviteHandler(db, request, { origin: portalInviteOrigin() }));

@@ -357,7 +357,9 @@ const partnerPortalInfo = onCall(callableOptions, async (request) => {
   return person ? { ...publicInfo(ctx), person } : publicInfo(ctx);
 });
 
-const partnerPortalLogin = onCall(callableOptions, async (request) => {
+// Each password check takes 16 MB outside the heap, and calls share one
+// instance: ten at once ran out of 256MiB (TAG-354).
+const partnerPortalLogin = onCall({ ...callableOptions, memory: "512MiB" }, async (request) => {
   const db = admin.firestore();
   const data = request.data || {};
   const role = data.role === ROLE_BRAND || data.role === ROLE_AGENCY ? data.role : null;
