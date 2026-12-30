@@ -92,13 +92,11 @@ Future<void> main() async {
           ref.onDispose(source.dispose);
           return source;
         }),
-        // TAG-245: the settings document is the Android app's.
-        if (defaultTargetPlatform == TargetPlatform.android)
-          repAppUpdateProvider.overrideWithValue(
-            RepAppUpdate(
-              read: () => readRepAppConfig(scopedAuth(), scopedFirestore()),
-            ),
+        repAppUpdateProvider.overrideWithValue(
+          RepAppUpdate(
+            read: () => readRepAppConfig(scopedAuth(), scopedFirestore()),
           ),
+        ),
       ],
       child: AppRoot(
         rep: (_) => const RepApp(),
@@ -108,10 +106,9 @@ Future<void> main() async {
   );
 }
 
-/// TAG-271: receipts taken with no network, on Android only for now. The app
-/// opens without it when it cannot start.
+/// TAG-271: receipts taken with no network. The app opens without it when it
+/// cannot start.
 Future<RepQueue?> _startQueue() async {
-  if (defaultTargetPlatform != TargetPlatform.android) return null;
   try {
     final queue = RepQueueController(
       store: await openRepQueueStore(),

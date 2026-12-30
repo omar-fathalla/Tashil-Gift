@@ -10,8 +10,8 @@ import '../../../core/services/rep_session_guard.dart'
 import '../../../core/update/app_update_checker.dart' show BuildId;
 
 /// TAG-245: which versions of the phone app may still be used. The admin keeps
-/// `minVersion` and `latestVersion` ("2.0.260+320") in `rep_app_config/android`,
-/// apart from the web's version.json. No answer never stops a rep, but a
+/// `minVersion` and `latestVersion` ("2.0.260+320") in [repAppConfigPath], apart
+/// from the web's version.json. No answer never stops a rep, but a
 /// minimum that was read once is kept, so closing the network does not pass it.
 class RepAppUpdate {
   RepAppUpdate({
@@ -98,16 +98,31 @@ Future<Map<String, dynamic>?> readRepAppConfig(
 ) async {
   if (auth.currentUser == null) await signInAnonymouslyOnce(auth);
   final snap = await firestore
-      .doc('rep_app_config/android')
+      .doc(repAppConfigPath)
       .get(const GetOptions(source: Source.server))
       .timeout(const Duration(seconds: 15));
   return snap.data();
 }
 
-/// Google Play's page of this app: Android opens it in the store itself.
-final Uri repAppStoreUrl = Uri.https('play.google.com', '/store/apps/details', {
-  'id': kIsDevEnv ? 'com.tashil.gift.dev' : 'com.tashil.gift',
-});
+bool get _onIphone => defaultTargetPlatform == TargetPlatform.iOS;
 
-/// Null everywhere but in the Android rep app (lib/main_rep.dart).
+/// The settings document of this phone's app. The two stores release at
+/// different times (TAG-350).
+String get repAppConfigPath =>
+    _onIphone ? 'rep_app_config/ios' : 'rep_app_config/android';
+
+/// This app's number in App Store Connect; it is not known before the entry
+/// is read there, and then the update page says to open the store by hand.
+const String kAppleAppId = String.fromEnvironment('APPLE_APP_ID');
+
+/// The store's page of this app: the phone opens it in the store itself.
+Uri? get repAppStoreUrl => _onIphone
+    ? (kAppleAppId.isEmpty
+          ? null
+          : Uri.https('apps.apple.com', '/app/id$kAppleAppId'))
+    : Uri.https('play.google.com', '/store/apps/details', {
+        'id': kIsDevEnv ? 'com.tashil.gift.dev' : 'com.tashil.gift',
+      });
+
+/// Null everywhere but in the rep app (lib/main_rep.dart).
 final repAppUpdateProvider = Provider<RepAppUpdate?>((_) => null);

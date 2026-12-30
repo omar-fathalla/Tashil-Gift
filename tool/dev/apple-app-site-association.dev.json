@@ -1,0 +1,19 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": ["TX5G7GZL6T.com.tashil.gift.dev"],
+        "components": [
+          { "/": "/c/*" },
+          { "/": "/C/*" },
+          { "/": "/client/*" },
+          { "/": "/promoter/*" },
+          { "/": "/e/*" },
+          { "/": "/event/*" },
+          { "/": "/c" },
+          { "/": "/submit" }
+        ]
+      }
+    ]
+  }
+}

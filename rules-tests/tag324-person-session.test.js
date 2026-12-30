@@ -16,7 +16,7 @@ const DOCS = ["events/e1", "events/e1/stock_used/b_1", "events/e1/rep_view/base"
   "receipts_transactions/r1", "receipts_transactions/r1/pending_photos/u1_p0_0", "receipt_inbox/capture-0001", "branches/b1",
   "retail_chains/c1", "companies/acme", "company_gifts/g1", "company_products/p1", "gift_stock_movements/s1", "marketing_contacts/m1",
   "company_supervisors/s1", "campaign_stock_settlements/s1", "daily_campaign_branch_sales/d1", "portal_people/p1", "system_settings/claims",
-  "rep_app_config/android", "public_company_slugs/acme"];
+  "rep_app_config/android", "rep_app_config/ios", "public_company_slugs/acme"];
 
 let env;
 let db;

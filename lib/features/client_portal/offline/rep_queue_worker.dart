@@ -6,9 +6,11 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:ui' show DartPluginRegistrant;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+import 'package:rep_queue_native/rep_queue_native.dart';
 import 'package:workmanager_android/workmanager_android.dart';
 import 'package:workmanager_platform_interface/workmanager_platform_interface.dart';
 
@@ -21,10 +23,17 @@ import 'rep_queue_store.dart';
 
 const String kRepQueueTask = 'rep_queue_send';
 
-Future<RepQueueStore> openRepQueueStore() async => RepQueueStore(
-  Directory(p.join((await getApplicationSupportDirectory()).path, 'rep_queue')),
-  const NativeRepQueueCipher(),
-);
+Future<RepQueueStore> openRepQueueStore() async {
+  final dir = Directory(
+    p.join((await getApplicationSupportDirectory()).path, 'rep_queue'),
+  );
+  if (defaultTargetPlatform == TargetPlatform.iOS) {
+    // TAG-350: the key is not in a backup, so the receipts have no use there.
+    await dir.create(recursive: true);
+    await const RepQueueNative().keepOutOfBackup(dir.path);
+  }
+  return RepQueueStore(dir, const NativeRepQueueCipher());
+}
 
 FirebaseRepQueueServer repQueueServer() => FirebaseRepQueueServer(
   auth: scopedAuth(),
@@ -33,8 +42,10 @@ FirebaseRepQueueServer repQueueServer() => FirebaseRepQueueServer(
 );
 
 /// Asks Android to send as soon as there is a network. [fresh] drops the
-/// waiting time an earlier try has built up.
+/// waiting time an earlier try has built up. The iPhone gives no such promise,
+/// so there the queue is sent while the app is open only.
 Future<void> scheduleRepQueue({bool fresh = false}) async {
+  if (defaultTargetPlatform != TargetPlatform.android) return;
   final work = WorkmanagerAndroid();
   await work.initialize(repQueueDispatcher);
   await work.registerOneOffTask(

@@ -2,6 +2,9 @@
 /// with the 8 drawings). Hindi shows the English ones.
 library;
 
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform;
+
 import '../../../core/design/bidi.dart';
 
 class RepQueueStrings {
@@ -95,14 +98,27 @@ class RepQueueStrings {
   String get listTitle => _('الفواتير المستنية', 'Waiting receipts');
   String menu(int n) => n == 0 ? listTitle : '$listTitle (${Bidi.ltr('$n')})';
   String get listEmpty => _('مفيش فواتير مستنية', 'No receipts are waiting');
-  String get listOffline => _(
-    'مفيش نت دلوقتي. اللي مستني هيتبعت لوحده أول ما يرجع.',
-    'No internet now. They are sent on their own when it is back.',
-  );
-  String get listSending => _(
-    'النت رجع. بنبعتهم واحدة واحدة، وتقدر تقفل الأبلكيشن.',
-    'The internet is back. We send them one by one, and you can close the app.',
-  );
+  /// TAG-350: the iPhone sends only while the app is open.
+  static bool get _openOnly => defaultTargetPlatform == TargetPlatform.iOS;
+
+  String get listOffline => _openOnly
+      ? _(
+          'مفيش نت دلوقتي. افتح الأبلكيشن لما النت يرجع علشان تتبعت.',
+          'No internet now. Open the app when it is back and they are sent.',
+        )
+      : _(
+          'مفيش نت دلوقتي. اللي مستني هيتبعت لوحده أول ما يرجع.',
+          'No internet now. They are sent on their own when it is back.',
+        );
+  String get listSending => _openOnly
+      ? _(
+          'النت رجع. بنبعتهم واحدة واحدة، سيب الأبلكيشن مفتوح.',
+          'The internet is back. We send them one by one, so keep the app open.',
+        )
+      : _(
+          'النت رجع. بنبعتهم واحدة واحدة، وتقدر تقفل الأبلكيشن.',
+          'The internet is back. We send them one by one, and you can close the app.',
+        );
   // Any refusal before the campaign's end comes here, not only a pause.
   String get listPaused => _(
     'النت شغال، بس الفواتير دي لسه ما اتقبلتش. هنجرّب تاني لوحدنا.',

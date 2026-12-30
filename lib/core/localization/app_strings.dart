@@ -1533,6 +1533,12 @@ class AppStrings {
     en: "Couldn't open the camera or the photo. Try again or pick from the gallery.",
     hi: 'कैमरा या फ़ोटो नहीं खुल सका। दोबारा कोशिश करें या गैलरी से चुनें।',
   );
+  // TAG-350: the iPhone app was refused the camera.
+  String get cameraRefusedAlert => _t(
+    ar: 'الكاميرا مقفولة للتطبيق. افتحها من إعدادات الموبايل.',
+    en: "The camera is off for this app. Turn it on in the phone's settings.",
+    hi: 'इस ऐप के लिए कैमरा बंद है। फ़ोन की सेटिंग्स से चालू करें।',
+  );
   // TAG-300: a newer version is live and the page updates before the photo.
   String get updatingPageNotice => _t(
     ar: 'فيه نسخة أحدث، بنحدّث الصفحة. اسم ورقم العميل محفوظين، صوّر الفاتورة بعد ما تفتح.',
@@ -1767,10 +1773,10 @@ class AppStrings {
   );
   String get repUpdateNow => _t(ar: 'حدّث', en: 'Update', hi: 'अपडेट करें');
   String get repUpdateLater => _t(ar: 'بعدين', en: 'Later', hi: 'बाद में');
-  String get repUpdateNoStore => _t(
-    ar: 'المتجر ما فتحش. افتح Google Play وحدّث Tashil Gift من هناك.',
-    en: 'The store did not open. Open Google Play and update Tashil Gift there.',
-    hi: 'स्टोर नहीं खुला। Google Play खोलें और वहाँ Tashil Gift अपडेट करें।',
+  String repUpdateNoStore(String store) => _t(
+    ar: 'المتجر ما فتحش. افتح $store وحدّث Tashil Gift من هناك.',
+    en: 'The store did not open. Open $store and update Tashil Gift there.',
+    hi: 'स्टोर नहीं खुला। $store खोलें और वहाँ Tashil Gift अपडेट करें।',
   );
   String get repUpdateOfferTitle =>
       _t(ar: 'فيه نسخة جديدة', en: 'New version', hi: 'नया वर्शन');

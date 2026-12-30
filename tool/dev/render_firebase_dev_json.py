@@ -31,23 +31,26 @@ for entry in storage or []:
         entry["bucket"] = DEV_BUCKET
 cfg["storage"] = storage
 
-# TAG-244: the dev site says that rep links belong to the dev Android app. The
-# name has no leading dot, because the hosting ignore list drops "**/.*".
-ASSETLINKS = "assetlinks.dev.json"
-WELL_KNOWN = "/.well-known/assetlinks.json"
+# TAG-244, TAG-350: the dev site says that rep links belong to the dev apps. The
+# names have no leading dot, because the hosting ignore list drops "**/.*".
+APP_LINKS = {
+    "/.well-known/assetlinks.json": "assetlinks.dev.json",
+    "/.well-known/apple-app-site-association": "apple-app-site-association.dev.json",
+}
 hosting = cfg["hosting"]
-# TAG-291: with the default (AUTO) Hosting answers WELL_KNOWN by itself, from
-# the apps registered in the project, and never reaches the rewrite below.
+# TAG-291: with the default (AUTO) Hosting answers these paths by itself, from
+# the apps registered in the project, and never reaches the rewrites below.
 hosting["appAssociation"] = "NONE"
-hosting["rewrites"].insert(0, {"source": WELL_KNOWN, "destination": f"/{ASSETLINKS}"})
-hosting["headers"].append({
-    "source": WELL_KNOWN,
+hosting["rewrites"][:0] = [{"source": s, "destination": f"/{f}"} for s, f in APP_LINKS.items()]
+hosting["headers"] += [{
+    "source": source,
     "headers": [{"key": "Content-Type", "value": "application/json"}],
-})
+} for source in APP_LINKS]
 web = os.path.join(ROOT, "build", "web")
 if os.path.isdir(web):  # Absent when only rules or functions are deployed.
-    shutil.copyfile(os.path.join(os.path.dirname(os.path.abspath(__file__)), ASSETLINKS),
-                    os.path.join(web, ASSETLINKS))
+    for name in APP_LINKS.values():
+        shutil.copyfile(os.path.join(os.path.dirname(os.path.abspath(__file__)), name),
+                        os.path.join(web, name))
     # TAG-320: WhatsApp needs an absolute picture URL, and the page is one file
     # for both sites.
     join = os.path.join(web, "join.html")
