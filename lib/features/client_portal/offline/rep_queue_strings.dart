@@ -184,6 +184,10 @@ class RepQueueStrings {
       _('محتاجة نت. جرّب لما يرجع.', 'This needs internet. Try when it is back.');
   String get openFailed =>
       _('الفاتورة ما فتحتش. جرّب تاني.', 'The receipt did not open. Try again.');
+  String otherCompany(String campaign) => _(
+    'الفاتورة دي من «$campaign»، وهي لشركة تانية. الفاتورة محفوظة، وعلشان تفتحها ادخل بكود الشركة دي من «تغيير الفرع».',
+    'This receipt is of "$campaign", another company. It is kept. To open it, sign in with that company\'s code from "Change branch".',
+  );
   String get noPhone =>
       _('رقم العميل مش متاح من غير نت', 'The customer\'s number is not available with no internet');
   String get full => _(

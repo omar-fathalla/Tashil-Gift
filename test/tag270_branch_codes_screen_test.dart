@@ -27,12 +27,23 @@ class _Server {
     'فلمنج': ['disabled', 0, 0],
   };
 
+  /// Branches of the other company (TAG-317): its own codes.
+  final otherRows = <String, List<Object>>{
+    'سموحة': ['none', 0, 0],
+    'ستانلي': ['none', 0, 0],
+  };
+
+  /// Branches where the company picked has no running campaign.
+  final idle = <String>{};
+
   Future<Object?> call(Map<String, Object?> data) async {
     calls.add(data);
     if (error != null) throw error!;
     switch (data['action']) {
       case 'status':
         final chain = data['chainId'] ?? 'fathalla';
+        final company = data['companySlug'] ?? 'acme';
+        final shown = company == 'acme' ? rows : otherRows;
         return {
           'defaultChainId': defaultChain,
           'chains': [
@@ -40,10 +51,15 @@ class _Server {
             {'id': 'carrefour', 'name': 'كارفور مصر', 'nameEn': '', 'branches': 0, 'active': 0},
           ],
           'chainId': chain,
+          'companySlug': company,
+          'companies': [
+            {'slug': 'acme', 'name': 'شركة أ', 'running': true},
+            {'slug': 'beta', 'name': 'شركة ب', 'running': false},
+          ],
           'rows': [
             if (chain == 'fathalla')
-              for (final e in rows.entries)
-                {'id': e.key, 'name': e.key, 'state': e.value[0], 'phones': e.value[1], 'activeCodes': e.value[2]},
+              for (final e in shown.entries)
+                {'id': e.key, 'name': e.key, 'state': e.value[0], 'running': !idle.contains(e.key), 'phones': e.value[1], 'activeCodes': e.value[2]},
           ],
         };
       case 'create':
@@ -154,9 +170,14 @@ void main() {
     expect(server.last('create'), {
       'action': 'create',
       'branchId': 'عجمي ستار',
+      'companySlug': 'acme',
       'signOutAll': false,
     });
     expect(find.text('4821 7350'), findsOneWidget);
+    expect(
+      find.descendant(of: find.byType(AlertDialog), matching: find.text('شركة أ')),
+      findsOneWidget,
+    );
     await t.tapAt(const Offset(5, 5));
     await t.pumpAndSettle();
     expect(find.text('4821 7350'), findsOneWidget);
@@ -211,14 +232,18 @@ void main() {
     expect(find.text('1111 2222'), findsOneWidget);
     expect(find.textContaining('1 فرع ما اتعملهمش كود'), findsOneWidget);
     await _tap(t, find.text('نسخ'));
-    expect(copied, ['عجمي ستار: 1111 2222']);
+    expect(copied, ['شركة أ\nعجمي ستار: 1111 2222']);
   });
 
   testWidgets('another chain, and the one the app opens on', (t) async {
     final server = _Server();
     await _open(t, server);
     await _tap(t, find.byKey(const ValueKey('codes-chain-carrefour')));
-    expect(server.calls.last, {'action': 'status', 'chainId': 'carrefour'});
+    expect(server.calls.last, {
+      'action': 'status',
+      'chainId': 'carrefour',
+      'companySlug': 'acme',
+    });
     expect(find.text('مفيش فروع مسجلة في السلسلة دي'), findsOneWidget);
     expect(find.byKey(const ValueKey('codes-branch-سموحة')), findsNothing);
     await _tap(t, find.byTooltip('خليها تظهر الأول في الأبلكيشن'));
@@ -226,12 +251,48 @@ void main() {
     expect(find.text('بتظهر الأول في الأبلكيشن'), findsOneWidget);
   });
 
+  testWidgets('TAG-317: each company has its own codes', (t) async {
+    final server = _Server()..idle.add('ستانلي');
+    await _open(t, server);
+    await _tap(t, find.byKey(const ValueKey('codes-company-menu')));
+    await _tap(t, find.text('شركة ب (مفيش حملة شغالة)').last);
+    expect(server.calls.last, {
+      'action': 'status',
+      'chainId': 'fathalla',
+      'companySlug': 'beta',
+    });
+    expect(_in('سموحة', 'من غير كود'), findsOneWidget);
+    // Only where its campaign runs.
+    await _tap(t, find.text('اعمل كود للفروع الناقصة (1)'));
+    expect(server.last('createMissing')['companySlug'], 'beta');
+    expect(find.textContaining('شركة ب'), findsWidgets);
+    await _tap(t, find.text('تمام'));
+    await _tap(t, _in('سموحة', 'اعمل كود'));
+    expect(server.last('create')['companySlug'], 'beta');
+  });
+
+  testWidgets('TAG-317: stop is for the company shown; a branch with no campaign says so', (t) async {
+    final server = _Server()..idle.add('سموحة');
+    await _open(t, server);
+    expect(find.textContaining('مش هيلاقي حملة'), findsOneWidget);
+    await _tap(t, _in('سموحة', 'إيقاف'));
+    expect(
+      find.descendant(of: find.byType(AlertDialog), matching: find.text('شركة أ')),
+      findsOneWidget,
+    );
+    await _tap(t, find.widgetWithText(FilledButton, 'إيقاف'));
+    expect(server.last('disable')['companySlug'], 'acme');
+  });
+
   testWidgets('the English name is saved alone', (t) async {
     final fs = FakeFirebaseFirestore();
     await fs.doc('retail_chains/fathalla').set({'name': 'أسواق فتح الله', 'slug': 'fathalla'});
     await _open(t, _Server(), firestore: fs);
     await _tap(t, find.byTooltip('اسم السلسلة بالإنجليزي'));
-    await t.enterText(find.byType(TextField), ' Fathalla ');
+    await t.enterText(
+      find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextField)),
+      ' Fathalla ',
+    );
     await _tap(t, find.text('حفظ'));
     expect((await fs.doc('retail_chains/fathalla').get()).data(), {
       'name': 'أسواق فتح الله',

@@ -10,7 +10,9 @@ import '../../../core/services/rep_session_guard.dart'
     show signInAnonymouslyOnce;
 import '../../../core/utils/arabic_numbers_utils.dart';
 
-/// TAG-270: the rep app's sign-in with a branch code (functions/rep_access.js).
+/// TAG-270: the rep app's sign-in with a code (functions/rep_access.js). The
+/// code is of one company in one branch (TAG-317), and the app shows that
+/// company only.
 ///
 /// The code names the phone and lets the super admin switch it off. It never
 /// decides a receipt's branch, acceptance, stock or gift, and the phone's
@@ -104,11 +106,18 @@ class RepCompany {
   final List<String> campaignIds;
 }
 
+typedef RepSignInCompany = ({String slug, String name});
+
 enum RepAccessState { active, revoked, none }
 
 @immutable
 class RepAccess {
-  const RepAccess(this.state, {this.branch, this.companies = const []});
+  const RepAccess(
+    this.state, {
+    this.branch,
+    this.company,
+    this.companies = const [],
+  });
 
   factory RepAccess.fromJson(Map<dynamic, dynamic> json) {
     final state = RepAccessState.values
@@ -118,8 +127,12 @@ class RepAccess {
     if (state == null || (state == RepAccessState.active && branch is! Map)) {
       throw const FormatException('Unknown rep access answer');
     }
+    final company = json['company'];
     return RepAccess(
       state,
+      company: company is Map
+          ? (slug: _text(company['slug']), name: _text(company['name']))
+          : null,
       branch: branch is Map ? RepBranch.fromJson(branch) : null,
       companies: [
         for (final c in _maps(json['companies']))
@@ -138,6 +151,11 @@ class RepAccess {
 
   /// Set when [state] is active.
   final RepBranch? branch;
+
+  /// The company of the code, also while none of its campaigns runs here.
+  final RepSignInCompany? company;
+
+  /// [company] when one of its campaigns runs in the branch, else empty.
   final List<RepCompany> companies;
 }
 
