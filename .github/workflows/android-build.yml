@@ -79,3 +79,20 @@ jobs:
             echo "::error::--flavor dev without APP_ENV=dev was built"; exit 1
           fi
           grep "Flavor 'dev' was built with APP_ENV=prod" mismatch.log || { cat mismatch.log; exit 1; }
+
+      - name: An emulator build must be debug
+        run: |
+          if flutter build apk --profile --flavor dev -t lib/main_rep.dart \
+              --dart-define=FIREBASE_EMULATOR=true \
+              --target-platform android-arm64 > emulator.log 2>&1; then
+            echo "::error::a profile build for the emulators was built"; exit 1
+          fi
+          grep "FIREBASE_EMULATOR=true needs a debug build" emulator.log || { cat emulator.log; exit 1; }
+
+      - name: Debug builds still pass the check (no compile)
+        working-directory: android
+        run: |
+          dev=$(printf 'APP_ENV=dev' | base64)
+          emulator=$(printf 'FIREBASE_EMULATOR=true' | base64)
+          ./gradlew -q :app:assembleDevDebug --dry-run -Pdart-defines="$dev"
+          ./gradlew -q :app:assembleDevDebug --dry-run -Pdart-defines="$emulator"

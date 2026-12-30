@@ -89,13 +89,18 @@ val dartDefines: Map<String, String> =
         .associate { it.substringBefore("=") to it.substringAfter("=", "") }
 
 gradle.taskGraph.whenReady {
-    if (dartDefines["FIREBASE_EMULATOR"] == "true") return@whenReady
-    val appEnv = dartDefines["APP_ENV"] ?: "prod"
     val built = allTasks.filter { it.project == project }.mapNotNull {
-        Regex("^(?:assemble|bundle)(Dev|Prod)(?:Debug|Profile|Release)$")
-            .find(it.name)?.groupValues?.get(1)?.lowercase()
-    }.toSet()
-    for (flavor in built) {
+        Regex("^(?:assemble|bundle)(Dev|Prod)(Debug|Profile|Release)$").find(it.name)
+    }.map { it.groupValues[1].lowercase() to it.groupValues[2] }.toSet()
+    if (dartDefines["FIREBASE_EMULATOR"] == "true") {
+        // The local emulators speak plain http, which only debug builds allow.
+        if (built.any { it.second != "Debug" }) {
+            throw GradleException("FIREBASE_EMULATOR=true needs a debug build: use --debug.")
+        }
+        return@whenReady
+    }
+    val appEnv = dartDefines["APP_ENV"] ?: "prod"
+    for ((flavor, _) in built) {
         if (flavor != appEnv) {
             throw GradleException(
                 "Flavor '$flavor' was built with APP_ENV=$appEnv. " +
