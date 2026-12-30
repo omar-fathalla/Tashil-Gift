@@ -149,7 +149,7 @@ class _CampaignBriefDialogState extends ConsumerState<CampaignBriefDialog> {
             );
             final footer = _buildFooter(context, strings);
             final title = Text(
-              strings.campaignBriefTitle,
+              strings.repGuideHeading(app: RepAppScope.of(context)),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             );
@@ -244,7 +244,7 @@ class _CampaignBriefDialogState extends ConsumerState<CampaignBriefDialog> {
             children: [
               Expanded(
                 child: Text(
-                  strings.promotionalConditionsListTitle,
+                  strings.repGuideOffers(app: RepAppScope.of(context)),
                   style: textTheme.titleMedium,
                 ),
               ),
@@ -375,6 +375,7 @@ class _CampaignBriefDialogState extends ConsumerState<CampaignBriefDialog> {
     required AppStrings strings,
   }) {
     final scheme = Theme.of(context).colorScheme;
+    final app = RepAppScope.of(context);
     final dateFormat = DateFormat('yyyy/MM/dd');
     final startDateStr = event.startDate != null ? dateFormat.format(campaignFirstDay(event.startDate)!) : '—';
     final endDateStr = event.endDate != null ? dateFormat.format(campaignLastDay(event.endDate)!) : '—';
@@ -390,9 +391,9 @@ class _CampaignBriefDialogState extends ConsumerState<CampaignBriefDialog> {
           labels: [
             event.isActive
                 ? SummaryLabel(
-                    strings.repGuideActiveLabel,
-                    container: scheme.tertiaryContainer,
-                    onContainer: scheme.onTertiaryContainer,
+                    strings.repGuideActive(app: app),
+                    container: app ? scheme.secondaryContainer : scheme.tertiaryContainer,
+                    onContainer: app ? scheme.onSecondaryContainer : scheme.onTertiaryContainer,
                   )
                 : SummaryLabel(
                     strings.repGuideInactiveLabel,
@@ -413,7 +414,7 @@ class _CampaignBriefDialogState extends ConsumerState<CampaignBriefDialog> {
               icon: Icons.event_rounded,
             ),
             SummaryFact(
-              label: strings.repGuideToInclusive,
+              label: strings.repGuideTo(app: app),
               value: endDateStr,
               icon: Icons.event_available_rounded,
             ),
@@ -562,6 +563,7 @@ class _CampaignBriefDialogState extends ConsumerState<CampaignBriefDialog> {
         (rule.linkedGifts.isNotEmpty && rule.linkedGifts.every((g) => !g.isVoucher));
 
     final isVoucher = isExplicitVoucher && !isExplicitProduct;
+    final app = RepAppScope.of(context);
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
 
@@ -583,7 +585,7 @@ class _CampaignBriefDialogState extends ConsumerState<CampaignBriefDialog> {
             ),
             title: rule.ruleTitle,
             subtitleWidget: Text(
-              isVoucher ? strings.voucherRewardLabel : strings.freeProductRewardLabel,
+              isVoucher ? strings.voucherRewardLabel : strings.repGuideGift(app: app),
               style: textTheme.labelMedium?.copyWith(
                 color: isVoucher ? scheme.secondary : scheme.tertiary,
               ),
@@ -593,8 +595,8 @@ class _CampaignBriefDialogState extends ConsumerState<CampaignBriefDialog> {
           _row(
             context,
             leading: const Icon(Icons.shopping_cart_outlined),
-            title: strings.ruleConditionBuy,
-            subtitle: ruleConditionText(strings, rule, currencySymbol),
+            title: strings.repGuideCondition(app: app),
+            subtitle: ruleConditionText(strings, rule, currencySymbol, app: app),
           ),
           _row(
             context,
@@ -699,19 +701,36 @@ class _CampaignBriefDialogState extends ConsumerState<CampaignBriefDialog> {
   }
 }
 
+final _countedItems = RegExp(r'^\d+ صنف( \S+)* محدد من الكتالوج$');
+
 /// TAG-131: the rep guide's condition line. A spend rule shows its amount, and
 /// a rule with no trigger text shows how many catalog items it lists, never «[]».
 @visibleForTesting
-String ruleConditionText(AppStrings strings, PromotionalRuleItem rule, String currencySymbol) {
+String ruleConditionText(
+  AppStrings strings,
+  PromotionalRuleItem rule,
+  String currencySymbol, {
+  bool app = false,
+}) {
   String money(double v) => v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(2);
-  final trigger = rule.triggerProduct.trim();
+  var trigger = rule.triggerProduct.trim();
+  // TAG-279: the editor writes «N صنف محدد من الكتالوج» for more than 3 picked
+  // items. That is a count, not a product name; a real name always stays.
+  if (app && _countedItems.hasMatch(trigger)) trigger = '';
   final count = rule.listedItemCount;
   var products = trigger.isNotEmpty
       ? trigger
-      : (count > 0 ? strings.repGuideListedItems(count) : strings.repGuideCampaignProducts);
+      : app
+          ? strings.repGuideOfferItems
+          : (count > 0 ? strings.repGuideListedItems(count) : strings.repGuideCampaignProducts);
   if (rule.isCombo) {
     final brands = rule.requiredBrands.where((b) => b.trim().isNotEmpty).toList();
     products = strings.repGuideTogether(brands.isNotEmpty ? brands.join(strings.repGuideAnd) : products);
+  }
+  if (rule.isSpendBased && app) {
+    return rule.hasSpendRange
+        ? strings.repGuideSpendRangeShort(money(rule.minSpend), money(rule.maxSpend!), currencySymbol, products)
+        : strings.repGuideSpendFromShort(money(rule.minSpend), currencySymbol, products);
   }
   if (rule.isSpendBased) {
     if (rule.hasSpendRange) {

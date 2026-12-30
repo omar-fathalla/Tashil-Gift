@@ -1531,8 +1531,10 @@ class _ClientReceiptUploadScreenState
     });
   }
 
+  bool get _byCompany => widget.appHost?.byCompany ?? false;
+
   Future<void> _changeCompany() async {
-    if (_receiptStarted && !await confirmChangeCompany(context, AppStrings.of(ref))) {
+    if (_receiptStarted && !await confirmChangeCompany(context, AppStrings.of(ref), byCompany: _byCompany)) {
       return;
     }
     if (_queue != null) {
@@ -4760,6 +4762,7 @@ class _ClientReceiptUploadScreenState
         companyName: _activeEvent?.targetCompany,
         onRefresh: _retryLoad,
         onChangeCompany: onChangeCompany,
+        byCompany: _byCompany,
       );
     }
 
@@ -4777,7 +4780,7 @@ class _ClientReceiptUploadScreenState
               ? campaignLoadErrorCode(_loadError)
               : null,
           onRetry: state == CampaignLoadState.noLink ? null : _retryLoad,
-          secondaryLabel: strings.repChangeCompany,
+          secondaryLabel: _byCompany ? strings.repSwitchCompany : strings.repChangeCompany,
           onSecondary: onChangeCompany,
         ),
       );
@@ -4817,6 +4820,7 @@ class _ClientReceiptUploadScreenState
           : RepAppMenu(
               branchName: _repBranch?.name,
               onChangeBranch: _changeCompany,
+              byCompany: _byCompany,
               items: [
                 RepMenuItem(
                   identifier: E2eIds.promoterBrief,

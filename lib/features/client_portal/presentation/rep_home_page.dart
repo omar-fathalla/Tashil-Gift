@@ -425,6 +425,7 @@ class _RepHomePageState extends ConsumerState<RepHomePage> {
       page: _page,
       activity: _activity,
       queue: _queue,
+      byCompany: !_signedIn,
     );
     return widget.repScreen?.call(entry, host) ??
         ClientReceiptUploadScreen(
