@@ -2036,6 +2036,177 @@ class AppStrings {
     en: 'What about the phones signed in now ($n)?',
     hi: 'अभी जुड़े फ़ोन ($n) का क्या करें?',
   );
+  // TAG-324: the app's sign-in for companies and marketing.
+  String get accountRep => _t(
+    ar: 'المندوب',
+    en: 'Rep',
+    hi: 'प्रतिनिधि',
+  );
+  String get accountProduct => _t(
+    ar: 'شركة المنتج',
+    en: 'Product company',
+    hi: 'उत्पाद कंपनी',
+  );
+  String get accountAgency => _t(
+    ar: 'شركة الدعاية',
+    en: 'Ad agency',
+    hi: 'विज्ञापन एजेंसी',
+  );
+  String get accountMarketing => _t(
+    ar: 'التسويق',
+    en: 'Marketing',
+    hi: 'मार्केटिंग',
+  );
+  String get accountPhone => _t(
+    ar: 'رقم الموبايل',
+    en: 'Mobile number',
+    hi: 'मोबाइल नंबर',
+  );
+  String get accountPassword => _t(
+    ar: 'كلمة السر',
+    en: 'Password',
+    hi: 'पासवर्ड',
+  );
+  String get accountShowPassword => _t(
+    ar: 'اظهر كلمة السر',
+    en: 'Show password',
+    hi: 'पासवर्ड दिखाएँ',
+  );
+  String get accountHidePassword => _t(
+    ar: 'اخفي كلمة السر',
+    en: 'Hide password',
+    hi: 'पासवर्ड छिपाएँ',
+  );
+  String get accountNew => _t(
+    ar: 'حساب جديد',
+    en: 'New account',
+    hi: 'नया खाता',
+  );
+  String get accountNewCompany => _t(
+    ar: 'افتح لينك الدعوة اللي وصلك من تسهيل، وسجّل منه. لو ما وصلكش، اطلبه منهم.',
+    en: 'Open the invitation link you got from Tashil and sign up there. If you have none, ask them for it.',
+    hi: 'तसहील से मिला निमंत्रण लिंक खोलें और वहीं पंजीकरण करें। लिंक नहीं मिला तो उनसे माँगें।',
+  );
+  String get accountNewMarketing => _t(
+    ar: 'التسجيل من الأبلكيشن لسه ما فتحش. كلّم تسهيل.',
+    en: 'Sign-up in the app is not open yet. Please contact Tashil.',
+    hi: 'ऐप में पंजीकरण अभी शुरू नहीं हुआ है। तसहील से संपर्क करें।',
+  );
+  String get accountBadPhone => _t(
+    ar: 'اكتب رقم موبايل مصري صح، زي 01000000000',
+    en: 'Enter a valid Egyptian mobile number, like 01000000000',
+    hi: 'सही मिस्री मोबाइल नंबर लिखें, जैसे 01000000000',
+  );
+  String get accountBadLogin => _t(
+    ar: 'الرقم أو كلمة السر غلط',
+    en: 'The number or the password is wrong',
+    hi: 'नंबर या पासवर्ड ग़लत है',
+  );
+  String get accountPending => _t(
+    ar: 'حسابك لسه مستني الموافقة',
+    en: 'Your account is still waiting for approval',
+    hi: 'आपके खाते को अभी मंज़ूरी मिलनी बाकी है',
+  );
+  String get accountStopped => _t(
+    ar: 'الحساب ده موقوف. كلّم تسهيل',
+    en: 'This account is stopped. Please contact Tashil',
+    hi: 'यह खाता बंद है। तसहील से संपर्क करें',
+  );
+  String get accountEnded => _t(
+    ar: 'الدخول انتهى. اكتب رقمك وكلمة السر تاني',
+    en: 'You were signed out. Type your number and password again',
+    hi: 'आप साइन आउट हो गए हैं। नंबर और पासवर्ड फिर लिखें',
+  );
+  String get accountCompanyRemoved => _t(
+    ar: 'الشركة دي مابقتش على حسابك',
+    en: 'This company is no longer on your account',
+    hi: 'यह कंपनी अब आपके खाते में नहीं है',
+  );
+  String get accountOffline => _t(
+    ar: 'لا يوجد اتصال',
+    en: 'No connection',
+    hi: 'कनेक्शन नहीं है',
+  );
+  String get accountNotWiped => _t(
+    ar: 'بيانات الشركة اللي فاتت لسه على الموبايل، فمش هينفع نفتح غيرها. اقفل الأبلكيشن وافتحه وجرّب تاني',
+    en: 'The last company\'s data is still on this phone, so nothing else can open. Close the app, open it and try again',
+    hi: 'पिछली कंपनी का डेटा अभी फ़ोन पर है, इसलिए दूसरी नहीं खुल सकती। ऐप बंद करके फिर खोलें और कोशिश करें',
+  );
+  String get accountPick => _t(
+    ar: 'اختار الشركة اللي هتشتغل عليها',
+    en: 'Choose the company to work on',
+    hi: 'काम के लिए कंपनी चुनें',
+  );
+  String get accountNoCompanies => _t(
+    ar: 'مفيش شركات على حسابك دلوقتي. كلّم تسهيل',
+    en: 'There is no company on your account now. Please contact Tashil',
+    hi: 'अभी आपके खाते में कोई कंपनी नहीं है। तसहील से संपर्क करें',
+  );
+  String get accountEdit => _t(
+    ar: 'تعديل',
+    en: 'Edit',
+    hi: 'बदलाव',
+  );
+  String get accountView => _t(
+    ar: 'عرض',
+    en: 'View',
+    hi: 'देखना',
+  );
+  String get accountViewOnly => _t(
+    ar: 'عرض بس',
+    en: 'View only',
+    hi: 'सिर्फ़ देखना',
+  );
+  String get accountSwitch => _t(
+    ar: 'تبديل',
+    en: 'Switch',
+    hi: 'बदलें',
+  );
+  String get accountMine => _t(
+    ar: 'حسابي',
+    en: 'My account',
+    hi: 'मेरा खाता',
+  );
+  String get accountSignOut => _t(
+    ar: 'تسجيل خروج',
+    en: 'Sign out',
+    hi: 'साइन आउट',
+  );
+  String get accountUnsavedTitle => _t(
+    ar: 'تتجاهل التعديلات؟',
+    en: 'Discard changes?',
+    hi: 'बदलाव छोड़ें?',
+  );
+  String get accountUnsavedBody => _t(
+    ar: 'التعديلات اللي ما اتحفظتش هتضيع.',
+    en: 'Changes that were not saved will be lost.',
+    hi: 'जो बदलाव सहेजे नहीं गए वे खो जाएँगे।',
+  );
+  String get accountKeepEditing => _t(
+    ar: 'كمّل تعديل',
+    en: 'Keep editing',
+    hi: 'बदलते रहें',
+  );
+  String get accountDiscard => _t(
+    ar: 'تجاهل',
+    en: 'Discard',
+    hi: 'छोड़ें',
+  );
+  String get accountSoon => _t(
+    ar: 'الشاشات هنا لسه بتتجهز',
+    en: 'The screens here are being prepared',
+    hi: 'यहाँ की स्क्रीन तैयार हो रही हैं',
+  );
+  String accountHello(String name) => _t(
+    ar: 'أهلاً $name',
+    en: 'Hello $name',
+    hi: 'नमस्ते $name',
+  );
+  String accountIsOther(String type) => _t(
+    ar: 'الحساب ده تبع $type',
+    en: 'This account is for: $type',
+    hi: 'यह खाता इसका है: $type',
+  );
   // TAG-270: the rep app's branch sign-in.
   String get repSignInBody => _t(
     ar: 'اختار فرعك واكتب الكود. مرة واحدة بس.',

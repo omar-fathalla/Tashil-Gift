@@ -7,6 +7,10 @@ import '../../../core/config/app_env.dart';
 import '../../../core/localization/app_strings.dart';
 import '../../../core/services/company_gifts_service.dart';
 import '../../../core/services/rep_campaign_source.dart';
+import '../../app_account/domain/account_controller.dart';
+import '../../app_account/domain/account_models.dart';
+import '../../app_account/presentation/account_choices.dart';
+import '../../app_account/presentation/account_sign_in_form.dart';
 import '../../company_portal/domain/portal_branch_filter.dart';
 import '../domain/campaign_load_state.dart';
 import '../domain/rep_access.dart';
@@ -514,8 +518,23 @@ class _RepHomePageState extends ConsumerState<RepHomePage> {
               }),
       );
     }
+    final account = _account;
+    if (account == null) return _repSignIn(branch, null);
+    return ListenableBuilder(
+      listenable: account,
+      builder: (context, _) => account.choice == AccountChoice.rep
+          ? _repSignIn(branch, AccountChoices(account: account))
+          : AccountSignInForm(account: account),
+    );
+  }
+
+  /// TAG-324: a company or marketing person signs in from the same page.
+  late final AccountController? _account = ref.read(accountControllerProvider);
+
+  Widget _repSignIn(RepBranch? branch, Widget? choices) {
     return RepSignInScreen(
       key: ValueKey(_session),
+      choices: choices,
       onSignedIn: _onSignedIn,
       lastBranch: branch,
       signedOut: _signedOut,

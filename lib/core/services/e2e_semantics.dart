@@ -60,6 +60,18 @@ abstract final class E2eIds {
   static const repSignInSubmit = 'e2e-rep-sign-in-submit';
   static const repChangeBranch = 'e2e-rep-change-branch';
 
+  // TAG-324: the app's sign-in for companies and marketing.
+  static String accountChoice(String name) => 'e2e-account-choice-$name';
+  static const accountPhone = 'e2e-account-phone';
+  static const accountPassword = 'e2e-account-password';
+  static const accountSubmit = 'e2e-account-submit';
+  static const accountNew = 'e2e-account-new';
+  static const accountOtherType = 'e2e-account-other-type';
+  static const accountSwitch = 'e2e-account-switch';
+  static const accountMenu = 'e2e-account-menu';
+  static const accountSignOut = 'e2e-account-sign-out';
+  static String accountCompany(String slug) => 'e2e-account-company-$slug';
+
   // TAG-245: the rep app's "update needed" page.
   static const repUpdate = 'e2e-rep-update';
 

@@ -8,8 +8,8 @@ import '../../../core/design/widgets/dialogs.dart';
 import '../../../core/localization/app_strings.dart';
 import '../../../core/services/e2e_semantics.dart';
 import '../domain/rep_app_update.dart';
-import 'rep_sign_in_screen.dart' show RepMessage;
 import 'widgets/rep_app_page.dart';
+import 'widgets/rep_message.dart';
 
 /// False when the phone could not open the store.
 Future<bool> openRepAppStore() async {

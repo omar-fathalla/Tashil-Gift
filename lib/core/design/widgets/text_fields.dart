@@ -54,6 +54,8 @@ class TashilTextField extends StatefulWidget {
     this.keyboardType,
     this.textDirection,
     this.onChanged,
+    this.obscureText = false,
+    this.autofillHints,
   });
 
   final String label;
@@ -87,6 +89,10 @@ class TashilTextField extends StatefulWidget {
   /// For values read left to right (phone numbers, barcodes).
   final TextDirection? textDirection;
   final ValueChanged<String>? onChanged;
+
+  /// For passwords. One line only.
+  final bool obscureText;
+  final Iterable<String>? autofillHints;
 
   @override
   State<TashilTextField> createState() => _TashilTextFieldState();
@@ -174,6 +180,8 @@ class _TashilTextFieldState extends State<TashilTextField> {
       maxLines: maxLines,
       maxLength: w.maxLength,
       onChanged: w.onChanged,
+      obscureText: w.obscureText,
+      autofillHints: w.autofillHints,
       decoration: InputDecoration(
         label: w.isRequired ? RequiredLabel(w.label) : Text(w.label),
         // Supporting and error text follow the page direction, also when
