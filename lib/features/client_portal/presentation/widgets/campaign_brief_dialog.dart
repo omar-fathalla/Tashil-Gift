@@ -11,6 +11,7 @@ import '../../../../core/design/widgets/dialogs.dart';
 import '../../../../core/design/widgets/pos_widgets.dart' show EmptyState;
 import '../../../../core/design/widgets/summary_card.dart';
 import '../../../../core/services/firebase_service.dart';
+import '../../../../core/services/rep_campaign_source.dart';
 import '../../../../core/localization/app_strings.dart';
 import '../../../../core/constants/country_currency_config.dart';
 import '../../../admin/domain/event_model.dart';
@@ -82,7 +83,7 @@ class CampaignBriefDialog extends ConsumerStatefulWidget {
 }
 
 class _CampaignBriefDialogState extends ConsumerState<CampaignBriefDialog> {
-  Stream<DocumentSnapshot<Map<String, dynamic>>>? _eventDocStream;
+  Stream<EventModel?>? _eventStream;
   String? _lastEventId;
   List<BranchModel> _dbBranches = const [];
   bool _branchesRequested = false;
@@ -109,19 +110,30 @@ class _CampaignBriefDialogState extends ConsumerState<CampaignBriefDialog> {
     });
   }
 
-  Stream<DocumentSnapshot<Map<String, dynamic>>>? _ensureEventDocStream() {
-    if (_eventDocStream == null || _lastEventId != widget.event.id) {
+  static EventModel? _eventIn(DocumentSnapshot<Map<String, dynamic>> doc) {
+    try {
+      return doc.exists ? EventModel.fromFirestore(doc) : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Stream<EventModel?>? _ensureEventStream() {
+    if (_eventStream == null || _lastEventId != widget.event.id) {
       _lastEventId = widget.event.id;
       try {
-        final firestore = ref.read(firestoreProvider);
-        if (widget.event.id.isNotEmpty) {
-          _eventDocStream = firestore.collection('events').doc(widget.event.id).snapshots();
+        final own = ref.read(repCampaignSourceProvider);
+        if (own?.eventOf(widget.event.id) != null) {
+          _eventStream = own!.watch(widget.event.id);
+        } else if (widget.event.id.isNotEmpty) {
+          final firestore = ref.read(firestoreProvider);
+          _eventStream = firestore.collection('events').doc(widget.event.id).snapshots().map(_eventIn);
         }
       } catch (_) {
-        _eventDocStream = null;
+        _eventStream = null;
       }
     }
-    return _eventDocStream;
+    return _eventStream;
   }
 
   @override
@@ -129,20 +141,15 @@ class _CampaignBriefDialogState extends ConsumerState<CampaignBriefDialog> {
     final strings = AppStrings.of(ref);
     final isAr = strings.isAr;
     final currencySymbol = ref.watch(activeCountryProvider).currencySymbolFor(strings.languageCode);
-    final eventDocStream = _ensureEventDocStream();
+    final eventStream = _ensureEventStream();
 
     return M3Scope(
       child: Directionality(
         textDirection: isAr ? TextDirection.rtl : TextDirection.ltr,
-        child: StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-          stream: eventDocStream,
+        child: StreamBuilder<EventModel?>(
+          stream: eventStream,
           builder: (context, snapshot) {
-            EventModel liveEvent = widget.event;
-            if (snapshot.hasData && snapshot.data != null && snapshot.data!.exists) {
-              try {
-                liveEvent = EventModel.fromFirestore(snapshot.data!);
-              } catch (_) {}
-            }
+            final liveEvent = snapshot.data ?? widget.event;
             final compact =
                 MediaQuery.sizeOf(context).width < TashilSizes.compactMax;
             final body = _buildBody(

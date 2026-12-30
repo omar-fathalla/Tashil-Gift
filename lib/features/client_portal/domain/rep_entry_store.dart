@@ -80,16 +80,35 @@ class RepEntryStore {
     );
   }
 
+  /// [campaigns]: the running campaigns of the branch by company (TAG-277);
+  /// null keeps the saved ones. A phone that was signed out keeps none.
   Future<void> saveSignIn(
     RepBranch branch, {
     required bool signedIn,
     bool byRep = false,
+    Map<String, List<String>>? campaigns,
   }) => _change((map) {
-    map.addAll({'branch': branch.toJson(), 'signedIn': signedIn});
+    map.addAll({
+      'branch': branch.toJson(),
+      'signedIn': signedIn,
+      'campaigns': ?campaigns,
+    });
+    if (!signedIn) map.remove('campaigns');
     if (byRep) {
       map['signedOutByRep'] = true;
     } else {
       map.remove('signedOutByRep');
     }
   });
+
+  /// TAG-277: so the next open asks for its campaigns before the server has
+  /// answered. Empty when they are not known.
+  Future<Map<String, List<String>>> loadCampaigns() async {
+    final raw = (await _read())['campaigns'];
+    return {
+      if (raw is Map)
+        for (final MapEntry(:key, :value) in raw.entries)
+          if (value is List) '$key': [for (final id in value) '$id'],
+    };
+  }
 }

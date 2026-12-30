@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/localization/rep_label.dart';
+import '../../../core/services/rep_campaign_source.dart';
 import '../../../core/services/firebase_service.dart';
 import '../../../core/services/branch_stock_gate.dart';
 import '../../../core/services/company_gifts_service.dart';
@@ -210,10 +211,13 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
   Future<void> _doLoadLiveBranchStockPrizes() async {
     if (widget.isDemo || widget.eventId.isEmpty) return;
     try {
-      final doc = await ref.read(firestoreProvider).collection('events').doc(widget.eventId).get();
-      if (!doc.exists || !mounted) return;
-      final event = EventModel.fromFirestore(doc);
-      if (event.allocatedPrizes.isNotEmpty) _hasAllocation = true;
+      final branchIdentifier = (widget.branchName != null && widget.branchName!.trim().isNotEmpty)
+          ? widget.branchName!.trim()
+          : (widget.branchId ?? '');
+      final data = await readCampaignData(ref, widget.eventId, branch: branchIdentifier);
+      if (data == null || !mounted) return;
+      final event = EventModel.fromFirestoreMap(widget.eventId, data);
+      if (event.tracksStock) _hasAllocation = true;
       _campaignRead = true;
       if (event.brandColor != _brandColor || !listEquals(event.wheelLogoUrls, _wheelLogoUrls)) {
         setState(() {
@@ -221,11 +225,8 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
           _wheelLogoUrls = event.wheelLogoUrls;
         });
       }
-      final branchIdentifier = (widget.branchName != null && widget.branchName!.trim().isNotEmpty)
-          ? widget.branchName!.trim()
-          : (widget.branchId ?? '');
 
-      if (event.allocatedPrizes.isEmpty) return;
+      if (!event.tracksStock) return;
 
       final base = _items.isNotEmpty ? _items : widget.prizes;
       final byRule = widget.appliedRules.isNotEmpty && event.giftsDependOnRule;
@@ -678,9 +679,8 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
         }
       }
       if (_enableWhatsAppWinnerNotification == null && widget.eventId.isNotEmpty) {
-        final evDoc = await firestore.collection('events').doc(widget.eventId).get();
-        if (evDoc.exists && mounted) {
-          final data = evDoc.data() ?? {};
+        final data = await readCampaignData(ref, widget.eventId);
+        if (data != null && mounted) {
           setState(() {
             _enableWhatsAppWinnerNotification = data['enableWhatsAppWinnerNotification'] != false &&
                 data['enable_whatsapp_winner_notification'] != false;
@@ -707,6 +707,7 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
       final giftsService = ref.read(companyGiftsServiceProvider);
       final resolved = await giftsService.resolvePrizeImagesForEvent(
         eventId: widget.eventId,
+        eventData: await ref.read(repCampaignSourceProvider)?.read(widget.eventId),
       );
       if (resolved.isNotEmpty && mounted) {
         setState(() {

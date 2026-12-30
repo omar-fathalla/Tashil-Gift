@@ -9,6 +9,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../../core/design/bidi.dart';
 import '../../../core/widgets/rep_app_scope.dart';
 import '../../../core/localization/rep_label.dart';
+import '../../../core/services/rep_campaign_source.dart';
 import '../../../core/services/firebase_service.dart';
 import '../../../core/services/company_gifts_service.dart';
 import '../../../core/services/game_audio_service.dart';
@@ -393,14 +394,9 @@ class _DirectGiftClaimScreenState extends ConsumerState<DirectGiftClaimScreen>
 
     if (widget.eventId.isEmpty) return;
     try {
-      final doc = await ref
-          .read(firestoreProvider)
-          .collection('events')
-          .doc(widget.eventId)
-          .get();
+      final data = await readCampaignData(ref, widget.eventId, branch: widget.branchId);
 
-      if (doc.exists && doc.data() != null) {
-        final data = doc.data()!;
+      if (data != null) {
         final promoRulesRaw = data['promotionalRules'] as List?;
         final prizesRaw = data['allocatedPrizes'] as List?;
 
@@ -641,8 +637,7 @@ class _DirectGiftClaimScreenState extends ConsumerState<DirectGiftClaimScreen>
         setState(() => _isClaiming = true);
         try {
           final firestore = ref.read(firestoreProvider);
-          final eventDoc = await firestore.collection('events').doc(widget.eventId).get();
-          final eventData = eventDoc.data() ?? {};
+          final eventData = await readCampaignData(ref, widget.eventId) ?? const {};
           final resetAtRaw = eventData['voucher_serials_reset_at'];
           DateTime? resetAt;
           if (resetAtRaw is Timestamp) {

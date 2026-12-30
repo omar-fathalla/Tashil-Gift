@@ -15,6 +15,7 @@ import '../../../../core/design/widgets/pos_widgets.dart' show EmptyState;
 import '../../../../core/design/widgets/summary_card.dart';
 import '../../../../core/services/firebase_service.dart';
 import '../../../../core/services/pending_stock.dart';
+import '../../../../core/services/rep_campaign_source.dart';
 import '../../../../core/localization/app_strings.dart';
 import '../../../../core/constants/country_currency_config.dart';
 import '../../../admin/domain/event_model.dart';
@@ -119,6 +120,15 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
   Stream<DocumentSnapshot<Map<String, dynamic>>>? _eventDocStream;
   Timer? _eventRetry;
 
+  /// TAG-277: the rep app's own copy of a campaign with one stock for all its
+  /// branches. A campaign with stock per branch is read whole here, because
+  /// this window can show any of them.
+  RepCampaignSource? _own;
+
+  void _onOwn() {
+    if (mounted) setState(() {});
+  }
+
   /// The campaign as last read. While it is stopped, each new try answers
   /// «no such document» before the refusal, and that is not a balance.
   EventModel? _lastEvent;
@@ -133,6 +143,15 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
   /// TAG-280: the rep app also hears when the same numbers are confirmed, to
   /// take its «saved numbers» line away. The web asks for no extra snapshots.
   void _ensureStreams(FirebaseFirestore firestore, {required bool inApp}) {
+    if (_own != null) return;
+    if (inApp && _eventDocStream == null) {
+      final source = ref.read(repCampaignSourceProvider);
+      final own = source?.eventOf(widget.event.id);
+      if (own?.repStock != null && !own!.strictBranchStock) {
+        _own = source!..addListener(_onOwn);
+        return;
+      }
+    }
     if (_lastInApp == inApp &&
         _lastFirestore == firestore && _lastEventId == widget.event.id && _eventDocStream != null) {
       return;
@@ -177,6 +196,7 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
   @override
   void dispose() {
     _eventRetry?.cancel();
+    _own?.removeListener(_onOwn);
     _pendingStock.dispose();
     super.dispose();
   }
@@ -307,7 +327,20 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
                   _lastEvent = EventModel.fromFirestore(eventSnap.data!);
                 } catch (_) {}
               }
+              final own = _own;
+              if (own != null) _lastEvent = own.eventOf(widget.event.id) ?? _lastEvent;
               final last = _lastEvent;
+              if (last == null && widget.event.repStock?.strict == true) {
+                // TAG-277: the page has the stock of its own branch only, and
+                // this window shows every branch.
+                return _buildFrame(
+                  context: context,
+                  strings: strings,
+                  event: widget.event,
+                  showMode: false,
+                  body: const Center(child: CircularProgressIndicator()),
+                );
+              }
               final EventModel liveEvent = last == null ? widget.event : _pendingStock.apply(last);
 
               // 1. Strictly Canonical Branches from Event definition
@@ -409,7 +442,7 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    if (inApp && (eventSnap.data?.metadata.isFromCache ?? true)) ...[
+                    if (inApp && (own != null ? !own.confirmed : eventSnap.data?.metadata.isFromCache ?? true)) ...[
                       ReportScopeLine(icon: Icons.sync_rounded, text: strings.repStockSaved),
                       const SizedBox(height: TashilSpacing.lg),
                     ],

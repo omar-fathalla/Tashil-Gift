@@ -205,6 +205,15 @@ service cloud.firestore {
         allow write: if false;
       }
 
+      // TAG-277: the rep app's small copy of the campaign (functions/
+      // rep_view.js). Read exactly like the campaign; the server writes it.
+      match /rep_view/{docId} {
+        allow read: if isAdmin()
+          || (isAnonymous() && eventData(eventId).isActive == true)
+          || (sameCompany(eventData(eventId).companySlug) && eventAllowed(eventId));
+        allow write: if false;
+      }
+
       // TAG-99 (phase 2): a rule's product set, written and looked up by the
       // server only (Admin SDK). Staff may read it for support; nobody writes
       // it from a client.

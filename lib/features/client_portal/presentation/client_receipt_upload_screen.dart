@@ -16,6 +16,7 @@ import '../../../core/utils/leave_page_guard.dart' show browserUserAgent;
 import '../../../core/utils/receipt_scan_checks.dart';
 import '../../../core/utils/second_read.dart';
 import '../../../core/utils/screen_wake_lock.dart';
+import '../../../core/services/rep_campaign_source.dart';
 import '../../../core/services/receipt_scan_scope.dart';
 import '../../../core/utils/receipt_branch_resolver.dart';
 import 'package:flutter/foundation.dart';
@@ -627,7 +628,7 @@ class _ClientReceiptUploadScreenState
       _showIssue(ReceiptIssueKind.campaignUnavailable);
       return false;
     }
-    final hydrated = await ProductSetMembership.hydrateEvent(
+    var hydrated = await ProductSetMembership.hydrateEvent(
       event,
       result.extractedProducts,
     );
@@ -651,6 +652,9 @@ class _ClientReceiptUploadScreenState
     final key = (branch?.name ?? '').isNotEmpty
         ? branch!.name
         : (branch?.id ?? result.branchDetected.trim());
+    hydrated = await _withStockOf(hydrated, key);
+    if (!mounted) return false;
+    setState(() => _activeEvent = hydrated);
     final wheel = wheelChancesByRule(hydrated, matched);
     if (BranchStockGate.blocksBranch(hydrated, key, wheel)) {
       _showNoStock(
@@ -1155,8 +1159,10 @@ class _ClientReceiptUploadScreenState
   bool _eventsConfirmed = false;
 
   void _noteFreshness(SnapshotMetadata Function() metadata) {
-    if (widget.appHost == null) return;
-    final confirmed = !metadata().isFromCache;
+    if (widget.appHost != null) _noteConfirmed(!metadata().isFromCache);
+  }
+
+  void _noteConfirmed(bool confirmed) {
     if (_eventsConfirmed != confirmed) setState(() => _eventsConfirmed = confirmed);
   }
 
@@ -1266,6 +1272,7 @@ class _ClientReceiptUploadScreenState
       _repBranchIndex = index;
       _repBranch = branch;
     });
+    _loadRepBranchStock();
     _prefetchBranchSpend();
   }
 
@@ -1404,6 +1411,7 @@ class _ClientReceiptUploadScreenState
     _typingTimer?.cancel();
     _updatingTimer?.cancel();
     _eventSubscription?.cancel();
+    _stopCampaigns();
     _pendingStock.dispose();
     _customerDraftSaveTimer?.cancel();
     _customerPhoneController.dispose();
@@ -1509,9 +1517,87 @@ class _ClientReceiptUploadScreenState
     _subscribeToLiveEvent();
   }
 
+  // --- The rep app's own campaigns (TAG-277) ---
+
+  /// Set while this page's campaigns come from the small copies of the
+  /// signed-in branch and not from its own query.
+  RepCampaignSource? _campaigns;
+
+  void _stopCampaigns() {
+    _campaigns
+      ?..removeListener(_onCampaigns)
+      ..release(this);
+    _campaigns = null;
+  }
+
+  void _followCampaigns(RepCampaignSource source, String slug) {
+    _campaigns = source;
+    source
+      ..follow(slug, this)
+      ..addListener(_onCampaigns);
+    _onCampaigns();
+  }
+
+  void _onCampaigns() {
+    final source = _campaigns;
+    if (source == null || !mounted) return;
+    _noteConfirmed(source.confirmed);
+    final events = source.events;
+    if (events.isEmpty) {
+      if (source.loading) return;
+      final error = source.error;
+      if (error != null) return _handleLoadError(error, singleDoc: false);
+      // Every campaign was stopped while the page was open.
+      setState(() {
+        _availableCompanyEvents = [];
+        _loadState = CampaignLoadState.promoterPaused;
+        _loadError = null;
+        _isLoadingEvent = false;
+      });
+      return;
+    }
+    // The first list is shown whole: one campaign alone would be picked.
+    if (source.loading && _availableCompanyEvents.isEmpty) return;
+    final slug = (widget.companySlug ?? '').trim().toLowerCase();
+    _applyLiveEvents(events, targetEventId: widget.initialEventId, slug: slug);
+    _loadRepBranchStock();
+  }
+
+  /// The stock of «فرعك» when it is not the signed-in branch. The page hears
+  /// from the source when it is here.
+  void _loadRepBranchStock() {
+    final branch = _repBranch;
+    final source = _campaigns;
+    if (branch == null || source == null) return;
+    unawaited(source.loadBranches({
+      for (final e in _availableCompanyEvents) e.id: repBranchKey(e, branch),
+    }));
+  }
+
+  /// [event] with the stock of a receipt's [branch], when the page did not
+  /// load it before. What the scan put into the event's rules stays. Without
+  /// an answer the numbers stay unknown and the server decides.
+  Future<EventModel> _withStockOf(EventModel event, String branch) async {
+    final source = _campaigns;
+    if (source == null || event.coversBranch(branch)) return event;
+    await source.loadBranches({event.id: branch});
+    final now = source.eventOf(event.id);
+    return now == null ? event : event.withStockOf(now);
+  }
+
+  static String _branchKeyOf(EventModel? event, AiReceiptAnalysisResult result) {
+    final b = ReceiptBranchResolver.resolve(
+      event,
+      result.branchDetected,
+      receiptNumber: result.receiptNumber,
+    );
+    return b.name.isNotEmpty ? b.name : (b.id ?? result.branchDetected.trim());
+  }
+
   Future<void> _subscribeToLiveEvent() async {
     _eventSubscription?.cancel();
     _eventSubscription = null;
+    _stopCampaigns();
     final targetEventId = widget.initialEventId;
     final slug = (widget.companySlug ?? '').trim().toLowerCase();
 
@@ -1540,6 +1626,9 @@ class _ClientReceiptUploadScreenState
       );
       return;
     }
+
+    final source = widget.appHost == null ? null : ref.read(repCampaignSourceProvider);
+    if (source != null && source.knows(slug)) return _followCampaigns(source, slug);
 
     try {
       final firestore = ref.read(firestoreProvider);
@@ -1764,9 +1853,24 @@ class _ClientReceiptUploadScreenState
             }
           })
           .whereType<EventModel>()
-          .map(_pendingStock.apply)
           .toList();
-      _pendingStock.follow(firestore, events.where((e) => e.canPromoterAccess));
+      _applyLiveEvents(events, targetEventId: targetEventId, slug: slug);
+    } catch (e) {
+      _handleLoadError(e, singleDoc: false);
+    }
+  }
+
+  void _applyLiveEvents(
+    List<EventModel> read, {
+    required String? targetEventId,
+    required String slug,
+  }) {
+    try {
+      final events = read.map(_pendingStock.apply).toList();
+      _pendingStock.follow(
+        ref.read(firestoreProvider),
+        events.where((e) => e.canPromoterAccess),
+      );
 
       // 1. If targetEventId was provided, find that specific event first
       EventModel? initialMatched;
@@ -3042,6 +3146,17 @@ class _ClientReceiptUploadScreenState
       }
 
       if (isMultiScan) {
+        final source = _campaigns;
+        if (source != null) {
+          // All at once: one wait, however many campaigns.
+          await source.loadBranches({
+            for (final e in receiptCompanyEvents) e.id: _branchKeyOf(e, result),
+          });
+          if (!mounted) return;
+          receiptCompanyEvents = [
+            for (final e in receiptCompanyEvents) e.withStockOf(source.eventOf(e.id) ?? e),
+          ];
+        }
         final summary = MultiCampaignReceiptEvaluator.evaluateAll(
           result: result,
           campaigns: receiptCompanyEvents,
@@ -3473,6 +3588,11 @@ class _ClientReceiptUploadScreenState
       final String stockBranchKey = stockBranch.name.isNotEmpty
           ? stockBranch.name
           : (stockBranch.id ?? result.branchDetected.trim());
+      if (_activeEvent != null) {
+        final stocked = await _withStockOf(_activeEvent!, stockBranchKey);
+        if (!mounted) return;
+        _activeEvent = stocked;
+      }
       // TAG-183: on a wheel the receipt draws from its own rules' gifts only.
       final wheelChances = wheelChancesByRule(_activeEvent, matchedRulesList);
       final int? branchUnitsLeft = BranchStockGate.remainingFor(
@@ -3914,8 +4034,8 @@ class _ClientReceiptUploadScreenState
       final designatedPrizeObj =
           (currentEvent?.availablePrizes.isNotEmpty ?? false)
           ? currentEvent!.availablePrizes.first
-          : ((currentEvent?.allocatedPrizes.isNotEmpty ?? false)
-                ? currentEvent!.allocatedPrizes.first
+          : ((currentEvent?.stockGifts.isNotEmpty ?? false)
+                ? currentEvent!.stockGifts.first
                 : null);
 
       String designatedPrize;
@@ -4086,7 +4206,7 @@ class _ClientReceiptUploadScreenState
               customerPhone: enteredPhone,
               customerName: enteredName,
               enableWhatsAppWinnerNotification: isWaEnabled,
-              stockRows: currentEvent?.allocatedPrizes ?? const [],
+              stockRows: currentEvent?.stockGifts ?? const [],
             ),
           ),
         );
@@ -4116,7 +4236,7 @@ class _ClientReceiptUploadScreenState
             customerPhone: enteredPhone,
             customerName: enteredName,
             enableWhatsAppWinnerNotification: isWaEnabled,
-            stockRows: currentEvent?.allocatedPrizes ?? const [],
+            stockRows: currentEvent?.stockGifts ?? const [],
           ),
         ),
       );
@@ -4132,7 +4252,7 @@ class _ClientReceiptUploadScreenState
           ? compositeBundle.candidateGiftNames
           : prizeNames;
       final branchFilteredPrizes =
-          (currentEvent != null && currentEvent.allocatedPrizes.isNotEmpty)
+          (currentEvent != null && currentEvent.tracksStock)
           ? currentEvent.filterGiftsByBranchStock(
               candidateGifts: candidateGifts,
               branch: branchIdentifier,
@@ -4144,7 +4264,7 @@ class _ClientReceiptUploadScreenState
       final finalWheelPrizes = branchFilteredPrizes;
 
       if (finalWheelPrizes.isEmpty &&
-          (currentEvent?.allocatedPrizes.isNotEmpty ?? false)) {
+          (currentEvent?.tracksStock ?? false)) {
         final branchDisplay = resolvedCanonicalBranchName.isNotEmpty
             ? resolvedCanonicalBranchName
             : result.branchDetected;
@@ -4217,7 +4337,7 @@ class _ClientReceiptUploadScreenState
             customerPhone: enteredPhone,
             customerName: enteredName,
             enableWhatsAppWinnerNotification: isWaEnabled,
-            stockRows: currentEvent?.allocatedPrizes ?? const [],
+            stockRows: currentEvent?.stockGifts ?? const [],
             brandColor: currentEvent?.brandColor ?? '',
             wheelLogoUrls: currentEvent?.wheelLogoUrls ?? const [],
             appliedRules: [
@@ -4568,10 +4688,8 @@ class _ClientReceiptUploadScreenState
     }
     bool? campaignActive;
     try {
-      final snap = await firestore.collection('events').doc(ev.id).get();
-      final d = snap.data();
+      final d = await readCampaignData(ref, ev.id);
       campaignActive =
-          snap.exists &&
           d != null &&
           d['isActive'] == true &&
           d['isPromoterActive'] != false;

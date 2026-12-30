@@ -7,6 +7,7 @@ import '../../../../core/design/motion.dart';
 import '../../../../core/design/tokens.dart';
 import '../../../../core/design/widgets/button_group.dart';
 import '../../../../core/design/widgets/date_time_fields.dart';
+import '../../../../core/design/widgets/loading_indicator.dart';
 import '../../../../core/localization/app_strings.dart';
 import '../../../../core/localization/rep_label.dart';
 import '../../../../core/widgets/enter_motion.dart';
@@ -158,6 +159,10 @@ class _RepStockPageState extends ConsumerState<RepStockPage> {
   ];
 
   List<Widget> _leftIn(BuildContext context, AppStrings strings, EventModel event) {
+    // TAG-277: the branch's rows are still on their way: not «nothing here».
+    if (!event.coversBranch(widget.branch.nameIn(event))) {
+      return const [Center(child: DelayedLoadingIndicator())];
+    }
     final stock = RepBranchStock.of(event, widget.branch);
     if (stock == null) {
       return [_note(context, Icons.info_outline_rounded, strings.repStockUntracked)];

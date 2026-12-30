@@ -42,7 +42,7 @@ class RepBranchStock {
 
   /// Null when the campaign keeps no stock numbers.
   static RepBranchStock? of(EventModel event, PortalBranchOption branch) {
-    if (event.allocatedPrizes.isEmpty) return null;
+    if (!event.tracksStock) return null;
     final shared = !event.strictBranchStock;
     final rows = rowsOf(event, branch);
     final gifts = <String, RepStockGift>{};

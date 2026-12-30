@@ -10,6 +10,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../../core/design/bidi.dart';
 import '../../admin/domain/event_model.dart';
 import '../../../core/localization/rep_label.dart';
+import '../../../core/services/rep_campaign_source.dart';
 import '../../../core/services/claim_callable_fallback.dart';
 import '../../../core/services/claim_ledger_resume.dart';
 import '../../../core/services/firebase_service.dart';
@@ -265,9 +266,8 @@ class _ChooseGiftScreenState extends ConsumerState<ChooseGiftScreen>
         }
       }
       if (_enableWhatsAppWinnerNotification == null && widget.eventId.isNotEmpty) {
-        final evDoc = await firestore.collection('events').doc(widget.eventId).get();
-        if (evDoc.exists && mounted) {
-          final data = evDoc.data() ?? {};
+        final data = await readCampaignData(ref, widget.eventId);
+        if (data != null && mounted) {
           setState(() {
             _enableWhatsAppWinnerNotification = data['enableWhatsAppWinnerNotification'] != false &&
                 data['enable_whatsapp_winner_notification'] != false;
@@ -296,6 +296,7 @@ class _ChooseGiftScreenState extends ConsumerState<ChooseGiftScreen>
       final resolved = await giftsService.resolvePrizeImagesForEvent(
         eventId: widget.eventId,
         companySlug: widget.companySlug,
+        eventData: await ref.read(repCampaignSourceProvider)?.read(widget.eventId),
       );
       if (resolved.isNotEmpty && mounted) {
         setState(() {
