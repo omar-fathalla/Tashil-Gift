@@ -7,6 +7,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:scratcher/scratcher.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../../../core/design/bidi.dart';
+import '../../admin/domain/event_model.dart';
 import '../../../core/services/firebase_service.dart';
 import '../../../core/services/company_gifts_service.dart';
 import '../../../core/services/game_audio_service.dart';
@@ -37,6 +39,9 @@ class ScratchCardScreen extends ConsumerStatefulWidget {
   final String? customerName;
   final bool? enableWhatsAppWinnerNotification;
 
+  /// The campaign's stock rows, for what the win message says about the gift.
+  final List<AllocatedPrize> stockRows;
+
   const ScratchCardScreen({
     super.key,
     this.transactionId = '',
@@ -49,6 +54,7 @@ class ScratchCardScreen extends ConsumerStatefulWidget {
     this.customerPhone,
     this.customerName,
     this.enableWhatsAppWinnerNotification,
+    this.stockRows = const [],
   });
 
   @override
@@ -199,6 +205,7 @@ class _ScratchCardScreenState extends ConsumerState<ScratchCardScreen> {
       await showWinnerCelebrationDialog(
         context: context,
         prizeName: _prize,
+        stockRow: AllocatedPrize.rowOf(widget.stockRows, _prize),
         remainingChances: _remainingChances,
         wonPrizes: _wonPrizes,
         imageUrl: imgUrl,
@@ -294,12 +301,13 @@ class _ScratchCardScreenState extends ConsumerState<ScratchCardScreen> {
   @override
   Widget build(BuildContext context) {
     final strings = AppStrings.fromLocale(ref.watch(localeProvider).languageCode);
-    final chancesCard = widget.totalChances > 1 && RepAppScope.of(context);
+    final repApp = RepAppScope.of(context);
+    final chancesCard = widget.totalChances > 1 && repApp;
     // The rep app fills the phone's width; the web keeps its card.
     final cardWidth = RepAppScope.of(context)
         ? (MediaQuery.sizeOf(context).width - 72).clamp(240.0, 420.0)
         : 280.0;
-    final cardHeight = RepAppScope.of(context) ? cardWidth * 0.95 : 280.0;
+    final cardHeight = repApp ? cardWidth * 0.95 : 280.0;
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
 
@@ -465,15 +473,21 @@ class _ScratchCardScreenState extends ConsumerState<ScratchCardScreen> {
                                         color: colorScheme.primary,
                                       ),
                                       const SizedBox(height: 12),
-                                      Text(
-                                        _prize,
-                                        style: GoogleFonts.cairo(
-                                          fontSize: 22,
-                                          fontWeight: FontWeight.w900,
-                                          color: colorScheme.primary,
-                                          height: 1.3,
+                                      // A screen reader must not read the
+                                      // gift before it is scratched.
+                                      ExcludeSemantics(
+                                        excluding: repApp && !_gamePlayed && _progress < 45,
+                                        child: Text(
+                                          _prize,
+                                          textDirection: repApp ? Bidi.directionOf(_prize) : null,
+                                          style: GoogleFonts.cairo(
+                                            fontSize: 22,
+                                            fontWeight: FontWeight.w900,
+                                            color: colorScheme.primary,
+                                            height: 1.3,
+                                          ),
+                                          textAlign: TextAlign.center,
                                         ),
-                                        textAlign: TextAlign.center,
                                       ),
                                     ],
                                   ),

@@ -6,6 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../../../core/design/bidi.dart';
+import '../../../core/widgets/rep_app_scope.dart';
 import '../../../core/localization/rep_label.dart';
 import '../../../core/services/firebase_service.dart';
 import '../../../core/services/company_gifts_service.dart';
@@ -1228,12 +1230,14 @@ class _DirectGiftClaimScreenState extends ConsumerState<DirectGiftClaimScreen>
                                                                ),
                                                          headline: Text(
                                                            gift.giftName,
+                                                           textDirection: RepAppScope.of(context) ? Bidi.directionOf(gift.giftName) : null,
+                                                           textAlign: RepAppScope.of(context) ? Bidi.pageStart(context) : null,
                                                            style: GoogleFonts.cairo(
                                                              fontSize: 15,
                                                              fontWeight: FontWeight.bold,
                                                              color: colorScheme.onSurface,
                                                            ),
-                                                           maxLines: 1,
+                                                           maxLines: RepAppScope.of(context) ? 2 : 1,
                                                            overflow: TextOverflow.ellipsis,
                                                          ),
                                                          subtitle: (isGiftVoucher && gift.unitValue > 0)

@@ -4037,6 +4037,7 @@ class _ClientReceiptUploadScreenState
               customerPhone: enteredPhone,
               customerName: enteredName,
               enableWhatsAppWinnerNotification: isWaEnabled,
+              stockRows: currentEvent?.allocatedPrizes ?? const [],
             ),
           ),
         );
@@ -4066,6 +4067,7 @@ class _ClientReceiptUploadScreenState
             customerPhone: enteredPhone,
             customerName: enteredName,
             enableWhatsAppWinnerNotification: isWaEnabled,
+            stockRows: currentEvent?.allocatedPrizes ?? const [],
           ),
         ),
       );
@@ -4166,6 +4168,7 @@ class _ClientReceiptUploadScreenState
             customerPhone: enteredPhone,
             customerName: enteredName,
             enableWhatsAppWinnerNotification: isWaEnabled,
+            stockRows: currentEvent?.allocatedPrizes ?? const [],
             brandColor: currentEvent?.brandColor ?? '',
             wheelLogoUrls: currentEvent?.wheelLogoUrls ?? const [],
             appliedRules: [
