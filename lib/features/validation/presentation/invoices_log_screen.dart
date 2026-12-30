@@ -13,6 +13,7 @@ import 'package:intl/intl.dart' hide TextDirection;
 import 'package:csv/csv.dart';
 import 'package:fl_chart/fl_chart.dart';
 
+import '../domain/campaign_menu_count.dart';
 import '../../company_portal/domain/portal_branch_filter.dart';
 import '../../company_portal/domain/campaign_choice.dart';
 import '../../company_portal/domain/portal_scope.dart';
@@ -713,109 +714,8 @@ class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> with Live
       }
     }
 
-    // 3. Precision Area / Branch matching
-    // A. Gardenia
-    if (cleanComp.contains('جاردينيا') || cleanComp.contains('gardenia')) {
-      for (final canonical in canonicalBranches) {
-        if (_cleanBranchForComparison(canonical).contains('جاردينيا')) return canonical;
-      }
-    }
-
-    // B. Agamy
-    if (cleanComp.contains('عجمي') || cleanComp.contains('agamy') || cleanComp.contains('agami')) {
-      for (final canonical in canonicalBranches) {
-        if (_cleanBranchForComparison(canonical).contains('عجمي')) return canonical;
-      }
-    }
-
-    // C. Smouha
-    if (cleanComp.contains('سموح') || cleanComp.contains('smouha')) {
-      for (final canonical in canonicalBranches) {
-        if (_cleanBranchForComparison(canonical).contains('سموح')) return canonical;
-      }
-    }
-
-    // D. Mahalla El Kubra
-    if (cleanComp.contains('محله') || cleanComp.contains('mahalla')) {
-      for (final canonical in canonicalBranches) {
-        if (_cleanBranchForComparison(canonical).contains('محله')) return canonical;
-      }
-    }
-
-    // E. Shebin El Kom
-    if (cleanComp.contains('شين') || cleanComp.contains('شبين') || cleanComp.contains('shebin')) {
-      for (final canonical in canonicalBranches) {
-        final c = _cleanBranchForComparison(canonical);
-        if (c.contains('شبين') || c.contains('شين')) return canonical;
-      }
-    }
-
-    // F. Tagmoo / Fifth Settlement / Park Mall
-    if (cleanComp.contains('تجمع') || cleanComp.contains('tagmoo') || cleanComp.contains('park mall') || cleanComp.contains('fifth')) {
-      for (final canonical in canonicalBranches) {
-        final c = _cleanBranchForComparison(canonical);
-        if (c.contains('تجمع') || c.contains('tagmoo')) return canonical;
-      }
-    }
-
-    // G. 6th of October
-    if (cleanComp.contains('اكتوبر') || cleanComp.contains('october') || cleanComp.contains('سادس')) {
-      for (final canonical in canonicalBranches) {
-        final c = _cleanBranchForComparison(canonical);
-        if (c.contains('اكتوبر') || c.contains('october')) return canonical;
-      }
-    }
-
-    // H. Mansoura
-    if (cleanComp.contains('منصور') || cleanComp.contains('mansoura')) {
-      for (final canonical in canonicalBranches) {
-        if (_cleanBranchForComparison(canonical).contains('منصور')) return canonical;
-      }
-    }
-
-    // I. Obour / Salah Salem
-    if (cleanComp.contains('صلاح سالم') || cleanComp.contains('عبور') || cleanComp.contains('obour')) {
-      for (final canonical in canonicalBranches) {
-        final c = _cleanBranchForComparison(canonical);
-        if (c.contains('صلاح سالم') || c.contains('عبور')) return canonical;
-      }
-    }
-
-    // J. Montazah (and Store 418)
-    if (clean.contains('418') || cleanComp.contains('منتزه') || cleanComp.contains('montazah')) {
-      for (final canonical in canonicalBranches) {
-        final c = _cleanBranchForComparison(canonical);
-        if (c.contains('منتزه') || c.contains('montazah') || canonical.contains('418')) return canonical;
-      }
-    }
-
-    // K. Miami
-    if (cleanComp.contains('ميامي') || cleanComp.contains('miami')) {
-      for (final canonical in canonicalBranches) {
-        if (_cleanBranchForComparison(canonical).contains('ميامي')) return canonical;
-      }
-    }
-
-    // L. Janaklis
-    if (cleanComp.contains('جناكليس') || cleanComp.contains('janaklis')) {
-      for (final canonical in canonicalBranches) {
-        if (_cleanBranchForComparison(canonical).contains('جناكليس')) return canonical;
-      }
-    }
-
-    // 4. Store Code Match (e.g. "Store: 418" / "Store 418" / "كود 418")
-    final rawDigits = RegExp(r'\b\d+\b').allMatches(clean.toEnglishDigits()).map((m) => m.group(0)!).toSet();
-    if (rawDigits.isNotEmpty) {
-      for (final canonical in canonicalBranches) {
-        final canonDigits = RegExp(r'\b\d+\b').allMatches(canonical.toEnglishDigits()).map((m) => m.group(0)!).toSet();
-        if (rawDigits.intersection(canonDigits).isNotEmpty) {
-          return canonical;
-        }
-      }
-    }
-
-    // 5. Exact, then the one longest name fully contained in the detected
-    // text. A shorter sibling is not selected just because it is listed first.
+    // 3. The one longest name fully contained in the detected text. A branch is
+    // never chosen by an area word or a number it shares (TAG-343).
     return CanonicalBranchResolver.pickCampaignName(clean, canonicalBranches) ?? clean;
   }
 
@@ -4106,10 +4006,10 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
           _buildStatKpiCard(
             title: strings.avgAiSpeed,
             value: pending ? '…' : avgSpeed > 0 ? '${avgSpeed.toStringAsFixed(2)}s' : '⚡ <2.0s',
-            subtitle: isAr ? 'زمن تحليل الفاتورة بـ Gemini AI' : (isHi ? 'एआई गति' : 'Gemini AI receipt audit latency'),
+            subtitle: isAr ? 'زمن فحص الفاتورة' : (isHi ? 'एआई गति' : 'Receipt check time'),
             icon: Icons.bolt_rounded,
             accentColor: colorScheme.onSecondaryFixedVariant,
-            badgeText: '⚡ Gemini AI',
+            badgeText: isAr ? '⚡ السرعة' : (isHi ? '⚡ गति' : '⚡ Speed'),
             colorScheme: colorScheme,
             tooltip: isAr ? 'متوسط الوقت المستغرق لتحليل الفاتورة ومطابقة الأصناف' : 'Average AI processing latency',
             isMobile: isMobile,
@@ -4455,6 +4355,8 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
       }
     }
 
+    final allCount = campaignMenuCount(selectedCampaignId: _selectedCampaignId, loaded: allInvoices.length);
+
     Widget buildCampaignPickerWidget({bool isMobile = false}) {
       final String campaignLabel;
       final bool isCampaignActive = _selectedCampaignId != 'all' || _selectedCompanySlug != 'all';
@@ -4595,7 +4497,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
               ),
             ),
             isSelected: _selectedCampaignId == 'all' && _selectedCompanySlug == 'all',
-            trailing: Container(
+            trailing: allCount == null ? null : Container(
               padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
               decoration: BoxDecoration(
                 color: _selectedCampaignId == 'all' && _selectedCompanySlug == 'all'
@@ -4604,7 +4506,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                 borderRadius: BorderRadius.circular(6),
               ),
               child: Text(
-                _countText(allInvoices.length, unit: isAr ? 'فاتورة' : ''),
+                _countText(allCount, unit: isAr ? 'فاتورة' : ''),
                 style: adminStyle(context, TextStyle(
                   fontSize: 10.5,
                   fontWeight: FontWeight.bold,
@@ -4679,7 +4581,11 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
           for (final entry in scopedEventsMap.entries)
             () {
               final event = entry.value;
-              final count = campaignInvoiceCounts[event.id] ?? 0;
+              final count = campaignMenuCount(
+                selectedCampaignId: _selectedCampaignId,
+                campaignId: event.id,
+                loaded: campaignInvoiceCounts[event.id] ?? 0,
+              );
               final isSel = _selectedCampaignId == event.id;
               final isActive = event.isActive && !event.isExpired;
 
@@ -4726,7 +4632,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                           )),
                         ),
                       ),
-                    Container(
+                    if (count != null) Container(
                       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
                       decoration: BoxDecoration(
                         color: isSel
@@ -5377,6 +5283,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
       builder: (modalContext) {
         return StatefulBuilder(
           builder: (context, setModalState) {
+            final allCount = campaignMenuCount(selectedCampaignId: _selectedCampaignId, loaded: allInvoices.length);
             final query = searchModalController.text.trim().toLowerCase();
 
             final filteredEvents = eventsMap.values.where((event) {
@@ -5569,8 +5476,8 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                     ),
                     subtitle: Text(
                       isAr
-                          ? 'عرض جميع الفواتير المسجلة عبر كافة المهرجانات (${_countText(allInvoices.length, unit: 'فاتورة')})'
-                          : 'Show all receipts across all events (${_countText(allInvoices.length, unit: 'receipts')})',
+                          ? 'عرض جميع الفواتير المسجلة عبر كافة المهرجانات${allCount == null ? '' : ' (${_countText(allCount, unit: 'فاتورة')})'}'
+                          : 'Show all receipts across all events${allCount == null ? '' : ' (${_countText(allCount, unit: 'receipts')})'}',
                       style: adminStyle(context, const TextStyle(fontSize: 11)),
                     ),
                     trailing: _selectedCampaignId == 'all'
@@ -5609,7 +5516,11 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                             itemBuilder: (context, index) {
                               final event = filteredEvents[index];
                               final isSelected = _selectedCampaignId == event.id;
-                              final count = allInvoices.where((inv) => inv['campaignId'] == event.id).length;
+                              final count = campaignMenuCount(
+                                selectedCampaignId: _selectedCampaignId,
+                                campaignId: event.id,
+                                loaded: allInvoices.where((inv) => inv['campaignId'] == event.id).length,
+                              );
                               final isActive = event.isActive && !event.isExpired;
 
                               String gameTypeLabel = isAr ? 'عجلة الحظ' : 'Wheel';
@@ -5779,7 +5690,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                                                     style: adminStyle(context, const TextStyle(fontSize: 10, fontWeight: FontWeight.w600)),
                                                   ),
                                                 ),
-                                                Container(
+                                                if (count != null) Container(
                                                   padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                                                   decoration: BoxDecoration(
                                                     color: isSelected ? colorScheme.primary : colorScheme.secondaryContainer,

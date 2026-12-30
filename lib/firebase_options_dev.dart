@@ -8,7 +8,8 @@
 // Project settings -> Your apps -> Web app -> SDK setup and configuration ->
 // Config), registered 2026-11-25. Firebase web config is public, not a
 // secret. The Android values come from the `Tashil Gift Android DEV` app
-// (`com.tashil.gift.dev`, TAG-238), written by hand: `flutterfire configure`
+// (`com.tashil.gift.dev`, TAG-238) and the iOS values from the `Tashil Gift iOS
+// DEV` app (same bundle id, TAG-349), written by hand: `flutterfire configure`
 // would overwrite the production file. If a value is ever reset to a `TODO_` placeholder, a dev build
 // refuses to start (and CI skips the dev deploy) instead of falling back to
 // production.
@@ -35,6 +36,16 @@ class DevFirebaseOptions {
     projectId: 'tashil-gift-dev',
     authDomain: 'tashil-gift-dev.firebaseapp.com',
     storageBucket: 'tashil-gift-dev.firebasestorage.app',
+  );
+
+  static const FirebaseOptions ios = FirebaseOptions(
+    apiKey: 'AIzaSyAfMQnW0Gdwv_7oWaEMh8gWZHOrB1N2EsU',
+    appId: '1:871169518648:ios:8b8435b952a9404f99cacd',
+    messagingSenderId: '871169518648',
+    projectId: 'tashil-gift-dev',
+    authDomain: 'tashil-gift-dev.firebaseapp.com',
+    storageBucket: 'tashil-gift-dev.firebasestorage.app',
+    iosBundleId: 'com.tashil.gift.dev',
   );
 
   /// True once the console values replaced every placeholder.

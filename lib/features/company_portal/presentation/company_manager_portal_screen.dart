@@ -24,6 +24,7 @@ import 'branch_stock_balances_screen.dart';
 import 'daily_branch_sales_screen.dart';
 import 'campaigns_comparison_analytics_screen.dart';
 import '../domain/portal_branch_filter.dart';
+import '../domain/portal_chain_branches.dart';
 import '../domain/portal_scope.dart';
 import 'widgets/portal_branch_picker.dart';
 import 'widgets/portal_branch_scope.dart';
@@ -104,8 +105,9 @@ class _CompanyManagerPortalScreenState extends ConsumerState<CompanyManagerPorta
   // TAG-193: the branch every section of the brand portal is narrowed to.
   PortalBranchOption? _branch;
   PortalBranchIndex _branchIndex = PortalBranchIndex.empty;
-  final Map<String, List<PortalBranchOption>> _chainBranches = {};
-  final Set<String> _chainBranchesLoading = {};
+  late final _chainBranches = PortalChainBranches(onChanged: () {
+    if (mounted) setState(() {});
+  });
 
   @override
   void initState() {
@@ -139,36 +141,10 @@ class _CompanyManagerPortalScreenState extends ConsumerState<CompanyManagerPorta
 
   void _ensureBranchIndex(List<EventModel> events) {
     for (final e in events.where(PortalBranchIndex.usesWholeChain)) {
-      _loadChainBranches(e.retailChainId.trim());
+      _chainBranches.load(() => ref.read(firestoreProvider), e.retailChainId.trim());
     }
-    if (PortalBranchIndex.signatureOf(events, _chainBranches) == _branchIndex.signature) return;
-    _branchIndex = PortalBranchIndex.build(events, chainBranches: _chainBranches);
-  }
-
-  /// Branches of a campaign that runs in the whole chain; the campaign itself
-  /// holds no branch list then.
-  void _loadChainBranches(String key) {
-    if (key.isEmpty || _chainBranches.containsKey(key) || !_chainBranchesLoading.add(key)) return;
-    final ids = PortalBranchIndex.chainIdsOf(key);
-    if (ids.isEmpty) return;
-    () async {
-      try {
-        final snap = await ref.read(firestoreProvider).collection('branches').where('retailChainId', whereIn: ids).get();
-        final out = <PortalBranchOption>[];
-        for (final d in snap.docs) {
-          final option = PortalBranchIndex.chainOption(
-            id: d.id,
-            branchName: (d.data()['branchName'] ?? '').toString(),
-            city: (d.data()['city'] ?? '').toString(),
-          );
-          if (option != null) out.add(option);
-        }
-        if (mounted) setState(() => _chainBranches[key] = out);
-      } catch (_) {
-        // The key stays in the loading set: a rebuild must not retry in a
-        // loop. The campaign counts every branch as its own meanwhile.
-      }
-    }();
+    if (PortalBranchIndex.signatureOf(events, _chainBranches.byChain) == _branchIndex.signature) return;
+    _branchIndex = PortalBranchIndex.build(events, chainBranches: _chainBranches.byChain);
   }
 
   void _ensureBranding() {

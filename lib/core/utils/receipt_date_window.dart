@@ -1,8 +1,8 @@
 /// 2.0.155: shared receipt-date helpers for the rep upload screen.
 library;
 
-import '../services/ai_receipt_service.dart';
 import 'cairo_day.dart';
+import 'receipt_date_text.dart';
 
 export 'cairo_day.dart';
 
@@ -96,7 +96,7 @@ bool? receiptDateWithinCampaign(
 ) {
   if (start == null && end == null) return null;
   if (receiptDate.trim().isEmpty) return null;
-  final parsed = AiReceiptService.parseReceiptDate(
+  final parsed = parseReceiptDateText(
     receiptDate,
     startDate: start,
     endDate: end,
@@ -115,7 +115,7 @@ String? campaignReceiptDateRejection(
   if (start == null && end == null) return null;
   final raw = receiptDate.trim();
   if (raw.isEmpty) return null;
-  final parsed = AiReceiptService.parseReceiptDate(
+  final parsed = parseReceiptDateText(
     raw,
     startDate: start,
     endDate: end,

@@ -18,6 +18,7 @@ import 'package:al_mraay/features/client_portal/presentation/rep_home_page.dart'
 import 'package:al_mraay/features/client_portal/presentation/rep_sign_in_screen.dart';
 import 'package:al_mraay/features/company_portal/domain/portal_branch_filter.dart';
 import 'package:al_mraay/main_rep.dart';
+import 'package:al_mraay/features/app_account/presentation/marketing_frame.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:firebase_auth_mocks/firebase_auth_mocks.dart';
@@ -56,6 +57,8 @@ class _Backend implements AccountBackend {
   Object? callError;
   Object? uidError;
   bool wipeFails = false;
+  Object? deleteError;
+  bool deleteFinishes = true;
   String? _uid;
   String? token;
   final auth = MockFirebaseAuth(
@@ -84,16 +87,26 @@ class _Backend implements AccountBackend {
   }
 
   @override
-  Future<String?> uid() async =>
-      uidError == null ? _uid : throw uidError!;
+  Future<String?> uid() async => uidError == null ? _uid : throw uidError!;
 
   @override
   Future<String?> sessionCompany() async =>
       token?.startsWith('open:') ?? false ? token!.substring(5) : null;
 
   @override
-  Future<Map<dynamic, dynamic>> call(Map<String, Object?> data) async {
+  Future<Map<dynamic, dynamic>> call(
+    Map<String, Object?> data, {
+    String to = 'portalSession',
+  }) async {
     final action = data['action'];
+    if (action == 'deleteSelf') {
+      log.add('$to deleteSelf');
+      if (deleteError != null) throw AccountException.from(deleteError!);
+      if (data['password'] != 'pass-word') {
+        throw AccountException.reason('bad_login');
+      }
+      return {'ok': true, 'finished': deleteFinishes};
+    }
     log.add(action == 'open' ? 'open ${data['companySlug']}' : '$action');
     if (callError != null) throw AccountException.from(callError!);
     if (action == 'login') {
@@ -306,6 +319,68 @@ Future<void> _menuSignOut(WidgetTester t) async {
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
+  // TAG-353: flutter test runs without APP_ENV, exactly like the prod build.
+  group('the production app has the rep sign-in alone', () {
+    test('no account controller in production, one in dev', () {
+      expect(repAppAccount(), isNull);
+      expect(repAppAccount(enabled: true), isNotNull);
+    });
+
+    testWidgets('chain, branch and code only, and the code signs in', (t) async {
+      final calls = <String>[];
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = const Size(400, 900);
+      addTearDown(t.view.reset);
+      await t.pumpWidget(
+        ProviderScope(
+          overrides: [
+            firebaseAuthProvider.overrideWithValue(_repAuth),
+            accountControllerProvider.overrideWithValue(repAppAccount()),
+            repAccessServiceProvider.overrideWithValue(
+              RepAccessService(
+                _repAuth,
+                call: (name, data) {
+                  calls.add(name);
+                  return _repServer(name, data);
+                },
+              ),
+            ),
+          ],
+          child: AppRoot(
+            rep: (_) => RepApp(
+              home: RepHomePage(
+                repScreen: (entry, _) =>
+                    Scaffold(body: Text('rep ${entry.slug}')),
+              ),
+            ),
+            account: (_) => throw StateError('no account pages here'),
+          ),
+        ),
+      );
+      await _settle(t);
+      expect(find.byType(RepSignInScreen), findsOneWidget);
+      expect(_key(E2eIds.repSignInCode), findsOneWidget);
+      for (final c in AccountChoice.values) {
+        expect(_choice(c), findsNothing);
+      }
+      await t.enterText(
+        find.descendant(
+          of: _key('${E2eIds.repSignInBranch}-c1'),
+          matching: find.byType(TextField),
+        ),
+        'سموحة',
+      );
+      await _settle(t);
+      await t.enterText(_field(E2eIds.repSignInCode), '48217350');
+      await t.pump();
+      await t.ensureVisible(_key(E2eIds.repSignInSubmit));
+      await t.tap(_key(E2eIds.repSignInSubmit));
+      await _settle(t);
+      expect(find.text('rep acme'), findsOneWidget);
+      expect(calls.toSet(), {'repSignInDirectory', 'repAccess'});
+    });
+  });
+
   group('the choices', () {
     testWidgets('the rep is the default, with the same fields', (t) async {
       final backend = _Backend();
@@ -462,7 +537,7 @@ void main() {
       final account = await _open(t, backend);
       await _signIn(t, choice: AccountChoice.marketing);
       expect(account.open!.choice, AccountChoice.marketing);
-      expect(find.text('سارة · عرض بس'), findsOneWidget);
+      expect(find.byType(MarketingFrame), findsOneWidget);
     });
 
     testWidgets('no network says so', (t) async {
@@ -820,6 +895,134 @@ void main() {
     });
   });
 
+  group('TAG-328: the own account', () {
+    Future<void> openDelete(WidgetTester t) async {
+      await t.tap(find.byIcon(Icons.person_outlined));
+      await _settle(t);
+      await t.tap(find.text('حذف الحساب'));
+      await _settle(t);
+    }
+
+    Future<void> confirm(WidgetTester t, String password) async {
+      await t.enterText(_field(E2eIds.accountDeletePassword), password);
+      await t.pump();
+      await t.tap(_key(E2eIds.accountDeleteConfirm));
+      await _settle(t);
+    }
+
+    testWidgets('deleted with the password, and only this account closes', (
+      t,
+    ) async {
+      SharedPreferences.setMockInitialValues({'rep_kept': 'as it was'});
+      final prefs = await SharedPreferences.getInstance();
+      final backend = _Backend();
+      final account = await _open(t, backend);
+      await _signIn(t);
+      await openDelete(t);
+      final yes = find.descendant(
+        of: _key(E2eIds.accountDeleteConfirm),
+        matching: find.byType(Text),
+      );
+      expect(yes, findsOneWidget);
+      expect(
+        t.widget<TextButton>(_key(E2eIds.accountDeleteConfirm)).onPressed,
+        isNull,
+      );
+      await t.tap(find.text('إلغاء'));
+      await _settle(t);
+      expect(account.stage, AccountStage.open);
+      expect(backend.count('portalJoin deleteSelf'), 0);
+
+      await openDelete(t);
+      await confirm(t, 'wrong');
+      expect(find.text('كلمة السر غلط'), findsOneWidget);
+      expect(account.stage, AccountStage.open);
+      await confirm(t, 'pass-word');
+      expect(account.stage, AccountStage.none);
+      expect(find.text('الحساب اتمسح'), findsOneWidget);
+      expect(
+        backend.log,
+        containsAllInOrder(['portalJoin deleteSelf', 'wipe', 'signOut']),
+      );
+      expect(_repAuth.currentUser!.uid, 'rep-1');
+      // Nothing opens again, and the message goes with the next step.
+      await t.tap(_choice(AccountChoice.product));
+      await _settle(t);
+      expect(find.text('الحساب اتمسح'), findsNothing);
+      final again = await _open(t, _Backend());
+      expect(again.stage, AccountStage.none);
+      // What the rep keeps on this phone, waiting receipts included.
+      expect(prefs.getString('rep_kept'), 'as it was');
+    });
+
+    testWidgets('no network keeps the account; half a deletion closes it', (
+      t,
+    ) async {
+      final backend = _Backend()
+        ..deleteError = FirebaseFunctionsException(
+          code: 'unavailable',
+          message: 'UNAVAILABLE',
+        );
+      final account = await _open(t, backend);
+      await _signIn(t);
+      await openDelete(t);
+      await confirm(t, 'pass-word');
+      expect(account.stage, AccountStage.open);
+      expect(_key(E2eIds.accountDeleteConfirm), findsOneWidget);
+      backend
+        ..deleteError = null
+        ..deleteFinishes = false;
+      await confirm(t, 'pass-word');
+      expect(account.stage, AccountStage.none);
+      expect(find.textContaining('الحساب اتقفل'), findsOneWidget);
+    });
+
+    testWidgets('an account stopped meanwhile goes out with its reason', (
+      t,
+    ) async {
+      final backend = _Backend()
+        ..deleteError = AccountException.reason('account_stopped');
+      final account = await _open(t, backend);
+      await _signIn(t);
+      await openDelete(t);
+      await confirm(t, 'pass-word');
+      expect(account.stage, AccountStage.none);
+      expect(find.text('الحساب ده موقوف. كلّم تسهيل'), findsOneWidget);
+      expect(find.text('الحساب اتمسح'), findsNothing);
+    });
+
+    testWidgets('a forgotten password opens the web page', (t) async {
+      final links = <Object?>[];
+      var opens = true;
+      const channel = MethodChannel('plugins.flutter.io/url_launcher');
+      t.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
+        call,
+      ) async {
+        links.add((call.arguments as Map)['url']);
+        return opens;
+      });
+      addTearDown(
+        () => t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          channel,
+          null,
+        ),
+      );
+      final backend = _Backend();
+      await _open(t, backend);
+      await t.tap(_choice(AccountChoice.agency));
+      await _settle(t);
+      await t.tap(_key(E2eIds.accountForgot));
+      await _settle(t);
+      expect(links.single, endsWith('.web.app/account/password'));
+      expect(find.textContaining('في المتصفح'), findsNothing);
+      opens = false;
+      await t.tap(_key(E2eIds.accountForgot));
+      await _settle(t);
+      expect(find.textContaining('/account/password في المتصفح'), findsOne);
+      expect(backend.log, isEmpty, reason: 'no sign-in in the app');
+    });
+  });
+
   for (final locale in ['ar', 'en', 'hi']) {
     testWidgets('fits a 320 phone with large text ($locale)', (t) async {
       final backend = _Backend()
@@ -909,6 +1112,21 @@ void main() {
       await t.tap(_key(E2eIds.accountCompany('noor')));
       await _settle(t);
       await shot('$locale-4-open');
+      await t.tap(find.byIcon(Icons.person_outlined));
+      await _settle(t);
+      await shot('$locale-4-menu');
+      await t.tap(find.byIcon(Icons.delete_outlined));
+      await _settle(t);
+      await shot('$locale-4-delete');
+      await t.tap(
+        find
+            .descendant(
+              of: find.byType(AlertDialog),
+              matching: find.byType(TextButton),
+            )
+            .first,
+      );
+      await _settle(t);
       if (locale == 'ar') {
         ProviderScope.containerOf(
           t.element(find.text('شركة النور')),

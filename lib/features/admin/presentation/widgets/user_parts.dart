@@ -117,6 +117,38 @@ class UsersCard extends StatelessWidget {
   }
 }
 
+class UserBranch extends StatelessWidget {
+  const UserBranch(this.branch, {super.key, this.action});
+
+  final PortalBranch branch;
+  final Widget? action;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return UsersCard(
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(branch.name, style: text.titleSmall),
+                if (branch.chain.isNotEmpty)
+                  Text(
+                    branch.chain,
+                    style: text.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+                  ),
+              ],
+            ),
+          ),
+          ?action,
+        ],
+      ),
+    );
+  }
+}
+
 class UserAvatar extends StatelessWidget {
   const UserAvatar(this.name, {super.key});
 

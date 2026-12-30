@@ -1,4 +1,4 @@
-import '../../../core/services/company_gifts_service.dart';
+import '../../../core/utils/branch_names.dart';
 
 /// The branches listed by the balances screen, each once (TAG-199).
 ///
@@ -28,7 +28,7 @@ class BranchColumns {
     }
     final same = [
       for (final n in names)
-        if (CompanyGiftsService.matchesBranchName(n, name)) n,
+        if (BranchNames.matchesBranchName(n, name)) n,
     ];
     if (id.isEmpty) {
       if (same.isEmpty) {
@@ -63,9 +63,9 @@ class BranchColumns {
   String? shownNameOf({required String id, required String name}) {
     final byId = _nameById[id.trim().toLowerCase()];
     if (byId != null) return byId;
-    final byName = CompanyGiftsService.resolveBranchName(name, names);
+    final byName = BranchNames.resolveBranchName(name, names);
     if (byName != null) return byName;
-    final other = CompanyGiftsService.resolveBranchName(name, _alias.keys);
+    final other = BranchNames.resolveBranchName(name, _alias.keys);
     return other == null ? null : _alias[other];
   }
 }

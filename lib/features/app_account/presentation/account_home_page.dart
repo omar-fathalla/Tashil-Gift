@@ -16,9 +16,10 @@ import '../../client_portal/presentation/rep_update_screen.dart';
 import '../../client_portal/presentation/widgets/rep_app_page.dart';
 import '../domain/account_controller.dart';
 import '../domain/account_models.dart';
+import 'account_delete_dialog.dart';
 import 'account_screens.dart';
 import 'account_sign_in_form.dart' show accountErrorText;
-import 'marketing_parts.dart' show MarketingBranchTitle;
+import 'marketing_frame.dart';
 
 /// TAG-324: a signed-in company or marketing person: the list of companies, or
 /// the open one under its header.
@@ -76,19 +77,22 @@ class _AccountHomePageState extends ConsumerState<AccountHomePage> {
     final strings = AppStrings.of(ref);
     final leave = await showTashilDialog<bool>(
       context: context,
-      builder: (c) => AlertDialog(
-        title: Text(strings.accountUnsavedTitle),
-        content: Text(strings.accountUnsavedBody),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(c, false),
-            child: Text(strings.accountKeepEditing),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(c, true),
-            child: Text(strings.accountDiscard),
-          ),
-        ],
+      // This context is above the scope of the page.
+      builder: (c) => M3Scope(
+        child: AlertDialog(
+          title: Text(strings.accountUnsavedTitle),
+          content: Text(strings.accountUnsavedBody),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(c, false),
+              child: Text(strings.accountKeepEditing),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(c, true),
+              child: Text(strings.accountDiscard),
+            ),
+          ],
+        ),
       ),
     );
     return leave ?? false;
@@ -100,6 +104,17 @@ class _AccountHomePageState extends ConsumerState<AccountHomePage> {
 
   Future<void> _signOut() async {
     if (await _mayLeave()) await _account.signOut();
+  }
+
+  Future<void> _delete() async {
+    if (!await _mayLeave() || !mounted) return;
+    final answer = await showTashilDialog<AccountDeleteAnswer>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => M3Scope(child: AccountDeleteDialog(account: _account)),
+    );
+    if (answer == null) return;
+    await _account.closeDeleted(finished: answer.finished, why: answer.ended);
   }
 
   @override
@@ -162,6 +177,15 @@ class _AccountHomePageState extends ConsumerState<AccountHomePage> {
             label: strings.accountSignOut,
             icon: Icons.logout,
             onPressed: _signOut,
+          ),
+        ),
+        Semantics(
+          identifier: E2eIds.accountDelete,
+          child: MenuOption(
+            key: const ValueKey(E2eIds.accountDelete),
+            label: strings.accountDelete,
+            icon: Icons.delete_outlined,
+            onPressed: _delete,
           ),
         ),
       ],
@@ -263,7 +287,25 @@ class _AccountHomePageState extends ConsumerState<AccountHomePage> {
     final strings = AppStrings.of(ref);
     final theme = Theme.of(context);
     final company = open.company;
-    final canEdit = company?.canEdit ?? false;
+    final page = Column(
+      children: [
+        if (_account.offline)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.page),
+            child: _Offline(onRetry: () => _account.check(force: true)),
+          ),
+        Expanded(child: accountScreen(open)),
+      ],
+    );
+    if (company == null) {
+      return MarketingFrame(
+        personName: open.personName,
+        onSignOut: _signOut,
+        onDelete: _delete,
+        child: page,
+      );
+    }
+    final canEdit = company.canEdit;
     final many = (_account.profile?.companies.length ?? 0) > 1;
     final firstName = open.personName.split(' ').first;
     return Scaffold(
@@ -277,10 +319,7 @@ class _AccountHomePageState extends ConsumerState<AccountHomePage> {
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (company == null)
-              const MarketingBranchTitle()
-            else
-              Text(company.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+            Text(company.name, maxLines: 1, overflow: TextOverflow.ellipsis),
             Text(
               canEdit
                   ? '$firstName · ${strings.accountEdit}'
@@ -306,22 +345,7 @@ class _AccountHomePageState extends ConsumerState<AccountHomePage> {
           const SizedBox(width: TashilSpacing.xs),
         ],
       ),
-      body: SafeArea(
-        // The marketing screen's own bar reaches the bottom of the phone.
-        bottom: company != null,
-        child: Column(
-          children: [
-            if (_account.offline)
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: TashilSpacing.page,
-                ),
-                child: _Offline(onRetry: () => _account.check(force: true)),
-              ),
-            Expanded(child: accountScreen(open)),
-          ],
-        ),
-      ),
+      body: SafeArea(child: page),
     );
   }
 }

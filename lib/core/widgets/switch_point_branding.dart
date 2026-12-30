@@ -69,6 +69,10 @@ class SwitchPointHeader extends ConsumerWidget implements PreferredSizeWidget {
   /// The rep app's menu button (TAG-278); off while a receipt is being read.
   final bool menuEnabled;
 
+  /// The rep app's header: a tap on the name and [subtitle] (TAG-368).
+  final VoidCallback? onSubtitleTap;
+  final String? subtitleTapHint;
+
   const SwitchPointHeader({
     super.key,
     this.leading,
@@ -82,6 +86,8 @@ class SwitchPointHeader extends ConsumerWidget implements PreferredSizeWidget {
     this.showDarkModeToggle = true,
     this.showVersionInSettings = false,
     this.menuEnabled = true,
+    this.onSubtitleTap,
+    this.subtitleTapHint,
   });
 
   @override
@@ -370,7 +376,8 @@ class SwitchPointHeader extends ConsumerWidget implements PreferredSizeWidget {
                   // One size at any text scale: the bar's height is fixed.
                   child: MediaQuery.withClampedTextScaling(
                     maxScaleFactor: 1.15,
-                    child: Column(
+                    child: _subtitleTap(
+                      Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
@@ -385,16 +392,30 @@ class SwitchPointHeader extends ConsumerWidget implements PreferredSizeWidget {
                           ),
                         ),
                         if ((subtitle ?? '').isNotEmpty)
-                          Text(
-                            subtitle!,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: cs.onSurfaceVariant,
-                              height: 1.2,
-                            ),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.end,
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  subtitle!,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: cs.onSurfaceVariant,
+                                    height: 1.2,
+                                  ),
+                                ),
+                              ),
+                              if (onSubtitleTap != null)
+                                Icon(
+                                  Icons.arrow_drop_down,
+                                  size: 20,
+                                  color: cs.onSurfaceVariant,
+                                ),
+                            ],
                           ),
                       ],
+                    ),
                     ),
                   ),
                 ),
@@ -408,6 +429,21 @@ class SwitchPointHeader extends ConsumerWidget implements PreferredSizeWidget {
       ),
     );
   }
+
+  /// The whole height of the bar takes the tap: the line alone is too small.
+  Widget _subtitleTap(Widget child) => onSubtitleTap == null
+      ? child
+      : Semantics(
+          identifier: E2eIds.accountPlace,
+          button: true,
+          hint: subtitleTapHint,
+          child: InkWell(
+            key: const ValueKey(E2eIds.accountPlace),
+            borderRadius: BorderRadius.circular(8),
+            onTap: onSubtitleTap,
+            child: child,
+          ),
+        );
 
   /// Compact, icon-only header controls (language / currency / theme) merged
   /// into a single tonal M3 container. Full labels live in tooltips/semantics.

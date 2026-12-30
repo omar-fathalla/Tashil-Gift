@@ -1,7 +1,7 @@
 /**
  * TAG-319 + TAG-321: portalApprovals (super admin only).
  *   Requests: list | approve | reject.
- *   People: people | update | disable | enable | resetPassword | remove.
+ *   People: people | update | updateBranches (marketing) | disable | enable | resetPassword | remove.
  *   log: who changed what. Every change writes its own line with it.
  *
  * Firestore decides, in one transaction; the Firebase Authentication account
@@ -85,16 +85,27 @@ function idOf(data) {
   return id;
 }
 
+/** 1 to 20 branch ids, each once. */
+function branchIdsOf(raw) {
+  const ids = Array.isArray(raw) ? [...new Set(raw.map(cleanId))] : [];
+  if (!ids.length || ids.length > MAX_BRANCHES || ids.includes("")) {
+    throw new HttpsError("invalid-argument", "branchIds is not valid.");
+  }
+  return ids;
+}
+
+async function assertBranches(db, tx, ids) {
+  const docs = await Promise.all(ids.map((x) => tx.get(db.collection("branches").doc(x))));
+  if (docs.some((d) => !d.exists)) throw missing("الفرع مش موجود.");
+}
+
 async function approve(db, data, { by, auth }) {
   const reqRef = db.collection(REQUESTS).doc(idOf(data));
   const chosen = Array.isArray(data.companySlugs) ? [...new Set(data.companySlugs.map(slugOf))] : null;
   if (chosen && (!chosen.length || chosen.length > MAX_COMPANIES || chosen.includes(""))) {
     throw new HttpsError("invalid-argument", "companySlugs is not valid.");
   }
-  const branches = Array.isArray(data.branchIds) ? [...new Set(data.branchIds.map(cleanId))] : null;
-  if (branches && (!branches.length || branches.length > MAX_BRANCHES || branches.includes(""))) {
-    throw new HttpsError("invalid-argument", "branchIds is not valid.");
-  }
+  const branches = data.branchIds === undefined ? null : branchIdsOf(data.branchIds);
   const uid = await db.runTransaction(async (tx) => {
     const snap = await tx.get(reqRef);
     if (!snap.exists) throw missing("الطلب مش موجود.");
@@ -110,8 +121,7 @@ async function approve(db, data, { by, auth }) {
     if (r.role === MARKETING ? chosen : branches) throw refuse("بيانات الموافقة مش مناسبة لنوع الطلب.");
     if (r.role === MARKETING) {
       const ids = branches || [r.branchId];
-      const docs = await Promise.all(ids.map((x) => tx.get(db.collection("branches").doc(x))));
-      if (docs.some((d) => !d.exists)) throw missing("الفرع مش موجود.");
+      await assertBranches(db, tx, ids);
       tx.update(personRef, {
         branchIds: ids, roles: [MARKETING], status: "approved", approvedAt: stamp(), approvedBy: by,
       });
@@ -188,7 +198,7 @@ async function reject(db, data, { by, auth }) {
  * One person, one transaction. [decide] returns null (nothing to change) or
  * { change, before?, after? }; the log line goes with the change.
  */
-async function changePerson(db, data, { action, by }, decide) {
+async function changePerson(db, data, { action, by, removes = false }, decide) {
   const uid = personIdOf(data);
   const ref = db.collection(PEOPLE).doc(uid);
   await db.runTransaction(async (tx) => {
@@ -196,8 +206,8 @@ async function changePerson(db, data, { action, by }, decide) {
     if (!snap.exists) throw missing("الشخص مش موجود.");
     const person = snap.data() || {};
     if (person.status === "pending") throw refuse("الحساب لسه مستني الموافقة.");
-    // remove() takes the number away first: nothing but remove finishes it.
-    if (!person.phone && action !== "remove") throw refuse("الحساب ده بيتمسح. كمّل الحذف.");
+    // removePerson takes the number away first: nothing else finishes it.
+    if (!person.phone && !removes) throw refuse("الحساب ده بيتمسح. كمّل الحذف.");
     const out = await decide(person, tx, uid);
     if (!out) return;
     tx.update(ref, out.change);
@@ -297,13 +307,34 @@ async function update(db, data, { by, auth }) {
   return { ok: true, accountUpdated: await endSessions(auth, uid) };
 }
 
+/** The whole new list of a marketing person's branches. Open sessions end. */
+async function updateBranches(db, data, { by, auth }) {
+  const next = branchIdsOf(data.branchIds);
+  const uid = await changePerson(db, data, { action: "updateBranches", by }, async (p, tx) => {
+    if (!isMarketing(p)) throw refuse("الفروع لموظف التسويق بس.");
+    const now = p.branchIds || [];
+    if (now.length === next.length && next.every((x) => now.includes(x))) return null;
+    await assertBranches(db, tx, next);
+    return {
+      change: { branchIds: next, credVersion: credVersion(p) + 1, updatedAt: stamp(), updatedBy: by },
+      before: { role: MARKETING, branchIds: now }, after: { role: MARKETING, branchIds: next },
+    };
+  });
+  return { ok: true, accountUpdated: await endSessions(auth, uid) };
+}
+
 /**
  * Stops the person and takes the number and the password away, then deletes
  * the account, then the document. When the account can't be deleted the person
  * stays stopped and the same call finishes the job.
  */
-async function remove(db, data, { by, auth }) {
-  const uid = await changePerson(db, data, { action: "remove", by }, async (p, tx, id) => {
+const remove = async (db, data, { by, auth }) =>
+  ({ ok: true, accountUpdated: await removePerson(db, auth, personIdOf(data), { action: "remove", by }) });
+
+/** [action] is "remove" or the person's own "deleteSelf" (TAG-328). True when all of it is gone. */
+async function removePerson(db, auth, personId, { action, by, check = () => {} }) {
+  const uid = await changePerson(db, { personId }, { action, by, removes: true }, async (p, tx, id) => {
+    check(p);
     if (!p.phone) return null;
     const asked = await tx.get(db.collection(REQUESTS).where("personId", "==", id));
     for (const d of asked.docs) {
@@ -318,13 +349,13 @@ async function remove(db, data, { by, auth }) {
         phone: FieldValue.delete(), status: "disabled", credVersion: credVersion(p) + 1,
         disabledAt: stamp(), disabledBy: by,
       },
-      before: { companies: p.companies || {} },
+      before: isMarketing(p) ? { role: MARKETING, branchIds: p.branchIds || [] } : { companies: p.companies || {} },
     };
   });
   const done = await syncAccount(auth, uid, () => auth.deleteUser(uid));
   if (done) await db.collection(PEOPLE).doc(uid).delete();
   else await lock(auth, uid);
-  return { ok: true, accountUpdated: done };
+  return done;
 }
 
 /** One page, newest first. [cursor] is the last document's id. */
@@ -338,10 +369,20 @@ async function pageOf(db, name, query, cursor) {
 }
 
 async function people(db, data) {
-  if (!isRole(data.role)) throw new HttpsError("invalid-argument", "role is required.");
-  let query = db.collection(PEOPLE).where("roles", "array-contains", data.role);
-  if (["approved", "disabled"].includes(data.status)) query = query.where("status", "==", data.status);
+  const marketing = data.role === MARKETING;
+  if (!marketing && !isRole(data.role)) throw new HttpsError("invalid-argument", "role is required.");
+  const status = ["approved", "disabled"].includes(data.status) ? data.status : null;
+  let query = db.collection(PEOPLE);
+  if (marketing) {
+    // By kind, as those approved before TAG-321 have no roles. The kind is
+    // there from the sign-up, so the waiting ones are left out by status.
+    query = query.where("kind", "==", MARKETING).where("status", "in", status ? [status] : ["approved", "disabled"]);
+  } else {
+    query = query.where("roles", "array-contains", data.role);
+    if (status) query = query.where("status", "==", status);
+  }
   const { docs, next } = await pageOf(db, PEOPLE, query.orderBy("createdAt", "desc"), data.cursor);
+  const viewOf = marketing && docs.length ? await branchNames(db) : null;
   return {
     ok: true,
     next,
@@ -354,6 +395,7 @@ async function people(db, data) {
       }
       return {
         id: d.id, name: s(p.name), phone: s(p.phone), status: p.status, companies,
+        ...(viewOf ? { branches: (p.branchIds || []).map(viewOf) } : {}),
         createdAt: ms(p.createdAt), lastLoginAt: ms(p.lastLoginAt),
       };
     }),
@@ -377,18 +419,22 @@ async function log(db, data, { auth }) {
   if (data.personId) query = query.where("personId", "==", personIdOf(data));
   const { docs, next } = await pageOf(db, PEOPLE_LOG, query.orderBy("at", "desc"), data.cursor);
   const rows = docs.map((d) => ({ id: d.id, ...d.data() }));
-  const names = await adminNames(auth, [...new Set(rows.map((r) => r.by))]);
+  const hasBranches = rows.some((r) => [r.before, r.after].some((x) => x && x.branchIds));
+  const [names, viewOf] = await Promise.all([
+    adminNames(auth, [...new Set(rows.map((r) => r.by))]), hasBranches ? branchNames(db) : null,
+  ]);
+  const named = (x) => (x && x.branchIds ? { ...x, branches: x.branchIds.map(viewOf) } : x || null);
   return {
     ok: true,
     next,
     log: rows.map((r) => ({
       id: r.id, action: r.action, personId: r.personId, name: s(r.name), by: r.by, byName: names.get(r.by) || "",
-      before: r.before || null, after: r.after || null, at: ms(r.at),
+      before: named(r.before), after: named(r.after), at: ms(r.at),
     })),
   };
 }
 
-const ACTIONS = { list, approve, reject, people, update, disable, enable, resetPassword, remove, log };
+const ACTIONS = { list, approve, reject, people, update, updateBranches, disable, enable, resetPassword, remove, log };
 const READS = ["list", "people", "log"];
 
 async function portalApprovalsHandler(db, request, { auth }) {
@@ -402,4 +448,4 @@ async function portalApprovalsHandler(db, request, { auth }) {
   return out;
 }
 
-module.exports = { portalApprovalsHandler };
+module.exports = { portalApprovalsHandler, endSessions, removePerson };

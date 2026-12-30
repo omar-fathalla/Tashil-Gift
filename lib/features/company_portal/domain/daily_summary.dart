@@ -146,6 +146,28 @@ class DailySummaryRow {
       ),
   ];
 
+  /// One receipt that gave every gift of this row, for the stock pages: their
+  /// calculation reads receipts and adds up the gifts of a branch (TAG-326).
+  /// The day and the time are not in it, so it cannot stand for the receipts of
+  /// a campaign that was settled in between.
+  late final Map<String, dynamic> asReceipt = {
+    'companySlug': _text('companySlug'),
+    'campaignId': _text('campaignId'),
+    'status': 'accepted',
+    'is_valid': true,
+    if (branch case final b?) ...{'branch_id': b.id, 'canonical_branch': b.name},
+    'claimed_gifts': [
+      for (final g in _list('gifts'))
+        {
+          'giftId': g['giftId'],
+          'giftName': g['name'],
+          'giftType': g['type'],
+          'unitValue': g['unitValue'],
+          'quantity': g['count'],
+        },
+    ],
+  };
+
   /// As DailySalesAggregationService gives it from the receipts, under
   /// [branchName].
   DailyBranchSalesModel toDailySales({required String campaignName, required String branchName}) {

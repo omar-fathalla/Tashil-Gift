@@ -1,0 +1,88 @@
+# TAG-349: the rep app's iPhone dev build still builds, asks for no new
+# permission and holds no microphone code. No signing, no secret, nothing is
+# uploaded to Apple. Runs only when a file that shapes the iOS build changed;
+# the Dart code itself is covered by checks.yml.
+name: ios-build
+
+on:
+  pull_request:
+    branches: [dev]
+    paths: &paths
+      - "ios/**"
+      - "packages/**"
+      - "pubspec.yaml"
+      - "pubspec.lock"
+      - ".fvmrc"
+      - "lib/main_rep.dart"
+      - "tool/ci/check_ios_app.py"
+      - "tool/ci/test_check_ios_app.py"
+      - ".github/workflows/ios-build.yml"
+  push:
+    branches: [dev]
+    paths: *paths
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-build-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ios-dev:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+
+      - name: iOS checks, their own tests
+        run: python3 -m unittest discover -s tool/ci -p "test_check_ios_app.py"
+
+      - name: Flutter version from .fvmrc
+        id: flutter
+        run: echo "version=$(python3 -c "import json; print(json.load(open('.fvmrc'))['flutter'])")" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          flutter-version: ${{ steps.flutter.outputs.version }}
+          channel: stable
+          cache: true
+
+      - name: flutter pub get
+        run: flutter pub get
+
+      - name: Build the dev app, not signed
+        run: >
+          flutter build ios --release --no-codesign --flavor dev
+          -t lib/main_rep.dart --dart-define=APP_ENV=dev
+
+      - name: Bundle id, iOS version, iPhone only, permissions
+        run: >
+          python3 tool/ci/check_ios_app.py --bundle com.tashil.gift.dev
+          --app build/ios/iphoneos/Runner.app
+
+      # A change here means Flutter or Xcode upgraded the project by itself, or
+      # a package version moved: commit it on purpose.
+      - name: The build changed no committed file
+        run: git status --short && git diff --exit-code
+
+      - name: The dev app with production settings must not build
+        run: |
+          if flutter build ios --release --no-codesign --flavor dev \
+              -t lib/main_rep.dart > mismatch.log 2>&1; then
+            echo "::error::--flavor dev without APP_ENV=dev was built"; exit 1
+          fi
+          grep "Flavor 'dev' was built with APP_ENV=prod" mismatch.log || { cat mismatch.log; exit 1; }
+
+      - name: An emulator build must be debug
+        run: |
+          if flutter build ios --profile --no-codesign --flavor dev \
+              -t lib/main_rep.dart --dart-define=FIREBASE_EMULATOR=true > emulator.log 2>&1; then
+            echo "::error::a profile build for the emulators was built"; exit 1
+          fi
+          grep "FIREBASE_EMULATOR=true needs a debug build" emulator.log || { cat emulator.log; exit 1; }
