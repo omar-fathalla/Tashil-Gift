@@ -104,6 +104,10 @@ test("TAG-272: the consent of a re-uploaded receipt gets the server's time; a wr
   assert.strictEqual(typeof n.consent.at, "object");
   assert.ok(!("consent" in buildNewDoc({ status: "rejected" }, {}, "reupload", "u")));
   assert.deepStrictEqual(buildNewDoc({ status: "accepted", consent }, { consent: { termsVersion: "x", marketing: true } }, "replace", "u").consent, consent);
+  const fresh = buildNewDoc({ status: "accepted" }, { consent }, "replace", "u").consent;
+  assert.strictEqual(fresh.termsVersion, "v1");
+  assert.strictEqual(typeof fresh.at, "object");
+  assert.ok(!("consent" in buildNewDoc({ status: "accepted" }, {}, "replace", "u")));
   const { validatePayload } = require("../receipt_replace");
   const base = { a: 1, b: 2, c: 3 };
   assert.strictEqual(validatePayload({ ...base, consent }), null);

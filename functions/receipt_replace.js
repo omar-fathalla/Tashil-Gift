@@ -89,6 +89,9 @@ function buildNewDoc(old, payload, mode, uid) {
     for (const k of PRESERVE_ON_REPLACE) {
       if (k in old) out[k] = old[k]; else delete out[k];
     }
+    // The first yes stays. A receipt that never had one (web link) takes the new one.
+    const consent = old.consent == null ? consentOf(payload) : undefined;
+    if (consent) out.consent = consent;
   } else {
     out.campaignId = old.campaignId;
     out.companySlug = old.companySlug;
