@@ -771,6 +771,23 @@ class AllocatedPrize {
   /// A row with no branch id and no branch name ("all branches").
   bool get isGeneral => branchId.trim().isEmpty && branchName.trim().isEmpty;
 
+  /// The stock row of a gift the customer won, for what the win message says
+  /// about it (TAG-304): by id, else by the whole name as the game shows it.
+  static AllocatedPrize? rowOf(List<AllocatedPrize> rows, String prize, {String giftId = ''}) {
+    final id = giftId.trim();
+    if (id.isNotEmpty) {
+      for (final p in rows) {
+        if (p.giftId.trim() == id) return p;
+      }
+    }
+    final name = prize.trim();
+    if (name.isEmpty) return null;
+    for (final p in rows) {
+      if (p.name.trim() == name || EventModel.wheelLabelOf(p).trim() == name) return p;
+    }
+    return null;
+  }
+
   bool get isVoucher {
     if (giftType == 'voucher') return true;
     if (giftType == 'product') return false;

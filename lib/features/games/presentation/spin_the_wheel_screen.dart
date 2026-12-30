@@ -48,6 +48,9 @@ class SpinTheWheelScreen extends ConsumerStatefulWidget {
   final String? customerName;
   final bool? enableWhatsAppWinnerNotification;
 
+  /// The campaign's stock rows, for what the win message says about the gift.
+  final List<AllocatedPrize> stockRows;
+
   /// TAG-169: the campaign's look, passed by the caller so the first frame is
   /// already right. The campaign read on this screen refreshes both.
   final String brandColor;
@@ -70,6 +73,7 @@ class SpinTheWheelScreen extends ConsumerStatefulWidget {
     this.customerPhone,
     this.customerName,
     this.enableWhatsAppWinnerNotification,
+    this.stockRows = const [],
     this.brandColor = '',
     this.wheelLogoUrls = const [],
     this.appliedRules = const [],
@@ -624,6 +628,7 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
       await showWinnerCelebrationDialog(
         context: context,
         prizeName: prize,
+        stockRow: AllocatedPrize.rowOf(widget.stockRows, prize),
         remainingChances: _remainingChances,
         wonPrizes: _wonPrizes,
         imageUrl: imgUrl,

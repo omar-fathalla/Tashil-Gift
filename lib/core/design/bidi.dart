@@ -17,6 +17,23 @@ abstract final class Bidi {
   /// neighbours.
   static String auto(String s) => '\u2068$s\u2069';
 
+  static final _strong = RegExp(r'[A-Za-z\u00C0-\u024F\u0590-\u08FF\u0900-\u097F\uFB1D-\uFEFC]');
+  static final _rtl = RegExp(r'[\u0590-\u08FF\uFB1D-\uFEFC]');
+
+  /// The direction of the first letter of [s], or null when it has none. For
+  /// a gift name on its own line: «وزن 25 جم» keeps its order and is cut at
+  /// its own end on an English page, and an English name on an Arabic one.
+  static TextDirection? directionOf(String s) {
+    final letter = _strong.stringMatch(s);
+    if (letter == null) return null;
+    return _rtl.hasMatch(letter) ? TextDirection.rtl : TextDirection.ltr;
+  }
+
+  /// The side a line starts on for the page, whatever direction its own text
+  /// has ([directionOf]).
+  static TextAlign pageStart(BuildContext context) =>
+      isRtl(context) ? TextAlign.right : TextAlign.left;
+
   static bool isRtl(BuildContext context) =>
       Directionality.of(context) == TextDirection.rtl;
 }
