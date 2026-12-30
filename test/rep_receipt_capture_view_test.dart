@@ -377,6 +377,31 @@ void main() {
     expect(scan.onPressed, isNull);
   });
 
+  // TAG-288: so back during a scan only ever meets the leave question.
+  for (final scanning in [false, true]) {
+    testWidgets('app: the offers menu is ${scanning ? 'gone' : 'there'} with scanning $scanning', (tester) async {
+      tester.view.physicalSize = const Size(412, 860);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        _host(
+          child: _view(
+            _Calls(),
+            parts: 1,
+            fillScreen: true,
+            scanning: scanning,
+            campaigns: const [
+              RepCampaignOption(id: 'a', label: 'عرض أول'),
+              RepCampaignOption(id: 'b', label: 'عرض تاني'),
+            ],
+          ),
+        ),
+      );
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byType(DropdownMenu<String>), scanning ? findsNothing : findsOneWidget);
+    });
+  }
+
   testWidgets('two campaigns: brief and stock found by key, not by icon', (
     tester,
   ) async {
