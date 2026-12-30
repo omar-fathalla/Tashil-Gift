@@ -90,6 +90,7 @@ class CampaignDryRun {
     'companyLogoUrl',
     'brandColor',
     'wheelLogoUrls',
+    'agencyName',
   };
 
   /// Callable-safe value: Timestamp/DateTime become epoch ms, FieldValue is dropped.

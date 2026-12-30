@@ -265,3 +265,25 @@ test("sign-up: a stopped person and a number of somebody else are told so", asyn
   await send(db, { action: "disable", personId: "u1" });
   assert.deepEqual(await submit(db, "u1"), { ok: false, reason: "account_stopped" });
 });
+
+test("branch marketing: approve and reject write a whole log line, and it never gets a company", async () => {
+  const asks = (id, uid) => ({
+    [`portal_people/${uid}`]: { kind: "marketing", name: "هالة", phone: `+20101111111${id[0]}`, status: "pending", branchIds: [], companies: {}, credVersion: 1 },
+    [`portal_join_requests/${id}`]: { personId: uid, name: "هالة", role: "marketing", branchId: "b1", status: "pending" },
+  });
+  const [yes, not] = ["1".repeat(32), "2".repeat(32)];
+  const db = world({ "branches/b1": {}, "branches/b2": {}, ...asks(yes, "m1"), ...asks(not, "m2") });
+  const undefinedIn = (v) => v === undefined || (v && typeof v === "object" && Object.values(v).some(undefinedIn));
+
+  await send(db, { action: "approve", requestId: yes, branchIds: ["b1", "b2"] });
+  await send(db, { action: "reject", requestId: not });
+  assert.deepEqual(db.store.get("portal_people/m1").roles, ["marketing"]);
+  const log = lines(db);
+  assert.equal(undefinedIn(log.map(({ at, ...l }) => l)), false); // Firestore refuses undefined
+  assert.deepEqual(log.map((l) => [l.action, l.personId, l.by, l.after]), [
+    ["approve", "m1", "boss", { role: "marketing", branchIds: ["b1", "b2"] }],
+    ["reject", "m2", "boss", { role: "marketing", branchIds: ["b1"] }],
+  ]);
+  await assert.rejects(send(db, { action: "update", personId: "m1", companies: { acme: OPS } }), { code: "failed-precondition" });
+  assert.deepEqual(db.store.get("portal_people/m1").companies, {});
+});

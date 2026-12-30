@@ -291,6 +291,8 @@ void main() {
     await _tap(t, _tab('شركة الدعاية'));
     await _tap(t, find.text('عمر حسن'));
     await _tap(t, find.widgetWithText(FilledButton, 'تعديل'));
+    // Nothing changed yet: saving would only end the person's sessions.
+    expect(t.widget<FilledButton>(find.widgetWithText(FilledButton, 'حفظ')).onPressed, isNull);
     // One campaign and view only → all campaigns and edit.
     await _tap(t, _inDialog('مهرجان السعاده'));
     await _tap(t, find.text('كل الحملات').last);

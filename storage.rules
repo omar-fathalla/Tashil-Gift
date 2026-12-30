@@ -39,10 +39,11 @@ service firebase.storage {
     }
 
     // Receipt images: any signed-in user (including anonymous field reps) may
-    // upload under receipts/, but only staff or the uploader may read them back.
+    // upload under receipts/ (a branch marketing user only looks, TAG-323),
+    // but only staff or the uploader may read them back.
     match /receipts/{companySlug}/{allPaths=**} {
       allow read: if isStaff() || readerIsUploader();
-      allow create: if isImageUpload() && uploaderMatches();
+      allow create: if isImageUpload() && uploaderMatches() && role() != 'marketing';
       allow update: if isStaff() && isImageUpload();
       allow delete: if isStaff();
     }

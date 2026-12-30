@@ -35,7 +35,7 @@ const GENERAL = "general";
 const SCHEMA = 1;
 /** Written with every stock change, or not a rep's business. */
 const LEFT_OUT = new Set([
-  "allocatedPrizes", "stockRev", "updatedAt", "updatedBy",
+  "allocatedPrizes", "stockRev", "updatedAt", "updatedBy", "agencyName",
   "hasCustomAgencyCredentials", "customAgencyUsername", "customAgencyPassword", "customAgencyCredentialVersion",
 ]);
 

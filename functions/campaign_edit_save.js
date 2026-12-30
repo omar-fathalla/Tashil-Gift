@@ -30,11 +30,13 @@ const MAX_ROWS = 5000;
 /** CampaignBranding.maxWheelLogos in the app. */
 const MAX_WHEEL_LOGOS = 8;
 const MAX_LOGO_URL_CHARS = 2000;
+/** EventModel.maxAgencyNameLength in the app. */
+const MAX_AGENCY_NAME = 80;
 
 /** EventModel.campaignEditorOwnedFields minus allocatedPrizes (merged separately). */
 const EDITOR_FIELDS = new Set([
   "eventName", "targetCompany", "companySlug", "companyLogoUrl", "minimumSpend",
-  "brandColor", "wheelLogoUrls",
+  "brandColor", "wheelLogoUrls", "agencyName",
   "requiredProducts", "customPrompt", "welcomeTitle", "welcomeMessage", "termsAndConditions",
   "startDate", "endDate", "gameType", "retailChainId", "retailChainName", "branchIds",
   "branchNames", "isAllBranches", "allowMultipleChances", "multiplierBasis",
@@ -275,6 +277,16 @@ function cleanWheelLogos(value) {
   return logos;
 }
 
+/** TAG-323: the agency that runs the campaign; empty = not written. */
+function cleanAgencyName(value) {
+  if (value == null) return "";
+  const name = typeof value === "string" ? value.replace(/\s+/g, " ").trim() : null;
+  if (name === null || [...name].length > MAX_AGENCY_NAME) {
+    throw bad(`اسم شركة الدعاية لازم ما يزيدش عن ${MAX_AGENCY_NAME} حرف.`);
+  }
+  return name;
+}
+
 /** Editor fields from the request, dates as Timestamps. Unknown keys are refused. */
 function cleanFields(fields) {
   if (fields == null) return {};
@@ -296,6 +308,8 @@ function cleanFields(fields) {
       out[key] = cleanBrandColor(value);
     } else if (key === "wheelLogoUrls") {
       out[key] = cleanWheelLogos(value);
+    } else if (key === "agencyName") {
+      out[key] = cleanAgencyName(value);
     } else {
       out[key] = value;
     }

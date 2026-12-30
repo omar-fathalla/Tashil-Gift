@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/material.dart';
 
 import '../../../../core/localization/app_strings.dart';
@@ -106,7 +107,10 @@ class _UserEditDialogState extends State<UserEditDialog> {
       actions: [
         TextButton(onPressed: () => Navigator.pop(context), child: Text(_strings.usersCancel)),
         FilledButton(
-          onPressed: _grants.isEmpty ? null : () => Navigator.pop(context, _grants),
+          // Saving ends the person's open sessions, so not without a change.
+          onPressed: _grants.isEmpty || mapEquals(_grants, widget.person.companies)
+              ? null
+              : () => Navigator.pop(context, _grants),
           child: Text(_strings.usersSave),
         ),
       ],

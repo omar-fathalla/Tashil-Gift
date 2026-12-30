@@ -266,7 +266,7 @@ service cloud.firestore {
             && receipt.photo_upload.id == request.resource.data.uploadId;
         }
         allow read: if isAdmin() || (isSignedIn() && receiptReadable(get(receiptPath()).data));
-        allow create: if isSignedIn()
+        allow create: if isSignedIn() && role() != 'marketing'
           && request.resource.data.keys().hasOnly(['uploadId', 'part', 'chunk', 'chunks', 'size', 'bytes'])
           && request.resource.data.bytes is bytes
           && request.resource.data.part is int

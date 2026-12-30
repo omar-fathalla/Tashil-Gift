@@ -48,12 +48,26 @@ class RepAppHost {
 
 enum RepSignOutResult { done, offline, busy }
 
-/// TAG-270: the rep screen sets [isIdle]; the app reads it before it signs a
-/// stopped phone out, so a scan, a game or a typed customer is never cut off.
+/// TAG-270: the app asks the open rep screen before it signs a stopped phone
+/// out or shows the update page, so a scan, a game or a typed customer is
+/// never cut off.
 class RepPageProbe {
-  bool Function()? isIdle;
+  Object? _page;
+  bool Function()? _isIdle;
 
-  bool get mayClose => isIdle?.call() ?? true;
+  void attach(Object page, bool Function() isIdle) {
+    _page = page;
+    _isIdle = isIdle;
+  }
+
+  /// The next page attaches before the old one is disposed. TAG-337: a closed
+  /// page is never busy, or what waits for it waits for good.
+  void detach(Object page) {
+    if (!identical(_page, page)) return;
+    _page = _isIdle = null;
+  }
+
+  bool get mayClose => _isIdle?.call() ?? true;
 }
 
 /// TAG-244: read when a link from another app wants to replace the page.

@@ -5,9 +5,11 @@ import 'package:al_mraay/core/localization/locale_provider.dart';
 import 'package:al_mraay/core/services/e2e_semantics.dart';
 import 'package:al_mraay/core/services/firebase_service.dart';
 import 'package:al_mraay/core/update/app_update_checker.dart' show BuildId;
+import 'package:al_mraay/features/client_portal/domain/rep_access.dart';
 import 'package:al_mraay/features/client_portal/domain/rep_app_host.dart';
 import 'package:al_mraay/features/client_portal/domain/rep_app_update.dart';
 import 'package:al_mraay/features/client_portal/domain/rep_entry.dart';
+import 'package:al_mraay/features/client_portal/domain/rep_entry_store.dart';
 import 'package:al_mraay/features/client_portal/presentation/rep_home_page.dart';
 import 'package:al_mraay/features/client_portal/presentation/rep_update_screen.dart';
 import 'package:al_mraay/main_rep.dart';
@@ -37,9 +39,31 @@ class _Server {
   }
 }
 
-class _Rep extends StatelessWidget {
-  const _Rep(this.entry);
-  final RepEntry entry;
+/// Registers and leaves like the real rep page.
+class _Rep extends StatefulWidget {
+  const _Rep(this.host, this.idle);
+  final RepAppHost host;
+  final bool Function()? idle;
+  @override
+  State<_Rep> createState() => _RepState();
+}
+
+class _RepState extends State<_Rep> {
+  @override
+  void initState() {
+    super.initState();
+    widget.host.page!.attach(
+      this,
+      () => mounted && (widget.idle?.call() ?? true),
+    );
+  }
+
+  @override
+  void dispose() {
+    widget.host.page!.detach(this);
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) => const Scaffold(body: Text('rep page'));
 }
@@ -58,20 +82,24 @@ Future<void> _open(
   RepAppUpdate update, {
   bool Function()? idle,
   String language = 'ar',
+  Future<Object?> Function()? status,
 }) async {
   t.view.physicalSize = const Size(360, 780);
   t.view.devicePixelRatio = 1;
   addTearDown(t.view.reset);
+  final auth = MockFirebaseAuth(
+    signedIn: true,
+    mockUser: MockUser(isAnonymous: true, uid: 'rep-anon'),
+  );
   await t.pumpWidget(
     ProviderScope(
       key: UniqueKey(),
       overrides: [
-        firebaseAuthProvider.overrideWithValue(
-          MockFirebaseAuth(
-            signedIn: true,
-            mockUser: MockUser(isAnonymous: true, uid: 'rep-anon'),
+        firebaseAuthProvider.overrideWithValue(auth),
+        if (status != null)
+          repAccessServiceProvider.overrideWithValue(
+            RepAccessService(auth, call: (_, _) => status()),
           ),
-        ),
         repAppUpdateProvider.overrideWithValue(update),
         localeProvider.overrideWith((ref) => Locale(language, '')),
       ],
@@ -79,8 +107,7 @@ Future<void> _open(
         home: RepHomePage(
           allowLink: true,
           repScreen: (RepEntry entry, RepAppHost host) {
-            host.page!.isIdle = idle;
-            return _Rep(entry);
+            return _Rep(host, idle);
           },
         ),
       ),
@@ -229,6 +256,64 @@ void main() {
     await _settle(t, 60);
     expect(_button, findsOneWidget);
     expect(_rep, findsNothing);
+  });
+
+  testWidgets('TAG-337: shown while the app is open, it leaves by itself too', (
+    t,
+  ) async {
+    final answer = Completer<void>();
+    final server = _Server({'minVersion': '2.0.261+321'})
+      ..answer = answer.future;
+    await _open(t, RepAppUpdate(read: server.read, running: _running));
+    expect(_rep, findsOneWidget);
+    answer.complete();
+    await _settle(t);
+    expect(_button, findsOneWidget);
+    server.data = {};
+    await _comeBack(t);
+    expect(_button, findsNothing);
+    expect(_rep, findsOneWidget);
+  });
+
+  testWidgets('TAG-337: a stopped code signs out behind the update page', (
+    t,
+  ) async {
+    const branch = RepBranch(
+      id: 'fathalla_211',
+      name: 'سموحة',
+      chainId: 'fathalla',
+      chainName: 'Fathalla Market',
+    );
+    final store = RepEntryStore();
+    await store.saveSignIn(branch, signedIn: true);
+    final answer = Completer<void>();
+    final status = Completer<Object?>();
+    final server = _Server({'minVersion': '2.0.261+321'})
+      ..answer = answer.future;
+    await _open(
+      t,
+      RepAppUpdate(read: server.read, running: _running),
+      status: () => status.future,
+    );
+    expect(_rep, findsOneWidget);
+    answer.complete();
+    await _settle(t);
+    expect(_button, findsOneWidget);
+    status.complete({'state': 'revoked'});
+    await _settle(t);
+    expect((await store.loadSignIn())!.signedIn, isFalse);
+    expect(await store.load(), isNull);
+  });
+
+  test('TAG-337: the next page keeps its own check', () {
+    final probe = RepPageProbe();
+    final old = Object(), next = Object();
+    probe.attach(old, () => true);
+    probe.attach(next, () => false);
+    probe.detach(old);
+    expect(probe.mayClose, isFalse);
+    probe.detach(next);
+    expect(probe.mayClose, isTrue);
   });
 
   testWidgets('no network at the first open: the rep goes on', (t) async {
