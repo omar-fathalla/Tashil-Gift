@@ -1,4 +1,5 @@
 import java.io.FileInputStream
+import java.util.Base64
 import java.util.Properties
 
 plugins {
@@ -75,4 +76,31 @@ android {
 
 flutter {
     source = "../.."
+}
+
+// TAG-246: a flavor built with the other APP_ENV stops here, not on the phone.
+// The app itself checks too (lib/core/config/firebase_env_options.dart). The
+// local emulator mode has no environment.
+val dartDefines: Map<String, String> =
+    (project.findProperty("dart-defines") as String?).orEmpty()
+        .split(",")
+        .filter { it.isNotEmpty() }
+        .map { String(Base64.getDecoder().decode(it)) }
+        .associate { it.substringBefore("=") to it.substringAfter("=", "") }
+
+gradle.taskGraph.whenReady {
+    if (dartDefines["FIREBASE_EMULATOR"] == "true") return@whenReady
+    val appEnv = dartDefines["APP_ENV"] ?: "prod"
+    val built = allTasks.filter { it.project == project }.mapNotNull {
+        Regex("^(?:assemble|bundle)(Dev|Prod)(?:Debug|Profile|Release)$")
+            .find(it.name)?.groupValues?.get(1)?.lowercase()
+    }.toSet()
+    for (flavor in built) {
+        if (flavor != appEnv) {
+            throw GradleException(
+                "Flavor '$flavor' was built with APP_ENV=$appEnv. " +
+                    "Use --flavor dev --dart-define=APP_ENV=dev, or --flavor prod alone.",
+            )
+        }
+    }
 }

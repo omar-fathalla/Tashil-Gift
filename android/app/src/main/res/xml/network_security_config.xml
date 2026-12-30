@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- TAG-246: https only. src/debug has its own copy that allows http, for the
+     local Firebase emulators. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false"/>
+</network-security-config>
