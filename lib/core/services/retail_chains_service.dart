@@ -359,14 +359,16 @@ class RetailChainsService {
     return _deduplicateBranchList(filtered.isNotEmpty ? filtered : allBranches);
   }
 
-  Stream<List<BranchModel>> getAllBranchesStream() {
+  /// [withDuplicates] keeps every document: a receipt saved on one copy of a
+  /// branch still finds it (TAG-341).
+  Stream<List<BranchModel>> getAllBranchesStream({bool withDuplicates = false}) {
     return _branchesCollection
         .snapshots()
         .map((snapshot) {
           final rawList = snapshot.docs
               .map((doc) => BranchModel.fromFirestore(doc))
               .toList();
-          return _deduplicateBranchList(rawList);
+          return withDuplicates ? rawList : _deduplicateBranchList(rawList);
         });
   }
 
