@@ -59,3 +59,25 @@ enum RepLabel {
     };
   }
 }
+
+/// TAG-292: page titles of the rep app, short enough for a phone. Same use as
+/// [RepLabel]; these are not buttons.
+enum RepTitle {
+  prizes('الجوائز', 'Prizes', 'पुरस्कार'),
+  chooseGift('اختار هديتك', 'Choose gift', 'उपहार चुनें');
+
+  const RepTitle(this.ar, this.en, this.hi);
+
+  final String ar;
+  final String en;
+  final String hi;
+
+  String or(BuildContext context, String webText) {
+    if (!RepAppScope.of(context)) return webText;
+    return switch (Localizations.localeOf(context).languageCode) {
+      'ar' => ar,
+      'hi' => hi,
+      _ => en,
+    };
+  }
+}
