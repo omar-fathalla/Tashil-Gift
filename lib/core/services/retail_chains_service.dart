@@ -242,6 +242,19 @@ class RetailChainsService {
   Future<List<BranchModel>> getCampaignBranches({
     List<String> branchIds = const [],
     String retailChainId = '',
+  }) => campaignBranchesFrom(
+    Source.serverAndCache,
+    branchIds: branchIds,
+    retailChainId: retailChainId,
+  );
+
+  /// TAG-301: [getCampaignBranches] from one [source]. [onPhoneCopy] is called
+  /// when any of the answer came from the copy Firestore keeps on the phone.
+  Future<List<BranchModel>> campaignBranchesFrom(
+    Source source, {
+    List<String> branchIds = const [],
+    String retailChainId = '',
+    void Function()? onPhoneCopy,
   }) async {
     final ids = branchIds.map((s) => s.trim()).where((s) => s.isNotEmpty).toSet().toList();
     final chainIds = retailChainId
@@ -259,11 +272,11 @@ class RetailChainsService {
         // reads below.
         try {
           final byId = <String, BranchModel>{};
-          for (final b in await _queryChains(chainIds)) {
+          for (final b in await _queryChains(chainIds, source, onPhoneCopy)) {
             if (ids.contains(b.id)) byId[b.id] = b;
           }
           final missing = [for (final id in ids) if (!byId.containsKey(id)) id];
-          final extra = await _readBranchIds(missing);
+          final extra = await _readBranchIds(missing, source, onPhoneCopy);
           found = [
             for (final id in ids)
               if (byId[id] != null) byId[id]!,
@@ -273,27 +286,38 @@ class RetailChainsService {
           found = const [];
         }
       }
-      if (found.isEmpty) found = await _readBranchIds(ids);
+      if (found.isEmpty) found = await _readBranchIds(ids, source, onPhoneCopy);
       if (found.isNotEmpty) return _deduplicateBranchList(found);
     }
     if (chainIds.isEmpty) return const [];
-    return _deduplicateBranchList(await _queryChains(chainIds));
+    return _deduplicateBranchList(await _queryChains(chainIds, source, onPhoneCopy));
   }
 
-  Future<List<BranchModel>> _readBranchIds(List<String> ids) async {
+  Future<List<BranchModel>> _readBranchIds(
+    List<String> ids,
+    Source source,
+    void Function()? onPhoneCopy,
+  ) async {
     if (ids.isEmpty) return const [];
-    final snaps = await Future.wait(ids.map((id) => _branchesCollection.doc(id).get()));
+    final options = GetOptions(source: source);
+    final snaps = await Future.wait(ids.map((id) => _branchesCollection.doc(id).get(options)));
+    if (snaps.any((d) => d.metadata.isFromCache)) onPhoneCopy?.call();
     return [
       for (final d in snaps)
         if (d.exists) BranchModel.fromFirestore(d),
     ];
   }
 
-  Future<List<BranchModel>> _queryChains(List<String> chainIds) async {
+  Future<List<BranchModel>> _queryChains(
+    List<String> chainIds,
+    Source source,
+    void Function()? onPhoneCopy,
+  ) async {
     final out = <BranchModel>[];
     for (int i = 0; i < chainIds.length; i += 30) {
       final chunk = chainIds.sublist(i, math.min(i + 30, chainIds.length));
-      final q = await _branchesCollection.where('retailChainId', whereIn: chunk).get();
+      final q = await _branchesCollection.where('retailChainId', whereIn: chunk).get(GetOptions(source: source));
+      if (q.metadata.isFromCache) onPhoneCopy?.call();
       out.addAll(q.docs.map((d) => BranchModel.fromFirestore(d)));
     }
     return out;
