@@ -5,6 +5,8 @@
  * portal_people/{uid}          name, phone (E.164), status, credVersion and
  *                              companies: { slug: { role, access } }.
  *                              uid = the Firebase Authentication account.
+ *                              TAG-323: a branch marketing person has
+ *                              kind: "marketing" and branchIds, no company.
  * portal_people_secrets/{uid}  scrypt hash only (portal_secrets.hashPassword).
  * portal_join_requests/{id}    one per person + company + role.
  * portal_invites/{sha256}      an invitation link; the token is never stored.
@@ -117,6 +119,19 @@ function personTokenSpec(slug, role, person) {
   };
 }
 
+/** TAG-323: branch marketing: sees every campaign of their own branches, no company. */
+const MARKETING = "marketing";
+const isMarketing = (person) => !!person && person.kind === MARKETING;
+
+/**
+ * Token of an approved marketing person, else null. It names no company and no
+ * branch: marketingView reads the branches from the person on every call.
+ */
+function marketingTokenSpec(uid, person) {
+  if (!uid || !isMarketing(person) || person.status !== "approved") return null;
+  return { uid, claims: { role: MARKETING, credVersion: credVersion(person), personId: uid } };
+}
+
 /** partnerPortalInfo's answer about the caller's own person session, else null. */
 async function personSessionState(db, auth, slug) {
   const token = (auth && auth.token) || {};
@@ -183,5 +198,5 @@ async function limitCalls(db, scope, request) {
 module.exports = {
   PEOPLE, PEOPLE_SECRETS, REQUESTS, INVITES, MIN_PERSON_PASSWORD,
   s, isRole, egyptMobile, personName, validPersonPassword, accessFor, companyGrant, credVersion,
-  verifyPersonLogin, personTokenSpec, personSessionState, assertActivePerson, assertSuperAdmin, limitCalls,
+  MARKETING, isMarketing, marketingTokenSpec, verifyPersonLogin, personTokenSpec, personSessionState, assertActivePerson, assertSuperAdmin, limitCalls,
 };

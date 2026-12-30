@@ -23,7 +23,7 @@ test("gifts come from claimed_gifts, else from the won list of a played receipt"
 });
 
 test("the claim decides the day, refused receipts and other branches are left out, nothing counts twice", () => {
-  const c = new SpendCounter(cairoDayRange("2026-12-26"), "b_1");
+  const c = new SpendCounter(cairoDayRange("2026-12-26"), ["b_1"]);
   const gift = [{ giftId: "g", giftName: "كوب", quantity: 1 }];
   const add = (id, d) => c.add(id, { status: "accepted", branch_id: "b_1", claimed_gifts: gift, ...d });
   add("same", { timestamp: at("2026-12-26T10:00:00Z") });

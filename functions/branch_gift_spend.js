@@ -13,7 +13,7 @@
 const { FieldPath, Timestamp } = require("firebase-admin/firestore");
 const { HttpsError } = require("firebase-functions/v2/https");
 const { softRateLimit, clientKey, RateLimitError } = require("./rate_limit");
-const { resolveEventBranch } = require("./list_branch_receipts");
+const { assertPartnerCampaign, resolveEventBranch, setOf } = require("./list_branch_receipts");
 const { cairoMidnightMs, nextDayParts, dayKey, toMillis } = require("./campaign_eligibility");
 
 /** One page is one round trip: a busy day of all branches fits in one. */
@@ -53,10 +53,8 @@ function assertCanRead(auth, campaignId, ev) {
   const t = auth.token || {};
   if (t.role === "admin" || t.role === "super_admin") return;
   if (t.role === "partner") {
-    const slug = s(ev.companySlug).toLowerCase();
-    const locked = s(t.lockedEventId);
-    if (slug && s(t.companySlug).toLowerCase() === slug && (!locked || locked === campaignId)) return;
-    throw new HttpsError("permission-denied", "Campaign belongs to another company.");
+    assertPartnerCampaign(t, campaignId, ev);
+    return;
   }
   if (ev.isActive !== true || ev.isPromoterActive === false) {
     throw new HttpsError("permission-denied", "Campaign is not open to reps.");
@@ -81,11 +79,11 @@ function giftsOf(d) {
     .map((name) => ({ giftId: "", name, quantity: 1, isVoucher: false, unitValue: 0 }));
 }
 
-/** Adds up receipts. [range] null means every day. */
+/** Adds up receipts. [range] null means every day, no [branchIds] every branch. */
 class SpendCounter {
-  constructor(range, branchId) {
+  constructor(range, branchIds = []) {
     this.range = range;
-    this.branchId = s(branchId).toLowerCase();
+    this.branchIds = new Set([...branchIds].map((id) => s(id).toLowerCase()).filter(Boolean));
     this.seen = new Set();
     this.invoices = 0;
     this.gifts = new Map();
@@ -98,7 +96,7 @@ class SpendCounter {
     if (d.status !== "accepted" && d.is_valid !== true) return;
     // Found by its branch name, but its id says another branch (TAG-156).
     const own = s(d.branch_id).toLowerCase();
-    if (this.branchId && own && own !== this.branchId) return;
+    if (this.branchIds.size && own && !this.branchIds.has(own)) return;
     if (this.range) {
       const at = toMillis(d.claimedAt) ?? toMillis(d.timestamp);
       if (at == null || at < this.range.fromMs || at >= this.range.toMs) return;
@@ -209,22 +207,34 @@ async function countSpend({ db, request, campaignId, branchName, range, pageSize
 }
 
 /** The caller may read [ev]: checked before this. */
-async function readSpend({ db, ev, campaignId, branchName, range, pageSize }) {
+function readSpend({ db, ev, campaignId, branchName, range, pageSize }) {
+  if (!branchName) return readBranchSpend({ db, campaignId, branch: null, range, pageSize });
+  const branch = resolveEventBranch(ev, branchName, "");
+  if (!branch) throw new HttpsError("permission-denied", "Branch is not part of this campaign.");
+  return readBranchSpend({
+    db, campaignId, range, pageSize, branch: { ids: setOf(branch.branchId), names: setOf(branch.branchName) },
+  });
+}
+
+/**
+ * The gifts of one campaign in one branch, { ids: Set, names: Set }, or in all
+ * of them (null). The caller's right to the branch is checked before this.
+ */
+async function readBranchSpend({ db, campaignId, branch, range, pageSize = PAGE_SIZE }) {
   const base = db.collection("receipts_transactions").where("campaignId", "==", campaignId);
   // Every branch on one day: (campaignId, status, timestamp) is live on
   // production, (campaignId, timestamp) alone is not.
   let queries = [range ? base.where("status", "==", "accepted") : base];
-  let branch = null;
-  if (branchName) {
-    branch = resolveEventBranch(ev, branchName, "");
-    if (!branch) throw new HttpsError("permission-denied", "Branch is not part of this campaign.");
+  if (branch) {
     // By name as well, for receipts saved without a branch id. `status` is
     // there because that is the index that exists with branch_detected.
-    queries = [base.where("branch_detected", "==", branch.branchName).where("status", "==", "accepted")];
-    if (branch.branchId) queries.push(base.where("branch_id", "==", branch.branchId));
+    queries = [
+      ...[...branch.names].map((name) => base.where("branch_detected", "==", name).where("status", "==", "accepted")),
+      ...[...branch.ids].map((id) => base.where("branch_id", "==", id)),
+    ];
   }
 
-  const counter = new SpendCounter(range, branch && branch.branchId);
+  const counter = new SpendCounter(range, branch ? branch.ids : []);
   await Promise.all(queries.map((q) => {
     const scoped = range
       ? q.where("timestamp", ">=", Timestamp.fromMillis(range.fromMs - LATE_CLAIM_DAYS * DAY_MS))
@@ -236,4 +246,4 @@ async function readSpend({ db, ev, campaignId, branchName, range, pageSize }) {
   return counter;
 }
 
-module.exports = { branchGiftSpendHandler, _test: { cairoDayRange, SpendCounter, giftsOf } };
+module.exports = { branchGiftSpendHandler, readBranchSpend, cairoDayRange, giftsOf, _test: { cairoDayRange, SpendCounter, giftsOf } };

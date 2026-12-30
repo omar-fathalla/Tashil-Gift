@@ -95,6 +95,14 @@ function projectReceipt(id, d, callerUid) {
   };
 }
 
+/** A company portal reads its own company's campaigns; a campaign user only their campaign. */
+function assertPartnerCampaign(token, campaignId, ev) {
+  const slug = str(ev.companySlug, 128);
+  const locked = str(token.lockedEventId, 128);
+  if (slug && normBranch(token.companySlug) === normBranch(slug) && (!locked || locked === campaignId)) return;
+  throw new HttpsError("permission-denied", "Campaign belongs to another company.");
+}
+
 /** A page cursor: an ISO date, or null. */
 function dateOf(v) {
   if (typeof v !== "string" || v.length > 40) return null;
@@ -106,6 +114,48 @@ function dateOf(v) {
 function isMissingIndex(e) {
   return !!e && (e.code === 9 || e.code === "failed-precondition");
 }
+
+/**
+ * The newest receipts of one campaign in one branch. The caller's right to the
+ * branch is checked before this. [branch] = { ids: Set, names: Set }: every id
+ * and every name is asked for. Each query brings its newest [limit] + 1.
+ * Returns the queries' docs and whether each came in order (no missing index).
+ */
+async function readBranchReceipts({ db, campaignId, branch, limit, before = null, since = null, fields = RECEIPT_FIELDS }) {
+  const newest = (query) => {
+    let q = query;
+    if (since) q = q.where("timestamp", ">=", since);
+    // The page's cursor has lost the microseconds: that receipt is sent again.
+    if (before) q = q.where("timestamp", "<", new Date(before.getTime() + 1));
+    return q.orderBy("timestamp", "desc").limit(limit + 1).select(...fields).get();
+  };
+  const base = db.collection("receipts_transactions").where("campaignId", "==", campaignId);
+  const queries = [];
+  for (const id of branch.ids) {
+    const q = base.where("branch_id", "==", id);
+    queries.push([q, q]);
+  }
+  for (const name of branch.names) {
+    // Every stored receipt has one of these statuses, and the index is
+    // (campaignId, branch_detected, status, timestamp).
+    const q = base.where("branch_detected", "==", name);
+    queries.push([q.where("status", "in", RECEIPT_STATUSES), q]);
+  }
+  let complete = true;
+  const lists = await Promise.all(queries.map(async ([ordered, plain]) => {
+    try {
+      return (await newest(ordered)).docs;
+    } catch (e) {
+      if (!isMissingIndex(e)) throw e;
+      console.error("listBranchReceipts: index missing, unordered read", e.message);
+      complete = false;
+      return (await plain.limit(FALLBACK_LIMIT).select(...fields).get()).docs;
+    }
+  }));
+  return { lists, complete };
+}
+
+const setOf = (v) => new Set(v ? [v] : []);
 
 async function listBranchReceiptsHandler(db, request) {
   if (!request.app) {
@@ -137,6 +187,8 @@ async function listBranchReceiptsHandler(db, request) {
   const evSnap = await db.collection("events").doc(campaignId).get();
   if (!evSnap.exists) throw new HttpsError("not-found", "Campaign not found.");
   const ev = evSnap.data() || {};
+  const token = request.auth.token || {};
+  if (token.role === "partner") assertPartnerCampaign(token, campaignId, ev);
   const promoterOpen = ev.isActive === true && ev.isPromoterActive !== false;
   if (!promoterOpen) throw new HttpsError("permission-denied", "Campaign is not open to reps.");
 
@@ -149,39 +201,12 @@ async function listBranchReceiptsHandler(db, request) {
   const limit = Math.min(MAX_RESULTS, Math.max(1, Math.floor(Number(data.limit)) || MAX_RESULTS));
   const before = dateOf(data.before);
   const since = dateOf(data.since);
-  const newest = (query) => {
-    let q = query;
-    if (since) q = q.where("timestamp", ">=", since);
-    // The page's cursor has lost the microseconds: that receipt is sent again.
-    if (before) q = q.where("timestamp", "<", new Date(before.getTime() + 1));
-    return q.orderBy("timestamp", "desc").limit(limit + 1).select(...RECEIPT_FIELDS).get();
-  };
-  const col = db.collection("receipts_transactions");
-  const queries = [];
-  if (branch.branchId) {
-    const q = col.where("campaignId", "==", campaignId).where("branch_id", "==", branch.branchId);
-    queries.push([q, q]);
-  }
-  if (branch.branchName) {
-    // Every stored receipt has one of these statuses, and the index is
-    // (campaignId, branch_detected, status, timestamp).
-    const q = col.where("campaignId", "==", campaignId).where("branch_detected", "==", branch.branchName);
-    queries.push([q.where("status", "in", RECEIPT_STATUSES), q]);
-  }
-  let complete = true;
-  const snaps = await Promise.all(queries.map(async ([ordered, plain]) => {
-    try {
-      return await newest(ordered);
-    } catch (e) {
-      if (!isMissingIndex(e)) throw e;
-      console.error("listBranchReceipts: index missing, unordered read", e.message);
-      complete = false;
-      return plain.limit(FALLBACK_LIMIT).select(...RECEIPT_FIELDS).get();
-    }
-  }));
+  const { lists, complete } = await readBranchReceipts({
+    db, campaignId, limit, before, since, branch: { ids: setOf(branch.branchId), names: setOf(branch.branchName) },
+  });
   const byId = new Map();
-  for (const s of snaps) {
-    for (const doc of s.docs) {
+  for (const docs of lists) {
+    for (const doc of docs) {
       if (!byId.has(doc.id)) byId.set(doc.id, projectReceipt(doc.id, doc.data() || {}, request.auth.uid));
     }
   }
@@ -198,4 +223,7 @@ async function listBranchReceiptsHandler(db, request) {
   };
 }
 
-module.exports = { listBranchReceiptsHandler, resolveEventBranch, projectReceipt, maskPhone };
+module.exports = {
+  RECEIPT_FIELDS, listBranchReceiptsHandler, readBranchReceipts, assertPartnerCampaign, resolveEventBranch,
+  projectReceipt, maskPhone, dateOf, setOf,
+};

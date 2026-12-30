@@ -12,11 +12,13 @@ const { FieldValue } = require("firebase-admin/firestore");
 const logger = require("firebase-functions/logger");
 const { ROLE_BRAND, hashPassword, generatePassword } = require("./portal_secrets");
 const {
-  PEOPLE, PEOPLE_SECRETS, REQUESTS, s, accessFor, companyGrant, credVersion, assertSuperAdmin, limitCalls,
+  PEOPLE, PEOPLE_SECRETS, REQUESTS, MARKETING, isMarketing, s, accessFor, companyGrant, credVersion, assertSuperAdmin, limitCalls,
 } = require("./portal_people");
 const { slugOf } = require("./portal_join");
+const { cleanId, branchGroups, groupOf, branchView, readBranches, readChains } = require("./rep_access");
 
 const MAX_COMPANIES = 50;
+const MAX_BRANCHES = 20;
 const stamp = () => FieldValue.serverTimestamp();
 const refuse = (message) => new HttpsError("failed-precondition", message);
 const missing = (message) => new HttpsError("not-found", message);
@@ -42,8 +44,16 @@ async function list(db, data) {
   const status = ["pending", "approved", "rejected"].includes(data.status) ? data.status : "pending";
   const q = await db.collection(REQUESTS).where("status", "==", status).limit(200).get();
   const ms = (t) => (t && typeof t.toMillis === "function" ? t.toMillis() : 0);
+  const viewOf = q.docs.some((d) => d.data().role === MARKETING) ? await branchNames(db) : null;
   const requests = q.docs.map((d) => {
     const r = d.data() || {};
+    if (r.role === MARKETING) {
+      return {
+        id: d.id, personId: r.personId, name: s(r.name), phone: s(r.phone), role: MARKETING,
+        branch: viewOf(r.branchId), approvedBranches: (r.approvedBranchIds || []).map(viewOf),
+        newPerson: true, status: r.status, createdAt: ms(r.createdAt), decidedAt: ms(r.decidedAt),
+      };
+    }
     return {
       id: d.id, personId: r.personId, name: s(r.name), phone: s(r.phone), companySlug: r.companySlug,
       role: r.role, newPerson: r.newPerson === true, status: r.status,
@@ -51,6 +61,16 @@ async function list(db, data) {
     };
   });
   return { ok: true, requests: requests.sort((a, b) => b.createdAt - a.createdAt) };
+}
+
+/** id -> { id, name, chainId, chainName }; a branch that is gone keeps its id. */
+async function branchNames(db) {
+  const [branches, chains] = await Promise.all([readBranches(db), readChains(db)]);
+  const groups = branchGroups(branches);
+  return (id) => {
+    const group = groupOf(groups, id);
+    return group ? { ...branchView(group, groups, chains), id } : { id: s(id), name: "", chainId: "", chainName: "" };
+  };
 }
 
 function idOf(data) {
@@ -65,6 +85,10 @@ async function approve(db, data, { by, auth }) {
   if (chosen && (!chosen.length || chosen.length > MAX_COMPANIES || chosen.includes(""))) {
     throw new HttpsError("invalid-argument", "companySlugs is not valid.");
   }
+  const branches = Array.isArray(data.branchIds) ? [...new Set(data.branchIds.map(cleanId))] : null;
+  if (branches && (!branches.length || branches.length > MAX_BRANCHES || branches.includes(""))) {
+    throw new HttpsError("invalid-argument", "branchIds is not valid.");
+  }
   const uid = await db.runTransaction(async (tx) => {
     const snap = await tx.get(reqRef);
     if (!snap.exists) throw missing("الطلب مش موجود.");
@@ -76,6 +100,16 @@ async function approve(db, data, { by, auth }) {
     if (r.status !== "pending") throw refuse("الطلب ده اتاخد فيه قرار قبل كده.");
     if (!person) throw refuse("حساب الشخص مش موجود.");
     if (person.status === "disabled") throw refuse("الحساب موقوف. رجّعه الأول.");
+    if (isMarketing(person) !== (r.role === MARKETING)) throw refuse("نوع الحساب مش نفس نوع الطلب.");
+    if (r.role === MARKETING ? chosen : branches) throw refuse("بيانات الموافقة مش مناسبة لنوع الطلب.");
+    if (r.role === MARKETING) {
+      const ids = branches || [r.branchId];
+      const docs = await Promise.all(ids.map((x) => tx.get(db.collection("branches").doc(x))));
+      if (docs.some((d) => !d.exists)) throw missing("الفرع مش موجود.");
+      tx.update(personRef, { branchIds: ids, status: "approved", approvedAt: stamp(), approvedBy: by });
+      tx.update(reqRef, { status: "approved", approvedBranchIds: ids, decidedAt: stamp(), decidedBy: by });
+      return r.personId;
+    }
     const slugs = chosen || [r.companySlug];
     if (r.role === ROLE_BRAND && slugs.length > 1) throw refuse("شركة المنتج بتاخد شركة واحدة في الطلب.");
     const companies = await Promise.all(slugs.map((x) => tx.get(db.collection("companies").doc(x))));
