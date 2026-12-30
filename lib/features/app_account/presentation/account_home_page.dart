@@ -18,6 +18,7 @@ import '../domain/account_controller.dart';
 import '../domain/account_models.dart';
 import 'account_screens.dart';
 import 'account_sign_in_form.dart' show accountErrorText;
+import 'marketing_parts.dart' show MarketingBranchTitle;
 
 /// TAG-324: a signed-in company or marketing person: the list of companies, or
 /// the open one under its header.
@@ -276,11 +277,10 @@ class _AccountHomePageState extends ConsumerState<AccountHomePage> {
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              company?.name ?? strings.accountMarketing,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
+            if (company == null)
+              const MarketingBranchTitle()
+            else
+              Text(company.name, maxLines: 1, overflow: TextOverflow.ellipsis),
             Text(
               canEdit
                   ? '$firstName · ${strings.accountEdit}'
@@ -307,6 +307,8 @@ class _AccountHomePageState extends ConsumerState<AccountHomePage> {
         ],
       ),
       body: SafeArea(
+        // The marketing screen's own bar reaches the bottom of the phone.
+        bottom: company != null,
         child: Column(
           children: [
             if (_account.offline)

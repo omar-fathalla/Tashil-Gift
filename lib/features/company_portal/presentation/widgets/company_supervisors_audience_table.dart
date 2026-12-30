@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../core/localization/app_strings.dart';
 import '../../../../core/utils/arabic_numbers_utils.dart';
 import 'whatsapp_campaign_dispatcher_dialog.dart';
+import '../../../../core/theme/admin_look.dart';
 
 /// Name and mobile table for the company-supervisors audience.
 ///
@@ -56,19 +56,19 @@ class CompanySupervisorsAudienceTable extends StatelessWidget {
         child: Container(
           decoration: BoxDecoration(
             color: colorScheme.surfaceContainerLow,
-            borderRadius: BorderRadius.circular(20),
+            borderRadius: BorderRadius.circular(16),
             border: Border.all(color: colorScheme.outlineVariant.withValues(alpha: 0.5)),
           ),
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(20),
+            borderRadius: BorderRadius.circular(16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 if (isMobile)
-                  for (final contact in page) _mobileRow(contact)
+                for (final contact in page) _mobileRow(context, contact)
                 else
                   _desktopTable(context, page),
-                if (total > 0) _pager(safePage, totalPages, start, end, total),
+                if (total > 0) _pager(context, safePage, totalPages, start, end, total),
               ],
             ),
           ),
@@ -90,10 +90,10 @@ class CompanySupervisorsAudienceTable extends StatelessWidget {
               columnSpacing: 24,
               columns: [
                 const DataColumn(label: SizedBox(width: 24)),
-                DataColumn(label: Text(strings.companySupervisorName, style: GoogleFonts.cairo(fontWeight: FontWeight.bold))),
-                DataColumn(label: Text(strings.companySupervisorMobile, style: GoogleFonts.cairo(fontWeight: FontWeight.bold))),
-                DataColumn(label: Text(strings.companySupervisorAlternate, style: GoogleFonts.cairo(fontWeight: FontWeight.bold))),
-                DataColumn(label: Text(strings.actions, style: GoogleFonts.cairo(fontWeight: FontWeight.bold))),
+                DataColumn(label: Text(strings.companySupervisorName, style: adminText(context, fontWeight: FontWeight.bold))),
+                DataColumn(label: Text(strings.companySupervisorMobile, style: adminText(context, fontWeight: FontWeight.bold))),
+                DataColumn(label: Text(strings.companySupervisorAlternate, style: adminText(context, fontWeight: FontWeight.bold))),
+                DataColumn(label: Text(strings.actions, style: adminText(context, fontWeight: FontWeight.bold))),
               ],
               rows: [
                 for (final contact in page)
@@ -106,10 +106,10 @@ class CompanySupervisorsAudienceTable extends StatelessWidget {
                         activeColor: colorScheme.primary,
                         onChanged: (_) => onToggle(contact.id),
                       )),
-                      DataCell(_nameCell(contact)),
-                      DataCell(_phoneCell(contact)),
-                      DataCell(_alternateCell(contact)),
-                      DataCell(_actions(contact)),
+                      DataCell(_nameCell(context, contact)),
+                      DataCell(_phoneCell(context, contact)),
+                      DataCell(_alternateCell(context, contact)),
+                      DataCell(_actions(context, contact)),
                     ],
                   ),
               ],
@@ -120,7 +120,7 @@ class CompanySupervisorsAudienceTable extends StatelessWidget {
     );
   }
 
-  Widget _mobileRow(CustomerCampaignContact contact) {
+  Widget _mobileRow(BuildContext context, CustomerCampaignContact contact) {
     final selected = selectedIds.contains(contact.id);
     return InkWell(
       onTap: () => onToggle(contact.id),
@@ -142,59 +142,59 @@ class CompanySupervisorsAudienceTable extends StatelessWidget {
               children: [
                 Text(
                   contact.name.toEnglishDigits(),
-                  style: GoogleFonts.cairo(fontWeight: FontWeight.w600),
+                  style: adminText(context, fontWeight: FontWeight.w600),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
                 const SizedBox(height: 4),
-                _phoneCell(contact),
+                _phoneCell(context, contact),
                 if (contact.alternateNames.isNotEmpty) ...[
                   const SizedBox(height: 4),
-                  _alternateCell(contact),
+                  _alternateCell(context, contact),
                 ],
               ],
             )),
-            _actions(contact),
+            _actions(context, contact),
           ],
         ),
       ),
     );
   }
 
-  Widget _nameCell(CustomerCampaignContact contact) {
+  Widget _nameCell(BuildContext context, CustomerCampaignContact contact) {
     return ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 280),
       child: Text(
         contact.name.toEnglishDigits(),
-        style: GoogleFonts.cairo(fontWeight: FontWeight.w600, fontSize: 13),
+        style: adminText(context, fontWeight: FontWeight.w600, fontSize: 13),
         maxLines: 2,
         overflow: TextOverflow.ellipsis,
       ),
     );
   }
 
-  Widget _phoneCell(CustomerCampaignContact contact) {
+  Widget _phoneCell(BuildContext context, CustomerCampaignContact contact) {
     final phone = contact.rawPhone.toEnglishDigits();
     return Directionality(
       textDirection: TextDirection.ltr,
-      child: Text(phone, style: GoogleFonts.robotoMono(fontSize: 13, fontWeight: FontWeight.w600)),
+      child: Text(phone, style: adminText(context, fontSize: 13, fontWeight: FontWeight.w600)),
     );
   }
 
-  Widget _alternateCell(CustomerCampaignContact contact) {
+  Widget _alternateCell(BuildContext context, CustomerCampaignContact contact) {
     final text = contact.alternateNames.map((name) => name.toEnglishDigits()).join(' · ');
     return ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 280),
       child: Text(
         text.isEmpty ? '—' : text,
-        style: GoogleFonts.cairo(fontSize: 12, color: colorScheme.onSurfaceVariant),
+        style: adminText(context, fontSize: 12, color: colorScheme.onSurfaceVariant),
         maxLines: 2,
         overflow: TextOverflow.ellipsis,
       ),
     );
   }
 
-  Widget _actions(CustomerCampaignContact contact) {
+  Widget _actions(BuildContext context, CustomerCampaignContact contact) {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -217,7 +217,7 @@ class CompanySupervisorsAudienceTable extends StatelessWidget {
     );
   }
 
-  Widget _pager(int page, int totalPages, int start, int end, int total) {
+  Widget _pager(BuildContext context, int page, int totalPages, int start, int end, int total) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       child: Row(
@@ -225,7 +225,7 @@ class CompanySupervisorsAudienceTable extends StatelessWidget {
           Expanded(
             child: Text(
               strings.showingSupervisorsRange(start + 1, end, total),
-              style: GoogleFonts.cairo(fontSize: 12, color: colorScheme.onSurfaceVariant),
+              style: adminText(context, fontSize: 12, color: colorScheme.onSurfaceVariant),
             ),
           ),
           IconButton(
@@ -235,7 +235,7 @@ class CompanySupervisorsAudienceTable extends StatelessWidget {
           ),
           Text(
             strings.pageOfTotal(page + 1, totalPages < 1 ? 1 : totalPages),
-            style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold),
+            style: adminText(context, fontSize: 12, fontWeight: FontWeight.bold),
           ),
           IconButton(
             tooltip: strings.nextCustomer,
