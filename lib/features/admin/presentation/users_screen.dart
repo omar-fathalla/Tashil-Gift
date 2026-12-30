@@ -11,6 +11,7 @@ import '../data/portal_people_service.dart';
 import 'branch_codes_screen.dart';
 import 'widgets/admin_page_header.dart';
 import 'widgets/portal_invite_dialog.dart';
+import 'widgets/user_branches_dialog.dart';
 import 'widgets/user_edit_dialog.dart';
 import 'widgets/user_panel.dart';
 import 'widgets/user_parts.dart';
@@ -40,19 +41,20 @@ class _UsersScreenState extends ConsumerState<UsersScreen> with SingleTickerProv
 
   List<NamedId>? _companies;
   List<JoinRequest>? _requests;
-  final Map<PartnerPortalRole, List<PortalPerson>> _people = {};
+  final Map<_Section, List<PortalPerson>> _people = {};
   List<PortalInvite>? _invites;
 
   bool _failed = false;
   bool _busy = false;
   int _loadId = 0;
 
-  String? _companyFilter;
+  String? _placeFilter;
   bool? _activeFilter;
   String? _selectedId;
 
   /// The company each request will be approved for, when it was changed.
   final Map<String, String> _approveFor = {};
+  final Map<String, List<PortalBranch>> _approveBranches = {};
 
   AppStrings get _strings => AppStrings.of(ref);
   PortalPeopleService get _service => ref.read(portalPeopleServiceProvider);
@@ -85,7 +87,7 @@ class _UsersScreenState extends ConsumerState<UsersScreen> with SingleTickerProv
     setState(() {
       _section = next;
       _selectedId = null;
-      _companyFilter = null;
+      _placeFilter = null;
       _activeFilter = null;
       _search.clear();
     });
@@ -104,21 +106,27 @@ class _UsersScreenState extends ConsumerState<UsersScreen> with SingleTickerProv
   /// older answer never replaces a newer one.
   Future<void> _load() async {
     final id = ++_loadId;
+    final section = _section;
     final role = _role;
+    final marketing = section == _Section.marketing;
     final invites = _view == _View.invites;
     if (_failed) setState(() => _failed = false);
     try {
       final (companies, requests, people, sent) = await (
         _companies == null ? _service.companies() : Future.value(_companies!),
         _service.requests(),
-        role == null ? Future<List<PortalPerson>?>.value() : _service.people(role),
+        role != null
+            ? _service.people(role)
+            : marketing
+            ? _service.marketing()
+            : Future<List<PortalPerson>?>.value(),
         invites ? _service.invites() : Future<List<PortalInvite>?>.value(),
       ).wait;
       if (!mounted || id != _loadId) return;
       setState(() {
         _companies = companies;
         _requests = requests;
-        if (role != null) _people[role] = people!;
+        if (people != null) _people[section] = people;
         if (invites) _invites = sent;
       });
     } catch (_) {
@@ -200,6 +208,23 @@ class _UsersScreenState extends ConsumerState<UsersScreen> with SingleTickerProv
       ),
     );
     if (next != null) await _change(() => _service.update(person.id, next));
+  }
+
+  Future<List<PortalBranch>?> _pickBranches(String name, List<PortalBranch> now, {String? note}) =>
+      showDialog<List<PortalBranch>>(
+        context: context,
+        builder: (_) => UserBranchesDialog(
+          strings: _strings,
+          name: name,
+          branches: now,
+          chains: _service.chains,
+          note: note,
+        ),
+      );
+
+  Future<void> _editBranches(PortalPerson person) async {
+    final next = await _pickBranches(person.name, person.branches, note: _strings.usersEditNote);
+    if (next != null) await _change(() => _service.updateBranches(person.id, next));
   }
 
   Future<void> _password(PortalPerson person) async {
@@ -352,9 +377,8 @@ class _UsersScreenState extends ConsumerState<UsersScreen> with SingleTickerProv
       _View.log => _companies == null ? null : _LogView(service: _service, strings: _strings, companies: _companies!),
       _View.invites => _invites == null ? null : _invitesList(_invites!),
       _View.people => switch (_section) {
-        _Section.marketing => _note(_strings.usersMarketingEmpty),
         _Section.approvals => _requests == null || _companies == null ? null : _approvals(_requests!),
-        _ => _people[_role] == null || _companies == null ? null : _peopleList(_people[_role]!, wide),
+        _ => _people[_section] == null || _companies == null ? null : _peopleList(_people[_section]!, wide),
       },
     };
     return SingleChildScrollView(
@@ -383,23 +407,30 @@ class _UsersScreenState extends ConsumerState<UsersScreen> with SingleTickerProv
 
   // ---- people ----
 
-  String _companyLine(PortalPerson p) {
-    final names = [for (final slug in p.companies.keys) nameOf(_companies!, slug)];
+  /// What the person works for: companies, or branches for marketing.
+  List<NamedId> _places(PortalPerson p) => _section == _Section.marketing
+      ? [for (final b in p.branches) (id: b.id, name: b.name)]
+      : [for (final slug in p.companies.keys) (id: slug, name: nameOf(_companies!, slug))];
+
+  String _placesLine(PortalPerson p) {
+    final names = [for (final x in _places(p)) x.name];
     return names.length <= 2 ? names.join('، ') : '${names.take(2).join('، ')} +${names.length - 2}';
   }
 
   bool _matches(PortalPerson p) {
     final q = _search.text.trim().toLowerCase();
-    return (_companyFilter == null || p.companies.containsKey(_companyFilter)) &&
+    return (_placeFilter == null || _places(p).any((x) => x.id == _placeFilter)) &&
         (_activeFilter == null || p.active == _activeFilter) &&
         (q.isEmpty ||
             p.name.toLowerCase().contains(q) ||
             p.phone.contains(q) ||
-            p.companies.keys.any((s) => nameOf(_companies!, s).toLowerCase().contains(q)));
+            _places(p).any((x) => x.name.toLowerCase().contains(q)));
   }
 
   Widget _peopleList(List<PortalPerson> all, bool wide) {
-    if (all.isEmpty) return _note(_strings.usersNobody);
+    if (all.isEmpty) {
+      return _note(_section == _Section.marketing ? _strings.usersNoMarketing : _strings.usersNobody);
+    }
     final shown = all.where(_matches).toList();
     final selected = shown.where((p) => p.id == _selectedId).firstOrNull;
     final list = Column(
@@ -430,23 +461,24 @@ class _UsersScreenState extends ConsumerState<UsersScreen> with SingleTickerProv
   }
 
   Widget _filters(List<PortalPerson> all, bool wide) {
-    final slugs = {for (final p in all) ...p.companies.keys}.toList()
-      ..sort((a, b) => nameOf(_companies!, a).compareTo(nameOf(_companies!, b)));
-    // The company someone filtered by may be gone after a change.
-    final company = slugs.contains(_companyFilter) ? _companyFilter : _companyFilter = null;
+    final marketing = _section == _Section.marketing;
+    final places = {for (final p in all) for (final x in _places(p)) x.id: x.name}.entries.toList()
+      ..sort((a, b) => a.value.compareTo(b.value));
+    // The one someone filtered by may be gone after a change.
+    final place = places.any((e) => e.key == _placeFilter) ? _placeFilter : _placeFilter = null;
     final search = TextField(
       controller: _search,
       onChanged: (_) => setState(() {}),
       decoration: InputDecoration(
-        hintText: _strings.usersSearch,
+        hintText: marketing ? _strings.usersSearchBranch : _strings.usersSearch,
         prefixIcon: const Icon(Icons.search_rounded),
       ),
     );
-    final companies = UsersMenu<String?>(
-      label: _strings.usersCompany,
-      value: company,
-      items: [(null, _strings.usersAll), for (final s in slugs) (s, nameOf(_companies!, s))],
-      onChanged: (v) => setState(() => _companyFilter = v),
+    final placeMenu = UsersMenu<String?>(
+      label: marketing ? _strings.usersBranch : _strings.usersCompany,
+      value: place,
+      items: [(null, _strings.usersAll), for (final e in places) (e.key, e.value)],
+      onChanged: (v) => setState(() => _placeFilter = v),
     );
     final status = UsersMenu<bool?>(
       label: _strings.usersStatus,
@@ -459,7 +491,7 @@ class _UsersScreenState extends ConsumerState<UsersScreen> with SingleTickerProv
         children: [
           Expanded(flex: 2, child: search),
           const SizedBox(width: 16),
-          Expanded(child: companies),
+          Expanded(child: placeMenu),
           const SizedBox(width: 16),
           Expanded(child: status),
         ],
@@ -471,7 +503,7 @@ class _UsersScreenState extends ConsumerState<UsersScreen> with SingleTickerProv
         const SizedBox(height: 16),
         Row(
           children: [
-            Expanded(child: companies),
+            Expanded(child: placeMenu),
             const SizedBox(width: 8),
             Expanded(child: status),
           ],
@@ -500,7 +532,7 @@ class _UsersScreenState extends ConsumerState<UsersScreen> with SingleTickerProv
       style: _text.labelLarge?.copyWith(color: _colors.onSurfaceVariant),
       child: _cells([
         Text(_strings.usersPerson),
-        Text(_strings.usersCompanies),
+        Text(_section == _Section.marketing ? _strings.usersBranches : _strings.usersCompanies),
         Text(_strings.usersAccess),
         Text(_strings.usersLastLogin),
         Text(_strings.usersStatus),
@@ -531,7 +563,7 @@ class _UsersScreenState extends ConsumerState<UsersScreen> with SingleTickerProv
     onTap: () => _open(p, wide: true),
     child: _cells([
       _who(p),
-      Text(_companyLine(p), maxLines: 2, overflow: TextOverflow.ellipsis),
+      Text(_placesLine(p), maxLines: 2, overflow: TextOverflow.ellipsis),
       UserPill.access(_strings, p.canEdit),
       Text(_lastLogin(p)),
       UserPill.status(_strings, p.active),
@@ -555,7 +587,7 @@ class _UsersScreenState extends ConsumerState<UsersScreen> with SingleTickerProv
         Row(
           children: [
             Expanded(
-              child: Text('${_companyLine(p)} · ${_lastLogin(p)}', maxLines: 2, overflow: TextOverflow.ellipsis),
+              child: Text('${_placesLine(p)} · ${_lastLogin(p)}', maxLines: 2, overflow: TextOverflow.ellipsis),
             ),
             const SizedBox(width: 8),
             UserPill.access(_strings, p.canEdit),
@@ -584,7 +616,7 @@ class _UsersScreenState extends ConsumerState<UsersScreen> with SingleTickerProv
   }
 
   Widget _panel(PortalPerson p, {VoidCallback? before}) {
-    final role = _role!;
+    final role = _role;
     VoidCallback act(Future<void> Function() action) => () {
       before?.call();
       action();
@@ -592,11 +624,11 @@ class _UsersScreenState extends ConsumerState<UsersScreen> with SingleTickerProv
     return UserPanel(
       strings: _strings,
       person: p,
-      role: role,
+      kind: role == null ? _strings.usersMarketing : usersRoleName(_strings, role),
       companies: _companies!,
       service: _service,
       busy: _busy,
-      onEdit: act(() => _edit(p, role)),
+      onEdit: act(() => role == null ? _editBranches(p) : _edit(p, role)),
       onPassword: act(() => _password(p)),
       onStop: act(() => _stop(p)),
       onDelete: act(() => _delete(p)),
@@ -632,6 +664,7 @@ class _UsersScreenState extends ConsumerState<UsersScreen> with SingleTickerProv
 
   Widget _request(JoinRequest r) {
     final company = _approveFor[r.id] ?? r.companySlug;
+    final branches = _approveBranches[r.id] ?? [?r.branch];
     final kind = r.marketing ? _strings.usersMarketing : usersRoleName(_strings, r.role);
     return UsersCard(
       child: Column(
@@ -666,7 +699,20 @@ class _UsersScreenState extends ConsumerState<UsersScreen> with SingleTickerProv
           ),
           const SizedBox(height: 16),
           if (r.marketing)
-            Text('${_strings.usersBranch}: ${r.branch?.name ?? ''}')
+            Row(
+              children: [
+                Expanded(child: Text('${_strings.usersBranches}: ${branches.map((b) => b.name).join('، ')}')),
+                TextButton(
+                  onPressed: _busy
+                      ? null
+                      : () async {
+                          final next = await _pickBranches(r.name, branches);
+                          if (next != null && mounted) setState(() => _approveBranches[r.id] = next);
+                        },
+                  child: Text(_strings.usersEdit),
+                ),
+              ],
+            )
           else
             UsersMenu<String>(
               label: _strings.usersCompany,
@@ -688,7 +734,12 @@ class _UsersScreenState extends ConsumerState<UsersScreen> with SingleTickerProv
                 child: FilledButton(
                   onPressed: _busy
                       ? null
-                      : () => _change(() => _service.approve(r, company), done: _strings.usersApproved),
+                      : () => _change(
+                          () => r.marketing
+                              ? _service.approveMarketing(r.id, branches)
+                              : _service.approve(r.id, company),
+                          done: _strings.usersApproved,
+                        ),
                   child: Text(_strings.usersApprove),
                 ),
               ),
@@ -850,7 +901,10 @@ class _LogViewState extends State<_LogView> {
   /// Only for the filter: the log itself does not wait for it.
   Future<void> _loadPeople() async {
     try {
-      final all = await Future.wait(PartnerPortalRole.values.map(widget.service.people));
+      final all = await Future.wait([
+        ...PartnerPortalRole.values.map(widget.service.people),
+        widget.service.marketing(),
+      ]);
       final names = {for (final p in all.expand((x) => x)) p.id: p.name};
       if (mounted) {
         setState(() {
@@ -934,7 +988,8 @@ class _LogViewState extends State<_LogView> {
     );
   }
 
-  /// «شركة النور: تعديل ← عرض», for the companies that changed.
+  /// «شركة النور: تعديل ← عرض», for the companies that changed, or the
+  /// branches before and after.
   Iterable<String> _changes(PeopleLogLine l) sync* {
     String show(PortalGrant? g) => g == null
         ? '—'
@@ -946,5 +1001,11 @@ class _LogViewState extends State<_LogView> {
       final (was, now) = (l.before[slug], l.after[slug]);
       if (was != now) yield '${nameOf(widget.companies, slug)}: ${show(was)} ← ${show(now)}';
     }
+    String names(List<PortalBranch> all) => all.isEmpty ? '—' : all.map((b) => b.name).join('، ');
+    if (l.branchesBefore.isEmpty && l.branchesAfter.isEmpty) return;
+    // A refused request never had the branch.
+    yield l.action == 'reject'
+        ? '${_strings.usersBranches}: ${names(l.branchesAfter)}'
+        : '${_strings.usersBranches}: ${names(l.branchesBefore)} ← ${names(l.branchesAfter)}';
   }
 }

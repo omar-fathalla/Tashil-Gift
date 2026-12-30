@@ -56,6 +56,17 @@ class _Server {
   late List<Map<String, Object?>> brand = [
     _person('hoda', 'هدى علي', '+201000000003', {'noor': _brand}),
   ];
+  late List<Map<String, Object?>> marketing = [
+    {
+      ..._person('nada', 'ندى فؤاد', '+201000000006', {}),
+      'branches': [{'id': 'b7', 'name': 'سموحة', 'chainName': 'Fathalla Market'}],
+    },
+    {
+      ..._person('adel', 'عادل سامي', '+201000000007', {}, status: 'disabled'),
+      'branches': [{'id': 'gone', 'name': '', 'chainName': ''}, {'id': 'b8', 'name': 'ميامي', 'chainName': 'Fathalla Market'}],
+    },
+  ];
+  bool chainsFail = false;
   late List<Map<String, Object?>> requests = [
     {
       'id': 'r1', 'name': 'منى سمير', 'phone': '+201000000004', 'companySlug': 'noor',
@@ -63,7 +74,7 @@ class _Server {
     },
     {
       'id': 'r2', 'name': 'كريم عادل', 'phone': '+201000000005', 'role': 'marketing',
-      'branch': {'id': 'b7', 'name': 'سموحة'}, 'createdAt': _ago(const Duration(minutes: 5)),
+      'branch': {'id': 'b7', 'name': 'سموحة', 'chainName': 'Fathalla Market'}, 'createdAt': _ago(const Duration(minutes: 5)),
     },
   ];
   late List<Map<String, Object?>> invites = [
@@ -83,6 +94,19 @@ class _Server {
   Future<Object?> call(String name, Map<String, Object?> data) async {
     calls.add({'name': name, ...data});
     final action = data['action'];
+    if (name == 'portalJoin') {
+      if (chainsFail) throw StateError('no');
+      return {
+        'chains': [
+          {
+            'id': 'fath', 'name': 'فتح الله', 'nameEn': 'Fathalla Market',
+            // b7x: the other document of b7's branch.
+            'branches': [{'id': 'b7x', 'name': 'سموحة'}, {'id': 'b8', 'name': 'ميامي'}],
+          },
+          {'id': 'carr', 'name': 'كارفور', 'nameEn': 'Carrefour', 'branches': [{'id': 'c1', 'name': 'سموحة'}]},
+        ],
+      };
+    }
     if (name == 'portalInvite') {
       if (action == 'list') {
         return {'invites': [for (final i in invites) if (data['companySlug'] == null || i['companySlug'] == data['companySlug']) i]};
@@ -97,7 +121,11 @@ class _Server {
       case 'list':
         return {'requests': requests};
       case 'people':
-        final all = data['role'] == 'agency_ops' ? agency : brand;
+        final all = switch (data['role']) {
+          'agency_ops' => agency,
+          'marketing' => marketing,
+          _ => brand,
+        };
         // One person a page, so the page has to ask for the rest.
         final at = data['cursor'] == null ? 0 : all.indexWhere((p) => p['id'] == data['cursor']) + 1;
         return {'people': all.sublist(at).take(1).toList(), 'next': at + 1 < all.length ? all[at]['id'] : null};
@@ -114,6 +142,17 @@ class _Server {
               'id': 'm${data['cursor'] ?? ''}', 'action': 'invite', 'personId': '', 'name': '', 'by': 'boss', 'byName': 'محمد',
               'before': null, 'after': {'companySlug': 'noor', 'role': 'brand_manager'}, 'at': 1,
             },
+            for (final (action, before, after) in [
+              ('updateBranches', ['سموحة'], ['سموحة', 'ميامي']),
+              ('remove', ['سموحة'], null),
+              ('reject', null, ['ميامي']),
+            ])
+              {
+                'id': '$action${data['cursor'] ?? ''}', 'action': action, 'personId': 'nada', 'name': 'ندى فؤاد', 'by': 'boss',
+                'byName': 'محمد', 'at': 1,
+                'before': before == null ? null : {'branches': [for (final b in before) {'id': b, 'name': b}]},
+                'after': after == null ? null : {'branches': [for (final b in after) {'id': b, 'name': b}]},
+              },
           ],
           'next': data['cursor'] == null && data['personId'] == null ? 'p2' : null,
         };
@@ -202,7 +241,7 @@ void main() {
     expect(find.descendant(of: find.byType(Badge), matching: find.text('2')), findsOneWidget);
     await _tap(t, _tab('التسويق'));
     expect(find.byType(BranchCodesScreen), findsNothing);
-    expect(find.textContaining('حسابات التسويق لسه مش متاحة'), findsOneWidget);
+    expect(find.text('ندى فؤاد'), findsOneWidget);
     await _tap(t, _tab('شركة المنتج'));
     expect(find.text('هدى علي'), findsOneWidget);
     expect(find.text('سارة محمود'), findsNothing);
@@ -346,7 +385,7 @@ void main() {
     await _open(t, s);
     await _tap(t, _tab('الاعتمادات'));
     expect(find.text('شركة المنتج · من 20 دقيقة'), findsOneWidget);
-    expect(find.text('الفرع: سموحة'), findsOneWidget);
+    expect(find.text('الفروع: سموحة'), findsOneWidget);
     await _tap(t, find.text('شركة النور'));
     await _tap(t, find.text('شركة بدر').last);
     await _tap(t, find.text('موافقة').first);
@@ -358,6 +397,68 @@ void main() {
     expect(s.done('reject'), isEmpty);
     await _tap(t, _inDialog('رفض'));
     expect(_asked(s, 'reject'), {'requestId': 'r1'});
+  });
+
+  testWidgets('marketing: people with their branches, search and the two filters', (t) async {
+    final s = _Server();
+    await _open(t, s);
+    await _tap(t, _tab('التسويق'));
+    expect(find.text('ندى فؤاد'), findsOneWidget);
+    expect(find.text('gone، ميامي'), findsOneWidget); // a branch that is gone shows its id
+    await t.enterText(find.byType(TextField).first, 'سموحة');
+    await t.pumpAndSettle();
+    expect(find.text('عادل سامي'), findsNothing);
+    await t.enterText(find.byType(TextField).first, '');
+    await t.pumpAndSettle();
+    await _tap(t, find.byType(DropdownButtonFormField<String?>));
+    await _tap(t, find.text('ميامي').last);
+    expect(find.text('ندى فؤاد'), findsNothing);
+    expect(find.text('عادل سامي'), findsOneWidget);
+    s.marketing = [];
+    await _tap(t, _tab('شركة المنتج'));
+    await _tap(t, _tab('التسويق'));
+    expect(find.textContaining('مفيش حد من التسويق لسه'), findsOneWidget);
+  });
+
+  testWidgets('marketing: edit sends the whole new list of branches, never the same branch twice', (t) async {
+    final s = _Server()..chainsFail = true;
+    await _open(t, s);
+    await _tap(t, _tab('التسويق'));
+    await _tap(t, find.text('ندى فؤاد'));
+    await _tap(t, find.widgetWithText(FilledButton, 'تعديل'));
+    bool canSave() => t.widget<FilledButton>(find.widgetWithText(FilledButton, 'حفظ')).onPressed != null;
+    s.chainsFail = false;
+    await _tap(t, _inDialog('حاول تاني'));
+    expect(canSave(), isFalse);
+    // Their chain is open already, without the branch they have.
+    await _tap(t, find.text('ضيف فرع'));
+    expect(find.text('سموحة').hitTestable(), findsNothing);
+    await _tap(t, find.text('ميامي').last);
+    expect(canSave(), isTrue);
+    await _tap(t, find.descendant(of: find.byType(AlertDialog), matching: find.byIcon(Icons.close_rounded)).first);
+    await _tap(t, find.descendant(of: find.byType(AlertDialog), matching: find.byIcon(Icons.close_rounded)).first);
+    expect(find.text('لازم فرع واحد على الأقل.'), findsOneWidget);
+    expect(canSave(), isFalse);
+    await _tap(t, find.text('Fathalla Market').hitTestable());
+    await _tap(t, find.text('Carrefour').last);
+    await _tap(t, find.text('ضيف فرع'));
+    await _tap(t, find.text('سموحة').last);
+    await _tap(t, _inDialog('حفظ'));
+    expect(_asked(s, 'updateBranches'), {'personId': 'nada', 'branchIds': ['c1']});
+  });
+
+  testWidgets('marketing request: another branch can be added before the approval', (t) async {
+    final s = _Server();
+    await _open(t, s);
+    await _tap(t, _tab('الاعتمادات'));
+    await _tap(t, find.widgetWithText(TextButton, 'تعديل'));
+    await _tap(t, find.text('ضيف فرع'));
+    await _tap(t, find.text('ميامي').last);
+    await _tap(t, _inDialog('حفظ'));
+    expect(find.text('الفروع: سموحة، ميامي'), findsOneWidget);
+    expect(s.done('approve'), isEmpty);
+    await _tap(t, find.text('موافقة').at(1));
+    expect(_asked(s, 'approve'), {'requestId': 'r2', 'branchIds': ['b7', 'b8']});
   });
 
   testWidgets('an invitation: company, kind, link once, copy, stop', (t) async {
@@ -441,6 +542,10 @@ void main() {
     expect(find.text('شركة النور: تعديل ← عرض، حملة واحدة'), findsOneWidget);
     expect(find.text('دعوة لـ شركة النور'), findsOneWidget);
     expect(find.text('محمد · امبارح'), findsOneWidget);
+    expect(find.text('تعديل فروع ندى فؤاد'), findsOneWidget);
+    expect(find.text('الفروع: سموحة ← سموحة، ميامي'), findsOneWidget);
+    expect(find.text('الفروع: سموحة ← —'), findsOneWidget);
+    expect(find.text('الفروع: ميامي'), findsOneWidget);
     await _tap(t, find.text('أقدم'));
     expect(find.text('تعديل صلاحيات سارة محمود'), findsNWidgets(2));
     await _tap(t, find.byType(DropdownButtonFormField<String?>));
@@ -459,6 +564,10 @@ void main() {
       await _tap(t, find.widgetWithText(FilledButton, 'تعديل'));
       expect(find.byType(BottomSheet), findsNothing);
       await _tap(t, _inDialog('إلغاء'));
+      await _tap(t, _tab('التسويق'));
+      await _tap(t, find.text('عادل سامي'));
+      await _tap(t, find.widgetWithText(FilledButton, 'تعديل'));
+      await _tap(t, _inDialog('إلغاء'));
       await _tap(t, _tab('الاعتمادات'));
       await _tap(t, find.text('الدعوات'));
       await _tap(t, find.text('لينك جديد').first);
@@ -472,7 +581,7 @@ void main() {
   testWidgets('English: no Arabic text of ours', (t) async {
     final s = _Server();
     final ours = RegExp('[\u0600-\u06FF]');
-    const data = ['سارة', 'عمر', 'هدى', 'منى', 'كريم', 'سموحة', 'شركة', 'مهرجان', 'محمد'];
+    const data = ['سارة', 'عمر', 'هدى', 'منى', 'كريم', 'سموحة', 'ميامي', 'ندى', 'عادل', 'شركة', 'مهرجان', 'محمد'];
     void check() {
       for (final w in t.widgetList<Text>(find.byType(Text))) {
         final text = w.data ?? '';
@@ -490,6 +599,12 @@ void main() {
     await _tap(t, find.text('سارة محمود'));
     check();
     expect(find.text('Changed access of سارة محمود'), findsOneWidget);
+    await _tap(t, _tab('Marketing'));
+    await _tap(t, find.text('ندى فؤاد'));
+    check();
+    await _tap(t, find.widgetWithText(FilledButton, 'Edit'));
+    check();
+    await _tap(t, _inDialog('Cancel'));
     await _tap(t, find.text('Invitations'));
     check();
   });
@@ -524,6 +639,12 @@ void main() {
     await shot('2-person', desk);
     await _tap(t, _tab('الاعتمادات'));
     await shot('3-approvals', desk);
+    await _tap(t, _tab('التسويق'));
+    await shot('9-marketing', desk);
+    await _tap(t, find.text('ندى فؤاد'));
+    await _tap(t, find.widgetWithText(FilledButton, 'تعديل'));
+    await shot('10-marketing-edit', desk);
+    await _tap(t, _inDialog('إلغاء'));
     await _open(t, _Server(), size: phone);
     await _tap(t, _tab('شركة الدعاية'));
     await shot('4-phone-people', phone);
