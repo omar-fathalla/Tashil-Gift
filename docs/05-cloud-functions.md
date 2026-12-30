@@ -1,7 +1,7 @@
 # 05 — Cloud Functions (`functions/`)
 
 * Node 22، CommonJS، `firebase-functions` v7 (gen2)، `firebase-admin` v14.
-* كلها في `us-central1` بـ 256MiB. الـ callables عليها `enforceAppCheck: true`.
+* كلها في `us-central1` بـ 256MiB، ماعدا اللي بتحسب باسورد (`partnerPortalLogin`، `portalSession`، `portalJoin`، `portalApprovals`، `portalInvite`، `setPortalCredentials`) بـ 512MiB (TAG-354). الـ callables عليها `enforceAppCheck: true`.
 * الأسرار (Secret Manager): `GEMINI_API_KEY`, `WAHA_API_KEY`, `WAHA_WEBHOOK_SECRET`, `REP_CODE_SECRET` (TAG-270، لازم يتعمل قبل النشر).
 * نقطة الدخول: `functions/index.js`، و`security_functions.js` بيتدمج فيه بـ `Object.assign`.
 

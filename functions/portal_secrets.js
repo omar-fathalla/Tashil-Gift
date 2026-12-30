@@ -22,7 +22,7 @@ const LOOKUP = "portal_secrets_by_user";
 const ROLE_BRAND = "brand_manager";
 const ROLE_AGENCY = "agency_ops";
 
-// N=2^14, r=8, p=1: ~16 MiB and tens of ms per check (fits 256MiB functions).
+// N=2^14, r=8, p=1: ~16 MiB and tens of ms per check (its functions have 512MiB, TAG-354).
 const SCRYPT = Object.freeze({ N: 16384, r: 8, p: 1, keylen: 32 });
 const MIN_PASSWORD = 12;
 const MAX_PASSWORD = 128;
