@@ -912,6 +912,10 @@ class _CompanyManagerPortalScreenState extends ConsumerState<CompanyManagerPorta
     if (!widget.isAgencyOpsMode && tabIndex == 1) {
       // Comparison Analytics benchmarks all campaigns of the company; keep stable across single-campaign selector
       tabKey = '1-comparison-$effectiveSlug-${lockedEventId ?? 'all'}';
+    } else if (tabIndex == (widget.isAgencyOpsMode ? 1 : 4)) {
+      // TAG-303: numbers are typed in branch balances, so another default
+      // campaign must not rebuild it. The screen follows the first one it gets.
+      tabKey = '$tabIndex-${activeEventId == null ? 'waiting' : 'ready'}-${lockedEventId ?? 'unlocked'}-$effectiveSlug-${widget.isAgencyOpsMode}-$isReadOnlyStock';
     } else {
       tabKey = '$tabIndex-${activeEventId ?? 'all'}-${lockedEventId ?? 'unlocked'}-$effectiveSlug-${widget.isAgencyOpsMode}-$isReadOnlyStock';
     }
@@ -956,7 +960,7 @@ class _CompanyManagerPortalScreenState extends ConsumerState<CompanyManagerPorta
           );
         case 1:
           return BranchStockBalancesScreen(
-            key: ValueKey('agency_balances_${effectiveSlug}_${activeEventId ?? 'all'}_${lockedEventId ?? 'unlocked'}'),
+            key: ValueKey('agency_balances_${effectiveSlug}_${widget.initialEventId ?? ''}_${lockedEventId ?? 'unlocked'}'),
             initialEventId: activeEventId,
             lockedEventId: lockedEventId,
             lockedCompanySlug: effectiveSlug,
@@ -1034,7 +1038,7 @@ class _CompanyManagerPortalScreenState extends ConsumerState<CompanyManagerPorta
         );
       case 4:
         return BranchStockBalancesScreen(
-          key: ValueKey('balances_${effectiveSlug}_${activeEventId ?? 'all'}_${lockedEventId ?? 'unlocked'}_$isReadOnlyStock'),
+          key: ValueKey('balances_${effectiveSlug}_${widget.initialEventId ?? ''}_${lockedEventId ?? 'unlocked'}_$isReadOnlyStock'),
           initialEventId: activeEventId,
           lockedEventId: lockedEventId,
           lockedCompanySlug: effectiveSlug,

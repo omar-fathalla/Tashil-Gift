@@ -533,6 +533,21 @@ class AppStrings {
     en: 'Branch balances are view only. Show all branches to edit.',
     hi: 'शाखा शेष केवल देखने के लिए है। संपादन हेतु सभी शाखाएं दिखाएं।',
   );
+  String get balancesCampaignDeleted => _t(
+    ar: 'الحملة اللي كنت فاتحها اتمسحت',
+    en: 'The campaign you had open was deleted',
+    hi: 'आपका खुला अभियान हटा दिया गया',
+  );
+  String get balancesCampaignDeletedHint => _t(
+    ar: 'أي أرقام كتبتها وما حفظتهاش مش هتتحفظ على حملة تانية.',
+    en: 'Numbers you typed and did not save will not go to another campaign.',
+    hi: 'जो संख्याएं सहेजी नहीं गईं, वे किसी दूसरे अभियान में नहीं जाएंगी।',
+  );
+  String get balancesShowOtherCampaigns => _t(
+    ar: 'اعرض باقي الحملات',
+    en: 'Show other campaigns',
+    hi: 'अन्य अभियान दिखाएं',
+  );
   String get branchBalancesNavSubtitle => _t(
     ar: 'تغذية وتوزيع أرصدة الهدايا والقسائم على الفروع',
     en: 'Direct gift & voucher quota allocation across branches',
