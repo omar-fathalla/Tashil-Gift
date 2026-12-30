@@ -226,7 +226,17 @@ void main() {
         find.descendant(of: bar, matching: find.byType(AnnotatedRegion<SystemUiOverlayStyle>)).first,
       )
       .value;
-  void narrow(WidgetTester t) => t.view.physicalSize = const Size(360, 640);
+  void narrow(WidgetTester t) => t.view.physicalSize = const Size(360, 480);
+
+  Future<void> scrollPage(WidgetTester t) async {
+    final page = [
+      for (final e in find.byType(Scrollable).evaluate())
+        ((e as StatefulElement).state as ScrollableState).position,
+    ].firstWhere((p) => p.axis == Axis.vertical && p.maxScrollExtent > 0);
+    page.jumpTo(page.maxScrollExtent);
+    await _run(t);
+    expect(page.pixels, greaterThan(0));
+  }
 
   void expectAppBar(WidgetTester t, String text) {
     expect(title(text), findsOneWidget);
@@ -243,8 +253,7 @@ void main() {
       narrow(t);
       await _run(t);
       expectAppBar(t, ['الجوائز', 'Prizes', 'पुरस्कार'][i]);
-      await t.drag(find.byType(Scrollable).last, const Offset(0, -200));
-      await _run(t);
+      await scrollPage(t);
       expectAppBar(t, ['الجوائز', 'Prizes', 'पुरस्कार'][i]);
 
       // The arrow still asks after one offer was given and one was not.
@@ -259,8 +268,7 @@ void main() {
       narrow(t);
       await _run(t);
       expectAppBar(t, ['اختار هديتك', 'Choose gift', 'उपहार चुनें'][i]);
-      await t.drag(find.byType(Scrollable).last, const Offset(0, -200));
-      await _run(t);
+      await scrollPage(t);
       expectAppBar(t, ['اختار هديتك', 'Choose gift', 'उपहार चुनें'][i]);
       await t.tap(find.byType(BackButton));
       await _run(t);

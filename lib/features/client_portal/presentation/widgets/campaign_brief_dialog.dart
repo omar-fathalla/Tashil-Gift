@@ -731,7 +731,7 @@ class _CampaignBriefDialogState extends ConsumerState<CampaignBriefDialog> {
 String ruleRewardText(AppStrings strings, PromotionalRuleItem rule, {bool app = false}) {
   final reward = rule.displayReward;
   if (reward.isEmpty) return strings.repGuideNoReward;
-  if (app && rule.rewardType == 'game_spin' && reward.trim() == 'لفة على عجلة الحظ') {
+  if (app && reward.trim() == 'لفة على عجلة الحظ') {
     return strings.repGuideWheelSpin;
   }
   return reward;
