@@ -8,6 +8,8 @@ import 'dart:typed_data';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'rep_consent.dart';
+
 /// Days after the campaign's last day in which a customer whose receipt
 /// arrived in time may still come back and play. Mohamed's decision is open
 /// (2026-12-29); 0 = the campaign's last day. The server closes the game with
@@ -29,6 +31,7 @@ class RepCapture {
     required this.name,
     required this.phone,
     required this.photos,
+    this.consent,
   });
 
   final String companySlug;
@@ -43,6 +46,9 @@ class RepCapture {
   final String name;
   final String phone;
   final List<Uint8List> photos;
+
+  /// Given by the customer when the photo was taken (TAG-272).
+  final RepConsent? consent;
 }
 
 /// A receipt that reached the server, opened by the rep to be read or played.
@@ -58,6 +64,7 @@ class RepOpenedReceipt {
     required this.photos,
     this.receiptId,
     this.customerIsHere = false,
+    this.consent,
   });
 
   final String captureId;
@@ -79,6 +86,9 @@ class RepOpenedReceipt {
 
   /// The rep already said the customer is there to play.
   final bool customerIsHere;
+
+  /// Null when it was kept by an app version that did not ask.
+  final RepConsent? consent;
 }
 
 /// How an opened receipt ended. Anything else (no network, a refusal that a

@@ -1,6 +1,8 @@
 /// TAG-271: one receipt photographed with no network, as kept on the phone.
 library;
 
+import '../domain/rep_consent.dart';
+
 /// Kept by name in the file: never rename one.
 enum RepQueueStatus {
   /// On the phone only.
@@ -43,6 +45,7 @@ class RepQueueItem {
     required this.sha256,
     required this.name,
     required this.phone,
+    this.consent,
     this.status = RepQueueStatus.waiting,
   }) : phoneTail = _tail(phone);
 
@@ -59,6 +62,7 @@ class RepQueueItem {
       name = json['name'] as String? ?? '',
       phone = json['phone'] as String?,
       phoneTail = json['phoneTail'] as String? ?? '',
+      consent = RepConsent.fromJson(json['consent']),
       status = RepQueueStatus.values.asNameMap()[json['status']] ?? RepQueueStatus.waiting,
       reason = json['reason'] as String?,
       receiptId = json['receiptId'] as String?,
@@ -96,6 +100,7 @@ class RepQueueItem {
   /// Null once the server has it.
   String? phone;
   final String phoneTail;
+  final RepConsent? consent;
 
   RepQueueStatus status;
 
@@ -138,6 +143,7 @@ class RepQueueItem {
     'name': name,
     'phone': phone,
     'phoneTail': phoneTail,
+    'consent': consent?.toJson(),
     'status': status.name,
     'reason': reason,
     'receiptId': receiptId,
