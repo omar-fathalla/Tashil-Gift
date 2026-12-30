@@ -43,9 +43,11 @@ import '../../../admin/data/campaign_content_repository.dart';
 import '../../../admin/domain/event_model.dart';
 import '../../../company_portal/domain/portal_branch_filter.dart';
 import '../../domain/branch_history.dart';
+import '../../domain/receipt_items.dart';
 import '../../domain/rep_branch_store.dart';
 import '../../domain/staff_receipts.dart';
 import 'branch_first.dart';
+import 'receipt_items_view.dart';
 import '../../../admin/domain/retail_chain_model.dart';
 import '../../../games/presentation/choose_gift_screen.dart';
 import '../../../games/presentation/spin_the_wheel_screen.dart';
@@ -528,6 +530,29 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
       _offersPin = false;
     });
     _snack(unpin ? strings.branchUnpinnedSuccess : '${strings.branchPinnedSuccess}: $branchName');
+  }
+
+  /// TAG-382: the items of the receipts opened in the app, by receipt.
+  final Map<String, ReceiptItems> _items = {};
+
+  /// Asked for once, the first time the card is opened, and again only when
+  /// the receipt itself changed.
+  ReceiptItems _itemsOf(String docId, Map<String, dynamic> data) {
+    final campaign = '${data['campaignId'] ?? ''}'.trim();
+    final branch = _selectedBranch;
+    final version = '$branch|${data['status']}|${data['target_company_total']}|${data['total_value']}';
+    final known = _items[docId];
+    if (known != null && known.version == version) return known;
+    final items = _items[docId] = ReceiptItems(
+      call: ref.read(branchReceiptsCallProvider),
+      campaignId: campaign.isEmpty ? widget.event.id : campaign,
+      branchName: branch,
+      receiptId: docId,
+      version: version,
+      savedLines: data['extracted_products'],
+    );
+    unawaited(items.load());
+    return items;
   }
 
   void _toggleExpand(String docId) {
@@ -1793,6 +1818,19 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
     final chances = (data['chances_earned'] as num?)?.toInt() ?? 1;
     final voucherSerials = (data['voucher_serials'] as List?) ?? const [];
 
+    final hasPhoto = imageUrl.isNotEmpty || PendingReceiptPhotos.isPending(data);
+    void openPhoto() => _showReceiptImageZoomDialog(
+      context,
+      allReceiptUrls.isNotEmpty ? allReceiptUrls.first : imageUrl,
+      receiptNumber,
+      imageUrls: allReceiptUrls.length > 1 ? allReceiptUrls : null,
+      loadImageUrls: PendingReceiptPhotos.isPending(data)
+          ? () async => PendingReceiptPhotos.urlsOf(
+              await PendingReceiptPhotos.resolve(ref.read(firestoreProvider), docId, data),
+            )
+          : null,
+    );
+
     return Card.outlined(
       margin: const EdgeInsets.only(bottom: TashilSpacing.sm),
       clipBehavior: Clip.antiAlias,
@@ -1834,57 +1872,69 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
               // Status and details
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.lg),
-                child: Wrap(
-                  spacing: TashilSpacing.md,
-                  runSpacing: TashilSpacing.xs,
-                  crossAxisAlignment: WrapCrossAlignment.center,
+                child: Row(
                   children: [
-                    TextButton.icon(
-                      onPressed: () => _copyText(receiptNumber, '${strings.receiptNumberCopied}: $receiptNumber'),
-                      icon: const Icon(Icons.copy_rounded),
-                      label: Text(strings.repLogCopyNumber),
-                    ),
-                    _detail(
-                      context,
-                      underReview
-                          ? Icons.hourglass_top_rounded
-                          : isValid
-                              ? Icons.verified_rounded
-                              : Icons.cancel_rounded,
-                      underReview
-                          ? strings.receiptUnderReview
-                          : isValid
-                              ? strings.repLogAccepted(app: _app)
-                              : strings.repLogRejected(app: _app),
-                      color: underReview ? null : (isValid ? scheme.primary : scheme.error),
-                    ),
-                    if (_staff != null && _branchesHaveIds && (data['branch_id'] ?? '').toString().trim().isEmpty)
-                      _detail(context, Icons.wrong_location_outlined, strings.receiptWithoutBranch, color: scheme.error),
-                    // TAG-314: on the rep's own branch the name says nothing new.
-                    if (!_onOwnBranch && (branch.isNotEmpty || storeChain.isNotEmpty))
-                      _detail(
-                        context,
-                        Icons.storefront_rounded,
-                        storeChain.isNotEmpty
-                            ? (branch.isNotEmpty ? '$storeChain - $branch' : storeChain)
-                            : branch,
+                    Expanded(
+                      child: Wrap(
+                        spacing: TashilSpacing.md,
+                        runSpacing: TashilSpacing.xs,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          if (!_app)
+                            TextButton.icon(
+                              onPressed: () => _copyText(receiptNumber, '${strings.receiptNumberCopied}: $receiptNumber'),
+                              icon: const Icon(Icons.copy_rounded),
+                              label: Text(strings.repLogCopyNumber),
+                            ),
+                          _detail(
+                            context,
+                            underReview
+                                ? Icons.hourglass_top_rounded
+                                : isValid
+                                    ? Icons.verified_rounded
+                                    : Icons.cancel_rounded,
+                            underReview
+                                ? strings.receiptUnderReview
+                                : isValid
+                                    ? strings.repLogAccepted(app: _app)
+                                    : strings.repLogRejected(app: _app),
+                            color: underReview ? null : (isValid ? scheme.primary : scheme.error),
+                          ),
+                          if (_staff != null && _branchesHaveIds && (data['branch_id'] ?? '').toString().trim().isEmpty)
+                            _detail(context, Icons.wrong_location_outlined, strings.receiptWithoutBranch, color: scheme.error),
+                          // TAG-314: on the rep's own branch the name says nothing new.
+                          if (!_onOwnBranch && (branch.isNotEmpty || storeChain.isNotEmpty))
+                            _detail(
+                              context,
+                              Icons.storefront_rounded,
+                              storeChain.isNotEmpty
+                                  ? (branch.isNotEmpty ? '$storeChain - $branch' : storeChain)
+                                  : branch,
+                            ),
+                          if (customerPhone.isNotEmpty)
+                            _detail(
+                              context,
+                              Icons.phone_rounded,
+                              customerName.isNotEmpty ? '$customerPhone ($customerName)' : customerPhone,
+                            ),
+                          if (prizeWon.isNotEmpty)
+                            _detail(context, Icons.card_giftcard_rounded, strings.repLogPrize(prizeWon), color: scheme.secondary)
+                          else if (gamePlayed)
+                            _detail(context, Icons.casino_rounded, strings.repLogPlayed(chances), color: scheme.secondary),
+                          if (voucherSerials.isNotEmpty)
+                            _detail(
+                              context,
+                              Icons.confirmation_number_rounded,
+                              strings.repLogVouchers(voucherSerials.join(' | ')),
+                              color: scheme.secondary,
+                            ),
+                        ],
                       ),
-                    if (customerPhone.isNotEmpty)
-                      _detail(
-                        context,
-                        Icons.phone_rounded,
-                        customerName.isNotEmpty ? '$customerPhone ($customerName)' : customerPhone,
-                      ),
-                    if (prizeWon.isNotEmpty)
-                      _detail(context, Icons.card_giftcard_rounded, strings.repLogPrize(prizeWon), color: scheme.secondary)
-                    else if (gamePlayed)
-                      _detail(context, Icons.casino_rounded, strings.repLogPlayed(chances), color: scheme.secondary),
-                    if (voucherSerials.isNotEmpty)
-                      _detail(
-                        context,
-                        Icons.confirmation_number_rounded,
-                        strings.repLogVouchers(voucherSerials.join(' | ')),
-                        color: scheme.secondary,
+                    ),
+                    if (_app)
+                      Icon(
+                        isExpanded ? Icons.expand_less_rounded : Icons.expand_more_rounded,
+                        color: scheme.onSurfaceVariant,
                       ),
                   ],
                 ),
@@ -1942,8 +1992,17 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
                   ),
                 ),
 
+              // TAG-382: in the app, the campaign's items
+              if (isExpanded && _app)
+                ReceiptItemsView(
+                  source: _itemsOf(docId, data),
+                  strings: strings,
+                  onCopyNumber: () => _copyText(receiptNumber, '${strings.receiptNumberCopied}: $receiptNumber'),
+                  onPhoto: hasPhoto ? openPhoto : null,
+                ),
+
               // Expanded: AI note, products and the image
-              if (isExpanded) ...[
+              if (isExpanded && !_app) ...[
                 const Padding(
                   padding: EdgeInsets.only(top: TashilSpacing.md),
                   child: Divider(height: 1, indent: TashilSpacing.lg, endIndent: TashilSpacing.lg),
@@ -2000,7 +2059,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
                     );
                   }),
                 ],
-                if (imageUrl.isNotEmpty || PendingReceiptPhotos.isPending(data))
+                if (hasPhoto)
                   Padding(
                     padding: const EdgeInsets.fromLTRB(
                       TashilSpacing.lg,
@@ -2011,17 +2070,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
                     child: Align(
                       alignment: AlignmentDirectional.centerStart,
                       child: OutlinedButton.icon(
-                        onPressed: () => _showReceiptImageZoomDialog(
-                          context,
-                          allReceiptUrls.isNotEmpty ? allReceiptUrls.first : imageUrl,
-                          receiptNumber,
-                          imageUrls: allReceiptUrls.length > 1 ? allReceiptUrls : null,
-                          loadImageUrls: PendingReceiptPhotos.isPending(data)
-                              ? () async => PendingReceiptPhotos.urlsOf(
-                                  await PendingReceiptPhotos.resolve(ref.read(firestoreProvider), docId, data),
-                                )
-                              : null,
-                        ),
+                        onPressed: openPhoto,
                         icon: const Icon(Icons.zoom_in_rounded),
                         label: Text(RepLabel.photo.or(context, strings.receiptZoomImage)),
                       ),

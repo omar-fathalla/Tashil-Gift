@@ -1,5 +1,8 @@
 const { HttpsError } = require("firebase-functions/v2/https");
 const { consumeRateLimit, clientKey, RateLimitError } = require("./rate_limit");
+const { withCampaignContent, CampaignContentUnavailable } = require("./campaign_content");
+const { hydrateEventProductSets, ProductSetUnavailable } = require("./product_set");
+const { countedItems } = require("./campaign_eligibility");
 
 /**
  * listBranchReceipts (callable, Admin SDK): a field rep's branch history for
@@ -10,6 +13,10 @@ const { consumeRateLimit, clientKey, RateLimitError } = require("./rate_limit");
  *
  * Access: App Check + signed-in caller, campaign must be active and open to
  * promoters, and the branch must be one of the campaign's branches.
+ *
+ * TAG-382: with [receiptId] it returns only the campaign's items on that one
+ * receipt, {items: [{name, barcode, quantity, price, total}]}, or items: null
+ * when none were saved with it.
  */
 const MAX_RESULTS = 300;
 /** Unordered reads, only while an index is missing. */
@@ -155,6 +162,42 @@ async function readBranchReceipts({ db, campaignId, branch, limit, before = null
   return { lists, complete };
 }
 
+/** TAG-382: what one receipt's items need, and nothing about the customer. */
+const ITEM_FIELDS = ["campaignId", "branch_id", "branch_detected", "extracted_products"];
+const MAX_ITEMS = 200;
+
+/** A receipt document id, or null. */
+function receiptIdOf(v) {
+  const id = typeof v === "string" ? v.trim() : "";
+  return id && id.length <= 400 && !id.includes("/") && !/^(\.{1,2}|__.*__)$/.test(id) ? id : null;
+}
+
+/**
+ * TAG-382: the campaign's items on one receipt of [branch] (the caller's right
+ * to the branch is checked before this). A receipt the branch's list would not
+ * show is answered as if it did not exist.
+ */
+async function receiptItems({ db, campaignId, ev, branch, snap }) {
+  const d = snap.exists ? snap.data() || {} : {};
+  const inBranch = (!!branch.branchId && d.branch_id === branch.branchId)
+    || (!!branch.branchName && d.branch_detected === branch.branchName);
+  if (d.campaignId !== campaignId || !inBranch) throw new HttpsError("not-found", "Receipt not found.");
+  if (!Array.isArray(d.extracted_products)) return { items: null };
+  let event;
+  try {
+    const full = await withCampaignContent(db, campaignId, ev, { prompt: false });
+    event = await hydrateEventProductSets(db, campaignId, full, d.extracted_products);
+  } catch (e) {
+    if (!(e instanceof CampaignContentUnavailable || e instanceof ProductSetUnavailable)) throw e;
+    console.error("listBranchReceipts: campaign products unavailable", e.message);
+    throw new HttpsError("unavailable", "Campaign products could not be read.");
+  }
+  return {
+    items: countedItems({ event, receipt: d }).slice(0, MAX_ITEMS)
+      .map((i) => ({ ...i, name: i.name.slice(0, 200), barcode: i.barcode.slice(0, 40) })),
+  };
+}
+
 const setOf = (v) => new Set(v ? [v] : []);
 
 async function listBranchReceiptsHandler(db, request) {
@@ -173,18 +216,33 @@ async function listBranchReceiptsHandler(db, request) {
     throw new HttpsError("invalid-argument", "campaignId and branch are required.");
   }
 
-  try {
-    await consumeRateLimit({
-      db,
-      scope: "branchReceipts",
-      key: clientKey({ uid: request.auth.uid, rawRequest: request.rawRequest }),
-    });
-  } catch (err) {
+  const oneReceipt = data.receiptId !== undefined && data.receiptId !== null;
+  const receiptId = oneReceipt ? receiptIdOf(data.receiptId) : null;
+  if (oneReceipt && !receiptId) throw new HttpsError("invalid-argument", "receiptId is not valid.");
+
+  const withinLimit = consumeRateLimit({
+    db,
+    scope: oneReceipt ? "branchReceiptItems" : "branchReceipts",
+    key: clientKey({ uid: request.auth.uid, rawRequest: request.rawRequest }),
+  }).catch((err) => {
     if (err instanceof RateLimitError) throw new HttpsError("resource-exhausted", err.message);
     throw new HttpsError("unavailable", "Rate limit check unavailable.");
+  });
+  const eventRef = db.collection("events").doc(campaignId);
+  let evSnap;
+  let receiptSnap = null;
+  if (oneReceipt) {
+    // Someone is waiting on an open card, and Firestore is far from here: the
+    // reads go together, and nothing is answered before the checks below.
+    [, evSnap, [receiptSnap]] = await Promise.all([
+      withinLimit,
+      eventRef.get(),
+      db.getAll(db.collection("receipts_transactions").doc(receiptId), { fieldMask: ITEM_FIELDS }),
+    ]);
+  } else {
+    await withinLimit;
+    evSnap = await eventRef.get();
   }
-
-  const evSnap = await db.collection("events").doc(campaignId).get();
   if (!evSnap.exists) throw new HttpsError("not-found", "Campaign not found.");
   const ev = evSnap.data() || {};
   const token = request.auth.token || {};
@@ -194,6 +252,8 @@ async function listBranchReceiptsHandler(db, request) {
 
   const branch = resolveEventBranch(ev, branchName, branchId);
   if (!branch) throw new HttpsError("permission-denied", "Branch is not part of this campaign.");
+
+  if (oneReceipt) return receiptItems({ db, campaignId, ev, branch, snap: receiptSnap });
 
   // TAG-219: newest first before the limit; without the order a busy branch
   // lost its newest receipts. A page is [before] (older ones, for «المزيد»)
