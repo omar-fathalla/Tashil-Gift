@@ -501,7 +501,7 @@ class _PartnerPortalLoginScreenState extends ConsumerState<PartnerPortalLoginScr
                           autocorrect: false,
                           onFieldSubmitted: (_) => _passwordFocus.requestFocus(),
                           decoration: InputDecoration(
-                            labelText: isAr ? 'الموبايل أو اسم المستخدم' : 'Mobile number or username',
+                            labelText: isAr ? 'الموبايل أو اسم المستخدم' : 'Mobile or username',
                             hintText: isBrandRole
                                 ? 'brand_${widget.companySlug.isNotEmpty ? widget.companySlug : 'company'}'
                                 : 'ops_${widget.companySlug.isNotEmpty ? widget.companySlug : 'company'}',
