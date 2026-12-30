@@ -349,7 +349,12 @@ void main() {
         expect(find.text('\u206609/01/2027\u2069'), findsOneWidget);
       }
       await _show(t, lang, CampaignBriefDialog(event: _wheel(allBranches: false)));
-      expect(find.text('Smouha • Agami'), findsOneWidget);
+      // TAG-311: the chain is closed; its branches show on a tap, one per line.
+      expect(find.text(s.repGuideBranchCount(2)), findsOneWidget);
+      expect(find.text('Smouha'), findsNothing);
+      await _tap(t, find.text('Fathalla'));
+      expect(find.text('Smouha'), findsOneWidget);
+      expect(find.text('Agami'), findsOneWidget);
     }
     await _show(t, 'ar', CampaignBriefDialog(event: _wheel(allBranches: true)), app: false);
     for (final x in [

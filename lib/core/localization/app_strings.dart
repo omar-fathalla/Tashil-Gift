@@ -3448,6 +3448,30 @@ class AppStrings {
     en: 'Spend $min to $max $currency on $products',
     hi: '$products पर $min से $max $currency तक खर्च करें',
   );
+  // TAG-311: the app's condition as lines, the amount and then the products.
+  String repGuideSpendAmount(String amount, String currency) => _t(
+    ar: 'اشتري بـ $amount $currency أو أكتر',
+    en: 'Spend $amount $currency or more',
+    hi: '$amount $currency या अधिक खर्च करें',
+  );
+  String repGuideSpendRangeAmount(String min, String max, String currency) => _t(
+    ar: 'اشتري بـ $min لحد $max $currency',
+    en: 'Spend $min to $max $currency',
+    hi: '$min से $max $currency तक खर्च करें',
+  );
+  String repGuideBuyPieces(int n) => _t(
+    ar: 'اشتري ${arabicCount(n, one: 'قطعة واحدة', two: 'قطعتين', few: 'قطع', many: 'قطعة')}',
+    en: n == 1 ? 'Buy 1 piece' : 'Buy $n pieces',
+    hi: '$n पीस खरीदें',
+  );
+  String get repGuideFromThese =>
+      _t(ar: 'من الأصناف دي:', en: 'From these items:', hi: 'इन आइटम में से:');
+  String repGuideFromProducts(String products) =>
+      _t(ar: 'من $products:', en: 'From $products:', hi: '$products में से:');
+  String get repGuideAllTogether =>
+      _t(ar: 'لازم مع بعض:', en: 'All of these together:', hi: 'ये सभी एक साथ:');
+  String repGuideShowAll(int n) => _t(ar: 'الكل ($n)', en: 'All ($n)', hi: 'सभी ($n)');
+  String get repGuideShowLess => _t(ar: 'أقل', en: 'Less', hi: 'कम');
 
   String get viewReceiptDetails => _t(
     ar: 'تفاصيل الفاتورة',
