@@ -485,6 +485,22 @@ void main() {
       server.checker.dispose();
     });
 
+    testWidgets('TAG-337: a closed page is not busy for the app', (
+      tester,
+    ) async {
+      final page = RepPageProbe();
+      await pumpPage(tester, appHost: RepAppHost(
+          onLoadState: (_) {},
+          onChangeCompany: () {},
+          page: page,
+        ));
+      await typeCustomer(tester);
+      expect(page.mayClose, isFalse);
+      await tester.pumpWidget(const SizedBox());
+      expect(page.mayClose, isTrue);
+      server.checker.dispose();
+    });
+
     testWidgets('the portal preview and a closed page do not take part', (
       tester,
     ) async {

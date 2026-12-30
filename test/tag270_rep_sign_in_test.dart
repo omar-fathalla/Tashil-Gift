@@ -555,7 +555,7 @@ void main() {
     final server = _Server();
     await _open(t, server);
     var idle = false;
-    _rep(t).host.page!.isIdle = () => idle;
+    _rep(t).host.page!.attach(t, () => idle);
     server.status = 'revoked';
     Future<void> comeBack() async {
       for (final s in [
@@ -585,7 +585,7 @@ void main() {
     var idle = false;
     final server = _Server()..status = 'revoked';
     // The answer arrives after the rep has begun.
-    await _open(t, _Slow(server, () => _rep(t).host.page!.isIdle = () => idle));
+    await _open(t, _Slow(server, () => _rep(t).host.page!.attach(t, () => idle)));
     expect(find.byType(_Rep), findsOneWidget);
     await t.pump(const Duration(seconds: 6));
     expect(find.byType(_Rep), findsOneWidget);

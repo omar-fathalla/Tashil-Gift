@@ -409,7 +409,7 @@ class _ClientReceiptUploadScreenState
   @override
   void initState() {
     super.initState();
-    widget.appHost?.page?.isIdle = () => _isPageIdle;
+    widget.appHost?.page?.attach(this, () => _isPageIdle);
     _initCustomerDraft();
     if (widget.event != null) {
       _activeEvent = widget.event;
@@ -1399,6 +1399,7 @@ class _ClientReceiptUploadScreenState
   @override
   void dispose() {
     widget.appHost?.activity?.detach(this);
+    widget.appHost?.page?.detach(this);
     _queue
       ?..removeListener(_onQueueChanged)
       ..opened.removeListener(_takeOpened)
