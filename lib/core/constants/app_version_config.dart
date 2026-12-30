@@ -12,10 +12,10 @@ class AppVersionConfig {
   static const int minor = 0;
 
   /// Patch / Iteration version (Feature additions, enhancements, bugfixes)
-  static const int patch = 256;
+  static const int patch = 257;
 
   /// Global sequential build counter (Increments on every deployment)
-  static const int buildNumber = 316;
+  static const int buildNumber = 317;
 
   /// Release date of the current build
   static const String releaseDate = '2026-12-29';
