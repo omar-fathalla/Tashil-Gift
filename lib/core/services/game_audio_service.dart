@@ -115,6 +115,10 @@ class GameAudioService {
     }
     try {
       final player = AudioPlayer();
+      // TAG-295: the default updater asks for a frame on every frame until the
+      // sound says it ended. Android's low latency player never says so, and
+      // the idle page kept drawing. Nothing here reads the position.
+      player.positionUpdater = null;
       player.setPlayerMode(PlayerMode.lowLatency);
       player.setReleaseMode(ReleaseMode.stop);
       _cachedPlayers[effect] = player;

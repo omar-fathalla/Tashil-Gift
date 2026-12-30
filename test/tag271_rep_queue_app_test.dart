@@ -42,11 +42,30 @@ final _photo = base64Decode(
 const _s = RepQueueStrings(true);
 
 class _Cipher implements RepQueueCipher {
+  Duration slow = Duration.zero;
   @override
-  Future<Uint8List> seal(Uint8List plain) async =>
-      Uint8List.fromList([for (final b in plain) b ^ 0x5a]);
+  Future<Uint8List> seal(Uint8List plain) async {
+    if (slow > Duration.zero) await Future<void>.delayed(slow);
+    return Uint8List.fromList([for (final b in plain) b ^ 0x5a]);
+  }
+
   @override
   Future<Uint8List> open(Uint8List sealed) => seal(sealed);
+}
+
+/// Reads the files at once, and gives the first answer only when told.
+class _SlowFirstLoad extends RepQueueStore {
+  _SlowFirstLoad(super.dir, super.cipher);
+  final read = Completer<void>();
+  final answer = Completer<void>();
+  @override
+  Future<List<RepQueueItem>> load() async {
+    final items = await super.load();
+    if (read.isCompleted) return items;
+    read.complete();
+    await answer.future;
+    return items;
+  }
 }
 
 class _Native extends RepQueueNative {
@@ -89,13 +108,17 @@ class _Camera extends ImagePickerPlatform {
   }
 }
 
-/// Files, isolates and the queue's own work run outside the test's clock.
-Future<void> _settle(WidgetTester t, [int rounds = 40]) async {
-  for (var i = 0; i < rounds; i++) {
+/// Files, isolates and the queue's own work run outside the test's clock, so
+/// a slow machine needs more rounds: with [until], they go on until it is true
+/// (the check that follows then says what is missing).
+Future<void> _settle(WidgetTester t, [int rounds = 40, bool Function()? until]) async {
+  for (var i = 0; i < rounds || (i < 1000 && !(until?.call() ?? true)); i++) {
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 5)));
     await t.pump(const Duration(milliseconds: 60));
   }
 }
+
+bool Function() _shown(Finder what) => () => what.evaluate().isNotEmpty;
 
 Map<String, dynamic> _event(String slug, {String gameType = 'wheel'}) => {
   'eventName': 'عرض $slug',
@@ -129,6 +152,7 @@ void main() {
   late Directory dir;
   late _Native native;
   late _Back back;
+  late _Cipher cipher;
   late FakeFirebaseFirestore fs;
   late RepQueueController queue;
   late _Camera camera;
@@ -160,7 +184,7 @@ void main() {
     camera = _Camera();
     ImagePickerPlatform.instance = camera;
     queue = RepQueueController(
-      store: RepQueueStore(dir, _Cipher()),
+      store: RepQueueStore(dir, cipher = _Cipher()),
       server: back,
       native: native,
       schedule: ({bool fresh = false}) async {},
@@ -248,11 +272,12 @@ void main() {
     await t.pump(const Duration(seconds: 40));
   }
 
-  Future<void> tap(WidgetTester t, Finder what) async {
+  Future<void> tap(WidgetTester t, Finder what, {bool Function()? until}) async {
+    await _settle(t, 0, _shown(what));
     await t.ensureVisible(what);
     await t.pump();
     await t.tap(what);
-    await _settle(t);
+    await _settle(t, 40, until);
   }
 
   RepReceiptCaptureView view(WidgetTester t) =>
@@ -266,7 +291,7 @@ void main() {
     await openApp(t);
     expect(find.text(_s.offlineBanner), findsOneWidget);
     view(t).onCamera();
-    await _settle(t);
+    await _settle(t, 40, () => view(t).partCount == 1);
     expect(view(t).partCount, 1);
     view(t).nameController.text = 'منى';
     view(t).onFieldsChanged();
@@ -274,7 +299,7 @@ void main() {
 
     // The phone number is the only way to call the customer back.
     view(t).onScan();
-    await _settle(t);
+    await _settle(t, 40, _shown(find.text(_s.phoneMissing)));
     expect(find.text(_s.phoneMissing), findsOneWidget);
     expect(view(t).partCount, 1);
 
@@ -283,12 +308,12 @@ void main() {
     await t.pump();
     view(t).onScan();
     await _settle(t);
-    await tap(t, find.text(_s.checkYes));
+    await tap(t, find.text(_s.checkYes), until: _shown(find.text(_s.keptTitle)));
     expect(find.text(_s.keptTitle), findsOneWidget);
     await t.binding.handlePopRoute();
     await _settle(t, 3);
     expect(find.text(_s.keptTitle), findsOneWidget, reason: 'the rep says it first');
-    await tap(t, find.text(_s.told));
+    await tap(t, find.text(_s.told), until: () => view(t).partCount == 0 && !file.existsSync());
 
     expect(view(t).partCount, 0);
     expect(view(t).phoneController.text, isEmpty);
@@ -300,7 +325,7 @@ void main() {
 
     native.online = true;
     await t.runAsync(queue.checkOffline);
-    await _settle(t);
+    await _settle(t, 40, () => queue.items.single.status == RepQueueStatus.arrived);
     expect(back.records.single, endsWith(' 01000000482'));
     expect(queue.items.single.status, RepQueueStatus.arrived);
     expect(queue.items.single.phone, isNull);
@@ -312,7 +337,7 @@ void main() {
     await t.runAsync(() => keepOnDisk('cap-00001'));
     await openApp(t, receipts: {'r1': _receipt('cap-00001')});
     await tap(t, find.byKey(const ValueKey('rep-queue-card')));
-    await tap(t, find.text(_s.actionCheck));
+    await tap(t, find.text(_s.actionCheck), until: _shown(find.text(_s.customerHere)));
     expect(find.text(_s.customerHere), findsOneWidget);
     expect(find.byType(SpinTheWheelScreen), findsNothing);
     expect(queue.items.single.chances, 2);
@@ -326,7 +351,7 @@ void main() {
 
     await tap(t, find.byKey(const ValueKey('rep-queue-card')));
     await tap(t, find.text(_s.actionOpen));
-    await tap(t, find.text(_s.customerHere));
+    await tap(t, find.text(_s.customerHere), until: _shown(find.byType(SpinTheWheelScreen)));
     final wheel = t.widget<SpinTheWheelScreen>(find.byType(SpinTheWheelScreen));
     expect(wheel.transactionId, 'r1');
     expect(wheel.totalChances, 2);
@@ -344,7 +369,7 @@ void main() {
       'remaining_chances': 0,
     });
     Navigator.of(t.element(find.byType(SpinTheWheelScreen))).pop();
-    await _settle(t);
+    await _settle(t, 40, () => queue.items.isEmpty);
     expect(queue.items, isEmpty);
     await closeApp(t);
   });
@@ -370,12 +395,12 @@ void main() {
     );
     await tap(t, find.byKey(const ValueKey('rep-queue-card')));
     await tap(t, find.text(_s.actionOpen));
-    await tap(t, find.text(_s.customerHere));
+    await tap(t, find.text(_s.customerHere), until: _shown(find.byType(SpinTheWheelScreen)));
     final wheel = t.widget<SpinTheWheelScreen>(find.byType(SpinTheWheelScreen));
     expect(wheel.wonPrizes, ['كوب']);
     expect(wheel.totalChances, 2);
     Navigator.of(t.element(find.byType(SpinTheWheelScreen))).pop();
-    await _settle(t);
+    await _settle(t, 40, () => queue.items.single.chances == 1);
     expect(queue.items.single.status, RepQueueStatus.accepted);
     expect(queue.items.single.chances, 1);
     await closeApp(t);
@@ -408,8 +433,7 @@ void main() {
     );
     await tap(t, find.byKey(const ValueKey('rep-queue-card')));
     await tap(t, find.text(_s.actionOpen));
-    await tap(t, find.text(_s.customerHere));
-    await _settle(t);
+    await tap(t, find.text(_s.customerHere), until: _shown(find.byType(SpinTheWheelScreen)));
     expect(
       t.widget<SpinTheWheelScreen>(find.byType(SpinTheWheelScreen)).transactionId,
       'r2',
@@ -449,14 +473,61 @@ void main() {
     );
     await openApp(t);
     await tap(t, find.byKey(const ValueKey('rep-queue-card')));
-    await tap(t, find.text(_s.actionWhy));
+    await tap(t, find.text(_s.actionWhy), until: _shown(find.text('310')));
     expect(find.text('310'), findsOneWidget);
-    await tap(t, find.text(_s.photographAgain));
+    await tap(
+      t,
+      find.text(_s.photographAgain),
+      until: () => camera.opened == 1 && queue.items.isEmpty,
+    );
     expect(camera.opened, 1);
     expect(view(t).nameController.text, 'أحمد');
     expect(view(t).phoneController.text, '01000000482');
     expect(queue.items, isEmpty);
     await closeApp(t);
+  });
+
+  testWidgets('TAG-294: photograph again right after opening it: it does not come back', (t) async {
+    await t.runAsync(
+      () => keepOnDisk(
+        'cap-00001',
+        status: RepQueueStatus.refused,
+        change: (i) => i..reason = 'المبلغ أقل من الحد',
+      ),
+    );
+    await openApp(t);
+    await tap(t, find.byKey(const ValueKey('rep-queue-card')));
+    // Marking it as seen is still being written when it is removed.
+    cipher.slow = const Duration(milliseconds: 300);
+    await t.tap(find.text(_s.actionWhy));
+    await _settle(t, 6);
+    await t.tap(find.text(_s.photographAgain));
+    await _settle(t, 100);
+    expect(camera.opened, 1);
+    expect(queue.items, isEmpty);
+    expect(await t.runAsync(() => queue.store.load()), isEmpty);
+    expect(dir.listSync(), isEmpty);
+    await closeApp(t);
+  });
+
+  test('TAG-294: a slow older load does not replace a newer one', () async {
+    final store = _SlowFirstLoad(dir, _Cipher());
+    final late = RepQueueController(
+      store: store,
+      server: back,
+      native: native,
+      schedule: ({bool fresh = false}) async {},
+      lock: RepQueueLock(name: 'app-test-${locks++}'),
+    );
+    addTearDown(late.dispose);
+    await keepOnDisk('cap-00001');
+    final older = late.debugEnable(online: false);
+    await store.read.future;
+    await late.close('cap-00001');
+    expect(late.items, isEmpty);
+    store.answer.complete();
+    await older;
+    expect(late.items, isEmpty);
   });
 
   testWidgets('with a form open, an opened receipt asks before replacing it', (t) async {
@@ -466,9 +537,9 @@ void main() {
     view(t).onFieldsChanged();
     await t.pump();
     await tap(t, find.byKey(const ValueKey('rep-queue-card')));
-    await tap(t, find.text(_s.actionCheck));
+    await tap(t, find.text(_s.actionCheck), until: _shown(find.text(_s.replaceTitle)));
     expect(find.text(_s.replaceTitle), findsOneWidget);
-    await tap(t, find.text(_s.cancel));
+    await tap(t, find.text(_s.cancel), until: _shown(find.text(_s.listTitle)));
     expect(find.text(_s.listTitle), findsWidgets);
     expect(queue.opened.value, isNull);
     await closeApp(t);

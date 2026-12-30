@@ -139,10 +139,20 @@ class RepQueueController extends ChangeNotifier with WidgetsBindingObserver impl
     if (!_disposed) notifyListeners();
   }
 
-  Future<void> _reload() => _quietly('load', () async {
-    _items = await store.load();
-    _changed();
-  });
+  int _loads = 0;
+  Future<void> _newestLoad = Future.value();
+
+  /// Loads can overlap: only the last one asked for is shown, and the earlier
+  /// ones wait for it, so [items] is up to date after any of them.
+  Future<void> _reload() {
+    final load = ++_loads;
+    return _newestLoad = _quietly('load', () async {
+      final items = await store.load();
+      if (load != _loads) return _newestLoad;
+      _items = items;
+      _changed();
+    });
+  }
 
   Future<void> _readSwitch() async {
     final value = await server.enabled();
