@@ -37,7 +37,7 @@
       pendingTitle: 'طلبك وصل', pendingText: 'هنراجع بياناتك، وتقدر تدخل بعد الموافقة برقم موبايلك وكلمة السر.',
       approvedTitle: 'تمت الموافقة', approvedText: 'ادخل برقم موبايلك وكلمة السر.',
       rejectedTitle: 'الطلب اترفض', rejectedText: 'كلّم الشخص اللي بعتلك الدعوة في تسهيل.',
-      refresh: 'تحديث', enter: 'دخول', still: 'لسه مستني الموافقة. آخر تحديث {t}',
+      refresh: 'تحديث', enter: 'دخول', other: 'مش أنت؟ اعمل طلب جديد', still: 'لسه مستني الموافقة. آخر تحديث {t}',
       statusFailed: 'ما قدرناش نحدّث. جرّب تاني.',
       deadTitle: 'الدعوة مش شغالة', deadText: 'اللينك ده انتهى أو اتوقف. اطلب لينك جديد من الشخص اللي بعته لك في تسهيل.',
       netTitle: 'مفيش اتصال', netText: 'راجع النت وحاول تاني.',
@@ -67,7 +67,7 @@
       pendingTitle: 'Request received', pendingText: 'We will review your details. After approval, sign in with your mobile number and password.',
       approvedTitle: 'Approved', approvedText: 'Sign in with your mobile number and password.',
       rejectedTitle: 'Request declined', rejectedText: 'Please contact the person at Tashil who sent you the invitation.',
-      refresh: 'Refresh', enter: 'Sign in', still: 'Still waiting for approval. Last checked {t}',
+      refresh: 'Refresh', enter: 'Sign in', other: 'Not you? Make a new request', still: 'Still waiting for approval. Last checked {t}',
       statusFailed: 'Could not refresh. Try again.',
       deadTitle: 'This invitation does not work', deadText: 'The link has expired or was stopped. Ask the person at Tashil who sent it for a new one.',
       netTitle: 'No connection', netText: 'Check your internet and try again.',
@@ -489,6 +489,20 @@
     });
   }
 
+  /** A shared phone: the next person starts clean, nothing of the last one stays. */
+  function onOther() {
+    if (busy) return;
+    remember(null);
+    current = null;
+    signedIn = false;
+    ['name', 'phone', 'password', 'otp'].forEach(function (id) { $(id).value = ''; setError(id, ''); });
+    setError('form', '');
+    if ($('password').type === 'text') onEye();
+    $('password-note').classList.remove('done');
+    drawOtp();
+    working($('other'), function () { return T.other; }, openInvite);
+  }
+
   // --- inputs
 
   function drawOtp() {
@@ -532,6 +546,7 @@
     $('resend').addEventListener('click', onResend);
     $('change').addEventListener('click', function () { if (!busy) { signedIn = false; show('form'); $('phone').focus(); } });
     $('refresh').addEventListener('click', onRefresh);
+    $('other').addEventListener('click', onOther);
     $('retry').addEventListener('click', function () { if (fb || navigator.onLine === false) start(); else location.reload(); });
     $('copy').addEventListener('click', onCopy);
     $('eye').addEventListener('click', onEye);

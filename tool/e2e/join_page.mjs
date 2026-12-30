@@ -276,6 +276,40 @@ const cases = {
     }
   },
 
+  "a shared phone: the next person makes their own request": async () => {
+    const inv = await invite();
+    const p = await phone();
+    await p.open(inv.path);
+    await fillForm(p.page, "01000000021");
+    await p.page.click("#eye");
+    await next(p.page);
+    await seen(p.page, "code");
+    await p.page.fill("#otp", await lastCode("+201000000021"));
+    await p.page.click("#confirm");
+    await seen(p.page, "done");
+    await p.open(inv.path); // the next person opens the same link
+    await seen(p.page, "done");
+    await p.page.click("#other");
+    await seen(p.page, "form");
+    for (const id of ["name", "phone", "password", "otp"]) assert.equal(await p.page.inputValue(`#${id}`), "", id);
+    assert.equal(await p.page.getAttribute("#password", "type"), "password");
+    assert.ok(!(await p.page.evaluate(() => JSON.stringify({ ...localStorage }))).includes("عمر"));
+    await fillForm(p.page, "01000000022", { name: "سارة أحمد" });
+    await next(p.page);
+    await seen(p.page, "code");
+    await p.page.fill("#otp", await lastCode("+201000000022"));
+    await p.page.click("#confirm");
+    await seen(p.page, "done");
+    assert.equal(await p.page.innerText("#done-name"), "سارة أحمد");
+    // Straight after sending, without a reload, the fields are empty too.
+    await p.page.click("#other");
+    await seen(p.page, "form");
+    for (const id of ["name", "phone", "password", "otp"]) assert.equal(await p.page.inputValue(`#${id}`), "", id);
+    assert.equal((await requestOf("+201000000021")).length, 1);
+    assert.equal((await requestOf("+201000000022")).length, 1);
+    assert.deepEqual(p.errors, []);
+  },
+
   "a wrong, stopped or stopped-while-typing invitation": async () => {
     const wrong = await phone();
     await wrong.open("/join/AbCdEfGhIjKlMnOpQrStUv");
