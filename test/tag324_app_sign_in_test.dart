@@ -274,6 +274,8 @@ Future<void> _signIn(
   await t.tap(_choice(choice));
   await _settle(t);
   await t.enterText(_field(E2eIds.accountPhone), '٠١٠٠٠٠٠٠٠٠٢');
+  // English digits on the screen, whatever the keyboard.
+  expect(find.text('01000000002'), findsOneWidget);
   await t.enterText(_field(E2eIds.accountPassword), password);
   await t.pump();
   await t.ensureVisible(_key(E2eIds.accountSubmit));

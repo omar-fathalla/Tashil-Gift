@@ -147,6 +147,7 @@ class _AccountSignInFormState extends ConsumerState<AccountSignInForm> {
                   keyboardType: TextInputType.phone,
                   textDirection: TextDirection.ltr,
                   autofillHints: const [AutofillHints.telephoneNumber],
+                  inputFormatters: const [ArabicToEnglishDigitsFormatter()],
                   errorText: badPhone ? strings.accountBadPhone : null,
                   onChanged: (_) => _clear(),
                 ),
