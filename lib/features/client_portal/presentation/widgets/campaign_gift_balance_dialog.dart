@@ -119,6 +119,10 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
   Stream<DocumentSnapshot<Map<String, dynamic>>>? _eventDocStream;
   Timer? _eventRetry;
 
+  /// The campaign as last read. While it is stopped, each new try answers
+  /// «no such document» before the refusal, and that is not a balance.
+  EventModel? _lastEvent;
+
   /// TAG-266: gifts handed out that the campaign document does not show yet.
   late final PendingStock _pendingStock = PendingStock(
     onChanged: () {
@@ -135,6 +139,7 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
     }
     _lastInApp = inApp;
     _lastFirestore = firestore;
+    if (_lastEventId != widget.event.id) _lastEvent = null;
     _lastEventId = widget.event.id;
     if (widget.event.id.isNotEmpty) {
       _eventDocStream = firestore.collection('events').doc(widget.event.id).snapshots(includeMetadataChanges: inApp).handleError((Object e) {
@@ -297,12 +302,13 @@ class _CampaignGiftBalanceDialogState extends ConsumerState<CampaignGiftBalanceD
         child: StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
             stream: eventDocStream,
             builder: (context, eventSnap) {
-              EventModel liveEvent = widget.event;
               if (eventSnap.hasData && eventSnap.data != null && eventSnap.data!.exists) {
                 try {
-                  liveEvent = _pendingStock.apply(EventModel.fromFirestore(eventSnap.data!));
+                  _lastEvent = EventModel.fromFirestore(eventSnap.data!);
                 } catch (_) {}
               }
+              final last = _lastEvent;
+              final EventModel liveEvent = last == null ? widget.event : _pendingStock.apply(last);
 
               // 1. Strictly Canonical Branches from Event definition
               final List<String> canonicalBranches = liveEvent.branchNames
