@@ -667,7 +667,7 @@ class RepReceiptCaptureView extends StatelessWidget {
                   ? null
                   : clear(
                       nameController,
-                      _isAr ? 'مسح اسم العميل' : 'Clear name',
+                      strings.repClearName,
                     ),
             ),
           ),
@@ -693,7 +693,7 @@ class RepReceiptCaptureView extends StatelessWidget {
                   ? null
                   : clear(
                       phoneController,
-                      _isAr ? 'مسح رقم الهاتف' : 'Clear phone',
+                      strings.repClearPhone,
                     ),
             ),
           ),
@@ -784,9 +784,7 @@ class RepReceiptCaptureView extends StatelessWidget {
               top: TashilSpacing.sm,
               start: TashilSpacing.sm,
               child: SummaryLabel(
-                _isAr
-                    ? 'جزء ${selectedPart + 1} من $partCount'
-                    : 'Part ${selectedPart + 1} of $partCount',
+                strings.partOf(selectedPart + 1, partCount),
                 container: cs.inverseSurface,
                 onContainer: cs.onInverseSurface,
               ),

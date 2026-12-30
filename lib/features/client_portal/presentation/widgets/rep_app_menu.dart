@@ -34,11 +34,15 @@ class RepAppMenu extends ConsumerWidget {
     super.key,
     required this.items,
     required this.onChangeBranch,
+    this.byCompany = false,
     this.branchName,
   });
 
   final List<RepMenuItem> items;
   final VoidCallback onChangeBranch;
+
+  /// The change is of the company, not the branch (TAG-279).
+  final bool byCompany;
   final String? branchName;
 
   @override
@@ -49,7 +53,7 @@ class RepAppMenu extends ConsumerWidget {
     final change = RepMenuItem(
       identifier: E2eIds.repChangeCompany,
       icon: Icons.swap_horiz_rounded,
-      label: strings.repChangeCompany,
+      label: byCompany ? strings.repSwitchCompany : strings.repChangeCompany,
       onTap: onChangeBranch,
     );
     // An open drawer alone does not tell Android that the app handles "back",
