@@ -28,7 +28,7 @@ EventModel _campaign({bool isActive = false, bool pausedManually = false, DateTi
       ],
     );
 
-final _now = DateTime(2026, 11, 25, 14);
+final _now = DateTime.utc(2026, 11, 25, 12); // 14:00 in Cairo, on any machine
 
 Iterable<String> _messages(CampaignActivationReview r) => r.warnings.map((w) => w.message);
 
@@ -113,7 +113,7 @@ void main() {
     });
 
     test('off but not paused, future start: turns on on the start day', () {
-      final r = CampaignActivationReview.of(_campaign(start: DateTime(2026, 12, 1)), isNew: false, willBeActive: false, now: _now);
+      final r = CampaignActivationReview.of(_campaign(start: DateTime.utc(2026, 12, 1)), isNew: false, willBeActive: false, now: _now);
       expect(_messages(r).firstWhere((m) => m.contains('هتتفعّل تلقائيًا')), contains('2026-12-01'));
     });
 
