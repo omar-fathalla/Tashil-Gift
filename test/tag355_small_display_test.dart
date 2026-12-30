@@ -181,15 +181,20 @@ void main() {
     });
   }
 
-  for (final width in [320.0, 390.0]) {
-    testWidgets('portal sign-in at $width in Arabic: no text is cut', (t) async {
+  for (final (width, code, action, label) in [
+    (320.0, 'ar', 'تسجيل الدخول', 'الموبايل أو اسم المستخدم'),
+    (390.0, 'ar', 'تسجيل الدخول', 'الموبايل أو اسم المستخدم'),
+    (320.0, 'en', 'Sign In to Portal', 'Mobile or username'),
+    (390.0, 'en', 'Sign In to Portal', 'Mobile or username'),
+  ]) {
+    testWidgets('portal sign-in at $width ($code): no text is cut', (t) async {
       _size(t, Size(width, 1400));
       await t.pumpWidget(ProviderScope(
-        overrides: [localeProvider.overrideWith((ref) => const Locale('ar'))],
+        overrides: [localeProvider.overrideWith((ref) => Locale(code))],
         child: MaterialApp(
           theme: AppTheme.lightTheme,
           home: Directionality(
-            textDirection: TextDirection.rtl,
+            textDirection: code == 'ar' ? TextDirection.rtl : TextDirection.ltr,
             child: PartnerPortalLoginScreen(
                 companySlug: 'acme', requiredRole: PartnerPortalRole.agencyOps, onAuthenticated: (_) {}),
           ),
@@ -197,10 +202,10 @@ void main() {
       ));
       await _settle(t);
       final button = find.descendant(
-          of: find.byWidgetPredicate((w) => w is FilledButton), matching: find.text('تسجيل الدخول'));
+          of: find.byWidgetPredicate((w) => w is FilledButton), matching: find.text(action));
       expect(button, findsOneWidget);
-      expect(find.text('تسجيل الدخول'), findsOneWidget); // the test flows tap it by its text
-      for (final f in [button, find.text('الموبايل أو اسم المستخدم')]) {
+      expect(find.text(action), findsOneWidget); // the test flows tap it by its text
+      for (final f in [button, find.text(label)]) {
         final p = t.renderObject<RenderParagraph>(find.descendant(of: f, matching: find.byType(RichText)));
         expect(p.didExceedMaxLines, isFalse);
         expect(p.size.width + 0.5, greaterThanOrEqualTo(p.getMaxIntrinsicWidth(double.infinity)));

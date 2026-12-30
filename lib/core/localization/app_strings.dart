@@ -1911,7 +1911,7 @@ class AppStrings {
         'approve' => _t(ar: 'موافقة على $who', en: 'Approved $who', hi: '$who स्वीकृत'),
         'reject' => _t(ar: 'رفض طلب $who', en: 'Refused $who', hi: '$who अस्वीकृत'),
         'update' => _t(ar: 'تعديل صلاحيات $who', en: 'Changed access of $who', hi: '$who की अनुमति बदली'),
-        'updateBranches' => _t(ar: 'تعديل فروع $who', en: 'Changed branches of $who', hi: '$who की शाखाएँ बदलीं'),
+        'updateBranches' => _t(ar: 'تعديل بيانات $who', en: 'Changed details of $who', hi: '$who का विवरण बदला'),
         'disable' => _t(ar: 'إيقاف $who', en: 'Stopped $who', hi: '$who को रोका'),
         'enable' => _t(ar: 'رجوع $who', en: 'Brought back $who', hi: '$who को वापस लाया'),
         'resetPassword' => _t(ar: 'كلمة سر جديدة لـ $who', en: 'New password for $who', hi: '$who के लिए नया पासवर्ड'),
