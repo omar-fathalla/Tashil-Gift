@@ -19,6 +19,7 @@ import '../../../core/utils/screen_wake_lock.dart';
 import '../../../core/services/rep_campaign_source.dart';
 import '../../../core/services/receipt_scan_scope.dart';
 import '../../../core/utils/receipt_branch_resolver.dart';
+import '../../../core/utils/store_code_branch_resolver.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
@@ -2942,6 +2943,11 @@ class _ClientReceiptUploadScreenState
           ref
               .read(retailChainsServiceProvider)
               .stageBranchEnrichment(
+                branchId: StoreCodeBranchResolver.campaignBranchId(
+                  result.receiptNumber,
+                  result.storeId,
+                  primaryTargetEvent.branchIds,
+                ),
                 chainName: result.storeChainDetected.isNotEmpty
                     ? result.storeChainDetected
                     : primaryTargetEvent.retailChainName,

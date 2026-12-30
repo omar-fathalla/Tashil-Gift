@@ -111,6 +111,15 @@ class StoreCodeBranchResolver {
     return idx.length == 1 ? idx.first : null;
   }
 
+  /// TAG-343: campaign branch id from the store code alone (the receipt
+  /// number, then the printed store number), never from a read name. '' when
+  /// no single branch owns it.
+  static String campaignBranchId(String receiptNumber, String storeId, List<String> branchIds) {
+    final code = defaultStoreCode(receiptNumber);
+    final i = _campaignIndexOfCode(code.isNotEmpty ? code : printedStoreCode(storeId), branchIds);
+    return i == null ? '' : branchIds[i].trim();
+  }
+
   /// 2.0.170: campaign branch name for the store code in [receiptNumber],
   /// using the campaign's aligned branchIds/branchNames. Works without any
   /// branch docs (e.g. when loading them timed out). Null when no unique hit.
