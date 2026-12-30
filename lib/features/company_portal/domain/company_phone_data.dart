@@ -259,7 +259,7 @@ class CompanyPhoneData {
           return CampaignReport.fromReceipts(
             filter?.split(ofDay).mine ?? ofDay,
             portalBranch: filter,
-            portalIndex: index,
+            index: index,
             isAr: isAr,
             isHi: false,
             companyOnly: true,
@@ -273,7 +273,7 @@ class CompanyPhoneData {
         return CampaignReport.fromSummary(
           filter == null ? rows : DailySummary.split(rows, filter).mine,
           portalBranch: filter,
-          portalIndex: index,
+          index: index,
           isAr: isAr,
           isHi: false,
           companyOnly: true,

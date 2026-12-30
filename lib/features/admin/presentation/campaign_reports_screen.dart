@@ -30,7 +30,6 @@ import '../../../core/widgets/m3_button_groups.dart';
 import '../../../core/widgets/m3_list_tile.dart';
 import '../domain/event_model.dart';
 import '../../../core/utils/file_download_helper.dart';
-import '../../../core/utils/arabic_numbers_utils.dart';
 import '../../../core/utils/slug_utils.dart';
 import '../../../core/utils/branch_chain_resolver.dart';
 import '../../../core/widgets/portal_screen_header_card.dart';
@@ -88,6 +87,30 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
   /// Names each receipt's branch by its certain id in the brand portal, so
   /// «سموحة» and «سموحة ميني» stay two branches (TAG-156).
   PortalBranchIndex? _portalIndex;
+
+  /// TAG-341: the same index built here for the admin dashboard, which has no
+  /// portal scope. Kept apart from [_portalIndex], which also decides how a
+  /// receipt with no printed chain is counted.
+  PortalBranchIndex? _ownIndex;
+
+  PortalBranchIndex? get _branchIndex => _portalIndex ?? _ownIndex;
+
+  /// The campaigns the index is built from: the company's, as in its portal,
+  /// so a branch keeps the same name in both.
+  void _ensureOwnIndex(List<EventModel> scopedEvents, List<BranchModel> dbBranches) {
+    if (_portalIndex != null) return;
+    final selected = _selectedEvent;
+    final events = selected == null
+        ? scopedEvents
+        : [
+            for (final e in scopedEvents)
+              if (e.id == selected.id || (e.companySlug.isNotEmpty && e.companySlug == selected.companySlug)) e,
+            if (scopedEvents.every((e) => e.id != selected.id)) selected,
+          ];
+    final chains = PortalBranchIndex.chainBranchesFrom(events, dbBranches);
+    if (_ownIndex?.signature == PortalBranchIndex.signatureOf(events, chains)) return;
+    _ownIndex = PortalBranchIndex.build(events, chainBranches: chains);
+  }
 
   @override
   void didChangeDependencies() {
@@ -280,7 +303,7 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
 
       if (_branchesStream == null || force) {
         try {
-          _branchesStream = ref.read(retailChainsServiceProvider).getAllBranchesStream();
+          _branchesStream = ref.read(retailChainsServiceProvider).getAllBranchesStream(withDuplicates: true);
         } catch (_) {
           _branchesStream = Stream.value([]);
         }
@@ -683,13 +706,14 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
     required bool effectiveFilterCompanyOnly,
     required String productSortBy,
   }) {
+    _ensureOwnIndex(scopedEvents, dbBranches);
     final firstId = filteredTransactions.isNotEmpty ? filteredTransactions.first.id : '';
     final lastId = filteredTransactions.isNotEmpty ? filteredTransactions.last.id : '';
     final dateFilterKey = _isAllDays
         ? 'all_days'
         : '${_selectedDate.year}_${_selectedDate.month}_${_selectedDate.day}';
     final cacheKey =
-        '${filteredTransactions.length}_${firstId}_${lastId}_${productSortBy}_${effectiveFilterCompanyOnly}_${_selectedEvent?.id}_${dateFilterKey}_${isAr}_${_freshness.revision}_${_portalBranch?.cacheKey ?? ''}_${_portalIndex?.signature.hashCode}_${summaryRows != null}';
+        '${filteredTransactions.length}_${firstId}_${lastId}_${productSortBy}_${effectiveFilterCompanyOnly}_${_selectedEvent?.id}_${dateFilterKey}_${isAr}_${_freshness.revision}_${_portalBranch?.cacheKey ?? ''}_${_branchIndex?.signature.hashCode}_${summaryRows != null}';
 
     if (_cachedMetrics != null && _lastMetricsCacheKey == cacheKey) {
       return _cachedMetrics!;
@@ -699,7 +723,7 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
       return _cachedMetrics = CampaignReport.fromSummary(
         summaryRows,
         portalBranch: _portalBranch,
-        portalIndex: _portalIndex,
+        index: _branchIndex,
         isAr: isAr,
         isHi: isHi,
         companyOnly: effectiveFilterCompanyOnly,
@@ -707,18 +731,15 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
       );
     }
 
-    final allKnownBranches = _selectedEvent != null
-        ? _selectedEvent!.branchNames
-        : scopedEvents.expand((e) => e.branchNames).toSet().toList();
     return _cachedMetrics = CampaignReport.fromReceipts(
       filteredTransactions,
       portalBranch: _portalBranch,
-      portalIndex: _portalIndex,
+      index: _branchIndex!,
+      inPortal: _portalIndex != null,
       isAr: isAr,
       isHi: isHi,
       companyOnly: effectiveFilterCompanyOnly,
       productSortBy: productSortBy,
-      printedBranch: (raw) => _normalizeBranchName(raw, allKnownBranches, isAr, dbBranches: dbBranches),
     );
   }
 
@@ -1018,134 +1039,6 @@ class _CampaignReportsScreenState extends ConsumerState<CampaignReportsScreen>
       isMobile: isMobile,
       actions: const [],
     );
-  }
-
-
-
-  // ---------------------------------------------------------------------------
-  // Canonical Branch Name Normalization Helpers
-  // ---------------------------------------------------------------------------
-  static String _normalizeBranchName(
-    String rawBranch,
-    List<String> canonicalBranches,
-    bool isAr, {
-    List<BranchModel> dbBranches = const [],
-  }) {
-    final clean = rawBranch.trim();
-    if (clean.isEmpty) return isAr ? 'فرع غير محدد' : 'Unspecified Branch';
-
-    // 1. Direct match against campaign canonical branches
-    for (final canonical in canonicalBranches) {
-      if (_isBranchMatch(clean, canonical)) {
-        return canonical;
-      }
-    }
-
-    // 2. Resolve via dbBranches by code, storeId, or branchName
-    if (dbBranches.isNotEmpty) {
-      final englishClean = clean.toEnglishDigits();
-
-      // Extract candidate codes (e.g. from "Store: 418", "فرع كود 418", "كود 418", "418")
-      final candidateCodes = <String>{};
-      final codeMatches = RegExp(
-        r'(?:store|كود|فرع|pos)?[\s:]*([0-9a-zA-Z\-]+)',
-        caseSensitive: false,
-      ).allMatches(englishClean);
-
-      for (final m in codeMatches) {
-        final val = m.group(1)?.trim();
-        if (val != null &&
-            val.isNotEmpty &&
-            val.toLowerCase() != 'فرع' &&
-            val.toLowerCase() != 'كود' &&
-            val.toLowerCase() != 'store' &&
-            val.toLowerCase() != 'pos') {
-          candidateCodes.add(val.toLowerCase());
-        }
-      }
-
-      final digitMatch = RegExp(r'\b\d+\b').firstMatch(englishClean);
-      if (digitMatch != null) {
-        candidateCodes.add(digitMatch.group(0)!);
-      }
-
-      for (final branch in dbBranches) {
-        final bCode = branch.branchCode.trim().toLowerCase().toEnglishDigits();
-        final storeId = (branch.receiptSignature?.storeId ?? '').trim().toLowerCase().toEnglishDigits();
-        final bName = branch.branchName.trim();
-
-        bool isCodeMatched = false;
-        if (candidateCodes.isNotEmpty) {
-          if (bCode.isNotEmpty && bCode != '0' && bCode != 'def' && candidateCodes.contains(bCode)) {
-            isCodeMatched = true;
-          }
-          if (storeId.isNotEmpty && storeId != '0' && candidateCodes.contains(storeId)) {
-            isCodeMatched = true;
-          }
-        }
-
-        if (isCodeMatched || _isBranchMatch(clean, bName)) {
-          // If this DB branch matches one of the canonical branches in the event, return that canonical branch
-          for (final canonical in canonicalBranches) {
-            if (_isBranchMatch(bName, canonical) ||
-                (bCode.isNotEmpty && canonical.toEnglishDigits().contains(bCode)) ||
-                (storeId.isNotEmpty && canonical.toEnglishDigits().contains(storeId))) {
-              return canonical;
-            }
-          }
-          return _standardizeBranchName(bName);
-        }
-      }
-    }
-
-    // 3. Fallback: normalize store code variations if unmatched (e.g. "Store: 418" / "فرع 418 :Store" -> "فرع كود 418")
-    final englishDigitsStr = clean.toEnglishDigits();
-    final codeRegex = RegExp(r'(?:store|كود|فرع|pos)[\s:]*(\d+)|(\d+)[\s:]*(?:store|كود|فرع|pos)', caseSensitive: false);
-    final match = codeRegex.firstMatch(englishDigitsStr);
-    if (match != null) {
-      final codeNum = match.group(1) ?? match.group(2);
-      if (codeNum != null && codeNum.isNotEmpty) {
-        // Check if any canonical branch contains this code
-        for (final canonical in canonicalBranches) {
-          if (canonical.toEnglishDigits().contains(codeNum)) {
-            return canonical;
-          }
-        }
-        return 'فرع كود $codeNum';
-      }
-    }
-
-    // 4. Standardize formatting
-    return _standardizeBranchName(clean);
-  }
-
-  static bool _isBranchMatch(String a, String b) {
-    final normA = _cleanBranchForComparison(a);
-    final normB = _cleanBranchForComparison(b);
-    if (normA.isEmpty || normB.isEmpty) return false;
-    return normA == normB || normA.contains(normB) || normB.contains(normA);
-  }
-
-  static String _cleanBranchForComparison(String s) {
-    String str = s.toLowerCase().trim();
-    str = str.replaceAll(RegExp(r'[\u064B-\u065F]'), ''); // diacritics
-    str = str.replaceAll(RegExp(r'[أإآ]'), 'ا');
-    str = str.replaceAll('ة', 'ه');
-    str = str.replaceAll('ى', 'ي');
-    str = str.replaceAll(RegExp(r'\(.*?\)'), ''); // remove city in parentheses
-    str = str.replaceAll(RegExp(r'^(فرع|branch|مفرع)\s+'), ''); // remove prefix
-    str = str.replaceAll(RegExp(r'\s+'), ' ').trim();
-    return str;
-  }
-
-  static String _standardizeBranchName(String raw) {
-    String clean = raw.trim();
-    if (!clean.startsWith('فرع ') &&
-        !clean.toLowerCase().startsWith('branch ') &&
-        !clean.startsWith('سلسلة ')) {
-      return 'فرع $clean';
-    }
-    return clean;
   }
 
   // ---------------------------------------------------------------------------

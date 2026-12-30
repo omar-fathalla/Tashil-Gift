@@ -67,7 +67,7 @@ abstract final class CampaignReport {
   static CampaignReportNumbers fromSummary(
     List<DailySummaryRow> rows, {
     required PortalBranchFilter? portalBranch,
-    required PortalBranchIndex? portalIndex,
+    required PortalBranchIndex? index,
     required bool isAr,
     required bool isHi,
     required bool companyOnly,
@@ -90,7 +90,7 @@ abstract final class CampaignReport {
       accepted += r.accepted;
       rejected += r.rejected;
       sales += r.sales;
-      final branch = portalBranch?.branch.name ?? branchLabel(r.branch, portalIndex, isAr: isAr);
+      final branch = portalBranch?.branch.name ?? branchLabel(r.branch, index, isAr: isAr);
       add(branches, branch, r.accepted, r.sales);
       var unnamed = r.accepted;
       var unnamedSales = r.sales;
@@ -135,17 +135,19 @@ abstract final class CampaignReport {
             if (DailySalesAggregationService.dayOf(d.data() as Map<String, dynamic>) == day) d,
         ];
 
-  /// [printedBranch] names a receipt's branch where there is no branch index
-  /// (the admin dashboard).
+  /// A receipt's branch is the one the company portal counts it in (TAG-193,
+  /// TAG-341): the saved id, the store code, then the full name; never part of
+  /// a name. [inPortal] is false on the admin dashboard, where a receipt with
+  /// no printed chain is read by its printed branch.
   static CampaignReportNumbers fromReceipts(
     List<QueryDocumentSnapshot> receipts, {
     required PortalBranchFilter? portalBranch,
-    required PortalBranchIndex? portalIndex,
+    required PortalBranchIndex index,
     required bool isAr,
     required bool isHi,
     required bool companyOnly,
     required String productSortBy,
-    String Function(String rawBranch)? printedBranch,
+    bool inPortal = true,
   }) {
     int totalScans = receipts.length;
     int acceptedInvoices = 0;
@@ -165,12 +167,9 @@ abstract final class CampaignReport {
         final spendVal = (data['target_company_total'] ?? data['total_value'] as num?)?.toDouble() ?? 0.0;
         totalSalesVolume += spendVal;
 
-        // Smart Branch aggregation with canonical matching & deduplication
         final rawBranch = (data['branch_detected'] ?? data['branchName'] ?? data['store_chain_detected'] ?? '').toString().trim();
         final effectiveBranch = portalBranch?.branch.name ??
-            (portalIndex != null
-                ? branchLabel(portalIndex.companyBranchOf(data), portalIndex, isAr: isAr)
-                : printedBranch?.call(rawBranch) ?? rawBranch);
+            branchLabel(index.companyBranchOf(data), index, isAr: isAr);
         if (!branchStatsMap.containsKey(effectiveBranch)) {
           branchStatsMap[effectiveBranch] = ReportBranchStat(branchName: effectiveBranch);
         }
@@ -179,8 +178,10 @@ abstract final class CampaignReport {
 
         // Smart Retail Chain Consolidation
         final printedChain = DailySalesAggregationService.chainOf(data);
-        final rawStoreChain = printedChain.isEmpty && portalIndex == null ? rawBranch : printedChain;
-        final canonicalChain = ChainProductsIntelligenceService.normalizeRetailChain(rawStoreChain.isNotEmpty ? rawStoreChain : effectiveBranch);
+        final rawStoreChain = printedChain.isEmpty && !inPortal ? rawBranch : printedChain;
+        final canonicalChain = ChainProductsIntelligenceService.normalizeRetailChain(
+          rawStoreChain.isNotEmpty ? rawStoreChain : (inPortal ? effectiveBranch : branchLabel(null, index, isAr: isAr)),
+        );
         if (!chainStatsMap.containsKey(canonicalChain)) {
           chainStatsMap[canonicalChain] = ReportBranchStat(branchName: canonicalChain);
         }
