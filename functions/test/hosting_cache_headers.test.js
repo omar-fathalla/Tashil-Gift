@@ -45,6 +45,7 @@ const ORIGINAL_SOURCES = [
   "fonts/**",
   // TAG-320: no referrer and no search results; no Cache-Control.
   "/join/**",
+  "/account/**",
 ];
 
 /**

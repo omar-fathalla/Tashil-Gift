@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/services.dart' show AutofillHints, TextInput;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/design/tokens.dart';
 import '../../../core/design/widgets/loading_indicator.dart';
@@ -10,6 +11,8 @@ import '../../../core/design/widgets/text_fields.dart';
 import '../../../core/localization/app_strings.dart';
 import '../../../core/services/e2e_semantics.dart';
 import '../../../core/utils/arabic_numbers_utils.dart';
+import '../../../core/config/app_env.dart';
+import '../../client_portal/domain/rep_entry.dart' show kRepLinkHosts;
 import '../../client_portal/presentation/widgets/rep_message.dart';
 import '../../client_portal/presentation/widgets/rep_app_page.dart';
 import '../domain/account_controller.dart';
@@ -56,6 +59,7 @@ class _AccountSignInFormState extends ConsumerState<AccountSignInForm> {
   bool _hidden = true;
   bool _busy = false;
   bool _newAccount = false;
+  bool _pageFailed = false;
   AccountException? _error;
 
   /// The real type of the account, after a right password only.
@@ -91,8 +95,11 @@ class _AccountSignInFormState extends ConsumerState<AccountSignInForm> {
 
   void _clear() {
     if (!mounted) return;
-    if (_error == null && _other == null && !_newAccount) return;
+    if (_error == null && _other == null && !_newAccount && !_pageFailed) {
+      return;
+    }
     setState(() {
+      _pageFailed = false;
       _error = null;
       _other = null;
       _newAccount = false;
@@ -126,6 +133,7 @@ class _AccountSignInFormState extends ConsumerState<AccountSignInForm> {
     FocusScope.of(context).unfocus();
     setState(() {
       _busy = true;
+      _pageFailed = false;
       _error = null;
       _other = null;
       _newAccount = false;
@@ -155,9 +163,26 @@ class _AccountSignInFormState extends ConsumerState<AccountSignInForm> {
     return null;
   });
 
+  static String get _passwordPage =>
+      '${kRepLinkHosts[AppEnv.current]!.first}/account/password';
+
+  /// TAG-328: the web page sends the phone code. A phone sign-in never runs in
+  /// the app, so it can never take the place of the rep's session.
+  Future<void> _forgot() async {
+    var opened = false;
+    try {
+      opened = await launchUrl(
+        Uri.parse('https://$_passwordPage'),
+        mode: LaunchMode.externalApplication,
+      );
+    } catch (_) {}
+    if (mounted) setState(() => _pageFailed = !opened);
+  }
+
   @override
   Widget build(BuildContext context) {
     final strings = AppStrings.of(ref);
+    final deleted = widget.account.deleted;
     final error = _error;
     final other = _other;
     final badPhone = error?.problem == AccountProblem.badPhone;
@@ -183,6 +208,13 @@ class _AccountSignInFormState extends ConsumerState<AccountSignInForm> {
       body: '',
       choices: AccountChoices(account: widget.account, enabled: !_busy),
       children: [
+        if (deleted != null) ...[
+          RepMessage(
+            deleted ? strings.accountDeleted : strings.accountClosing,
+            isError: false,
+          ),
+          const SizedBox(height: TashilSpacing.lg),
+        ],
         AutofillGroup(
           child: Column(
             children: [
@@ -232,6 +264,18 @@ class _AccountSignInFormState extends ConsumerState<AccountSignInForm> {
             ],
           ),
         ),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: Semantics(
+            identifier: E2eIds.accountForgot,
+            child: TextButton(
+              key: const ValueKey(E2eIds.accountForgot),
+              onPressed: _busy ? null : _forgot,
+              child: Text(strings.accountForgot),
+            ),
+          ),
+        ),
+        if (_pageFailed) RepMessage(strings.accountOpenPage(_passwordPage)),
         if (error != null && !badPhone) ...[
           const SizedBox(height: TashilSpacing.md),
           RepMessage(accountErrorText(strings, error)),

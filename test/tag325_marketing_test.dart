@@ -88,7 +88,10 @@ class _Backend implements AccountBackend {
   Future<String?> sessionCompany() async => null;
 
   @override
-  Future<Map<dynamic, dynamic>> call(Map<String, Object?> data) async {
+  Future<Map<dynamic, dynamic>> call(
+    Map<String, Object?> data, {
+    String to = '',
+  }) async {
     if (sessionError != null) throw AccountException.from(sessionError!);
     return switch (data['action']) {
       'login' => {..._profile, 'customToken': 'person'},

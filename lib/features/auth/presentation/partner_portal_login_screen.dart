@@ -1,12 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/localization/locale_provider.dart';
 import '../../../core/services/e2e_semantics.dart';
 import '../../../core/services/firebase_service.dart';
 import '../../../core/services/partner_portal_auth_service.dart';
 import '../../../core/widgets/tashil_gift_logo.dart';
+
+/// web/join.js reads `to` and accepts only a portal of the same site.
+Uri portalPasswordPage(Uri here) => here
+    .resolve('/account/password')
+    .replace(queryParameters: {'to': here.path});
 
 /// Material Design 3 Auth Guard for Partner Portals:
 /// - Brand Executive Portal (`/portal/:slug`, `/p/:slug`, `/brand/:slug`, `/company/:slug`)
@@ -264,6 +270,11 @@ class _PartnerPortalLoginScreenState extends ConsumerState<PartnerPortalLoginScr
         _isSubmitting = false;
       });
     }
+  }
+
+  /// TAG-328: for an account with a mobile number; the page comes back here.
+  void _forgotPassword() {
+    launchUrl(portalPasswordPage(Uri.base), webOnlyWindowName: '_self').ignore();
   }
 
   @override
@@ -570,7 +581,7 @@ class _PartnerPortalLoginScreenState extends ConsumerState<PartnerPortalLoginScr
                       ),
                       const SizedBox(height: 20),
 
-                      // Submit Button
+                      // Submit Button (the forgotten password is under it)
                       SizedBox(
                         height: 50,
                         child: FilledButton.icon(
@@ -598,6 +609,11 @@ class _PartnerPortalLoginScreenState extends ConsumerState<PartnerPortalLoginScr
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                           ),
                         ),
+                      ),
+                      const SizedBox(height: 8),
+                      TextButton(
+                        onPressed: _isSubmitting ? null : _forgotPassword,
+                        child: Text(isAr ? 'نسيت كلمة السر' : 'Forgot password'),
                       ),
                     ],
                   ),

@@ -29,8 +29,11 @@ abstract class AccountBackend {
   /// cannot tell now.
   Future<String?> sessionCompany();
 
-  /// `portalSession`. Throws [AccountException] only.
-  Future<Map<dynamic, dynamic>> call(Map<String, Object?> data);
+  /// `portalSession`, or the callable [to]. Throws [AccountException] only.
+  Future<Map<dynamic, dynamic>> call(
+    Map<String, Object?> data, {
+    String to = 'portalSession',
+  });
 
   Future<void> signIn(String customToken);
   Future<void> signOut();
@@ -117,7 +120,10 @@ class FirebaseAccountBackend implements AccountBackend {
   };
 
   @override
-  Future<Map<dynamic, dynamic>> call(Map<String, Object?> data) async {
+  Future<Map<dynamic, dynamic>> call(
+    Map<String, Object?> data, {
+    String to = 'portalSession',
+  }) async {
     try {
       if (data['action'] != 'login') {
         final user = _auth.currentUser;
@@ -135,7 +141,7 @@ class FirebaseAccountBackend implements AccountBackend {
       }
       final result = await _functions
           .httpsCallable(
-            'portalSession',
+            to,
             options: HttpsCallableOptions(timeout: const Duration(seconds: 20)),
           )
           .call<dynamic>(data);

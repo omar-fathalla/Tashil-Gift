@@ -97,9 +97,30 @@ test("both languages have the same texts", () => {
   assert.equal(page.pickLanguage([undefined]), "ar");
 });
 
+test("TAG-328: the account pages open the same file, closed the same way", () => {
+  assert.equal(page.modeFromPath("/account/password"), "password");
+  assert.equal(page.modeFromPath("/account/delete/"), "delete");
+  for (const p of [LINK, "/account", "/account/other", "/account/delete/x", "/x/account/delete"]) assert.equal(page.modeFromPath(p), "join", p);
+  for (const p of ["/account/password", "/account/delete"]) {
+    const first = hosting.rewrites.find((r) => (r.source ? minimatch(p, r.source) : new RegExp(r.regex).test(p)));
+    assert.equal(first.destination, "/join.html");
+    const own = hosting.headers.filter((h) => h.source === "/account/**").flatMap((h) => h.headers);
+    assert.deepEqual(own, hosting.headers.find((h) => h.source === "/join/**").headers);
+  }
+});
+
+test("TAG-328: the way back stays on this site's portals", () => {
+  for (const ok of ["/portal/512", "/ops/coca-cola", "/ep/Ab_9"]) assert.equal(page.backPath(`?to=${encodeURIComponent(ok)}`), ok);
+  for (const bad of ["", "//evil.com", "/portal//evil.com", "https://evil.com/portal/5", "/portal/5?x=1", "/admin", "javascript:alert(1)", "/portal/../x", "/portal/5\n"]) {
+    assert.equal(page.backPath(`?to=${encodeURIComponent(bad)}`), "", bad);
+  }
+});
+
 test("a known error has its own message; anything else is try again", () => {
   assert.equal(page.errorKind({ code: "auth/user-disabled" }), "locked");
   assert.equal(page.errorKind({ code: "functions/unauthenticated", details: { reason: "phone_required" } }), "stale");
+  assert.equal(page.errorKind({ code: "appCheck/throttled" }), "browser");
+  assert.equal(page.errorKind({ code: "appCheck/fetch-network-error" }), "net");
   assert.equal(page.errorKind({ code: "functions/unauthenticated" }), "browser"); // no App Check token
   assert.equal(page.errorKind({ code: "functions/resource-exhausted", details: { reason: "throttled" } }), "busy");
   for (const e of [undefined, {}, { code: "auth/something-new" }, { code: "functions/internal", details: { reason: "new" } }]) {

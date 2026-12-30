@@ -569,11 +569,12 @@ exports.setPortalCredentials = onCall(
 // setPortalCredentials, because the phone builds of the admin cannot mint tokens.
 const { portalInviteHandler, portalJoinHandler } = require("./portal_join");
 const { portalApprovalsHandler } = require("./portal_approvals");
+const { isSelfAction, portalSelfHandler } = require("./portal_self");
 const { portalInviteOrigin } = require("./env_config");
 const portalAdminOptions = { region: "us-central1", memory: "256MiB", enforceAppCheck: false };
 exports.portalJoin = onCall(
   { region: "us-central1", memory: "256MiB", enforceAppCheck: true },
-  (request) => portalJoinHandler(db, request, { auth: admin.auth() }),
+  (request) => (isSelfAction(request) ? portalSelfHandler : portalJoinHandler)(db, request, { auth: admin.auth() }),
 );
 // TAG-324: the app's sign-in for people with an account of their own.
 const { portalSessionHandler } = require("./portal_session");

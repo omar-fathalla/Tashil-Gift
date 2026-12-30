@@ -119,6 +119,7 @@ docs/                 # التوثيق المرجعي (عربي)
 | `/ep/<eventId>`, `/event-portal/` | بوابة عمليات مقفولة على حملة واحدة |
 | مسار فاضي بعد البادئة | `CampaignSuspendedScreen` |
 | `/join/<token>` | مش Flutter: صفحة `web/join.html` لوحدها (TAG-320، تحت) |
+| `/account/password`, `/account/delete` | نفس صفحة `web/join.html` (TAG-328، تحت) |
 | `EmulatorFixtureGiftClaimScreen.route`, `EmulatorMissingLedgerProbeScreen.route` | شاشات اختبار للـ emulator بس |
 
 **أبلكيشن المناديب (TAG-239، أندرويد على dev بس لحد دلوقتي):** نقطة تشغيل لوحدها `lib/main_rep.dart` فيها شاشات المندوب بس؛ ما تعملش import منها لشاشة أدمن أو بوابة (`test/tag239_rep_app_test.dart` بيفشل). `RepHomePage` بيفتح الدخول بكود الفرع (TAG-270، تحت). `RepStartScreen` (كود الشركة أو لينك المندوب) بقى في نسخة dev بس (`allowLink`)، والقراية كلها في `parseRepEntry` (`features/client_portal/domain/rep_entry.dart`، والمواقع المقبولة لكل بيئة في `kRepLinkHosts`). الاختيار بيتحفظ على الموبايل (`RepEntryStore`) بعد ما الحملة تفتح صح بس. شاشة المندوب نفسها مشتركة مع الويب، واللي بيزيد في الأبلكيشن بس (زرار «تغيير الشركة»، وفتحة من غير نت ما بتتحسبش «مفيش حملة») جاي من `RepAppHost` وقيمته null على الويب. الجلسة من `startRepAppSession`: نفس الـ uid طول ما الأبلكيشن متسطّب. لون الأبلكيشن بنفسجي Material 3 الافتراضي (`baselineSeed` من الـ kit، قرار محمد)، ولينك الويب بلونه زي ما هو.
@@ -174,6 +175,8 @@ docs/                 # التوثيق المرجعي (عربي)
 **فحص الجهاز بدري (TAG-254):** على روابط المندوب بس، `flutter_bootstrap.js` بيطلب سكريبت reCAPTCHA (`enterprise.js?render=explicit`، نفس اللي Firebase بيطلبه لـ App Check) بعد ما الملفات الكبيرة تنزل من Cloudflare وقبل ما التطبيق يشتغل، وFirebase بيستعمل الموجود. من غير أي انتظار، ولو فشل Firebase بيحمّل بتاعه. في `fallback`/`skipped`/`site` مش بيتطلب بدري علشان ما ياخدش من سرعة تنزيل `main.dart.js`. `REP_ROOTS` لازم تفضل زي `kRepLinkRoots` (تست بيقارنهم).
 
 **صفحة الدعوة `/join/<token>` (TAG-320):** اللينك اللي السوبر أدمن بيبعته واتساب بيفتح `web/join.html` و`web/join.js` (HTML وJS بس، من غير Flutter ولا `sharePreview`، فلينك المندوب ما بيزيدش حاجة). الاسم والموبايل وكلمة السر، ثم كود SMS مرة واحدة، ثم انتظار الموافقة، وكله من `portalJoin`. الصفحة بتشغّل Firebase app اسمه `join` والدخول في الذاكرة بس، فجلسة الأدمن أو المندوب في نفس المتصفح ما بتتغيرش، ولازم تفضل `initializeAuth` مش `getAuth` (التاني بيطلب `apis.google.com` والـ CSP بيمنعه). مفتاح App Check لكل مشروع مكتوب في `join.js` (`appCheckKey`)، ولو اتغيّر في التطبيق لازم يتغيّر هناك. الألوان من `baselineSeed` و`test/tag320_join_colors_test.dart` بيقارنها. معاينة اللينك ثابتة ومن غير اسم الشركة. الرحلة كلها على الـ emulators: `tool/e2e/join_page.mjs --run` (الأوامر في أول الملف). عمرها ما تشتغل قبل ما `portalJoin` يتنشر.
+
+**«نسيت كلمة السر» و«حذف الحساب» (TAG-328):** `/account/password` و`/account/delete` من نفس `join.html` و`join.js`، بكود SMS عمره 10 دقايق بالكتير، والكود لوحده ما بيدّيش أي صلاحية. السيرفر `functions/portal_self.js` (من `portalJoin`: `resetPassword` و`deleteSelf`). (1) كلمة سر جديدة = `credVersion` + 1 وكل الجلسات بتتقفل، وبتفتح كمان قفل المحاولات الغلط لنفس الرقم والـ IP بس. اللي بيعدّل أرصدة (`ops` على أي شركة) بيترفض (`ask_admin`): كلمة سره من السوبر أدمن بس. (2) الحذف بيستعمل `removePerson` بتاع السوبر أدمن: بيتمسح الرقم والـ hash والصلاحيات وحساب Firebase، والاسم بيفضل في سجل الشغل من غير الرقم. لو وقف في النص بيرجع `finished: false` والحساب مقفول، والسوبر أدمن يكمّله. من الأبلكيشن الحذف بجلسة الشخص وكلمة السر. (3) الأبلكيشن عمره ما يعمل دخول بالموبايل: «نسيت السر؟» بيفتح صفحة الويب في المتصفح، علشان الـ uid بتاع المندوب ما يتلمسش. ومن دخول البوابة اللينك فيه `?to=` علشان يرجع لنفس البوابة. الترتيب: functions ثم Hosting ثم الأبلكيشن.
 
 Hosting rewrites (`firebase.json`): `/waha/**` ← `wahaProxy`، روابط المشاركة والبوابات ← `sharePreview` (OpenGraph)، والباقي ← `index.html`.
 
@@ -490,7 +493,7 @@ Hosting rewrites (`firebase.json`): `/waha/**` ← `wahaProxy`، روابط ال
 | `partnerPortalInfo` / `partnerPortalLogin` | callable | بيانات البوابة العامة / الدخول (hash من `portal_secrets`) وإصدار custom token |
 | `setPortalCredentials` | callable (أدمن بس، App Check monitored) | TAG-70: `status` / `set` (باسورد جديد يرجع مرة واحدة، تغيير اليوزر، تفعيل يوزر الحملة) / `disable`، مع `revokeRefreshTokens` |
 | `portalInvite` / `portalApprovals` | callable (`super_admin` بس) | TAG-319: لينكات الدعوة (`create`/`stop`/`list`)، وطلبات الأشخاص وحساباتهم (`list`/`approve`/`reject`/`people`/`update`/`disable`/`enable`/`resetPassword`/`remove`/`log`) |
-| `portalJoin` | callable عام (App Check إجباري) | TAG-319: صفحة الدعوة (`open`/`submit`/`status`) |
+| `portalJoin` | callable عام (App Check إجباري) | TAG-319: صفحة الدعوة (`open`/`submit`/`status`). TAG-328: `resetPassword`/`deleteSelf` (`portal_self.js`) |
 | `portalSession` | callable (App Check إجباري) | TAG-324: دخول الأبلكيشن لصاحب الحساب: `login` (الموبايل وكلمة السر)، `companies` (الصلاحية من جديد)، `open` (token لشركة واحدة، أو لتسويق الفرع) |
 | `marketingView` | callable | TAG-323: كل اللي تسويق الفرع بيشوفه: `campaigns`، `receipts`، `receipt`، `spend` لفرعه بس. قراية بس |
 | `sendWinnerWhatsApp` | callable | رسالة الفائز |

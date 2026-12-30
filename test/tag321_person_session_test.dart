@@ -165,5 +165,10 @@ void main() {
     ));
     await tester.pump(const Duration(seconds: 1));
     expect(find.textContaining(RegExp('Mobile number or username|رقم الموبايل أو اسم المستخدم')), findsOneWidget);
+    expect(find.text('نسيت كلمة السر'), findsOneWidget);
+    expect(
+      portalPasswordPage(Uri.parse('https://x.web.app/ops/acme?a=1')).toString(),
+      'https://x.web.app/account/password?to=%2Fops%2Facme',
+    );
   });
 }
