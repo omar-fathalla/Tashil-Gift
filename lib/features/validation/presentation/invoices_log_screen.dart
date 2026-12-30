@@ -13,6 +13,7 @@ import 'package:intl/intl.dart' hide TextDirection;
 import 'package:csv/csv.dart';
 import 'package:fl_chart/fl_chart.dart';
 
+import '../domain/campaign_menu_count.dart';
 import '../../company_portal/domain/portal_branch_filter.dart';
 import '../../company_portal/domain/campaign_choice.dart';
 import '../../company_portal/domain/portal_scope.dart';
@@ -4106,10 +4107,10 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
           _buildStatKpiCard(
             title: strings.avgAiSpeed,
             value: pending ? '…' : avgSpeed > 0 ? '${avgSpeed.toStringAsFixed(2)}s' : '⚡ <2.0s',
-            subtitle: isAr ? 'زمن تحليل الفاتورة بـ Gemini AI' : (isHi ? 'एआई गति' : 'Gemini AI receipt audit latency'),
+            subtitle: isAr ? 'زمن فحص الفاتورة' : (isHi ? 'एआई गति' : 'Receipt check time'),
             icon: Icons.bolt_rounded,
             accentColor: colorScheme.onSecondaryFixedVariant,
-            badgeText: '⚡ Gemini AI',
+            badgeText: isAr ? '⚡ السرعة' : (isHi ? '⚡ गति' : '⚡ Speed'),
             colorScheme: colorScheme,
             tooltip: isAr ? 'متوسط الوقت المستغرق لتحليل الفاتورة ومطابقة الأصناف' : 'Average AI processing latency',
             isMobile: isMobile,
@@ -4455,6 +4456,8 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
       }
     }
 
+    final allCount = campaignMenuCount(selectedCampaignId: _selectedCampaignId, loaded: allInvoices.length);
+
     Widget buildCampaignPickerWidget({bool isMobile = false}) {
       final String campaignLabel;
       final bool isCampaignActive = _selectedCampaignId != 'all' || _selectedCompanySlug != 'all';
@@ -4595,7 +4598,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
               ),
             ),
             isSelected: _selectedCampaignId == 'all' && _selectedCompanySlug == 'all',
-            trailing: Container(
+            trailing: allCount == null ? null : Container(
               padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
               decoration: BoxDecoration(
                 color: _selectedCampaignId == 'all' && _selectedCompanySlug == 'all'
@@ -4604,7 +4607,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                 borderRadius: BorderRadius.circular(6),
               ),
               child: Text(
-                _countText(allInvoices.length, unit: isAr ? 'فاتورة' : ''),
+                _countText(allCount, unit: isAr ? 'فاتورة' : ''),
                 style: adminStyle(context, TextStyle(
                   fontSize: 10.5,
                   fontWeight: FontWeight.bold,
@@ -4679,7 +4682,11 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
           for (final entry in scopedEventsMap.entries)
             () {
               final event = entry.value;
-              final count = campaignInvoiceCounts[event.id] ?? 0;
+              final count = campaignMenuCount(
+                selectedCampaignId: _selectedCampaignId,
+                campaignId: event.id,
+                loaded: campaignInvoiceCounts[event.id] ?? 0,
+              );
               final isSel = _selectedCampaignId == event.id;
               final isActive = event.isActive && !event.isExpired;
 
@@ -4726,7 +4733,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                           )),
                         ),
                       ),
-                    Container(
+                    if (count != null) Container(
                       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
                       decoration: BoxDecoration(
                         color: isSel
@@ -5377,6 +5384,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
       builder: (modalContext) {
         return StatefulBuilder(
           builder: (context, setModalState) {
+            final allCount = campaignMenuCount(selectedCampaignId: _selectedCampaignId, loaded: allInvoices.length);
             final query = searchModalController.text.trim().toLowerCase();
 
             final filteredEvents = eventsMap.values.where((event) {
@@ -5569,8 +5577,8 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                     ),
                     subtitle: Text(
                       isAr
-                          ? 'عرض جميع الفواتير المسجلة عبر كافة المهرجانات (${_countText(allInvoices.length, unit: 'فاتورة')})'
-                          : 'Show all receipts across all events (${_countText(allInvoices.length, unit: 'receipts')})',
+                          ? 'عرض جميع الفواتير المسجلة عبر كافة المهرجانات${allCount == null ? '' : ' (${_countText(allCount, unit: 'فاتورة')})'}'
+                          : 'Show all receipts across all events${allCount == null ? '' : ' (${_countText(allCount, unit: 'receipts')})'}',
                       style: adminStyle(context, const TextStyle(fontSize: 11)),
                     ),
                     trailing: _selectedCampaignId == 'all'
@@ -5609,7 +5617,11 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                             itemBuilder: (context, index) {
                               final event = filteredEvents[index];
                               final isSelected = _selectedCampaignId == event.id;
-                              final count = allInvoices.where((inv) => inv['campaignId'] == event.id).length;
+                              final count = campaignMenuCount(
+                                selectedCampaignId: _selectedCampaignId,
+                                campaignId: event.id,
+                                loaded: allInvoices.where((inv) => inv['campaignId'] == event.id).length,
+                              );
                               final isActive = event.isActive && !event.isExpired;
 
                               String gameTypeLabel = isAr ? 'عجلة الحظ' : 'Wheel';
@@ -5779,7 +5791,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                                                     style: adminStyle(context, const TextStyle(fontSize: 10, fontWeight: FontWeight.w600)),
                                                   ),
                                                 ),
-                                                Container(
+                                                if (count != null) Container(
                                                   padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                                                   decoration: BoxDecoration(
                                                     color: isSelected ? colorScheme.primary : colorScheme.secondaryContainer,
