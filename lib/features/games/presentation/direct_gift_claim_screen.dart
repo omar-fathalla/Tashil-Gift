@@ -251,7 +251,11 @@ class _DirectGiftClaimScreenState extends ConsumerState<DirectGiftClaimScreen>
     return null;
   }
 
-  String get _effectivePrizeName {
+  /// What is saved and claimed: always the Arabic fallback names.
+  String get _effectivePrizeName => _prizeNameIn(AppStrings.fromLocale('ar'));
+
+  /// The same name with the fallbacks in the page's language, for showing only.
+  String _prizeNameIn(AppStrings strings) {
     if (_giftsWereClamped && _effectiveLinkedGifts.isNotEmpty) {
       return linkedGiftsSummary(_effectiveLinkedGifts);
     }
@@ -274,13 +278,13 @@ class _DirectGiftClaimScreenState extends ConsumerState<DirectGiftClaimScreen>
       }
       if (_effectiveIsVoucher && _effectiveUnitValue != null && _effectiveUnitValue! > 0) {
         final val = _effectiveUnitValue == _effectiveUnitValue!.roundToDouble() ? _effectiveUnitValue!.toInt() : _effectiveUnitValue;
-        return 'فواتشر بقيمة $val جنيه';
+        return strings.directVoucherName(val!);
       }
       if (_effectiveIsVoucher) {
-        return 'كارت فواتشر مشتريات';
+        return strings.gameVoucherCard;
       }
     }
-    return name.isNotEmpty ? name : 'هدية فورية معتمدة';
+    return name.isNotEmpty ? name : strings.gameInstantGift;
   }
 
   @override
@@ -315,6 +319,10 @@ class _DirectGiftClaimScreenState extends ConsumerState<DirectGiftClaimScreen>
     _voucherSlots.clear();
     super.dispose();
   }
+
+  /// A card without a gift of its own carries the page's fallback name.
+  String _shownCardName(String saved, AppStrings strings) =>
+      saved == _effectivePrizeName ? _prizeNameIn(strings) : saved;
 
   void _syncVoucherSlots() {
     final List<({String giftId, String giftName, double unitValue})> requiredCards = [];
@@ -602,7 +610,7 @@ class _DirectGiftClaimScreenState extends ConsumerState<DirectGiftClaimScreen>
             slot.focusNode.requestFocus();
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
-                content: Text('${strings.voucherSerialRequiredError} (${slot.giftName} #${i + 1})'),
+                content: Text('${strings.voucherSerialRequiredError} (${_shownCardName(slot.giftName, strings)} #${i + 1})'),
                 backgroundColor: Theme.of(context).colorScheme.error,
                 behavior: SnackBarBehavior.floating,
               ),
@@ -702,10 +710,9 @@ class _DirectGiftClaimScreenState extends ConsumerState<DirectGiftClaimScreen>
 
     if (_hasRewardChoice && !_allChoicesMade) {
       if (!fromTap) return;
-      final isAr = ref.isArabic;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(isAr ? 'اختار المكافأة اللي العميل عايزها الأول' : 'Please choose the customer\'s reward first'),
+          content: Text(AppStrings.fromLocale(ref.read(localeProvider).languageCode).directPickFirst),
           backgroundColor: Theme.of(context).colorScheme.error,
           behavior: SnackBarBehavior.floating,
         ),
@@ -746,7 +753,10 @@ class _DirectGiftClaimScreenState extends ConsumerState<DirectGiftClaimScreen>
       final displayPrize = effectiveQuantity > 1
           ? '$finalPrizeName (عدد $effectiveQuantity)'
           : finalPrizeName;
-      _claimedDisplayPrize = displayPrize;
+      final shown = AppStrings.fromLocale(ref.read(localeProvider).languageCode);
+      final shownName = shown.shownReward(_prizeNameIn(shown));
+      _claimedDisplayPrize =
+          effectiveQuantity > 1 ? shown.directPrizeTimes(shownName, effectiveQuantity) : shownName;
 
       if (!widget.isDemo && widget.transactionId.isNotEmpty) {
         final claimedGiftsList = finalLinkedGifts.isNotEmpty
@@ -876,7 +886,7 @@ class _DirectGiftClaimScreenState extends ConsumerState<DirectGiftClaimScreen>
     final effectivePhone = (_resolvedCustomerPhone ?? widget.customerPhone ?? '').trim();
     await showWinnerCelebrationDialog(
       context: context,
-      prizeName: _claimedDisplayPrize ?? _effectivePrizeName,
+      prizeName: _claimedDisplayPrize ?? _prizeNameIn(AppStrings.fromLocale(ref.read(localeProvider).languageCode)),
       unitValue: _effectiveUnitValue,
       isVoucher: _effectiveIsVoucher,
       linkedGifts: _effectiveLinkedGifts,
@@ -934,9 +944,9 @@ class _DirectGiftClaimScreenState extends ConsumerState<DirectGiftClaimScreen>
 
     return Scaffold(
       backgroundColor: colorScheme.surface,
-      appBar: const SwitchPointHeader(
-        subtitle: 'استحقاق الهدية الفورية المباشرة',
-        customActions: [
+      appBar: SwitchPointHeader(
+        subtitle: strings.directSubtitle,
+        customActions: const [
           GameSoundToggleButton(),
         ],
       ),
@@ -977,7 +987,7 @@ class _DirectGiftClaimScreenState extends ConsumerState<DirectGiftClaimScreen>
                                     Icon(Icons.verified_rounded, color: colorScheme.primary, size: 20),
                                     const SizedBox(width: 8),
                                     Text(
-                                      isAr ? 'هدية فورية معتمدة ومضمونة' : 'Guaranteed Instant Gift',
+                                      strings.directGuaranteed,
                                       style: GoogleFonts.cairo(
                                         fontSize: 14,
                                         fontWeight: FontWeight.bold,
@@ -1052,7 +1062,7 @@ class _DirectGiftClaimScreenState extends ConsumerState<DirectGiftClaimScreen>
                                       // Designated Prize Name / Multi-Offer Bundle List
                                        Builder(
                                          builder: (context) {
-                                           final cleanPrizeName = _effectivePrizeName;
+                                           final cleanPrizeName = strings.shownReward(_prizeNameIn(strings));
                                            final resolvedUnitValue = _effectiveUnitValue;
                                            final resolvedIsVoucher = _effectiveIsVoucher;
                                            final linkedGifts = _effectiveLinkedGifts;
@@ -1085,9 +1095,7 @@ class _DirectGiftClaimScreenState extends ConsumerState<DirectGiftClaimScreen>
                                                        Icon(Icons.inventory_2_rounded, size: 16, color: colorScheme.onPrimaryContainer),
                                                        const SizedBox(width: 6),
                                                        Text(
-                                                         isAr
-                                                             ? 'سلة هدايا مجمعة ($totalGiftsCount هدايا مستحقة)'
-                                                             : 'Multi-Gift Bundle ($totalGiftsCount Items)',
+                                                         strings.directBundle(totalGiftsCount),
                                                          style: GoogleFonts.cairo(
                                                            fontSize: 13,
                                                            fontWeight: FontWeight.bold,
@@ -1100,7 +1108,7 @@ class _DirectGiftClaimScreenState extends ConsumerState<DirectGiftClaimScreen>
                                                  const SizedBox(height: 10),
 
                                                  Text(
-                                                   isAr ? 'ألف مبروك! استوفيت شروط العرض' : 'Congratulations! Multiple Offers Unlocked',
+                                                   strings.directBundleCongrats,
                                                    textAlign: TextAlign.center,
                                                    style: GoogleFonts.cairo(
                                                      fontSize: 22,
@@ -1135,9 +1143,7 @@ class _DirectGiftClaimScreenState extends ConsumerState<DirectGiftClaimScreen>
                                                          const Icon(Icons.payments_rounded, color: Colors.white, size: 20),
                                                          const SizedBox(width: 8),
                                                          Text(
-                                                           isAr
-                                                               ? 'إجمالي قيمة الفواتشرات: ${totalVoucherAmount == totalVoucherAmount.roundToDouble() ? totalVoucherAmount.toInt() : totalVoucherAmount} ج.م'
-                                                               : 'Total Vouchers: ${totalVoucherAmount.toInt()} EGP',
+                                                           strings.directVouchersTotal(totalVoucherAmount),
                                                            style: GoogleFonts.cairo(
                                                              fontSize: 15,
                                                              fontWeight: FontWeight.bold,
@@ -1232,7 +1238,7 @@ class _DirectGiftClaimScreenState extends ConsumerState<DirectGiftClaimScreen>
                                                          ),
                                                          subtitle: (isGiftVoucher && gift.unitValue > 0)
                                                              ? Text(
-                                                                 'فواتشر معتمد بقيمة ${gift.unitValue.toInt()} ج.م للقطعة',
+                                                                 strings.directVoucherEach(gift.unitValue.toInt()),
                                                                  style: GoogleFonts.cairo(
                                                                    fontSize: 12,
                                                                    fontWeight: FontWeight.w600,
@@ -1242,7 +1248,7 @@ class _DirectGiftClaimScreenState extends ConsumerState<DirectGiftClaimScreen>
                                                                  overflow: TextOverflow.ellipsis,
                                                                )
                                                              : Text(
-                                                                 isAr ? 'هدية عينية فورية معتمدة' : 'Certified Physical Gift',
+                                                                 strings.gameItemApproved,
                                                                  style: GoogleFonts.cairo(
                                                                    fontSize: 12,
                                                                    color: colorScheme.onSurfaceVariant,
@@ -1270,7 +1276,7 @@ class _DirectGiftClaimScreenState extends ConsumerState<DirectGiftClaimScreen>
                                                              ),
                                                            ),
                                                          ),
-                                                         semanticsLabel: '${gift.giftName}, ${isGiftVoucher ? "فواتشر" : "هدية"}, الكمية $totalCount',
+                                                         semanticsLabel: strings.directGiftSemantics(gift.giftName, totalCount, voucher: isGiftVoucher),
                                                        ),
                                                      );
                                                    },
@@ -1285,7 +1291,7 @@ class _DirectGiftClaimScreenState extends ConsumerState<DirectGiftClaimScreen>
                                                Text(
                                                  cleanPrizeName.isNotEmpty
                                                      ? cleanPrizeName
-                                                     : (isAr ? 'هدية ترويجية متميزة' : 'Promotional Gift'),
+                                                     : strings.directPromoGift,
                                                  textAlign: TextAlign.center,
                                                  style: GoogleFonts.cairo(
                                                    fontSize: 26,
@@ -1322,7 +1328,7 @@ class _DirectGiftClaimScreenState extends ConsumerState<DirectGiftClaimScreen>
                                                        const Icon(Icons.payments_rounded, color: Colors.white, size: 22),
                                                        const SizedBox(width: 8),
                                                        Text(
-                                                         'بقيمة $formattedVal ج.م',
+                                                         strings.gameWorth(formattedVal),
                                                          style: GoogleFonts.cairo(
                                                            fontSize: 20,
                                                            fontWeight: FontWeight.w900,
@@ -1439,7 +1445,7 @@ class _DirectGiftClaimScreenState extends ConsumerState<DirectGiftClaimScreen>
                                                 Icon(Icons.stars_rounded, color: colorScheme.secondary, size: 20),
                                                 const SizedBox(width: 8),
                                                 Text(
-                                                  '${isAr ? 'عدد الهدايا المستحقة' : 'Gifts Earned'}: $effectiveQuantity ${isAr ? 'قطع' : 'Units'}',
+                                                  strings.directEarned(effectiveQuantity),
                                                   style: GoogleFonts.cairo(
                                                     fontSize: 15,
                                                     fontWeight: FontWeight.bold,
@@ -1502,7 +1508,7 @@ class _DirectGiftClaimScreenState extends ConsumerState<DirectGiftClaimScreen>
                             ),
 
                             // Reward options picker (customer chooses exactly one per rule)
-                            if (_hasRewardChoice) _buildRewardChoiceCard(context, colorScheme, isAr),
+                            if (_hasRewardChoice) _buildRewardChoiceCard(context, colorScheme, strings),
 
                             // Mandatory Physical Voucher Serial Numbers Input Card
                             _buildVoucherSerialsCard(context, colorScheme, strings, isAr),
@@ -1591,8 +1597,8 @@ class _DirectGiftClaimScreenState extends ConsumerState<DirectGiftClaimScreen>
                                       ),
                                       label: Text(
                                         _isClaimed
-                                            ? (isAr ? 'تم الصرف' : 'Dispensed')
-                                            : (isAr ? 'مستحق' : 'Due'),
+                                            ? strings.directDispensed
+                                            : strings.directDue,
                                         style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
                                       ),
                                     ),
@@ -1616,6 +1622,8 @@ class _DirectGiftClaimScreenState extends ConsumerState<DirectGiftClaimScreen>
                             // Action Button: retries a failed auto-claim, or
                             // confirms the physical handover (no stock effect).
                             M3ActionButton(
+                              loadingLabel: strings.gameWorking,
+                              successLabel: strings.gameDone,
                               onPressed: (_isClaiming ||
                                       _isHandoverConfirmed ||
                                       (isOutOfStock && !_isClaimed) ||
@@ -1623,13 +1631,13 @@ class _DirectGiftClaimScreenState extends ConsumerState<DirectGiftClaimScreen>
                                   ? null
                                   : _claimAndHandoverGift,
                               label: _isHandoverConfirmed
-                                  ? RepLabel.handedOver.or(context, isAr ? 'تم الصرف وتأكيد التسليم' : 'Dispensed & handed over')
+                                  ? RepLabel.handedOver.or(context, strings.directDispensedAndHanded)
                                   : _isClaimed
-                                      ? RepLabel.handOver.or(context, isAr ? 'تأكيد تسليم الهدية للعميل' : 'Confirm handover')
+                                      ? RepLabel.handOver.or(context, strings.directConfirmHandover)
                                       : (isOutOfStock
-                                          ? (isAr ? 'المخزون نافد' : 'Out of Stock')
+                                          ? strings.directOutOfStock
                                           : (_claimError != null
-                                              ? RepLabel.retry.or(context, isAr ? 'إعادة محاولة الصرف' : 'Retry dispensing')
+                                              ? RepLabel.retry.or(context, strings.directRetryDispense)
                                               : RepLabel.handOver.or(context, strings.claimDirectGift))),
                               icon: _isHandoverConfirmed
                                   ? Icons.done_all_rounded
@@ -1653,7 +1661,7 @@ class _DirectGiftClaimScreenState extends ConsumerState<DirectGiftClaimScreen>
   }
 
   /// Builds the M3 reward options card ("اختار مكافأتك").
-  Widget _buildRewardChoiceCard(BuildContext context, ColorScheme colorScheme, bool isAr) {
+  Widget _buildRewardChoiceCard(BuildContext context, ColorScheme colorScheme, AppStrings strings) {
     final groups = _choiceGroups;
     return Padding(
       padding: const EdgeInsets.only(top: 16),
@@ -1675,7 +1683,7 @@ class _DirectGiftClaimScreenState extends ConsumerState<DirectGiftClaimScreen>
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      isAr ? 'اختار مكافأتك (اختيار واحد)' : 'Choose your reward (pick one)',
+                      strings.directPickOne,
                       style: GoogleFonts.cairo(fontSize: 15, fontWeight: FontWeight.bold, color: colorScheme.onSurface),
                     ),
                   ),
@@ -1718,7 +1726,7 @@ class _DirectGiftClaimScreenState extends ConsumerState<DirectGiftClaimScreen>
                 Padding(
                   padding: const EdgeInsets.only(top: 10),
                   child: Text(
-                    isAr ? 'لازم العميل يختار مكافأة قبل التسليم' : 'The customer must pick a reward before handover',
+                    strings.directMustPick,
                     style: GoogleFonts.cairo(fontSize: 12, color: colorScheme.error),
                   ),
                 ),
@@ -1863,7 +1871,7 @@ class _DirectGiftClaimScreenState extends ConsumerState<DirectGiftClaimScreen>
                         decoration: InputDecoration(
                           isDense: true,
                           contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                          labelText: '${strings.voucherSerialInputLabel} (${slot.giftName})',
+                          labelText: '${strings.voucherSerialInputLabel} (${_shownCardName(slot.giftName, strings)})',
                           labelStyle: GoogleFonts.cairo(
                             fontSize: 12,
                             color: colorScheme.onSecondaryContainer,

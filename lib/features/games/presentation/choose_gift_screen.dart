@@ -299,18 +299,17 @@ class _ChooseGiftScreenState extends ConsumerState<ChooseGiftScreen>
     } catch (_) {}
   }
 
-  String _currentTierSuffix(bool arabic) {
+  String _currentTierSuffix(AppStrings strings) {
     final index = _currentRound - 1;
     if (index < 0 || index >= widget.roundTierMinSpends.length) return '';
     final tier = widget.roundTierMinSpends[index];
     if (tier <= 0) return '';
-    final label = tier.toStringAsFixed(0);
-    return arabic ? ' — شريحة $label' : ' — tier $label';
+    return strings.chooseTierSuffix(tier.toStringAsFixed(0));
   }
 
   String _roundChipLabel({
     required int roundNum,
-    required bool arabic,
+    required AppStrings strings,
     required bool completed,
     required bool current,
     required String? wonGift,
@@ -320,26 +319,19 @@ class _ChooseGiftScreenState extends ConsumerState<ChooseGiftScreen>
         ? widget.roundPrizeNames[index].map((name) => name.trim()).where((name) => name.isNotEmpty).join(' / ')
         : '';
     if (names.isEmpty) {
-      if (completed) {
-        return wonGift != null
-            ? (arabic ? 'الهدية $roundNum: $wonGift ✓' : 'Gift $roundNum: $wonGift ✓')
-            : (arabic ? 'الهدية $roundNum: تم الاختيار ✓' : 'Gift $roundNum: Picked ✓');
-      }
-      if (current) return arabic ? 'الهدية $roundNum: اختر الآن 👈' : 'Gift $roundNum: Pick now 👈';
-      return arabic ? 'الهدية $roundNum: في الانتظار ⏳' : 'Gift $roundNum: Waiting ⏳';
+      if (completed) return strings.chooseChipDone(roundNum, wonGift);
+      return current ? strings.chooseChipNow(roundNum) : strings.chooseChipWaiting(roundNum);
     }
-    final tier = index < widget.roundTierMinSpends.length && widget.roundTierMinSpends[index] > 0
-        ? widget.roundTierMinSpends[index].toStringAsFixed(0)
+    final tierLabel = index < widget.roundTierMinSpends.length && widget.roundTierMinSpends[index] > 0
+        ? strings.chooseTierPrefix(widget.roundTierMinSpends[index].toStringAsFixed(0))
         : '';
-    final tierLabel = tier.isEmpty ? '' : (arabic ? 'شريحة $tier: ' : 'tier $tier: ');
     if (completed) {
       final picked = wonGift != null && wonGift.isNotEmpty ? wonGift : names;
-      return arabic ? 'الجولة $roundNum — $tierLabel$picked ✓' : 'Round $roundNum — $tierLabel$picked ✓';
+      return strings.chooseRound(roundNum, '$tierLabel$picked ✓');
     }
-    if (current) {
-      return arabic ? 'الجولة $roundNum — $tierLabel$names — اختر الآن' : 'Round $roundNum — $tierLabel$names — pick now';
-    }
-    return arabic ? 'الجولة $roundNum — $tierLabel$names' : 'Round $roundNum — $tierLabel$names';
+    return current
+        ? strings.chooseRoundNow(roundNum, '$tierLabel$names')
+        : strings.chooseRound(roundNum, '$tierLabel$names');
   }
 
   String? _resolvePrizeImage(String prizeName) {
@@ -441,7 +433,7 @@ class _ChooseGiftScreenState extends ConsumerState<ChooseGiftScreen>
             fresh.currentRound != _currentRound ||
             fresh.remaining != _remainingChances;
         if (stale) {
-          final isAr = ref.read(localeProvider).languageCode == 'ar';
+          final strings = AppStrings.fromLocale(ref.read(localeProvider).languageCode);
           setState(() {
             _applyResume(fresh);
             _selectedGiftIndex = null;
@@ -450,9 +442,7 @@ class _ChooseGiftScreenState extends ConsumerState<ChooseGiftScreen>
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(
-                isAr
-                    ? 'تغير سجل الهدايا المحفوظ. تم تحديث الجولة ولم يُرسل طلب جديد.'
-                    : 'The saved gift ledger changed. The round was refreshed and no new claim was sent.',
+                strings.chooseLedgerChanged,
               ),
             ),
           );
@@ -572,15 +562,13 @@ class _ChooseGiftScreenState extends ConsumerState<ChooseGiftScreen>
       final imgUrl = _resolvePrizeImage(selectedPrize);
       final effectivePhone = (_resolvedCustomerPhone ?? widget.customerPhone ?? '').trim();
 
-      final isAr = ref.read(localeProvider).languageCode == 'ar';
+      final strings = AppStrings.fromLocale(ref.read(localeProvider).languageCode);
       await showWinnerCelebrationDialog(
         context: context,
         prizeName: selectedPrize,
         remainingChances: _remainingChances,
         wonPrizes: _wonPrizes,
-        nextChanceLabel: isAr
-            ? 'اختيار الهدية التالية (متبقي $_remainingChances) 🎁'
-            : 'Choose Next Gift ($_remainingChances left) 🎁',
+        nextChanceLabel: strings.chooseNextGift(_remainingChances),
         imageUrl: imgUrl,
         recipientPhone: effectivePhone.isNotEmpty ? effectivePhone : null,
         whatsappEnabled: _isWhatsAppEnabled,
@@ -647,7 +635,8 @@ class _ChooseGiftScreenState extends ConsumerState<ChooseGiftScreen>
       return;
     }
 
-    final isAr = ref.read(localeProvider).languageCode == 'ar';
+    final strings = AppStrings.fromLocale(ref.read(localeProvider).languageCode);
+    final isAr = strings.isAr;
     final totalChances = widget.totalChances > 0 ? widget.totalChances : 1;
 
     if (_wonPrizes.isEmpty) {
@@ -668,14 +657,12 @@ class _ChooseGiftScreenState extends ConsumerState<ChooseGiftScreen>
                 child: Icon(Icons.arrow_back_rounded, color: dCs.secondary, size: 30),
               ),
               title: Text(
-                isAr ? 'العودة لشاشة رفع الفواتير' : 'Return to Upload Receipts',
+                strings.chooseLeaveTitle,
                 textAlign: TextAlign.center,
                 style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 17),
               ),
               content: Text(
-                isAr
-                    ? 'هل أنت متأكد من العودة دون اختيار أي هدية؟\n\nلن يتم تسجيل صرف أي هدية لهذه الفاتورة، ولن تُحتسب في المخزون، ويمكنك إعادة فحصها أو رفعها لاحقاً.'
-                    : 'Are you sure you want to return without choosing any gift?\n\nNo gift will be recorded or deducted for this receipt, and you can re-scan it later.',
+                strings.chooseLeaveBody,
                 textAlign: TextAlign.center,
                 style: GoogleFonts.cairo(fontSize: 13.5, height: 1.5),
               ),
@@ -684,7 +671,7 @@ class _ChooseGiftScreenState extends ConsumerState<ChooseGiftScreen>
                 TextButton(
                   onPressed: () => Navigator.of(dialogCtx).pop(false),
                   child: Text(
-                    RepLabel.pickGift.or(context, isAr ? 'البقاء واختيار هدية' : 'Stay & Pick Gift'),
+                    RepLabel.pickGift.or(context, strings.chooseStay),
                     style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
                   ),
                 ),
@@ -696,7 +683,7 @@ class _ChooseGiftScreenState extends ConsumerState<ChooseGiftScreen>
                   onPressed: () => Navigator.of(dialogCtx).pop(true),
                   icon: const Icon(Icons.exit_to_app_rounded, size: 18),
                   label: Text(
-                    RepLabel.cancel.or(context, isAr ? 'نعم، إلغاء والعودة' : 'Yes, Cancel & Return'),
+                    RepLabel.cancel.or(context, strings.chooseLeaveConfirm),
                     style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
                   ),
                 ),
@@ -739,14 +726,12 @@ class _ChooseGiftScreenState extends ConsumerState<ChooseGiftScreen>
                 child: Icon(Icons.check_circle_outline_rounded, color: dCs.primary, size: 30),
               ),
               title: Text(
-                isAr ? 'إنهاء الاختيار والعودة' : 'Finish & Exit',
+                strings.chooseFinishTitle,
                 textAlign: TextAlign.center,
                 style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 17),
               ),
               content: Text(
-                isAr
-                    ? 'لقد قمت باختيار (${_wonPrizes.length}) من إجمالي ($totalChances) هدايا.\n\nهل تريد إنهاء الجلسة والعودة بالهدايا التي تم اختيارها بالفعل؟'
-                    : 'You have chosen (${_wonPrizes.length}) of ($totalChances) gifts.\n\nDo you want to finish and exit with the chosen gifts?',
+                strings.chooseFinishBody(_wonPrizes.length, totalChances),
                 textAlign: TextAlign.center,
                 style: GoogleFonts.cairo(fontSize: 13.5, height: 1.5),
               ),
@@ -755,14 +740,14 @@ class _ChooseGiftScreenState extends ConsumerState<ChooseGiftScreen>
                 TextButton(
                   onPressed: () => Navigator.of(dialogCtx).pop(false),
                   child: Text(
-                    RepLabel.goOn.or(context, isAr ? 'متابعة بقية الهدايا' : 'Continue Picking'),
+                    RepLabel.goOn.or(context, strings.chooseGoOn),
                     style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
                   ),
                 ),
                 FilledButton(
                   onPressed: () => Navigator.of(dialogCtx).pop(true),
                   child: Text(
-                    RepLabel.enough.or(context, isAr ? 'نعم، اكتفيت بالهدايا' : 'Yes, Exit Now'),
+                    RepLabel.enough.or(context, strings.chooseEnough),
                     style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
                   ),
                 ),
@@ -818,9 +803,7 @@ class _ChooseGiftScreenState extends ConsumerState<ChooseGiftScreen>
             title: Text(
               RepTitle.chooseGift.or(
                 context,
-                isAr
-                    ? 'اختر هديتك ($totalChances ${totalChances == 1 ? 'هدية مستحقة' : 'هدايا مستحقة'})'
-                    : 'Choose Your Gift ($totalChances ${totalChances == 1 ? 'Gift' : 'Gifts'})',
+                strings.chooseTitle(totalChances),
               ),
               style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: isMobile ? 16 : 18),
             ),
@@ -836,7 +819,7 @@ class _ChooseGiftScreenState extends ConsumerState<ChooseGiftScreen>
                 onPressed: _handleBackNavigation,
                 icon: const Icon(Icons.close_rounded, size: 18),
                 label: Text(
-                  isAr ? 'إلغاء والعودة' : 'Cancel',
+                  strings.chooseCancel,
                   style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 13),
                 ),
                 style: TextButton.styleFrom(
@@ -875,10 +858,8 @@ class _ChooseGiftScreenState extends ConsumerState<ChooseGiftScreen>
                           children: [
                             Text(
                               totalChances > 1
-                                  ? (isAr
-                                      ? 'الهدية المختارة للفرصة ($_currentRound من إجمالي $totalChances):'
-                                      : 'Selected for Chance ($_currentRound of $totalChances):')
-                                  : (isAr ? 'الهدية المختارة حالياً:' : 'Currently Selected Gift:'),
+                                  ? strings.chooseSelectedFor(_currentRound, totalChances)
+                                  : strings.chooseSelected,
                               style: GoogleFonts.cairo(
                                 fontSize: isMobile ? 11 : 12,
                                 fontWeight: FontWeight.bold,
@@ -909,16 +890,12 @@ class _ChooseGiftScreenState extends ConsumerState<ChooseGiftScreen>
                             : Icon(Icons.check_circle_rounded, size: isMobile ? 18 : 20),
                         label: Text(
                           _isConfirming
-                              ? RepLabel.confirming.or(context, isAr ? 'جاري التأكيد...' : 'Confirming...')
+                              ? RepLabel.confirming.or(context, strings.chooseConfirming)
                               : RepLabel.confirmGift.or(context, totalChances > 1
                                   ? (_remainingChances > 1
-                                      ? (isAr
-                                          ? 'تأكيد الهدية ($_currentRound من $totalChances) ➔'
-                                          : 'Confirm Gift ($_currentRound of $totalChances) ➔')
-                                      : (isAr
-                                          ? 'تأكيد الهدية الأخيرة ($_currentRound من $totalChances) 🎁'
-                                          : 'Confirm Final Gift ($_currentRound of $totalChances) 🎁'))
-                                  : (isAr ? 'تأكيد الهدية 🎁' : 'Confirm Gift 🎁')),
+                                      ? strings.chooseConfirmOf(_currentRound, totalChances)
+                                      : strings.chooseConfirmLast(_currentRound, totalChances))
+                                  : strings.chooseConfirm),
                           style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: isMobile ? 12.5 : 14.5),
                         ),
                         style: FilledButton.styleFrom(
@@ -945,24 +922,18 @@ class _ChooseGiftScreenState extends ConsumerState<ChooseGiftScreen>
                             Icon(Icons.cloud_off_rounded, color: colorScheme.error, size: 36),
                             const SizedBox(height: 12),
                             Text(
-                              isAr
-                                  ? (_ledgerMissing
-                                      ? 'سجل هذه الفاتورة غير موجود على الخادم. لن يبدأ الاختيار قبل ظهوره.'
-                                      : _ledgerUncertain
-                                          ? 'لم يصل رد الخادم. قد تكون الهدية سُجّلت. لن يُرسل طلب جديد قبل إعادة قراءة السجل.'
-                                          : 'تعذر قراءة سجل الهدايا المحفوظ. لن يبدأ الاختيار ولن يُسمح بالصرف قبل نجاح القراءة.')
-                                  : (_ledgerMissing
-                                      ? 'This receipt ledger is not on the server. Selection stays closed until it is.'
-                                      : _ledgerUncertain
-                                          ? 'The server did not answer. The gift may already be saved. No new claim is sent until the ledger is read again.'
-                                          : 'The saved gift ledger could not be read. Selection stays closed until a fresh read succeeds.'),
+                              _ledgerMissing
+                                  ? strings.chooseLedgerMissing
+                                  : _ledgerUncertain
+                                      ? strings.chooseLedgerUncertain
+                                      : strings.chooseLedgerUnread,
                               textAlign: TextAlign.center,
                               style: GoogleFonts.cairo(fontWeight: FontWeight.w600),
                             ),
                             const SizedBox(height: 16),
                             FilledButton(
                               onPressed: _retryAuthoritativeLedger,
-                              child: Text(RepLabel.retry.or(context, isAr ? 'إعادة قراءة السجل' : 'Read the ledger again')),
+                              child: Text(RepLabel.retry.or(context, strings.chooseReadAgain)),
                             ),
                           ],
                         ),
@@ -1069,9 +1040,7 @@ class _ChooseGiftScreenState extends ConsumerState<ChooseGiftScreen>
                                           ),
                                           const SizedBox(width: 6),
                                           Text(
-                                            isAr
-                                                ? 'عدد مرات الفوز: ${totalChances == 1 ? 'مرة واحدة (هدية واحدة)' : totalChances == 2 ? 'مرتان (هديتان)' : '$totalChances مرات ($totalChances هدايا)'}'
-                                                : 'Total Wins: $totalChances ${totalChances == 1 ? 'Gift' : 'Gifts'}',
+                                            strings.chooseTotalWins(totalChances),
                                             style: GoogleFonts.cairo(
                                               color: Colors.white,
                                               fontWeight: FontWeight.w900,
@@ -1107,7 +1076,7 @@ class _ChooseGiftScreenState extends ConsumerState<ChooseGiftScreen>
                                                 ),
                                                 const SizedBox(width: 4),
                                                 Text(
-                                                  isAr ? '$_remainingChances متبقية' : '$_remainingChances left',
+                                                  strings.chooseLeft(_remainingChances),
                                                   style: GoogleFonts.cairo(
                                                     color: colorScheme.primary,
                                                     fontWeight: FontWeight.bold,
@@ -1147,7 +1116,7 @@ class _ChooseGiftScreenState extends ConsumerState<ChooseGiftScreen>
                                                   ),
                                                   const SizedBox(width: 4),
                                                   Text(
-                                                    isAr ? 'عودة للفواتير' : 'Back to Receipts',
+                                                    strings.chooseBackToReceipts,
                                                     style: GoogleFonts.cairo(
                                                       color: colorScheme.onErrorContainer,
                                                       fontWeight: FontWeight.bold,
@@ -1185,12 +1154,8 @@ class _ChooseGiftScreenState extends ConsumerState<ChooseGiftScreen>
                                         children: [
                                           Text(
                                             totalChances > 1
-                                                ? (isAr
-                                                    ? 'الفرصة الحالية: اختيار الهدية رقم ($_currentRound) من إجمالي ($totalChances) هدايا${_currentTierSuffix(true)}'
-                                                    : 'Current Round: Choosing gift #$_currentRound of $totalChances${_currentTierSuffix(false)}')
-                                                : (isAr
-                                                    ? 'انقر على هديتك المفضلة للاختيار'
-                                                    : strings.chooseYourGiftPrompt),
+                                                ? strings.chooseRoundHeading(_currentRound, totalChances, _currentTierSuffix(strings))
+                                                : strings.chooseTapFavourite,
                                             style: GoogleFonts.cairo(
                                               fontWeight: FontWeight.w900,
                                               fontSize: isMobile ? 13.5 : 15.5,
@@ -1199,12 +1164,8 @@ class _ChooseGiftScreenState extends ConsumerState<ChooseGiftScreen>
                                           ),
                                           Text(
                                             totalChances > 1
-                                                ? (isAr
-                                                    ? 'اختر هديتك للفرصة ($_currentRound) واضغط تأكيد الهدية للانتقال للفرصة التالية'
-                                                    : 'Pick your reward for chance #$_currentRound and confirm')
-                                                : (isAr
-                                                    ? 'اختر الهدية التي تفضلها واضغط تأكيد الهدية'
-                                                    : 'Tap your preferred reward and confirm'),
+                                                ? strings.chooseRoundHelp(_currentRound)
+                                                : strings.chooseHelp,
                                             style: GoogleFonts.cairo(
                                               fontSize: isMobile ? 11 : 12.5,
                                               fontWeight: FontWeight.w600,
@@ -1265,7 +1226,7 @@ class _ChooseGiftScreenState extends ConsumerState<ChooseGiftScreen>
                                             Text(
                                               _roundChipLabel(
                                                 roundNum: roundNum,
-                                                arabic: isAr,
+                                                strings: strings,
                                                 completed: isCompleted,
                                                 current: isCurrent,
                                                 wonGift: wonGift,
@@ -1299,9 +1260,7 @@ class _ChooseGiftScreenState extends ConsumerState<ChooseGiftScreen>
                                         const SizedBox(width: 6),
                                         Expanded(
                                           child: Text(
-                                            isAr
-                                                ? 'الهدايا المختارة حتى الآن: ${_wonPrizes.join(' + ')}'
-                                                : 'Claimed gifts so far: ${_wonPrizes.join(' + ')}',
+                                            strings.chooseSoFar(_wonPrizes.join(' + ')),
                                             style: GoogleFonts.cairo(
                                               fontSize: isMobile ? 10.5 : 12,
                                               fontWeight: FontWeight.bold,
@@ -1531,11 +1490,11 @@ class _ChooseGiftScreenState extends ConsumerState<ChooseGiftScreen>
                                                               child: Text(
                                                                 isSelected
                                                                     ? (totalChances > 1
-                                                                        ? (isAr ? 'تم الاختيار (فرصة $_currentRound) ✓' : 'Picked (#$_currentRound) ✓')
-                                                                        : (isAr ? 'تم الاختيار ✓' : 'Selected ✓'))
+                                                                        ? strings.choosePicked(_currentRound)
+                                                                        : strings.choosePicked(null))
                                                                     : (totalChances > 1
-                                                                        ? (isAr ? 'اختيار للفرصة $_currentRound' : 'Pick for #$_currentRound')
-                                                                        : (isAr ? 'اضغط للاختيار' : 'Tap to Pick')),
+                                                                        ? strings.choosePick(_currentRound)
+                                                                        : strings.choosePick(null)),
                                                                 overflow: TextOverflow.ellipsis,
                                                                 maxLines: 1,
                                                                 style: GoogleFonts.cairo(

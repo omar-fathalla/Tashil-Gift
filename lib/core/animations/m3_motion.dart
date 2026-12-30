@@ -167,6 +167,10 @@ class M3ActionButton extends StatelessWidget {
   final EdgeInsetsGeometry? padding;
   final BorderRadius? borderRadius;
 
+  /// TAG-299: shown while [isLoading] / [isSuccess], in the page's language.
+  final String loadingLabel;
+  final String successLabel;
+
   const M3ActionButton({
     super.key,
     required this.label,
@@ -181,6 +185,8 @@ class M3ActionButton extends StatelessWidget {
     this.height = 48,
     this.padding,
     this.borderRadius,
+    this.loadingLabel = 'جاري المعالجة...',
+    this.successLabel = 'تم بنجاح',
   });
 
   @override
@@ -274,7 +280,7 @@ class M3ActionButton extends StatelessWidget {
           ),
           const SizedBox(width: 12),
           Text(
-            'جاري المعالجة...',
+            loadingLabel,
             style: GoogleFonts.cairo(
               color: fg,
               fontWeight: FontWeight.bold,
@@ -294,7 +300,7 @@ class M3ActionButton extends StatelessWidget {
           Icon(Icons.check_circle_rounded, color: fg, size: 22),
           const SizedBox(width: 8),
           Text(
-            'تم بنجاح',
+            successLabel,
             style: GoogleFonts.cairo(
               color: fg,
               fontWeight: FontWeight.bold,

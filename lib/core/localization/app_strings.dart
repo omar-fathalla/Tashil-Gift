@@ -5326,4 +5326,467 @@ class AppStrings {
         en: 'Try again',
         hi: 'फिर कोशिश करें',
       );
+
+  // ---------------------------------------------------------------------------
+  // TAG-299: the prize pages (wheel, scratch, choose gift, direct gift, winner).
+  // The Arabic is the text these pages always had, on the web and in the app.
+  // ---------------------------------------------------------------------------
+  /// A fixed reward text the campaign editor writes, in the page's language.
+  /// Everything else (gift names) stays as it is. For showing only: what is
+  /// saved and matched is always the original text.
+  String shownReward(String reward) {
+    if (isAr) return reward;
+    return reward.split(' + ').map((part) {
+      final text = part.replaceFirstMapped(
+        _rewardTotal,
+        (m) => isHi ? ' (कुल ${m[1]} EGP)' : ' (total ${m[1]} EGP)',
+      );
+      final fixed = _fixedReward.firstMatch(text.trim());
+      if (fixed == null) return text;
+      final name = fixed[2] == 'هدية فورية معتمدة' ? gameInstantGift : repGuideWheelSpin;
+      return '${fixed[1] ?? ''}$name${fixed[3] ?? ''}';
+    }).join(' + ');
+  }
+
+  // «N × » and the total are added by the app itself, and so is the campaign's
+  // name in the message after the claim.
+  static final _rewardTotal = RegExp(r' \(إجمالي ([\d.]+) جنيه\)$');
+  static final _fixedReward =
+      RegExp(r'^((?:.*: )?(?:\d+ × )?)(لفة على عجلة الحظ|هدية فورية معتمدة)( \([^)]*\))?$');
+
+  String gameChanceOf(int round, int total, int left) => _t(
+        ar: 'الفرصة $round من إجمالي $total فرص (متبقي: $left)',
+        en: 'Chance $round of $total ($left left)',
+        hi: 'मौका $round / $total ($left बाकी)',
+      );
+  String get gameWorking => _t(ar: 'جاري المعالجة...', en: 'Working…', hi: 'प्रोसेस हो रहा है…');
+  String get gameDone => _t(ar: 'تم بنجاح', en: 'Done', hi: 'हो गया');
+  String get gameBack =>
+      _t(ar: 'الرجوع للشاشة السابقة', en: 'Back to the previous page', hi: 'पिछले पेज पर वापस');
+
+  String get wheelSubtitle => _t(
+        ar: 'عجلة الحظ التفاعلية — السحب الفوري',
+        en: 'Prize wheel: instant draw',
+        hi: 'प्राइज़ व्हील: तुरंत ड्रॉ',
+      );
+  String get wheelQualified => _t(
+        ar: 'مبروك! لقد تأهلت للسحب الفوري',
+        en: 'Congratulations! You qualified for the instant draw',
+        hi: 'बधाई हो! आप तुरंत ड्रॉ के लिए योग्य हैं',
+      );
+  String wheelUseChance(int round) => _t(
+        ar: 'اسحب العجلة لاستخدام الفرصة رقم ($round)',
+        en: 'Spin the wheel to use chance $round',
+        hi: 'मौका $round इस्तेमाल करने के लिए व्हील घुमाएँ',
+      );
+  String get wheelPressHint => _t(
+        ar: 'اضغط على زر "لف العجلة" لتدوير العجلة وربح هديتك فوراً',
+        en: 'Press the spin button to win your gift right away',
+        hi: 'अपना उपहार तुरंत जीतने के लिए घुमाने वाला बटन दबाएँ',
+      );
+  String get wheelSpinningHint => _t(
+        ar: 'العجلة تدور الآن... ترقّب هديتك القيمة!',
+        en: 'The wheel is spinning... your gift is coming!',
+        hi: 'व्हील घूम रहा है... आपका उपहार आने वाला है!',
+      );
+  String get wheelPrizeReceived => _t(
+        ar: 'تم استلام الجائزة بنجاح',
+        en: 'The prize was received',
+        hi: 'पुरस्कार मिल गया',
+      );
+  String get wheelTooltip => _t(
+        ar: 'اضغط هنا لتدوير العجلة الفائزة',
+        en: 'Press here to spin the wheel',
+        hi: 'व्हील घुमाने के लिए यहाँ दबाएँ',
+      );
+  String get wheelSpinningButton =>
+      _t(ar: 'العجلة تدور الآن...', en: 'Spinning...', hi: 'घूम रहा है...');
+  String get wheelSpinButton =>
+      _t(ar: 'لف العجلة واربح!', en: 'Spin and win!', hi: 'घुमाएँ और जीतें!');
+  String wheelNoGiftsTitle({required bool tier}) => tier
+      ? _t(
+          ar: 'عذراً، نفدت هدايا العرض الذي حققته الفاتورة في هذا الفرع',
+          en: 'Sorry, the gifts of the offer this receipt earned have run out in this branch',
+          hi: 'माफ़ करें, इस रसीद के ऑफ़र के उपहार इस शाखा में खत्म हो गए हैं',
+        )
+      : _t(
+          ar: 'عذراً، نفدت كمية الهدايا في هذا الفرع حالياً',
+          en: 'Sorry, this branch has no gifts left right now',
+          hi: 'माफ़ करें, इस शाखा में अभी कोई उपहार नहीं बचा है',
+        );
+  String wheelNoGiftsBody({required bool tier, String? branch}) => _t(
+        ar: '${tier ? 'هدايا العرض الذي حققته الفاتورة' : 'جميع أصناف الهدايا المخصصة'} لـ (${branch ?? 'الفرع المحدد'}) رصيدها صفر حالياً. يرجى التواصل مع إدارة الحملة لإعادة تعبئة رصيد الهدايا.',
+        en: '${tier ? 'The gifts of the offer this receipt earned' : 'All the gifts set'} for (${branch ?? 'the selected branch'}) have a stock of zero right now. Please contact the campaign team to refill the gifts.',
+        hi: '(${branch ?? 'चुनी गई शाखा'}) के लिए ${tier ? 'इस रसीद के ऑफ़र के उपहारों' : 'सभी उपहारों'} का स्टॉक अभी शून्य है। उपहार फिर से भरवाने के लिए कैंपेन टीम से संपर्क करें।',
+      );
+
+  String get scratchSubtitle => _t(
+        ar: 'بطاقة الخدش والمكافآت الفورية',
+        en: 'Scratch card: instant rewards',
+        hi: 'स्क्रैच कार्ड: तुरंत इनाम',
+      );
+  String get scratchTitle => _t(
+        ar: 'أنت عميل مميز! بطاقة الكشط الذهبية',
+        en: 'You are a special customer! The golden scratch card',
+        hi: 'आप खास ग्राहक हैं! सुनहरा स्क्रैच कार्ड',
+      );
+  String scratchUseChance(int round) => _t(
+        ar: 'قم بحك البطاقة الفضية لاستخدام الفرصة رقم ($round)',
+        en: 'Scratch the silver card to use chance $round',
+        hi: 'मौका $round इस्तेमाल करने के लिए चाँदी वाला कार्ड खुरचें',
+      );
+  String get scratchHint => _t(
+        ar: 'قم بحك البطاقة الفضية بيدك لاكتشاف هديتك الفورية',
+        en: 'Scratch the silver card with your finger to find your gift',
+        hi: 'अपना उपहार देखने के लिए चाँदी वाला कार्ड उँगली से खुरचें',
+      );
+  String scratchProgress(int percent) => _t(
+        ar: 'تم كشط $percent% من البطاقة...',
+        en: '$percent% of the card scratched...',
+        hi: 'कार्ड का $percent% खुरचा गया...',
+      );
+
+  String get winnerCongrats =>
+      _t(ar: 'تهانينا! ألف مبروك', en: 'Congratulations!', hi: 'बहुत-बहुत बधाई!');
+  String get winnerYouWon => _t(ar: 'لقد فزت بـ:', en: 'You won:', hi: 'आपने जीता:');
+  String winnerVoucherName(num value) =>
+      _t(ar: 'فواتشر $value جنيه', en: '$value EGP voucher', hi: '$value EGP का वाउचर');
+  String get gameVoucherCard =>
+      _t(ar: 'كارت فواتشر مشتريات', en: 'Shopping voucher card', hi: 'शॉपिंग वाउचर कार्ड');
+  String get gameInstantGift =>
+      _t(ar: 'هدية فورية معتمدة', en: 'Approved instant gift', hi: 'स्वीकृत तुरंत उपहार');
+  String get winnerVoucherApproved => _t(
+        ar: 'كارت فواتشر مشتريات معتمد',
+        en: 'Approved shopping voucher card',
+        hi: 'स्वीकृत शॉपिंग वाउचर कार्ड',
+      );
+  String get gameItemApproved => _t(
+        ar: 'هدية عينية فورية معتمدة',
+        en: 'Certified Physical Gift',
+        hi: 'स्वीकृत उपहार आइटम',
+      );
+  String gameWorth(String amount) =>
+      _t(ar: 'بقيمة $amount ج.م', en: 'Worth $amount EGP', hi: 'मूल्य $amount EGP');
+  String get winnerUseAtCashier => _t(
+        ar: 'صالحة للاستخدام الفوري لدى الكاشير',
+        en: 'Can be used right away at the cashier',
+        hi: 'कैशियर पर तुरंत इस्तेमाल कर सकते हैं',
+      );
+  String get winnerTakeFromRep => _t(
+        ar: 'يرجى استلام هديتك من ممثل الشركة في الفرع',
+        en: 'Please take your gift from the company representative in the branch',
+        hi: 'कृपया शाखा में कंपनी के प्रतिनिधि से अपना उपहार लें',
+      );
+  String winnerChancesLeft(int n) => _t(
+        ar: '✨ متبقي لديك $n ${n == 1 ? 'فرصة سحب أخرى!' : 'فرص سحب إضافية!'}',
+        en: '✨ You have $n more ${n == 1 ? 'chance' : 'chances'}!',
+        hi: '✨ आपके पास $n और ${n == 1 ? 'मौका' : 'मौके'} हैं!',
+      );
+  String winnerNextChance(int left) => _t(
+        ar: 'سحب الفرصة التالية (متبقي $left)',
+        en: 'Next chance ($left left)',
+        hi: 'अगला मौका ($left बाकी)',
+      );
+  String get winnerDone =>
+      _t(ar: 'تم (العميل التالي)', en: 'Done (next customer)', hi: 'हो गया (अगला ग्राहक)');
+  String winnerWhatsAppToast(String phone) => phone.isNotEmpty
+      ? _t(
+          ar: '✅ تنبيه للمندوبة: تم إرسال تهنئة الهدية للعميل على الواتساب ($phone) 📲',
+          en: '✅ The gift message was sent to the customer on WhatsApp ($phone) 📲',
+          hi: '✅ उपहार का संदेश ग्राहक को WhatsApp पर भेजा गया ($phone) 📲',
+        )
+      : _t(
+          ar: '✅ تنبيه للمندوبة: تم إرسال تهنئة الهدية للعميل على الواتساب بنجاح 📲',
+          en: '✅ The gift message was sent to the customer on WhatsApp 📲',
+          hi: '✅ उपहार का संदेश ग्राहक को WhatsApp पर भेजा गया 📲',
+        );
+  String get winnerWaOffTitle => _t(
+        ar: 'إشعار الواتساب غير مفعّل لهذه الحملة',
+        en: 'WhatsApp notification is off for this campaign',
+        hi: 'इस कैंपेन के लिए WhatsApp सूचना बंद है',
+      );
+  String get winnerWaOffBody => _t(
+        ar: 'لن يتم إرسال رسالة واتساب للعميل بالجوائز في هذه الحملة',
+        en: 'No WhatsApp message will be sent to the customer for this campaign',
+        hi: 'इस कैंपेन में ग्राहक को WhatsApp संदेश नहीं भेजा जाएगा',
+      );
+  String get winnerWaNoPhoneTitle => _t(
+        ar: 'لم يتم إدخال رقم هاتف العميل',
+        en: 'No customer phone number was entered',
+        hi: 'ग्राहक का फ़ोन नंबर नहीं डाला गया',
+      );
+  String winnerWaNoPhoneBody({required bool chancesLeft}) => chancesLeft
+      ? _t(
+          ar: 'لم يتم تسجيل رقم الهاتف عند إدخال الفاتورة، ولن يتم إرسال رسالة التهنئة بالجوائز',
+          en: 'The phone number was not entered with the receipt, so no message about the prizes will be sent',
+          hi: 'रसीद के साथ फ़ोन नंबर नहीं डाला गया, इसलिए पुरस्कारों का संदेश नहीं भेजा जाएगा',
+        )
+      : _t(
+          ar: 'لم يتم إدخال رقم هاتف العميل — لم يتم إرسال رسالة واتساب للعميل بالجوائز',
+          en: 'No customer phone number was entered, so no WhatsApp message was sent',
+          hi: 'ग्राहक का फ़ोन नंबर नहीं डाला गया, इसलिए WhatsApp संदेश नहीं भेजा गया',
+        );
+  String get winnerWaLaterTitle => _t(
+        ar: 'إرسال الواتساب بعد اكتمال باقي السحوبات',
+        en: 'WhatsApp goes out after the remaining chances',
+        hi: 'बाकी मौकों के बाद WhatsApp भेजा जाएगा',
+      );
+  String winnerWaLaterBody(String phone) => _t(
+        ar: 'سيتم إرسال رسالة التهنئة بكافة الجوائز على الرقم ($phone) فور استكمال باقي الفرص',
+        en: 'One message with all the prizes goes to ($phone) once the remaining chances are used',
+        hi: 'बाकी मौके पूरे होते ही सभी पुरस्कारों का संदेश ($phone) पर भेजा जाएगा',
+      );
+  String get winnerWaUnknownTitle => _t(
+        ar: 'لم يتم تأكيد إرسال رسالة الواتساب',
+        en: 'WhatsApp message not confirmed',
+        hi: 'WhatsApp संदेश की पुष्टि नहीं हुई',
+      );
+  String get winnerWaUnknownBody => _t(
+        ar: 'لا توجد رسالة واتساب مؤكدة من هذه الشاشة — لا تُبلغ العميل بوصولها',
+        en: 'No WhatsApp message was confirmed from this screen — do not tell the customer it arrived',
+        hi: 'इस स्क्रीन से किसी WhatsApp संदेश की पुष्टि नहीं हुई, ग्राहक से न कहें कि संदेश पहुँच गया',
+      );
+  String get winnerWaSendingTitle => _t(
+        ar: 'جاري إرسال رسالة الواتساب...',
+        en: 'Sending the WhatsApp message...',
+        hi: 'WhatsApp संदेश भेजा जा रहा है...',
+      );
+  String winnerWaSendingBody(String phone) => _t(
+        ar: 'يتم الآن إرسال تفاصيل الهدية إلى الرقم ($phone)',
+        en: 'The gift details are being sent to ($phone)',
+        hi: 'उपहार की जानकारी ($phone) पर भेजी जा रही है',
+      );
+  String get winnerWaSentTitle =>
+      _t(ar: 'تم إرسال الواتساب بنجاح', en: 'WhatsApp message sent', hi: 'WhatsApp संदेश भेजा गया');
+  String winnerWaSentBody(String phone) => phone.isNotEmpty
+      ? _t(
+          ar: 'تم إرسال رسالة التهنئة وتفاصيل الهدية للعميل على الرقم ($phone)',
+          en: 'The gift details were sent to the customer on ($phone)',
+          hi: 'उपहार की जानकारी ग्राहक को ($phone) पर भेजी गई',
+        )
+      : _t(
+          ar: 'تم إرسال رسالة التهنئة وتفاصيل الهدية للعميل عبر الواتساب',
+          en: 'The gift details were sent to the customer on WhatsApp',
+          hi: 'उपहार की जानकारी ग्राहक को WhatsApp पर भेजी गई',
+        );
+  String winnerWaFailedTitle(String phone) => phone.isNotEmpty
+      ? _t(
+          ar: 'تعذر وصول الرسالة إلى الرقم $phone',
+          en: 'Message could not reach $phone',
+          hi: 'संदेश $phone तक नहीं पहुँच सका',
+        )
+      : _t(ar: 'تعذر وصول الرسالة', en: 'Message could not be delivered', hi: 'संदेश नहीं पहुँच सका');
+  String get winnerWaFailedBody => _t(
+        ar: 'تأكد من تفعيل الرقم على الواتساب',
+        en: 'Make sure the number is active on WhatsApp',
+        hi: 'जाँचें कि नंबर WhatsApp पर चालू है',
+      );
+
+  String get directSubtitle => _t(
+        ar: 'استحقاق الهدية الفورية المباشرة',
+        en: 'Direct instant gift',
+        hi: 'सीधा तुरंत उपहार',
+      );
+  String directVoucherName(num value) =>
+      _t(ar: 'فواتشر بقيمة $value جنيه', en: '$value EGP voucher', hi: '$value EGP का वाउचर');
+  String directPrizeTimes(String name, int count) =>
+      _t(ar: '$name (عدد $count)', en: '$name (× $count)', hi: '$name (× $count)');
+  String get directPickFirst => _t(
+        ar: 'اختار المكافأة اللي العميل عايزها الأول',
+        en: 'Please choose the customer\'s reward first',
+        hi: 'पहले ग्राहक का इनाम चुनें',
+      );
+  String get directGuaranteed => _t(
+        ar: 'هدية فورية معتمدة ومضمونة',
+        en: 'Guaranteed Instant Gift',
+        hi: 'पक्का तुरंत उपहार',
+      );
+  String directBundle(int count) => _t(
+        ar: 'سلة هدايا مجمعة ($count هدايا مستحقة)',
+        en: 'Multi-Gift Bundle ($count Items)',
+        hi: 'कई उपहार एक साथ ($count आइटम)',
+      );
+  String get directBundleCongrats => _t(
+        ar: 'ألف مبروك! استوفيت شروط العرض',
+        en: 'Congratulations! Multiple Offers Unlocked',
+        hi: 'बधाई हो! आपने ऑफ़र की शर्तें पूरी कीं',
+      );
+  String directVouchersTotal(num amount) => _t(
+        ar: 'إجمالي قيمة الفواتشرات: ${amount == amount.roundToDouble() ? amount.toInt() : amount} ج.م',
+        en: 'Total Vouchers: ${amount.toInt()} EGP',
+        hi: 'वाउचर का कुल मूल्य: ${amount.toInt()} EGP',
+      );
+  String directVoucherEach(int value) => _t(
+        ar: 'فواتشر معتمد بقيمة $value ج.م للقطعة',
+        en: 'Approved voucher, $value EGP each',
+        hi: 'स्वीकृत वाउचर, हर एक $value EGP',
+      );
+  String directGiftSemantics(String name, int count, {required bool voucher}) => _t(
+        ar: '$name, ${voucher ? 'فواتشر' : 'هدية'}, الكمية $count',
+        en: '$name, ${voucher ? 'voucher' : 'gift'}, quantity $count',
+        hi: '$name, ${voucher ? 'वाउचर' : 'उपहार'}, मात्रा $count',
+      );
+  String get directPromoGift =>
+      _t(ar: 'هدية ترويجية متميزة', en: 'Promotional Gift', hi: 'प्रमोशनल उपहार');
+  String directEarned(int count) => _t(
+        ar: 'عدد الهدايا المستحقة: $count قطع',
+        en: 'Gifts Earned: $count Units',
+        hi: 'मिले उपहार: $count',
+      );
+  String get directDispensed => _t(ar: 'تم الصرف', en: 'Dispensed', hi: 'दिया गया');
+  String get directDue => _t(ar: 'مستحق', en: 'Due', hi: 'देना है');
+  String get directDispensedAndHanded => _t(
+        ar: 'تم الصرف وتأكيد التسليم',
+        en: 'Dispensed & handed over',
+        hi: 'दिया गया और सौंपा गया',
+      );
+  String get directConfirmHandover =>
+      _t(ar: 'تأكيد تسليم الهدية للعميل', en: 'Confirm handover', hi: 'उपहार देने की पुष्टि करें');
+  String get directOutOfStock => _t(ar: 'المخزون نافد', en: 'Out of Stock', hi: 'स्टॉक खत्म');
+  String get directRetryDispense =>
+      _t(ar: 'إعادة محاولة الصرف', en: 'Retry dispensing', hi: 'फिर से देने की कोशिश करें');
+  String get directPickOne => _t(
+        ar: 'اختار مكافأتك (اختيار واحد)',
+        en: 'Choose your reward (pick one)',
+        hi: 'अपना इनाम चुनें (कोई एक)',
+      );
+  String get directMustPick => _t(
+        ar: 'لازم العميل يختار مكافأة قبل التسليم',
+        en: 'The customer must pick a reward before handover',
+        hi: 'उपहार देने से पहले ग्राहक को इनाम चुनना होगा',
+      );
+
+  String chooseTierSuffix(String tier) =>
+      _t(ar: ' — شريحة $tier', en: ' — tier $tier', hi: ' — स्तर $tier');
+  String chooseTierPrefix(String tier) =>
+      _t(ar: 'شريحة $tier: ', en: 'tier $tier: ', hi: 'स्तर $tier: ');
+  String chooseChipDone(int n, String? gift) => gift != null
+      ? _t(ar: 'الهدية $n: $gift ✓', en: 'Gift $n: $gift ✓', hi: 'उपहार $n: $gift ✓')
+      : _t(ar: 'الهدية $n: تم الاختيار ✓', en: 'Gift $n: Picked ✓', hi: 'उपहार $n: चुना गया ✓');
+  String chooseChipNow(int n) =>
+      _t(ar: 'الهدية $n: اختر الآن 👈', en: 'Gift $n: Pick now 👈', hi: 'उपहार $n: अभी चुनें 👈');
+  String chooseChipWaiting(int n) =>
+      _t(ar: 'الهدية $n: في الانتظار ⏳', en: 'Gift $n: Waiting ⏳', hi: 'उपहार $n: इंतज़ार ⏳');
+  String chooseRound(int n, String text) =>
+      _t(ar: 'الجولة $n — $text', en: 'Round $n — $text', hi: 'राउंड $n — $text');
+  String chooseRoundNow(int n, String text) => _t(
+        ar: 'الجولة $n — $text — اختر الآن',
+        en: 'Round $n — $text — pick now',
+        hi: 'राउंड $n — $text — अभी चुनें',
+      );
+  String get chooseLedgerChanged => _t(
+        ar: 'تغير سجل الهدايا المحفوظ. تم تحديث الجولة ولم يُرسل طلب جديد.',
+        en: 'The saved gift ledger changed. The round was refreshed and no new claim was sent.',
+        hi: 'सेव की गई उपहार सूची बदल गई। राउंड अपडेट किया गया और कोई नया अनुरोध नहीं भेजा गया।',
+      );
+  String chooseNextGift(int left) => _t(
+        ar: 'اختيار الهدية التالية (متبقي $left) 🎁',
+        en: 'Choose Next Gift ($left left) 🎁',
+        hi: 'अगला उपहार चुनें ($left बाकी) 🎁',
+      );
+  String get chooseLeaveTitle => _t(
+        ar: 'العودة لشاشة رفع الفواتير',
+        en: 'Return to Upload Receipts',
+        hi: 'रसीद अपलोड पर वापस जाएँ',
+      );
+  String get chooseLeaveBody => _t(
+        ar: 'هل أنت متأكد من العودة دون اختيار أي هدية؟\n\nلن يتم تسجيل صرف أي هدية لهذه الفاتورة، ولن تُحتسب في المخزون، ويمكنك إعادة فحصها أو رفعها لاحقاً.',
+        en: 'Are you sure you want to return without choosing any gift?\n\nNo gift will be recorded or deducted for this receipt, and you can re-scan it later.',
+        hi: 'क्या आप बिना कोई उपहार चुने वापस जाना चाहते हैं?\n\nइस रसीद के लिए कोई उपहार दर्ज नहीं होगा और स्टॉक से कम नहीं होगा। आप इसे बाद में फिर से जाँच सकते हैं।',
+      );
+  String get chooseStay =>
+      _t(ar: 'البقاء واختيار هدية', en: 'Stay & Pick Gift', hi: 'रुकें और उपहार चुनें');
+  String get chooseLeaveConfirm =>
+      _t(ar: 'نعم، إلغاء والعودة', en: 'Yes, Cancel & Return', hi: 'हाँ, रद्द करें और वापस जाएँ');
+  String get chooseFinishTitle =>
+      _t(ar: 'إنهاء الاختيار والعودة', en: 'Finish & Exit', hi: 'चुनना खत्म करें और वापस जाएँ');
+  String chooseFinishBody(int won, int total) => _t(
+        ar: 'لقد قمت باختيار ($won) من إجمالي ($total) هدايا.\n\nهل تريد إنهاء الجلسة والعودة بالهدايا التي تم اختيارها بالفعل؟',
+        en: 'You have chosen ($won) of ($total) gifts.\n\nDo you want to finish and exit with the chosen gifts?',
+        hi: 'आपने ($total) में से ($won) उपहार चुने हैं।\n\nक्या आप चुने हुए उपहारों के साथ खत्म करके वापस जाना चाहते हैं?',
+      );
+  String get chooseGoOn =>
+      _t(ar: 'متابعة بقية الهدايا', en: 'Continue Picking', hi: 'बाकी उपहार चुनें');
+  String get chooseEnough =>
+      _t(ar: 'نعم، اكتفيت بالهدايا', en: 'Yes, Exit Now', hi: 'हाँ, अब वापस जाएँ');
+  String chooseTitle(int n) => _t(
+        ar: 'اختر هديتك ($n ${n == 1 ? 'هدية مستحقة' : 'هدايا مستحقة'})',
+        en: 'Choose Your Gift ($n ${n == 1 ? 'Gift' : 'Gifts'})',
+        hi: 'अपना उपहार चुनें ($n उपहार)',
+      );
+  String get chooseCancel => _t(ar: 'إلغاء والعودة', en: 'Cancel', hi: 'रद्द करें');
+  String chooseSelectedFor(int round, int total) => _t(
+        ar: 'الهدية المختارة للفرصة ($round من إجمالي $total):',
+        en: 'Selected for Chance ($round of $total):',
+        hi: 'मौके ($round / $total) के लिए चुना गया:',
+      );
+  String get chooseSelected =>
+      _t(ar: 'الهدية المختارة حالياً:', en: 'Currently Selected Gift:', hi: 'अभी चुना गया उपहार:');
+  String get chooseConfirming =>
+      _t(ar: 'جاري التأكيد...', en: 'Confirming...', hi: 'पुष्टि हो रही है...');
+  String chooseConfirmOf(int round, int total) => _t(
+        ar: 'تأكيد الهدية ($round من $total) ➔',
+        en: 'Confirm Gift ($round of $total) ➔',
+        hi: 'उपहार की पुष्टि करें ($round / $total) ➔',
+      );
+  String chooseConfirmLast(int round, int total) => _t(
+        ar: 'تأكيد الهدية الأخيرة ($round من $total) 🎁',
+        en: 'Confirm Final Gift ($round of $total) 🎁',
+        hi: 'आखिरी उपहार की पुष्टि करें ($round / $total) 🎁',
+      );
+  String get chooseConfirm =>
+      _t(ar: 'تأكيد الهدية 🎁', en: 'Confirm Gift 🎁', hi: 'उपहार की पुष्टि करें 🎁');
+  String get chooseLedgerMissing => _t(
+        ar: 'سجل هذه الفاتورة غير موجود على الخادم. لن يبدأ الاختيار قبل ظهوره.',
+        en: 'This receipt ledger is not on the server. Selection stays closed until it is.',
+        hi: 'इस रसीद का रिकॉर्ड सर्वर पर नहीं है। रिकॉर्ड आने तक चुनना बंद रहेगा।',
+      );
+  String get chooseLedgerUncertain => _t(
+        ar: 'لم يصل رد الخادم. قد تكون الهدية سُجّلت. لن يُرسل طلب جديد قبل إعادة قراءة السجل.',
+        en: 'The server did not answer. The gift may already be saved. No new claim is sent until the ledger is read again.',
+        hi: 'सर्वर का जवाब नहीं आया। हो सकता है उपहार दर्ज हो चुका हो। रिकॉर्ड फिर से पढ़े बिना नया अनुरोध नहीं भेजा जाएगा।',
+      );
+  String get chooseLedgerUnread => _t(
+        ar: 'تعذر قراءة سجل الهدايا المحفوظ. لن يبدأ الاختيار ولن يُسمح بالصرف قبل نجاح القراءة.',
+        en: 'The saved gift ledger could not be read. Selection stays closed until a fresh read succeeds.',
+        hi: 'सेव की गई उपहार सूची पढ़ी नहीं जा सकी। पढ़े जाने तक चुनना बंद रहेगा।',
+      );
+  String get chooseReadAgain =>
+      _t(ar: 'إعادة قراءة السجل', en: 'Read the ledger again', hi: 'रिकॉर्ड फिर से पढ़ें');
+  String chooseTotalWins(int n) => _t(
+        ar: 'عدد مرات الفوز: ${n == 1 ? 'مرة واحدة (هدية واحدة)' : n == 2 ? 'مرتان (هديتان)' : '$n مرات ($n هدايا)'}',
+        en: 'Total Wins: $n ${n == 1 ? 'Gift' : 'Gifts'}',
+        hi: 'कुल जीत: $n उपहार',
+      );
+  String chooseLeft(int n) => _t(ar: '$n متبقية', en: '$n left', hi: '$n बाकी');
+  String get chooseBackToReceipts =>
+      _t(ar: 'عودة للفواتير', en: 'Back to Receipts', hi: 'रसीदों पर वापस');
+  String chooseRoundHeading(int round, int total, String tier) => _t(
+        ar: 'الفرصة الحالية: اختيار الهدية رقم ($round) من إجمالي ($total) هدايا$tier',
+        en: 'Current Round: Choosing gift #$round of $total$tier',
+        hi: 'मौजूदा राउंड: $total में से उपहार $round चुनें$tier',
+      );
+  String get chooseTapFavourite =>
+      isAr ? 'انقر على هديتك المفضلة للاختيار' : chooseYourGiftPrompt;
+  String chooseRoundHelp(int round) => _t(
+        ar: 'اختر هديتك للفرصة ($round) واضغط تأكيد الهدية للانتقال للفرصة التالية',
+        en: 'Pick your reward for chance #$round and confirm',
+        hi: 'मौका $round के लिए अपना इनाम चुनें और पुष्टि करें',
+      );
+  String get chooseHelp => _t(
+        ar: 'اختر الهدية التي تفضلها واضغط تأكيد الهدية',
+        en: 'Tap your preferred reward and confirm',
+        hi: 'अपना पसंदीदा इनाम दबाएँ और पुष्टि करें',
+      );
+  String chooseSoFar(String gifts) => _t(
+        ar: 'الهدايا المختارة حتى الآن: $gifts',
+        en: 'Claimed gifts so far: $gifts',
+        hi: 'अब तक चुने गए उपहार: $gifts',
+      );
+  String choosePicked(int? round) => round == null
+      ? _t(ar: 'تم الاختيار ✓', en: 'Selected ✓', hi: 'चुना गया ✓')
+      : _t(ar: 'تم الاختيار (فرصة $round) ✓', en: 'Picked (#$round) ✓', hi: 'चुना गया (मौका $round) ✓');
+  String choosePick(int? round) => round == null
+      ? _t(ar: 'اضغط للاختيار', en: 'Tap to Pick', hi: 'चुनने के लिए दबाएँ')
+      : _t(ar: 'اختيار للفرصة $round', en: 'Pick for #$round', hi: 'मौका $round के लिए चुनें');
 }
