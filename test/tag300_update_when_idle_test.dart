@@ -216,6 +216,7 @@ void main() {
         ProviderScope(
           overrides: [localeProvider.overrideWith((ref) => const Locale('ar'))],
           child: MaterialApp(
+            scaffoldMessengerKey: server.checker.messengerKey,
             locale: const Locale('ar'),
             supportedLocales: const [Locale('ar'), Locale('en')],
             localizationsDelegates: const [
@@ -410,6 +411,53 @@ void main() {
       expect(camera.opened, 2);
       expect(server.reloads, 0);
       server.checker.dispose();
+    });
+
+    testWidgets('the banner button: not over a photo, and saves the customer', (
+      tester,
+    ) async {
+      await pumpPage(tester);
+      // Tried a minute ago, so the banner shows instead of a reload.
+      SharedPreferences.setMockInitialValues({
+        kForcedReloadKey: '$_newerId|${server.now.millisecondsSinceEpoch}',
+      });
+      camera.open = Completer()
+        ..complete(XFile.fromData(_photo, name: 'r.png'));
+      await tapCamera(tester);
+      await tester.pump(const Duration(seconds: 1));
+      expect(view(tester).partCount, 1);
+
+      Future<void> pressUpdate() async {
+        await server.checker.check();
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        tester
+            .widget<SnackBarAction>(
+              find.widgetWithText(SnackBarAction, 'تحديث'),
+            )
+            .onPressed();
+        await tester.pump();
+        await tester.pump();
+      }
+
+      await pressUpdate();
+      expect(server.reloads, 0);
+      expect(view(tester).partCount, 1);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString(kUpdateHandledVersionKey), isNull);
+
+      // An empty page with a customer typed a while ago.
+      server.checker.messengerKey.currentState!.clearSnackBars();
+      await tester.pumpWidget(const SizedBox());
+      await pumpPage(tester);
+      await typeCustomer(tester);
+      await tester.pump(const Duration(seconds: 31));
+      await pressUpdate();
+      expect(server.reloads, 1);
+      expect(
+        (await RepCustomerDraftStore().load(_draftKey))?.phone,
+        '01000000000',
+      );
     });
 
     testWidgets('a retake from the queue always opens the camera', (
