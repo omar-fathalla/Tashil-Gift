@@ -51,7 +51,8 @@ test("open from a company session switches, with no password", async () => {
 });
 
 test("a company that is not theirs is refused", async () => {
-  for (const companySlug of ["other", "odd", "__proto__", "constructor", "", undefined]) {
+  // "gone" is theirs, but its company document was deleted.
+  for (const companySlug of ["other", "gone", "odd", "__proto__", "constructor", "", undefined]) {
     assert.deepStrictEqual(await call({ u1: AGENT }, { action: "open", companySlug }, agent), { ok: false, reason: "company_not_allowed" });
   }
   assert.strictEqual(minted.length, 0);

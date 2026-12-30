@@ -94,7 +94,8 @@ async function open(db, request, { auth }) {
   }
   const slug = s((request.data || {}).companySlug);
   const grant = slug ? companyGrant(person, slug) : null;
-  if (!grant) return no("company_not_allowed");
+  // A company that no longer exists is not in the list, so it does not open either.
+  if (!grant || !(await db.collection("companies").doc(slug).get()).exists) return no("company_not_allowed");
   const spec = personTokenSpec(slug, grant.role, { uid, access: grant.access, credentialVersion: credVersion(person) });
   return {
     ok: true, kind: "company", companySlug: slug, role: grant.role, access: grant.access,
