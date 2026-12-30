@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../constants/app_version_config.dart';
+import '../utils/browser_online.dart';
 import 'page_reload.dart';
 
 /// 2.0.150+211: rep pages (/c, /submit, /client, /promoter) now get the banner
@@ -154,25 +155,62 @@ bool isUpdatePromptAllowedForPath(String path) {
   return !kUpdatePromptExcludedPaths.contains(p.toLowerCase());
 }
 
+/// A page's say in whether it may be reloaded now (TAG-300).
+class _IdleCheck {
+  _IdleCheck(this.isIdle, this.beforeReload);
+  final bool Function() isIdle;
+  final Future<bool> Function()? beforeReload;
+}
+
 /// Web-only: polls `/version.json` (served no-cache). 2.0.164: when a newer
 /// build is live it reloads automatically (never during a scan/save, and at
 /// most once per version per [kForcedReloadCooldown]); otherwise it falls back
 /// to the non-blocking banner.
+///
+/// TAG-300: a page can also ask for a check ([checkNow]) and register when a
+/// reload would lose its work ([registerIdleCheck]). A newer version found
+/// while the page is busy is remembered, and the reload happens once it is idle.
 class AppUpdateChecker {
   AppUpdateChecker({
     required this.messengerKey,
     this.interval = const Duration(minutes: 10),
     http.Client? client,
-  }) : _client = client ?? http.Client();
+    void Function()? reload,
+    DateTime Function()? now,
+  }) : _client = client ?? http.Client(),
+       _reload = reload ?? reloadPage,
+       _now = now ?? DateTime.now;
+
+  /// The running web checker. Null in the phone app, which has no page to
+  /// reload.
+  static AppUpdateChecker? current;
+
+  /// [checkNow] asks the server at most this often.
+  static const Duration checkNowGap = Duration(seconds: 60);
+
+  /// How often a busy page is asked again (no network).
+  static const Duration idleRetry = Duration(seconds: 5);
 
   final GlobalKey<ScaffoldMessengerState> messengerKey;
   final Duration interval;
   final http.Client _client;
+  final void Function() _reload;
+  final DateTime Function() _now;
+  final List<_IdleCheck> _idleChecks = [];
   Timer? _timer;
+  Timer? _idleTimer;
   bool _prompted = false;
+  bool _requesting = false;
+  bool _reloading = false;
+  DateTime? _lastRequestAt;
+
+  /// A newer version seen on the server, not loaded yet.
+  BuildId? _known;
+  String? _lastAttempt;
 
   void start() {
     if (!kIsWeb || _timer != null) return;
+    current = this;
     Future<void>.delayed(const Duration(seconds: 5), check);
     _timer = Timer.periodic(interval, (_) => check());
   }
@@ -180,13 +218,53 @@ class AppUpdateChecker {
   void dispose() {
     _timer?.cancel();
     _timer = null;
+    _idleTimer?.cancel();
+    _idleTimer = null;
+    if (identical(current, this)) current = null;
+  }
+
+  /// No reload while [isIdle] is false. [beforeReload] saves what the page
+  /// holds; false means it could not, so no reload. The result unregisters.
+  void Function() registerIdleCheck(
+    bool Function() isIdle, {
+    Future<bool> Function()? beforeReload,
+  }) {
+    final check = _IdleCheck(isIdle, beforeReload);
+    _idleChecks.add(check);
+    return () => _idleChecks.remove(check);
+  }
+
+  bool get _isIdle =>
+      !UpdatePromptGuard.isBusy && _idleChecks.every((c) => c.isIdle());
+
+  /// A newer version is known and may be loaded now: not tried in the last
+  /// [kForcedReloadCooldown], and the browser is not offline (a reload then
+  /// would lose the page). Uses no network.
+  bool get reloadReady =>
+      !_prompted &&
+      browserOnline.value &&
+      shouldForceReload(
+        remote: _known,
+        running: BuildId.current,
+        lastAttempt: _lastAttempt,
+        now: _now(),
+      );
+
+  /// The page came back, or a new customer is being typed.
+  Future<void> checkNow() async {
+    if (reloadReady) return _reloadWhenIdle();
+    final last = _lastRequestAt;
+    if (last != null && _now().difference(last) < checkNowGap) return;
+    await check();
   }
 
   Future<void> check() async {
-    if (_prompted) return;
+    if (_prompted || _requesting) return;
     if (!isUpdatePromptAllowedForPath(Uri.base.path)) return;
     // Scan/save in progress: try again on the next tick.
     if (UpdatePromptGuard.isBusy) return;
+    _requesting = true;
+    _lastRequestAt = _now();
     try {
       final uri = Uri.base.replace(
         path: '/version.json',
@@ -197,16 +275,10 @@ class AppUpdateChecker {
       if (res.statusCode != 200) return;
       final remote = BuildId.fromVersionJson(res.body);
       final prefs = await SharedPreferences.getInstance();
-      final now = DateTime.now();
-      if (shouldForceReload(
-          remote: remote,
-          running: BuildId.current,
-          lastAttempt: prefs.getString(kForcedReloadKey),
-          now: now)) {
-        await prefs.setString(
-            kForcedReloadKey, '${remote!}|${now.millisecondsSinceEpoch}');
-        _prompted = true;
-        reloadPage();
+      _known = remote != null && remote > BuildId.current ? remote : null;
+      _lastAttempt = prefs.getString(kForcedReloadKey);
+      if (reloadReady) {
+        await _reloadWhenIdle();
         return;
       }
       final handled = BuildId.tryParse(prefs.getString(kUpdateHandledVersionKey));
@@ -217,7 +289,57 @@ class AppUpdateChecker {
       _showPrompt(remote!, prefs);
     } catch (_) {
       // Network hiccups are ignored; we try again on the next tick.
+    } finally {
+      _requesting = false;
     }
+  }
+
+  Future<void> _reloadWhenIdle() async {
+    if (await reloadToKnown() || (!reloadReady && browserOnline.value)) {
+      _idleTimer?.cancel();
+      _idleTimer = null;
+      return;
+    }
+    _idleTimer ??= Timer.periodic(idleRetry, (_) => _reloadWhenIdle());
+  }
+
+  /// Reloads to the known newer version. False, with nothing written, when the
+  /// page is busy or could not save its work, or the version was already tried.
+  /// [isIdle] and [beforeReload] replace the registered ones.
+  Future<bool> reloadToKnown({
+    bool Function()? isIdle,
+    Future<bool> Function()? beforeReload,
+  }) async {
+    bool idle() =>
+        isIdle == null ? _isIdle : !UpdatePromptGuard.isBusy && isIdle();
+    if (_reloading || !reloadReady || !idle()) return false;
+    _reloading = true;
+    try {
+      if (!await _saveWork(beforeReload)) return false;
+      final prefs = await SharedPreferences.getInstance();
+      // The work above took time: ask again before writing anything.
+      if (!reloadReady || !idle()) return false;
+      _prompted = true;
+      await prefs.setString(
+          kForcedReloadKey, '$_known|${_now().millisecondsSinceEpoch}');
+      _reload();
+      return true;
+    } catch (_) {
+      return false;
+    } finally {
+      _reloading = false;
+    }
+  }
+
+  /// Saves with [only], or with every registered page. False: do not reload.
+  Future<bool> _saveWork([Future<bool> Function()? only]) async {
+    final saves = only != null
+        ? [only]
+        : [for (final c in _idleChecks) ?c.beforeReload];
+    for (final save in saves) {
+      if (!await save()) return false;
+    }
+    return true;
   }
 
   void _showPrompt(BuildId remote, SharedPreferences prefs) {
@@ -237,8 +359,10 @@ class AppUpdateChecker {
         action: SnackBarAction(
           label: 'تحديث',
           onPressed: () async {
-            if (UpdatePromptGuard.isBusy) {
-              // Never lose a scan/save: keep the banner for the next tick.
+            // The same questions as the automatic reload, asked again after
+            // the save, which takes time.
+            if (!_isIdle || !await _saveWork() || !_isIdle) {
+              // Never lose a scan, a photo or a customer: keep the banner for the next tick.
               _prompted = false;
               messenger.showSnackBar(const SnackBar(
                 content: Text('استنى لحد ما الفاتورة تتحفظ، وبعدين حدّث'),
@@ -246,7 +370,7 @@ class AppUpdateChecker {
               return;
             }
             await markHandled();
-            reloadPage();
+            _reload();
           },
         ),
       ),

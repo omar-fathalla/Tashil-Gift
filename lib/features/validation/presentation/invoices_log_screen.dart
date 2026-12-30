@@ -19,6 +19,7 @@ import '../../company_portal/domain/portal_scope.dart';
 import '../../company_portal/presentation/widgets/portal_branch_scope.dart';
 import '../../../core/utils/canonical_branch_resolver.dart';
 import '../../../core/services/live_data_freshness.dart';
+import '../../../core/services/live_pace.dart';
 import '../../../core/services/newest_first_source.dart';
 import '../../../core/widgets/portal_data_error_view.dart';
 import '../../../core/widgets/report_scope_line.dart';
@@ -45,6 +46,7 @@ import '../../../core/widgets/interactive_receipt_viewer_dialog.dart';
 import '../../../core/services/multi_campaign_receipt_evaluator.dart';
 import '../../../core/utils/responsive.dart';
 import '../../../core/utils/superseded_refusals.dart';
+import '../../company_portal/domain/daily_summary.dart';
 import 'widgets/repeated_number_badge.dart';
 import '../../../core/widgets/m3_adaptive_scaffold.dart';
 import '../../../core/widgets/m3_date_range_picker_dialog.dart';
@@ -60,6 +62,18 @@ import '../../games/presentation/direct_gift_claim_screen.dart';
 import '../../admin/presentation/ai_brain_rules_screen.dart';
 
 enum DateFilterType { all, today, thisMonth, custom }
+
+/// Where the totals of the screen come from (TAG-264).
+enum _TotalsFrom {
+  /// Every receipt is loaded and added up.
+  receipts,
+
+  /// Not known yet whether the server's daily summary is ready.
+  waiting,
+
+  /// The daily summary (TAG-263). Only the newest receipts are loaded.
+  summary,
+}
 
 class InvoicesLogScreen extends ConsumerStatefulWidget {
   final String? lockedCompanySlug;
@@ -81,7 +95,7 @@ class InvoicesLogScreen extends ConsumerStatefulWidget {
   ConsumerState<InvoicesLogScreen> createState() => _InvoicesLogScreenState();
 }
 
-class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> {
+class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> with LivePace {
   /// TAG-193: the brand portal's picked branch; null = all branches.
   PortalBranchFilter? _portalBranch;
 
@@ -123,11 +137,22 @@ class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> {
   Stream<QuerySnapshot>? _transactionsStream;
 
   // TAG-192: are the receipts on screen confirmed by the server?
-  late final LiveDataFreshness _freshness = LiveDataFreshness(
-    onChanged: () {
-      if (mounted) setState(() {});
-    },
-  );
+  late final LiveDataFreshness _freshness = LiveDataFreshness(onChanged: liveDataChanged);
+
+  // The admin's own screens act on what they show (refuse, re-check, delete),
+  // so there every update shows at once.
+  @override
+  bool get pacesUpdates => widget.isEmbedded;
+
+  @override
+  Object get liveStatus => (
+        _freshness.state,
+        _freshness.error,
+        _freshness.isRefreshing,
+        // The whole list replaced the newest receipts, or the other way round.
+        _newestOnlyKeys.contains(_lastStreamsKey),
+        _totalsFrom,
+      );
 
   Future<void> _refreshFromServer(FirebaseFirestore firestore) async {
     final answered = await _freshness.refresh();
@@ -137,8 +162,60 @@ class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> {
   }
 
   // TAG-235 (admin screen only): keys whose list is still incomplete, because
-  // only the saved copy and the newest receipts arrived.
-  final Set<String> _newestOnlyKeys = {};
+  // only the saved copy and the newest receipts arrived. Static like the lists
+  // it describes, so a screen opened again does not take one for complete.
+  static final Set<String> _newestOnlyKeys = {};
+
+  // TAG-264 (portal): the newest receipts, listed until every receipt arrived.
+  NewestWindow? _window;
+  String? _windowKey;
+  bool _loadingOlder = false;
+
+  /// Keys whose whole list the server confirmed once.
+  static final Set<String> _wholeKeys = {};
+
+  /// The list on screen holds only the newest receipts.
+  bool _partialList = false;
+
+  // TAG-264 step 2 (portal): with a ready daily summary the totals come from
+  // it, and the whole list is loaded only when something needs it.
+  _TotalsFrom _totalsFrom = _TotalsFrom.receipts;
+
+  /// Is the summary of the picked campaign ready? Null until it is known.
+  bool? _summaryReady = false;
+
+  /// Lists that something on this screen needed whole. They stay whole.
+  final Set<String> _wantWhole = {};
+
+  /// Static like the receipts: the last totals show at once, as saved ones.
+  static final Map<String, List<DailySummaryRow>> _summaryCache = {};
+
+  /// An export that waits for the whole list, true for all receipts and false
+  /// for the filtered ones.
+  bool? _exportWhenWhole;
+
+  /// The summary rows behind the cards on screen, when they come from it.
+  List<DailySummaryRow>? _summaryRows;
+
+  /// The summary and the newest receipts hold only what the screen opens with.
+  bool get _needsWholeList =>
+      _statusFilter != 'accepted' ||
+      _selectedBranch != 'all' ||
+      _portalBranch != null ||
+      _exportWhenWhole != null ||
+      _searchController.text.trim().isNotEmpty;
+
+  DailySummaryScope? get _summaryScope {
+    final campaignId = (widget.lockedEventId ?? '').isNotEmpty ? widget.lockedEventId! : _selectedCampaignId;
+    // A campaign without its own branch list takes the branches of the menu and
+    // the chart from the receipts, so it needs all of them.
+    final event = _persistentEventsCache[widget.lockedCompanySlug ?? 'all']?[campaignId];
+    if (event != null && event.branchNames.every((b) => b.trim().isEmpty)) return null;
+    return DailySummary.scope(widget.lockedCompanySlug, campaignId);
+  }
+
+  /// The scope the open queries were chosen for.
+  DailySummaryScope? _usedSummaryScope;
 
   // TAG-235: receipts opened from the search by number, which may be outside
   // the loaded period. A live query, so an edit or a delete shows here too.
@@ -210,6 +287,75 @@ class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> {
     }, onError: (Object e) => debugPrint('Opened receipt not followed: $e'));
   }
 
+  /// The picked days when they ended before today; otherwise the newest receipts
+  /// are the right ones to start from.
+  DateTimeRange? _pastDays() {
+    final range = _serverDateRange();
+    final now = DateTime.now();
+    return range != null && range.end.isBefore(DateTime(now.year, now.month, now.day)) ? range : null;
+  }
+
+  String _windowKeyOf(String listKey) => '$listKey|${_pastDays() ?? ''}';
+
+  void _openWindow(LiveQuerySource source, Query receipts, String listKey) {
+    _window?.close();
+    final days = _pastDays();
+    var newest = receipts;
+    if (days != null) {
+      newest = newest
+          .where('timestamp', isGreaterThanOrEqualTo: Timestamp.fromDate(days.start))
+          .where('timestamp', isLessThanOrEqualTo: Timestamp.fromDate(days.end));
+    }
+    _windowKey = _windowKeyOf(listKey);
+    late final NewestWindow window;
+    window = NewestWindow(
+      source,
+      newest.orderBy('timestamp', descending: true),
+      onDocs: (docs) {
+        if (!mounted || _window != window) return;
+        final whole = _totalsFrom == _TotalsFrom.receipts;
+        if (whole && _wholeKeys.contains(listKey)) return;
+        final saved = _persistentInvoicesCache[listKey];
+        setState(() {
+          if (saved == null || !whole || _newestOnlyKeys.contains(listKey)) {
+            _newestOnlyKeys.add(listKey);
+            _persistentInvoicesCache[listKey] = docs;
+          } else {
+            _persistentInvoicesCache[listKey] = mergeDocs(saved, docs);
+          }
+          _invoicesRevisionCounter++;
+        });
+      },
+      onFailed: () {
+        if (!mounted || _window != window || _totalsFrom == _TotalsFrom.receipts) return;
+        setState(() => _wantWhole.add(listKey));
+      },
+    );
+    _window = window..open();
+  }
+
+  Future<void> _loadOlder() async {
+    final window = _window;
+    if (window == null || _loadingOlder) return;
+    setState(() => _loadingOlder = true);
+    try {
+      await _withoutLargeDownload((_, _) => window.grow());
+      if (mounted) setState(() => _mobileLimit += _pageSize);
+    } catch (e) {
+      debugPrint('Older receipts not loaded: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(ref.read(localeProvider).languageCode == 'ar'
+              ? 'الفواتير الأقدم ما اتحمّلتش. حاول تاني.'
+              : 'Older receipts did not load. Try again.'),
+          behavior: SnackBarBehavior.floating,
+        ));
+      }
+    } finally {
+      if (mounted) setState(() => _loadingOlder = false);
+    }
+  }
+
   // Memoized computation caches
   String? _lastAllInvoicesCacheKey;
   List<Map<String, dynamic>>? _cachedAllInvoices;
@@ -227,13 +373,36 @@ class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> {
     // same receipts again.
     final effectiveKey = '${widget.lockedCompanySlug ?? 'all'}_'
         '${periodOnly ? 'all' : effectiveCampaignId}_${periodOnly ? _serverDateKey() : 'any'}';
+    if (isLocked && !WholeListSizes.isLoaded) {
+      _lastStreamsKey = effectiveKey;
+      _transactionsStream = null;
+      WholeListSizes.load().whenComplete(() {
+        if (mounted) setState(() {});
+      });
+      return;
+    }
+    // TAG-264: the portal starts from the newest receipts until the whole list
+    // was confirmed once on this device. After that only the changes are
+    // downloaded, and the saved list shows at once.
+    if (_lastStreamsKey != effectiveKey) _exportWhenWhole = null;
+    if (_needsWholeList) _wantWhole.add(effectiveKey);
+    final totalsFrom = _summaryScope == null || _summaryReady == false || _wantWhole.contains(effectiveKey)
+        ? _TotalsFrom.receipts
+        : _summaryReady == null
+        ? _TotalsFrom.waiting
+        : _TotalsFrom.summary;
+    final totalsMoved = _totalsFrom != totalsFrom;
+    _totalsFrom = totalsFrom;
+    final windowed = isLocked &&
+        (totalsFrom != _TotalsFrom.receipts ||
+            (!_wholeKeys.contains(effectiveKey) && !WholeListSizes.isKnown(effectiveKey)));
     if (_smallTasks > 0 && _freshness.blocksExport) {
       _lastStreamsKey = effectiveKey;
       _transactionsStream = null;
       return;
     }
 
-    if (_lastStreamsKey != effectiveKey || force || _transactionsStream == null) {
+    if (_lastStreamsKey != effectiveKey || totalsMoved || force || _transactionsStream == null) {
       _lastStreamsKey = effectiveKey;
 
       if (_eventsStream == null || force) {
@@ -267,9 +436,31 @@ class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> {
             .where('timestamp', isLessThanOrEqualTo: Timestamp.fromDate(range.end));
       }
       final source = ref.read(liveQuerySourceProvider);
+      if (!windowed) {
+        _window?.close();
+        _window = null;
+      } else if (_window == null || force || _windowKey != _windowKeyOf(effectiveKey)) {
+        _openWindow(source, transactionsQuery, effectiveKey);
+      }
+      if (totalsFrom == _TotalsFrom.waiting) {
+        _transactionsStream = null;
+        return;
+      }
+      if (totalsFrom == _TotalsFrom.summary) {
+        // After the newest receipts, so «confirmed» covers the list too.
+        _transactionsStream = _freshness.watch(
+          AfterNewestSource(source, _window!),
+          DailySummary.query(firestore, _summaryScope!, byUploadDay: true),
+          onData: (snapshot) {
+            if (snapshot.docs.isEmpty && snapshot.metadata.isFromCache) return;
+            _summaryCache[effectiveKey] = DailySummary.rows(snapshot.docs);
+          },
+        );
+        return;
+      }
       _transactionsStream = _freshness.watch(
         isLocked
-            ? source
+            ? (windowed ? AfterNewestSource(source, _window!) : source)
             : NewestFirstSource(
                 source,
                 orderField: 'timestamp',
@@ -285,6 +476,27 @@ class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> {
               ),
         transactionsQuery,
         onData: (snapshot) {
+          if (isLocked) {
+            final docs = snapshot.docs;
+            if (snapshot.metadata.isFromCache &&
+                !_wholeKeys.contains(effectiveKey) &&
+                !WholeListSizes.covers(effectiveKey, docs.length)) {
+              // Receipts other queries left on this device, not a saved copy
+              // of this list. Their totals would look final.
+              if (docs.isNotEmpty && !_persistentInvoicesCache.containsKey(effectiveKey)) {
+                _newestOnlyKeys.add(effectiveKey);
+                _persistentInvoicesCache[effectiveKey] = docs;
+              }
+              return;
+            }
+            _newestOnlyKeys.remove(effectiveKey);
+            if (!snapshot.metadata.isFromCache) {
+              _wholeKeys.add(effectiveKey);
+              WholeListSizes.save(effectiveKey, docs.length);
+              _window?.close();
+              _window = null;
+            }
+          }
           if (!snapshot.metadata.isFromCache) _newestOnlyKeys.remove(effectiveKey);
           // Zero-wipe invariant: an empty copy from the device never replaces
           // saved receipts, but an empty answer from the server does.
@@ -295,6 +507,25 @@ class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> {
           }
         },
       );
+    } else if (windowed && _smallTasks == 0 && _windowKey != _windowKeyOf(effectiveKey)) {
+      // Other days were picked while the whole list is still loading.
+      _windowKey = _windowKeyOf(effectiveKey);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || _lastStreamsKey != effectiveKey) return;
+        if (_totalsFrom == _TotalsFrom.receipts && _wholeKeys.contains(effectiveKey)) return;
+        _withoutLargeDownload((source, firestore) {
+          _openWindow(
+            source,
+            PortalScope.receipts(
+              firestore,
+              lockedSlug,
+              campaignId: effectiveCampaignId.toLowerCase() == 'all' ? null : effectiveCampaignId,
+            ),
+            effectiveKey,
+          );
+          return _window!.started;
+        });
+      });
     }
   }
 
@@ -332,6 +563,7 @@ class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> {
   @override
   void dispose() {
     _freshness.dispose();
+    _window?.close();
     _openedSubscription?.cancel();
     _searchController.dispose();
     _scrollController.removeListener(_onScroll);
@@ -656,7 +888,23 @@ class _InvoicesLogScreenState extends ConsumerState<InvoicesLogScreen> {
     }
   }
 
-  Future<void> _exportInvoicesToCsv(List<Map<String, dynamic>> filteredInvoices, AppStrings strings) async {
+  Future<void> _exportInvoicesToCsv(
+    List<Map<String, dynamic>> filteredInvoices,
+    AppStrings strings, {
+    bool all = false,
+  }) async {
+    if (_totalsFrom != _TotalsFrom.receipts) {
+      setState(() => _exportWhenWhole = all);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(ref.read(localeProvider).languageCode == 'ar'
+              ? 'بنحمّل كل الفواتير. الملف هينزل لوحده لما تكمل.'
+              : 'Loading every receipt. The file downloads by itself when they are here.'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
     if (_freshness.blocksExport) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -3004,6 +3252,13 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
 
   @override
   Widget build(BuildContext context) {
+    // Out of [paced]: a hidden screen does not compute, and keeps the answer.
+    final summary = _summaryScope;
+    if (summary != null) ref.watch(dailySummaryReadyProvider(summary));
+    return paced(context, () => _compute(context));
+  }
+
+  Widget _compute(BuildContext context) {
     FirebaseFirestore? firestore;
     try {
       firestore = ref.watch(firestoreProvider);
@@ -3035,6 +3290,20 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
     }
 
     final activeFirestore = firestore;
+    final summaryScope = _usedSummaryScope = _summaryScope;
+    if (summaryScope == null) {
+      _summaryReady = false;
+    } else {
+      final ready = ref.watch(dailySummaryReadyProvider(summaryScope));
+      _summaryReady = ready.hasError ? false : ready.valueOrNull;
+    }
+    final summaryError = _freshness.error;
+    if (_totalsFrom == _TotalsFrom.summary &&
+        _freshness.state == DataFreshness.failed &&
+        summaryError is FirebaseException &&
+        summaryError.code != 'unavailable') {
+      _wantWhole.add(_lastStreamsKey!);
+    }
     _ensureStreams(activeFirestore);
 
     final isCampaignLocked = widget.lockedEventId != null && widget.lockedEventId!.isNotEmpty;
@@ -3047,7 +3316,8 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
     // Clean M3 Scaffold with NO duplicate AppBar & 0ms instant cached rendering
     return Scaffold(
       backgroundColor: colorScheme.surface,
-      body: StreamBuilder<QuerySnapshot>(
+      body: PacedStreamBuilder<QuerySnapshot>(
+        pacesUpdates: pacesUpdates,
         stream: _eventsStream,
         builder: (context, eventsSnapshot) {
           if (eventsSnapshot.hasData && eventsSnapshot.data!.docs.isNotEmpty) {
@@ -3059,6 +3329,11 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
               } catch (_) {}
             }
             _persistentEventsCache[eventsKey] = map;
+            if (_summaryScope != _usedSummaryScope) {
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (mounted) setState(() {});
+              });
+            }
           }
           final rawEventsMap = _persistentEventsCache[eventsKey] ?? const {};
           final eventsMap = isCampaignLocked
@@ -3068,7 +3343,8 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                 }
               : rawEventsMap;
 
-          return StreamBuilder<QuerySnapshot>(
+          return PacedStreamBuilder<QuerySnapshot>(
+            pacesUpdates: pacesUpdates,
             stream: _transactionsStream,
             builder: (context, _) {
               // The stream writes the receipts of its own query here, so a
@@ -3109,7 +3385,9 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                 rawDocs: _openedDocs.isEmpty || _searchController.text.trim().isEmpty
                     ? rawDocs
                     : mergeDocs(_openedDocs, rawDocs),
-                newestOnly: _newestOnlyKeys.contains(txKey) && _freshness.blocksExport,
+                newestOnly: _totalsFrom != _TotalsFrom.receipts ||
+                    (_newestOnlyKeys.contains(txKey) && _freshness.blocksExport),
+                summary: _summaryReady == true ? _summaryCache[txKey] : null,
                 onRefresh: () => _refreshFromServer(activeFirestore),
               );
             },
@@ -3130,8 +3408,10 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
     required Map<String, EventModel> eventsMap,
     required List<QueryDocumentSnapshot> rawDocs,
     bool newestOnly = false,
+    List<DailySummaryRow>? summary,
     VoidCallback? onRefresh,
   }) {
+    _partialList = newestOnly;
     final portalBranch = _portalBranch;
     var unknownBranch = 0, unknownBranchAccepted = 0;
     if (portalBranch != null) {
@@ -3143,9 +3423,29 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
         final ts = data['timestamp'];
         return _passesDateFilter(ts is Timestamp ? ts.toDate() : DateTime.tryParse(ts?.toString() ?? ''));
       }));
-      unknownBranch = shown.unknown;
-      unknownBranchAccepted = shown.unknownAccepted;
+      if (!newestOnly) {
+        unknownBranch = shown.unknown;
+        unknownBranchAccepted = shown.unknownAccepted;
+      }
       rawDocs = portalBranch.split(rawDocs).mine;
+    }
+    // The summary knows days and branches only, for the accepted receipts.
+    if (!newestOnly ||
+        _statusFilter != 'accepted' ||
+        _selectedBranch != 'all' ||
+        _searchController.text.trim().isNotEmpty) {
+      summary = null;
+    }
+    _summaryRows = null;
+    if (summary != null) {
+      summary = [for (final r in summary) if (_passesDateFilter(DateTime.tryParse(r.day))) r];
+      if (portalBranch != null) {
+        final split = DailySummary.split(summary, portalBranch);
+        unknownBranch = split.unknown;
+        unknownBranchAccepted = split.unknownAccepted;
+        summary = split.mine;
+      }
+      _summaryRows = summary;
     }
     // 1. Scoped Events by locked company & locked campaign
     final scopedEvents = eventsMap.values.where((e) {
@@ -3276,6 +3576,15 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
       sortedBranches = dynamicBranches.toList()..sort();
     }
 
+    // TAG-264: the summary knows no text for a branch that is not certain, so
+    // the portal shows those receipts in one row, wherever the totals come from.
+    final knownBranches = !_isAdminView && _selectedCampaignId != 'all' && canonicalBranches.isNotEmpty
+        ? {for (final b in canonicalBranches) b.trim()}
+        : null;
+    String shownBranch(String name) => knownBranches == null || knownBranches.contains(name.trim())
+        ? name
+        : _normalizeBranchName('', const [], isAr);
+
     // Apply Filters
     final rawQuery = _searchController.text.trim();
     final query = rawQuery.toEnglishDigits().toLowerCase();
@@ -3297,7 +3606,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
       // 3. Branch Filter
       if (_selectedBranch != 'all') {
         final invCanonical = (inv['canonical_branch'] ?? '').toString();
-        if (invCanonical != _selectedBranch) {
+        if (shownBranch(invCanonical) != _selectedBranch) {
           return false;
         }
       }
@@ -3404,6 +3713,25 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
       }
     }
 
+    if (summary != null) {
+      totalAcceptedInvoices = summary.fold(0, (n, r) => n + r.accepted);
+      totalPromoSales = summary.fold(0.0, (n, r) => n + r.sales);
+      totalExtractedItems = summary.fold(0, (n, r) => n + r.units);
+      totalDurationSec = summary.fold(0.0, (n, r) => n + r.acceptedSeconds);
+      durationCount = summary.fold(0, (n, r) => n + r.acceptedTimed);
+    }
+
+    final waitingExport = _exportWhenWhole;
+    if (waitingExport != null &&
+        !newestOnly &&
+        _totalsFrom == _TotalsFrom.receipts &&
+        _freshness.state == DataFreshness.confirmed) {
+      _exportWhenWhole = null;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _exportInvoicesToCsv(waitingExport ? allInvoices : filteredInvoices, strings, all: waitingExport);
+      });
+    }
+
     final avgAiSpeed = durationCount > 0 ? (totalDurationSec / durationCount) : 0.0;
     final screenWidth = MediaQuery.of(context).size.width;
     final isMobile = screenWidth < 750;
@@ -3464,7 +3792,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                             context: context,
                             label: isAr ? 'تصدير جدول الفواتير (CSV)' : 'Export Invoices Table (CSV)',
                             icon: Icons.table_chart_rounded,
-                            onPressed: () => _exportInvoicesToCsv(filteredInvoices, strings),
+                            onPressed: withLatest('csv', () => _exportInvoicesToCsv(filteredInvoices, strings)),
                           ),
                           M3ActionMenu.submenu(
                             context: context,
@@ -3475,13 +3803,13 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                                 context: context,
                                 label: isAr ? 'ملف إكسيل شامل (Excel / CSV)' : 'Full Excel Data (.csv)',
                                 icon: Icons.description_rounded,
-                                onPressed: () => _exportInvoicesToCsv(filteredInvoices, strings),
+                                onPressed: withLatest('csv', () => _exportInvoicesToCsv(filteredInvoices, strings)),
                               ),
                               M3ActionMenu.item(
                                 context: context,
                                 label: isAr ? 'طباعة / حفظ بتنسيق PDF' : 'Print / Export PDF',
                                 icon: Icons.print_rounded,
-                                onPressed: () => _exportInvoicesToCsv(filteredInvoices, strings),
+                                onPressed: withLatest('csv', () => _exportInvoicesToCsv(filteredInvoices, strings)),
                               ),
                             ],
                           ),
@@ -3492,7 +3820,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                 if (!branchMissing) SavedDataNotice(
                   freshness: _freshness,
                   isAr: isAr,
-                  newestOnly: newestOnly,
+                  newestOnly: newestOnly && summary == null,
                   onRefresh: onRefresh ?? () {},
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
                 ),
@@ -3525,8 +3853,8 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                   totalPromoSales: totalPromoSales,
                   totalItems: totalExtractedItems,
                   avgSpeed: avgAiSpeed,
-                  pending: newestOnly,
-                  onExportCsv: () => _exportInvoicesToCsv(filteredInvoices, strings),
+                  pending: newestOnly && summary == null,
+                  onExportCsv: withLatest('csv', () => _exportInvoicesToCsv(filteredInvoices, strings)),
                 ),
               ],
             ),
@@ -3594,10 +3922,11 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
             ),
 
           // 2.5. BRANCH INVOICES DISTRIBUTION & ANALYTICS CHART
-          if (portalBranch == null && !newestOnly) SliverToBoxAdapter(
+          if (portalBranch == null && (!newestOnly || summary != null)) SliverToBoxAdapter(
             child: _buildBranchInvoicesChartCard(
               allInvoices: allInvoices,
               canonicalBranches: sortedBranches,
+              shownBranch: shownBranch,
               colorScheme: colorScheme,
               strings: strings,
               activeCountry: activeCountry,
@@ -3611,7 +3940,9 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
             SliverToBoxAdapter(child: PortalBranchMissing(strings: strings))
           else if (filteredInvoices.isEmpty)
             SliverToBoxAdapter(
-              child: _buildEmptyState(strings, colorScheme),
+              child: newestOnly && !_isAdminView
+                  ? _buildNoneInNewest(isAr, theme)
+                  : _buildEmptyState(strings, colorScheme),
             )
           else
             SliverToBoxAdapter(
@@ -3625,11 +3956,56 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                 eventsMap: eventsMap,
               ),
             ),
+          if (!branchMissing &&
+              newestOnly &&
+              (_window?.isFull ?? false) &&
+              _isLastLoadedPage(filteredInvoices.length, isMobile: isMobile))
+            SliverToBoxAdapter(child: _buildOlderButton(isAr)),
         ],
       ),
     ),
   );
 }
+
+  bool _isLastLoadedPage(int count, {required bool isMobile}) =>
+      isMobile ? _mobileLimit >= count : (_currentPage + 1) * _pageSize >= count;
+
+  Widget _buildNoneInNewest(bool isAr, ThemeData theme) {
+    final count = _persistentInvoicesCache[_lastStreamsKey]?.length ?? 0;
+    // From the summary nothing else is on its way: «older receipts» asks.
+    final loading = _totalsFrom == _TotalsFrom.receipts;
+    return Padding(
+      padding: const EdgeInsets.all(24),
+      child: Text(
+        isAr
+            ? 'مفيش فاتورة بالاختيارات دي في أحدث $count فاتورة.${loading ? ' الباقي لسه بيتحمّل.' : ''}'
+            : 'None of the newest $count receipts match.${loading ? ' The rest is still loading.' : ''}',
+        textAlign: TextAlign.center,
+        style: theme.textTheme.bodyLarge,
+      ),
+    );
+  }
+
+  /// A number of receipts in the menus; «…» while it is loading and «—» when
+  /// only the newest receipts are here and nothing else is coming.
+  String _countText(int count, {int? fromSummary, String unit = ''}) {
+    if (!_partialList) return '$count $unit'.trim();
+    if (fromSummary != null && _summaryRows != null) return '$fromSummary $unit'.trim();
+    return _totalsFrom == _TotalsFrom.summary ? '—' : '…';
+  }
+
+  Widget _buildOlderButton(bool isAr) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+        child: Center(
+          child: FilledButton.tonalIcon(
+            onPressed: _loadingOlder ? null : _loadOlder,
+            icon: _loadingOlder
+                ? const SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                : const Icon(Icons.expand_more_rounded),
+            label: Text(isAr ? 'فواتير أقدم' : 'Older receipts'),
+          ),
+        ),
+      );
 
   Widget _buildKpiSummaryBar({
     required ColorScheme colorScheme,
@@ -4169,7 +4545,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                 borderRadius: BorderRadius.circular(6),
               ),
               child: Text(
-                '${allInvoices.length} ${isAr ? "فاتورة" : ""}'.trim(),
+                _countText(allInvoices.length, unit: isAr ? 'فاتورة' : ''),
                 style: TextStyle(
                   fontSize: 10.5,
                   fontWeight: FontWeight.bold,
@@ -4299,7 +4675,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                         borderRadius: BorderRadius.circular(6),
                       ),
                       child: Text(
-                        '$count ${isAr ? "فاتورة" : ""}'.trim(),
+                        _countText(count, unit: isAr ? 'فاتورة' : ''),
                         style: TextStyle(
                           fontSize: 10.5,
                           fontWeight: FontWeight.bold,
@@ -4341,10 +4717,17 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
     for (final b in availableBranches) {
       branchInvoiceCounts[b] = 0;
     }
-    for (final inv in dateScopedInvoices) {
-      final b = (inv['canonical_branch'] ?? '').toString().trim();
-      if (b.isNotEmpty && branchInvoiceCounts.containsKey(b)) {
-        branchInvoiceCounts[b] = (branchInvoiceCounts[b] ?? 0) + 1;
+    if (_summaryRows case final rows?) {
+      for (final r in rows) {
+        final b = r.branch?.name ?? '';
+        if (branchInvoiceCounts.containsKey(b)) branchInvoiceCounts[b] = branchInvoiceCounts[b]! + r.accepted;
+      }
+    } else {
+      for (final inv in dateScopedInvoices) {
+        final b = (inv['canonical_branch'] ?? '').toString().trim();
+        if (b.isNotEmpty && branchInvoiceCounts.containsKey(b)) {
+          branchInvoiceCounts[b] = (branchInvoiceCounts[b] ?? 0) + 1;
+        }
       }
     }
 
@@ -4446,7 +4829,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                 borderRadius: BorderRadius.circular(6),
               ),
               child: Text(
-                '${dateScopedInvoices.length}',
+                _countText(dateScopedInvoices.length, fromSummary: _summaryRows?.fold<int>(0, (n, r) => n + r.accepted)),
                 style: TextStyle(
                   fontSize: 10,
                   fontWeight: FontWeight.bold,
@@ -4478,7 +4861,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                     borderRadius: BorderRadius.circular(6),
                   ),
                   child: Text(
-                    '$count',
+                    _countText(count, fromSummary: count),
                     style: TextStyle(
                       fontSize: 10,
                       fontWeight: FontWeight.bold,
@@ -4675,7 +5058,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
               Tooltip(
                 message: strings.exportCsvBtn,
                 child: InkWell(
-                  onTap: () => _exportInvoicesToCsv(allInvoices, strings),
+                  onTap: () => _exportInvoicesToCsv(allInvoices, strings, all: true),
                   borderRadius: isAr
                       ? const BorderRadius.horizontal(right: Radius.circular(9))
                       : const BorderRadius.horizontal(left: Radius.circular(9)),
@@ -4777,7 +5160,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
           context: context,
           label: isAr ? 'تصدير جدول الفواتير (CSV)' : 'Export Invoices Table (CSV)',
           icon: Icons.table_chart_rounded,
-          onPressed: () => _exportInvoicesToCsv(allInvoices, strings),
+          onPressed: () => _exportInvoicesToCsv(allInvoices, strings, all: true),
         ),
         M3ActionMenu.submenu(
           context: context,
@@ -4788,13 +5171,13 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
               context: context,
               label: isAr ? 'ملف إكسيل شامل (Excel / CSV)' : 'Full Excel Data (.csv)',
               icon: Icons.description_rounded,
-              onPressed: () => _exportInvoicesToCsv(allInvoices, strings),
+              onPressed: () => _exportInvoicesToCsv(allInvoices, strings, all: true),
             ),
             M3ActionMenu.item(
               context: context,
               label: isAr ? 'طباعة / حفظ بتنسيق PDF' : 'Print / Export PDF',
               icon: Icons.print_rounded,
-              onPressed: () => _exportInvoicesToCsv(allInvoices, strings),
+              onPressed: () => _exportInvoicesToCsv(allInvoices, strings, all: true),
             ),
           ],
         ),
@@ -5116,8 +5499,8 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                     ),
                     subtitle: Text(
                       isAr
-                          ? 'عرض جميع الفواتير المسجلة عبر كافة المهرجانات (${allInvoices.length} فاتورة)'
-                          : 'Show all receipts across all events (${allInvoices.length} receipts)',
+                          ? 'عرض جميع الفواتير المسجلة عبر كافة المهرجانات (${_countText(allInvoices.length, unit: 'فاتورة')})'
+                          : 'Show all receipts across all events (${_countText(allInvoices.length, unit: 'receipts')})',
                       style: const TextStyle(fontSize: 11),
                     ),
                     trailing: _selectedCampaignId == 'all'
@@ -5332,7 +5715,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                                                     borderRadius: BorderRadius.circular(6),
                                                   ),
                                                   child: Text(
-                                                    '$count ${isAr ? "فاتورة" : "receipts"}',
+                                                    _countText(count, unit: isAr ? 'فاتورة' : 'receipts'),
                                                     style: TextStyle(
                                                       fontSize: 10,
                                                       fontWeight: FontWeight.bold,
@@ -5383,6 +5766,9 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
     var asking = false;
     var askFailed = false;
 
+    // The number may be on any receipt, not only the newest.
+    if (_totalsFrom != _TotalsFrom.receipts) setState(() => _wantWhole.add(_lastStreamsKey!));
+
     await showDialog(
       context: context,
       builder: (dialogCtx) {
@@ -5406,7 +5792,8 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
             if (effectiveTrans.isEmpty && effectivePos.isEmpty) {
               matchingInvoices = [];
             } else {
-              matchingInvoices = allInvoices.where((inv) {
+              // The list may have grown since this window was opened.
+              matchingInvoices = (_cachedAllInvoices ?? allInvoices).where((inv) {
                 final receiptNum = (inv['receipt_number'] ?? '').toString();
                 final docId = (inv['id'] ?? '').toString();
                 final segments = receiptNum.split(RegExp(r'[/\\-_ ]+'));
@@ -5687,7 +6074,11 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                                         Icon(Icons.search_off_rounded, size: 40, color: colorScheme.secondary),
                                         const SizedBox(height: 8),
                                         Text(
-                                          isAr
+                                          _partialList
+                                              ? (isAr
+                                                  ? 'مش في الفواتير اللي ظهرت لحد دلوقتي. الباقي لسه بيتحمّل، جرّب تاني بعد شوية.'
+                                                  : 'Not in the receipts listed so far. The rest is still loading, try again shortly.')
+                                              : isAr
                                               ? 'لم يتم العثور على فاتورة برقم حركة ($effectiveTrans)${effectivePos.isNotEmpty ? " وكاشير ($effectivePos)" : ""}'
                                               : 'No receipt found matching Trans ($effectiveTrans)',
                                           style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: colorScheme.onSurface),
@@ -5966,6 +6357,7 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
   Widget _buildBranchInvoicesChartCard({
     required List<Map<String, dynamic>> allInvoices,
     required List<String> canonicalBranches,
+    required String Function(String name) shownBranch,
     required ColorScheme colorScheme,
     required AppStrings strings,
     required CountryCurrency activeCountry,
@@ -5997,7 +6389,8 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
       return true;
     }).toList();
 
-    final totalPeriodInvoices = periodInvoices.length;
+    final rows = _summaryRows;
+    final totalPeriodInvoices = rows?.fold<int>(0, (n, r) => n + r.accepted) ?? periodInvoices.length;
 
     // 2. Aggregate per canonical branch
     final Map<String, int> branchInvoiceCounts = {};
@@ -6010,8 +6403,15 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
       branchItemsMap[b] = 0;
     }
 
-    for (final inv in periodInvoices) {
-      final b = (inv['canonical_branch'] ?? '').toString().trim();
+    for (final r in rows ?? const <DailySummaryRow>[]) {
+      if (r.accepted == 0) continue;
+      final b = shownBranch(r.branch?.name ?? '');
+      branchInvoiceCounts[b] = (branchInvoiceCounts[b] ?? 0) + r.accepted;
+      branchSalesMap[b] = (branchSalesMap[b] ?? 0.0) + r.sales;
+      branchItemsMap[b] = (branchItemsMap[b] ?? 0) + r.units;
+    }
+    for (final inv in rows == null ? periodInvoices : const <Map<String, dynamic>>[]) {
+      final b = shownBranch((inv['canonical_branch'] ?? '').toString().trim());
       if (b.isNotEmpty) {
         branchInvoiceCounts[b] = (branchInvoiceCounts[b] ?? 0) + 1;
         final total = (inv['target_company_total'] ?? inv['total_value'] ?? 0);
@@ -6051,7 +6451,10 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
       return b.promoSales.compareTo(a.promoSales);
     });
 
-    final activeBranchesCount = branchStats.where((b) => b.invoicesCount > 0).length;
+    // The row of the uncertain receipts is not a branch.
+    final noBranch = _normalizeBranchName('', const [], isAr);
+    final activeBranchesCount =
+        branchStats.where((b) => b.invoicesCount > 0 && b.branchName != noBranch).length;
     final maxInvoices = branchStats.isNotEmpty ? branchStats.first.invoicesCount : 0;
     final currency = activeCountry.currencySymbol;
     final dateFilterLabel = _getDateFilterLabel(strings);
@@ -8384,6 +8787,8 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
     final totalPages = (totalItems / pageSize).ceil();
     final startItem = (currentPage * pageSize) + 1;
     final endItem = ((currentPage + 1) * pageSize).clamp(0, totalItems);
+    // Older receipts exist but are not listed yet.
+    final listed = _partialList && (_window?.isFull ?? false) ? '$totalItems+' : '$totalItems';
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -8417,8 +8822,8 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
                     Flexible(
                       child: Text(
                         isAr
-                            ? 'عرض $startItem-$endItem من $totalItems'
-                            : 'Showing $startItem-$endItem of $totalItems',
+                            ? 'عرض $startItem-$endItem من $listed'
+                            : 'Showing $startItem-$endItem of $listed',
                         style: GoogleFonts.cairo(
                           fontSize: 11.5,
                           fontWeight: FontWeight.bold,
@@ -8550,8 +8955,8 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
               Flexible(
                 child: Text(
                   isAr
-                      ? 'عرض $startItem-$endItem من إجمالي $totalItems'
-                      : 'Showing $startItem-$endItem of $totalItems',
+                      ? 'عرض $startItem-$endItem من إجمالي $listed'
+                      : 'Showing $startItem-$endItem of $listed',
                   style: GoogleFonts.cairo(
                     fontSize: 12,
                     fontWeight: FontWeight.bold,
@@ -8674,6 +9079,8 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
     if (totalItems <= _pageSize) return const SizedBox.shrink();
 
     final hasMore = currentLimit < totalItems;
+    // The «older receipts» button follows instead.
+    if (!hasMore && _partialList) return const SizedBox.shrink();
     final remaining = totalItems - currentLimit;
 
     if (hasMore) {
@@ -8684,7 +9091,9 @@ ${productsStr.isNotEmpty ? '- $productsStr' : 'لا توجد منتجات مست
             onPressed: onLoadMore,
             icon: const Icon(Icons.expand_more_rounded, size: 18),
             label: Text(
-              isAr
+              _partialList
+                  ? (isAr ? 'عرض 25 فاتورة إضافية' : 'Load 25 More Invoices')
+                  : isAr
                   ? 'عرض 25 فاتورة إضافية (متبقي $remaining من $totalItems)'
                   : 'Load 25 More Invoices ($remaining of $totalItems remaining)',
               style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold),
