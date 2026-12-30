@@ -21,6 +21,7 @@ import '../../../core/utils/slug_utils.dart';
 import '../../../core/localization/locale_provider.dart';
 import '../../../core/localization/app_strings.dart';
 import '../../admin/domain/event_model.dart';
+import '../../admin/domain/retail_chain_model.dart';
 import '../../admin/domain/company_gift_model.dart';
 import '../domain/daily_branch_sales_model.dart';
 import '../domain/daily_summary.dart';
@@ -65,6 +66,21 @@ class _DailyBranchSalesScreenState extends ConsumerState<DailyBranchSalesScreen>
   /// The brand portal's branches; null in the other portals and the admin.
   PortalBranchIndex? _portalIndex;
 
+  /// TAG-348: the same index built here for the portals without one, so a
+  /// receipt's branch is never guessed from part of a name.
+  final _ownIndex = Memo<PortalBranchIndex>();
+
+  /// The company's whole campaign list, or the locked campaign alone.
+  PortalBranchIndex get _index =>
+      _portalIndex ??
+      _ownIndex.of([_queries.docs('events'), _branches, widget.lockedEventId], () {
+        final events = _companyEvents();
+        return PortalBranchIndex.build(
+          events,
+          chainBranches: PortalBranchIndex.chainBranchesFrom(events, _branches),
+        );
+      });
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -103,14 +119,18 @@ class _DailyBranchSalesScreenState extends ConsumerState<DailyBranchSalesScreen>
 
   /// branch id (lower-case) -> retail chain name from the branch doc.
   Map<String, String> _branchChainById = const {};
+
+  /// Every branch document; empty until read, and when the read failed.
+  List<BranchModel> _branches = const [];
   bool _branchChainsRequested = false;
 
   void _ensureBranchChains() {
     if (_branchChainsRequested) return;
     _branchChainsRequested = true;
-    ref.read(retailChainsServiceProvider).getAllBranches().then((branches) {
+    ref.read(retailChainsServiceProvider).getAllBranches(withDuplicates: true).then((branches) {
       if (!mounted) return;
       setState(() {
+        _branches = branches;
         _branchChainById = {
           for (final b in branches)
             if (b.id.trim().isNotEmpty && b.retailChainName.trim().isNotEmpty)
@@ -585,7 +605,7 @@ class _DailyBranchSalesScreenState extends ConsumerState<DailyBranchSalesScreen>
       _selectedEventId,
       _isAllDays ? null : _formatDateStr(_selectedDate),
       _portalBranch?.cacheKey,
-      _portalIndex?.signature,
+      _index.signature,
     ], () => _computeNumbers(effectiveSlug, isCampaignLocked));
     return _buildContent(
       context: context,
@@ -603,22 +623,21 @@ class _DailyBranchSalesScreenState extends ConsumerState<DailyBranchSalesScreen>
 
   final _numbers = Memo<_DailyNumbers>();
 
+  List<EventModel> _companyEvents() {
+    final locked = widget.lockedEventId ?? '';
+    final events = <EventModel>[];
+    for (final d in _queries.docs('events') ?? const <QueryDocumentSnapshot>[]) {
+      if (locked.isNotEmpty && d.id != locked) continue;
+      try {
+        events.add(EventModel.fromFirestore(d));
+      } catch (_) {}
+    }
+    return events;
+  }
+
   /// Everything read here must be an input of [_numbers].
   _DailyNumbers _computeNumbers(String effectiveSlug, bool isCampaignLocked) {
-    final rawCompanyEvents = (_queries.docs('events') ?? const [])
-        .map((d) {
-          try {
-            return EventModel.fromFirestore(d);
-          } catch (_) {
-            return null;
-          }
-        })
-        .whereType<EventModel>()
-        .toList();
-
-    final companyEvents = isCampaignLocked
-        ? rawCompanyEvents.where((e) => e.id == widget.lockedEventId).toList()
-        : rawCompanyEvents;
+    final companyEvents = _companyEvents();
     // Selected Campaign Scoping
     final isAllCampaigns = !isCampaignLocked &&
         (_selectedEventId == null || _selectedEventId == 'all' || _selectedEventId == 'ALL');
@@ -654,30 +673,20 @@ class _DailyBranchSalesScreenState extends ConsumerState<DailyBranchSalesScreen>
         .map((d) => d.targetCompany.trim())
         .where((t) => t.isNotEmpty)
         .toSet();
-    final Set<String> companyBranches = {};
-    if (currentEvent != null && currentEvent.branchNames.isNotEmpty) {
-      companyBranches.addAll(currentEvent.branchNames);
-    } else {
-      for (final d in companyEvents) {
-        companyBranches.addAll(d.branchNames);
-      }
-    }
+    final index = _index;
     List<DailyBranchSalesModel> aggregate(List<Map<String, dynamic>> transactions) =>
         DailySalesAggregationService.aggregateTransactionsData(
             rawTransactions: transactions,
             companySlug: effectiveSlug,
             campaignId: targetEventId,
             targetDateStr: targetDateStr,
-            companyBranches: companyBranches,
             companyEventIds: companyEventIds,
             companyEventNames: companyEventNames,
             companyTargetNames: companyTargetNames,
-            resolveBranch: _portalIndex == null
-                ? null
-                : (tx) {
-                    final b = branch?.branch ?? _portalIndex!.companyBranchOf(tx);
-                    return b == null ? null : (id: b.id, name: b.name);
-                  },
+            resolveBranch: (tx) {
+              final b = branch?.branch ?? index.companyBranchOf(tx);
+              return b == null ? null : (id: b.id, name: b.name);
+            },
           );
     final summary = _fromSummary ? _summaryRecords(targetDateStr, currentEvent) : null;
     final displayRecords = summary?.records ?? aggregate(rawTransactions);
@@ -794,9 +803,9 @@ class _DailyBranchSalesScreenState extends ConsumerState<DailyBranchSalesScreen>
     if (_isAllDays) {
       final Map<String, _ConsolidatedBranchAccumulator> branchAccs = {};
       for (final r in filteredRecords) {
-        // In the brand portal the id is already the certain one, so two
-        // branches with one name stay two rows.
-        final bKey = _portalIndex != null && r.branchId.isNotEmpty ? r.branchId : r.branchName;
+        // The id is already the certain one, so two branches with one name
+        // stay two rows.
+        final bKey = r.branchId.isNotEmpty ? r.branchId : r.branchName;
         final acc = branchAccs.putIfAbsent(
           bKey,
           () => _ConsolidatedBranchAccumulator(
