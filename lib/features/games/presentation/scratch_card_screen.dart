@@ -476,7 +476,7 @@ class _ScratchCardScreenState extends ConsumerState<ScratchCardScreen> {
                                       // A screen reader must not read the
                                       // gift before it is scratched.
                                       ExcludeSemantics(
-                                        excluding: repApp && !_gamePlayed,
+                                        excluding: repApp && !_gamePlayed && _progress < 45,
                                         child: Text(
                                           _prize,
                                           textDirection: repApp ? Bidi.directionOf(_prize) : null,

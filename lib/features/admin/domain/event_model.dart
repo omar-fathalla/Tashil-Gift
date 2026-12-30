@@ -773,19 +773,20 @@ class AllocatedPrize {
 
   /// The stock row of a gift the customer won, for what the win message says
   /// about it (TAG-304): by id, else by the whole name as the game shows it.
+  /// Null when no row matches, or when branches disagree on its type or value.
   static AllocatedPrize? rowOf(List<AllocatedPrize> rows, String prize, {String giftId = ''}) {
     final id = giftId.trim();
-    if (id.isNotEmpty) {
-      for (final p in rows) {
-        if (p.giftId.trim() == id) return p;
-      }
-    }
     final name = prize.trim();
-    if (name.isEmpty) return null;
-    for (final p in rows) {
-      if (p.name.trim() == name || EventModel.wheelLabelOf(p).trim() == name) return p;
+    var found = id.isEmpty ? const <AllocatedPrize>[] : [for (final p in rows) if (p.giftId.trim() == id) p];
+    if (found.isEmpty && name.isNotEmpty) {
+      found = [
+        for (final p in rows)
+          if (p.name.trim() == name || EventModel.wheelLabelOf(p).trim() == name) p,
+      ];
     }
-    return null;
+    if (found.isEmpty) return null;
+    final row = found.first;
+    return found.every((p) => p.isVoucher == row.isVoucher && p.unitValue == row.unitValue) ? row : null;
   }
 
   bool get isVoucher {

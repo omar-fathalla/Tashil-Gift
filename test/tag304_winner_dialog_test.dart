@@ -150,6 +150,12 @@ void main() {
       expect(AllocatedPrize.rowOf(rows, ''), isNull);
       expect(AllocatedPrize.rowOf(const [], 'مج'), isNull);
     });
+    test('two branches: one answer, or none when they disagree', () {
+      final card = _row('كارت 100', id: 'c', type: 'voucher', value: 100);
+      expect(AllocatedPrize.rowOf([card, card.copyWith(branchId: 'b2')], 'كارت 100'), card);
+      expect(AllocatedPrize.rowOf([card, card.copyWith(giftType: 'product')], 'كارت 100'), isNull);
+      expect(AllocatedPrize.rowOf([card, card.copyWith(unitValue: 50)], '', giftId: 'c'), isNull);
+    });
   });
 
   group('gift name direction', () {
