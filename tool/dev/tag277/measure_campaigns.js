@@ -60,7 +60,11 @@ function campaign(slug, no, full, now) {
   };
 }
 
-const SETS = [["tag277-full", 1, true], ["tag277-small", 1, false], ["tag277-full3", 3, true], ["tag277-small3", 3, false]];
+// Three codes of each size: every code gives one true first open on the phone.
+const SETS = [
+  ...["a", "b", "c"].flatMap((x) => [[`tag277-full-${x}`, 1, true], [`tag277-small-${x}`, 1, false]]),
+  ["tag277-full3", 3, true], ["tag277-small3", 3, false],
+];
 
 async function main() {
   const target = resolveSeedTarget({ argv: process.argv.slice(2), env: process.env });

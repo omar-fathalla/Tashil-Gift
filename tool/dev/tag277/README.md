@@ -6,8 +6,8 @@
 
 | الكود في صفحة لينك المندوب | الحملات | الأرصدة جوه المستند |
 |---|---|---|
-| `tag277-full` | 1 | 37 فرع (زي النهارده) |
-| `tag277-small` | 1 | فرع واحد (زي ما الأبلكيشن هيقرا بعد التيكت) |
+| `tag277-full-a` و`-b` و`-c` | 1 | 37 فرع (زي النهارده) |
+| `tag277-small-a` و`-b` و`-c` | 1 | فرع واحد (زي ما الأبلكيشن هيقرا بعد التيكت) |
 | `tag277-full3` | 3 | 37 فرع |
 | `tag277-small3` | 3 | فرع واحد |
 
@@ -18,7 +18,7 @@ node measure_campaigns.js --project tashil-gift-dev --dry-run
 node measure_campaigns.js --project tashil-gift-dev --confirm tashil-gift-dev
 ```
 
-بيكتب 50 مستند كلهم `tag277-*`. استنى دقيقة علشان الـ triggers.
+بيكتب 58 مستند كلهم `tag277-*`. استنى دقيقة علشان الـ triggers.
 
 ## القياس
 
@@ -33,7 +33,7 @@ node measure_campaigns.js --project tashil-gift-dev --confirm tashil-gift-dev
 
 **النت البطيء:** اكتب السرعة الفعلية وإزاي اتعملت (3G من الشريحة، أو تحديد سرعة على الماك). من غير سرعة معروفة الرقم ما ينفعش للقرار.
 
-**الأهم لو الوقت قليل:** `full` و`small`، أول فتحة، نت بطيء.
+**الأهم لو الوقت قليل:** `full-a/b/c` و`small-a/b/c` بالتبادل، أول فتحة، نت بطيء.
 
 ## بعد ما نخلص
 
@@ -41,4 +41,4 @@ node measure_campaigns.js --project tashil-gift-dev --confirm tashil-gift-dev
 node measure_campaigns.js --project tashil-gift-dev --confirm tashil-gift-dev --remove
 ```
 
-بيمسح الـ 50 مستند دول بس.
+بيمسح الـ 58 مستند دول بس.
