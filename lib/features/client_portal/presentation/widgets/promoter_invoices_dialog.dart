@@ -1948,7 +1948,8 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
                     ),
                     if (_staff != null && _branchesHaveIds && (data['branch_id'] ?? '').toString().trim().isEmpty)
                       _detail(context, Icons.wrong_location_outlined, strings.receiptWithoutBranch, color: scheme.error),
-                    if (branch.isNotEmpty || storeChain.isNotEmpty)
+                    // TAG-314: on the rep's own branch the name says nothing new.
+                    if (!_onOwnBranch && (branch.isNotEmpty || storeChain.isNotEmpty))
                       _detail(
                         context,
                         Icons.storefront_rounded,

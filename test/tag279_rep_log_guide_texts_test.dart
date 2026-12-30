@@ -7,10 +7,12 @@ import 'package:al_mraay/core/localization/locale_provider.dart';
 import 'package:al_mraay/core/services/firebase_service.dart';
 import 'package:al_mraay/core/widgets/rep_app_scope.dart';
 import 'package:al_mraay/features/admin/domain/event_model.dart';
+import 'package:al_mraay/features/client_portal/domain/rep_branch_store.dart';
 import 'package:al_mraay/features/client_portal/presentation/widgets/campaign_brief_dialog.dart';
 import 'package:al_mraay/features/client_portal/presentation/widgets/promoter_invoices_dialog.dart';
 import 'package:al_mraay/features/client_portal/presentation/widgets/receipt_issue_dialog.dart' show refusalTitles;
 import 'package:al_mraay/features/client_portal/presentation/widgets/rep_app_menu.dart';
+import 'package:al_mraay/features/company_portal/domain/portal_branch_filter.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:firebase_auth_mocks/firebase_auth_mocks.dart';
@@ -80,8 +82,9 @@ EventModel _wheel({required bool allBranches, String chain = 'Fathalla'}) => Eve
     );
 
 Future<void> _show(WidgetTester t, String lang, Widget child,
-    {bool app = true, bool rows = true, List<String> reasons = const []}) async {
+    {bool app = true, bool rows = true, bool ownBranch = false, List<String> reasons = const []}) async {
   SharedPreferences.setMockInitialValues({});
+  if (ownBranch) await RepBranchStore().save(const PortalBranchOption(id: 'b1', name: 'Smouha'), RepBranchStore.indexFor([_event]), [_event]);
   t.view.physicalSize = const Size(412, 2600);
   t.view.devicePixelRatio = 1;
   addTearDown(t.view.reset);
@@ -265,6 +268,15 @@ void main() {
     expect(find.text('${two(now.day)}/${two(now.month)}/${now.year}'), findsOneWidget);
     await _tap(t, find.text('النهارده'));
     expect(find.text('تاريخ'), findsOneWidget);
+  });
+
+  testWidgets('TAG-314: on the own branch its name is not written', (t) async {
+    for (final app in [true, false]) {
+      await _show(t, 'ar', PromoterInvoicesDialog(event: _event), app: app, ownBranch: true);
+      await _allDays(t, 'ar', app: app);
+      expect(find.text('R1'), findsOneWidget);
+      expect(find.textContaining('Smouha'), app ? findsNothing : findsWidgets);
+    }
   });
 
   for (final lang in ['ar', 'en', 'hi']) {
