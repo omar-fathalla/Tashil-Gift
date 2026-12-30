@@ -55,6 +55,9 @@ class _World {
   }
 
   Future<void> receipt(double total, {String branch = '', String? id, String? number}) {
+    // Noon in Cairo on the day that «اليوم» picks: the report counts Cairo days
+    // and CI runs in another zone (TAG-286), so «now» can already be tomorrow.
+    final today = DateTime.now();
     final n = ++_receipts;
     return db.collection('receipts_transactions').doc('$slug-$n').set({
       'campaignId': this.id,
@@ -63,7 +66,7 @@ class _World {
       'status': 'accepted',
       'is_valid': true,
       'receipt_number': number ?? 'n$n',
-      'timestamp': Timestamp.now(),
+      'timestamp': Timestamp.fromDate(DateTime.utc(today.year, today.month, today.day, 10)),
       'target_company_total': total,
       'branch_detected': branch,
       'branch_id': ?id,
