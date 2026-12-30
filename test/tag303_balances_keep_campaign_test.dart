@@ -6,7 +6,9 @@ import 'package:al_mraay/core/services/firebase_service.dart';
 import 'package:al_mraay/features/admin/domain/event_model.dart';
 import 'package:al_mraay/features/company_portal/presentation/branch_stock_balances_screen.dart';
 import 'package:al_mraay/features/company_portal/presentation/company_manager_portal_screen.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:al_mraay/features/company_portal/presentation/company_vouchers_report_screen.dart';
+import 'package:al_mraay/features/validation/presentation/invoices_log_screen.dart';
+import 'package:cloud_firestore/cloud_firestore.dart' hide Type;
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -189,6 +191,37 @@ void main() {
     expect(campaign(tester), 'e1');
     await show(tester, with_('e2'));
     expect(campaign(tester), 'e1');
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('«all campaigns» picked before the default one arrives stays', (tester) async {
+    await start(tester, 'tag303-all');
+    await addCampaign('e2', 'tag303-all', day: 1, quantity: 7);
+    Widget with_(String? id) => BranchStockBalancesScreen(lockedCompanySlug: 'tag303-all', initialEventId: id);
+    await show(tester, with_(null));
+    final list = find.byWidgetPredicate(
+        (w) => w is DropdownButton<String?> && w.items!.any((i) => i.value == 'e1'));
+    tester.widget<DropdownButton<String?>>(list).onChanged!(null);
+    await settle(tester);
+    await show(tester, with_('e1'));
+    expect(campaign(tester), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('the other tabs still follow the new campaign', (tester) async {
+    await start(tester, 'tag303-others');
+    await openPortal(tester, 'tag303-others');
+    String? shown(Type type) => switch (tester.widget(find.byType(type, skipOffstage: false))) {
+          final InvoicesLogScreen s => s.initialEventId,
+          final CompanyVouchersReportScreen s => s.initialEventId,
+          _ => null,
+        };
+    await tester.tap(find.byIcon(Icons.confirmation_number_outlined).first);
+    await settle(tester);
+    expect([shown(InvoicesLogScreen), shown(CompanyVouchersReportScreen)], ['e1', 'e1']);
+    await addCampaign('e2', 'tag303-others', day: 9);
+    await settle(tester);
+    expect([shown(InvoicesLogScreen), shown(CompanyVouchersReportScreen)], ['e2', 'e2']);
     await tester.pumpWidget(const SizedBox());
   });
 
