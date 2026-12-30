@@ -1675,9 +1675,9 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
           SnackBar(
             content: Row(
               children: [
-                Icon(Icons.check_circle_rounded, color: cs.onPrimary, size: 20),
+                Icon(Icons.check_circle_rounded, color: cs.onInverseSurface, size: 20),
                 const SizedBox(width: 10),
-                Text('${strings.success}: $fileName', style: TextStyle(color: cs.onPrimary)),
+                Text('${strings.success}: $fileName'),
               ],
             ),
             behavior: SnackBarBehavior.floating,
@@ -1719,9 +1719,9 @@ class _CompanyCustomersMarketingScreenState extends ConsumerState<CompanyCustome
         SnackBar(
           content: Row(
             children: [
-              Icon(Icons.contact_phone_rounded, color: cs.onSecondary, size: 20),
+              Icon(Icons.contact_phone_rounded, color: cs.onInverseSurface, size: 20),
               const SizedBox(width: 10),
-              Text('${strings.success}: $fileName', style: TextStyle(color: cs.onSecondary)),
+              Text('${strings.success}: $fileName'),
             ],
           ),
           behavior: SnackBarBehavior.floating,
