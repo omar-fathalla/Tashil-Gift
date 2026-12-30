@@ -1009,6 +1009,9 @@ class _LogViewState extends State<_LogView> {
     );
   }
 
+  /// From one value to the next, in the reading direction (TAG-355).
+  String get _to => _strings.isAr ? ' ← ' : ' → ';
+
   /// «شركة النور: تعديل ← عرض», for the companies that changed, or the
   /// branches before and after.
   Iterable<String> _changes(PeopleLogLine l) sync* {
@@ -1020,11 +1023,11 @@ class _LogViewState extends State<_LogView> {
           ].join('، ');
     for (final slug in {...l.before.keys, ...l.after.keys}) {
       final (was, now) = (l.before[slug], l.after[slug]);
-      if (was != now) yield '${nameOf(widget.companies, slug)}: ${show(was)} ← ${show(now)}';
+      if (was != now) yield '${nameOf(widget.companies, slug)}: ${show(was)}$_to${show(now)}';
     }
     final (staff, manager) = (l.managerBefore, l.managerAfter);
     if (manager != null && (l.action == 'approve' || (staff != null && staff != manager))) {
-      yield '${_strings.usersKind}: ${[?staff, manager].map(_strings.usersMarketingKind).join(' ← ')}';
+      yield '${_strings.usersKind}: ${[?staff, manager].map(_strings.usersMarketingKind).join(_to)}';
     }
     String names(List<PortalBranch> all) => all.isEmpty ? '—' : all.map((b) => b.name).join('، ');
     final (was, now) = (names(l.branchesBefore), names(l.branchesAfter));
@@ -1032,6 +1035,6 @@ class _LogViewState extends State<_LogView> {
     // A refused request never had the branch.
     yield l.action == 'reject'
         ? '${_strings.usersBranches}: $now'
-        : '${_strings.usersBranches}: $was ← $now';
+        : '${_strings.usersBranches}: $was$_to$now';
   }
 }

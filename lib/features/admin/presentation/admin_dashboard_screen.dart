@@ -123,11 +123,12 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (ctx) {
+      // Watched: the role can arrive while the sheet is open (TAG-355).
+      builder: (_) => Consumer(builder: (ctx, ref, _) {
         final colorScheme = adminColors(ctx);
         final items = [
           (3, Icons.storefront_rounded, strings.navRetailChains),
-          if (ref.read(isSuperAdminProvider)) (_usersTab, Icons.group_rounded, strings.navUsers),
+          if (ref.watch(isSuperAdminProvider)) (_usersTab, Icons.group_rounded, strings.navUsers),
           (4, Icons.inventory_2_rounded, strings.navProductsIntelligence),
           (6, Icons.card_giftcard_rounded, strings.navCompanyGifts),
           (7, Icons.casino_rounded, strings.navGameTypes),
@@ -208,7 +209,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
             ),
           ),
         );
-      },
+      }),
     );
   }
 

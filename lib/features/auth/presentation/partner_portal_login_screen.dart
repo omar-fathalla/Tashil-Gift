@@ -310,16 +310,19 @@ class _PartnerPortalLoginScreenState extends ConsumerState<PartnerPortalLoginScr
         ? (isAr ? 'بوابة المدير العام والعلامة التجارية' : 'Brand Manager Access')
         : (isAr ? 'بوابة مشرفي العمليات والوكالة' : 'Agency Operations Access');
 
+    // A 320 wide phone: the field labels need the room (TAG-355).
+    final narrow = MediaQuery.sizeOf(context).width < 360;
+
     return Scaffold(
       backgroundColor: colorScheme.surfaceContainerLowest,
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+            padding: EdgeInsets.symmetric(horizontal: narrow ? 16 : 24, vertical: 32),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 460),
               child: Container(
-                padding: const EdgeInsets.all(32),
+                padding: EdgeInsets.symmetric(horizontal: narrow ? 16 : 32, vertical: 32),
                 decoration: BoxDecoration(
                   color: colorScheme.surface,
                   borderRadius: BorderRadius.circular(24),
@@ -498,7 +501,7 @@ class _PartnerPortalLoginScreenState extends ConsumerState<PartnerPortalLoginScr
                           autocorrect: false,
                           onFieldSubmitted: (_) => _passwordFocus.requestFocus(),
                           decoration: InputDecoration(
-                            labelText: isAr ? 'رقم الموبايل أو اسم المستخدم' : 'Mobile number or username',
+                            labelText: isAr ? 'الموبايل أو اسم المستخدم' : 'Mobile number or username',
                             hintText: isBrandRole
                                 ? 'brand_${widget.companySlug.isNotEmpty ? widget.companySlug : 'company'}'
                                 : 'ops_${widget.companySlug.isNotEmpty ? widget.companySlug : 'company'}',
@@ -588,8 +591,8 @@ class _PartnerPortalLoginScreenState extends ConsumerState<PartnerPortalLoginScr
                       const SizedBox(height: 20),
 
                       // Submit Button (the forgotten password is under it)
-                      SizedBox(
-                        height: 50,
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: 50),
                         child: FilledButton.icon(
                           onPressed: _isSubmitting ? null : _submitLogin,
                           icon: _isSubmitting
@@ -605,7 +608,7 @@ class _PartnerPortalLoginScreenState extends ConsumerState<PartnerPortalLoginScr
                           label: Text(
                             _isSubmitting
                                 ? (isAr ? 'جاري تسجيل الدخول...' : 'Signing in...')
-                                : (isAr ? 'تسجيل الدخول للبوابة' : 'Sign In to Portal'),
+                                : (isAr ? 'تسجيل الدخول' : 'Sign In to Portal'),
                             style: GoogleFonts.cairo(
                               fontSize: 15,
                               fontWeight: FontWeight.bold,

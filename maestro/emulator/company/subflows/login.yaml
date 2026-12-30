@@ -11,7 +11,7 @@ tags:
 - extendedWaitUntil:
     visible: ".*البوابة التنفيذية للشركة والـ ROI.*"
     timeout: 90000
-- tapOn: "(?s)رقم الموبايل أو اسم المستخدم.*"
+- tapOn: "(?s)الموبايل أو اسم المستخدم.*"
 - eraseText: 60
 - inputText: ${USER}
 - tapOn: "(?s)كلمة المرور.*"
@@ -20,6 +20,6 @@ tags:
     text: ${PASS}
     label: Type the fixture password
 - scrollUntilVisible:
-    element: "تسجيل الدخول للبوابة"
+    element: "تسجيل الدخول"
     centerElement: true
-- tapOn: "تسجيل الدخول للبوابة"
+- tapOn: "تسجيل الدخول"
