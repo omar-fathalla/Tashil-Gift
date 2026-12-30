@@ -1256,10 +1256,7 @@ class _ClientReceiptUploadScreenState
     for (final e in events.where(RepBranchStore.needsBranchList)) {
       if (_repBranchLists.containsKey(e.id)) continue;
       try {
-        final list = await _loadCampaignBranches(
-          CampaignBranchScope.fromEvents([e], primary: e),
-          e,
-        );
+        final list = await _loadCampaignBranches(CampaignBranchScope.allOf(e), e);
         if (list.isNotEmpty) _repBranchLists[e.id] = list;
       } catch (err) {
         debugPrint('Rep branch list failed: $err');
