@@ -236,7 +236,6 @@ class _CampaignWheelBrandingEditorState extends State<CampaignWheelBrandingEdito
                       labelText: 'لون تاني',
                       hintText: '#RRGGBB',
                       isDense: true,
-                      border: const OutlineInputBorder(),
                       errorText: field.errorText,
                     ),
                   ),
