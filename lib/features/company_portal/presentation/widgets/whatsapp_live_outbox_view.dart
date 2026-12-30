@@ -1,13 +1,13 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart' as intl;
 
 import '../../../../core/localization/app_strings.dart';
 import '../../domain/whatsapp_gateway_config_model.dart';
 import '../../domain/whatsapp_gateway_service.dart';
 import 'whatsapp_campaign_dispatcher_dialog.dart';
+import '../../../../core/theme/admin_look.dart';
 
 /// Live WhatsApp Gateway Outbox & Message Delivery Log View
 class WhatsAppLiveOutboxView extends StatefulWidget {
@@ -33,7 +33,7 @@ class WhatsAppLiveOutboxView extends StatefulWidget {
 }
 
 class _WhatsAppLiveOutboxViewState extends State<WhatsAppLiveOutboxView> {
-  ColorScheme get colorScheme => Theme.of(context).colorScheme;
+  ColorScheme get colorScheme => adminColors(context);
 
   final _service = WhatsAppGatewayService();
 
@@ -112,7 +112,7 @@ class _WhatsAppLiveOutboxViewState extends State<WhatsAppLiveOutboxView> {
       SnackBar(
         content: Text(
           widget.isAr ? 'جارٍ إعادة إرسال الرسالة إلى $phone...' : 'Resending message to $phone...',
-          style: GoogleFonts.cairo(),
+          style: adminText(context),
         ),
         duration: const Duration(seconds: 2),
       ),
@@ -131,7 +131,7 @@ class _WhatsAppLiveOutboxViewState extends State<WhatsAppLiveOutboxView> {
             result.isSuccess
                 ? (widget.isAr ? 'تمت إعادة الإرسال بنجاح' : 'Message resent successfully')
                 : (widget.isAr ? 'فشل إعادة الإرسال: ${result.error}' : 'Resend failed: ${result.error}'),
-            style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+            style: adminText(context, fontWeight: FontWeight.bold),
           ),
           backgroundColor: result.isSuccess ? colorScheme.tertiary : colorScheme.error,
         ),
@@ -191,7 +191,7 @@ class _WhatsAppLiveOutboxViewState extends State<WhatsAppLiveOutboxView> {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: Row(
           children: [
             Container(
@@ -206,7 +206,7 @@ class _WhatsAppLiveOutboxViewState extends State<WhatsAppLiveOutboxView> {
             Expanded(
               child: Text(
                 widget.isAr ? 'تفاصيل رسالة الواتساب' : 'WhatsApp Message Details',
-                style: GoogleFonts.cairo(fontSize: 16, fontWeight: FontWeight.bold),
+                style: adminText(context, fontSize: 16, fontWeight: FontWeight.bold),
               ),
             ),
           ],
@@ -250,7 +250,7 @@ class _WhatsAppLiveOutboxViewState extends State<WhatsAppLiveOutboxView> {
                 const SizedBox(height: 12),
                 Text(
                   widget.isAr ? 'نص الرسالة:' : 'Message Text:',
-                  style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold, color: cs.onSurfaceVariant),
+                  style: adminText(context, fontSize: 12, fontWeight: FontWeight.bold, color: cs.onSurfaceVariant),
                 ),
                 const SizedBox(height: 6),
                 Container(
@@ -263,7 +263,7 @@ class _WhatsAppLiveOutboxViewState extends State<WhatsAppLiveOutboxView> {
                   ),
                   child: SelectableText(
                     msg.body,
-                    style: GoogleFonts.cairo(fontSize: 13, height: 1.5),
+                    style: adminText(context, fontSize: 13, height: 1.5),
                   ),
                 ),
               ],
@@ -273,12 +273,11 @@ class _WhatsAppLiveOutboxViewState extends State<WhatsAppLiveOutboxView> {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(),
-            child: Text(widget.isAr ? 'إغلاق' : 'Close', style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
+            child: Text(widget.isAr ? 'إغلاق' : 'Close', style: adminText(context, fontWeight: FontWeight.bold)),
           ),
           FilledButton.icon(
-            style: FilledButton.styleFrom(backgroundColor: colorScheme.tertiary),
             icon: const Icon(Icons.refresh_rounded, size: 18),
-            label: Text(widget.isAr ? 'إعادة الإرسال' : 'Resend', style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
+            label: Text(widget.isAr ? 'إعادة الإرسال' : 'Resend', style: adminText(context, fontWeight: FontWeight.bold)),
             onPressed: () {
               Navigator.of(ctx).pop();
               _resendMessage(msg);
@@ -304,7 +303,7 @@ class _WhatsAppLiveOutboxViewState extends State<WhatsAppLiveOutboxView> {
             width: 110,
             child: Text(
               label,
-              style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold, color: cs.onSurfaceVariant),
+              style: adminText(context, fontSize: 12, fontWeight: FontWeight.bold, color: cs.onSurfaceVariant),
             ),
           ),
           Expanded(
@@ -313,11 +312,11 @@ class _WhatsAppLiveOutboxViewState extends State<WhatsAppLiveOutboxView> {
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                     decoration: BoxDecoration(
                       color: badgeColor.withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(6),
+                      borderRadius: BorderRadius.circular(8),
                     ),
                     child: Text(
                       value,
-                      style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold, color: badgeColor),
+                      style: adminText(context, fontSize: 12, fontWeight: FontWeight.bold, color: badgeColor),
                     ),
                   )
                 : Directionality(
@@ -325,8 +324,8 @@ class _WhatsAppLiveOutboxViewState extends State<WhatsAppLiveOutboxView> {
                     child: Text(
                       value,
                       style: isPhone
-                          ? GoogleFonts.robotoMono(fontSize: 13, fontWeight: FontWeight.bold)
-                          : GoogleFonts.cairo(fontSize: 13),
+                          ? adminText(context, fontSize: 13, fontWeight: FontWeight.bold)
+                          : adminText(context, fontSize: 13),
                     ),
                   ),
           ),
@@ -394,7 +393,7 @@ class _WhatsAppLiveOutboxViewState extends State<WhatsAppLiveOutboxView> {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
+    final cs = adminColors(context);
     final isMobile = MediaQuery.of(context).size.width < 768;
 
     if (!widget.gatewayConfig.isConfigured) {
@@ -403,7 +402,7 @@ class _WhatsAppLiveOutboxViewState extends State<WhatsAppLiveOutboxView> {
         padding: const EdgeInsets.all(32),
         decoration: BoxDecoration(
           color: cs.surfaceContainerLow,
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(16),
           border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.5)),
         ),
         child: Center(
@@ -414,19 +413,18 @@ class _WhatsAppLiveOutboxViewState extends State<WhatsAppLiveOutboxView> {
               const SizedBox(height: 14),
               Text(
                 widget.isAr ? 'بوابة الواتساب غير مضبوطة' : 'WhatsApp Gateway Not Configured',
-                style: GoogleFonts.cairo(fontSize: 16, fontWeight: FontWeight.bold),
+                style: adminText(context, fontSize: 16, fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 6),
               Text(
                 widget.isAr ? 'يرجى إدخال معرف الجلسة ومفتاح الوصول لبدء سحب سجل الرسائل' : 'Please configure Instance ID and API Token to load message logs',
-                style: GoogleFonts.cairo(fontSize: 13, color: cs.onSurfaceVariant),
+                style: adminText(context, fontSize: 13, color: cs.onSurfaceVariant),
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 18),
               FilledButton.icon(
-                style: FilledButton.styleFrom(backgroundColor: colorScheme.tertiary),
                 icon: const Icon(Icons.settings_suggest_rounded, size: 18),
-                label: Text(widget.isAr ? 'ضبط إعدادات البوابة الآن' : 'Configure Gateway Now', style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
+                label: Text(widget.isAr ? 'ضبط إعدادات البوابة الآن' : 'Configure Gateway Now', style: adminText(context, fontWeight: FontWeight.bold)),
                 onPressed: widget.onOpenSettings,
               ),
             ],
@@ -454,7 +452,7 @@ class _WhatsAppLiveOutboxViewState extends State<WhatsAppLiveOutboxView> {
               padding: const EdgeInsets.all(48),
               decoration: BoxDecoration(
                 color: cs.surfaceContainerLow,
-                borderRadius: BorderRadius.circular(20),
+                borderRadius: BorderRadius.circular(16),
                 border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.5)),
               ),
               child: const Center(
@@ -473,7 +471,7 @@ class _WhatsAppLiveOutboxViewState extends State<WhatsAppLiveOutboxView> {
               padding: const EdgeInsets.all(32),
               decoration: BoxDecoration(
                 color: cs.errorContainer.withValues(alpha: 0.15),
-                borderRadius: BorderRadius.circular(20),
+                borderRadius: BorderRadius.circular(16),
                 border: Border.all(color: cs.error.withValues(alpha: 0.4)),
               ),
               child: Center(
@@ -484,21 +482,21 @@ class _WhatsAppLiveOutboxViewState extends State<WhatsAppLiveOutboxView> {
                     const SizedBox(height: 12),
                     Text(
                       widget.isAr ? 'تعذر الاتصال بسيرفر الواتساب' : 'Failed to connect to WhatsApp Gateway',
-                      style: GoogleFonts.cairo(fontSize: 16, fontWeight: FontWeight.bold, color: cs.error),
+                      style: adminText(context, fontSize: 16, fontWeight: FontWeight.bold, color: cs.error),
                     ),
                     const SizedBox(height: 8),
                     Text(
                       widget.isAr
                           ? 'تأكد من تشغيل السيرفر وصحة الإعدادات أو مسار الـ Proxy الآمن.'
                           : 'Ensure the server is running and settings or secure proxy are configured properly.',
-                      style: GoogleFonts.cairo(fontSize: 13, color: cs.onSurfaceVariant),
+                      style: adminText(context, fontSize: 13, color: cs.onSurfaceVariant),
                       textAlign: TextAlign.center,
                     ),
                     const SizedBox(height: 16),
                     FilledButton.icon(
                       style: FilledButton.styleFrom(backgroundColor: cs.primary),
                       icon: const Icon(Icons.refresh_rounded, size: 18),
-                      label: Text(widget.isAr ? 'إعادة المحاولة' : 'Retry', style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
+                      label: Text(widget.isAr ? 'إعادة المحاولة' : 'Retry', style: adminText(context, fontWeight: FontWeight.bold)),
                       onPressed: _loadMessages,
                     ),
                   ],
@@ -510,7 +508,7 @@ class _WhatsAppLiveOutboxViewState extends State<WhatsAppLiveOutboxView> {
               padding: const EdgeInsets.all(48),
               decoration: BoxDecoration(
                 color: cs.surfaceContainerLow,
-                borderRadius: BorderRadius.circular(20),
+                borderRadius: BorderRadius.circular(16),
                 border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.5)),
               ),
               child: Center(
@@ -521,7 +519,7 @@ class _WhatsAppLiveOutboxViewState extends State<WhatsAppLiveOutboxView> {
                     const SizedBox(height: 12),
                     Text(
                       widget.isAr ? 'لا توجد رسائل مسجلة بهذه الحالة' : 'No messages found for this status',
-                      style: GoogleFonts.cairo(fontSize: 15, fontWeight: FontWeight.bold, color: cs.onSurfaceVariant),
+                      style: adminText(context, fontSize: 15, fontWeight: FontWeight.bold, color: cs.onSurfaceVariant),
                     ),
                   ],
                 ),
@@ -630,11 +628,11 @@ class _WhatsAppLiveOutboxViewState extends State<WhatsAppLiveOutboxView> {
               children: [
                 Text(
                   item.count,
-                  style: GoogleFonts.cairo(fontSize: 17, fontWeight: FontWeight.bold, color: item.color),
+                  style: adminText(context, fontSize: 17, fontWeight: FontWeight.bold, color: item.color),
                 ),
                 Text(
                   item.title,
-                  style: GoogleFonts.cairo(fontSize: 11, color: cs.onSurfaceVariant),
+                  style: adminText(context, fontSize: 11, color: cs.onSurfaceVariant),
                   overflow: TextOverflow.ellipsis,
                 ),
               ],
@@ -677,7 +675,8 @@ class _WhatsAppLiveOutboxViewState extends State<WhatsAppLiveOutboxView> {
                       label: Text(f['label']!),
                       selected: isSelected,
                       selectedColor: cs.primary,
-                      labelStyle: GoogleFonts.cairo(
+                      labelStyle: adminText(
+                        context,
                         fontSize: 12,
                         fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
                         color: isSelected ? cs.onPrimary : cs.onSurface,
@@ -721,7 +720,7 @@ class _WhatsAppLiveOutboxViewState extends State<WhatsAppLiveOutboxView> {
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
             decoration: BoxDecoration(
               color: cs.secondaryContainer.withValues(alpha: 0.7),
-              borderRadius: BorderRadius.circular(6),
+              borderRadius: BorderRadius.circular(8),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -730,7 +729,7 @@ class _WhatsAppLiveOutboxViewState extends State<WhatsAppLiveOutboxView> {
                 const SizedBox(width: 4),
                 Text(
                   widget.isAr ? 'مجموعة' : 'Group',
-                  style: GoogleFonts.cairo(fontSize: 10, fontWeight: FontWeight.bold, color: cs.onSecondaryContainer),
+                  style: adminText(context, fontSize: 10, fontWeight: FontWeight.bold, color: cs.onSecondaryContainer),
                 ),
               ],
             ),
@@ -739,7 +738,7 @@ class _WhatsAppLiveOutboxViewState extends State<WhatsAppLiveOutboxView> {
           Flexible(
             child: Text(
               name.isNotEmpty ? name : (widget.isAr ? 'مجموعة واتساب' : 'WhatsApp Group'),
-              style: GoogleFonts.cairo(fontSize: 13, fontWeight: FontWeight.bold),
+              style: adminText(context, fontSize: 13, fontWeight: FontWeight.bold),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
@@ -764,7 +763,7 @@ class _WhatsAppLiveOutboxViewState extends State<WhatsAppLiveOutboxView> {
               Flexible(
                 child: Text(
                   displayName,
-                  style: GoogleFonts.cairo(fontSize: 13, fontWeight: FontWeight.bold, color: cs.onSurface),
+                  style: adminText(context, fontSize: 13, fontWeight: FontWeight.bold, color: cs.onSurface),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -780,7 +779,7 @@ class _WhatsAppLiveOutboxViewState extends State<WhatsAppLiveOutboxView> {
             children: [
               Text(
                 _formatDisplayPhone(displayPhone),
-                style: GoogleFonts.robotoMono(fontSize: 12.5, fontWeight: FontWeight.w600, color: cs.onSurfaceVariant),
+                style: adminText(context, fontSize: 12.5, fontWeight: FontWeight.w600, color: cs.onSurfaceVariant),
               ),
               const SizedBox(width: 4),
               IconButton(
@@ -812,7 +811,7 @@ class _WhatsAppLiveOutboxViewState extends State<WhatsAppLiveOutboxView> {
     if (text.isEmpty) {
       return Text(
         widget.isAr ? '(رسالة بدون نص)' : '(Empty message)',
-        style: GoogleFonts.cairo(fontSize: 12, color: cs.onSurfaceVariant.withValues(alpha: 0.6)),
+        style: adminText(context, fontSize: 12, color: cs.onSurfaceVariant.withValues(alpha: 0.6)),
       );
     }
 
@@ -826,7 +825,7 @@ class _WhatsAppLiveOutboxViewState extends State<WhatsAppLiveOutboxView> {
           text,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: GoogleFonts.cairo(fontSize: 12.5, height: 1.4, color: cs.onSurface),
+          style: adminText(context, fontSize: 12.5, height: 1.4, color: cs.onSurface),
         ),
       );
     }
@@ -847,7 +846,7 @@ class _WhatsAppLiveOutboxViewState extends State<WhatsAppLiveOutboxView> {
               text,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: GoogleFonts.cairo(fontSize: 12.5, height: 1.4, color: cs.onSurface),
+              style: adminText(context, fontSize: 12.5, height: 1.4, color: cs.onSurface),
             ),
           ),
           const SizedBox(height: 2),
@@ -857,7 +856,7 @@ class _WhatsAppLiveOutboxViewState extends State<WhatsAppLiveOutboxView> {
                 _expandedMessageIds.add(msg.id);
               });
             },
-            borderRadius: BorderRadius.circular(6),
+            borderRadius: BorderRadius.circular(8),
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 2, horizontal: 4),
               child: Row(
@@ -865,7 +864,8 @@ class _WhatsAppLiveOutboxViewState extends State<WhatsAppLiveOutboxView> {
                 children: [
                   Text(
                     widget.isAr ? 'عرض المزيد' : 'More',
-                    style: GoogleFonts.cairo(
+                    style: adminText(
+                      context,
                       fontSize: 11,
                       fontWeight: FontWeight.bold,
                       color: cs.primary,
@@ -889,12 +889,12 @@ class _WhatsAppLiveOutboxViewState extends State<WhatsAppLiveOutboxView> {
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
               color: cs.surfaceContainerHighest.withValues(alpha: 0.35),
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(12),
               border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.4)),
             ),
             child: SelectableText(
               text,
-              style: GoogleFonts.cairo(fontSize: 12.5, height: 1.5, color: cs.onSurface),
+              style: adminText(context, fontSize: 12.5, height: 1.5, color: cs.onSurface),
             ),
           ),
           InkWell(
@@ -903,7 +903,7 @@ class _WhatsAppLiveOutboxViewState extends State<WhatsAppLiveOutboxView> {
                 _expandedMessageIds.remove(msg.id);
               });
             },
-            borderRadius: BorderRadius.circular(6),
+            borderRadius: BorderRadius.circular(8),
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 2, horizontal: 4),
               child: Row(
@@ -911,7 +911,8 @@ class _WhatsAppLiveOutboxViewState extends State<WhatsAppLiveOutboxView> {
                 children: [
                   Text(
                     widget.isAr ? 'عرض أقل' : 'Less',
-                    style: GoogleFonts.cairo(
+                    style: adminText(
+                      context,
                       fontSize: 11,
                       fontWeight: FontWeight.bold,
                       color: cs.primary,
@@ -936,11 +937,11 @@ class _WhatsAppLiveOutboxViewState extends State<WhatsAppLiveOutboxView> {
         return Container(
           decoration: BoxDecoration(
             color: cs.surfaceContainerLow,
-            borderRadius: BorderRadius.circular(20),
+            borderRadius: BorderRadius.circular(16),
             border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.5)),
           ),
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(20),
+            borderRadius: BorderRadius.circular(16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -962,34 +963,34 @@ class _WhatsAppLiveOutboxViewState extends State<WhatsAppLiveOutboxView> {
                                 width: 45,
                                 child: Text(
                                   '#',
-                                  style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 13, color: cs.onSurface),
+                                  style: adminText(context, fontWeight: FontWeight.bold, fontSize: 13, color: cs.onSurface),
                                 ),
                               ),
                               SizedBox(
                                 width: 230,
                                 child: Text(
                                   widget.isAr ? 'المستلم' : 'Recipient',
-                                  style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 13, color: cs.onSurface),
+                                  style: adminText(context, fontWeight: FontWeight.bold, fontSize: 13, color: cs.onSurface),
                                 ),
                               ),
                               Expanded(
                                 child: Text(
                                   widget.isAr ? 'نص الرسالة' : 'Message Body',
-                                  style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 13, color: cs.onSurface),
+                                  style: adminText(context, fontWeight: FontWeight.bold, fontSize: 13, color: cs.onSurface),
                                 ),
                               ),
                               SizedBox(
                                 width: 150,
                                 child: Text(
                                   widget.isAr ? 'حالة الإرسال' : 'Delivery Status',
-                                  style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 13, color: cs.onSurface),
+                                  style: adminText(context, fontWeight: FontWeight.bold, fontSize: 13, color: cs.onSurface),
                                 ),
                               ),
                               SizedBox(
                                 width: 160,
                                 child: Text(
                                   widget.isAr ? 'وقت الإرسال' : 'Sent Time',
-                                  style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 13, color: cs.onSurface),
+                                  style: adminText(context, fontWeight: FontWeight.bold, fontSize: 13, color: cs.onSurface),
                                 ),
                               ),
                               SizedBox(
@@ -997,7 +998,7 @@ class _WhatsAppLiveOutboxViewState extends State<WhatsAppLiveOutboxView> {
                                 child: Text(
                                   widget.isAr ? 'الإجراءات' : 'Actions',
                                   textAlign: TextAlign.center,
-                                  style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 13, color: cs.onSurface),
+                                  style: adminText(context, fontWeight: FontWeight.bold, fontSize: 13, color: cs.onSurface),
                                 ),
                               ),
                             ],
@@ -1033,7 +1034,7 @@ class _WhatsAppLiveOutboxViewState extends State<WhatsAppLiveOutboxView> {
                                     message: widget.isAr ? 'معرف الرسالة: ${msg.id}' : 'Message ID: ${msg.id}',
                                     child: Text(
                                       '${idx + 1}',
-                                      style: GoogleFonts.robotoMono(fontSize: 12, fontWeight: FontWeight.bold, color: cs.onSurfaceVariant),
+                                      style: adminText(context, fontSize: 12, fontWeight: FontWeight.bold, color: cs.onSurfaceVariant),
                                     ),
                                   ),
                                 ),
@@ -1066,7 +1067,7 @@ class _WhatsAppLiveOutboxViewState extends State<WhatsAppLiveOutboxView> {
                                           Flexible(
                                             child: Text(
                                               statusText,
-                                              style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold, color: statusColor),
+                                              style: adminText(context, fontSize: 12, fontWeight: FontWeight.bold, color: statusColor),
                                               overflow: TextOverflow.ellipsis,
                                             ),
                                           ),
@@ -1079,7 +1080,7 @@ class _WhatsAppLiveOutboxViewState extends State<WhatsAppLiveOutboxView> {
                                   width: 160,
                                   child: Text(
                                     timeStr,
-                                    style: GoogleFonts.cairo(fontSize: 12, color: cs.onSurfaceVariant),
+                                    style: adminText(context, fontSize: 12, color: cs.onSurfaceVariant),
                                   ),
                                 ),
                                 SizedBox(
@@ -1163,7 +1164,7 @@ class _WhatsAppLiveOutboxViewState extends State<WhatsAppLiveOutboxView> {
                           const SizedBox(width: 4),
                           Text(
                             statusText,
-                            style: GoogleFonts.cairo(fontSize: 11, fontWeight: FontWeight.bold, color: statusColor),
+                            style: adminText(context, fontSize: 11, fontWeight: FontWeight.bold, color: statusColor),
                           ),
                         ],
                       ),
@@ -1181,7 +1182,7 @@ class _WhatsAppLiveOutboxViewState extends State<WhatsAppLiveOutboxView> {
                     Flexible(
                       child: Text(
                         timeStr,
-                        style: GoogleFonts.cairo(fontSize: 11, color: cs.onSurfaceVariant),
+                        style: adminText(context, fontSize: 11, color: cs.onSurfaceVariant),
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
@@ -1222,7 +1223,7 @@ class _WhatsAppLiveOutboxViewState extends State<WhatsAppLiveOutboxView> {
             widget.isAr
                 ? 'إجمالي الرسائل: ${_pageResult.total}'
                 : 'Total Messages: ${_pageResult.total}',
-            style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold, color: cs.onSurfaceVariant),
+            style: adminText(context, fontSize: 12, fontWeight: FontWeight.bold, color: cs.onSurfaceVariant),
           ),
           Row(
             children: [
@@ -1237,7 +1238,7 @@ class _WhatsAppLiveOutboxViewState extends State<WhatsAppLiveOutboxView> {
               ),
               Text(
                 '${_pageResult.page} / ${_pageResult.totalPages > 0 ? _pageResult.totalPages : 1}',
-                style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold),
+                style: adminText(context, fontSize: 12, fontWeight: FontWeight.bold),
               ),
               IconButton(
                 icon: const Icon(Icons.chevron_left_rounded),

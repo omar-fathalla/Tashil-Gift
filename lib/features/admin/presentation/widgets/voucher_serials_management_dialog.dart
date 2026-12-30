@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import '../../../../core/services/firebase_service.dart';
 import '../../../../core/localization/app_strings.dart';
 import '../../../../core/utils/arabic_numbers_utils.dart';
 import '../../../admin/domain/event_model.dart';
+import '../../../../core/theme/admin_look.dart';
 
 /// Item representing a claimed voucher card record
 class ClaimedVoucherCardRecord {
@@ -71,7 +71,7 @@ class VoucherSerialsManagementDialog extends ConsumerStatefulWidget {
 }
 
 class _VoucherSerialsManagementDialogState extends ConsumerState<VoucherSerialsManagementDialog> {
-  ColorScheme get colorScheme => Theme.of(context).colorScheme;
+  ColorScheme get colorScheme => adminColors(context);
 
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
@@ -115,16 +115,16 @@ class _VoucherSerialsManagementDialogState extends ConsumerState<VoucherSerialsM
       context: context,
       builder: (ctx) {
         return AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
           icon: Icon(Icons.warning_amber_rounded, size: 40, color: colorScheme.onSecondaryFixedVariant),
           title: Text(
             strings.resetVoucherSerialsConfirmTitle,
-            style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 18),
+            style: adminText(context, fontWeight: FontWeight.bold, fontSize: 18),
             textAlign: TextAlign.center,
           ),
           content: Text(
             strings.resetVoucherSerialsConfirmMsg,
-            style: GoogleFonts.cairo(fontSize: 13.5, height: 1.5),
+            style: adminText(context, fontSize: 13.5, height: 1.5),
             textAlign: TextAlign.center,
           ),
           actionsAlignment: MainAxisAlignment.center,
@@ -133,19 +133,14 @@ class _VoucherSerialsManagementDialogState extends ConsumerState<VoucherSerialsM
               onPressed: () => Navigator.of(ctx).pop(false),
               child: Text(
                 strings.cancel,
-                style: GoogleFonts.cairo(fontWeight: FontWeight.w600),
+                style: adminText(context, fontWeight: FontWeight.w600),
               ),
             ),
             FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: colorScheme.onSecondaryFixedVariant,
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-              ),
               onPressed: () => Navigator.of(ctx).pop(true),
               child: Text(
                 strings.confirm,
-                style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+                style: adminText(context, fontWeight: FontWeight.bold),
               ),
             ),
           ],
@@ -170,17 +165,16 @@ class _VoucherSerialsManagementDialogState extends ConsumerState<VoucherSerialsM
         SnackBar(
           content: Row(
             children: [
-              const Icon(Icons.check_circle_rounded, color: Colors.white),
+              Icon(Icons.check_circle_rounded, color: Theme.of(context).colorScheme.onInverseSurface),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
                   strings.voucherSerialsResetSuccess,
-                  style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+                  style: adminText(context, fontWeight: FontWeight.bold),
                 ),
               ),
             ],
           ),
-          backgroundColor: colorScheme.onTertiaryFixedVariant,
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -198,8 +192,7 @@ class _VoucherSerialsManagementDialogState extends ConsumerState<VoucherSerialsM
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
+    final colorScheme = adminColors(context);
     final strings = AppStrings.of(ref);
     final isAr = strings.isAr;
     final mediaQuery = MediaQuery.of(context);
@@ -338,23 +331,12 @@ class _VoucherSerialsManagementDialogState extends ConsumerState<VoucherSerialsM
                         Container(
                           padding: const EdgeInsets.all(10),
                           decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              colors: [colorScheme.primaryFixedDim, colorScheme.secondary],
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                            ),
-                            borderRadius: BorderRadius.circular(14),
-                            boxShadow: [
-                              BoxShadow(
-                                color: colorScheme.secondary.withValues(alpha: 0.3),
-                                blurRadius: 8,
-                                offset: const Offset(0, 2),
-                              ),
-                            ],
+                            color: colorScheme.secondaryContainer,
+                            borderRadius: BorderRadius.circular(12),
                           ),
-                          child: const Icon(
+                          child: Icon(
                             Icons.confirmation_number_rounded,
-                            color: Colors.white,
+                            color: colorScheme.onSecondaryContainer,
                             size: 22,
                           ),
                         ),
@@ -366,7 +348,8 @@ class _VoucherSerialsManagementDialogState extends ConsumerState<VoucherSerialsM
                             children: [
                               Text(
                                 strings.voucherSerialsManagementTitle,
-                                style: GoogleFonts.cairo(
+                                style: adminText(
+                                  context,
                                   fontSize: isMobile ? 15.5 : 17.5,
                                   fontWeight: FontWeight.bold,
                                   color: colorScheme.onSurface,
@@ -376,7 +359,8 @@ class _VoucherSerialsManagementDialogState extends ConsumerState<VoucherSerialsM
                               const SizedBox(height: 2),
                               Text(
                                 '${widget.event.eventName} (${widget.event.targetCompany})',
-                                style: GoogleFonts.cairo(
+                                style: adminText(
+                                  context,
                                   fontSize: isMobile ? 11.5 : 12.5,
                                   fontWeight: FontWeight.w600,
                                   color: colorScheme.onSecondaryContainer,
@@ -394,7 +378,6 @@ class _VoucherSerialsManagementDialogState extends ConsumerState<VoucherSerialsM
                           style: IconButton.styleFrom(
                             foregroundColor: colorScheme.onSurfaceVariant,
                             backgroundColor: colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                           ),
                         ),
                       ],
@@ -417,7 +400,7 @@ class _VoucherSerialsManagementDialogState extends ConsumerState<VoucherSerialsM
                                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                                 decoration: BoxDecoration(
                                   color: colorScheme.secondaryContainer,
-                                  borderRadius: BorderRadius.circular(14),
+                                  borderRadius: BorderRadius.circular(12),
                                   border: Border.all(color: colorScheme.primaryFixedDim),
                                 ),
                                 child: Row(
@@ -430,7 +413,8 @@ class _VoucherSerialsManagementDialogState extends ConsumerState<VoucherSerialsM
                                         children: [
                                           Text(
                                             strings.totalClaimedVoucherCards,
-                                            style: GoogleFonts.cairo(
+                                            style: adminText(
+                                              context,
                                               fontSize: 11,
                                               fontWeight: FontWeight.bold,
                                               color: colorScheme.onSecondaryContainer,
@@ -438,7 +422,8 @@ class _VoucherSerialsManagementDialogState extends ConsumerState<VoucherSerialsM
                                           ),
                                           Text(
                                             '$totalCards كارت مسجل',
-                                            style: GoogleFonts.cairo(
+                                            style: adminText(
+                                              context,
                                               fontSize: 15,
                                               fontWeight: FontWeight.w900,
                                               color: colorScheme.onSecondaryContainer,
@@ -458,7 +443,7 @@ class _VoucherSerialsManagementDialogState extends ConsumerState<VoucherSerialsM
                                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                                   decoration: BoxDecoration(
                                     color: colorScheme.primaryContainer.withValues(alpha: 0.4),
-                                    borderRadius: BorderRadius.circular(14),
+                                    borderRadius: BorderRadius.circular(12),
                                     border: Border.all(color: colorScheme.primary.withValues(alpha: 0.3)),
                                   ),
                                   child: Row(
@@ -471,7 +456,8 @@ class _VoucherSerialsManagementDialogState extends ConsumerState<VoucherSerialsM
                                           children: [
                                             Text(
                                               'إجمالي القيمة المالية',
-                                              style: GoogleFonts.cairo(
+                                              style: adminText(
+                                                context,
                                                 fontSize: 11,
                                                 fontWeight: FontWeight.bold,
                                                 color: colorScheme.primary,
@@ -479,7 +465,8 @@ class _VoucherSerialsManagementDialogState extends ConsumerState<VoucherSerialsM
                                             ),
                                             Text(
                                               '${totalValue.toInt()} ج.م',
-                                              style: GoogleFonts.cairo(
+                                              style: adminText(
+                                                context,
                                                 fontSize: 15,
                                                 fontWeight: FontWeight.w900,
                                                 color: colorScheme.primary,
@@ -508,7 +495,7 @@ class _VoucherSerialsManagementDialogState extends ConsumerState<VoucherSerialsM
                           },
                           decoration: InputDecoration(
                             hintText: strings.searchVoucherSerialPlaceholder,
-                            hintStyle: GoogleFonts.cairo(fontSize: 12.5),
+                            hintStyle: adminText(context, fontSize: 12.5),
                             prefixIcon: const Icon(Icons.search_rounded, size: 20),
                             suffixIcon: _searchQuery.isNotEmpty
                                 ? IconButton(
@@ -519,12 +506,6 @@ class _VoucherSerialsManagementDialogState extends ConsumerState<VoucherSerialsM
                                     },
                                   )
                                 : null,
-                            filled: true,
-                            fillColor: colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(14),
-                              borderSide: BorderSide(color: colorScheme.outlineVariant.withValues(alpha: 0.4)),
-                            ),
                             contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                           ),
                         ),
@@ -545,7 +526,7 @@ class _VoucherSerialsManagementDialogState extends ConsumerState<VoucherSerialsM
                                   const SizedBox(height: 10),
                                   Text(
                                     strings.noVouchersClaimedYet,
-                                    style: GoogleFonts.cairo(fontSize: 13.5, color: colorScheme.onSurfaceVariant),
+                                    style: adminText(context, fontSize: 13.5, color: colorScheme.onSurfaceVariant),
                                   ),
                                 ],
                               ),
@@ -561,7 +542,7 @@ class _VoucherSerialsManagementDialogState extends ConsumerState<VoucherSerialsM
                                 padding: const EdgeInsets.all(12),
                                 decoration: BoxDecoration(
                                   color: colorScheme.surface,
-                                  borderRadius: BorderRadius.circular(14),
+                                  borderRadius: BorderRadius.circular(12),
                                   border: Border.all(color: colorScheme.outlineVariant.withValues(alpha: 0.4)),
                                 ),
                                 child: Row(
@@ -571,7 +552,7 @@ class _VoucherSerialsManagementDialogState extends ConsumerState<VoucherSerialsM
                                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                                       decoration: BoxDecoration(
                                         color: colorScheme.secondaryContainer,
-                                        borderRadius: BorderRadius.circular(10),
+                                        borderRadius: BorderRadius.circular(12),
                                         border: Border.all(color: colorScheme.primaryFixedDim),
                                       ),
                                       child: Row(
@@ -581,7 +562,8 @@ class _VoucherSerialsManagementDialogState extends ConsumerState<VoucherSerialsM
                                           const SizedBox(width: 6),
                                           SelectableText(
                                             item.serial,
-                                            style: GoogleFonts.cairo(
+                                            style: adminText(
+                                              context,
                                               fontWeight: FontWeight.w900,
                                               fontSize: 13,
                                               color: colorScheme.onSecondaryContainer,
@@ -602,7 +584,8 @@ class _VoucherSerialsManagementDialogState extends ConsumerState<VoucherSerialsM
                                               Expanded(
                                                 child: Text(
                                                   item.giftName,
-                                                  style: GoogleFonts.cairo(
+                                                  style: adminText(
+                                                    context,
                                                     fontWeight: FontWeight.bold,
                                                     fontSize: 13,
                                                     color: colorScheme.onSurface,
@@ -614,7 +597,8 @@ class _VoucherSerialsManagementDialogState extends ConsumerState<VoucherSerialsM
                                               if (item.unitValue > 0) ...[
                                                 Text(
                                                   '${item.unitValue.toInt()} ج.م',
-                                                  style: GoogleFonts.cairo(
+                                                  style: adminText(
+                                                    context,
                                                     fontWeight: FontWeight.bold,
                                                     fontSize: 12.5,
                                                     color: colorScheme.onTertiaryFixedVariant,
@@ -626,7 +610,8 @@ class _VoucherSerialsManagementDialogState extends ConsumerState<VoucherSerialsM
                                           const SizedBox(height: 2),
                                           Text(
                                             '${item.branchName.isNotEmpty ? item.branchName : "الفرع العام"} • ${item.customerName.isNotEmpty ? item.customerName : "عميل"} (${item.customerPhone.isNotEmpty ? item.customerPhone : "بدون هاتف"})',
-                                            style: GoogleFonts.cairo(
+                                            style: adminText(
+                                              context,
                                               fontSize: 11,
                                               color: colorScheme.onSurfaceVariant,
                                             ),
@@ -647,7 +632,8 @@ class _VoucherSerialsManagementDialogState extends ConsumerState<VoucherSerialsM
                                           final period = dt.hour >= 12 ? 'PM' : 'AM';
                                           return Text(
                                             '${dt.day}/${dt.month} ${hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')} $period',
-                                            style: GoogleFonts.cairo(
+                                            style: adminText(
+                                              context,
                                               fontSize: 10.5,
                                               color: colorScheme.onSurfaceVariant,
                                             ),
@@ -674,21 +660,18 @@ class _VoucherSerialsManagementDialogState extends ConsumerState<VoucherSerialsM
                           child: FilledButton.icon(
                             onPressed: _isResetting ? null : () => _handleResetSerials(strings),
                             style: FilledButton.styleFrom(
-                              backgroundColor: colorScheme.onSecondaryFixedVariant,
-                              foregroundColor: Colors.white,
                               padding: const EdgeInsets.symmetric(vertical: 12),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                             ),
                             icon: _isResetting
                                 ? const SizedBox(
                                     width: 16,
                                     height: 16,
-                                    child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                                    child: CircularProgressIndicator(strokeWidth: 2),
                                   )
                                 : const Icon(Icons.restart_alt_rounded, size: 20),
                             label: Text(
                               strings.resetVoucherSerialsBtn,
-                              style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 13),
+                              style: adminText(context, fontWeight: FontWeight.bold, fontSize: 13),
                             ),
                           ),
                         ),
@@ -699,11 +682,10 @@ class _VoucherSerialsManagementDialogState extends ConsumerState<VoucherSerialsM
                           onPressed: () => Navigator.of(context).pop(),
                           style: FilledButton.styleFrom(
                             padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                           ),
                           child: Text(
                             strings.close,
-                            style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 13),
+                            style: adminText(context, fontWeight: FontWeight.bold, fontSize: 13),
                           ),
                         ),
                       ],

@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import '../../../../core/utils/receipt_date_window.dart';
 import '../../../../core/utils/url_builder.dart';
 import '../../domain/campaign_activation_review.dart';
 import '../../domain/campaign_wording.dart';
 import '../../domain/event_model.dart';
+import '../../../../core/theme/admin_look.dart';
 
 /// TAG-112: what the admin chose on the review.
 enum CampaignReviewDecision { cancel, save, saveAndActivate }
@@ -83,12 +83,12 @@ class CampaignActivationSummaryDialog extends StatelessWidget {
       textDirection: TextDirection.rtl,
       child: AlertDialog(
         title: Text(review.isNew ? 'مراجعة قبل تفعيل الحملة' : 'مراجعة قبل حفظ التعديل',
-            style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
+            style: adminText(context, fontWeight: FontWeight.bold)),
         content: SizedBox(
           width: 640,
           child: SingleChildScrollView(
             child: DefaultTextStyle.merge(
-              style: GoogleFonts.cairo(),
+              style: adminText(context),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
@@ -182,12 +182,12 @@ class CampaignActivationSummaryDialog extends StatelessWidget {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(CampaignReviewDecision.cancel),
-            child: Text('رجوع للتعديل', style: GoogleFonts.cairo()),
+            child: Text('رجوع للتعديل', style: adminText(context)),
           ),
           if (review.canActivateNow && !review.hasDanger)
             OutlinedButton(
               onPressed: () => Navigator.of(context).pop(CampaignReviewDecision.saveAndActivate),
-              child: Text('حفظ وتفعيل دلوقتي', style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
+              child: Text('حفظ وتفعيل دلوقتي', style: adminText(context, fontWeight: FontWeight.bold)),
             ),
           FilledButton(
             onPressed: () => Navigator.of(context).pop(CampaignReviewDecision.save),
@@ -196,7 +196,7 @@ class CampaignActivationSummaryDialog extends StatelessWidget {
               review.hasDanger
                   ? (review.isNew ? 'تفعيل رغم التحذيرات' : 'حفظ رغم التحذيرات')
                   : (review.isNew ? 'تأكيد وتفعيل الحملة' : 'تأكيد وحفظ التعديل'),
-              style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+              style: adminText(context, fontWeight: FontWeight.bold),
             ),
           ),
         ],
