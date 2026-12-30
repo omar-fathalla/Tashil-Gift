@@ -2201,24 +2201,8 @@ class AppStrings {
     hi: 'फ़ोन पर सहेजी गई संख्याएँ, अपडेट हो रही हैं…',
   );
 
-  // TAG-272: consent and terms of the rep app. A temporary text: change
+  // TAG-272: terms of the rep app. A temporary text: change
   // kRepTermsVersion (rep_consent.dart) with every change here.
-  String get repTermsButton => _t(ar: 'الشروط', en: 'Terms', hi: 'शर्तें');
-  String repConsentNotice(String company) => _t(
-    ar: 'بنسجّل الاسم والرقم وصورة الفاتورة عند $company علشان الهدية. الصورة بتقراها خدمة من Google برّه مصر.',
-    en: 'We record the name, number and receipt photo for $company to give the gift. A Google service outside Egypt reads the photo.',
-    hi: 'उपहार देने के लिए नाम, नंबर और रसीद की फ़ोटो $company के लिए दर्ज होती है। फ़ोटो को मिस्र के बाहर Google की सेवा पढ़ती है।',
-  );
-  String get repConsentAgree => _t(
-    ar: 'أنا 18 سنة أو أكتر وموافق على استخدام بياناتي للعرض ده',
-    en: 'I am 18 or older and I agree to the use of my data for this offer',
-    hi: 'मेरी उम्र 18 या अधिक है और मैं इस ऑफ़र के लिए अपने डेटा के उपयोग से सहमत हूँ',
-  );
-  String repConsentMarketing(String company) => _t(
-    ar: 'اختياري: ابعتولي عروض $company',
-    en: 'Optional: send me offers from $company',
-    hi: 'वैकल्पिक: मुझे $company के ऑफ़र भेजें',
-  );
   String get repTermsTitle => _t(ar: 'شروط العرض', en: 'Offer terms', hi: 'ऑफ़र की शर्तें');
   String get repTermsDraft => _t(
     ar: 'نص مؤقت، لسه ما اتراجعش قانونيًا',
@@ -2252,9 +2236,9 @@ class AppStrings {
   );
   String repTermsPick(RepGiftPick pick) => switch (pick) {
     RepGiftPick.wheel => _t(
-      ar: 'العجلة بتختار الهدية عشوائيًا وبفرص متساوية بين أنواع الهدايا الموجودة في الفرع وقتها. ممكن تظهر على العجلة هدايا خلصت من الفرع، ودي ما بتدخلش في الاختيار.',
-      en: 'The wheel picks the gift at random, with equal chances between the kinds of gifts the branch has at that time. It may also show gifts the branch has run out of; those are not part of the pick.',
-      hi: 'पहिया उस समय शाखा में मौजूद उपहारों के प्रकारों में से बराबर संभावना के साथ यादृच्छिक रूप से चुनता है। पहिये पर वे उपहार भी दिख सकते हैं जो शाखा में खत्म हो चुके हैं; वे चुनाव में शामिल नहीं हैं।',
+      ar: 'العجلة بتختار الهدية عشوائيًا وبفرص متساوية بين أنواع هدايا شريحة الفاتورة الموجودة في الفرع وقتها. ممكن تظهر على العجلة هدايا خلصت من الفرع، ودي ما بتدخلش في الاختيار.',
+      en: 'The wheel picks the gift at random, with equal chances between the kinds of gifts for the tier of the receipt that the branch has at that time. It may also show gifts the branch has run out of; those are not part of the pick.',
+      hi: 'पहिया रसीद के स्तर के, उस समय शाखा में मौजूद उपहारों के प्रकारों में से बराबर संभावना के साथ यादृच्छिक रूप से चुनता है। पहिये पर वे उपहार भी दिख सकते हैं जो शाखा में खत्म हो चुके हैं; वे चुनाव में शामिल नहीं हैं।',
     ),
     RepGiftPick.scratch => _t(
       ar: 'الكارت بيكشف هدية مختارة عشوائيًا وبفرص متساوية بين أنواع الهدايا الموجودة في الفرع وقتها.',
@@ -2301,9 +2285,9 @@ class AppStrings {
       hi: 'उपहार शाखा में, उस समय की उपलब्धता के अनुसार दिया जाता है।',
     ),
     _t(
-      ar: 'بياناتك: الاسم والرقم وصورة الفاتورة بيتسجلوا لـ $companies علشان الفحص وتسليم الهدية ومنع التكرار. صورة الفاتورة بتقراها خدمة من Google على سيرفرات برّه مصر. العروض ما بتتبعتش غير لو وافقت عليها.',
-      en: 'Your data: the name, number and receipt photo are recorded for $companies to check the receipt, give the gift and stop repeats. A Google service on servers outside Egypt reads the photo. Offers are sent only if you agree to them.',
-      hi: 'आपका डेटा: रसीद की जाँच, उपहार देने और दोहराव रोकने के लिए नाम, नंबर और रसीद की फ़ोटो $companies के लिए दर्ज होती है। फ़ोटो को मिस्र के बाहर के सर्वर पर Google की सेवा पढ़ती है। ऑफ़र केवल आपकी सहमति से भेजे जाते हैं।',
+      ar: 'بياناتك: الاسم والرقم وصورة الفاتورة بيتسجلوا لـ $companies علشان الفحص وتسليم الهدية ومنع التكرار. صورة الفاتورة بتقراها خدمة من Google على سيرفرات برّه مصر.',
+      en: 'Your data: the name, number and receipt photo are recorded for $companies to check the receipt, give the gift and stop repeats. A Google service on servers outside Egypt reads the photo.',
+      hi: 'आपका डेटा: रसीद की जाँच, उपहार देने और दोहराव रोकने के लिए नाम, नंबर और रसीद की फ़ोटो $companies के लिए दर्ज होती है। फ़ोटो को मिस्र के बाहर के सर्वर पर Google की सेवा पढ़ती है।',
     ),
     _t(
       ar: 'للشكاوى أو تعديل بياناتك أو مسحها: \u2066support@sw-point.com\u2069',
