@@ -11,6 +11,7 @@ import '../domain/campaign_load_state.dart';
 import '../domain/rep_access.dart';
 import '../domain/rep_app_host.dart';
 import '../domain/rep_app_links.dart';
+import '../domain/rep_app_update.dart';
 import '../domain/rep_branch_store.dart';
 import '../domain/rep_entry.dart';
 import '../domain/rep_entry_store.dart';
@@ -19,6 +20,7 @@ import 'client_receipt_upload_screen.dart';
 import 'rep_companies_screen.dart';
 import 'rep_sign_in_screen.dart';
 import 'rep_start_screen.dart';
+import 'rep_update_screen.dart';
 import 'widgets/change_company_dialog.dart';
 
 /// TAG-239: the rep app's home. The branch sign-in (TAG-270), then the same
@@ -105,14 +107,17 @@ class _RepHomePageState extends ConsumerState<RepHomePage> {
     _linkTimer?.cancel();
     _lifecycle.dispose();
     _closeTimer?.cancel();
+    _updateTimer?.cancel();
     super.dispose();
   }
 
   Future<void> _load() async {
     final entry = await _store.load();
     final signIn = await _store.loadSignIn();
+    await _update?.load();
     if (!mounted) return;
     setState(() {
+      _mustUpdate = _update?.required ?? false;
       _branch = signIn?.branch;
       _signedIn = signIn?.signedIn ?? false;
       _signedOut = signIn != null && !signIn.signedIn;
@@ -122,6 +127,7 @@ class _RepHomePageState extends ConsumerState<RepHomePage> {
       }
       _loading = false;
     });
+    unawaited(_checkUpdate());
     if (_signedIn) unawaited(_askStatus());
     unawaited(_followLink());
   }
@@ -149,6 +155,7 @@ class _RepHomePageState extends ConsumerState<RepHomePage> {
       (CompanyGiftsService.claimOnTheWay || !_page.mayClose);
 
   void _onResume() {
+    unawaited(_checkUpdate());
     if (!_signedIn || _changingBranch || _repIsBusy) return;
     final askedAt = _askedAt;
     if (askedAt != null && DateTime.now().difference(askedAt) < _statusEvery) {
@@ -252,6 +259,42 @@ class _RepHomePageState extends ConsumerState<RepHomePage> {
   }
 
   void _changeBranch() => setState(() => _changingBranch = true);
+
+  // --- Versions (TAG-245) ---
+
+  late final RepAppUpdate? _update = ref.read(repAppUpdateProvider);
+  Timer? _updateTimer;
+  bool _mustUpdate = false;
+  bool _offering = false;
+
+  Future<void> _checkUpdate() async {
+    final update = _update;
+    if (update == null) return;
+    await update.check();
+    if (mounted) _showUpdate(update);
+  }
+
+  /// What the rep is doing is finished first.
+  void _showUpdate(RepAppUpdate update) {
+    _updateTimer?.cancel();
+    if (update.required == _mustUpdate && update.offer == null) return;
+    if (_repIsBusy || _offering || _loading) {
+      _updateTimer = Timer(_closeRetry, () => _showUpdate(update));
+      return;
+    }
+    if (update.required != _mustUpdate) {
+      setState(() => _mustUpdate = update.required);
+    }
+    if (update.offer != null) unawaited(_offerUpdate(update));
+  }
+
+  Future<void> _offerUpdate(RepAppUpdate update) async {
+    _offering = true;
+    final yes = await offerRepAppUpdate(context, AppStrings.of(ref));
+    _offering = false;
+    await update.offered();
+    if (yes) await openRepAppStore();
+  }
 
   // --- Links (TAG-244), and the dev link page (TAG-239) ---
 
@@ -372,6 +415,7 @@ class _RepHomePageState extends ConsumerState<RepHomePage> {
     if (_loading) {
       return Scaffold(backgroundColor: Theme.of(context).colorScheme.surface);
     }
+    if (_mustUpdate) return const RepUpdateScreen();
     final branch = _branch;
     if (_changingBranch) {
       return RepSignInScreen(
