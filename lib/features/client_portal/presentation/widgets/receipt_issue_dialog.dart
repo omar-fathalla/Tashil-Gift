@@ -179,6 +179,25 @@ ReceiptIssueKind classifyConditionText(String text) {
   return ReceiptIssueKind.promoNotMet;
 }
 
+/// TAG-289: saved refusal reasons as translated titles, each once. A reason
+/// whose kind is a guess (products, spend, anything unknown) gets the general
+/// text, so «استوفت الحد الأدنى» never reads as «below the minimum».
+List<String> refusalTitles(AppStrings strings, List<String> reasons) => {
+      for (final reason in reasons)
+        switch (classifyConditionText(reason)) {
+          ReceiptIssueKind.handwritten => strings.repLogHandwritten,
+          ReceiptIssueKind.tampered => strings.repLogTampered,
+          ReceiptIssueKind.screenCapture => strings.repLogScreenPhoto,
+          ReceiptIssueKind.notReceipt => strings.repLogNotReceipt,
+          ReceiptIssueKind.unreadable => strings.repLogUnreadable,
+          ReceiptIssueKind.incomplete => strings.repLogIncomplete,
+          ReceiptIssueKind.outOfDate => strings.repLogOutOfDate,
+          ReceiptIssueKind.wrongBranch => strings.repLogWrongBranch,
+          ReceiptIssueKind.wrongChain => strings.repLogWrongChain,
+          _ => strings.repLogNoReason,
+        },
+    }.toList();
+
 /// TAG-125: the rep-facing reason for an invalid receipt, in a fixed order.
 /// Pure (no widget state): the screen passes the chain/date checks it
 /// computed against the active campaign.
