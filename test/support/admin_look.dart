@@ -87,6 +87,8 @@ Future<List<String>> layoutProblems(Future<void> Function(void Function(String n
     for (final d in seen) {
       // A debug-only hint about ink under a coloured box, not a layout error.
       if (d.exceptionAsString().contains('ListTile background color or ink splashes')) continue;
+      // A test has no plugins (the voice notes player asks for one).
+      if (d.exceptionAsString().contains('MissingPluginException')) continue;
       final lines = d.toString().split('\n');
       final short = lines.where((l) => l.contains('overflowed') || l.contains('.dart:')).take(3).join(' ');
       problems.add('$name: ${short.isEmpty ? d.exceptionAsString().split('\n').first : short}');

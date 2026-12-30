@@ -2,13 +2,13 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import '../../../core/localization/app_strings.dart';
 import '../../../core/localization/locale_provider.dart';
 import '../../../core/services/ai_product_discovery_service.dart';
 import '../../../core/services/firebase_service.dart';
 import '../../../core/widgets/m3_button_groups.dart';
+import '../../../core/theme/admin_look.dart';
 
 class AiProductDiscoveryScreen extends ConsumerStatefulWidget {
   const AiProductDiscoveryScreen({super.key});
@@ -40,7 +40,7 @@ class _AiProductDiscoveryScreenState extends ConsumerState<AiProductDiscoveryScr
   Widget build(BuildContext context) {
     final strings = AppStrings.of(ref);
     final isAr = ref.watch(localeProvider).languageCode == 'ar';
-    final cs = Theme.of(context).colorScheme;
+    final cs = adminColors(context);
     final discoveryService = ref.watch(aiProductDiscoveryServiceProvider);
     final firestore = ref.watch(firestoreProvider);
 
@@ -85,7 +85,7 @@ class _AiProductDiscoveryScreenState extends ConsumerState<AiProductDiscoveryScr
                           padding: const EdgeInsets.all(40),
                           child: Text(
                             'خطأ في جلب البيانات: ${snapshot.error}',
-                            style: GoogleFonts.cairo(color: cs.error),
+                            style: adminText(context, color: cs.error),
                           ),
                         ),
                       ),
@@ -148,15 +148,8 @@ class _AiProductDiscoveryScreenState extends ConsumerState<AiProductDiscoveryScr
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
         color: cs.surfaceContainer,
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.5)),
-        boxShadow: [
-          BoxShadow(
-            color: cs.shadow.withValues(alpha: 0.04),
-            blurRadius: 16,
-            offset: const Offset(0, 4),
-          ),
-        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -183,7 +176,8 @@ class _AiProductDiscoveryScreenState extends ConsumerState<AiProductDiscoveryScr
                   children: [
                     Text(
                       strings.discoveryHubTitle,
-                      style: GoogleFonts.cairo(
+                      style: adminText(
+                        context,
                         fontSize: 20,
                         fontWeight: FontWeight.bold,
                         color: cs.onSurface,
@@ -192,7 +186,8 @@ class _AiProductDiscoveryScreenState extends ConsumerState<AiProductDiscoveryScr
                     const SizedBox(height: 4),
                     Text(
                       strings.discoveryHubSubtitle,
-                      style: GoogleFonts.cairo(
+                      style: adminText(
+                        context,
                         fontSize: 13,
                         color: cs.onSurfaceVariant,
                       ),
@@ -268,12 +263,15 @@ class _AiProductDiscoveryScreenState extends ConsumerState<AiProductDiscoveryScr
             children: [
               Icon(Icons.shield_outlined, size: 16, color: cs.primary),
               const SizedBox(width: 8),
-              Text(
-                isAr ? 'معايير حوكمة الحصاد التلقائي للأصناف (AIR-72):' : 'AI Harvest Governance Criteria (AIR-72):',
-                style: GoogleFonts.cairo(
-                  fontSize: 12,
-                  fontWeight: FontWeight.bold,
-                  color: cs.onSurface,
+              Expanded(
+                child: Text(
+                  isAr ? 'معايير حوكمة الحصاد التلقائي للأصناف (AIR-72):' : 'AI Harvest Governance Criteria (AIR-72):',
+                  style: adminText(
+                    context,
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                    color: cs.onSurface,
+                  ),
                 ),
               ),
             ],
@@ -300,7 +298,7 @@ class _AiProductDiscoveryScreenState extends ConsumerState<AiProductDiscoveryScr
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
         color: cs.surfaceContainerHigh.withValues(alpha: 0.6),
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.4)),
       ),
       child: Row(
@@ -310,7 +308,8 @@ class _AiProductDiscoveryScreenState extends ConsumerState<AiProductDiscoveryScr
           const SizedBox(width: 6),
           Text(
             label,
-            style: GoogleFonts.cairo(
+            style: adminText(
+              context,
               fontSize: 11,
               fontWeight: FontWeight.w600,
               color: cs.onSurface,
@@ -335,13 +334,6 @@ class _AiProductDiscoveryScreenState extends ConsumerState<AiProductDiscoveryScr
         color: cs.surfaceContainerLowest,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.4)),
-        boxShadow: [
-          BoxShadow(
-            color: cs.shadow.withValues(alpha: 0.02),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -362,7 +354,8 @@ class _AiProductDiscoveryScreenState extends ConsumerState<AiProductDiscoveryScr
               children: [
                 Text(
                   value,
-                  style: GoogleFonts.cairo(
+                  style: adminText(
+                    context,
                     fontSize: 18,
                     fontWeight: FontWeight.bold,
                     color: cs.onSurface,
@@ -372,7 +365,8 @@ class _AiProductDiscoveryScreenState extends ConsumerState<AiProductDiscoveryScr
                 const SizedBox(height: 2),
                 Text(
                   label,
-                  style: GoogleFonts.cairo(
+                  style: adminText(
+                    context,
                     fontSize: 11,
                     fontWeight: FontWeight.w600,
                     color: cs.onSurfaceVariant,
@@ -414,7 +408,7 @@ class _AiProductDiscoveryScreenState extends ConsumerState<AiProductDiscoveryScr
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
             color: cs.surfaceContainer,
-            borderRadius: BorderRadius.circular(20),
+            borderRadius: BorderRadius.circular(16),
             border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.5)),
           ),
           child: Column(
@@ -434,11 +428,12 @@ class _AiProductDiscoveryScreenState extends ConsumerState<AiProductDiscoveryScr
                               padding: const EdgeInsets.symmetric(horizontal: 12),
                               decoration: BoxDecoration(
                                 color: cs.surfaceContainerLowest,
-                                borderRadius: BorderRadius.circular(14),
+                                borderRadius: BorderRadius.circular(12),
                                 border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.5)),
                               ),
                               child: DropdownButtonHideUnderline(
                                 child: DropdownButton<String>(
+                                  isExpanded: isNarrow,
                                   value: _selectedCompany,
                                   icon: Icon(Icons.keyboard_arrow_down_rounded, color: cs.onSurfaceVariant),
                                   items: [
@@ -449,10 +444,9 @@ class _AiProductDiscoveryScreenState extends ConsumerState<AiProductDiscoveryScr
                                         children: [
                                           Icon(Icons.business_rounded, size: 16, color: cs.primary),
                                           const SizedBox(width: 8),
-                                          Text(
+                                          Flexible(child: Text(
                                             strings.allCompaniesFilter,
-                                            style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 13, color: cs.onSurface),
-                                          ),
+                                            style: adminText(context, fontWeight: FontWeight.bold, fontSize: 13, color: cs.onSurface), maxLines: 1, overflow: TextOverflow.ellipsis)),
                                         ],
                                       ),
                                     ),
@@ -467,7 +461,7 @@ class _AiProductDiscoveryScreenState extends ConsumerState<AiProductDiscoveryScr
                                           children: [
                                             Icon(Icons.apartment_rounded, size: 16, color: cs.onSurfaceVariant),
                                             const SizedBox(width: 8),
-                                            Text(name, style: GoogleFonts.cairo(fontSize: 13, color: cs.onSurface)),
+                                            Flexible(child:  Text(name, style: adminText(context, fontSize: 13, color: cs.onSurface), maxLines: 1, overflow: TextOverflow.ellipsis)),
                                           ],
                                         ),
                                       );
@@ -490,7 +484,7 @@ class _AiProductDiscoveryScreenState extends ConsumerState<AiProductDiscoveryScr
                       onChanged: (val) => setState(() => _searchQuery = val.trim()),
                       decoration: InputDecoration(
                         hintText: isAr ? 'بحث بالاسم، الباركود، أو العلامة التجارية...' : 'Search by name, barcode, brand...',
-                        hintStyle: GoogleFonts.cairo(fontSize: 13, color: cs.onSurfaceVariant.withValues(alpha: 0.6)),
+                        hintStyle: adminText(context, fontSize: 13, color: cs.onSurfaceVariant.withValues(alpha: 0.6)),
                         prefixIcon: Icon(Icons.search_rounded, size: 20, color: cs.primary),
                         suffixIcon: _searchQuery.isNotEmpty
                             ? IconButton(
@@ -502,21 +496,7 @@ class _AiProductDiscoveryScreenState extends ConsumerState<AiProductDiscoveryScr
                               )
                             : null,
                         isDense: true,
-                        filled: true,
-                        fillColor: cs.surfaceContainerLowest,
                         contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(14),
-                          borderSide: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.5)),
-                        ),
-                        enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(14),
-                          borderSide: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.5)),
-                        ),
-                        focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(14),
-                          borderSide: BorderSide(color: cs.primary, width: 1.5),
-                        ),
                       ),
                     ),
                   );
@@ -528,13 +508,12 @@ class _AiProductDiscoveryScreenState extends ConsumerState<AiProductDiscoveryScr
                       icon: Icon(Icons.travel_explore_rounded, size: 18, color: cs.primary),
                       label: Text(
                         strings.scanPastInvoicesAction,
-                        style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold, color: cs.primary),
+                        style: adminText(context, fontSize: 12, fontWeight: FontWeight.bold, color: cs.primary),
                       ),
                       style: OutlinedButton.styleFrom(
                         side: BorderSide(color: cs.primary.withValues(alpha: 0.4)),
                         backgroundColor: cs.surfaceContainerLowest,
                         padding: const EdgeInsets.symmetric(horizontal: 16),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                       ),
                     ),
                   );
@@ -543,13 +522,18 @@ class _AiProductDiscoveryScreenState extends ConsumerState<AiProductDiscoveryScr
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Row(
-                          children: [
-                            Expanded(child: companyDropdown),
-                            const SizedBox(width: 10),
-                            scanButton,
-                          ],
-                        ),
+                        if (constraints.maxWidth < 480) ...[
+                          companyDropdown,
+                          const SizedBox(height: 10),
+                          scanButton,
+                        ] else
+                          Row(
+                            children: [
+                              Expanded(child: companyDropdown),
+                              const SizedBox(width: 10),
+                              scanButton,
+                            ],
+                          ),
                         const SizedBox(height: 10),
                         searchField,
                       ],
@@ -625,7 +609,8 @@ class _AiProductDiscoveryScreenState extends ConsumerState<AiProductDiscoveryScr
                           icon: Icon(Icons.cleaning_services_rounded, size: 16, color: cs.tertiary),
                           label: Text(
                             strings.cleanInboxCriteriaAction,
-                            style: GoogleFonts.cairo(
+                            style: adminText(
+                              context,
                               fontWeight: FontWeight.bold,
                               fontSize: 12,
                               color: cs.tertiary,
@@ -635,7 +620,6 @@ class _AiProductDiscoveryScreenState extends ConsumerState<AiProductDiscoveryScr
                             side: BorderSide(color: cs.tertiary.withValues(alpha: 0.5), width: 1.2),
                             backgroundColor: cs.tertiaryContainer.withValues(alpha: 0.15),
                             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                           ),
                         ),
 
@@ -654,13 +638,12 @@ class _AiProductDiscoveryScreenState extends ConsumerState<AiProductDiscoveryScr
                                 : const Icon(Icons.done_all_rounded, size: 18),
                             label: Text(
                               '${strings.approveAllPendingAction} (${pendingItems.length})',
-                              style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 12),
+                              style: adminText(context, fontWeight: FontWeight.bold, fontSize: 12),
                             ),
                             style: FilledButton.styleFrom(
                               backgroundColor: cs.primary,
                               foregroundColor: cs.onPrimary,
                               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                             ),
                           ),
                       ],
@@ -713,20 +696,13 @@ class _AiProductDiscoveryScreenState extends ConsumerState<AiProductDiscoveryScr
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: cs.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(
           color: isApproved
               ? cs.primary.withValues(alpha: 0.3)
               : (isPending ? cs.tertiary.withValues(alpha: 0.35) : cs.outlineVariant.withValues(alpha: 0.3)),
           width: isPending ? 1.5 : 1.0,
         ),
-        boxShadow: [
-          BoxShadow(
-            color: cs.shadow.withValues(alpha: 0.03),
-            blurRadius: 10,
-            offset: const Offset(0, 3),
-          ),
-        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -741,7 +717,7 @@ class _AiProductDiscoveryScreenState extends ConsumerState<AiProductDiscoveryScr
                   color: isApproved
                       ? cs.primaryContainer
                       : (isPending ? cs.tertiaryContainer.withValues(alpha: 0.6) : cs.surfaceContainerHighest),
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(12),
                 ),
                 child: Icon(
                   isApproved
@@ -765,7 +741,8 @@ class _AiProductDiscoveryScreenState extends ConsumerState<AiProductDiscoveryScr
                         Expanded(
                           child: Text(
                             item.canonicalName.isNotEmpty ? item.canonicalName : item.rawProductName,
-                            style: GoogleFonts.cairo(
+                            style: adminText(
+                              context,
                               fontSize: 15,
                               fontWeight: FontWeight.bold,
                               color: cs.onSurface,
@@ -789,7 +766,8 @@ class _AiProductDiscoveryScreenState extends ConsumerState<AiProductDiscoveryScr
                                 const SizedBox(width: 4),
                                 Text(
                                   strings.criteriaCompliantBadge,
-                                  style: GoogleFonts.cairo(
+                                  style: adminText(
+                                    context,
                                     fontSize: 10,
                                     fontWeight: FontWeight.bold,
                                     color: cs.onPrimaryContainer,
@@ -810,7 +788,8 @@ class _AiProductDiscoveryScreenState extends ConsumerState<AiProductDiscoveryScr
                             ),
                             child: Text(
                               '${item.averagePrice.toStringAsFixed(1)} ج.م',
-                              style: GoogleFonts.cairo(
+                              style: adminText(
+                                context,
                                 fontSize: 13,
                                 fontWeight: FontWeight.bold,
                                 color: cs.onSecondaryContainer,
@@ -825,7 +804,7 @@ class _AiProductDiscoveryScreenState extends ConsumerState<AiProductDiscoveryScr
                     if (item.rawProductName.isNotEmpty && item.rawProductName != item.canonicalName)
                       Text(
                         '${isAr ? 'المسمى في البون:' : 'POS Receipt text:'} "${item.rawProductName}"',
-                        style: GoogleFonts.cairo(fontSize: 12, color: cs.onSurfaceVariant),
+                        style: adminText(context, fontSize: 12, color: cs.onSurfaceVariant),
                       ),
                     const SizedBox(height: 8),
 
@@ -846,11 +825,11 @@ class _AiProductDiscoveryScreenState extends ConsumerState<AiProductDiscoveryScr
                                 SnackBar(
                                   content: Row(
                                     children: [
-                                      const Icon(Icons.content_copy_rounded, color: Colors.white, size: 16),
+                                      Icon(Icons.content_copy_rounded, color: adminColors(context).onInverseSurface, size: 16),
                                       const SizedBox(width: 8),
                                       Text(
                                         'تم نسخ الباركود: ${item.barcode}',
-                                        style: GoogleFonts.cairo(),
+                                        style: adminText(context),
                                       ),
                                     ],
                                   ),
@@ -885,7 +864,8 @@ class _AiProductDiscoveryScreenState extends ConsumerState<AiProductDiscoveryScr
                             Expanded(
                               child: Text(
                                 '${strings.rejectionReasonLabel} ${item.rejectionReason}',
-                                style: GoogleFonts.cairo(
+                                style: adminText(
+                                  context,
                                   fontSize: 11,
                                   fontWeight: FontWeight.bold,
                                   color: cs.onErrorContainer,
@@ -906,8 +886,11 @@ class _AiProductDiscoveryScreenState extends ConsumerState<AiProductDiscoveryScr
           const SizedBox(height: 10),
 
           // Actions Row
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            spacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            runSpacing: 8,
             children: [
               // Company name with Google Icon (NO EMOJIS)
               Row(
@@ -917,13 +900,14 @@ class _AiProductDiscoveryScreenState extends ConsumerState<AiProductDiscoveryScr
                   const SizedBox(width: 6),
                   Text(
                     item.companyName,
-                    style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold, color: cs.onSurface),
+                    style: adminText(context, fontSize: 12, fontWeight: FontWeight.bold, color: cs.onSurface),
                   ),
                 ],
               ),
 
               // Action buttons
               Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
                   if (isPending) ...[
                     // Edit details button
@@ -938,12 +922,11 @@ class _AiProductDiscoveryScreenState extends ConsumerState<AiProductDiscoveryScr
                     OutlinedButton.icon(
                       onPressed: () => discoveryService.rejectDiscoveredDocuments([item.id]),
                       icon: const Icon(Icons.close_rounded, size: 16),
-                      label: Text(strings.rejectSingleItemAction, style: GoogleFonts.cairo(fontSize: 12)),
+                      label: Text(strings.rejectSingleItemAction, style: adminText(context, fontSize: 12)),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: cs.error,
                         side: BorderSide(color: cs.error.withValues(alpha: 0.4)),
                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -954,13 +937,12 @@ class _AiProductDiscoveryScreenState extends ConsumerState<AiProductDiscoveryScr
                       icon: const Icon(Icons.check_rounded, size: 16),
                       label: Text(
                         strings.approveSingleItemAction,
-                        style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold),
+                        style: adminText(context, fontSize: 12, fontWeight: FontWeight.bold),
                       ),
                       style: FilledButton.styleFrom(
                         backgroundColor: cs.primary,
                         foregroundColor: cs.onPrimary,
                         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                       ),
                     ),
                   ] else if (isApproved) ...[
@@ -977,7 +959,8 @@ class _AiProductDiscoveryScreenState extends ConsumerState<AiProductDiscoveryScr
                           const SizedBox(width: 6),
                           Text(
                             isAr ? 'تم الاعتماد بالكتالوج' : 'Cataloged',
-                            style: GoogleFonts.cairo(
+                            style: adminText(
+                              context,
                               fontSize: 12,
                               fontWeight: FontWeight.bold,
                               color: cs.onPrimaryContainer,
@@ -992,19 +975,18 @@ class _AiProductDiscoveryScreenState extends ConsumerState<AiProductDiscoveryScr
                       children: [
                         Text(
                           isAr ? 'مستبعد' : 'Dismissed',
-                          style: GoogleFonts.cairo(fontSize: 12, color: cs.outline),
+                          style: adminText(context, fontSize: 12, color: cs.outline),
                         ),
                         const SizedBox(width: 8),
                         OutlinedButton.icon(
                           onPressed: () => _handleApproveSingle(context, item, strings, isAr, cs, discoveryService),
                           icon: const Icon(Icons.replay_rounded, size: 14),
-                          label: Text(isAr ? 'إعادة اعتماد' : 'Re-approve', style: GoogleFonts.cairo(fontSize: 11)),
+                          label: Text(isAr ? 'إعادة اعتماد' : 'Re-approve', style: adminText(context, fontSize: 11)),
                           style: OutlinedButton.styleFrom(
                             foregroundColor: cs.primary,
                             side: BorderSide(color: cs.primary.withValues(alpha: 0.4)),
                             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                             visualDensity: VisualDensity.compact,
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                           ),
                         ),
                       ],
@@ -1046,7 +1028,8 @@ class _AiProductDiscoveryScreenState extends ConsumerState<AiProductDiscoveryScr
           const SizedBox(width: 4),
           Text(
             text,
-            style: GoogleFonts.cairo(
+            style: adminText(
+              context,
               fontSize: 11,
               fontWeight: isClickable ? FontWeight.bold : FontWeight.normal,
               color: isAccent ? cs.onPrimaryContainer : cs.onSurfaceVariant,
@@ -1069,7 +1052,7 @@ class _AiProductDiscoveryScreenState extends ConsumerState<AiProductDiscoveryScr
         padding: const EdgeInsets.all(32),
         decoration: BoxDecoration(
           color: cs.surfaceContainer,
-          borderRadius: BorderRadius.circular(24),
+          borderRadius: BorderRadius.circular(16),
           border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.4)),
         ),
         child: Column(
@@ -1086,7 +1069,7 @@ class _AiProductDiscoveryScreenState extends ConsumerState<AiProductDiscoveryScr
             const SizedBox(height: 16),
             Text(
               strings.emptyDiscoveryStateTitle,
-              style: GoogleFonts.cairo(fontSize: 17, fontWeight: FontWeight.bold, color: cs.onSurface),
+              style: adminText(context, fontSize: 17, fontWeight: FontWeight.bold, color: cs.onSurface),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 8),
@@ -1094,7 +1077,7 @@ class _AiProductDiscoveryScreenState extends ConsumerState<AiProductDiscoveryScr
               constraints: const BoxConstraints(maxWidth: 500),
               child: Text(
                 strings.emptyDiscoveryStateSubtitle,
-                style: GoogleFonts.cairo(fontSize: 13, color: cs.onSurfaceVariant),
+                style: adminText(context, fontSize: 13, color: cs.onSurfaceVariant),
                 textAlign: TextAlign.center,
               ),
             ),
@@ -1128,19 +1111,18 @@ class _AiProductDiscoveryScreenState extends ConsumerState<AiProductDiscoveryScr
                   isAr
                       ? 'تم اعتماد الصنف "${item.canonicalName}" وإضافته لكتالوج ${item.companyName} بنجاح!'
                       : 'Approved "${item.canonicalName}" and saved to ${item.companyName} catalog!',
-                  style: GoogleFonts.cairo(color: cs.onPrimaryContainer, fontWeight: FontWeight.bold),
+                  style: adminText(context, color: cs.onPrimaryContainer, fontWeight: FontWeight.bold),
                 ),
               ),
             ],
           ),
-          backgroundColor: cs.primaryContainer,
           behavior: SnackBarBehavior.floating,
         ),
       );
     } catch (e) {
       messenger.showSnackBar(
         SnackBar(
-          content: Text('حدث خطأ أثناء الحفظ: $e', style: GoogleFonts.cairo()),
+          content: Text('حدث خطأ أثناء الحفظ: $e', style: adminText(context)),
           backgroundColor: cs.error,
         ),
       );
@@ -1159,14 +1141,14 @@ class _AiProductDiscoveryScreenState extends ConsumerState<AiProductDiscoveryScr
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: Row(
           children: [
             Icon(Icons.done_all_rounded, color: cs.primary),
             const SizedBox(width: 10),
             Text(
               isAr ? 'تأكيد الاعتماد الجماعي' : 'Confirm Bulk Approval',
-              style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+              style: adminText(context, fontWeight: FontWeight.bold),
             ),
           ],
         ),
@@ -1174,19 +1156,19 @@ class _AiProductDiscoveryScreenState extends ConsumerState<AiProductDiscoveryScr
           isAr
               ? 'هل أنت متأكد من رغبتك في اعتماد كافة الأصناف المكتشفة (${items.length} صنف) ودمجها مباشرة في كتالوج الشركات؟'
               : 'Are you sure you want to approve all ${items.length} discovered products and merge them into company catalogs?',
-          style: GoogleFonts.cairo(fontSize: 14),
+          style: adminText(context, fontSize: 14),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: Text(isAr ? 'إلغاء' : 'Cancel', style: GoogleFonts.cairo()),
+            child: Text(isAr ? 'إلغاء' : 'Cancel', style: adminText(context)),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
             style: FilledButton.styleFrom(backgroundColor: cs.primary, foregroundColor: cs.onPrimary),
             child: Text(
               isAr ? 'تأكيد واعتماد الكل' : 'Confirm & Approve All',
-              style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+              style: adminText(context, fontWeight: FontWeight.bold),
             ),
           ),
         ],
@@ -1208,16 +1190,15 @@ class _AiProductDiscoveryScreenState extends ConsumerState<AiProductDiscoveryScr
         SnackBar(
           content: Text(
             strings.productsSavedSuccess(saved, isAr ? 'الشركات' : 'Companies'),
-            style: GoogleFonts.cairo(color: cs.onPrimaryContainer, fontWeight: FontWeight.bold),
+            style: adminText(context, color: cs.onPrimaryContainer, fontWeight: FontWeight.bold),
           ),
-          backgroundColor: cs.primaryContainer,
           behavior: SnackBarBehavior.floating,
         ),
       );
     } catch (e) {
       messenger.showSnackBar(
         SnackBar(
-          content: Text('حدث خطأ: $e', style: GoogleFonts.cairo()),
+          content: Text('حدث خطأ: $e', style: adminText(context)),
           backgroundColor: cs.error,
         ),
       );
@@ -1245,12 +1226,14 @@ class _AiProductDiscoveryScreenState extends ConsumerState<AiProductDiscoveryScr
     await showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: Row(
           children: [
             Icon(Icons.edit_note_rounded, color: cs.primary),
             const SizedBox(width: 8),
-            Text(strings.editItemTitle, style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 16)),
+            Flexible(
+              child: Text(strings.editItemTitle, style: adminText(context, fontWeight: FontWeight.bold, fontSize: 16)),
+            ),
           ],
         ),
         content: SingleChildScrollView(
@@ -1261,7 +1244,6 @@ class _AiProductDiscoveryScreenState extends ConsumerState<AiProductDiscoveryScr
                 controller: nameCtrl,
                 decoration: InputDecoration(
                   labelText: strings.canonicalNameField,
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                 ),
               ),
               const SizedBox(height: 12),
@@ -1272,7 +1254,6 @@ class _AiProductDiscoveryScreenState extends ConsumerState<AiProductDiscoveryScr
                       controller: brandCtrl,
                       decoration: InputDecoration(
                         labelText: strings.brandField,
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                       ),
                     ),
                   ),
@@ -1282,7 +1263,6 @@ class _AiProductDiscoveryScreenState extends ConsumerState<AiProductDiscoveryScr
                       controller: categoryCtrl,
                       decoration: InputDecoration(
                         labelText: strings.discoveryCategoryField,
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                       ),
                     ),
                   ),
@@ -1296,7 +1276,6 @@ class _AiProductDiscoveryScreenState extends ConsumerState<AiProductDiscoveryScr
                       controller: barcodeCtrl,
                       decoration: InputDecoration(
                         labelText: strings.discoveryBarcodeField,
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                       ),
                     ),
                   ),
@@ -1306,7 +1285,6 @@ class _AiProductDiscoveryScreenState extends ConsumerState<AiProductDiscoveryScr
                       controller: unitSizeCtrl,
                       decoration: InputDecoration(
                         labelText: strings.unitSizeField,
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                       ),
                     ),
                   ),
@@ -1318,7 +1296,6 @@ class _AiProductDiscoveryScreenState extends ConsumerState<AiProductDiscoveryScr
                 keyboardType: TextInputType.number,
                 decoration: InputDecoration(
                   labelText: strings.averagePriceField,
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                 ),
               ),
             ],
@@ -1327,7 +1304,7 @@ class _AiProductDiscoveryScreenState extends ConsumerState<AiProductDiscoveryScr
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: Text(isAr ? 'إلغاء' : 'Cancel', style: GoogleFonts.cairo()),
+            child: Text(isAr ? 'إلغاء' : 'Cancel', style: adminText(context)),
           ),
           FilledButton(
             onPressed: () async {
@@ -1344,7 +1321,7 @@ class _AiProductDiscoveryScreenState extends ConsumerState<AiProductDiscoveryScr
               await _handleApproveSingle(context, updatedItem, strings, isAr, cs, discoveryService);
             },
             style: FilledButton.styleFrom(backgroundColor: cs.primary, foregroundColor: cs.onPrimary),
-            child: Text(strings.approveSingleItemAction, style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
+            child: Text(strings.approveSingleItemAction, style: adminText(context, fontWeight: FontWeight.bold)),
           ),
         ],
       ),
@@ -1367,14 +1344,14 @@ class _AiProductDiscoveryScreenState extends ConsumerState<AiProductDiscoveryScr
       context: context,
       barrierDismissible: false,
       builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: Row(
           children: [
             Icon(Icons.travel_explore_rounded, color: cs.primary),
             const SizedBox(width: 10),
             Text(
               isAr ? 'استكشاف الفواتير التاريخية' : 'Deep Invoice Scan',
-              style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+              style: adminText(context, fontWeight: FontWeight.bold),
             ),
           ],
         ),
@@ -1387,7 +1364,7 @@ class _AiProductDiscoveryScreenState extends ConsumerState<AiProductDiscoveryScr
               isAr
                   ? 'جاري فحص بونات الكاشير المسجلة لاستخراج الأصناف والباركودات الجديدة...'
                   : 'Scanning past receipts to harvest new products & barcodes...',
-              style: GoogleFonts.cairo(fontSize: 13),
+              style: adminText(context, fontSize: 13),
             ),
           ],
         ),
@@ -1412,11 +1389,10 @@ class _AiProductDiscoveryScreenState extends ConsumerState<AiProductDiscoveryScr
               isAr
                   ? 'اكتمل الفحص! تم رصد وتحديث الأصناف المكتشفة بنجاح.'
                   : 'Scan complete! Discovered items updated in inbox.',
-              style: GoogleFonts.cairo(color: cs.onPrimaryContainer, fontWeight: FontWeight.bold),
+              style: adminText(context, color: cs.onPrimaryContainer, fontWeight: FontWeight.bold),
             ),
           ],
         ),
-        backgroundColor: cs.primaryContainer,
         behavior: SnackBarBehavior.floating,
       ),
     );
@@ -1432,7 +1408,7 @@ class _AiProductDiscoveryScreenState extends ConsumerState<AiProductDiscoveryScr
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: Row(
           children: [
             Icon(Icons.cleaning_services_rounded, color: cs.tertiary),
@@ -1440,7 +1416,7 @@ class _AiProductDiscoveryScreenState extends ConsumerState<AiProductDiscoveryScr
             Expanded(
               child: Text(
                 strings.cleanInboxCriteriaAction,
-                style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 16),
+                style: adminText(context, fontWeight: FontWeight.bold, fontSize: 16),
               ),
             ),
           ],
@@ -1453,7 +1429,7 @@ class _AiProductDiscoveryScreenState extends ConsumerState<AiProductDiscoveryScr
               isAr
                   ? 'سيتم فحص كافة الأصناف المعلقة في صندوق الانتظار وفقاً للمعايير الخمسة المعتمدة (AIR-72):'
                   : 'All pending items will be audited against the 5 governance criteria (AIR-72):',
-              style: GoogleFonts.cairo(fontSize: 13, fontWeight: FontWeight.bold),
+              style: adminText(context, fontSize: 13, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 10),
             _buildCriteriaCheckItem(cs, isAr ? '1. الباركود الدولي الصريح (8 إلى 14 رقماً إنجليزياً فقط)' : '1. International Barcode (8-14 digits only)'),
@@ -1466,7 +1442,7 @@ class _AiProductDiscoveryScreenState extends ConsumerState<AiProductDiscoveryScr
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
                 color: cs.surfaceContainerHighest.withValues(alpha: 0.6),
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(12),
                 border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.5)),
               ),
               child: Row(
@@ -1478,7 +1454,7 @@ class _AiProductDiscoveryScreenState extends ConsumerState<AiProductDiscoveryScr
                       isAr
                           ? 'الأصناف غير المطابقة لن تُحذف نهائياً، بل ستُنقل لتبويب "المستبعدة" مع توثيق سبب الاستبعاد بدقة لحماية ونظافة الكتالوج.'
                           : 'Non-compliant items will be moved to "Dismissed" with clear audit reasons.',
-                      style: GoogleFonts.cairo(fontSize: 12, color: cs.onSurface),
+                      style: adminText(context, fontSize: 12, color: cs.onSurface),
                     ),
                   ),
                 ],
@@ -1489,14 +1465,14 @@ class _AiProductDiscoveryScreenState extends ConsumerState<AiProductDiscoveryScr
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: Text(isAr ? 'إلغاء' : 'Cancel', style: GoogleFonts.cairo()),
+            child: Text(isAr ? 'إلغاء' : 'Cancel', style: adminText(context)),
           ),
           FilledButton.icon(
             onPressed: () => Navigator.pop(ctx, true),
             icon: const Icon(Icons.cleaning_services_rounded, size: 16),
             label: Text(
               isAr ? 'بدء التنظيف وتطبيق المعايير' : 'Start Cleanup',
-              style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+              style: adminText(context, fontWeight: FontWeight.bold),
             ),
             style: FilledButton.styleFrom(backgroundColor: cs.tertiary, foregroundColor: cs.onTertiary),
           ),
@@ -1513,7 +1489,7 @@ class _AiProductDiscoveryScreenState extends ConsumerState<AiProductDiscoveryScr
       context: context,
       barrierDismissible: false,
       builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: Row(
           children: [
             SizedBox(
@@ -1524,7 +1500,7 @@ class _AiProductDiscoveryScreenState extends ConsumerState<AiProductDiscoveryScr
             const SizedBox(width: 12),
             Text(
               isAr ? 'جاري فحص وتطبيق المعايير...' : 'Applying Criteria...',
-              style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 15),
+              style: adminText(context, fontWeight: FontWeight.bold, fontSize: 15),
             ),
           ],
         ),
@@ -1532,7 +1508,7 @@ class _AiProductDiscoveryScreenState extends ConsumerState<AiProductDiscoveryScr
           isAr
               ? 'جاري تدقيق أصناف صندوق الانتظار واستبعاد غير المطابق وتوثيق أسباب الاستبعاد بدقة...'
               : 'Auditing pending products, moving non-compliant items to dismissed...',
-          style: GoogleFonts.cairo(fontSize: 13),
+          style: adminText(context, fontSize: 13),
         ),
       ),
     );
@@ -1550,7 +1526,7 @@ class _AiProductDiscoveryScreenState extends ConsumerState<AiProductDiscoveryScr
       nav.pop();
       messenger.showSnackBar(
         SnackBar(
-          content: Text('حدث خطأ أثناء تنظيف الصندوق: $e', style: GoogleFonts.cairo()),
+          content: Text('حدث خطأ أثناء تنظيف الصندوق: $e', style: adminText(context)),
           backgroundColor: cs.error,
         ),
       );
@@ -1568,7 +1544,7 @@ class _AiProductDiscoveryScreenState extends ConsumerState<AiProductDiscoveryScr
           Expanded(
             child: Text(
               text,
-              style: GoogleFonts.cairo(fontSize: 12, color: cs.onSurface),
+              style: adminText(context, fontSize: 12, color: cs.onSurface),
             ),
           ),
         ],
@@ -1585,7 +1561,7 @@ class _AiProductDiscoveryScreenState extends ConsumerState<AiProductDiscoveryScr
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: Row(
           children: [
             Container(
@@ -1600,7 +1576,7 @@ class _AiProductDiscoveryScreenState extends ConsumerState<AiProductDiscoveryScr
             Expanded(
               child: Text(
                 isAr ? 'تقرير تنظيف الصندوق وتطبيق المعايير' : 'Inbox Cleanup Report',
-                style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 16),
+                style: adminText(context, fontWeight: FontWeight.bold, fontSize: 16),
               ),
             ),
           ],
@@ -1615,7 +1591,7 @@ class _AiProductDiscoveryScreenState extends ConsumerState<AiProductDiscoveryScr
                 isAr
                     ? 'تم فحص وتدقيق كافة الأصناف المعلقة في صندوق الانتظار وتحديثها بنجاح:'
                     : 'All pending items audited against criteria and updated successfully:',
-                style: GoogleFonts.cairo(fontSize: 13, color: cs.onSurfaceVariant),
+                style: adminText(context, fontSize: 13, color: cs.onSurfaceVariant),
               ),
               const SizedBox(height: 14),
               // Summary KPI Cards
@@ -1652,7 +1628,7 @@ class _AiProductDiscoveryScreenState extends ConsumerState<AiProductDiscoveryScr
               const SizedBox(height: 16),
               Text(
                 isAr ? 'تفاصيل أسباب الاستبعاد التلقائي:' : 'Dismissal Reasons Breakdown:',
-                style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold, color: cs.onSurface),
+                style: adminText(context, fontSize: 12, fontWeight: FontWeight.bold, color: cs.onSurface),
               ),
               const SizedBox(height: 8),
               _buildReasonRow(cs, isAr ? 'باركود غير صالح (أقل من 8 أرقام أو غير رقمي):' : 'Invalid Barcode (<8 digits):', summary.invalidBarcodeCount),
@@ -1667,7 +1643,7 @@ class _AiProductDiscoveryScreenState extends ConsumerState<AiProductDiscoveryScr
           FilledButton(
             onPressed: () => Navigator.pop(ctx),
             style: FilledButton.styleFrom(backgroundColor: cs.primary, foregroundColor: cs.onPrimary),
-            child: Text(isAr ? 'إغلاق' : 'Close', style: GoogleFonts.cairo()),
+            child: Text(isAr ? 'إغلاق' : 'Close', style: adminText(context)),
           ),
         ],
       ),
@@ -1689,10 +1665,10 @@ class _AiProductDiscoveryScreenState extends ConsumerState<AiProductDiscoveryScr
       ),
       child: Column(
         children: [
-          Text(value, style: GoogleFonts.cairo(fontSize: 18, fontWeight: FontWeight.bold, color: color)),
+          Text(value, style: adminText(context, fontSize: 18, fontWeight: FontWeight.bold, color: color)),
           Text(
             title,
-            style: GoogleFonts.cairo(fontSize: 10, color: cs.onSurface),
+            style: adminText(context, fontSize: 10, color: cs.onSurface),
             textAlign: TextAlign.center,
           ),
         ],
@@ -1707,17 +1683,18 @@ class _AiProductDiscoveryScreenState extends ConsumerState<AiProductDiscoveryScr
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Expanded(child: Text(label, style: GoogleFonts.cairo(fontSize: 11, color: cs.onSurface))),
+          Expanded(child: Text(label, style: adminText(context, fontSize: 11, color: cs.onSurface))),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
             decoration: BoxDecoration(
               color: hasCount ? cs.errorContainer.withValues(alpha: 0.4) : cs.surfaceContainerHighest.withValues(alpha: 0.5),
-              borderRadius: BorderRadius.circular(6),
+              borderRadius: BorderRadius.circular(8),
               border: Border.all(color: hasCount ? cs.error.withValues(alpha: 0.3) : cs.outlineVariant.withValues(alpha: 0.4)),
             ),
             child: Text(
               '$count',
-              style: GoogleFonts.cairo(
+              style: adminText(
+                context,
                 fontSize: 11,
                 fontWeight: FontWeight.bold,
                 color: hasCount ? cs.error : cs.onSurfaceVariant,

@@ -1,11 +1,11 @@
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import '../../../../core/localization/app_strings.dart';
 import '../../domain/whatsapp_gateway_config_model.dart';
 import '../../domain/whatsapp_gateway_service.dart';
 import 'whatsapp_qr_pairing_dialog.dart';
+import '../../../../core/theme/admin_look.dart';
 
 /// Modal dialog displaying a live rendered screenshot of the WAHA WhatsApp Web session
 class WhatsAppScreenshotDialog extends StatefulWidget {
@@ -73,13 +73,12 @@ class _WhatsAppScreenshotDialogState extends State<WhatsAppScreenshotDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final cs = theme.colorScheme;
+    final cs = adminColors(context);
     final size = MediaQuery.of(context).size;
     final isDesktop = size.width > 800;
 
     return Dialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       backgroundColor: cs.surface,
       insetPadding: EdgeInsets.symmetric(
         horizontal: isDesktop ? 40 : 16,
@@ -99,7 +98,7 @@ class _WhatsAppScreenshotDialogState extends State<WhatsAppScreenshotDialog> {
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
                     color: cs.primaryContainer,
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: BorderRadius.circular(12),
                   ),
                   child: Icon(Icons.screenshot_monitor_rounded, color: cs.onPrimaryContainer, size: 24),
                 ),
@@ -110,13 +109,13 @@ class _WhatsAppScreenshotDialogState extends State<WhatsAppScreenshotDialog> {
                     children: [
                       Text(
                         widget.isAr ? 'شاشة واتساب الحية (Live Session)' : 'Live WhatsApp Web Screenshot',
-                        style: GoogleFonts.cairo(fontSize: 17, fontWeight: FontWeight.bold, color: cs.onSurface),
+                        style: adminText(context, fontSize: 17, fontWeight: FontWeight.bold, color: cs.onSurface),
                       ),
                       Text(
                         _capturedAt != null
                             ? '${widget.isAr ? "آخر لقطة: " : "Captured at: "}${_capturedAt!.hour.toString().padLeft(2, '0')}:${_capturedAt!.minute.toString().padLeft(2, '0')}:${_capturedAt!.second.toString().padLeft(2, '0')}'
                             : (widget.isAr ? 'عرض مباشر لشاشة المتصفح الداخلية في السيرفر' : 'Direct view of internal server browser session'),
-                        style: GoogleFonts.cairo(fontSize: 12, color: cs.onSurfaceVariant),
+                        style: adminText(context, fontSize: 12, color: cs.onSurfaceVariant),
                       ),
                     ],
                   ),
@@ -129,7 +128,7 @@ class _WhatsAppScreenshotDialogState extends State<WhatsAppScreenshotDialog> {
                       : const Icon(Icons.refresh_rounded, size: 18),
                   label: Text(
                     widget.isAr ? 'تحديث الآن' : 'Refresh',
-                    style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+                    style: adminText(context, fontWeight: FontWeight.bold),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -151,7 +150,7 @@ class _WhatsAppScreenshotDialogState extends State<WhatsAppScreenshotDialog> {
                 clipBehavior: Clip.antiAlias,
                 decoration: BoxDecoration(
                   color: cs.surfaceContainerLowest,
-                  borderRadius: BorderRadius.circular(18),
+                  borderRadius: BorderRadius.circular(16),
                   border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.6)),
                 ),
                 child: Center(
@@ -163,7 +162,7 @@ class _WhatsAppScreenshotDialogState extends State<WhatsAppScreenshotDialog> {
                             const SizedBox(height: 16),
                             Text(
                               widget.isAr ? 'جارٍ التقاط شاشة السيرفر الحية...' : 'Capturing live server screenshot...',
-                              style: GoogleFonts.cairo(fontSize: 13, color: cs.onSurfaceVariant),
+                              style: adminText(context, fontSize: 13, color: cs.onSurfaceVariant),
                             ),
                           ],
                         )
@@ -178,7 +177,7 @@ class _WhatsAppScreenshotDialogState extends State<WhatsAppScreenshotDialog> {
                                   Text(
                                     _errorMessage!,
                                     textAlign: TextAlign.center,
-                                    style: GoogleFonts.cairo(fontSize: 13, color: cs.error),
+                                    style: adminText(context, fontSize: 13, color: cs.error),
                                   ),
                                   Wrap(
                                     spacing: 10,
@@ -210,7 +209,7 @@ class _WhatsAppScreenshotDialogState extends State<WhatsAppScreenshotDialog> {
                                         icon: const Icon(Icons.qr_code_scanner_rounded, size: 18),
                                         label: Text(
                                           widget.isAr ? 'مسح كود QR / ربط رقم جديد' : 'Scan QR / Link Phone',
-                                          style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+                                          style: adminText(context, fontWeight: FontWeight.bold),
                                         ),
                                       ),
                                       OutlinedButton.icon(
@@ -220,7 +219,7 @@ class _WhatsAppScreenshotDialogState extends State<WhatsAppScreenshotDialog> {
                                             : const Icon(Icons.restart_alt_rounded, size: 18),
                                         label: Text(
                                           widget.strings.restartSessionBtn,
-                                          style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+                                          style: adminText(context, fontWeight: FontWeight.bold),
                                         ),
                                       ),
                                     ],
@@ -247,21 +246,26 @@ class _WhatsAppScreenshotDialogState extends State<WhatsAppScreenshotDialog> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Row(
-                  children: [
-                    Icon(Icons.zoom_in_rounded, size: 16, color: cs.primary),
-                    const SizedBox(width: 6),
-                    Text(
-                      widget.isAr
-                          ? 'يمكنك التكبير والتحريك بالماوس أو اللمس لمعاينة كافة التفاصيل داخل الشاشة.'
-                          : 'You can pinch or drag to zoom and pan the screenshot preview.',
-                      style: GoogleFonts.cairo(fontSize: 11, color: cs.onSurfaceVariant),
-                    ),
-                  ],
+                Expanded(
+                  child: Row(
+                    children: [
+                      Icon(Icons.zoom_in_rounded, size: 16, color: cs.primary),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          widget.isAr
+                              ? 'يمكنك التكبير والتحريك بالماوس أو اللمس لمعاينة كافة التفاصيل داخل الشاشة.'
+                              : 'You can pinch or drag to zoom and pan the screenshot preview.',
+                          style: adminText(context, fontSize: 11, color: cs.onSurfaceVariant),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
+                const SizedBox(width: 8),
                 Text(
                   '${widget.isAr ? "الجلسة: " : "Session: "}${widget.config.instanceId}',
-                  style: GoogleFonts.robotoMono(fontSize: 12, color: cs.onSurfaceVariant),
+                  style: adminText(context, fontSize: 12, color: cs.onSurfaceVariant),
                 ),
               ],
             ),

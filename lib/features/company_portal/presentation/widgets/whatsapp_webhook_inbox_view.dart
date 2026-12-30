@@ -13,6 +13,7 @@ import '../../domain/whatsapp_gateway_config_model.dart';
 import '../../domain/whatsapp_gateway_service.dart';
 import '../../domain/whatsapp_webhook_admin_models.dart';
 import '../../domain/whatsapp_webhook_admin_repository.dart';
+import 'package:al_mraay/core/theme/admin_look.dart';
 
 Color webhookStatusBackground(ColorScheme scheme, String key) {
   switch (key) {
@@ -302,7 +303,7 @@ class _WhatsAppWebhookInboxBodyState extends State<WhatsAppWebhookInboxBody> wit
   }
 
   void _snack(String message, {required bool error}) {
-    final scheme = Theme.of(context).colorScheme;
+    final scheme = adminColors(context);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(message),
@@ -330,7 +331,7 @@ class _WhatsAppWebhookInboxBodyState extends State<WhatsAppWebhookInboxBody> wit
   @override
   Widget build(BuildContext context) {
     final strings = widget.strings;
-    final scheme = Theme.of(context).colorScheme;
+    final scheme = adminColors(context);
     final textTheme = Theme.of(context).textTheme;
     final height = MediaQuery.sizeOf(context).height;
     return SizedBox(
@@ -624,7 +625,7 @@ class _WhatsAppWebhookInboxBodyState extends State<WhatsAppWebhookInboxBody> wit
       isScrollControlled: true,
       useSafeArea: true,
       builder: (context) {
-        final scheme = Theme.of(context).colorScheme;
+        final scheme = adminColors(context);
         final textTheme = Theme.of(context).textTheme;
         final analysis = message.analysis;
         return Padding(
@@ -993,7 +994,7 @@ class _StaffOnlyNotice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final scheme = adminColors(context);
     final textTheme = Theme.of(context).textTheme;
     return Padding(
       padding: const EdgeInsets.all(24),

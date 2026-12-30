@@ -2,7 +2,6 @@ import 'package:al_mraay/core/constants/ai_models.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:google_fonts/google_fonts.dart';
 import '../../../core/localization/app_strings.dart';
 import '../../../core/localization/locale_provider.dart';
 import '../../../core/services/ai_directives_service.dart';
@@ -13,6 +12,7 @@ import 'widgets/ai_brain_copilot_studio_widget.dart';
 import 'widgets/ai_model_switcher_dialog.dart';
 import '../../../core/utils/responsive.dart';
 import '../../../core/widgets/m3_list_tile.dart';
+import '../../../core/theme/admin_look.dart';
 
 class AiBrainRulesScreen extends ConsumerStatefulWidget {
   final int initialTabIndex;
@@ -36,7 +36,7 @@ class AiBrainRulesScreen extends ConsumerStatefulWidget {
 
 class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
     with SingleTickerProviderStateMixin {
-  ColorScheme get colorScheme => Theme.of(context).colorScheme;
+      ColorScheme get colorScheme => adminColors(context);
 
   late final TabController _tabController;
   final TextEditingController _searchController = TextEditingController();
@@ -78,8 +78,7 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
   Widget build(BuildContext context) {
     final strings = AppStrings.of(ref);
     final isAr = ref.isArabic;
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
+    final colorScheme = adminColors(context);
 
     final directivesAsync = ref.watch(aiDirectivesStreamProvider);
     final allDirectives =
@@ -155,7 +154,7 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
                   icon: const Icon(Icons.add_task_rounded),
                   label: Text(
                     strings.addNewDirectiveBtn,
-                    style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+                    style: adminText(context, fontWeight: FontWeight.bold),
                   ),
                 )
               : null,
@@ -308,7 +307,7 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
                           child: Container(
                             decoration: BoxDecoration(
                               color: colorScheme.surfaceContainerLow,
-                              borderRadius: BorderRadius.circular(20),
+                              borderRadius: BorderRadius.circular(16),
                               border: Border.all(
                                 color: colorScheme.outlineVariant
                                     .withValues(alpha: 0.5),
@@ -384,19 +383,11 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
                           child: Container(
                             decoration: BoxDecoration(
                               color: colorScheme.surfaceContainerLowest,
-                              borderRadius: BorderRadius.circular(20),
+                              borderRadius: BorderRadius.circular(16),
                               border: Border.all(
                                 color: colorScheme.outlineVariant
                                     .withValues(alpha: 0.5),
                               ),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: colorScheme.shadow
-                                      .withValues(alpha: 0.03),
-                                  blurRadius: 12,
-                                  offset: const Offset(0, 4),
-                                ),
-                              ],
                             ),
                             clipBehavior: Clip.antiAlias,
                             child: selectedDirective != null
@@ -422,7 +413,7 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
           error: (err, _) => Center(
             child: Text(
               'Error loading AI Directives: $err',
-              style: GoogleFonts.cairo(color: colorScheme.error),
+              style: adminText(context, color: colorScheme.error),
             ),
           ),
         );
@@ -470,9 +461,8 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
               isAr
                   ? 'تمت مزامنة كافة القواعد المعيارية ($count بنداً) مع السحابة بنجاح 🚀'
                   : 'All $count directives synced to cloud successfully',
-              style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+              style: adminText(context, fontWeight: FontWeight.bold),
             ),
-            backgroundColor: colorScheme.onTertiaryFixedVariant,
             behavior: SnackBarBehavior.floating,
           ),
         );
@@ -512,13 +502,6 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
           bottom: BorderSide(
               color: colorScheme.outlineVariant.withValues(alpha: 0.4)),
         ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.02),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
       ),
       child: SafeArea(
         bottom: false,
@@ -545,24 +528,12 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
                     Container(
                       padding: const EdgeInsets.all(M3Spacing.xs + M3Spacing.xxs),
                       decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          colors: [
-                            colorScheme.primary,
-                            colorScheme.primary,
-                          ],
-                        ),
+                        color: colorScheme.primary,
                         borderRadius: BorderRadius.circular(12),
-                        boxShadow: [
-                          BoxShadow(
-                            color: colorScheme.primary.withValues(alpha: 0.25),
-                            blurRadius: 8,
-                            offset: const Offset(0, 2),
-                          ),
-                        ],
                       ),
-                      child: const Icon(
+                      child: Icon(
                         Icons.psychology_rounded,
-                        color: Colors.white,
+                        color: colorScheme.onPrimary,
                         size: 24,
                       ),
                     ),
@@ -580,7 +551,8 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
                                 isAr
                                     ? 'عقل الذكاء الاصطناعي (AI Brain Center)'
                                     : 'AI Brain Intelligence Center',
-                                style: GoogleFonts.cairo(
+                                style: adminText(
+                                  context,
                                   fontSize: isCompactOrMedium ? 16 : 18,
                                   fontWeight: FontWeight.bold,
                                   color: colorScheme.onSurface,
@@ -624,7 +596,8 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
                                         Flexible(
                                           child: Text(
                                             activeModelName,
-                                            style: GoogleFonts.cairo(
+                                            style: adminText(
+                                              context,
                                               fontSize: 11,
                                               fontWeight: FontWeight.bold,
                                               color: colorScheme
@@ -652,7 +625,8 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
                             isAr
                                 ? 'استوديو حوكمة وفحص البونات بالذكاء الاصطناعي وصياغة واعتماد المعايير السحابية فورياً'
                                 : 'Real-time POS verification co-pilot & instant cloud directive governance',
-                            style: GoogleFonts.cairo(
+                            style: adminText(
+                              context,
                               fontSize: 12,
                               color: colorScheme.onSurfaceVariant,
                             ),
@@ -697,7 +671,8 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
                         icon: const Icon(Icons.add_task_rounded, size: 18),
                         label: Text(
                           strings.addNewDirectiveBtn,
-                          style: GoogleFonts.cairo(
+                          style: adminText(
+                            context,
                             fontWeight: FontWeight.bold,
                             fontSize: 12,
                           ),
@@ -707,9 +682,6 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
                             horizontal: M3Spacing.sm,
                             vertical: M3Spacing.xs,
                           ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
                         ),
                       ),
                       const SizedBox(width: M3Spacing.xs),
@@ -718,7 +690,8 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
                         icon: const Icon(Icons.tune_rounded, size: 18),
                         label: Text(
                           isAr ? 'محرك الذكاء والوكيل' : 'AI Engine & Agent',
-                          style: GoogleFonts.cairo(
+                          style: adminText(
+                            context,
                             fontWeight: FontWeight.bold,
                             fontSize: 12,
                           ),
@@ -730,9 +703,6 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
                           padding: const EdgeInsets.symmetric(
                             horizontal: M3Spacing.sm,
                             vertical: M3Spacing.xs,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
                           ),
                         ),
                       ),
@@ -752,7 +722,8 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
                             : const Icon(Icons.cloud_sync_rounded, size: 18),
                         label: Text(
                           isAr ? 'مزامنة السحابة' : 'Sync Cloud',
-                          style: GoogleFonts.cairo(
+                          style: adminText(
+                            context,
                             fontWeight: FontWeight.bold,
                             fontSize: 12,
                           ),
@@ -761,9 +732,6 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
                           padding: const EdgeInsets.symmetric(
                             horizontal: M3Spacing.sm,
                             vertical: M3Spacing.xs,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
                           ),
                         ),
                       ),
@@ -780,11 +748,12 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
                 indicatorColor: colorScheme.primary,
                 indicatorWeight: 3,
                 dividerColor: Colors.transparent,
-                labelStyle: GoogleFonts.cairo(
+                labelStyle: adminText(
+                  context,
                   fontWeight: FontWeight.bold,
                   fontSize: 13,
                 ),
-                unselectedLabelStyle: GoogleFonts.cairo(fontSize: 13),
+                unselectedLabelStyle: adminText(context, fontSize: 13),
                 tabs: [
                   Tab(
                     height: 48,
@@ -811,7 +780,8 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
                           ),
                           child: Text(
                             '$totalCount',
-                            style: GoogleFonts.cairo(
+                            style: adminText(
+                              context,
                               fontSize: 11,
                               fontWeight: FontWeight.w900,
                               color: colorScheme.onPrimaryContainer,
@@ -924,7 +894,7 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
                   ? (isAr ? 'انقر لإلغاء الفلتر وعرض الكل' : 'Tap to reset filter')
                   : (isAr ? 'شاملة العروض والأسعار والفروع' : 'Promos, Pricing & Branches'),
               icon: _selectedCategory?.icon ?? Icons.category_rounded,
-              color: _selectedCategory?.color ?? colorScheme.secondary,
+              color: _selectedCategory?.resolveColor(colorScheme) ?? colorScheme.secondary,
               onTap: _selectedCategory != null
                   ? () => setState(() => _selectedCategory = null)
                   : null,
@@ -954,13 +924,6 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
         color: colorScheme.surfaceContainerLowest,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: color.withValues(alpha: 0.25)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.02),
-            blurRadius: 6,
-            offset: const Offset(0, 2),
-          ),
-        ],
       ),
       child: Row(
         children: [
@@ -981,7 +944,8 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
               children: [
                 Text(
                   title,
-                  style: GoogleFonts.cairo(
+                  style: adminText(
+                    context,
                     fontSize: 11,
                     fontWeight: FontWeight.w600,
                     color: colorScheme.onSurfaceVariant,
@@ -991,7 +955,8 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
                 ),
                 Text(
                   value,
-                  style: GoogleFonts.cairo(
+                  style: adminText(
+                    context,
                     fontSize: 14,
                     fontWeight: FontWeight.w900,
                     color: color,
@@ -1001,7 +966,8 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
                 ),
                 Text(
                   subtitle,
-                  style: GoogleFonts.cairo(
+                  style: adminText(
+                    context,
                     fontSize: 10,
                     color: colorScheme.onSurfaceVariant.withValues(alpha: 0.8),
                   ),
@@ -1049,10 +1015,11 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
         TextField(
           controller: _searchController,
           onChanged: (val) => setState(() => _searchQuery = val.trim()),
-          style: GoogleFonts.cairo(fontSize: 13),
+          style: adminText(context, fontSize: 13),
           decoration: InputDecoration(
             hintText: strings.searchDirectivesPlaceholder,
-            hintStyle: GoogleFonts.cairo(
+            hintStyle: adminText(
+              context,
               fontSize: 12.5,
               color: colorScheme.onSurfaceVariant,
             ),
@@ -1069,25 +1036,9 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
                     ),
                   )
                 : null,
-            filled: true,
-            fillColor: isCompactHeader
-                ? colorScheme.surfaceContainerLow
-                : colorScheme.surfaceContainerLowest,
             contentPadding: const EdgeInsets.symmetric(
               horizontal: M3Spacing.sm,
               vertical: M3Spacing.xs + M3Spacing.xxs,
-            ),
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide(
-                color: colorScheme.outlineVariant.withValues(alpha: 0.5),
-              ),
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide(
-                color: colorScheme.outlineVariant.withValues(alpha: 0.5),
-              ),
             ),
           ),
         ),
@@ -1112,7 +1063,7 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
                   icon: cat.icon,
                   isSelected: _selectedCategory == cat,
                   onSelected: () => setState(() => _selectedCategory = cat),
-                  color: cat.color,
+                  color: cat.resolveColor(colorScheme),
                 ),
                 const SizedBox(width: M3Spacing.xs),
               ],
@@ -1135,7 +1086,8 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
                 isAr
                     ? 'عرض $filteredCount من أصل $totalCount بنداً معيارياً'
                     : 'Showing $filteredCount of $totalCount directives',
-                style: GoogleFonts.cairo(
+                style: adminText(
+                  context,
                   fontSize: 11,
                   fontWeight: FontWeight.w700,
                   color: colorScheme.onSurfaceVariant,
@@ -1159,7 +1111,8 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
                 icon: const Icon(Icons.restart_alt_rounded, size: 14),
                 label: Text(
                   isAr ? 'إعادة ضبط' : 'Reset',
-                  style: GoogleFonts.cairo(
+                  style: adminText(
+                    context,
                     fontSize: 11,
                     fontWeight: FontWeight.bold,
                   ),
@@ -1181,28 +1134,28 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
     return FilterChip(
       selected: isSelected,
       onSelected: (_) => onSelected(),
-      avatar: Icon(icon, size: 15, color: isSelected ? Colors.white : color),
+      avatar: Icon(icon, size: 15, color: isSelected ? adminColors(context).surface : color),
       label: Text(
         label,
-        style: GoogleFonts.cairo(
+        style: adminText(
+          context,
           fontSize: 11.5,
           fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
           color: isSelected
-              ? Colors.white
-              : Theme.of(context).colorScheme.onSurface,
+              ? adminColors(context).surface
+              : adminColors(context).onSurface,
         ),
       ),
       visualDensity: VisualDensity.compact,
-      backgroundColor: Theme.of(context).colorScheme.surfaceContainerLow,
+      backgroundColor: adminColors(context).surfaceContainerLow,
       selectedColor: color,
-      checkmarkColor: Colors.white,
+      checkmarkColor: adminColors(context).surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
         side: BorderSide(
           color: isSelected
               ? color
-              : Theme.of(context)
-                  .colorScheme
+              : adminColors(context)
                   .outlineVariant
                   .withValues(alpha: 0.4),
         ),
@@ -1220,7 +1173,7 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
     bool isDualPane = false,
     VoidCallback? onSelect,
   }) {
-    final catColor = item.category.color;
+    final catColor = item.category.resolveColor(adminColors(context));
 
     // Adhere to M3 Selection State Standard:
     // Selected items immediately acquire secondaryContainer background & primary 1.5dp border
@@ -1275,7 +1228,8 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
                       ),
                       child: Text(
                         item.id,
-                        style: GoogleFonts.cairo(
+                        style: adminText(
+                          context,
                           fontSize: 11,
                           fontWeight: FontWeight.w900,
                           color: catColor,
@@ -1305,7 +1259,8 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
                             Flexible(
                               child: Text(
                                 item.category.getLabel(isAr),
-                                style: GoogleFonts.cairo(
+                                style: adminText(
+                                  context,
                                   fontSize: 10.5,
                                   fontWeight: FontWeight.w600,
                                   color: colorScheme.onSurfaceVariant,
@@ -1349,7 +1304,8 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
                             item.isGloballyActive
                                 ? (isAr ? 'نشط' : 'Active')
                                 : (isAr ? 'معطل' : 'Off'),
-                            style: GoogleFonts.cairo(
+                            style: adminText(
+                              context,
                               fontSize: 10,
                               fontWeight: FontWeight.bold,
                               color: item.isGloballyActive
@@ -1367,7 +1323,8 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
                 // Title
                 Text(
                   item.getTitle(isAr),
-                  style: GoogleFonts.cairo(
+                  style: adminText(
+                    context,
                     fontSize: isDualPane ? 13.5 : 15,
                     fontWeight: isSelected ? FontWeight.w900 : FontWeight.w700,
                     color: isSelected
@@ -1382,12 +1339,13 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
                 // Description
                 Text(
                   item.getDescription(isAr),
-                  style: GoogleFonts.cairo(
+                  style: adminText(
+                    context,
                     fontSize: 11.5,
                     height: 1.4,
                     color: isSelected
                         ? colorScheme.onSecondaryContainer
-                            .withValues(alpha: 0.85)
+                        .withValues(alpha: 0.85)
                         : colorScheme.onSurfaceVariant,
                   ),
                   maxLines: 2,
@@ -1402,7 +1360,7 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
                     padding: const EdgeInsets.all(M3Spacing.xs + M3Spacing.xxs),
                     decoration: BoxDecoration(
                       color: colorScheme.surfaceContainerLow,
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: BorderRadius.circular(12),
                       border: Border.all(
                         color:
                             colorScheme.outlineVariant.withValues(alpha: 0.4),
@@ -1413,7 +1371,8 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
                       children: [
                         Text(
                           '📥 ${isAr ? 'مدخلات البون:' : 'Input:'} ${item.exampleInput}',
-                          style: GoogleFonts.cairo(
+                          style: adminText(
+                            context,
                             fontSize: 11,
                             color: colorScheme.onSurfaceVariant,
                           ),
@@ -1423,7 +1382,8 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
                         const SizedBox(height: 2),
                         Text(
                           '🎁 ${isAr ? 'النتيجة والاستحقاق:' : 'Result:'} ${item.exampleOutput}',
-                          style: GoogleFonts.cairo(
+                          style: adminText(
+                            context,
                             fontSize: 11,
                             fontWeight: FontWeight.w700,
                             color: catColor,
@@ -1450,10 +1410,8 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
                     Expanded(
                       child: Text(
                         item.code,
-                        style: GoogleFonts.firaCode(
-                          fontSize: 10,
-                          color: colorScheme.onSurfaceVariant,
-                        ),
+                        style: adminStyle(context, TextStyle(fontFamily: 'monospace', fontSize: 10,
+                          color: colorScheme.onSurfaceVariant)),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -1465,7 +1423,8 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
                         icon: const Icon(Icons.menu_book_rounded, size: 15),
                         label: Text(
                           isAr ? 'عرض المنطق' : 'View Logic',
-                          style: GoogleFonts.cairo(
+                          style: adminText(
+                            context,
                             fontSize: 11,
                             fontWeight: FontWeight.bold,
                           ),
@@ -1506,7 +1465,7 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
     required bool isAr,
     required ColorScheme colorScheme,
   }) {
-    final catColor = item.category.color;
+    final catColor = item.category.resolveColor(adminColors(context));
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1550,7 +1509,8 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
                     ),
                     child: Text(
                       item.id,
-                      style: GoogleFonts.cairo(
+                      style: adminText(
+                        context,
                         fontSize: 12,
                         fontWeight: FontWeight.w900,
                         color: catColor,
@@ -1573,7 +1533,8 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
                         const SizedBox(width: M3Spacing.xxs),
                         Text(
                           item.category.getLabel(isAr),
-                          style: GoogleFonts.cairo(
+                          style: adminText(
+                            context,
                             fontSize: 11.5,
                             fontWeight: FontWeight.w700,
                             color: colorScheme.onSurfaceVariant,
@@ -1618,7 +1579,8 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
                                   ? 'نشط ومعتمد سحابياً'
                                   : 'Active & Enforced')
                               : (isAr ? 'معطل مؤقتاً' : 'Inactive'),
-                          style: GoogleFonts.cairo(
+                          style: adminText(
+                            context,
                             fontSize: 11,
                             fontWeight: FontWeight.bold,
                             color: item.isGloballyActive
@@ -1646,7 +1608,8 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
                       isAr
                           ? 'تجربة في استوديو الذكاء'
                           : 'Test in Co-Pilot Studio',
-                      style: GoogleFonts.cairo(
+                      style: adminText(
+                        context,
                         fontWeight: FontWeight.bold,
                         fontSize: 12,
                       ),
@@ -1656,9 +1619,6 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
                         horizontal: M3Spacing.sm,
                         vertical: M3Spacing.xs,
                       ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
-                      ),
                     ),
                   ),
                   OutlinedButton.icon(
@@ -1667,7 +1627,8 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
                     icon: const Icon(Icons.edit_outlined, size: 17),
                     label: Text(
                       isAr ? 'تعديل البند' : 'Edit Directive',
-                      style: GoogleFonts.cairo(
+                      style: adminText(
+                        context,
                         fontWeight: FontWeight.bold,
                         fontSize: 12,
                       ),
@@ -1676,9 +1637,6 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
                       padding: const EdgeInsets.symmetric(
                         horizontal: M3Spacing.sm,
                         vertical: M3Spacing.xs,
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
                       ),
                     ),
                   ),
@@ -1717,7 +1675,7 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
                             height: 48,
                             decoration: BoxDecoration(
                               color: catColor.withValues(alpha: 0.14),
-                              borderRadius: BorderRadius.circular(14),
+                              borderRadius: BorderRadius.circular(12),
                             ),
                             child: Icon(
                               item.category.icon,
@@ -1732,7 +1690,8 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
                               children: [
                                 Text(
                                   item.getTitle(isAr),
-                                  style: GoogleFonts.cairo(
+                                  style: adminText(
+                                    context,
                                     fontSize: 18,
                                     fontWeight: FontWeight.w900,
                                     color: colorScheme.onSurface,
@@ -1751,11 +1710,9 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
                                     Flexible(
                                       child: SelectableText(
                                         item.code,
-                                        style: GoogleFonts.firaCode(
-                                          fontSize: 12,
+                                        style: adminStyle(context, TextStyle(fontFamily: 'monospace', fontSize: 12,
                                           color: colorScheme.primary,
-                                          fontWeight: FontWeight.w600,
-                                        ),
+                                          fontWeight: FontWeight.w600)),
                                       ),
                                     ),
                                     const SizedBox(width: M3Spacing.xs),
@@ -1764,7 +1721,7 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
                                           ? 'نسخ الكود البرمجي'
                                           : 'Copy System Code',
                                       child: InkWell(
-                                        borderRadius: BorderRadius.circular(6),
+                                        borderRadius: BorderRadius.circular(8),
                                         onTap: () {
                                           Clipboard.setData(
                                             ClipboardData(text: item.code),
@@ -1776,7 +1733,7 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
                                                 isAr
                                                     ? 'تم نسخ الكود: ${item.code}'
                                                     : 'Copied: ${item.code}',
-                                                style: GoogleFonts.cairo(),
+                                                style: adminText(context),
                                               ),
                                               duration:
                                                   const Duration(seconds: 2),
@@ -1808,7 +1765,8 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
                       const SizedBox(height: M3Spacing.sm),
                       Text(
                         item.getDescription(isAr),
-                        style: GoogleFonts.cairo(
+                        style: adminText(
+                          context,
                           fontSize: 13.5,
                           height: 1.6,
                           color: colorScheme.onSurface,
@@ -1831,7 +1789,8 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
                     const SizedBox(width: M3Spacing.xs),
                     Text(
                       strings.directiveLogicHeader,
-                      style: GoogleFonts.cairo(
+                      style: adminText(
+                        context,
                         fontWeight: FontWeight.w900,
                         fontSize: 14,
                         color: colorScheme.primary,
@@ -1852,7 +1811,8 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
                   ),
                   child: SelectableText(
                     item.getLogic(isAr),
-                    style: GoogleFonts.cairo(
+                    style: adminText(
+                      context,
                       fontSize: 13,
                       height: 1.75,
                       color: colorScheme.onSurface,
@@ -1873,7 +1833,8 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
                     const SizedBox(width: M3Spacing.xs),
                     Text(
                       strings.directiveExampleHeader,
-                      style: GoogleFonts.cairo(
+                      style: adminText(
+                        context,
                         fontWeight: FontWeight.w900,
                         fontSize: 14,
                         color: colorScheme.onSecondaryFixedVariant,
@@ -1919,7 +1880,8 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
                                   isAr
                                       ? 'بيانات البون المدخلة (POS Input)'
                                       : 'POS Receipt Input',
-                                  style: GoogleFonts.cairo(
+                                  style: adminText(
+                                    context,
                                     fontSize: 12,
                                     fontWeight: FontWeight.bold,
                                     color: colorScheme.onSurfaceVariant,
@@ -1931,7 +1893,8 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
                           const SizedBox(height: M3Spacing.xs),
                           SelectableText(
                             item.exampleInput,
-                            style: GoogleFonts.cairo(
+                            style: adminText(
+                              context,
                               fontSize: 13,
                               height: 1.5,
                               color: colorScheme.onSurface,
@@ -1973,7 +1936,8 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
                                   isAr
                                       ? 'القرار الذكي الناتج (AI Output)'
                                       : 'AI Evaluation Output',
-                                  style: GoogleFonts.cairo(
+                                  style: adminText(
+                                    context,
                                     fontSize: 12,
                                     fontWeight: FontWeight.bold,
                                     color: catColor,
@@ -1985,7 +1949,8 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
                           const SizedBox(height: M3Spacing.xs),
                           SelectableText(
                             item.exampleOutput,
-                            style: GoogleFonts.cairo(
+                            style: adminText(
+                              context,
                               fontSize: 13,
                               height: 1.5,
                               fontWeight: FontWeight.w700,
@@ -2032,7 +1997,8 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
                       const SizedBox(width: M3Spacing.xs),
                       Text(
                         isAr ? 'الوسوم البرمجية للنظام' : 'System Tags',
-                        style: GoogleFonts.cairo(
+                        style: adminText(
+                          context,
                           fontWeight: FontWeight.bold,
                           fontSize: 13,
                           color: colorScheme.onSurfaceVariant,
@@ -2048,7 +2014,8 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
                       return ActionChip(
                         label: Text(
                           '#$tag',
-                          style: GoogleFonts.cairo(
+                          style: adminText(
+                            context,
                             fontSize: 11.5,
                             fontWeight: FontWeight.w600,
                           ),
@@ -2059,7 +2026,7 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
                               .withValues(alpha: 0.4),
                         ),
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
+                          borderRadius: BorderRadius.circular(12),
                         ),
                         visualDensity: VisualDensity.compact,
                         onPressed: () {
@@ -2100,7 +2067,8 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
               isAr
                   ? 'لم يتم العثور على قواعد مطابقة للبحث'
                   : 'No matching AI Directives found',
-              style: GoogleFonts.cairo(
+              style: adminText(
+                context,
                 fontSize: 16,
                 fontWeight: FontWeight.bold,
                 color: colorScheme.onSurface,
@@ -2112,7 +2080,8 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
               isAr
                   ? 'جرب البحث بكلمات أخرى أو اختر تصنيفاً مختلفاً'
                   : 'Try searching with different terms',
-              style: GoogleFonts.cairo(
+              style: adminText(
+                context,
                 fontSize: 13,
                 color: colorScheme.onSurfaceVariant,
               ),
@@ -2136,18 +2105,18 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
       builder: (ctx) {
         return AlertDialog(
           shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
           title: Row(
             children: [
               Container(
                 padding: const EdgeInsets.all(M3Spacing.xs),
                 decoration: BoxDecoration(
-                  color: item.category.color.withValues(alpha: 0.15),
+                  color: item.category.resolveColor(adminColors(context)).withValues(alpha: 0.15),
                   shape: BoxShape.circle,
                 ),
                 child: Icon(
                   item.category.icon,
-                  color: item.category.color,
+                  color: item.category.resolveColor(adminColors(context)),
                   size: 24,
                 ),
               ),
@@ -2158,17 +2127,16 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
                   children: [
                     Text(
                       '${item.id}: ${item.getTitle(isAr)}',
-                      style: GoogleFonts.cairo(
+                      style: adminText(
+                        context,
                         fontSize: 16,
                         fontWeight: FontWeight.bold,
                       ),
                     ),
                     Text(
                       item.code,
-                      style: GoogleFonts.firaCode(
-                        fontSize: 11,
-                        color: colorScheme.onSurfaceVariant,
-                      ),
+                      style: adminStyle(context, TextStyle(fontFamily: 'monospace', fontSize: 11,
+                        color: colorScheme.onSurfaceVariant)),
                     ),
                   ],
                 ),
@@ -2183,7 +2151,8 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
                 children: [
                   Text(
                     strings.directiveLogicHeader,
-                    style: GoogleFonts.cairo(
+                    style: adminText(
+                      context,
                       fontWeight: FontWeight.bold,
                       fontSize: 13,
                       color: colorScheme.primary,
@@ -2203,7 +2172,8 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
                     ),
                     child: Text(
                       item.getLogic(isAr),
-                      style: GoogleFonts.cairo(
+                      style: adminText(
+                        context,
                         fontSize: 12,
                         height: 1.6,
                         color: colorScheme.onSurface,
@@ -2213,7 +2183,8 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
                   const SizedBox(height: M3Spacing.sm),
                   Text(
                     strings.directiveExampleHeader,
-                    style: GoogleFonts.cairo(
+                    style: adminText(
+                      context,
                       fontWeight: FontWeight.bold,
                       fontSize: 13,
                       color: colorScheme.onSecondaryFixedVariant,
@@ -2236,7 +2207,8 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
                       children: [
                         Text(
                           '📥 ${isAr ? 'المدخلات:' : 'Input:'} ${item.exampleInput}',
-                          style: GoogleFonts.cairo(
+                          style: adminText(
+                            context,
                             fontSize: 12,
                             color: colorScheme.onSurface,
                           ),
@@ -2244,10 +2216,11 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
                         const SizedBox(height: M3Spacing.xs),
                         Text(
                           '🎁 ${isAr ? 'المخرجات:' : 'Output:'} ${item.exampleOutput}',
-                          style: GoogleFonts.cairo(
+                          style: adminText(
+                            context,
                             fontSize: 12,
                             fontWeight: FontWeight.bold,
-                            color: item.category.color,
+                            color: item.category.resolveColor(adminColors(context)),
                           ),
                         ),
                       ],
@@ -2262,7 +2235,7 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
                         return Chip(
                           label: Text(
                             '#$tag',
-                            style: GoogleFonts.cairo(fontSize: 11),
+                            style: adminText(context, fontSize: 11),
                           ),
                           backgroundColor: colorScheme.surfaceContainerHigh,
                           padding: EdgeInsets.zero,
@@ -2281,7 +2254,7 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
               onPressed: () => Navigator.of(ctx).pop(),
               child: Text(
                 isAr ? 'إغلاق' : 'Close',
-                style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+                style: adminText(context, fontWeight: FontWeight.bold),
               ),
             ),
           ],
@@ -2327,13 +2300,14 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
             final cs = Theme.of(dialogContext).colorScheme;
             return AlertDialog(
               shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(20)),
+                borderRadius: BorderRadius.circular(16)),
               title: Text(
                 existing == null
                     ? strings.addNewDirectiveBtn
                     : (isAr ? 'تعديل البند الذكي' : 'Edit Directive'),
-                style: GoogleFonts.cairo(
-                    fontWeight: FontWeight.bold, fontSize: 17),
+                style: adminText(
+                  context,
+                  fontWeight: FontWeight.bold, fontSize: 17),
               ),
               content: SingleChildScrollView(
                 child: SizedBox(
@@ -2349,8 +2323,6 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
                               decoration: InputDecoration(
                                 labelText:
                                     isAr ? 'رقم البند (ID)' : 'Directive ID',
-                                border: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(10)),
                               ),
                             ),
                           ),
@@ -2360,15 +2332,13 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
                               initialValue: category,
                               decoration: InputDecoration(
                                 labelText: isAr ? 'التصنيف' : 'Category',
-                                border: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(10)),
                               ),
                               items: AiDirectiveCategory.values.map((c) {
                                 return DropdownMenuItem(
                                   value: c,
                                   child: Text(
                                     c.getLabel(isAr),
-                                    style: GoogleFonts.cairo(fontSize: 12),
+                                    style: adminText(context, fontSize: 12),
                                   ),
                                 );
                               }).toList(),
@@ -2388,8 +2358,6 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
                           labelText: isAr
                               ? 'الكود البرمجي (CODE)'
                               : 'System Code Name',
-                          border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(10)),
                         ),
                       ),
                       const SizedBox(height: M3Spacing.sm),
@@ -2398,8 +2366,6 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
                         decoration: InputDecoration(
                           labelText:
                               isAr ? 'عنوان البند (بالعربية)' : 'Title (Arabic)',
-                          border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(10)),
                         ),
                       ),
                       const SizedBox(height: M3Spacing.sm),
@@ -2409,8 +2375,6 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
                           labelText: isAr
                               ? 'عنوان البند (بالإنجليزية)'
                               : 'Title (English)',
-                          border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(10)),
                         ),
                       ),
                       const SizedBox(height: M3Spacing.sm),
@@ -2421,8 +2385,6 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
                           labelText: isAr
                               ? 'الشرح والهدف (بالعربية)'
                               : 'Description (Arabic)',
-                          border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(10)),
                         ),
                       ),
                       const SizedBox(height: M3Spacing.sm),
@@ -2433,8 +2395,6 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
                           labelText: isAr
                               ? 'المنطق البرمجي والخوارزمية'
                               : 'Algorithm & Logic',
-                          border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(10)),
                         ),
                       ),
                       const SizedBox(height: M3Spacing.sm),
@@ -2444,8 +2404,6 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
                           labelText: isAr
                               ? 'مثال المدخلات من الفاتورة'
                               : 'Sample Input',
-                          border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(10)),
                         ),
                       ),
                       const SizedBox(height: M3Spacing.sm),
@@ -2455,8 +2413,6 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
                           labelText: isAr
                               ? 'مثال النتيجة والمخرجات'
                               : 'Sample Output',
-                          border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(10)),
                         ),
                       ),
                       const SizedBox(height: M3Spacing.sm),
@@ -2465,7 +2421,7 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
                         onChanged: (v) => setDialogState(() => isActive = v),
                         title: Text(
                           strings.directiveStatusActive,
-                          style: GoogleFonts.cairo(fontSize: 13),
+                          style: adminText(context, fontSize: 13),
                         ),
                       ),
                     ],
@@ -2476,7 +2432,7 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
                 TextButton(
                   onPressed: () => Navigator.of(ctx).pop(),
                   child: Text(isAr ? 'إلغاء' : 'Cancel',
-                      style: GoogleFonts.cairo()),
+                    style: adminText(context)),
                 ),
                 FilledButton(
                   onPressed: () async {
@@ -2519,8 +2475,6 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
                             content: Text(strings.directiveSavedSuccess),
-                            backgroundColor:
-                                colorScheme.onTertiaryFixedVariant,
                             behavior: SnackBarBehavior.floating,
                           ),
                         );
@@ -2539,7 +2493,7 @@ class _AiBrainRulesScreenState extends ConsumerState<AiBrainRulesScreen>
                   },
                   child: Text(
                     isAr ? 'حفظ وتوثيق' : 'Save Directive',
-                    style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+                    style: adminText(context, fontWeight: FontWeight.bold),
                   ),
                 ),
               ],

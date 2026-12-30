@@ -1,6 +1,5 @@
 import 'package:al_mraay/core/constants/ai_models.dart';
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import '../../../../core/localization/app_strings.dart';
 import '../../domain/whatsapp_ai_auto_reply_service.dart';
@@ -12,6 +11,7 @@ import '../../../../core/widgets/m3_action_menu.dart';
 import '../../../../core/widgets/m3_button_groups.dart';
 
 import '../../domain/whatsapp_winner_notification_service.dart';
+import '../../../../core/theme/admin_look.dart';
 
 /// Modal dialog for configuring WhatsApp Gateway API credentials and testing live connection
 class WhatsAppGatewaySettingsDialog extends StatefulWidget {
@@ -35,7 +35,7 @@ class WhatsAppGatewaySettingsDialog extends StatefulWidget {
 }
 
 class _WhatsAppGatewaySettingsDialogState extends State<WhatsAppGatewaySettingsDialog> {
-  ColorScheme get colorScheme => Theme.of(context).colorScheme;
+  ColorScheme get colorScheme => adminColors(context);
 
   final _service = WhatsAppGatewayService();
   late WhatsAppGatewayProvider _selectedProvider;
@@ -150,9 +150,9 @@ class _WhatsAppGatewaySettingsDialogState extends State<WhatsAppGatewaySettingsD
             success
                 ? (widget.isAr ? 'تم إرسال أمر إعادة تشغيل الجلسة بنجاح' : 'Instance restart triggered successfully')
                 : (widget.isAr ? 'تعذر إعادة تشغيل الجلسة' : 'Failed to restart instance'),
-            style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+            style: adminText(context, fontWeight: FontWeight.bold),
           ),
-          backgroundColor: success ? Theme.of(context).colorScheme.primary : Theme.of(context).colorScheme.error,
+          backgroundColor: success ? adminColors(context).primary : adminColors(context).error,
         ),
       );
       if (success) {
@@ -195,30 +195,30 @@ class _WhatsAppGatewaySettingsDialogState extends State<WhatsAppGatewaySettingsD
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: Row(
           children: [
-            Icon(Icons.warning_amber_rounded, color: Theme.of(context).colorScheme.error),
+            Icon(Icons.warning_amber_rounded, color: adminColors(context).error),
             const SizedBox(width: 10),
             Text(
               widget.strings.unlinkConfirmTitle,
-              style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 16),
+              style: adminText(context, fontWeight: FontWeight.bold, fontSize: 16),
             ),
           ],
         ),
         content: Text(
           widget.strings.unlinkConfirmDesc,
-          style: GoogleFonts.cairo(fontSize: 13),
+          style: adminText(context, fontSize: 13),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
-            child: Text(widget.isAr ? 'إلغاء' : 'Cancel', style: GoogleFonts.cairo()),
+            child: Text(widget.isAr ? 'إلغاء' : 'Cancel', style: adminText(context)),
           ),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: Theme.of(context).colorScheme.error),
+            style: FilledButton.styleFrom(backgroundColor: adminColors(context).error),
             onPressed: () => Navigator.of(ctx).pop(true),
-            child: Text(widget.isAr ? 'تأكيد فك الارتباط' : 'Confirm Unlink', style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
+            child: Text(widget.isAr ? 'تأكيد فك الارتباط' : 'Confirm Unlink', style: adminText(context, fontWeight: FontWeight.bold)),
           ),
         ],
       ),
@@ -260,9 +260,9 @@ class _WhatsAppGatewaySettingsDialogState extends State<WhatsAppGatewaySettingsD
         SnackBar(
           content: Text(
             widget.isAr ? 'تعذر فك الارتباط من السيرفر' : 'Failed to unlink phone on server',
-            style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+            style: adminText(context, fontWeight: FontWeight.bold),
           ),
-          backgroundColor: Theme.of(context).colorScheme.error,
+          backgroundColor: adminColors(context).error,
         ),
       );
     }
@@ -281,14 +281,14 @@ class _WhatsAppGatewaySettingsDialogState extends State<WhatsAppGatewaySettingsD
         builder: (context, setDialogState) {
           return AlertDialog(
             backgroundColor: cs.surface,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
             title: Row(
               children: [
                 Icon(Icons.smart_toy_rounded, color: cs.tertiary),
                 const SizedBox(width: 8),
                 Text(
                   widget.isAr ? 'محاكاة الرد الآلي الذكي (${AiModels.helperServicesLabel})' : 'AI Auto-Reply Simulator',
-                  style: GoogleFonts.cairo(fontSize: 15, fontWeight: FontWeight.bold),
+                  style: adminText(context, fontSize: 15, fontWeight: FontWeight.bold),
                 ),
               ],
             ),
@@ -302,16 +302,15 @@ class _WhatsAppGatewaySettingsDialogState extends State<WhatsAppGatewaySettingsD
                     widget.isAr
                         ? 'اختبر كيف سيرد عقل الذكاء الاصطناعي تلقائياً عندما يسأل العميل عن الفروع أو شروط الحملة:'
                         : 'Test how the AI auto-replies to incoming customer messages:',
-                    style: GoogleFonts.cairo(fontSize: 12, color: cs.onSurfaceVariant),
+                    style: adminText(context, fontSize: 12, color: cs.onSurfaceVariant),
                   ),
                   const SizedBox(height: 12),
                   TextField(
                     controller: queryController,
                     decoration: InputDecoration(
                       labelText: widget.isAr ? 'سؤال أو رد العميل الافتراضي' : 'Simulated Customer Question',
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                     ),
-                    style: GoogleFonts.cairo(fontSize: 13),
+                    style: adminText(context, fontSize: 13),
                   ),
                   const SizedBox(height: 12),
                   FilledButton.tonalIcon(
@@ -320,7 +319,7 @@ class _WhatsAppGatewaySettingsDialogState extends State<WhatsAppGatewaySettingsD
                         : const Icon(Icons.auto_awesome_rounded, size: 18),
                     label: Text(
                       widget.isAr ? 'توليد الرد الآلي فوراً' : 'Generate AI Auto-Reply',
-                      style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+                      style: adminText(context, fontWeight: FontWeight.bold),
                     ),
                     onPressed: isGenerating
                         ? null
@@ -349,7 +348,7 @@ class _WhatsAppGatewaySettingsDialogState extends State<WhatsAppGatewaySettingsD
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
                         color: cs.primaryContainer.withValues(alpha: 0.4),
-                        borderRadius: BorderRadius.circular(14),
+                        borderRadius: BorderRadius.circular(12),
                         border: Border.all(color: cs.primary.withValues(alpha: 0.6)),
                       ),
                       child: Column(
@@ -361,12 +360,12 @@ class _WhatsAppGatewaySettingsDialogState extends State<WhatsAppGatewaySettingsD
                               const SizedBox(width: 6),
                               Text(
                                 widget.isAr ? 'رد الذكاء الاصطناعي المُرسل للعميل:' : 'AI Generated WhatsApp Reply:',
-                                style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold, color: cs.onSurface),
+                                style: adminText(context, fontSize: 12, fontWeight: FontWeight.bold, color: cs.onSurface),
                               ),
                             ],
                           ),
                           const SizedBox(height: 6),
-                          Text(aiReply!, style: GoogleFonts.cairo(fontSize: 12, height: 1.4)),
+                          Text(aiReply!, style: adminText(context, fontSize: 12, height: 1.4)),
                         ],
                       ),
                     ),
@@ -377,7 +376,7 @@ class _WhatsAppGatewaySettingsDialogState extends State<WhatsAppGatewaySettingsD
             actions: [
               TextButton(
                 onPressed: () => Navigator.of(ctx).pop(),
-                child: Text(widget.isAr ? 'إغلاق' : 'Close', style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
+                child: Text(widget.isAr ? 'إغلاق' : 'Close', style: adminText(context, fontWeight: FontWeight.bold)),
               ),
             ],
           );
@@ -400,7 +399,7 @@ class _WhatsAppGatewaySettingsDialogState extends State<WhatsAppGatewaySettingsD
             const SizedBox(width: 8),
             Text(
               widget.isAr ? 'إرسال رسالة فوز تجريبية' : 'Test Winner Notification',
-              style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 16),
+              style: adminText(context, fontWeight: FontWeight.bold, fontSize: 16),
             ),
           ],
         ),
@@ -412,7 +411,7 @@ class _WhatsAppGatewaySettingsDialogState extends State<WhatsAppGatewaySettingsD
               widget.isAr
                   ? 'سيتم إرسال رسالة تهنئة تجريبية نموذجية للتحقق من صياغة وتنسيق الرسالة ووصولها للهاتف بنجاح:'
                   : 'A celebratory sample notification will be dispatched to test live delivery:',
-              style: GoogleFonts.cairo(fontSize: 13),
+              style: adminText(context, fontSize: 13),
             ),
             const SizedBox(height: 12),
             TextField(
@@ -421,9 +420,6 @@ class _WhatsAppGatewaySettingsDialogState extends State<WhatsAppGatewaySettingsD
                 labelText: widget.isAr ? 'رقم الهاتف للتجربة' : 'Recipient Phone',
                 prefixIcon: const Icon(Icons.phone_rounded, size: 20),
                 hintText: '01211857725',
-                filled: true,
-                fillColor: cs.surfaceContainerLow,
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
               ),
             ),
           ],
@@ -431,13 +427,12 @@ class _WhatsAppGatewaySettingsDialogState extends State<WhatsAppGatewaySettingsD
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
-            child: Text(widget.isAr ? 'إلغاء' : 'Cancel', style: GoogleFonts.cairo()),
+            child: Text(widget.isAr ? 'إلغاء' : 'Cancel', style: adminText(context)),
           ),
           FilledButton.icon(
-            style: FilledButton.styleFrom(backgroundColor: colorScheme.tertiary),
             onPressed: () => Navigator.of(ctx).pop(true),
             icon: const Icon(Icons.send_rounded, size: 18),
-            label: Text(widget.isAr ? 'إرسال الآن' : 'Send Now', style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
+            label: Text(widget.isAr ? 'إرسال الآن' : 'Send Now', style: adminText(context, fontWeight: FontWeight.bold)),
           ),
         ],
       ),
@@ -472,15 +467,14 @@ class _WhatsAppGatewaySettingsDialogState extends State<WhatsAppGatewaySettingsD
         SnackBar(
           content: Text(
             widget.isAr ? 'تم إرسال رسالة التهنئة بنجاح إلى $targetPhone 📲' : 'Test winner notification sent to $targetPhone',
-            style: GoogleFonts.cairo(),
+            style: adminText(context),
           ),
-          backgroundColor: colorScheme.onTertiaryFixedVariant,
         ),
       );
     } else {
       messenger.showSnackBar(
         SnackBar(
-          content: Text('فشل الإرسال: ${res.error}', style: GoogleFonts.cairo()),
+          content: Text('فشل الإرسال: ${res.error}', style: adminText(context)),
           backgroundColor: cs.error,
         ),
       );
@@ -503,9 +497,8 @@ class _WhatsAppGatewaySettingsDialogState extends State<WhatsAppGatewaySettingsD
         SnackBar(
           content: Text(
             widget.isAr ? 'تم حفظ وتفعيل إعدادات بوابة الواتساب بنجاح' : 'WhatsApp Gateway configured successfully',
-            style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+            style: adminText(context, fontWeight: FontWeight.bold),
           ),
-          backgroundColor: Theme.of(context).colorScheme.primary,
         ),
       );
     }
@@ -513,11 +506,11 @@ class _WhatsAppGatewaySettingsDialogState extends State<WhatsAppGatewaySettingsD
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
+    final cs = adminColors(context);
     final strings = widget.strings;
 
     return Dialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       backgroundColor: cs.surface,
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
       child: ConstrainedBox(
@@ -546,11 +539,11 @@ class _WhatsAppGatewaySettingsDialogState extends State<WhatsAppGatewaySettingsD
                       children: [
                         Text(
                           strings.whatsappGatewayTitle,
-                          style: GoogleFonts.cairo(fontSize: 17, fontWeight: FontWeight.bold),
+                          style: adminText(context, fontSize: 17, fontWeight: FontWeight.bold),
                         ),
                         Text(
                           strings.whatsappGatewaySubtitle,
-                          style: GoogleFonts.cairo(fontSize: 12, color: cs.onSurfaceVariant),
+                          style: adminText(context, fontSize: 12, color: cs.onSurfaceVariant),
                         ),
                       ],
                     ),
@@ -568,7 +561,7 @@ class _WhatsAppGatewaySettingsDialogState extends State<WhatsAppGatewaySettingsD
               // Provider Selector
               Text(
                 strings.gatewayProviderLabel,
-                style: GoogleFonts.cairo(fontSize: 13, fontWeight: FontWeight.bold),
+                style: adminText(context, fontSize: 13, fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 8),
               M3ActionMenu(
@@ -580,12 +573,12 @@ class _WhatsAppGatewaySettingsDialogState extends State<WhatsAppGatewaySettingsD
                       controller.open();
                     }
                   },
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(12),
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                     decoration: BoxDecoration(
                       color: cs.surfaceContainerLow,
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(12),
                       border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.6)),
                     ),
                     child: Row(
@@ -595,7 +588,7 @@ class _WhatsAppGatewaySettingsDialogState extends State<WhatsAppGatewaySettingsD
                         Expanded(
                           child: Text(
                             _selectedProvider.displayName,
-                            style: GoogleFonts.cairo(fontSize: 13, fontWeight: FontWeight.bold, color: cs.onSurface),
+                            style: adminText(context, fontSize: 13, fontWeight: FontWeight.bold, color: cs.onSurface),
                           ),
                         ),
                         Icon(Icons.unfold_more_rounded, size: 20, color: cs.onSurfaceVariant),
@@ -629,10 +622,7 @@ class _WhatsAppGatewaySettingsDialogState extends State<WhatsAppGatewaySettingsD
                     labelText: widget.isAr ? 'عنوان سيرفر WAHA (Endpoint URL)' : 'WAHA Server URL',
                     hintText: WhatsAppGatewayService.kDefaultWahaProxyBase,
                     prefixIcon: const Icon(Icons.dns_rounded, size: 20),
-                    filled: true,
-                    fillColor: cs.surfaceContainerLow,
                     contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
                   ),
                 ),
                 const SizedBox(height: 14),
@@ -645,10 +635,7 @@ class _WhatsAppGatewaySettingsDialogState extends State<WhatsAppGatewaySettingsD
                     labelText: widget.isAr ? 'مفتاح الـ API الخاص بالسيرفر (X-Api-Key)' : 'Server API Key',
                     hintText: widget.isAr ? 'اتركه فارغًا — السيرفر يحقن المفتاح' : 'Leave empty — server injects the key',
                     prefixIcon: const Icon(Icons.key_rounded, size: 20),
-                    filled: true,
-                    fillColor: cs.surfaceContainerLow,
                     contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
                   ),
                 ),
                 const SizedBox(height: 14),
@@ -660,10 +647,7 @@ class _WhatsAppGatewaySettingsDialogState extends State<WhatsAppGatewaySettingsD
                     labelText: widget.isAr ? 'اسم الجلسة (Session Name)' : 'Session Name',
                     hintText: 'default',
                     prefixIcon: const Icon(Icons.tag_rounded, size: 20),
-                    filled: true,
-                    fillColor: cs.surfaceContainerLow,
                     contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
                   ),
                 ),
               ] else if (_selectedProvider != WhatsAppGatewayProvider.custom) ...[
@@ -674,10 +658,7 @@ class _WhatsAppGatewaySettingsDialogState extends State<WhatsAppGatewaySettingsD
                     labelText: strings.instanceIdLabel,
                     hintText: 'مثال: 1101823901',
                     prefixIcon: const Icon(Icons.tag_rounded, size: 20),
-                    filled: true,
-                    fillColor: cs.surfaceContainerLow,
                     contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
                   ),
                 ),
                 const SizedBox(height: 14),
@@ -690,10 +671,7 @@ class _WhatsAppGatewaySettingsDialogState extends State<WhatsAppGatewaySettingsD
                     labelText: strings.apiTokenLabel,
                     hintText: 'أدخل مفتاح الوصول Token',
                     prefixIcon: const Icon(Icons.key_rounded, size: 20),
-                    filled: true,
-                    fillColor: cs.surfaceContainerLow,
                     contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
                   ),
                 ),
               ] else ...[
@@ -704,10 +682,7 @@ class _WhatsAppGatewaySettingsDialogState extends State<WhatsAppGatewaySettingsD
                     labelText: strings.customEndpointLabel,
                     hintText: 'https://your-whatsapp-server.com/api',
                     prefixIcon: const Icon(Icons.link_rounded, size: 20),
-                    filled: true,
-                    fillColor: cs.surfaceContainerLow,
                     contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
                   ),
                 ),
                 const SizedBox(height: 14),
@@ -718,10 +693,7 @@ class _WhatsAppGatewaySettingsDialogState extends State<WhatsAppGatewaySettingsD
                     labelText: '${strings.apiTokenLabel} (اختياري)',
                     hintText: 'Bearer Token إن وُجد',
                     prefixIcon: const Icon(Icons.key_rounded, size: 20),
-                    filled: true,
-                    fillColor: cs.surfaceContainerLow,
                     contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
                   ),
                 ),
               ],
@@ -742,15 +714,19 @@ class _WhatsAppGatewaySettingsDialogState extends State<WhatsAppGatewaySettingsD
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Row(
-                          children: [
-                            Icon(Icons.shield_rounded, size: 18, color: cs.primary),
-                            const SizedBox(width: 8),
-                            Text(
-                              strings.delayBetweenMessagesLabel,
-                              style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold),
-                            ),
-                          ],
+                        Expanded(
+                          child: Row(
+                            children: [
+                              Icon(Icons.shield_rounded, size: 18, color: cs.primary),
+                              const SizedBox(width: 8),
+                              Flexible(
+                                child: Text(
+                                  strings.delayBetweenMessagesLabel,
+                                  style: adminText(context, fontSize: 12, fontWeight: FontWeight.bold),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
@@ -760,7 +736,7 @@ class _WhatsAppGatewaySettingsDialogState extends State<WhatsAppGatewaySettingsD
                           ),
                           child: Text(
                             '$_delaySeconds ${widget.isAr ? "ثوانٍ" : "sec"}',
-                            style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold, color: cs.onPrimaryContainer),
+                            style: adminText(context, fontSize: 12, fontWeight: FontWeight.bold, color: cs.onPrimaryContainer),
                           ),
                         ),
                       ],
@@ -777,7 +753,7 @@ class _WhatsAppGatewaySettingsDialogState extends State<WhatsAppGatewaySettingsD
                       widget.isAr
                           ? '💡 نصيحة: وضع فاصل من 3 إلى 5 ثوانٍ بين الرسائل يحاكي السلوك البشري الطبيعي ويمنع تصنيف الرسائل كـ Spam.'
                           : '💡 Tip: 3 to 5 seconds delay mimics natural human messaging pacing and protects your number from anti-spam flags.',
-                      style: GoogleFonts.cairo(fontSize: 11, color: cs.onSurfaceVariant, height: 1.3),
+                      style: adminText(context, fontSize: 11, color: cs.onSurfaceVariant, height: 1.3),
                     ),
                   ],
                 ),
@@ -803,7 +779,7 @@ class _WhatsAppGatewaySettingsDialogState extends State<WhatsAppGatewaySettingsD
                           padding: const EdgeInsets.all(8),
                           decoration: BoxDecoration(
                             color: cs.primaryContainer,
-                            borderRadius: BorderRadius.circular(10),
+                            borderRadius: BorderRadius.circular(12),
                           ),
                           child: Icon(Icons.keyboard_rounded, color: cs.onPrimaryContainer, size: 20),
                         ),
@@ -814,13 +790,13 @@ class _WhatsAppGatewaySettingsDialogState extends State<WhatsAppGatewaySettingsD
                             children: [
                               Text(
                                 widget.isAr ? 'محاكاة الكتابة الحقيقية (Typing Simulator)' : 'Typing Simulator',
-                                style: GoogleFonts.cairo(fontSize: 13, fontWeight: FontWeight.bold),
+                                style: adminText(context, fontSize: 13, fontWeight: FontWeight.bold),
                               ),
                               Text(
                                 widget.isAr
                                     ? 'تشغيل إشارة "يكتب الآن..." قبل إرسال كل رسالة لإضفاء طابع بشري بنسبة 100%'
                                     : 'Display "typing..." indicator before sending to simulate real human pacing',
-                                style: GoogleFonts.cairo(fontSize: 11, color: cs.onSurfaceVariant),
+                                style: adminText(context, fontSize: 11, color: cs.onSurfaceVariant),
                               ),
                             ],
                           ),
@@ -841,7 +817,7 @@ class _WhatsAppGatewaySettingsDialogState extends State<WhatsAppGatewaySettingsD
                         children: [
                           Text(
                             widget.isAr ? 'مدة محاكاة الكتابة:' : 'Typing Duration:',
-                            style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold),
+                            style: adminText(context, fontSize: 12, fontWeight: FontWeight.bold),
                           ),
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
@@ -851,7 +827,7 @@ class _WhatsAppGatewaySettingsDialogState extends State<WhatsAppGatewaySettingsD
                             ),
                             child: Text(
                               '$_typingDurationSeconds ${widget.isAr ? "ثوانٍ" : "sec"}',
-                              style: GoogleFonts.cairo(fontSize: 11, fontWeight: FontWeight.bold, color: cs.onPrimaryContainer),
+                              style: adminText(context, fontSize: 11, fontWeight: FontWeight.bold, color: cs.onPrimaryContainer),
                             ),
                           ),
                         ],
@@ -887,7 +863,7 @@ class _WhatsAppGatewaySettingsDialogState extends State<WhatsAppGatewaySettingsD
                           padding: const EdgeInsets.all(8),
                           decoration: BoxDecoration(
                             color: cs.tertiaryContainer,
-                            borderRadius: BorderRadius.circular(10),
+                            borderRadius: BorderRadius.circular(12),
                           ),
                           child: Icon(Icons.smart_toy_rounded, color: cs.onTertiaryContainer, size: 20),
                         ),
@@ -898,20 +874,22 @@ class _WhatsAppGatewaySettingsDialogState extends State<WhatsAppGatewaySettingsD
                             children: [
                               Row(
                                 children: [
-                                  Text(
-                                    widget.isAr ? 'الرد الآلي الذكي (AI Auto-Reply Bot)' : 'AI Auto-Reply Bot',
-                                    style: GoogleFonts.cairo(fontSize: 13, fontWeight: FontWeight.bold),
+                                  Flexible(
+                                    child: Text(
+                                      widget.isAr ? 'الرد الآلي الذكي (AI Auto-Reply Bot)' : 'AI Auto-Reply Bot',
+                                      style: adminText(context, fontSize: 13, fontWeight: FontWeight.bold),
+                                    ),
                                   ),
                                   const SizedBox(width: 8),
                                   Container(
                                     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
                                     decoration: BoxDecoration(
                                       color: cs.tertiaryContainer,
-                                      borderRadius: BorderRadius.circular(6),
+                                      borderRadius: BorderRadius.circular(8),
                                     ),
                                     child: Text(
                                       AiModels.helperServicesConstLabel,
-                                      style: GoogleFonts.robotoMono(fontSize: 9, fontWeight: FontWeight.bold, color: cs.onTertiaryContainer),
+                                      style: adminText(context, fontSize: 9, fontWeight: FontWeight.bold, color: cs.onTertiaryContainer),
                                     ),
                                   ),
                                 ],
@@ -920,7 +898,7 @@ class _WhatsAppGatewaySettingsDialogState extends State<WhatsAppGatewaySettingsD
                                 widget.isAr
                                     ? 'الرد الفوري على أسئلة العملاء (الفروع، شروط الاستلام) بذكاء اصطناعي فائق السرعة'
                                     : 'Auto-reply to customer questions about branches and prize rules with Gemini AI',
-                                style: GoogleFonts.cairo(fontSize: 11, color: cs.onSurfaceVariant),
+                                style: adminText(context, fontSize: 11, color: cs.onSurfaceVariant),
                               ),
                             ],
                           ),
@@ -942,11 +920,8 @@ class _WhatsAppGatewaySettingsDialogState extends State<WhatsAppGatewaySettingsD
                         decoration: InputDecoration(
                           labelText: widget.isAr ? 'توجيهات إضافية لعقل الذكاء الاصطناعي (اختياري)' : 'Custom AI Instructions (Optional)',
                           hintText: widget.isAr ? 'مثال: التأكيد على أن مواعيد العمل من 10 ص حتى 11 م' : 'e.g. Confirm working hours from 10 AM to 11 PM',
-                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                          filled: true,
-                          fillColor: cs.surface,
                         ),
-                        style: GoogleFonts.cairo(fontSize: 12),
+                        style: adminText(context, fontSize: 12),
                       ),
                       const SizedBox(height: 8),
                       Align(
@@ -954,12 +929,11 @@ class _WhatsAppGatewaySettingsDialogState extends State<WhatsAppGatewaySettingsD
                         child: OutlinedButton.icon(
                           style: OutlinedButton.styleFrom(
                             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                           ),
                           icon: const Icon(Icons.psychology_rounded, size: 16),
                           label: Text(
                             widget.isAr ? 'تجربة محاكاة رد الذكاء الاصطناعي' : 'Test AI Simulator',
-                            style: GoogleFonts.cairo(fontSize: 11, fontWeight: FontWeight.bold),
+                            style: adminText(context, fontSize: 11, fontWeight: FontWeight.bold),
                           ),
                           onPressed: () => _openAiReplySimulator(cs),
                         ),
@@ -987,7 +961,7 @@ class _WhatsAppGatewaySettingsDialogState extends State<WhatsAppGatewaySettingsD
                           padding: const EdgeInsets.all(8),
                           decoration: BoxDecoration(
                             color: colorScheme.tertiary.withValues(alpha: 0.15),
-                            borderRadius: BorderRadius.circular(10),
+                            borderRadius: BorderRadius.circular(12),
                           ),
                           child: Icon(Icons.card_giftcard_rounded, color: colorScheme.onTertiaryFixedVariant, size: 20),
                         ),
@@ -998,13 +972,13 @@ class _WhatsAppGatewaySettingsDialogState extends State<WhatsAppGatewaySettingsD
                             children: [
                               Text(
                                 widget.isAr ? 'إشعار الفائزين التلقائي بالواتساب عند تسليم الهدية' : 'Auto-Notify Winners on Gift Handover',
-                                style: GoogleFonts.cairo(fontSize: 13, fontWeight: FontWeight.bold),
+                                style: adminText(context, fontSize: 13, fontWeight: FontWeight.bold),
                               ),
                               Text(
                                 widget.isAr
                                     ? 'إرسال رسالة رسمية مبهجة فوراً برقم البون والفرع والشركة ونوع الجائزة'
                                     : 'Instantly dispatches branded celebratory WhatsApp message upon gift handover',
-                                style: GoogleFonts.cairo(fontSize: 11, color: cs.onSurfaceVariant),
+                                style: adminText(context, fontSize: 11, color: cs.onSurfaceVariant),
                               ),
                             ],
                           ),
@@ -1022,7 +996,7 @@ class _WhatsAppGatewaySettingsDialogState extends State<WhatsAppGatewaySettingsD
                       const SizedBox(height: 12),
                       Text(
                         widget.isAr ? 'قالب رسالة التهنئة المعتمد:' : 'Winner Notification Message Template:',
-                        style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold),
+                        style: adminText(context, fontSize: 12, fontWeight: FontWeight.bold),
                       ),
                       const SizedBox(height: 6),
                       TextField(
@@ -1030,12 +1004,9 @@ class _WhatsAppGatewaySettingsDialogState extends State<WhatsAppGatewaySettingsD
                         maxLines: 5,
                         decoration: InputDecoration(
                           hintText: WhatsAppGatewayConfigModel.defaultWinnerTemplate,
-                          filled: true,
-                          fillColor: cs.surface,
-                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                           contentPadding: const EdgeInsets.all(12),
                         ),
-                        style: GoogleFonts.cairo(fontSize: 11, height: 1.4),
+                        style: adminText(context, fontSize: 11, height: 1.4),
                       ),
                       const SizedBox(height: 8),
                       Wrap(
@@ -1053,7 +1024,7 @@ class _WhatsAppGatewaySettingsDialogState extends State<WhatsAppGatewaySettingsD
                           '{claim_date}',
                         ].map((token) {
                           return ActionChip(
-                            label: Text(token, style: GoogleFonts.robotoMono(fontSize: 10)),
+                            label: Text(token, style: adminText(context, fontSize: 10)),
                             padding: EdgeInsets.zero,
                             onPressed: () {
                               final text = _winnerTemplateController.text;
@@ -1064,14 +1035,17 @@ class _WhatsAppGatewaySettingsDialogState extends State<WhatsAppGatewaySettingsD
                         }).toList(),
                       ),
                       const SizedBox(height: 10),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        spacing: 8,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        runSpacing: 8,
                         children: [
                           TextButton.icon(
                             icon: const Icon(Icons.refresh_rounded, size: 16),
                             label: Text(
                               widget.isAr ? 'استعادة القالب الافتراضي' : 'Reset to Default',
-                              style: GoogleFonts.cairo(fontSize: 11),
+                              style: adminText(context, fontSize: 11),
                             ),
                             onPressed: () {
                               setState(() {
@@ -1081,15 +1055,12 @@ class _WhatsAppGatewaySettingsDialogState extends State<WhatsAppGatewaySettingsD
                           ),
                           FilledButton.icon(
                             style: FilledButton.styleFrom(
-                              backgroundColor: colorScheme.tertiary,
-                              foregroundColor: Colors.white,
                               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                             ),
                             icon: const Icon(Icons.send_rounded, size: 16),
                             label: Text(
                               widget.isAr ? 'إرسال رسالة فوز تجريبية' : 'Send Test Winner Message',
-                              style: GoogleFonts.cairo(fontSize: 11, fontWeight: FontWeight.bold),
+                              style: adminText(context, fontSize: 11, fontWeight: FontWeight.bold),
                             ),
                             onPressed: () => _openTestWinnerDialog(cs),
                           ),
@@ -1107,7 +1078,7 @@ class _WhatsAppGatewaySettingsDialogState extends State<WhatsAppGatewaySettingsD
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
                     color: cs.primaryContainer.withValues(alpha: 0.18),
-                    borderRadius: BorderRadius.circular(18),
+                    borderRadius: BorderRadius.circular(16),
                     border: Border.all(color: cs.primary.withValues(alpha: 0.45), width: 1.5),
                   ),
                   child: Column(
@@ -1130,7 +1101,7 @@ class _WhatsAppGatewaySettingsDialogState extends State<WhatsAppGatewaySettingsD
                               children: [
                                 Text(
                                   widget.isAr ? 'ربط رقم الواتساب ومسح الرمز (QR Code)' : 'WhatsApp Phone Pairing (QR Code)',
-                                  style: GoogleFonts.cairo(fontSize: 14, fontWeight: FontWeight.bold, color: cs.onSurface),
+                                  style: adminText(context, fontSize: 14, fontWeight: FontWeight.bold, color: cs.onSurface),
                                 ),
                                 Text(
                                   _connectedPhoneNumber != null && _connectedPhoneNumber!.isNotEmpty
@@ -1138,7 +1109,8 @@ class _WhatsAppGatewaySettingsDialogState extends State<WhatsAppGatewaySettingsD
                                       : (widget.isAr
                                           ? 'امسح رمز الاستجابة السريعة بكاميرا الواتساب لربط رقم الهاتف أو تغييره'
                                           : 'Scan QR code with WhatsApp camera to link or change phone number'),
-                                  style: GoogleFonts.cairo(
+                                  style: adminText(
+                                    context,
                                     fontSize: 12,
                                     fontWeight: _connectedPhoneNumber != null ? FontWeight.bold : FontWeight.normal,
                                     color: _connectedPhoneNumber != null ? cs.primary : cs.onSurfaceVariant,
@@ -1160,12 +1132,11 @@ class _WhatsAppGatewaySettingsDialogState extends State<WhatsAppGatewaySettingsD
                               backgroundColor: cs.primary,
                               foregroundColor: cs.onPrimary,
                               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                             ),
                             icon: const Icon(Icons.qr_code_2_rounded, size: 18),
                             label: Text(
                               widget.strings.linkViaQrOrCode,
-                              style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold),
+                              style: adminText(context, fontSize: 12, fontWeight: FontWeight.bold),
                             ),
                             onPressed: _openQrPairingDialog,
                           ),
@@ -1177,12 +1148,11 @@ class _WhatsAppGatewaySettingsDialogState extends State<WhatsAppGatewaySettingsD
                                 foregroundColor: cs.error,
                                 side: BorderSide(color: cs.error.withValues(alpha: 0.5)),
                                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                               ),
                               icon: const Icon(Icons.link_off_rounded, size: 18),
                               label: Text(
                                 widget.strings.unlinkAndChangeNumber,
-                                style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold),
+                                style: adminText(context, fontSize: 12, fontWeight: FontWeight.bold),
                               ),
                               onPressed: _isRestarting ? null : _logoutCurrentNumber,
                             ),
@@ -1191,14 +1161,13 @@ class _WhatsAppGatewaySettingsDialogState extends State<WhatsAppGatewaySettingsD
                           OutlinedButton.icon(
                             style: OutlinedButton.styleFrom(
                               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                             ),
                             icon: _isRestarting
                                 ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
                                 : const Icon(Icons.restart_alt_rounded, size: 18),
                             label: Text(
                               widget.strings.restartSessionBtn,
-                              style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold),
+                              style: adminText(context, fontSize: 12, fontWeight: FontWeight.bold),
                             ),
                             onPressed: _isRestarting ? null : _restartInstance,
                           ),
@@ -1224,7 +1193,7 @@ class _WhatsAppGatewaySettingsDialogState extends State<WhatsAppGatewaySettingsD
                         padding: const EdgeInsets.all(8),
                         decoration: BoxDecoration(
                           color: cs.primary.withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(10),
+                          borderRadius: BorderRadius.circular(12),
                         ),
                         child: Icon(Icons.screenshot_monitor_rounded, color: cs.primary, size: 20),
                       ),
@@ -1235,13 +1204,13 @@ class _WhatsAppGatewaySettingsDialogState extends State<WhatsAppGatewaySettingsD
                           children: [
                             Text(
                               widget.isAr ? 'لقطة الشاشة الحية (Live Screenshot)' : 'Live WhatsApp Screen',
-                              style: GoogleFonts.cairo(fontSize: 13, fontWeight: FontWeight.bold),
+                              style: adminText(context, fontSize: 13, fontWeight: FontWeight.bold),
                             ),
                             Text(
                               widget.isAr
                                   ? 'معاينة شاشة واتساب ويب داخل السيرفر والتأكد من حالة هاتفك مباشرة'
                                   : 'Preview WhatsApp Web screen inside server and verify phone status',
-                              style: GoogleFonts.cairo(fontSize: 11, color: cs.onSurfaceVariant),
+                              style: adminText(context, fontSize: 11, color: cs.onSurfaceVariant),
                             ),
                           ],
                         ),
@@ -1250,12 +1219,11 @@ class _WhatsAppGatewaySettingsDialogState extends State<WhatsAppGatewaySettingsD
                       FilledButton.tonalIcon(
                         style: FilledButton.styleFrom(
                           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                         ),
                         icon: const Icon(Icons.visibility_rounded, size: 16),
                         label: Text(
                           widget.isAr ? 'معاينة الشاشة' : 'Preview Screen',
-                          style: GoogleFonts.cairo(fontSize: 12, fontWeight: FontWeight.bold),
+                          style: adminText(context, fontSize: 12, fontWeight: FontWeight.bold),
                         ),
                         onPressed: () {
                           showDialog(
@@ -1304,7 +1272,8 @@ class _WhatsAppGatewaySettingsDialogState extends State<WhatsAppGatewaySettingsD
                               children: [
                                 Text(
                                   _testStatus!.isConnected ? strings.gatewayConnectedBadge : strings.gatewayDisconnectedBadge,
-                                  style: GoogleFonts.cairo(
+                                  style: adminText(
+                                    context,
                                     fontSize: 13,
                                     fontWeight: FontWeight.bold,
                                     color: _testStatus!.isConnected ? cs.primary : cs.error,
@@ -1313,12 +1282,12 @@ class _WhatsAppGatewaySettingsDialogState extends State<WhatsAppGatewaySettingsD
                                 if (_testStatus!.statusDetails != null)
                                   Text(
                                     _testStatus!.statusDetails!,
-                                    style: GoogleFonts.cairo(fontSize: 11, color: cs.onSurfaceVariant),
+                                    style: adminText(context, fontSize: 11, color: cs.onSurfaceVariant),
                                   ),
                                 if (_testStatus!.phoneNumber != null)
                                   Text(
                                     '${widget.isAr ? "الرقم المتصل: " : "Connected Phone: "}${_testStatus!.phoneNumber}',
-                                    style: GoogleFonts.robotoMono(fontSize: 12, fontWeight: FontWeight.bold, color: cs.primary),
+                                    style: adminText(context, fontSize: 12, fontWeight: FontWeight.bold, color: cs.primary),
                                   ),
                               ],
                             ),
@@ -1332,7 +1301,7 @@ class _WhatsAppGatewaySettingsDialogState extends State<WhatsAppGatewaySettingsD
                                 icon: const Icon(Icons.qr_code_2_rounded, size: 16),
                                 label: Text(
                                   widget.isAr ? 'مسح QR' : 'Scan QR',
-                                  style: GoogleFonts.cairo(fontSize: 11, fontWeight: FontWeight.bold),
+                                  style: adminText(context, fontSize: 11, fontWeight: FontWeight.bold),
                                 ),
                                 onPressed: _openQrPairingDialog,
                               )
@@ -1345,7 +1314,7 @@ class _WhatsAppGatewaySettingsDialogState extends State<WhatsAppGatewaySettingsD
                                 icon: const Icon(Icons.link_off_rounded, size: 16),
                                 label: Text(
                                   widget.isAr ? 'فك الارتباط' : 'Unlink',
-                                  style: GoogleFonts.cairo(fontSize: 11, fontWeight: FontWeight.bold),
+                                  style: adminText(context, fontSize: 11, fontWeight: FontWeight.bold),
                                 ),
                                 onPressed: _isRestarting ? null : _logoutCurrentNumber,
                               ),
@@ -1357,7 +1326,7 @@ class _WhatsAppGatewaySettingsDialogState extends State<WhatsAppGatewaySettingsD
                                 icon: const Icon(Icons.screenshot_monitor_rounded, size: 16),
                                 label: Text(
                                   widget.isAr ? 'شاشة حية' : 'Live Screen',
-                                  style: GoogleFonts.cairo(fontSize: 11, fontWeight: FontWeight.bold),
+                                  style: adminText(context, fontSize: 11, fontWeight: FontWeight.bold),
                                 ),
                                 onPressed: () {
                                   showDialog(
@@ -1381,7 +1350,7 @@ class _WhatsAppGatewaySettingsDialogState extends State<WhatsAppGatewaySettingsD
                                   : const Icon(Icons.restart_alt_rounded, size: 16),
                               label: Text(
                                 widget.isAr ? 'إعادة تشغيل' : 'Restart',
-                                style: GoogleFonts.cairo(fontSize: 11, fontWeight: FontWeight.bold),
+                                style: adminText(context, fontSize: 11, fontWeight: FontWeight.bold),
                               ),
                               onPressed: _isRestarting ? null : _restartInstance,
                             ),
@@ -1401,18 +1370,18 @@ class _WhatsAppGatewaySettingsDialogState extends State<WhatsAppGatewaySettingsD
                                 padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 10),
                                 decoration: BoxDecoration(
                                   color: cs.surface,
-                                  borderRadius: BorderRadius.circular(10),
+                                  borderRadius: BorderRadius.circular(12),
                                   border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.4)),
                                 ),
                                 child: Column(
                                   children: [
                                     Text(
                                       '${_liveStats!.sentCount}',
-                                      style: GoogleFonts.cairo(fontSize: 16, fontWeight: FontWeight.bold, color: cs.primary),
+                                      style: adminText(context, fontSize: 16, fontWeight: FontWeight.bold, color: cs.primary),
                                     ),
                                     Text(
                                       widget.isAr ? 'المرسلة' : 'Sent',
-                                      style: GoogleFonts.cairo(fontSize: 10, color: cs.onSurfaceVariant),
+                                      style: adminText(context, fontSize: 10, color: cs.onSurfaceVariant),
                                     ),
                                   ],
                                 ),
@@ -1424,18 +1393,18 @@ class _WhatsAppGatewaySettingsDialogState extends State<WhatsAppGatewaySettingsD
                                 padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 10),
                                 decoration: BoxDecoration(
                                   color: cs.surface,
-                                  borderRadius: BorderRadius.circular(10),
+                                  borderRadius: BorderRadius.circular(12),
                                   border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.4)),
                                 ),
                                 child: Column(
                                   children: [
                                     Text(
                                       '${_liveStats!.queueCount}',
-                                      style: GoogleFonts.cairo(fontSize: 16, fontWeight: FontWeight.bold, color: cs.secondary),
+                                      style: adminText(context, fontSize: 16, fontWeight: FontWeight.bold, color: cs.secondary),
                                     ),
                                     Text(
                                       widget.isAr ? 'في الانتظار' : 'In Queue',
-                                      style: GoogleFonts.cairo(fontSize: 10, color: cs.onSurfaceVariant),
+                                      style: adminText(context, fontSize: 10, color: cs.onSurfaceVariant),
                                     ),
                                   ],
                                 ),
@@ -1447,18 +1416,18 @@ class _WhatsAppGatewaySettingsDialogState extends State<WhatsAppGatewaySettingsD
                                 padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 10),
                                 decoration: BoxDecoration(
                                   color: cs.surface,
-                                  borderRadius: BorderRadius.circular(10),
+                                  borderRadius: BorderRadius.circular(12),
                                   border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.4)),
                                 ),
                                 child: Column(
                                   children: [
                                     Text(
                                       '${_liveStats!.unsentCount + _liveStats!.invalidCount}',
-                                      style: GoogleFonts.cairo(fontSize: 16, fontWeight: FontWeight.bold, color: cs.error),
+                                      style: adminText(context, fontSize: 16, fontWeight: FontWeight.bold, color: cs.error),
                                     ),
                                     Text(
                                       widget.isAr ? 'لم تُسلّم' : 'Unsent',
-                                      style: GoogleFonts.cairo(fontSize: 10, color: cs.onSurfaceVariant),
+                                      style: adminText(context, fontSize: 10, color: cs.onSurfaceVariant),
                                     ),
                                   ],
                                 ),

@@ -93,6 +93,7 @@ ColorScheme adminColors(BuildContext context) {
     tertiaryContainer: scheme.primaryContainer,
     onTertiaryContainer: scheme.onPrimaryContainer,
     tertiaryFixedDim: scheme.outlineVariant,
+    onPrimaryFixedVariant: scheme.primary,
     onTertiaryFixedVariant: scheme.primary,
     onSecondaryFixedVariant: scheme.secondary,
   );
