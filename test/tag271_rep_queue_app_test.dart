@@ -223,7 +223,11 @@ void main() {
     await queue.store.add(item, [_photo]);
   }
 
-  Future<void> openApp(WidgetTester t, {Map<String, Map<String, dynamic>> receipts = const {}}) async {
+  Future<void> openApp(
+    WidgetTester t, {
+    Map<String, Map<String, dynamic>> receipts = const {},
+    String? codeOf,
+  }) async {
     t.view.physicalSize = const Size(360, 780);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
@@ -252,8 +256,9 @@ void main() {
               call: (_, _) async => {
                 'state': 'active',
                 'branch': branch.toJson(),
+                if (codeOf != null) 'company': {'slug': codeOf, 'name': codeOf},
                 'companies': [
-                  for (final slug in ['acme', 'zeta']) {'slug': slug, 'name': slug},
+                  for (final slug in codeOf == null ? ['acme', 'zeta'] : [codeOf]) {'slug': slug, 'name': slug},
                 ],
               },
             ),
@@ -448,6 +453,40 @@ void main() {
     expect(
       t.widget<ClientReceiptUploadScreen>(find.byType(ClientReceiptUploadScreen)).companySlug,
       'zeta',
+    );
+    await closeApp(t);
+  });
+
+  testWidgets('TAG-317: a receipt of another company waits for its own code', (t) async {
+    await t.runAsync(() async {
+      await keepOnDisk('cap-00002', slug: 'zeta', status: RepQueueStatus.accepted);
+      await keepOnDisk('old', slug: 'zeta', status: RepQueueStatus.duplicate);
+      await keepOnDisk('w', slug: 'zeta', status: RepQueueStatus.waiting);
+    });
+    await openApp(
+      t,
+      codeOf: 'acme',
+      receipts: {
+        'r2': _receipt('cap-00002', more: {'campaignId': 'zeta-1', 'companySlug': 'zeta'}),
+      },
+    );
+    // Still sent.
+    await _settle(t, 40, () => queue.itemOf('w')!.status == RepQueueStatus.arrived);
+    expect(queue.itemOf('w')!.status, RepQueueStatus.arrived);
+
+    final context = t.element(find.byType(ClientReceiptUploadScreen));
+    await t.runAsync(() => queue.open(context, 'cap-00002'));
+    await _settle(t);
+    expect(find.textContaining('وهي لشركة تانية'), findsOneWidget);
+    expect(find.byType(SpinTheWheelScreen), findsNothing);
+
+    // Photographing again deletes the kept one first: refused before that.
+    await t.runAsync(() => queue.photographAgain(context, 'old'));
+    await _settle(t);
+    expect(queue.itemOf('old'), isNotNull);
+    expect(
+      t.widget<ClientReceiptUploadScreen>(find.byType(ClientReceiptUploadScreen)).companySlug,
+      'acme',
     );
     await closeApp(t);
   });

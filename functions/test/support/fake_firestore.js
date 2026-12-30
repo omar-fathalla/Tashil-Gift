@@ -53,6 +53,7 @@ function fakeDb(initial = {}) {
   function collection(name) {
     const matches = (x, op, value) => {
       if (op === "==") return x === value;
+      if (op === "in") return value.includes(x);
       if (op === ">") return typeof x === typeof value && x > value;
       if (op === "array-contains-any") return Array.isArray(x) && x.some((y) => value.includes(y));
       return false;

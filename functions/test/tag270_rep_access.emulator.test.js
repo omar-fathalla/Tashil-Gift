@@ -24,6 +24,10 @@ async function world(tag) {
   const id = `t270_${tag}_b1`;
   await db.collection("retail_chains").doc(chain).set({ name: "سلسلة", nameEn: `Chain ${tag}` });
   await db.collection("branches").doc(id).set({ retailChainId: chain, branchName: "سموحة", branchCode: "211" });
+  for (const slug of ["acme", "beta"]) await db.collection("companies").doc(slug).set({ name: slug });
+  await db.collection("events").doc(`t270_${tag}_e1`).set({
+    isActive: true, companySlug: "acme", retailChainId: chain,
+  });
   return { db, a: actions(db), chain, id };
 }
 
@@ -52,6 +56,19 @@ test("two 'new code' presses together leave one working code", { skip: !RUN }, a
     results.push(await outcome(a.activate(id, m.code, `t270-two-${i}`, `61.0.0.${i}`)));
   }
   assert.deepStrictEqual(results.sort(), ["ok", "wrong_code"]);
+});
+
+test("TAG-317: codes of two companies made together both work, each for its own", { skip: !RUN }, async () => {
+  const { a, id } = await world("both");
+  let n = 0;
+  a.makeCode = () => (n++ < 2 ? "33333333" : `4444000${n}`);
+  const made = await Promise.all([a.create(id), a.create(id, false, "beta")]);
+  assert.notEqual(made[0].code, made[1].code);
+  const got = [];
+  for (const [i, m] of made.entries()) {
+    got.push((await a.activate(id, m.code, `t270-both-${i}`, `65.0.0.${i}`)).company.slug);
+  }
+  assert.deepStrictEqual(got, ["acme", "beta"]);
 });
 
 test("two 'create missing' presses together make one code per branch", { skip: !RUN }, async () => {

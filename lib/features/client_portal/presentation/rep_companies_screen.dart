@@ -9,13 +9,14 @@ import '../domain/rep_access.dart';
 import 'rep_sign_in_screen.dart';
 import 'widgets/rep_app_page.dart';
 
-/// TAG-270: the companies with a campaign running in the rep's branch. Opened
-/// only when there is not exactly one, or by «تغيير الشركة».
+/// TAG-270: the company of the code, when it has no campaign to open in the
+/// rep's branch or is not known yet (TAG-317: a code is of one company).
 class RepCompaniesScreen extends ConsumerWidget {
   const RepCompaniesScreen({
     super.key,
     required this.branch,
     required this.companies,
+    this.companyName = '',
     required this.error,
     required this.onOpen,
     required this.onRefresh,
@@ -27,6 +28,9 @@ class RepCompaniesScreen extends ConsumerWidget {
 
   /// Null while the server is asked.
   final List<RepCompany>? companies;
+
+  /// The code's company, for the message when [companies] is empty.
+  final String companyName;
   final RepAccessException? error;
   final ValueChanged<RepCompany> onOpen;
   final VoidCallback onRefresh;
@@ -57,7 +61,12 @@ class RepCompaniesScreen extends ConsumerWidget {
       ];
     } else if (companies.isEmpty) {
       content = [
-        RepMessage(strings.repCompaniesNone, isError: false),
+        RepMessage(
+          companyName.isEmpty
+              ? strings.repCompaniesNone
+              : strings.repCompaniesNoneOf(companyName),
+          isError: false,
+        ),
         const SizedBox(height: TashilSpacing.lg),
         FilledButton(
           style: RepAppPage.wideButton,

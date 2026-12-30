@@ -126,6 +126,11 @@ abstract class RepQueue implements Listenable {
   ValueNotifier<RepOpenedReceipt?> get opened;
   ValueNotifier<RepRetake?> get retake;
 
+  /// TAG-317: the company whose code signed this phone in; null when any
+  /// company may be opened. A receipt of another one is still sent, and waits
+  /// for its own company's code to be read or played.
+  set signedInCompany(String? slug);
+
   /// Switched on, and the phone has no internet.
   bool get offline;
 

@@ -37,8 +37,8 @@
 | `whatsapp_*` (inbound, status, outbox, sender_links, webhook_config, webhook_campaigns) | WhatsApp | الأدمن | السيرفر بس |
 | `rateLimits`, `loginThrottle` | حماية من الإساءة | محدش | السيرفر بس |
 | `receipt_claim_locks/{campaignId}_{branch}_{yyyymmdd}_{trans}` | قفل صرف نفس البون برقمين، كامل ومختصر (TAG-165). وللرقم الكامل `print` = الوقت والإجمالي والسطور وقت أول صرف (TAG-234) | محدش | السيرفر بس، جوه transaction الصرف |
-| `rep_branch_access/{branchId}` | TAG-270: كود دخول الفرع (`codeHmac`, `codeVersion`, `sessionEpoch`, `status`: `active`/`disabled`/`replaced`). الكود نفسه مش متخزن | محدش | السيرفر بس (`setRepBranchCode`) |
-| `rep_device_links/{uid}` | TAG-270: الموبايل اللي دخل بكود فرع (`branchId`, `sessionEpoch`, `lastSeenAt`, `expireAt` بـ TTL) | محدش | السيرفر بس (`repAccess`) |
+| `rep_branch_access/{branchId}__{companySlug}` | TAG-270، TAG-317: كود دخول شركة واحدة في الفرع (`branchId`, `companySlug`, `codeHmac`, `codeVersion`, `sessionEpoch`, `status`: `active`/`disabled`/`replaced`). الكود نفسه مش متخزن | محدش | السيرفر بس (`setRepBranchCode`) |
+| `rep_device_links/{uid}` | TAG-270: الموبايل اللي دخل بكود (`accessId`, `branchId`, `companySlug`, `sessionEpoch`, `lastSeenAt`, `expireAt` بـ TTL) | محدش | السيرفر بس (`repAccess`) |
 | `rep_app_config/sign_in` | TAG-270: `defaultChainId`، السلسلة اللي الأبلكيشن بيفتح عليها | محدش | السيرفر بس |
 | `events/{id}/rep_view/{doc}` | TAG-277: نسخة صغيرة لأبلكيشن المناديب. `base`: حقول الحملة من غير `allocatedPrizes`، ومعاها `repView` (`schemaVersion` = 1، `tracksStock`، `strictBranchStock`، `anyStockLeft`، `gifts` من غير كميات، `stockBranches`). مستند لكل فرع (نفس اسم bucket بتاع `stock_used`): `branchId`، `branchName`، `rows` بعد طرح المستنّي. `general` لحملة مخزونها مشترك | زي الحملة نفسها. الكتابة للسيرفر بس |
 | `events/{id}/stock_used/{bucket}` | هدايا اتصرفت ولسه ما اتخصمتش من `allocatedPrizes`، مستند لكل فرع (TAG-218) | زي الحملة نفسها (TAG-266): الأدمن، الـ anonymous لو الحملة شغالة، ونفس الشركة مع قفل يوزر الحملة | السيرفر بس، جوه transaction الصرف |

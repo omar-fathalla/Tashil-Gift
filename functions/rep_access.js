@@ -1,11 +1,12 @@
 /**
- * TAG-270: the rep app's sign-in (chain, branch, branch code) and the super
- * admin's branch codes page.
+ * TAG-270: the rep app's sign-in (chain, branch, code) and the super admin's
+ * codes page. TAG-317: every company has its own code in each branch, so the
+ * code names the company too and the rep sees that company only.
  *
  *  repSignInDirectory  chains and branches that have a working code: names and
  *                      ids only (anonymous sessions may not list `branches`).
  *  repAccess           `activate` (branch + code) links the phone's anonymous
- *                      uid to the branch; `status` says if it still is.
+ *                      uid to the code; `status` says if it still is.
  *  setRepBranchCode    super_admin only: status / create / createMissing /
  *                      disable / setDefaultChain.
  *
@@ -16,10 +17,13 @@
  * signOut, no revokeRefreshTokens, no user deletion.
  *
  * Collections (no client access at all, not even staff):
- *  rep_branch_access/{branchId}  codeHmac, codeVersion, sessionEpoch,
- *                                status active | disabled | replaced
- *  rep_device_links/{uid}        branchId, sessionEpoch, lastSeenAt, expireAt (TTL)
- *  rep_app_config/sign_in        defaultChainId
+ *  rep_branch_access/{branchId}__{companySlug}
+ *                          branchId, companySlug, codeHmac, codeVersion,
+ *                          sessionEpoch, status active | disabled | replaced.
+ *                          A doc without companySlug (before TAG-317) is nobody's.
+ *  rep_device_links/{uid}  accessId, branchId, companySlug, sessionEpoch,
+ *                          lastSeenAt, expireAt (TTL)
+ *  rep_app_config/sign_in  defaultChainId
  *
  * The raw code is returned once by create/createMissing. It is never stored
  * and never logged.
@@ -54,6 +58,7 @@ const BRANCH_WARN_WINDOW_MS = 60 * MINUTE;
 
 const CODE_LENGTH = 8;
 const CREATE_PARALLEL = 5;
+const IN_MAX = 30; // values in one Firestore `in` filter
 
 const s = (v) => (v == null ? "" : String(v).trim());
 const lower = (v) => s(v).toLowerCase();
@@ -63,6 +68,9 @@ function cleanId(v) {
   const id = typeof v === "string" ? v.trim() : "";
   return id && id.length <= 256 && !id.includes("/") && id !== "." && id !== ".." ? id : "";
 }
+
+const cleanSlug = (v) => cleanId(lower(v));
+const accessIdOf = (branchId, slug) => `${branchId}__${slug}`;
 
 // ------------------------------------------------------------------ the code
 
@@ -79,9 +87,9 @@ function normalizeCode(raw) {
 
 const formatCode = (code) => `${code.slice(0, 4)} ${code.slice(4)}`;
 
-function codeHmac(secret, branchId, code) {
+function codeHmac(secret, branchId, slug, code) {
   if (!secret) throw new HttpsError("internal", "Sign-in is not configured.");
-  return crypto.createHmac("sha256", secret).update(`${branchId}|${code}`).digest("hex");
+  return crypto.createHmac("sha256", secret).update(`${branchId}|${slug}|${code}`).digest("hex");
 }
 
 function sameHmac(a, b) {
@@ -135,9 +143,26 @@ const readEvents = (db) => readQuery(db.collection("events").where("isActive", "
   "retailChainId", "branchIds", "branchNames",
 ]);
 
+const readCompanies = (db) => readAll(db, "companies", ["name"]);
+
+/** A code doc of before TAG-317 has no company: it counts as missing. */
+const ofCompany = (a) => !!s(a.data.branchId) && !!s(a.data.companySlug);
+
+/** Every code doc: [{id, data}]. */
 async function readAccess(db) {
-  const list = await readAll(db, ACCESS, ["status", "sessionEpoch"]);
-  return new Map(list.map((a) => [a.id, a.data]));
+  const list = await readAll(db, ACCESS, ["branchId", "companySlug", "status", "sessionEpoch"]);
+  return list.filter(ofCompany);
+}
+
+/** The code docs of [group] inside [tx], of every company: [{id, ref, data}]. */
+async function readGroupAccess(tx, db, group) {
+  const parts = [];
+  for (let i = 0; i < group.ids.length; i += IN_MAX) parts.push(group.ids.slice(i, i + IN_MAX));
+  const snaps = await Promise.all(parts.map((ids) =>
+    tx.get(db.collection(ACCESS).where("branchId", "in", ids))));
+  return snaps.flatMap((snap) => snap.docs)
+    .map((d) => ({ id: d.id, ref: d.ref, data: d.data() || {} }))
+    .filter(ofCompany);
 }
 
 /** Names of [groups] (one chain); two branches with one name get their city. */
@@ -154,41 +179,50 @@ function branchLabels(groups) {
   }));
 }
 
-function groupState(group, access) {
-  const states = group.ids.map((id) => access.get(id)).filter(Boolean).map((a) => a.status);
+/** The code docs of [group]; of one company only when [slug] is given. */
+const accessOf = (group, access, slug) => access.filter((a) =>
+  group.ids.includes(a.data.branchId) && (!slug || a.data.companySlug === slug));
+
+/** The state of the codes in [docs] (one branch, one company). */
+function codeState(docs) {
+  const states = docs.map((a) => a.data.status);
   if (states.includes("active")) return "active";
   return states.includes("disabled") ? "disabled" : "none";
 }
 
 /**
- * Companies with a campaign running in the branch of [group].
+ * The running campaigns and the branches (dedupeBranches keys) of each.
  *
  * Running = isCampaignRunning plus an explicit isActive: the rules and the rep
  * link both ask for `isActive == true`, so a campaign without the field opens
  * nowhere. In the campaign = a doc of branchesForEvent has the branch's own
  * dedupeBranches key (so every DEF branch sees its chain's campaign).
  */
-function companiesFor(group, branches, events) {
-  const mine = branchKey(group.chosen.data);
-  const companies = new Map();
-  for (const ev of [...events].sort((a, b) => (a.id < b.id ? -1 : 1))) {
-    const d = ev.data;
-    const slug = lower(d.companySlug);
-    if (!slug || d.isActive !== true || !isCampaignRunning(d)) continue;
-    const inCampaign = branchesForEvent(branches, {
-      retailChainId: d.retailChainId,
-      branchIds: Array.isArray(d.branchIds) ? d.branchIds : [],
-      branchNames: Array.isArray(d.branchNames) ? d.branchNames : [],
-    }).some((b) => branchKey(b.data) === mine);
-    if (!inCampaign) continue;
-    const c = companies.get(slug) || { slug, name: "", campaignIds: [] };
-    c.name = c.name || s(d.targetCompany);
-    c.campaignIds.push(ev.id);
-    companies.set(slug, c);
-  }
-  return [...companies.values()]
-    .map((c) => ({ ...c, name: c.name || c.slug }))
-    .sort((a, b) => byName(a.name, b.name));
+function runningCampaigns(branches, events) {
+  return [...events].sort((a, b) => (a.id < b.id ? -1 : 1))
+    .map(({ id, data: d }) => ({ id, d, slug: lower(d.companySlug) }))
+    .filter(({ d, slug }) => slug && d.isActive === true && isCampaignRunning(d))
+    .map(({ id, d, slug }) => ({
+      id,
+      slug,
+      name: s(d.targetCompany),
+      keys: new Set(branchesForEvent(branches, {
+        retailChainId: d.retailChainId,
+        branchIds: Array.isArray(d.branchIds) ? d.branchIds : [],
+        branchNames: Array.isArray(d.branchNames) ? d.branchNames : [],
+      }).map((b) => branchKey(b.data))),
+    }));
+}
+
+const runsIn = (campaign, group) => campaign.keys.has(branchKey(group.chosen.data));
+
+/** slug -> name of every company: the registered ones and the running ones. */
+function companyNames(companies, campaigns) {
+  const names = new Map();
+  for (const c of companies) names.set(lower(c.id), s(c.data.name));
+  for (const c of campaigns) if (!names.get(c.slug)) names.set(c.slug, c.name);
+  for (const [slug, name] of names) if (!name) names.set(slug, slug);
+  return names;
 }
 
 function branchView(group, groups, chains) {
@@ -352,7 +386,7 @@ async function repSignInDirectoryHandler(db, request) {
     const mine = groups.filter((g) => lower(g.chosen.data.retailChainId) === lower(chain.id));
     const labels = branchLabels(mine);
     const list = mine
-      .filter((g) => groupState(g, access) === "active")
+      .filter((g) => codeState(accessOf(g, access)) === "active")
       .map((g) => ({ id: g.chosen.id, name: labels.get(g.key) }))
       .sort((a, b) => byName(a.name, b.name));
     if (!list.length) continue;
@@ -370,12 +404,20 @@ async function repSignInDirectoryHandler(db, request) {
   };
 }
 
-async function signedIn(db, group, groups, branches) {
-  const [chains, events] = await Promise.all([readChains(db), readEvents(db)]);
+/** [slug]: the company of the code. `companies` is empty while none of its
+ * campaigns runs in the branch; the phone stays signed in. */
+async function signedIn(db, { group, groups, branches, slug }) {
+  const [chains, events, companies] = await Promise.all([
+    readChains(db), readEvents(db), readCompanies(db),
+  ]);
+  const campaigns = runningCampaigns(branches, events);
+  const company = { slug, name: companyNames(companies, campaigns).get(slug) || slug };
+  const campaignIds = campaigns.filter((c) => c.slug === slug && runsIn(c, group)).map((c) => c.id);
   return {
     state: "active",
     branch: branchView(group, groups, chains),
-    companies: companiesFor(group, branches, events),
+    company,
+    companies: campaignIds.length ? [{ ...company, campaignIds }] : [],
   };
 }
 
@@ -393,24 +435,24 @@ async function activate(db, request, uid, { secret, now }) {
   const branches = await readBranches(db);
   const groups = branchGroups(branches);
   const group = branchId ? groupOf(groups, branchId) : null;
-  let linked = false;
+  let slug = "";
   if (group && code) {
-    const accessRefs = group.ids.map((id) => db.collection(ACCESS).doc(id));
     // Same transaction as the link: a code switched off meanwhile lets nobody in.
-    linked = await db.runTransaction(async (tx) => {
-      const docs = await Promise.all(accessRefs.map((r) => tx.get(r)));
-      const hit = docs.find((d) => d.exists && d.data().status === "active"
-        && sameHmac(d.data().codeHmac, codeHmac(secret, d.id, code)));
-      if (!hit) return false;
+    slug = await db.runTransaction(async (tx) => {
+      const hit = (await readGroupAccess(tx, db, group)).find((a) => a.data.status === "active"
+        && sameHmac(a.data.codeHmac, codeHmac(secret, a.data.branchId, a.data.companySlug, code)));
+      if (!hit) return "";
       tx.set(db.collection(LINKS).doc(uid), {
-        branchId: hit.id,
-        sessionEpoch: Number(hit.data().sessionEpoch) || 0,
+        accessId: hit.id,
+        branchId: hit.data.branchId,
+        companySlug: hit.data.companySlug,
+        sessionEpoch: Number(hit.data.sessionEpoch) || 0,
         ...linkTimes(now),
       });
-      return true;
+      return hit.data.companySlug;
     });
   }
-  if (!linked) {
+  if (!slug) {
     if (group) {
       await countWrongCode(db, group.chosen.id, now)
         .catch((e) => logger.warn("rep code counter failed", { code: e && e.code }));
@@ -418,7 +460,7 @@ async function activate(db, request, uid, { secret, now }) {
     throw wrongCode();
   }
   const [result] = await Promise.all([
-    signedIn(db, group, groups, branches),
+    signedIn(db, { group, groups, branches, slug }),
     refundAttempt(db, refs, now)
       .catch((e) => logger.warn("rep attempt refund failed", { code: e && e.code })),
   ]);
@@ -431,20 +473,22 @@ async function status(db, request, uid, { now }) {
   const link = await linkRef.get();
   // TTL deletes late: an expired link counts as gone.
   const d = throttle.liveData(link, now);
-  const branchId = cleanId(d.branchId);
-  if (!branchId) return { state: "none" };
+  if (!cleanId(d.branchId)) return { state: "none" };
+  // Signed in with a branch code of before TAG-317.
+  if (!cleanId(d.accessId)) return { state: "revoked" };
   const [access, branches] = await Promise.all([
-    db.collection(ACCESS).doc(branchId).get(), readBranches(db),
+    db.collection(ACCESS).doc(d.accessId).get(), readBranches(db),
   ]);
   const a = access.data() || {};
+  const slug = s(a.companySlug);
   const groups = branchGroups(branches);
-  const group = groupOf(groups, branchId); // null: the branch doc was deleted
-  if (!group || !access.exists || a.status === "disabled"
+  const group = groupOf(groups, s(a.branchId)); // null: the branch doc was deleted
+  if (!group || !slug || a.status === "disabled"
     || (Number(a.sessionEpoch) || 0) !== (Number(d.sessionEpoch) || 0)) {
     return { state: "revoked" };
   }
   const [result] = await Promise.all([
-    signedIn(db, group, groups, branches),
+    signedIn(db, { group, groups, branches, slug }),
     linkRef.update(linkTimes(now)),
   ]);
   return result;
@@ -462,9 +506,21 @@ async function repAccessHandler(db, request, { secret, now = Date.now() } = {}) 
 // ---------------------------------------------------------------- admin page
 
 async function adminStatus(db, data, now) {
-  const [chains, branches, access, config] = await Promise.all([
+  const [chains, branches, access, config, events, registered] = await Promise.all([
     readChains(db), readBranches(db), readAccess(db), db.collection(CONFIG).doc(CONFIG_ID).get(),
+    readEvents(db), readCompanies(db),
   ]);
+  const campaigns = runningCampaigns(branches, events);
+  const names = companyNames(registered, campaigns);
+  // A company deleted since: its codes can still be stopped here.
+  for (const a of access) if (!names.has(a.data.companySlug)) names.set(a.data.companySlug, a.data.companySlug);
+  const companies = [...names]
+    .map(([slug, name]) => ({ slug, name, running: campaigns.some((c) => c.slug === slug) }))
+    .sort((a, b) => Number(b.running) - Number(a.running) || byName(a.name, b.name));
+  const asked = cleanSlug(data.companySlug);
+  const companySlug = names.has(asked) ? asked : companies.length ? companies[0].slug : "";
+  const mineOnly = campaigns.filter((c) => c.slug === companySlug);
+  const stateOf = (g) => codeState(accessOf(g, access, companySlug));
   const groups = branchGroups(branches);
   const ofChain = (id) => groups.filter((g) => lower(g.chosen.data.retailChainId) === lower(id));
   const saved = s((config.data() || {}).defaultChainId);
@@ -476,7 +532,7 @@ async function adminStatus(db, data, now) {
       name: s(c.data.name),
       nameEn: s(c.data.nameEn),
       branches: mine.length,
-      active: mine.filter((g) => groupState(g, access) === "active").length,
+      active: mine.filter((g) => stateOf(g) === "active").length,
     };
   }).sort((a, b) => Number(b.id === defaultChainId) - Number(a.id === defaultChainId)
     || byName(a.nameEn || a.name, b.nameEn || b.name));
@@ -485,52 +541,74 @@ async function adminStatus(db, data, now) {
   const labels = branchLabels(mine);
   const since = new Date(now - PHONES_WINDOW_MS);
   const rows = await Promise.all(mine.map(async (g) => {
-    const counts = await Promise.all(g.ids.filter((id) => access.has(id)).map(async (id) =>
-      (await db.collection(LINKS).where("branchId", "==", id).where("lastSeenAt", ">", since)
+    const docs = accessOf(g, access, companySlug);
+    const counts = await Promise.all(docs.map(async ({ id }) =>
+      (await db.collection(LINKS).where("accessId", "==", id).where("lastSeenAt", ">", since)
         .count().get()).data().count));
     return {
       id: g.chosen.id,
       name: labels.get(g.key),
-      state: groupState(g, access),
+      state: codeState(docs),
+      running: mineOnly.some((c) => runsIn(c, g)),
       phones: counts.reduce((a, b) => a + b, 0),
-      activeCodes: g.ids.filter((id) => (access.get(id) || {}).status === "active").length,
+      activeCodes: docs.filter((a) => a.data.status === "active").length,
     };
   }));
   rows.sort((a, b) => byName(a.name, b.name));
-  return { defaultChainId, chains: list, chainId, rows };
+  return { defaultChainId, chains: list, chainId, companies, companySlug, rows };
+}
+
+/** The company the page works on; its codes only are touched. */
+async function findCompany(db, rawSlug) {
+  const slug = cleanSlug(rawSlug);
+  const [registered, events] = slug
+    ? await Promise.all([readCompanies(db), readEvents(db)]) : [[], []];
+  const known = registered.some((c) => lower(c.id) === slug)
+    || events.some((e) => lower(e.data.companySlug) === slug);
+  if (!known) throw new HttpsError("not-found", "اختار الشركة الأول. حدّث الصفحة.");
+  return { slug, events };
 }
 
 /**
- * Writes a new code on the group's chosen doc and retires every other code of
- * the group, in one transaction. Null when [onlyMissing] and the group already
- * has a working or switched-off code.
+ * Writes a new code of company [slug] on the group's chosen doc and retires
+ * that company's other codes in the group, in one transaction. Null when
+ * [onlyMissing] and it already has a working or switched-off code there.
+ *
+ * The code alone tells the company at sign-in, so it is never one that
+ * another company uses in the same branch.
  */
-async function writeCode(db, group, { secret, by, now, signOutAll, onlyMissing }) {
-  const code = newCode();
+async function writeCode(db, group, slug, { secret, by, now, signOutAll, onlyMissing, makeCode }) {
   const chosenId = group.chosen.id;
-  const refs = group.ids.map((id) => db.collection(ACCESS).doc(id));
-  const hmac = codeHmac(secret, chosenId, code);
-  const done = await db.runTransaction(async (tx) => {
-    const [branch, ...docs] = await Promise.all(
-      [db.collection("branches").doc(chosenId), ...refs].map((r) => tx.get(r)));
+  const mineId = accessIdOf(chosenId, slug);
+  return db.runTransaction(async (tx) => {
+    const [branch, all] = await Promise.all([
+      tx.get(db.collection("branches").doc(chosenId)), readGroupAccess(tx, db, group),
+    ]);
     if (!branch.exists) throw new HttpsError("not-found", "الفرع مش موجود. حدّث الصفحة.");
-    if (onlyMissing && docs.some((d) => d.exists && d.data().status !== "replaced")) return false;
-    docs.forEach((doc, i) => {
-      const d = doc.data() || {};
-      const mine = group.ids[i] === chosenId;
-      if (!doc.exists && !mine) return;
-      tx.set(refs[i], {
-        codeHmac: mine ? hmac : s(d.codeHmac),
-        codeVersion: (Number(d.codeVersion) || 0) + (mine ? 1 : 0),
-        sessionEpoch: (Number(d.sessionEpoch) || 0) + (signOutAll && doc.exists ? 1 : 0),
-        status: mine ? "active" : "replaced",
-        updatedAt: new Date(now),
-        updatedBy: by,
-      });
+    const docs = all.filter((a) => a.data.companySlug === slug);
+    if (onlyMissing && docs.some((a) => a.data.status !== "replaced")) return null;
+    const others = all.filter((a) => a.data.companySlug !== slug && a.data.status === "active");
+    let code = makeCode();
+    while (others.some(({ data: d }) =>
+      sameHmac(d.codeHmac, codeHmac(secret, d.branchId, d.companySlug, code)))) code = makeCode();
+    const stamp = { updatedAt: new Date(now), updatedBy: by };
+    const epoch = (d) => (Number(d.sessionEpoch) || 0) + (signOutAll ? 1 : 0);
+    for (const a of docs) {
+      if (a.id === mineId) continue;
+      tx.update(a.ref, { status: "replaced", sessionEpoch: epoch(a.data), ...stamp });
+    }
+    const mine = docs.find((a) => a.id === mineId);
+    tx.set(db.collection(ACCESS).doc(mineId), {
+      branchId: chosenId,
+      companySlug: slug,
+      codeHmac: codeHmac(secret, chosenId, slug, code),
+      codeVersion: (mine ? Number(mine.data.codeVersion) || 0 : 0) + 1,
+      sessionEpoch: mine ? epoch(mine.data) : 0,
+      status: "active",
+      ...stamp,
     });
-    return true;
+    return code;
   });
-  return done ? code : null;
 }
 
 async function findGroup(db, rawId) {
@@ -542,20 +620,24 @@ async function findGroup(db, rawId) {
   return group;
 }
 
-async function createMissing(db, data, { secret, by, now }) {
+/** A code for every branch of the chain where the company runs a campaign and has none. */
+async function createMissing(db, data, ctx) {
   const chainId = cleanId(data.chainId);
   if (!chainId) throw new HttpsError("invalid-argument", "chainId is required.");
+  const { slug, events } = await findCompany(db, data.companySlug);
   const [branches, access] = await Promise.all([readBranches(db), readAccess(db)]);
+  const campaigns = runningCampaigns(branches, events).filter((c) => c.slug === slug);
   const mine = branchGroups(branches).filter((g) => lower(g.chosen.data.retailChainId) === lower(chainId));
   const labels = branchLabels(mine);
-  const todo = mine.filter((g) => groupState(g, access) === "none");
+  const todo = mine.filter((g) => codeState(accessOf(g, access, slug)) === "none"
+    && campaigns.some((c) => runsIn(c, g)));
   const codes = [];
   let failed = 0;
   // A code is shown once: one branch failing must not lose the others' codes.
   const worker = async () => {
     for (let g = todo.shift(); g; g = todo.shift()) {
       try {
-        const code = await writeCode(db, g, { secret, by, now, onlyMissing: true });
+        const code = await writeCode(db, g, slug, { ...ctx, onlyMissing: true });
         if (code) codes.push({ branchId: g.chosen.id, name: labels.get(g.key), code: formatCode(code) });
       } catch (e) {
         failed++;
@@ -569,19 +651,19 @@ async function createMissing(db, data, { secret, by, now }) {
 }
 
 async function disable(db, data, { by, now }) {
+  const slug = cleanSlug(data.companySlug);
+  if (!slug) throw new HttpsError("invalid-argument", "companySlug is required.");
   const group = await findGroup(db, data.branchId);
-  const refs = group.ids.map((id) => db.collection(ACCESS).doc(id));
   await db.runTransaction(async (tx) => {
-    const docs = await Promise.all(refs.map((r) => tx.get(r)));
-    docs.forEach((doc, i) => {
-      if (!doc.exists) return;
-      tx.update(refs[i], {
+    for (const a of await readGroupAccess(tx, db, group)) {
+      if (a.data.companySlug !== slug) continue;
+      tx.update(a.ref, {
         status: "disabled",
-        sessionEpoch: (Number(doc.data().sessionEpoch) || 0) + 1,
+        sessionEpoch: (Number(a.data.sessionEpoch) || 0) + 1,
         updatedAt: new Date(now),
         updatedBy: by,
       });
-    });
+    }
   });
   return { ok: true };
 }
@@ -598,17 +680,18 @@ async function setDefaultChain(db, data, { by, now }) {
   return { defaultChainId: chainId };
 }
 
-async function setRepBranchCodeHandler(db, request, { secret, now = Date.now() } = {}) {
+async function setRepBranchCodeHandler(db, request, { secret, now = Date.now(), makeCode = newCode } = {}) {
   const by = assertSuperAdmin(request);
   await limitCalls(db, "repCodesAdmin", request);
   const data = request.data || {};
-  const ctx = { secret, by, now };
+  const ctx = { secret, by, now, makeCode };
   let result;
   switch (data.action) {
     case "status": return adminStatus(db, data, now);
     case "create": {
+      const { slug } = await findCompany(db, data.companySlug);
       const group = await findGroup(db, data.branchId);
-      const code = await writeCode(db, group, { ...ctx, signOutAll: data.signOutAll === true });
+      const code = await writeCode(db, group, slug, { ...ctx, signOutAll: data.signOutAll === true });
       result = { branchId: group.chosen.id, name: s(group.chosen.data.branchName), code: formatCode(code) };
       break;
     }
@@ -621,6 +704,7 @@ async function setRepBranchCodeHandler(db, request, { secret, now = Date.now() }
   logger.info("rep branch codes", {
     event: "rep_branch_code", action: data.action, by,
     branchId: cleanId(data.branchId) || null, chainId: cleanId(data.chainId) || null,
+    companySlug: cleanSlug(data.companySlug) || null,
     signOutAll: data.signOutAll === true,
   });
   return result;
@@ -628,6 +712,6 @@ async function setRepBranchCodeHandler(db, request, { secret, now = Date.now() }
 
 module.exports = {
   ACCESS, LINKS, CONFIG, CONFIG_ID, UID_MAX, IP_MAX, IP_DAY_MAX,
-  normalizeCode, ipBucket, branchGroups, codeGroupKey, companiesFor,
+  normalizeCode, ipBucket, branchGroups, codeGroupKey,
   repSignInDirectoryHandler, repAccessHandler, setRepBranchCodeHandler,
 };
