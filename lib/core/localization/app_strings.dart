@@ -1796,7 +1796,13 @@ class AppStrings {
   String get usersInvite => _t(ar: 'دعوة', en: 'Invite', hi: 'निमंत्रण');
   String get usersInvites => _t(ar: 'الدعوات', en: 'Invitations', hi: 'निमंत्रण सूची');
   String get usersLog => _t(ar: 'السجل', en: 'Log', hi: 'लॉग');
-  String get usersMarketingEmpty => _t(ar: 'حسابات التسويق لسه مش متاحة. هتظهر هنا لما تجهز.', en: 'Marketing accounts are not available yet. They will show here once ready.', hi: 'मार्केटिंग खाते अभी उपलब्ध नहीं हैं। तैयार होने पर यहाँ दिखेंगे।');
+  String get usersNoMarketing => _t(ar: 'مفيش حد من التسويق لسه. لما حد يسجّل هيظهر في «الاعتمادات».', en: 'No marketing people yet. Those who sign up show under Approvals.', hi: 'अभी कोई मार्केटिंग व्यक्ति नहीं। साइन-अप करने वाले स्वीकृतियों में दिखेंगे।');
+  String get usersSearchBranch => _t(ar: 'اسم أو رقم أو فرع', en: 'Name, number or branch', hi: 'नाम, नंबर या शाखा');
+  String get usersBranches => _t(ar: 'الفروع', en: 'Branches', hi: 'शाखाएँ');
+  String get usersChain => _t(ar: 'السلسلة', en: 'Chain', hi: 'चेन');
+  String get usersAddBranch => _t(ar: 'ضيف فرع', en: 'Add branch', hi: 'शाखा जोड़ें');
+  String get usersRemoveBranch => _t(ar: 'شيل الفرع', en: 'Remove branch', hi: 'शाखा हटाएँ');
+  String get usersNeedBranch => _t(ar: 'لازم فرع واحد على الأقل.', en: 'At least one branch is needed.', hi: 'कम से कम एक शाखा चाहिए।');
   String get usersSearch => _t(ar: 'اسم أو رقم أو شركة', en: 'Name, number or company', hi: 'नाम, नंबर या कंपनी');
   String get usersCompany => _t(ar: 'الشركة', en: 'Company', hi: 'कंपनी');
   String get usersCompanies => _t(ar: 'الشركات', en: 'Companies', hi: 'कंपनियाँ');
@@ -1897,6 +1903,7 @@ class AppStrings {
         'approve' => _t(ar: 'موافقة على $who', en: 'Approved $who', hi: '$who स्वीकृत'),
         'reject' => _t(ar: 'رفض طلب $who', en: 'Refused $who', hi: '$who अस्वीकृत'),
         'update' => _t(ar: 'تعديل صلاحيات $who', en: 'Changed access of $who', hi: '$who की अनुमति बदली'),
+        'updateBranches' => _t(ar: 'تعديل فروع $who', en: 'Changed branches of $who', hi: '$who की शाखाएँ बदलीं'),
         'disable' => _t(ar: 'إيقاف $who', en: 'Stopped $who', hi: '$who को रोका'),
         'enable' => _t(ar: 'رجوع $who', en: 'Brought back $who', hi: '$who को वापस लाया'),
         'resetPassword' => _t(ar: 'كلمة سر جديدة لـ $who', en: 'New password for $who', hi: '$who के लिए नया पासवर्ड'),
@@ -2390,11 +2397,6 @@ class AppStrings {
     en: 'Balances',
     hi: 'स्टॉक',
   );
-  String get marketingMore => _t(
-    ar: 'المزيد',
-    en: 'More',
-    hi: 'और',
-  );
   String get marketingEnded => _t(
     ar: 'المنتهية',
     en: 'Ended',
@@ -2735,7 +2737,9 @@ class AppStrings {
   String marketingReceipts(int n, {bool more = false}) {
     final count = more ? '+$n' : '$n';
     return _t(
-      ar: '$count ${!more && n >= 3 && n <= 10 ? 'فواتير' : 'فاتورة'}',
+      ar: n == 2 && !more
+          ? 'فاتورتين'
+          : '$count ${!more && n >= 3 && n <= 10 ? 'فواتير' : 'فاتورة'}',
       en: '$count ${n == 1 && !more ? 'receipt' : 'receipts'}',
       hi: '$count रसीदें',
     );

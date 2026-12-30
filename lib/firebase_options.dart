@@ -53,8 +53,8 @@ class DefaultFirebaseOptions {
   );
 
   static const FirebaseOptions android = FirebaseOptions(
-    apiKey: 'AIzaSyBiuLXCswnl2_xCQT9M3YCnaSc0nGZ94Nw',
-    appId: '1:940605090190:web:4975e06b02850accf2dcdf',
+    apiKey: 'AIzaSyBQfzT-PDDgMaC6mA4XBmcfFJw0ZQQqqHs',
+    appId: '1:940605090190:android:00e3eb8c4c4e7c2df2dcdf',
     messagingSenderId: '940605090190',
     projectId: 'tashil-gift',
     storageBucket: 'tashil-gift.firebasestorage.app',

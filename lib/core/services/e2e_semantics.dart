@@ -69,6 +69,7 @@ abstract final class E2eIds {
   static const accountOtherType = 'e2e-account-other-type';
   static const accountSwitch = 'e2e-account-switch';
   static const accountMenu = 'e2e-account-menu';
+  static const accountPlace = 'e2e-account-place';
   static const accountSignOut = 'e2e-account-sign-out';
   static const companyCampaign = 'e2e-company-campaign';
   static const companyBranch = 'e2e-company-branch';
@@ -84,14 +85,11 @@ abstract final class E2eIds {
   static String marketingTab(String name) => 'e2e-marketing-tab-$name';
   static String marketingCampaign(String id) => 'e2e-marketing-campaign-$id';
   static String marketingReceipt(String id) => 'e2e-marketing-receipt-$id';
-  static const marketingBranch = 'e2e-marketing-branch';
+  static const marketingBranchSearch = 'e2e-marketing-branch-search';
   static const marketingEnded = 'e2e-marketing-ended';
   static const marketingPickCampaign = 'e2e-marketing-pick-campaign';
   static const marketingPickDay = 'e2e-marketing-pick-day';
   static const marketingOlder = 'e2e-marketing-older';
-  static const marketingLanguage = 'e2e-marketing-language';
-  static const marketingDarkMode = 'e2e-marketing-dark-mode';
-  static const marketingSignOut = 'e2e-marketing-sign-out';
   static const joinName = 'e2e-join-name';
   static const joinPhone = 'e2e-join-phone';
   static const joinPassword = 'e2e-join-password';
