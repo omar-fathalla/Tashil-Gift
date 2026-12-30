@@ -289,12 +289,13 @@ void main() {
     expect(find.textContaining('المكافأة المستحقة'), findsOneWidget);
   });
 
-  testWidgets('only the wheel text of a wheel rule is translated (TAG-289)', (t) async {
+  testWidgets('only the exact wheel text is translated, in the app (TAG-289, TAG-292)', (t) async {
     PromotionalRuleItem rule(String type, String value) => PromotionalRuleItem(
         id: 'x', ruleTitle: 'x', conditionType: 'by_spend', triggerProduct: '', rewardType: type, rewardValue: value);
     final en = AppStrings('en');
     expect(ruleRewardText(en, rule('game_spin', 'لفة على عجلة الحظ'), app: true), 'A spin of the prize wheel');
-    expect(ruleRewardText(en, rule('free_product', 'لفة على عجلة الحظ'), app: true), 'لفة على عجلة الحظ');
+    expect(ruleRewardText(en, rule('free_product', 'لفة على عجلة الحظ'), app: true), 'A spin of the prize wheel');
+    expect(ruleRewardText(en, rule('free_product', 'لفة على عجلة الحظ + شنطة'), app: true), 'لفة على عجلة الحظ + شنطة');
     expect(ruleRewardText(en, rule('game_spin', 'لفتين على العجلة'), app: true), 'لفتين على العجلة');
     expect(ruleRewardText(en, rule('game_spin', 'لفة على عجلة الحظ')), 'لفة على عجلة الحظ');
   });
