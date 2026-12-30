@@ -25,12 +25,15 @@ const SHELL_FILES = [
   "/manifest.json",
   // TAG-124: browser receipt resizer, loaded by the rep page.
   "/receipt_resizer.js",
+  // TAG-320: the invitation page.
+  "/join.html",
+  "/join.js",
 ];
 
 const ORIGINAL_SOURCES = [
   "**",
-  // TAG-124: + receipt_resizer.js.
-  "@(index.html|flutter.js|flutter_bootstrap.js|flutter_service_worker.js|version.json|manifest.json|receipt_resizer.js)",
+  // TAG-124: + receipt_resizer.js. TAG-320: + join.html, join.js.
+  "@(index.html|flutter.js|flutter_bootstrap.js|flutter_service_worker.js|version.json|manifest.json|receipt_resizer.js|join.html|join.js)",
   "/",
   "**/!(*.*)",
   "main.dart.js",
@@ -40,6 +43,8 @@ const ORIGINAL_SOURCES = [
   "assets/**",
   "icons/**",
   "fonts/**",
+  // TAG-320: no referrer and no search results; no Cache-Control.
+  "/join/**",
 ];
 
 /**

@@ -39,6 +39,19 @@ class DevAppLinksTest(unittest.TestCase):
         self.assertEqual(dev["appAssociation"], "NONE")
         self.assertNotIn("appAssociation", prod)
 
+    def test_the_invitation_page_shows_the_dev_picture(self):
+        # TAG-320: one file for both sites; only the picture's address changes.
+        page = (ROOT / "web/join.html").read_text("utf-8")
+        with tempfile.TemporaryDirectory() as d:
+            shutil.copy(ROOT / "firebase.json", d)
+            os.makedirs(Path(d, "build/web"))
+            Path(d, "build/web/join.html").write_text(page, "utf-8")
+            subprocess.run([sys.executable, str(SCRIPT)], cwd=d, check=True, capture_output=True)
+            dev = Path(d, "build/web/join.html").read_text("utf-8")
+        self.assertIn('content="https://tashil-gift-dev.web.app/icons/tashil-gift-512.png"', dev)
+        changed = [(a, b) for a, b in zip(page.splitlines(), dev.splitlines()) if a != b]
+        self.assertEqual([a.strip().split('"')[1] for a, _ in changed], ["og:image"])
+
     def test_no_web_build_no_copy(self):
         self.assertIsNone(self.render(web=False)[1])
 

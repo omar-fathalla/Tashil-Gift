@@ -1,0 +1,115 @@
+/** TAG-320: the invitation page (web/join.html + web/join.js) and its hosting rules. */
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const { minimatch } = require("minimatch");
+const people = require("../portal_people");
+const { SHARE_PREVIEW_REWRITES } = require("../share_preview");
+
+const root = path.join(__dirname, "../..");
+const read = (p) => fs.readFileSync(path.join(root, p), "utf8");
+const page = require("../../web/join.js");
+const html = read("web/join.html");
+const { hosting } = JSON.parse(read("firebase.json"));
+const LINK = "/join/AbCdEfGhIjKlMnOpQrSt-_";
+
+test("the App Check key follows the project, and an unknown project has none", () => {
+  const prod = /'(6L[\w-]{38})'/.exec(read("lib/core/services/app_check_bootstrap.dart"))[1];
+  assert.equal(page.appCheckKey("tashil-gift"), prod);
+  assert.match(page.appCheckKey("tashil-gift-dev"), /^6L[\w-]{38}$/);
+  assert.notEqual(page.appCheckKey("tashil-gift-dev"), prod);
+  for (const other of ["demo-tashil", "", undefined, "constructor", "toString"]) {
+    assert.equal(page.appCheckKey(other), "", String(other));
+  }
+});
+
+test("an invitation link opens join.html, before the catch-all and not through sharePreview", () => {
+  const first = hosting.rewrites.find((r) =>
+    (r.source ? minimatch(LINK, r.source) : new RegExp(r.regex).test(LINK)));
+  assert.deepEqual(first, { source: "/join/**", destination: "/join.html" });
+  assert.ok(SHARE_PREVIEW_REWRITES.every((r) => !new RegExp(r.regex).test(LINK)));
+});
+
+test("an invitation link sends no referrer and stays out of search; other pages are as before", () => {
+  const at = (p) => {
+    const out = {};
+    for (const h of hosting.headers) {
+      const hit = h.source
+        ? minimatch(p, h.source.startsWith("/") ? h.source : `/${h.source}`) : new RegExp(h.regex).test(p);
+      if (hit) for (const x of h.headers) (out[x.key] = out[x.key] || []).push(x.value);
+    }
+    return out;
+  };
+  assert.equal(at(LINK)["Referrer-Policy"].at(-1), "no-referrer");
+  assert.deepEqual(at(LINK)["X-Robots-Tag"], ["noindex"]);
+  assert.equal(at(LINK)["Content-Security-Policy"].length, 1);
+  assert.deepEqual(at("/c/512")["Referrer-Policy"], ["strict-origin-when-cross-origin"]);
+  assert.equal(at("/c/512")["X-Robots-Tag"], undefined);
+});
+
+test("the WhatsApp card is fixed: no company and no token", () => {
+  const og = Object.fromEntries([...html.matchAll(/<meta property="og:([\w:]+)" content="([^"]*)"/g)].map((m) => [m[1], m[2]]));
+  assert.equal(og.title, "دعوة من Tashil Gift");
+  assert.equal(og.description, "اعمل حسابك وتابع حملات شركتك");
+  assert.equal(og.image, "https://tashil-gift.web.app/icons/tashil-gift-512.png");
+  assert.ok(fs.existsSync(path.join(root, "web/icons/tashil-gift-512.png")));
+  assert.equal(og.url, undefined);
+});
+
+test("join is not a rep link, on the web or in the rep app", () => {
+  const roots = /kRepLinkRoots = \{([^}]*)\}/.exec(read("lib/core/services/anonymous_session_policy.dart"))[1];
+  assert.ok(roots.includes("'c'") && !roots.includes("join"));
+  for (const f of ["android/app/src/main/AndroidManifest.xml", "android/app/src/dev/AndroidManifest.xml"]) {
+    assert.ok(!read(f).includes("/join"), f);
+  }
+});
+
+test("only the 22 character token of the link is read", () => {
+  assert.equal(page.tokenFromPath(LINK), LINK.slice(6));
+  assert.equal(page.tokenFromPath(`${LINK}/`), LINK.slice(6));
+  for (const p of ["/join/", "/join/short", `${LINK}x`, `${LINK}/more`, "/join/AbCdEfGhIjKlMnOpQrSt.."]) {
+    assert.equal(page.tokenFromPath(p), "", p);
+  }
+});
+
+test("phone, name and password checks agree with the server", () => {
+  const phones = ["01000000002", "٠١٠٠٠٠٠٠٠٠٢", "+201000000002", "00201000000002", "010 0000 0002",
+    "1000000002", "01300000002", "0100000000", "+966500000000", "", " 01200000000 "];
+  for (const p of phones) assert.equal(page.egyptMobile(p), people.egyptMobile(p), p);
+  const names = ["عمر فؤاد", "  Omar   Fouad ", "عمر", "عمر 2", "Anne-Marie O’Neil", "", "a ".repeat(50), "مُنى السيّد"];
+  for (const n of names) assert.equal(page.personName(n), people.personName(n), n);
+  const phone = "+201000000002";
+  const passwords = ["abcdefg", "abcdefgh", "12345678", "١٢٣٤٥٦٧٨", " abcdefgh", "abc1000000002", "abc١٠٠٠٠٠٠٠٠٢",
+    "سر طويل كفاية", "", "x".repeat(128), "x".repeat(129)];
+  for (const p of passwords) {
+    assert.equal(page.passwordProblem(p, phone) === "", people.validPersonPassword(p, phone), p.slice(0, 20));
+  }
+});
+
+test("both languages have the same texts", () => {
+  assert.deepEqual(Object.keys(page.TEXT.en).sort(), Object.keys(page.TEXT.ar).sort());
+  for (const [, key] of html.matchAll(/data-t="(\w+)"/g)) assert.ok(page.TEXT.ar[key], key);
+  for (const [, key] of read("web/join.js").matchAll(/\bT\.(\w+)/g)) assert.ok(page.TEXT.ar[key], key);
+  for (const bad of ["ePassShort", "ePassDigits", "ePassPhone", "ePassSpace", "ePass"]) assert.ok(page.TEXT.ar[bad]);
+  assert.equal(page.pickLanguage(["en-US", "ar"]), "en");
+  assert.equal(page.pickLanguage(["ar-EG", "en"]), "ar");
+  assert.equal(page.pickLanguage([undefined]), "ar");
+});
+
+test("a known error has its own message; anything else is try again", () => {
+  assert.equal(page.errorKind({ code: "auth/user-disabled" }), "locked");
+  assert.equal(page.errorKind({ code: "functions/unauthenticated", details: { reason: "phone_required" } }), "stale");
+  assert.equal(page.errorKind({ code: "functions/unauthenticated" }), "browser"); // no App Check token
+  assert.equal(page.errorKind({ code: "functions/resource-exhausted", details: { reason: "throttled" } }), "busy");
+  for (const e of [undefined, {}, { code: "auth/something-new" }, { code: "functions/internal", details: { reason: "new" } }]) {
+    assert.equal(page.errorKind(e), "again");
+  }
+});
+
+test("approval opens the portal of the role", () => {
+  assert.equal(page.portalPath("brand_manager", "512"), "/portal/512");
+  assert.equal(page.portalPath("agency_ops", "coca-cola"), "/ops/coca-cola");
+  assert.equal(page.portalPath("admin", "512"), "");
+  assert.equal(page.portalPath("brand_manager", ""), "");
+});

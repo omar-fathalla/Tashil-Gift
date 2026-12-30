@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<!-- TAG-320: the page behind a WhatsApp invitation, /join/<token>. Plain HTML on
+     purpose: it opens fast and adds nothing to the rep page. Logic and texts are
+     in join.js. The tags below are fixed, so a WhatsApp preview never calls the
+     server and never shows a company name.
+     tool/dev/render_firebase_dev_json.py points og:image at the dev site. -->
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta name="referrer" content="no-referrer">
+  <title>دعوة من Tashil Gift</title>
+  <meta name="description" content="اعمل حسابك وتابع حملات شركتك">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Tashil Gift">
+  <meta property="og:title" content="دعوة من Tashil Gift">
+  <meta property="og:description" content="اعمل حسابك وتابع حملات شركتك">
+  <meta property="og:image" content="https://tashil-gift.web.app/icons/tashil-gift-512.png">
+  <meta property="og:image:width" content="512">
+  <meta property="og:image:height" content="512">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" type="image/png" href="/icons/tashil-gift-512.png">
+  <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+  <style>
+    /* The light scheme of the rep app; test/tag320_join_colors_test.dart checks it. */
+    :root {
+      --md-primary: #65558F;
+      --md-on-primary: #FFFFFF;
+      --md-primary-container: #E9DDFF;
+      --md-on-primary-container: #4D3D75;
+      --md-surface: #FDF7FF;
+      --md-surface-lowest: #FFFFFF;
+      --md-on-surface: #1D1B20;
+      --md-on-surface-variant: #49454E;
+      --md-outline: #7A757F;
+      --md-error: #BA1A1A;
+      --md-error-container: #FFDAD6;
+      --md-on-error-container: #93000A;
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body {
+      margin: 0; min-height: 100vh; background: var(--md-surface); color: var(--md-on-surface);
+      font-family: Cairo, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+      font-size: 1rem; line-height: 1.6; -webkit-text-size-adjust: 100%;
+    }
+    svg { width: 1.5rem; height: 1.5rem; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    header {
+      background: var(--md-primary); color: var(--md-on-primary); text-align: center;
+      padding: 28px 20px 64px; border-radius: 0 0 32px 32px; font-size: 1.25rem; font-weight: 600;
+    }
+    header img { display: block; width: 60px; height: 60px; margin: 0 auto 6px; border: 2px solid var(--md-on-primary); border-radius: 16px; }
+    main { max-width: 480px; margin: -40px auto 0; padding: 0 16px 24px; }
+    .card { background: var(--md-surface-lowest); border-radius: 28px; padding: 24px 20px; box-shadow: 0 2px 10px rgba(0, 0, 0, .12); }
+    h1 { font-size: 1.5rem; line-height: 1.35; margin: 0; font-weight: 700; outline: none; }
+    p { margin: 0; color: var(--md-on-surface-variant); overflow-wrap: anywhere; }
+    section, form { display: flex; flex-direction: column; gap: 20px; }
+    .center { text-align: center; }
+    .center p { margin-top: 8px; }
+    .badge { width: 80px; height: 80px; margin: 0 auto 12px; border-radius: 50%; display: grid; place-items: center; background: var(--md-primary-container); color: var(--md-primary); }
+    .badge svg { width: 40px; height: 40px; }
+    .badge.bad { background: var(--md-error-container); color: var(--md-on-error-container); }
+    .company { display: flex; align-items: center; gap: 12px; background: var(--md-primary-container); color: var(--md-on-primary-container); border-radius: 16px; padding: 10px 16px; }
+    .company div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+    .company small { display: block; font-size: .8125rem; }
+    .company strong { display: block; }
+    .field { position: relative; display: flex; align-items: center; gap: 12px; min-height: max(56px, 3.5rem); padding: 0 16px; border: 1px solid var(--md-outline); border-radius: 14px; color: var(--md-on-surface-variant); }
+    .field:focus-within { border-color: var(--md-primary); box-shadow: inset 0 0 0 1px var(--md-primary); }
+    .field.bad { border-color: var(--md-error); }
+    .field.bad:focus-within { box-shadow: inset 0 0 0 1px var(--md-error); }
+    .field label { position: absolute; top: -.7rem; inset-inline-start: 12px; padding: 0 4px; font-size: .8125rem; line-height: 1.4rem; background: var(--md-surface-lowest); }
+    .field input { flex: 1; min-width: 0; min-height: 54px; align-self: stretch; border: 0; padding: 0; outline: 0; background: none; font: inherit; color: var(--md-on-surface); text-align: start; }
+    [dir=rtl] .field input[dir=ltr] { text-align: right; }
+    .note { display: block; margin-top: 6px; font-size: .875rem; color: var(--md-on-surface-variant); }
+    .note.done { color: var(--md-primary); font-weight: 600; }
+    .err { margin-top: 6px; font-size: .875rem; color: var(--md-error); }
+    .err:empty { display: none; }
+    .note:has(+ .err:not(:empty)) { display: none; }
+    .btn { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 56px; padding: 8px 24px; border: 0; border-radius: 28px; font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; background: var(--md-primary); color: var(--md-on-primary); }
+    .btn[aria-disabled=true] { opacity: .6; cursor: default; }
+    .text { min-height: 48px; padding: 4px 16px; border: 0; border-radius: 24px; background: none; color: var(--md-primary); font: inherit; font-weight: 600; cursor: pointer; }
+    .text:disabled { color: var(--md-on-surface-variant); font-weight: 400; cursor: default; }
+    .links { display: flex; flex-direction: column; align-items: center; margin-top: -8px; }
+    .icon { display: grid; place-items: center; width: 48px; height: 48px; margin-inline-end: -12px; border: 0; border-radius: 50%; background: none; color: inherit; cursor: pointer; }
+    .btn:focus-visible, .text:focus-visible, .icon:focus-visible { outline: 3px solid var(--md-on-surface); outline-offset: 2px; }
+    /* One real input over six drawn boxes: autofill, paste and screen readers see one field. */
+    .otp { position: relative; display: flex; justify-content: center; gap: 6px; }
+    .otp span { flex: 1; max-width: 48px; min-height: 56px; display: grid; place-items: center; border: 1px solid var(--md-outline); border-radius: 12px; font-size: 1.5rem; font-weight: 600; }
+    .otp input { position: absolute; inset: 0; width: 100%; opacity: 0; font-size: 1rem; border: 0; }
+    .otp input:focus ~ .here { border: 2px solid var(--md-primary); }
+    .otp.bad span { border-color: var(--md-error); }
+    .spin { width: 40px; height: 40px; margin: 24px auto 0; border: 4px solid var(--md-primary-container); border-top-color: var(--md-primary); border-radius: 50%; animation: spin 1s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) { .spin { animation-duration: 4s; } }
+    /* Google asks for this line when its floating badge is hidden. */
+    .grecaptcha-badge { visibility: hidden; }
+    .legal { margin-top: 16px; text-align: center; font-size: .75rem; }
+    .legal a { color: inherit; }
+  </style>
+</head>
+<body>
+  <svg hidden aria-hidden="true">
+    <symbol id="i-user" viewBox="0 0 24 24"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-5 4-7 8-7s8 2 8 7"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><path d="M6 11h12v9H6zM9 11V8a3 3 0 0 1 6 0v3"/></symbol>
+    <symbol id="i-company" viewBox="0 0 24 24"><path d="M5 21V4h9v17M14 9h5v12M8 8h3M8 12h3M8 16h3M3 21h18"/></symbol>
+    <symbol id="i-phone" viewBox="0 0 24 24"><path d="M7 3h10v18H7zM11 18h2"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z"/></symbol>
+    <symbol id="i-eyeoff" viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM4 4l16 16"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2"/></symbol>
+    <symbol id="i-ok" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></symbol>
+    <symbol id="i-no" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+    <symbol id="i-off" viewBox="0 0 24 24"><path d="M9 15l-2 2a4 4 0 0 1-5-5l3-3M15 9l2-2a4 4 0 0 1 5 5l-3 3M4 4l16 16"/></symbol>
+    <symbol id="i-net" viewBox="0 0 24 24"><path d="M3 9a14 14 0 0 1 18 0M6.5 13a9 9 0 0 1 11 0M12 18h.01M4 4l16 16"/></symbol>
+  </svg>
+  <header>
+    <img src="/icons/tashil-gift-512.png" alt="" width="60" height="60">
+    Tashil Gift
+  </header>
+  <main>
+    <div class="card">
+      <section id="s-loading" class="center">
+        <div class="spin" aria-hidden="true"></div>
+        <p role="status" data-t="loading">بنفتح الدعوة</p>
+        <noscript><p>الصفحة محتاجة JavaScript. افتح اللينك في Chrome أو Safari.</p></noscript>
+      </section>
+
+      <form id="s-form" novalidate hidden>
+        <h1 tabindex="-1" data-t="formTitle"></h1>
+        <div class="company">
+          <svg aria-hidden="true"><use href="#i-company"/></svg>
+          <div><small data-t="inviteFor"></small><strong data-company></strong></div>
+          <svg aria-hidden="true"><use href="#i-lock"/></svg>
+        </div>
+        <div>
+          <div class="field">
+            <svg aria-hidden="true"><use href="#i-user"/></svg>
+            <label for="name" data-t="name"></label>
+            <input id="name" name="name" type="text" autocomplete="name" maxlength="80" aria-describedby="name-err">
+          </div>
+          <div class="err" id="name-err"></div>
+        </div>
+        <div>
+          <div class="field">
+            <svg aria-hidden="true"><use href="#i-phone"/></svg>
+            <label for="phone" data-t="phone"></label>
+            <input id="phone" name="phone" type="tel" dir="ltr" inputmode="tel" autocomplete="tel" maxlength="24" aria-describedby="phone-err">
+          </div>
+          <div class="err" id="phone-err"></div>
+        </div>
+        <div>
+          <div class="field">
+            <svg aria-hidden="true"><use href="#i-lock"/></svg>
+            <label for="password" data-t="password"></label>
+            <input id="password" name="password" type="password" autocomplete="new-password" maxlength="128" aria-describedby="password-note password-err">
+            <button type="button" class="icon" id="eye"><svg aria-hidden="true"><use href="#i-eye"/></svg></button>
+          </div>
+          <span class="note" id="password-note" data-t="passwordNote"></span>
+          <div class="err" id="password-err"></div>
+        </div>
+        <div>
+          <div class="err" id="form-err" role="alert"></div>
+          <button class="btn" type="submit" data-t="next"></button>
+        </div>
+      </form>
+
+      <form id="s-code" novalidate hidden>
+        <div class="center">
+          <div class="badge"><svg aria-hidden="true"><use href="#i-phone"/></svg></div>
+          <h1 tabindex="-1" data-t="codeTitle"></h1>
+          <p><span data-t="codeSent"></span> <bdi dir="ltr" id="sent-to"></bdi></p>
+        </div>
+        <div>
+          <div class="otp" dir="ltr">
+            <input id="otp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="12" aria-describedby="otp-err">
+            <span aria-hidden="true"></span><span aria-hidden="true"></span><span aria-hidden="true"></span><span aria-hidden="true"></span><span aria-hidden="true"></span><span aria-hidden="true"></span>
+          </div>
+          <div class="err center" id="otp-err" role="alert"></div>
+        </div>
+        <button class="btn" type="submit" id="confirm"></button>
+        <div class="links">
+          <button type="button" class="text" id="resend"></button>
+          <button type="button" class="text" id="change" data-t="change"></button>
+        </div>
+      </form>
+
+      <section id="s-done" hidden>
+        <div class="center">
+          <div class="badge" id="done-badge"><svg aria-hidden="true"><use/></svg></div>
+          <h1 tabindex="-1" id="done-title"></h1>
+          <p id="done-text"></p>
+        </div>
+        <div class="company">
+          <svg aria-hidden="true"><use href="#i-company"/></svg>
+          <div><small id="done-name"></small><strong data-company></strong></div>
+        </div>
+        <div>
+          <button type="button" class="btn" id="refresh" data-t="refresh"></button>
+          <a class="btn" id="enter" data-t="enter" hidden></a>
+          <p class="note center" id="done-note" role="status"></p>
+        </div>
+      </section>
+
+      <section id="s-notice" hidden>
+        <div class="center" role="alert">
+          <div class="badge bad"><svg aria-hidden="true"><use/></svg></div>
+          <h1 tabindex="-1" id="notice-title"></h1>
+          <p id="notice-text"></p>
+        </div>
+        <button type="button" class="btn" id="retry" data-t="retry"></button>
+        <button type="button" class="text" id="copy" data-t="copy"></button>
+      </section>
+    </div>
+    <p class="legal" id="legal"></p>
+  </main>
+  <div id="recaptcha"></div>
+  <script src="/join.js"></script>
+  <script>
+    if (!window.joinPage) document.querySelector('[data-t=loading]').textContent = 'الصفحة ما اشتغلتش. حدّث الصفحة، أو افتح اللينك في Chrome أو Safari.';
+  </script>
+</body>
+</html>
