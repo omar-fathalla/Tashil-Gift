@@ -34,7 +34,7 @@ class PortalCompany {
 }
 
 /// Login screen texts (lib/features/auth/presentation/partner_portal_login_screen.dart).
-const portalSignInButton = 'تسجيل الدخول للبوابة';
+const portalSignInButton = 'تسجيل الدخول';
 const agencyPortalTitle = 'بوابة شركة الدعاية والعمليات الميدانية';
 const brandPortalTitle = 'البوابة التنفيذية للشركة والـ ROI';
 const portalSignOutButton = 'تسجيل الخروج من البوابة';

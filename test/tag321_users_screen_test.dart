@@ -609,6 +609,16 @@ void main() {
     expect(find.text('تعديل صلاحيات سارة محمود'), findsOneWidget);
   });
 
+  // TAG-355: the arrow follows the reading direction.
+  for (final language in ['en', 'hi']) {
+    testWidgets('log: the old value comes first in a left to right language ($language)', (t) async {
+      await _open(t, _Server(), language: language);
+      await _tap(t, find.text(AppStrings(language).usersLog));
+      expect(find.textContaining('سموحة → سموحة'), findsOneWidget);
+      expect(find.textContaining('←'), findsNothing);
+    });
+  }
+
   for (final width in [320.0, 412.0]) {
     testWidgets('a phone $width wide: every part fits, the person opens in a sheet', (t) async {
       final s = _Server();

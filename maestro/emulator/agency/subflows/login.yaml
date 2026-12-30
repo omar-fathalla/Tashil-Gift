@@ -22,6 +22,6 @@ tags:
     text: ${PASS}
     label: Type the fixture password
 - scrollUntilVisible:
-    element: "تسجيل الدخول للبوابة"
+    element: "تسجيل الدخول"
     centerElement: true
-- tapOn: "تسجيل الدخول للبوابة"
+- tapOn: "تسجيل الدخول"
