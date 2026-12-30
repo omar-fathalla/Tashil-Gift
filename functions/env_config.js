@@ -50,6 +50,15 @@ function publicSiteOrigin(env = process.env) {
   return `https://${projectId(env)}.web.app`;
 }
 
+/**
+ * TAG-319: site of the invitation links. Its own setting, because
+ * PUBLIC_SITE_ORIGIN also decides where sharePreview reads the page from.
+ */
+function portalInviteOrigin(env = process.env) {
+  const v = String(env.PORTAL_INVITE_ORIGIN || "").trim().replace(/\/+$/, "");
+  return /^https:\/\/[a-z0-9.-]+$/i.test(v) ? v : publicSiteOrigin(env);
+}
+
 const PROD_ALLOWED_ORIGINS = Object.freeze([
   "https://tashil-gift.web.app",
   "https://tashil-gift.firebaseapp.com",
@@ -105,6 +114,7 @@ module.exports = {
   envLabel,
   isDev,
   publicSiteOrigin,
+  portalInviteOrigin,
   wahaProxyAllowedOrigins,
   isWahaProxyOriginAllowed,
   warmMinInstances,

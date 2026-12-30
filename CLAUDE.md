@@ -60,6 +60,7 @@
 | المندوب / العميل | `/c/<slug>` (`/client`, `/promoter`, `/submit`) أو `/e/<eventId>` (`/event`) | جلسة Anonymous تلقائية | رفع فواتير لحملات نشطة للشركة دي، ورؤية فواتيره هو |
 
 * **يوزر الحملة الخاص (TAG-135):** شاشات `/ep/` بتعمل كل الـ queries بفلتر الحملة على السيرفر (`PortalScope` في `features/company_portal/domain/portal_scope.dart`: `events` بالـ `documentId` والباقي بـ `campaignId`)، لأن الـ rules بترفض أي query ممكن يرجّع حملة تانية لما المفتاح `rules_switches/ep_lock` يكون شغال. أي query جديد في البوابة لازم يعدّي من `PortalScope`. ولأن `/ep/<eventId>` مفيهوش slug في الرابط، الشاشة بتاخد الشركة من جلسة البوابة (`PortalScope.portalEvents`)، وجلسة بوابة من غير slug بتاخد خطأ بدل query من غير فلتر؛ الأدمن بس بيقرا `events` من غير فلتر (TAG-146). **TAG-260:** أي استعلام فواتير في شاشات البوابة لازم من `PortalScope.receipts` (الشركة ثم الحملة)، لأن Firestore بيشارك التحميل بين الاستعلامات المتطابقة بس، والترتيب جزء منها. وتبويبات البوابة ما بتتفتحش قبل ما حملات الشركة توصل (أو 10 ثواني من غير رد)، وإلا أول تبويب بيطلب كل فواتير الشركة ويرميها. وفي «الفواتير» اليوم بيدخل في مفتاح الاستعلام بس لو هو جزء من الاستعلام نفسه (السوبر أدمن).
+* **حساب لكل شخص (TAG-319، السيرفر بس لحد دلوقتي):** السوبر أدمن بيعمل لينك دعوة (`portalInvite`، بيظهر مرة واحدة، 7 أيام و20 طلب)، والشخص بيسجّل اسمه ورقمه وكلمة السر من صفحة `/join/<token>` (`portalJoin`، الرقم من دخول Firebase بالموبايل مش من الفورم)، والسوبر أدمن بيوافق (`portalApprovals`). بعدها بيدخل من `partnerPortalLogin` برقمه، بس لو النسخة بتبعت `personSessions: true`، لأن النسخة القديمة هتقفل جلسته مع أول reload. الصلاحية (شركة واحدة في كل token، و`personId`) في الـ custom token بس، وعمرها ما تتحط بـ `setCustomUserClaims`: دخول بالموبايل مباشرة على Firebase لازم يفضل من غير أي صلاحية. `partnerPortalInfo` بيرجّع `person` لصاحب الجلسة بس، وتغيير الباسورد المشترك ما بيأثرش على الأشخاص. App Check إجباري على `portalJoin` بس.
 * الـ claims بتتحط بـ `setUserRole` (super_admin بس) لحسابات الإيميل، وبـ `partnerPortalLogin` لحسابات البوابة (uid شكله `portal_<hash>`، وفيه `credVersion`؛ تغيير الباسورد بيزوّد الـ version فيطرد الجلسات القديمة).
 * البوابات بتشتغل على Firebase app منفصل اسمه `partner-portal` (`lib/core/services/firebase_scope.dart`)، عشان دخول البوابة في تاب ما يمسحش جلسة المندوب الـ anonymous في تاب تاني. في أي كود بيتنادى من البوابة استخدم `scopedFirestore()` / `scopedFunctions()` / الـ providers، مش `FirebaseFirestore.instance`.
 * الجلسة الـ anonymous بتتعمل بس على الروابط العامة (`routeNeedsAnonymousSession`)، مش في زيارات الأدمن.
@@ -202,6 +203,7 @@ Hosting rewrites (`firebase.json`): `/waha/**` ← `wahaProxy`، روابط ال
 | `whatsapp_*` | inbound، status، outbox، sender_links، webhook_config، webhook_campaigns | السيرفر بيكتب |
 | `admins`, `portal_credentials`, `portal_access_logs` | إدارة الدخول | super_admin |
 | `portal_secrets`, `portal_secrets_by_user` | hash باسوردات البوابات (TAG-70) | السيرفر بس، ولا حتى الأدمن |
+| `portal_people`, `portal_people_secrets`, `portal_join_requests`, `portal_invites` | TAG-319: حساب لكل شخص (رقم الموبايل، الحالة، شركاته)، والـ hash، وطلبات التسجيل، ولينكات الدعوة (sha256 بس) | السيرفر بس، ولا حتى السوبر أدمن |
 | `rules_switches/ep_lock` | مفتاح قفل يوزر الحملة الخاص على حملته (TAG-135) | السيرفر بس. لما يكون موجود، الجلسة اللي فيها `lockedEventId` بتوصل لحملتها بس (الحملة ومحتواها، الفواتير، التسويات، المبيعات اليومية بـ `campaignId`)، ومرفوض عليها `marketing_contacts` و`gift_stock_movements` و`portal_access_logs`. بيتعمل بـ `functions/scripts/ep_lock_switch.js --on` بعد ما الـ Hosting الجديد ينزل، و`--off` هو الرجوع. الـ callables التلاتة (`decrementCampaignPrize`، `replaceReceipt`، `updateBranchAllocations`) مقفولة على الحملة من غير المفتاح |
 | `rateLimits`, `loginThrottle` | حماية | السيرفر بس |
 | `receipt_claim_locks/{campaignId}_{branch}_{yyyymmdd}_{trans}` | قفل صرف نفس البون برقمين (TAG-165): `receipts: {receiptId: {kind, pos}}` | السيرفر بس، بيتكتب جوه transaction الصرف |
@@ -454,7 +456,7 @@ Hosting rewrites (`firebase.json`): `/waha/**` ← `wahaProxy`، روابط ال
 
 ## 8. Cloud Functions (`functions/`)
 
-43 دالة منشورة. التفاصيل في `docs/05-cloud-functions.md`. كل الـ callables عليها `enforceAppCheck: true`، `us-central1`، 256MiB.
+47 دالة منشورة. التفاصيل في `docs/05-cloud-functions.md`. كل الـ callables عليها `enforceAppCheck: true`، `us-central1`، 256MiB.
 
 | الدالة | النوع | الدور |
 |---|---|---|
@@ -474,6 +476,8 @@ Hosting rewrites (`firebase.json`): `/waha/**` ← `wahaProxy`، روابط ال
 | `setUserRole` | callable | claims الأدوار (super_admin بس) |
 | `partnerPortalInfo` / `partnerPortalLogin` | callable | بيانات البوابة العامة / الدخول (hash من `portal_secrets`) وإصدار custom token |
 | `setPortalCredentials` | callable (أدمن بس، App Check monitored) | TAG-70: `status` / `set` (باسورد جديد يرجع مرة واحدة، تغيير اليوزر، تفعيل يوزر الحملة) / `disable`، مع `revokeRefreshTokens` |
+| `portalInvite` / `portalApprovals` | callable (`super_admin` بس) | TAG-319: لينكات الدعوة (`create`/`stop`/`list`)، وطلبات الأشخاص وحساباتهم (`list`/`approve`/`reject`/`disable`/`enable`/`resetPassword`) |
+| `portalJoin` | callable عام (App Check إجباري) | TAG-319: صفحة الدعوة (`open`/`submit`/`status`) |
 | `sendWinnerWhatsApp` | callable | رسالة الفائز |
 | `updateWhatsappWebhookConfig` / `manageWhatsappSenderLink` | callable | إعدادات الـ webhook وربط الأرقام |
 | `sharePreview` | HTTP | صفحات OpenGraph |
@@ -578,6 +582,7 @@ feature branch ──PR──► dev ──(version PR)──► release PR ─�
 | `REP_CODE_SECRET` | Secret Manager | HMAC لأكواد الفروع (TAG-270). لازم يكون موجود على المشروع **قبل** نشر الـ functions، وإلا النشر بيفشل. تغييره بيوقف كل الأكواد |
 | `WAHA_BACKEND_URL` | env (افتراضي `https://waha.sw-point.com`) | عنوان WAHA |
 | `TASHIL_ENV`, `PUBLIC_SITE_ORIGIN` | `functions/.env.tashil-gift-dev` | قيم dev غير سرية |
+| `PORTAL_INVITE_ORIGIN` | `functions/.env.<project>` (اختياري) | دومين لينكات الدعوة (TAG-319)، ومن غيره `PUBLIC_SITE_ORIGIN` |
 | `FIREBASE_SERVICE_ACCOUNT_TASHIL_GIFT` | GitHub secret | نشر الإنتاج |
 | `FIREBASE_SERVICE_ACCOUNT_TASHIL_GIFT_DEV` | GitHub secret | نشر dev |
 | `DEV_AUTO_DEPLOY_BACKEND` | GitHub variable | سلوك dev (`DISABLE_PROD_PREVIEW_FALLBACK` مابقاش مستخدم من TAG-27 وينفع يتمسح) |

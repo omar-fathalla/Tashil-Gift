@@ -61,6 +61,20 @@ const LIMITS = {
     { name: "min", windowMs: MINUTE, max: 60 },
     { name: "day", windowMs: DAY, max: 2000 },
   ],
+  // TAG-319: invitation page (open/status), sign-up requests, and the super
+  // admin's people actions.
+  portalJoin: [
+    { name: "min", windowMs: MINUTE, max: 30 },
+    { name: "day", windowMs: DAY, max: 500 },
+  ],
+  portalJoinSubmit: [
+    { name: "min", windowMs: MINUTE, max: 6 },
+    { name: "day", windowMs: DAY, max: 40 },
+  ],
+  portalPeopleAdmin: [
+    { name: "min", windowMs: MINUTE, max: 60 },
+    { name: "day", windowMs: DAY, max: 2000 },
+  ],
   // Winner WhatsApp sends (sendWinnerWhatsApp) per uid/IP and per company.
   branchAlloc: [
     { name: "min", windowMs: MINUTE, max: 20 },
