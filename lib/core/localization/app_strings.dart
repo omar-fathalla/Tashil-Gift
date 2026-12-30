@@ -6192,7 +6192,7 @@ class AppStrings {
       : _t(ar: 'اختيار للفرصة $round', en: 'Pick for #$round', hi: 'मौका $round के लिए चुनें');
 
   // The product company's screens in the phone app (TAG-326).
-  String get phoneIndicators => _t(ar: 'المؤشرات', en: 'Overview', hi: 'सारांश');
+  String get phoneIndicators => _t(ar: 'المؤشرات', en: 'Totals', hi: 'सारांश');
   String get phoneReceipts => _t(ar: 'الفواتير', en: 'Receipts', hi: 'रसीदें');
   String get phoneSales => _t(ar: 'المبيعات', en: 'Sales', hi: 'बिक्री');
   String get phoneBalances => _t(ar: 'الأرصدة', en: 'Balances', hi: 'शेष');

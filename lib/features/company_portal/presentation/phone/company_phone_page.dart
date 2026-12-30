@@ -158,7 +158,11 @@ class _CompanyPhonePageState extends ConsumerState<CompanyPhonePage> with LivePa
   Widget _body(BuildContext context, PhoneText text) {
     final strings = text.strings;
     if (_tab == _tabs.length && _extra == null) {
-      return _list(_settings ? _settingsRows(strings) : _moreRows(strings), padded: false);
+      return _list(
+        _settings ? _settingsRows(strings) : _moreRows(strings),
+        title: _settings ? strings.phoneSettings : null,
+        padded: false,
+      );
     }
     final data = _data;
     if (data == null) {
@@ -184,25 +188,37 @@ class _CompanyPhonePageState extends ConsumerState<CompanyPhonePage> with LivePa
     _eventId ??= events.first.id;
     final event = events.where((e) => e.id == _eventId).firstOrNull;
     final page = _page!;
-    if (_receipt case final receipt?) {
-      return _list([
-        _backRow(strings, strings.phoneReceipt),
-        PhoneReceiptDetails(key: ValueKey(receipt['id']), data: data, receipt: receipt, text: text),
-      ]);
-    }
-    return PullToRefresh(
-      onRefresh: data.refresh,
-      child: _list([
-        if (_extra != null) _backRow(strings, _extraName(strings, page)),
-        _filters(context, data, page, strings),
-        if (!_all && event == null)
-          Padding(
-            padding: const EdgeInsets.all(TashilSpacing.lg),
-            child: RepMessage(strings.phoneCampaignGone, isError: false),
-          )
-        else
-          ..._numbers(data, page, _all ? null : event, text),
-      ]),
+    final receipt = _receipt;
+    // Under an open receipt the list stays, with what was loaded in it.
+    return Stack(
+      children: [
+        Offstage(
+          offstage: receipt != null,
+          child: PullToRefresh(
+            onRefresh: data.refresh,
+            child: _list(
+              [
+                _filters(context, data, page, strings),
+                if (!_all && event == null)
+                  Padding(
+                    padding: const EdgeInsets.all(TashilSpacing.lg),
+                    child: RepMessage(strings.phoneCampaignGone, isError: false),
+                  )
+                else
+                  ..._numbers(data, page, _all ? null : event, text),
+              ],
+              title: _extra == null ? null : _extraName(strings, page),
+            ),
+          ),
+        ),
+        if (receipt != null)
+          _list(
+            [
+              PhoneReceiptDetails(key: ValueKey(receipt['id']), data: data, receipt: receipt, text: text),
+            ],
+            title: strings.phoneReceipt,
+          ),
+      ],
     );
   }
 
@@ -213,20 +229,30 @@ class _CompanyPhonePageState extends ConsumerState<CompanyPhonePage> with LivePa
         ),
       );
 
-  Widget _list(List<Widget> children, {bool padded = true}) => ListView(
-        // Each page has its own place in its list.
-        key: PageStorageKey('phone/$_tab/${_extra?.name}/$_settings/${_receipt?['id']}'),
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: padded ? const EdgeInsets.all(TashilSpacing.page) : EdgeInsets.zero,
-        children: children,
+  /// [title]: a page opened over another one, with the way back above it.
+  Widget _list(List<Widget> children, {String? title, bool padded = true}) => Column(
+        children: [
+          if (title != null) _backRow(title),
+          Expanded(
+            // Not a lazy list: the receipts would be read again each time they
+            // are scrolled out and in.
+            child: SingleChildScrollView(
+              // Each page has its own place in its list.
+              key: PageStorageKey('phone/$_tab/$title'),
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: padded ? const EdgeInsets.all(TashilSpacing.page) : EdgeInsets.zero,
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
+            ),
+          ),
+        ],
       );
 
-  Widget _backRow(AppStrings strings, String title) => Row(
+  Widget _backRow(String title) => Row(
         spacing: TashilSpacing.sm,
         children: [
           IconButton(
             key: const ValueKey('phone_back'),
-            tooltip: strings.phoneBack,
+            tooltip: AppStrings.of(ref).phoneBack,
             onPressed: _back,
             icon: const BackButtonIcon(),
           ),
@@ -363,20 +389,17 @@ class _CompanyPhonePageState extends ConsumerState<CompanyPhonePage> with LivePa
             label: _all ? strings.phoneAllCampaigns : event?.eventName ?? strings.phoneCampaign,
             onPressed: () => _pickCampaign(events, strings),
           ),
-        Row(
-          spacing: TashilSpacing.sm,
-          children: [
-            Expanded(
-              child: _FilterButton(
+        LayoutBuilder(
+          builder: (context, box) {
+            final buttons = [
+              _FilterButton(
                 id: E2eIds.companyBranch,
                 icon: Icons.location_on_outlined,
                 label: _branch?.name ?? strings.portalBranchAll,
                 onPressed: () => _pickBranch(data, strings),
               ),
-            ),
-            if (page.hasDay)
-              Expanded(
-                child: _FilterButton(
+              if (page.hasDay)
+                _FilterButton(
                   id: E2eIds.companyDay,
                   icon: Icons.calendar_today_outlined,
                   label: switch (_day) {
@@ -385,8 +408,11 @@ class _CompanyPhonePageState extends ConsumerState<CompanyPhonePage> with LivePa
                   },
                   onPressed: () => _pickDay(strings),
                 ),
-              ),
-          ],
+            ];
+            return phoneFitsTwo(context, box.maxWidth)
+                ? Row(spacing: TashilSpacing.sm, children: [for (final b in buttons) Expanded(child: b)])
+                : Column(spacing: TashilSpacing.sm, children: buttons);
+          },
         ),
       ],
     );
@@ -518,10 +544,6 @@ class _CompanyPhonePageState extends ConsumerState<CompanyPhonePage> with LivePa
           },
         );
     return [
-      Padding(
-        padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.sm),
-        child: _backRow(strings, strings.phoneSettings),
-      ),
       choice<AppLanguage>(
         strings.repMenuLanguage,
         AppLanguage.values.firstWhere((l) => l.code == lang),

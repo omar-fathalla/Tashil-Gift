@@ -8,7 +8,7 @@ import '../../../../core/localization/app_strings.dart';
 import '../../../client_portal/presentation/widgets/rep_message.dart';
 import '../../domain/company_phone_data.dart';
 
-String phoneNumber(num n) => Bidi.ltr(NumberFormat.decimalPattern('en').format(n is double ? n.round() : n));
+String phoneNumber(num n) => Bidi.ltr(NumberFormat('#,##0.##', 'en').format(n));
 
 /// One number of a page. [money] gets the currency.
 typedef PhoneFigure = ({String label, num value, bool money});
@@ -24,6 +24,9 @@ class PhoneText {
   String figure(PhoneFigure f) => f.money ? money(f.value) : phoneNumber(f.value);
 }
 
+/// Whether two cards or buttons fit next to each other in [width].
+bool phoneFitsTwo(BuildContext context, double width) => width / MediaQuery.textScalerOf(context).scale(1) >= 280;
+
 /// Two cards in a row; one under the other when the text does not fit.
 class PhoneFigureCards extends StatelessWidget {
   const PhoneFigureCards({super.key, required this.figures, required this.text});
@@ -35,18 +38,18 @@ class PhoneFigureCards extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final scale = MediaQuery.textScalerOf(context).scale(1);
     return LayoutBuilder(
       builder: (context, box) {
-        final inRow = box.maxWidth / scale >= 280 ? 2 : 1;
+        final inRow = phoneFitsTwo(context, box.maxWidth) ? 2 : 1;
         final width = (box.maxWidth - TashilSpacing.sm * (inRow - 1)) / inRow;
         return Wrap(
           spacing: TashilSpacing.sm,
           runSpacing: TashilSpacing.sm,
           children: [
-            for (final f in figures)
+            for (final (i, f) in figures.indexed)
               SizedBox(
-                width: width,
+                // The last one of an odd number fills its row.
+                width: i == figures.length - 1 && i.isEven ? box.maxWidth : width,
                 child: Card.filled(
                   margin: EdgeInsets.zero,
                   child: Padding(

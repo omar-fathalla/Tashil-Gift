@@ -1,0 +1,1102 @@
+{
+ "about": "TAG-326: one company campaign with its receipts, and the server's totals of them (docs, made and checked by functions/test/tag326_company_phone_fixture.test.js).",
+ "campaign": {
+  "id": "camp1",
+  "companySlug": "noor",
+  "eventName": "مهرجان النور",
+  "isAllBranches": false,
+  "branchIds": [
+   "fathalla_201",
+   "fathalla_202",
+   "fathalla_242"
+  ],
+  "branchNames": [
+   "فرع سموحة (الإسكندرية)",
+   "فرع سموحة ميني (الإسكندرية)",
+   "فرع أمواج (مطروح / الساحل الشمالي)"
+  ],
+  "allocatedPrizes": [
+   {
+    "giftId": "g1",
+    "name": "كوب",
+    "giftType": "product",
+    "unitValue": 0,
+    "branchId": "fathalla_201",
+    "branchName": "فرع سموحة (الإسكندرية)",
+    "allocatedQuantity": 40,
+    "remainingQuantity": 37
+   },
+   {
+    "giftId": "v50",
+    "name": "فاوتشر 50 جنيه",
+    "giftType": "voucher",
+    "unitValue": 50,
+    "branchId": "fathalla_201",
+    "branchName": "فرع سموحة (الإسكندرية)",
+    "allocatedQuantity": 30,
+    "remainingQuantity": 28
+   },
+   {
+    "giftId": "g1",
+    "name": "كوب",
+    "giftType": "product",
+    "unitValue": 0,
+    "branchId": "fathalla_202",
+    "branchName": "فرع سموحة ميني (الإسكندرية)",
+    "allocatedQuantity": 23,
+    "remainingQuantity": 22
+   },
+   {
+    "giftId": "v100",
+    "name": "فاوتشر 100 جنيه",
+    "giftType": "voucher",
+    "unitValue": 100,
+    "branchId": "fathalla_202",
+    "branchName": "فرع سموحة ميني (الإسكندرية)",
+    "allocatedQuantity": 17,
+    "remainingQuantity": 16
+   },
+   {
+    "giftId": "g1",
+    "name": "كوب",
+    "giftType": "product",
+    "unitValue": 0,
+    "branchId": "fathalla_242",
+    "branchName": "فرع أمواج (مطروح / الساحل الشمالي)",
+    "allocatedQuantity": 11,
+    "remainingQuantity": 11
+   },
+   {
+    "giftId": "v50",
+    "name": "فاوتشر 50 جنيه",
+    "giftType": "voucher",
+    "unitValue": 50,
+    "branchId": "fathalla_242",
+    "branchName": "فرع أمواج (مطروح / الساحل الشمالي)",
+    "allocatedQuantity": 19,
+    "remainingQuantity": 19
+   }
+  ]
+ },
+ "gifts": [
+  {
+   "id": "g1",
+   "giftName": "كوب",
+   "giftType": "product",
+   "unitValue": 0,
+   "companySlug": "noor",
+   "totalQuantity": 200,
+   "availableQuantity": 100
+  },
+  {
+   "id": "v50",
+   "giftName": "فاوتشر 50 جنيه",
+   "giftType": "voucher",
+   "unitValue": 50,
+   "companySlug": "noor",
+   "totalQuantity": 200,
+   "availableQuantity": 100
+  },
+  {
+   "id": "v100",
+   "giftName": "فاوتشر 100 جنيه",
+   "giftType": "voucher",
+   "unitValue": 100,
+   "companySlug": "noor",
+   "totalQuantity": 200,
+   "availableQuantity": 100
+  }
+ ],
+ "receipts": [
+  {
+   "receipt_number": "11/1/201/201226",
+   "status": "accepted",
+   "is_valid": true,
+   "receipt_date": "20/12/2026",
+   "timestamp": "2026-12-20T10:00:00Z",
+   "branch_id": "fathalla_201",
+   "canonical_branch": "فرع سموحة (الإسكندرية)",
+   "store_chain_detected": "فتح الله",
+   "target_company_total": 812.75,
+   "total_value": 843.75,
+   "customerName": "عميل تجربة",
+   "customerPhone": "01000000009",
+   "game_played": true,
+   "extracted_products": [
+    {
+     "name": "شوكولاتة سوبر",
+     "quantity": 3,
+     "price": 135.46,
+     "isTargetCompany": true,
+     "barcode": "6221"
+    },
+    {
+     "name": "بسكويت مغطى",
+     "quantity": 1,
+     "price": 406.38,
+     "isTargetCompany": true,
+     "barcode": "6222"
+    },
+    {
+     "name": "خبز",
+     "quantity": 2,
+     "price": 9,
+     "isTargetCompany": false
+    }
+   ],
+   "claimed_gifts": [
+    {
+     "giftId": "g1",
+     "giftName": "كوب",
+     "giftType": "product",
+     "unitValue": 0,
+     "quantity": 2
+    },
+    {
+     "giftId": "v50",
+     "giftName": "فاوتشر 50 جنيه",
+     "giftType": "voucher",
+     "unitValue": 50,
+     "quantity": 1
+    }
+   ]
+  },
+  {
+   "receipt_number": "12/1/201/211226",
+   "status": "accepted",
+   "is_valid": true,
+   "receipt_date": "21/12/2026",
+   "timestamp": "2026-12-21T10:00:00Z",
+   "branch_id": "fathalla_201",
+   "canonical_branch": "فرع سموحة (الإسكندرية)",
+   "store_chain_detected": "فتح الله",
+   "target_company_total": 350.1,
+   "total_value": 381.1,
+   "customerName": "عميل تجربة",
+   "customerPhone": "01000000009",
+   "game_played": true,
+   "extracted_products": [
+    {
+     "name": "شوكولاتة سوبر",
+     "quantity": 3,
+     "price": 58.35,
+     "isTargetCompany": true,
+     "barcode": "6221"
+    },
+    {
+     "name": "بسكويت مغطى",
+     "quantity": 1,
+     "price": 175.05,
+     "isTargetCompany": true,
+     "barcode": "6222"
+    },
+    {
+     "name": "خبز",
+     "quantity": 2,
+     "price": 9,
+     "isTargetCompany": false
+    }
+   ],
+   "claimed_gifts": [
+    {
+     "giftId": "v50",
+     "giftName": "فاوتشر 50 جنيه",
+     "giftType": "voucher",
+     "unitValue": 50,
+     "quantity": 1
+    }
+   ]
+  },
+  {
+   "receipt_number": "13/1/201/221226",
+   "status": "accepted",
+   "is_valid": true,
+   "receipt_date": "22/12/2026",
+   "timestamp": "2026-12-23T09:00:00Z",
+   "branch_id": "fathalla_201",
+   "canonical_branch": "فرع سموحة (الإسكندرية)",
+   "store_chain_detected": "فتح الله",
+   "target_company_total": 418,
+   "total_value": 449,
+   "customerName": "عميل تجربة",
+   "customerPhone": "01000000009",
+   "game_played": true,
+   "extracted_products": [
+    {
+     "name": "شوكولاتة سوبر",
+     "quantity": 3,
+     "price": 69.67,
+     "isTargetCompany": true,
+     "barcode": "6221"
+    },
+    {
+     "name": "بسكويت مغطى",
+     "quantity": 1,
+     "price": 209,
+     "isTargetCompany": true,
+     "barcode": "6222"
+    },
+    {
+     "name": "خبز",
+     "quantity": 2,
+     "price": 9,
+     "isTargetCompany": false
+    }
+   ],
+   "claimed_gifts": [
+    {
+     "giftId": "g1",
+     "giftName": "كوب",
+     "giftType": "product",
+     "unitValue": 0,
+     "quantity": 1
+    }
+   ]
+  },
+  {
+   "receipt_number": "21/2/202/221226",
+   "status": "accepted",
+   "is_valid": true,
+   "receipt_date": "22/12/2026",
+   "timestamp": "2026-12-22T12:00:00Z",
+   "branch_id": "fathalla_202",
+   "canonical_branch": "فرع سموحة ميني (الإسكندرية)",
+   "store_chain_detected": "فتح الله",
+   "target_company_total": 507,
+   "total_value": 538,
+   "customerName": "عميل تجربة",
+   "customerPhone": "01000000009",
+   "game_played": true,
+   "extracted_products": [
+    {
+     "name": "شوكولاتة سوبر",
+     "quantity": 3,
+     "price": 84.5,
+     "isTargetCompany": true,
+     "barcode": "6221"
+    },
+    {
+     "name": "بسكويت مغطى",
+     "quantity": 1,
+     "price": 253.5,
+     "isTargetCompany": true,
+     "barcode": "6222"
+    },
+    {
+     "name": "خبز",
+     "quantity": 2,
+     "price": 9,
+     "isTargetCompany": false
+    }
+   ],
+   "claimed_gifts": [
+    {
+     "giftId": "v100",
+     "giftName": "فاوتشر 100 جنيه",
+     "giftType": "voucher",
+     "unitValue": 100,
+     "quantity": 1
+    }
+   ]
+  },
+  {
+   "receipt_number": "22/2/202/241226",
+   "status": "accepted",
+   "is_valid": true,
+   "receipt_date": "24/12/2026",
+   "timestamp": "2026-12-24T12:00:00Z",
+   "branch_id": "fathalla_202",
+   "canonical_branch": "فرع سموحة ميني (الإسكندرية)",
+   "store_chain_detected": "فتح الله",
+   "target_company_total": 601,
+   "total_value": 632,
+   "customerName": "عميل تجربة",
+   "customerPhone": "01000000009",
+   "game_played": true,
+   "extracted_products": [
+    {
+     "name": "شوكولاتة سوبر",
+     "quantity": 3,
+     "price": 100.17,
+     "isTargetCompany": true,
+     "barcode": "6221"
+    },
+    {
+     "name": "بسكويت مغطى",
+     "quantity": 1,
+     "price": 300.5,
+     "isTargetCompany": true,
+     "barcode": "6222"
+    },
+    {
+     "name": "خبز",
+     "quantity": 2,
+     "price": 9,
+     "isTargetCompany": false
+    }
+   ],
+   "claimed_gifts": [
+    {
+     "giftId": "g1",
+     "giftName": "كوب",
+     "giftType": "product",
+     "unitValue": 0,
+     "quantity": 1
+    }
+   ]
+  },
+  {
+   "receipt_number": "23/2/202/241226",
+   "status": "rejected",
+   "is_valid": false,
+   "receipt_date": "24/12/2026",
+   "timestamp": "2026-12-24T13:00:00Z",
+   "branch_id": "fathalla_202",
+   "canonical_branch": "فرع سموحة ميني (الإسكندرية)",
+   "store_chain_detected": "فتح الله",
+   "target_company_total": 120,
+   "total_value": 151,
+   "customerName": "عميل تجربة",
+   "customerPhone": "01000000009",
+   "game_played": false,
+   "extracted_products": [
+    {
+     "name": "شوكولاتة سوبر",
+     "quantity": 3,
+     "price": 20,
+     "isTargetCompany": true,
+     "barcode": "6221"
+    },
+    {
+     "name": "بسكويت مغطى",
+     "quantity": 1,
+     "price": 60,
+     "isTargetCompany": true,
+     "barcode": "6222"
+    },
+    {
+     "name": "خبز",
+     "quantity": 2,
+     "price": 9,
+     "isTargetCompany": false
+    }
+   ],
+   "claimed_gifts": [],
+   "rejection_reason": "إجمالي منتجات العرض أقل من الحد الأدنى"
+  },
+  {
+   "receipt_number": "31/1/242/231226",
+   "status": "accepted",
+   "is_valid": true,
+   "receipt_date": "23/12/2026",
+   "timestamp": "2026-12-23T12:00:00Z",
+   "branch_id": "fathalla_242",
+   "canonical_branch": "فرع أمواج (مطروح / الساحل الشمالي)",
+   "store_chain_detected": "فتح الله",
+   "target_company_total": 455.5,
+   "total_value": 486.5,
+   "customerName": "عميل تجربة",
+   "customerPhone": "01000000009",
+   "game_played": true,
+   "extracted_products": [
+    {
+     "name": "شوكولاتة سوبر",
+     "quantity": 3,
+     "price": 75.92,
+     "isTargetCompany": true,
+     "barcode": "6221"
+    },
+    {
+     "name": "بسكويت مغطى",
+     "quantity": 1,
+     "price": 227.75,
+     "isTargetCompany": true,
+     "barcode": "6222"
+    },
+    {
+     "name": "خبز",
+     "quantity": 2,
+     "price": 9,
+     "isTargetCompany": false
+    }
+   ],
+   "claimed_gifts": [],
+   "prize_won": "فاوتشر 50 جنيه"
+  },
+  {
+   "receipt_number": "41/1",
+   "status": "accepted",
+   "is_valid": true,
+   "receipt_date": "23/12/2026",
+   "timestamp": "2026-12-23T14:00:00Z",
+   "branch_id": "",
+   "canonical_branch": "",
+   "store_chain_detected": "فتح الله",
+   "target_company_total": 777,
+   "total_value": 808,
+   "customerName": "عميل تجربة",
+   "customerPhone": "01000000009",
+   "game_played": true,
+   "extracted_products": [
+    {
+     "name": "شوكولاتة سوبر",
+     "quantity": 3,
+     "price": 129.5,
+     "isTargetCompany": true,
+     "barcode": "6221"
+    },
+    {
+     "name": "بسكويت مغطى",
+     "quantity": 1,
+     "price": 388.5,
+     "isTargetCompany": true,
+     "barcode": "6222"
+    },
+    {
+     "name": "خبز",
+     "quantity": 2,
+     "price": 9,
+     "isTargetCompany": false
+    }
+   ],
+   "claimed_gifts": [
+    {
+     "giftId": "g1",
+     "giftName": "كوب",
+     "giftType": "product",
+     "unitValue": 0,
+     "quantity": 1
+    }
+   ],
+   "branch_detected": "فرع بعيد"
+  }
+ ],
+ "docs": {
+  "v2_camp1_fathalla_201_2026-12-20": {
+   "receiptsCount": 1,
+   "invoicesCount": 1,
+   "rejectedCount": 0,
+   "totalSalesAmount": 812.75,
+   "totalUnits": 6,
+   "totalGiftsCount": 3,
+   "totalVouchersValue": 50,
+   "acceptedDurationSum": 0,
+   "acceptedDurationCount": 0,
+   "rejectedDurationSum": 0,
+   "rejectedDurationCount": 0,
+   "gifts": [
+    {
+     "key": "g1",
+     "giftId": "g1",
+     "name": "كوب",
+     "type": "gift",
+     "unitValue": 0,
+     "count": 2,
+     "totalValue": 0,
+     "rows": 1
+    },
+    {
+     "key": "v50",
+     "giftId": "v50",
+     "name": "فاوتشر 50 جنيه",
+     "type": "voucher",
+     "unitValue": 50,
+     "count": 1,
+     "totalValue": 50,
+     "rows": 1
+    }
+   ],
+   "products": [
+    {
+     "name": "بسكويت مغطى",
+     "barcode": "6222",
+     "isTarget": true,
+     "quantity": 1,
+     "totalSales": 406.38,
+     "rows": 1
+    },
+    {
+     "name": "خبز",
+     "barcode": "",
+     "isTarget": false,
+     "quantity": 2,
+     "totalSales": 18,
+     "rows": 1
+    },
+    {
+     "name": "شوكولاتة سوبر",
+     "barcode": "6221",
+     "isTarget": true,
+     "quantity": 3,
+     "totalSales": 406.38,
+     "rows": 1
+    }
+   ],
+   "chains": [
+    {
+     "name": "فتح الله",
+     "invoicesCount": 1,
+     "totalSalesAmount": 812.75,
+     "rows": 1
+    }
+   ],
+   "schema": 2,
+   "dayType": "receipt",
+   "dateStr": "2026-12-20",
+   "campaignId": "camp1",
+   "companySlug": "noor",
+   "branchKey": "fathalla_201",
+   "branchId": "fathalla_201",
+   "branchName": "فرع سموحة (الإسكندرية)"
+  },
+  "v2u_camp1_fathalla_201_2026-12-20": {
+   "receiptsCount": 1,
+   "invoicesCount": 1,
+   "rejectedCount": 0,
+   "totalSalesAmount": 812.75,
+   "totalUnits": 6,
+   "totalGiftsCount": 3,
+   "totalVouchersValue": 50,
+   "acceptedDurationSum": 0,
+   "acceptedDurationCount": 0,
+   "rejectedDurationSum": 0,
+   "rejectedDurationCount": 0,
+   "schema": 2,
+   "dayType": "upload",
+   "dateStr": "2026-12-20",
+   "campaignId": "camp1",
+   "companySlug": "noor",
+   "branchKey": "fathalla_201",
+   "branchId": "fathalla_201",
+   "branchName": "فرع سموحة (الإسكندرية)"
+  },
+  "v2_camp1_fathalla_201_2026-12-21": {
+   "receiptsCount": 1,
+   "invoicesCount": 1,
+   "rejectedCount": 0,
+   "totalSalesAmount": 350.1,
+   "totalUnits": 6,
+   "totalGiftsCount": 1,
+   "totalVouchersValue": 50,
+   "acceptedDurationSum": 0,
+   "acceptedDurationCount": 0,
+   "rejectedDurationSum": 0,
+   "rejectedDurationCount": 0,
+   "gifts": [
+    {
+     "key": "v50",
+     "giftId": "v50",
+     "name": "فاوتشر 50 جنيه",
+     "type": "voucher",
+     "unitValue": 50,
+     "count": 1,
+     "totalValue": 50,
+     "rows": 1
+    }
+   ],
+   "products": [
+    {
+     "name": "بسكويت مغطى",
+     "barcode": "6222",
+     "isTarget": true,
+     "quantity": 1,
+     "totalSales": 175.05,
+     "rows": 1
+    },
+    {
+     "name": "خبز",
+     "barcode": "",
+     "isTarget": false,
+     "quantity": 2,
+     "totalSales": 18,
+     "rows": 1
+    },
+    {
+     "name": "شوكولاتة سوبر",
+     "barcode": "6221",
+     "isTarget": true,
+     "quantity": 3,
+     "totalSales": 175.05,
+     "rows": 1
+    }
+   ],
+   "chains": [
+    {
+     "name": "فتح الله",
+     "invoicesCount": 1,
+     "totalSalesAmount": 350.1,
+     "rows": 1
+    }
+   ],
+   "schema": 2,
+   "dayType": "receipt",
+   "dateStr": "2026-12-21",
+   "campaignId": "camp1",
+   "companySlug": "noor",
+   "branchKey": "fathalla_201",
+   "branchId": "fathalla_201",
+   "branchName": "فرع سموحة (الإسكندرية)"
+  },
+  "v2u_camp1_fathalla_201_2026-12-21": {
+   "receiptsCount": 1,
+   "invoicesCount": 1,
+   "rejectedCount": 0,
+   "totalSalesAmount": 350.1,
+   "totalUnits": 6,
+   "totalGiftsCount": 1,
+   "totalVouchersValue": 50,
+   "acceptedDurationSum": 0,
+   "acceptedDurationCount": 0,
+   "rejectedDurationSum": 0,
+   "rejectedDurationCount": 0,
+   "schema": 2,
+   "dayType": "upload",
+   "dateStr": "2026-12-21",
+   "campaignId": "camp1",
+   "companySlug": "noor",
+   "branchKey": "fathalla_201",
+   "branchId": "fathalla_201",
+   "branchName": "فرع سموحة (الإسكندرية)"
+  },
+  "v2_camp1_fathalla_201_2026-12-22": {
+   "receiptsCount": 1,
+   "invoicesCount": 1,
+   "rejectedCount": 0,
+   "totalSalesAmount": 418,
+   "totalUnits": 6,
+   "totalGiftsCount": 1,
+   "totalVouchersValue": 0,
+   "acceptedDurationSum": 0,
+   "acceptedDurationCount": 0,
+   "rejectedDurationSum": 0,
+   "rejectedDurationCount": 0,
+   "gifts": [
+    {
+     "key": "g1",
+     "giftId": "g1",
+     "name": "كوب",
+     "type": "gift",
+     "unitValue": 0,
+     "count": 1,
+     "totalValue": 0,
+     "rows": 1
+    }
+   ],
+   "products": [
+    {
+     "name": "بسكويت مغطى",
+     "barcode": "6222",
+     "isTarget": true,
+     "quantity": 1,
+     "totalSales": 209,
+     "rows": 1
+    },
+    {
+     "name": "خبز",
+     "barcode": "",
+     "isTarget": false,
+     "quantity": 2,
+     "totalSales": 18,
+     "rows": 1
+    },
+    {
+     "name": "شوكولاتة سوبر",
+     "barcode": "6221",
+     "isTarget": true,
+     "quantity": 3,
+     "totalSales": 209.01,
+     "rows": 1
+    }
+   ],
+   "chains": [
+    {
+     "name": "فتح الله",
+     "invoicesCount": 1,
+     "totalSalesAmount": 418,
+     "rows": 1
+    }
+   ],
+   "schema": 2,
+   "dayType": "receipt",
+   "dateStr": "2026-12-22",
+   "campaignId": "camp1",
+   "companySlug": "noor",
+   "branchKey": "fathalla_201",
+   "branchId": "fathalla_201",
+   "branchName": "فرع سموحة (الإسكندرية)"
+  },
+  "v2u_camp1_fathalla_201_2026-12-23": {
+   "receiptsCount": 1,
+   "invoicesCount": 1,
+   "rejectedCount": 0,
+   "totalSalesAmount": 418,
+   "totalUnits": 6,
+   "totalGiftsCount": 1,
+   "totalVouchersValue": 0,
+   "acceptedDurationSum": 0,
+   "acceptedDurationCount": 0,
+   "rejectedDurationSum": 0,
+   "rejectedDurationCount": 0,
+   "schema": 2,
+   "dayType": "upload",
+   "dateStr": "2026-12-23",
+   "campaignId": "camp1",
+   "companySlug": "noor",
+   "branchKey": "fathalla_201",
+   "branchId": "fathalla_201",
+   "branchName": "فرع سموحة (الإسكندرية)"
+  },
+  "v2_camp1_fathalla_202_2026-12-22": {
+   "receiptsCount": 1,
+   "invoicesCount": 1,
+   "rejectedCount": 0,
+   "totalSalesAmount": 507,
+   "totalUnits": 6,
+   "totalGiftsCount": 1,
+   "totalVouchersValue": 100,
+   "acceptedDurationSum": 0,
+   "acceptedDurationCount": 0,
+   "rejectedDurationSum": 0,
+   "rejectedDurationCount": 0,
+   "gifts": [
+    {
+     "key": "v100",
+     "giftId": "v100",
+     "name": "فاوتشر 100 جنيه",
+     "type": "voucher",
+     "unitValue": 100,
+     "count": 1,
+     "totalValue": 100,
+     "rows": 1
+    }
+   ],
+   "products": [
+    {
+     "name": "بسكويت مغطى",
+     "barcode": "6222",
+     "isTarget": true,
+     "quantity": 1,
+     "totalSales": 253.5,
+     "rows": 1
+    },
+    {
+     "name": "خبز",
+     "barcode": "",
+     "isTarget": false,
+     "quantity": 2,
+     "totalSales": 18,
+     "rows": 1
+    },
+    {
+     "name": "شوكولاتة سوبر",
+     "barcode": "6221",
+     "isTarget": true,
+     "quantity": 3,
+     "totalSales": 253.5,
+     "rows": 1
+    }
+   ],
+   "chains": [
+    {
+     "name": "فتح الله",
+     "invoicesCount": 1,
+     "totalSalesAmount": 507,
+     "rows": 1
+    }
+   ],
+   "schema": 2,
+   "dayType": "receipt",
+   "dateStr": "2026-12-22",
+   "campaignId": "camp1",
+   "companySlug": "noor",
+   "branchKey": "fathalla_202",
+   "branchId": "fathalla_202",
+   "branchName": "فرع سموحة ميني (الإسكندرية)"
+  },
+  "v2u_camp1_fathalla_202_2026-12-22": {
+   "receiptsCount": 1,
+   "invoicesCount": 1,
+   "rejectedCount": 0,
+   "totalSalesAmount": 507,
+   "totalUnits": 6,
+   "totalGiftsCount": 1,
+   "totalVouchersValue": 100,
+   "acceptedDurationSum": 0,
+   "acceptedDurationCount": 0,
+   "rejectedDurationSum": 0,
+   "rejectedDurationCount": 0,
+   "schema": 2,
+   "dayType": "upload",
+   "dateStr": "2026-12-22",
+   "campaignId": "camp1",
+   "companySlug": "noor",
+   "branchKey": "fathalla_202",
+   "branchId": "fathalla_202",
+   "branchName": "فرع سموحة ميني (الإسكندرية)"
+  },
+  "v2_camp1_fathalla_202_2026-12-24": {
+   "receiptsCount": 2,
+   "invoicesCount": 1,
+   "rejectedCount": 1,
+   "totalSalesAmount": 601,
+   "totalUnits": 6,
+   "totalGiftsCount": 1,
+   "totalVouchersValue": 0,
+   "acceptedDurationSum": 0,
+   "acceptedDurationCount": 0,
+   "rejectedDurationSum": 0,
+   "rejectedDurationCount": 0,
+   "gifts": [
+    {
+     "key": "g1",
+     "giftId": "g1",
+     "name": "كوب",
+     "type": "gift",
+     "unitValue": 0,
+     "count": 1,
+     "totalValue": 0,
+     "rows": 1
+    }
+   ],
+   "products": [
+    {
+     "name": "بسكويت مغطى",
+     "barcode": "6222",
+     "isTarget": true,
+     "quantity": 1,
+     "totalSales": 300.5,
+     "rows": 1
+    },
+    {
+     "name": "خبز",
+     "barcode": "",
+     "isTarget": false,
+     "quantity": 2,
+     "totalSales": 18,
+     "rows": 1
+    },
+    {
+     "name": "شوكولاتة سوبر",
+     "barcode": "6221",
+     "isTarget": true,
+     "quantity": 3,
+     "totalSales": 300.51,
+     "rows": 1
+    }
+   ],
+   "chains": [
+    {
+     "name": "فتح الله",
+     "invoicesCount": 1,
+     "totalSalesAmount": 601,
+     "rows": 1
+    }
+   ],
+   "schema": 2,
+   "dayType": "receipt",
+   "dateStr": "2026-12-24",
+   "campaignId": "camp1",
+   "companySlug": "noor",
+   "branchKey": "fathalla_202",
+   "branchId": "fathalla_202",
+   "branchName": "فرع سموحة ميني (الإسكندرية)"
+  },
+  "v2u_camp1_fathalla_202_2026-12-24": {
+   "receiptsCount": 2,
+   "invoicesCount": 1,
+   "rejectedCount": 1,
+   "totalSalesAmount": 601,
+   "totalUnits": 6,
+   "totalGiftsCount": 1,
+   "totalVouchersValue": 0,
+   "acceptedDurationSum": 0,
+   "acceptedDurationCount": 0,
+   "rejectedDurationSum": 0,
+   "rejectedDurationCount": 0,
+   "schema": 2,
+   "dayType": "upload",
+   "dateStr": "2026-12-24",
+   "campaignId": "camp1",
+   "companySlug": "noor",
+   "branchKey": "fathalla_202",
+   "branchId": "fathalla_202",
+   "branchName": "فرع سموحة ميني (الإسكندرية)"
+  },
+  "v2_camp1_fathalla_242_2026-12-23": {
+   "receiptsCount": 1,
+   "invoicesCount": 1,
+   "rejectedCount": 0,
+   "totalSalesAmount": 455.5,
+   "totalUnits": 6,
+   "totalGiftsCount": 1,
+   "totalVouchersValue": 50,
+   "acceptedDurationSum": 0,
+   "acceptedDurationCount": 0,
+   "rejectedDurationSum": 0,
+   "rejectedDurationCount": 0,
+   "gifts": [
+    {
+     "key": "فاوتشر 50 جنيه",
+     "giftId": "",
+     "name": "فاوتشر 50 جنيه",
+     "type": "voucher",
+     "unitValue": 50,
+     "count": 1,
+     "totalValue": 50,
+     "rows": 1
+    }
+   ],
+   "products": [
+    {
+     "name": "بسكويت مغطى",
+     "barcode": "6222",
+     "isTarget": true,
+     "quantity": 1,
+     "totalSales": 227.75,
+     "rows": 1
+    },
+    {
+     "name": "خبز",
+     "barcode": "",
+     "isTarget": false,
+     "quantity": 2,
+     "totalSales": 18,
+     "rows": 1
+    },
+    {
+     "name": "شوكولاتة سوبر",
+     "barcode": "6221",
+     "isTarget": true,
+     "quantity": 3,
+     "totalSales": 227.76,
+     "rows": 1
+    }
+   ],
+   "chains": [
+    {
+     "name": "فتح الله",
+     "invoicesCount": 1,
+     "totalSalesAmount": 455.5,
+     "rows": 1
+    }
+   ],
+   "schema": 2,
+   "dayType": "receipt",
+   "dateStr": "2026-12-23",
+   "campaignId": "camp1",
+   "companySlug": "noor",
+   "branchKey": "fathalla_242",
+   "branchId": "fathalla_242",
+   "branchName": "فرع أمواج (مطروح / الساحل الشمالي)"
+  },
+  "v2u_camp1_fathalla_242_2026-12-23": {
+   "receiptsCount": 1,
+   "invoicesCount": 1,
+   "rejectedCount": 0,
+   "totalSalesAmount": 455.5,
+   "totalUnits": 6,
+   "totalGiftsCount": 1,
+   "totalVouchersValue": 50,
+   "acceptedDurationSum": 0,
+   "acceptedDurationCount": 0,
+   "rejectedDurationSum": 0,
+   "rejectedDurationCount": 0,
+   "schema": 2,
+   "dayType": "upload",
+   "dateStr": "2026-12-23",
+   "campaignId": "camp1",
+   "companySlug": "noor",
+   "branchKey": "fathalla_242",
+   "branchId": "fathalla_242",
+   "branchName": "فرع أمواج (مطروح / الساحل الشمالي)"
+  },
+  "v2_camp1_unknown_2026-12-23": {
+   "receiptsCount": 1,
+   "invoicesCount": 1,
+   "rejectedCount": 0,
+   "totalSalesAmount": 777,
+   "totalUnits": 6,
+   "totalGiftsCount": 1,
+   "totalVouchersValue": 0,
+   "acceptedDurationSum": 0,
+   "acceptedDurationCount": 0,
+   "rejectedDurationSum": 0,
+   "rejectedDurationCount": 0,
+   "gifts": [
+    {
+     "key": "g1",
+     "giftId": "g1",
+     "name": "كوب",
+     "type": "gift",
+     "unitValue": 0,
+     "count": 1,
+     "totalValue": 0,
+     "rows": 1
+    }
+   ],
+   "products": [
+    {
+     "name": "بسكويت مغطى",
+     "barcode": "6222",
+     "isTarget": true,
+     "quantity": 1,
+     "totalSales": 388.5,
+     "rows": 1
+    },
+    {
+     "name": "خبز",
+     "barcode": "",
+     "isTarget": false,
+     "quantity": 2,
+     "totalSales": 18,
+     "rows": 1
+    },
+    {
+     "name": "شوكولاتة سوبر",
+     "barcode": "6221",
+     "isTarget": true,
+     "quantity": 3,
+     "totalSales": 388.5,
+     "rows": 1
+    }
+   ],
+   "chains": [
+    {
+     "name": "فتح الله",
+     "invoicesCount": 1,
+     "totalSalesAmount": 777,
+     "rows": 1
+    }
+   ],
+   "schema": 2,
+   "dayType": "receipt",
+   "dateStr": "2026-12-23",
+   "campaignId": "camp1",
+   "companySlug": "noor",
+   "branchKey": "unknown",
+   "branchId": "",
+   "branchName": ""
+  },
+  "v2u_camp1_unknown_2026-12-23": {
+   "receiptsCount": 1,
+   "invoicesCount": 1,
+   "rejectedCount": 0,
+   "totalSalesAmount": 777,
+   "totalUnits": 6,
+   "totalGiftsCount": 1,
+   "totalVouchersValue": 0,
+   "acceptedDurationSum": 0,
+   "acceptedDurationCount": 0,
+   "rejectedDurationSum": 0,
+   "rejectedDurationCount": 0,
+   "schema": 2,
+   "dayType": "upload",
+   "dateStr": "2026-12-23",
+   "campaignId": "camp1",
+   "companySlug": "noor",
+   "branchKey": "unknown",
+   "branchId": "",
+   "branchName": ""
+  }
+ }
+}
