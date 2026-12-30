@@ -9,6 +9,7 @@ import '../localization/locale_provider.dart';
 import '../localization/app_strings.dart';
 import '../services/e2e_semantics.dart';
 import 'm3_action_menu.dart';
+import 'admin_scope.dart';
 import 'rep_app_scope.dart';
 import 'tashil_gift_logo.dart';
 
@@ -100,6 +101,10 @@ class SwitchPointHeader extends ConsumerWidget implements PreferredSizeWidget {
     final activeCountry = ref.watch(activeCountryProvider);
     final isAr = ref.isArabic;
 
+    final admin = AdminScope.of(context);
+    final subtitleStyle = theme.textTheme.bodySmall
+        ?.copyWith(color: colorScheme.onSurfaceVariant);
+
     if (RepAppScope.of(context)) {
       return _buildRepAppHeader(context, AppStrings.of(ref));
     }
@@ -112,7 +117,7 @@ class SwitchPointHeader extends ConsumerWidget implements PreferredSizeWidget {
             height: 60,
             decoration: BoxDecoration(
               color: colorScheme.surfaceContainerLow,
-              border: Border(
+              border: admin ? null : Border(
                 bottom: BorderSide(
                   color: colorScheme.outlineVariant.withValues(alpha: 0.6),
                   width: 1,
@@ -145,7 +150,7 @@ class SwitchPointHeader extends ConsumerWidget implements PreferredSizeWidget {
                               Text(
                                 SwitchPointInfo.platformName,
                                 overflow: TextOverflow.ellipsis,
-                                style: GoogleFonts.cairo(
+                                style: admin ? theme.textTheme.titleMedium : GoogleFonts.cairo(
                                   fontSize: 15.5,
                                   fontWeight: FontWeight.bold,
                                   color: colorScheme.primary,
@@ -159,7 +164,7 @@ class SwitchPointHeader extends ConsumerWidget implements PreferredSizeWidget {
                                       'System Admins & Promoters Login Portal',
                                   overflow: TextOverflow.ellipsis,
                                   maxLines: 1,
-                                  style: GoogleFonts.cairo(
+                                  style: admin ? subtitleStyle : GoogleFonts.cairo(
                                     fontSize: 10.5,
                                     fontWeight: FontWeight.w600,
                                     color: colorScheme.onSurfaceVariant,
@@ -242,7 +247,7 @@ class SwitchPointHeader extends ConsumerWidget implements PreferredSizeWidget {
         height: 64,
         decoration: BoxDecoration(
           color: colorScheme.surfaceContainerLow,
-          border: Border(
+          border: admin ? null : Border(
             bottom: BorderSide(
               color: colorScheme.outlineVariant.withValues(alpha: 0.6),
               width: 1,
@@ -272,7 +277,7 @@ class SwitchPointHeader extends ConsumerWidget implements PreferredSizeWidget {
                           Text(
                             SwitchPointInfo.platformName,
                             overflow: TextOverflow.ellipsis,
-                            style: GoogleFonts.cairo(
+                            style: admin ? theme.textTheme.titleLarge : GoogleFonts.cairo(
                               fontSize: 18,
                               fontWeight: FontWeight.w800,
                               color: colorScheme.primary,
@@ -286,7 +291,7 @@ class SwitchPointHeader extends ConsumerWidget implements PreferredSizeWidget {
                                   'System Admins & Promoters Login Portal',
                               overflow: TextOverflow.ellipsis,
                               maxLines: 1,
-                              style: GoogleFonts.cairo(
+                              style: admin ? subtitleStyle : GoogleFonts.cairo(
                                 fontSize: 11.5,
                                 fontWeight: FontWeight.w600,
                                 color: colorScheme.onSurfaceVariant,
@@ -608,7 +613,7 @@ class SwitchPointFooter extends StatelessWidget {
         width: double.infinity,
         decoration: BoxDecoration(
           color: colorScheme.surfaceContainerLow,
-          border: Border(
+          border: AdminScope.of(context) ? null : Border(
             top: BorderSide(
               color: colorScheme.outlineVariant.withValues(alpha: 0.6),
               width: 1,

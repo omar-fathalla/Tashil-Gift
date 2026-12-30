@@ -387,6 +387,8 @@ Hosting rewrites (`firebase.json`): `/waha/**` ← `wahaProxy`، روابط ال
 
 ترتيب القايمة من `_railTabs`، ورقم التبويب مش هو مكانه في القايمة.
 
+**شكل لوحة الأدمن (TAG-331):** ناحية الأدمن كلها (اللوحة ودخول الأدمن) جوه `AdminTheme` (`core/theme/admin_theme.dart`): نفس بنفسجي أبلكيشن المناديب ولوجوه وأشكال الـ M3 kit، فاتح وغامق. البوابات ولينك المندوب بلونهم القديم. (1) صفحة جديدة من الأدمن تتفتح بـ `adminRoute(...)` مش `MaterialPageRoute`، لأن الصفحة العادية بتطلع فوق الـ theme وترجع زيتوني؛ المعاينات التلاتة بس (المندوب والبوابتين) عادية عن قصد، و`test/tag331_admin_theme_test.dart` بيفشل على أي واحدة زيادة. النوافذ والقوايم بتاخد الشكل لوحدها. (2) شاشة أو widget مشترك مع البوابات (`InvoicesLogScreen`، `CampaignReportsScreen`، `SwitchPointHeader`، `M3ConnectedButtonGroup`...) بيسأل `AdminScope.of(context)` قبل أي تغيير في الشكل، ومن غيره بيفضل زي ما هو. (3) الألوان والخطوط من الـ theme، من غير hex ولا `fontSize`. عنوان أي شاشة أدمن من `AdminPageHeader`.
+
 * **تبويب الحملات (0)** — كروت كل الحملات (فلترة بالحالة وعدّادات)، إنشاء حملة، المسودات (`CampaignDraftsSheet`). كل كارت: الفروع، الـ slug، الحد الأدنى، الفترة، عدد الأصناف، نسخ البرومبت، نسخ الروابط الثلاثة، معاينة حية لكل بوابة، `PortalCredentialsDialog` (يوزرات البوابات + كارت WhatsApp جاهز للإرسال)، تعديل (`CreateEventScreen(eventToEdit)`)، `VoucherSerialsManagementDialog` (سجل أرقام كروت الفواتشر وإعادة تعيينها)، وحذف الحملة (وبعدها مسح `content/` best effort).
 
 * **`CreateEventScreen`** (إنشاء/تعديل حملة، ~10k سطر). الأقسام بالترتيب:
