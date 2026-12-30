@@ -8,7 +8,7 @@
  *  repAccess           `activate` (branch + code) links the phone's anonymous
  *                      uid to the code; `status` says if it still is.
  *  setRepBranchCode    super_admin only: status / create / createMissing /
- *                      disable / setDefaultChain.
+ *                      disable / disableAll / setDefaultChain.
  *
  * A code names the phone and lets us switch it off. It gives no extra access
  * and never decides a receipt's branch, acceptance, stock or gift.
@@ -57,7 +57,7 @@ const BRANCH_WARN_EVERY = 20; // wrong codes on one branch in an hour, log only
 const BRANCH_WARN_WINDOW_MS = 60 * MINUTE;
 
 const CODE_LENGTH = 8;
-const CREATE_PARALLEL = 5;
+const WRITE_PARALLEL = 5;
 const IN_MAX = 30; // values in one Firestore `in` filter
 
 const s = (v) => (v == null ? "" : String(v).trim());
@@ -206,6 +206,7 @@ function runningCampaigns(branches, events) {
       id,
       slug,
       name: s(d.targetCompany),
+      title: s(d.eventName),
       keys: new Set(branchesForEvent(branches, {
         retailChainId: d.retailChainId,
         branchIds: Array.isArray(d.branchIds) ? d.branchIds : [],
@@ -555,7 +556,9 @@ async function adminStatus(db, data, now) {
     };
   }));
   rows.sort((a, b) => byName(a.name, b.name));
-  return { defaultChainId, chains: list, chainId, companies, companySlug, rows };
+  // Names only: the page shows what the codes are for before making them.
+  const running = mineOnly.filter((c) => c.title && mine.some((g) => runsIn(c, g))).map((c) => c.title);
+  return { defaultChainId, chains: list, chainId, companies, companySlug, campaigns: running, rows };
 }
 
 /** The company the page works on; its codes only are touched. */
@@ -645,18 +648,18 @@ async function createMissing(db, data, ctx) {
       }
     }
   };
-  await Promise.all(Array.from({ length: CREATE_PARALLEL }, worker));
+  await Promise.all(Array.from({ length: WRITE_PARALLEL }, worker));
   codes.sort((a, b) => byName(a.name, b.name));
   return { codes, failed };
 }
 
-async function disable(db, data, { by, now }) {
-  const slug = cleanSlug(data.companySlug);
-  if (!slug) throw new HttpsError("invalid-argument", "companySlug is required.");
-  const group = await findGroup(db, data.branchId);
-  await db.runTransaction(async (tx) => {
-    for (const a of await readGroupAccess(tx, db, group)) {
-      if (a.data.companySlug !== slug) continue;
+/** Stops the codes of [slug] in [group] and signs their phones out; false when
+ * [onlyActive] and none works any more. */
+function stopGroup(db, group, slug, { by, now, onlyActive = false }) {
+  return db.runTransaction(async (tx) => {
+    const docs = (await readGroupAccess(tx, db, group)).filter((a) => a.data.companySlug === slug);
+    if (onlyActive && codeState(docs) !== "active") return false;
+    for (const a of docs) {
       tx.update(a.ref, {
         status: "disabled",
         sessionEpoch: (Number(a.data.sessionEpoch) || 0) + 1,
@@ -664,8 +667,39 @@ async function disable(db, data, { by, now }) {
         updatedBy: by,
       });
     }
+    return true;
   });
+}
+
+async function disable(db, data, ctx) {
+  const slug = cleanSlug(data.companySlug);
+  if (!slug) throw new HttpsError("invalid-argument", "companySlug is required.");
+  await stopGroup(db, await findGroup(db, data.branchId), slug, ctx);
   return { ok: true };
+}
+
+/** TAG-380: every working code of one company in one chain. */
+async function disableAll(db, data, ctx) {
+  const slug = cleanSlug(data.companySlug);
+  const chainId = cleanId(data.chainId);
+  if (!slug || !chainId) throw new HttpsError("invalid-argument", "chainId and companySlug are required.");
+  const [branches, access] = await Promise.all([readBranches(db), readAccess(db)]);
+  const todo = branchGroups(branches).filter((g) => lower(g.chosen.data.retailChainId) === lower(chainId)
+    && codeState(accessOf(g, access, slug)) === "active");
+  let stopped = 0;
+  let failed = 0;
+  const worker = async () => {
+    for (let g = todo.shift(); g; g = todo.shift()) {
+      try {
+        if (await stopGroup(db, g, slug, { ...ctx, onlyActive: true })) stopped++;
+      } catch (e) {
+        failed++;
+        logger.error("rep branch code not stopped", { branchId: g.chosen.id, code: e && e.code });
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: WRITE_PARALLEL }, worker));
+  return { stopped, failed };
 }
 
 async function setDefaultChain(db, data, { by, now }) {
@@ -697,6 +731,7 @@ async function setRepBranchCodeHandler(db, request, { secret, now = Date.now(), 
     }
     case "createMissing": result = await createMissing(db, data, ctx); break;
     case "disable": result = await disable(db, data, ctx); break;
+    case "disableAll": result = await disableAll(db, data, ctx); break;
     case "setDefaultChain": result = await setDefaultChain(db, data, ctx); break;
     default: throw new HttpsError("invalid-argument", "Unknown action.");
   }
@@ -706,6 +741,7 @@ async function setRepBranchCodeHandler(db, request, { secret, now = Date.now(), 
     branchId: cleanId(data.branchId) || null, chainId: cleanId(data.chainId) || null,
     companySlug: cleanSlug(data.companySlug) || null,
     signOutAll: data.signOutAll === true,
+    ...(data.action === "disableAll" ? result : {}),
   });
   return result;
 }

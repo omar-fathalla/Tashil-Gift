@@ -58,7 +58,7 @@
 | `resolveReceiptProductSets` | callable | `campaign_product_set.js` | TAG-101: صفحة المندوب تبعت سطور الفاتورة (≤80) وترجع أعضاء كل قاعدة set-backed اللي السطور دي لمستهم بس (2 إلى 6 استعلامات). الحملة لازم تكون نشطة لغير الـ staff |
 | `repSignInDirectory` | callable (rate limit `repDirectory`) | `rep_access.js` | TAG-270: السلاسل والفروع اللي ليها كود شغال، والسلسلة الافتراضية |
 | `repAccess` | callable | `rep_access.js` | TAG-270: `activate` (كود الفرع، بحد محاولات لكل موبايل وشبكة) بيربط الـ uid بالفرع وشركة الكود (TAG-317) ويرجّع `company` وحملاتها الشغالة فيه بس، و`status` بيقول لسه داخل ولا اتخرّج. ما بيأثرش على قبول الفواتير ولا الرصيد |
-| `setRepBranchCode` | callable (`super_admin` بس) | `rep_access.js` | TAG-270: `status` / `create` (الكود بيرجع مرة واحدة) / `createMissing` / `disable` / `setDefaultChain`. الأكواد لشركة واحدة (`companySlug`، TAG-317) |
+| `setRepBranchCode` | callable (`super_admin` بس) | `rep_access.js` | TAG-270: `status` / `create` / `createMissing` / `disable` / `disableAll` (TAG-380: كل أكواد شركة في سلسلة) / `setDefaultChain`. الأكواد لشركة واحدة (`companySlug`، TAG-317) |
 
 على فرع `feat/tag18-auto-activate` (TAG-18، In Review): `auto_activate_campaigns.js` للتفعيل التلقائي يوم البداية.
 
