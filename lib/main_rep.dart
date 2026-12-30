@@ -17,6 +17,7 @@ import 'core/design/app_localizations.dart'
     show WesternDigitsMaterialLocalizations;
 import 'core/design/color_schemes.dart' show baselineSeed;
 import 'core/localization/locale_provider.dart';
+import 'core/localization/rep_app_language.dart';
 import 'core/services/camera_recovery.dart';
 import 'core/services/e2e_semantics.dart';
 import 'core/services/firebase_scope.dart';
@@ -41,6 +42,7 @@ Future<void> main() async {
   GoogleFonts.config.allowRuntimeFetching = false;
   // TAG-244: before anything waits, so no link is missed.
   final links = RepAppLinks()..start();
+  final savedLocale = RepAppLanguage.load();
   startCairoPreload();
   enableE2eSemanticsIfRequested();
   // TAG-242: only Android closes the app behind the camera.
@@ -64,9 +66,11 @@ Future<void> main() async {
   } catch (_) {}
   final queue = await _startQueue();
   await awaitCairoFonts();
+  final locale = await savedLocale;
   runApp(
     ProviderScope(
       overrides: [
+        localeProvider.overrideWith((ref) => locale),
         cameraRecoveryProvider.overrideWithValue(recovery),
         repAppLinksProvider.overrideWithValue(links),
         repQueueProvider.overrideWithValue(queue),
@@ -100,6 +104,7 @@ class RepApp extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    RepAppLanguage.keep(ref);
     final locale = ref.watch(localeProvider);
     return MaterialApp(
       title: 'Tashil Gift',
