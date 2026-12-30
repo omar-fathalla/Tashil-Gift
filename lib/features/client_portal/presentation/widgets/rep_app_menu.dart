@@ -37,6 +37,7 @@ class RepAppMenu extends ConsumerWidget {
     required this.items,
     required this.onChangeBranch,
     this.onSignOut,
+    this.onTerms,
     this.byCompany = false,
     this.branchName,
   });
@@ -47,6 +48,9 @@ class RepAppMenu extends ConsumerWidget {
   /// Null when the phone was not signed in with a branch code (TAG-314).
   final VoidCallback? onSignOut;
 
+  /// The offer terms, only to read, inside the settings (TAG-272).
+  final VoidCallback? onTerms;
+
   /// The change is of the company, not the branch (TAG-279).
   final bool byCompany;
   final String? branchName;
@@ -54,6 +58,10 @@ class RepAppMenu extends ConsumerWidget {
   /// Where the text of every line starts: the tile's margin and padding, its
   /// icon and the gap after it.
   static const double _textStart = TashilSpacing.md + 16 + 24 + 16;
+  static const _settingPadding = EdgeInsetsDirectional.only(
+    start: _textStart - TashilSpacing.md,
+    end: TashilSpacing.lg,
+  );
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -255,6 +263,20 @@ class RepAppMenu extends ConsumerWidget {
         nameOf: nameOf,
         onPicked: (c) => ref.read(activeCountryProvider.notifier).state = c,
       ),
+      if (onTerms case final open?)
+        Semantics(
+          identifier: E2eIds.repTerms,
+          child: ListTile(
+            key: const ValueKey(E2eIds.repTerms),
+            contentPadding: _settingPadding,
+            title: Text(strings.repTermsTitle),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () {
+              Scaffold.of(context).closeDrawer();
+              open();
+            },
+          ),
+        ),
     ];
   }
 
@@ -271,10 +293,7 @@ class RepAppMenu extends ConsumerWidget {
         identifier: identifier,
         child: ListTile(
           key: ValueKey(identifier),
-          contentPadding: const EdgeInsetsDirectional.only(
-            start: _textStart - TashilSpacing.md,
-            end: TashilSpacing.lg,
-          ),
+          contentPadding: _settingPadding,
           title: Text(title),
           subtitle: Text(nameOf(value)),
           trailing: const Icon(Icons.chevron_right_rounded),

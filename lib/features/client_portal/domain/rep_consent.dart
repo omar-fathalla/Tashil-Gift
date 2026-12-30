@@ -1,13 +1,13 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
-/// TAG-272: the terms text the customer agreed to. Change it with every change
-/// of the text in `RepTermsPage`; receipts keep the version they were given
-/// with. «draft» until a lawyer has approved the text.
-const String kRepTermsVersion = 'draft-2026-12-30';
+/// TAG-272: the version of the text in `RepTermsPage`. Change it with every
+/// change of that text. «draft» until a lawyer has approved it.
+const String kRepTermsVersion = 'draft-2026-12-30-2';
 
-/// What the customer agreed to before their receipt was read (the rep app).
+/// What a customer agreed to in an older app version. The app does not ask any
+/// more, so this is only read back from receipts that version kept offline.
 class RepConsent {
-  const RepConsent({this.termsVersion = kRepTermsVersion, this.marketing = false});
+  const RepConsent({required this.termsVersion, this.marketing = false});
 
   final String termsVersion;
 
@@ -19,7 +19,7 @@ class RepConsent {
 
   Map<String, dynamic> toJson() => {'termsVersion': termsVersion, 'marketing': marketing};
 
-  /// Null for a receipt kept by an app version that did not ask.
+  /// Null for a receipt whose customer was not asked.
   static RepConsent? fromJson(Object? json) => switch (json) {
     {'termsVersion': final String version} => RepConsent(
       termsVersion: version,

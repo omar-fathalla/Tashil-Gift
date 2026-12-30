@@ -1,5 +1,5 @@
-// TAG-272: the rep app asks the customer before anything is read, and shows the
-// terms in its own language. The web link does not change.
+// TAG-272: the rep app shows the terms in its own language, from the menu.
+// Mohamed removed the consent box from the check page on 2026-12-30.
 import 'dart:io';
 
 import 'package:al_mraay/core/localization/app_strings.dart';
@@ -11,7 +11,6 @@ import 'package:al_mraay/features/client_portal/domain/rep_app_host.dart';
 import 'package:al_mraay/features/client_portal/domain/rep_consent.dart';
 import 'package:al_mraay/features/client_portal/domain/rep_gift_pick.dart';
 import 'package:al_mraay/features/client_portal/presentation/client_receipt_upload_screen.dart';
-import 'package:al_mraay/features/client_portal/presentation/widgets/rep_consent_card.dart';
 import 'package:al_mraay/features/client_portal/presentation/widgets/rep_receipt_capture_view.dart';
 import 'package:al_mraay/features/client_portal/presentation/widgets/rep_terms_page.dart';
 import 'package:al_mraay/main_rep.dart';
@@ -91,11 +90,6 @@ m.Widget _screen({bool app = true}) => ClientReceiptUploadScreen(
   appHost: app ? RepAppHost(onLoadState: (_) {}, onChangeCompany: () {}) : null,
 );
 
-RepReceiptCaptureView _view(WidgetTester t) =>
-    t.widget<RepReceiptCaptureView>(find.byType(RepReceiptCaptureView));
-
-bool _ticked(WidgetTester t, m.Key key) => t.widget<kit.CheckboxListTile>(find.byKey(key)).value!;
-
 /// Every text on the terms page, scrolled to the end.
 Future<String> _allText(WidgetTester t) async {
   final seen = <String>{};
@@ -118,93 +112,39 @@ void main() {
   });
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
-  for (final (size, lang, text) in [
-    (const Size(360, 640), 'ar', 1.0),
-    (const Size(360, 780), 'en', 1.3),
-    (const Size(412, 860), 'hi', 1.0),
-  ]) {
-    testWidgets('scan is closed until the customer agrees ($lang)', (t) async {
-      t.view.physicalSize = size;
-      t.view.devicePixelRatio = 1;
-      addTearDown(t.view.reset);
-      var agreed = false, marketing = false, scans = 0;
+  for (final lang in ['ar', 'en', 'hi']) {
+    testWidgets('nothing is asked above the scan button ($lang)', (t) async {
+      var scans = 0;
       await _open(
         t,
-        m.StatefulBuilder(
-          builder: (context, set) => kit.Scaffold(
-            body: _capture(
-              AppStrings(lang),
-              agreed: agreed,
-              onScan: () => scans++,
-              consent: RepConsentCard(
-                strings: AppStrings(lang),
-                company: 'Acme',
-                agreed: agreed,
-                marketing: marketing,
-                onAgreed: (v) => set(() => agreed = v),
-                onMarketing: (v) => set(() => marketing = v),
-                onTerms: () {},
-              ),
-            ),
-          ),
-        ),
+        kit.Scaffold(body: _capture(AppStrings(lang), onScan: () => scans++)),
         lang: lang,
-        size: size,
-        text: text,
+        size: const Size(360, 640),
+        text: 1.3,
       );
       expect(t.takeException(), isNull);
-      final scan = find.text('SCAN');
-      expect(_ticked(t, RepConsentCard.agreeKey), isFalse);
-      expect(_ticked(t, RepConsentCard.marketingKey), isFalse);
-      await t.tap(scan);
-      expect(scans, 0);
-      // The offers box alone is not enough.
-      await t.tap(find.byKey(RepConsentCard.marketingKey));
-      await _settle(t);
-      await t.tap(scan);
-      expect(scans, 0);
-      await t.tap(find.byKey(RepConsentCard.agreeKey));
-      await _settle(t);
-      await t.tap(scan);
+      expect(find.byType(kit.CheckboxListTile), findsNothing);
+      expect(find.textContaining('18'), findsNothing);
+      expect(find.textContaining('Google'), findsNothing);
+      await t.tap(find.text('SCAN'));
       expect(scans, 1);
     });
   }
 
-  testWidgets('the next customer is asked again', (t) async {
-    await _open(t, _screen());
-    expect(_view(t).canScan, isFalse);
-    (_view(t).consent! as RepConsentCard).onAgreed(true);
-    (_view(t).consent! as RepConsentCard).onMarketing(true);
-    await t.pump();
-    expect(_view(t).canScan, isTrue);
-    (t.state(find.byType(ClientReceiptUploadScreen)) as dynamic).debugResetFormForNextCustomer();
-    await t.pump();
-    final card = _view(t).consent! as RepConsentCard;
-    expect((card.agreed, card.marketing, _view(t).canScan), (false, false, false));
-  });
-
-  testWidgets('after a restart the name comes back, the yes does not', (t) async {
-    await _open(t, _screen());
-    _view(t).nameController.text = 'Mona';
-    (_view(t).consent! as RepConsentCard).onAgreed(true);
-    await t.pump(const Duration(seconds: 2));
-    await t.pumpWidget(const m.SizedBox());
-    await _open(t, _screen());
-    expect(_view(t).nameController.text, 'Mona');
-    expect(_view(t).canScan, isFalse);
-  });
-
-  testWidgets('the web link asks nothing and keeps its terms card', (t) async {
+  testWidgets('the web link keeps its terms card', (t) async {
     await _open(t, _screen(app: false), app: false);
-    expect(_view(t).consent, isNull);
-    expect(_view(t).canScan, isTrue);
     expect(find.text('OWN-TERMS', skipOffstage: false), findsOneWidget);
   });
 
-  testWidgets('the menu opens the terms', (t) async {
+  testWidgets('the settings in the menu open the terms', (t) async {
     await _open(t, _screen());
     expect(find.text('OWN-TERMS', skipOffstage: false), findsNothing);
     await t.tap(find.byKey(const m.ValueKey(E2eIds.repMenu)));
+    await _settle(t);
+    expect(find.byKey(const m.ValueKey(E2eIds.repTerms)), findsNothing);
+    await t.tap(find.text(AppStrings('ar').repMenuSettings));
+    await _settle(t);
+    await t.ensureVisible(find.byKey(const m.ValueKey(E2eIds.repTerms)));
     await _settle(t);
     await t.tap(find.byKey(const m.ValueKey(E2eIds.repTerms)));
     await _settle(t);
@@ -238,7 +178,7 @@ void main() {
     }
   });
 
-  test('the proof on the receipt, and what the phone keeps', () {
+  test('a receipt an older app kept still carries its yes', () {
     const yes = RepConsent(termsVersion: 'v1', marketing: true);
     expect(yes.toReceipt().keys, unorderedEquals(['termsVersion', 'marketing', 'at']));
     expect(yes.toReceipt()['at'], isA<FieldValue>());
@@ -246,11 +186,10 @@ void main() {
     final back = RepConsent.fromJson(yes.toJson())!;
     expect((back.termsVersion, back.marketing), ('v1', true));
     expect(RepConsent.fromJson(null), isNull);
-    expect(const RepConsent().marketing, isFalse);
   });
 }
 
-m.Widget _capture(AppStrings strings, {required bool agreed, required m.VoidCallback onScan, required m.Widget consent}) =>
+m.Widget _capture(AppStrings strings, {required m.VoidCallback onScan}) =>
     RepReceiptCaptureView(
       strings: strings,
       title: '',
@@ -282,8 +221,6 @@ m.Widget _capture(AppStrings strings, {required bool agreed, required m.VoidCall
       scanProgress: null,
       scanLabel: 'SCAN',
       onScan: onScan,
-      canScan: agreed,
-      consent: consent,
       terms: '',
       fillScreen: true,
     );

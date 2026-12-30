@@ -31,7 +31,6 @@ class RepCapture {
     required this.name,
     required this.phone,
     required this.photos,
-    this.consent,
   });
 
   final String companySlug;
@@ -46,9 +45,6 @@ class RepCapture {
   final String name;
   final String phone;
   final List<Uint8List> photos;
-
-  /// Given by the customer when the photo was taken (TAG-272).
-  final RepConsent? consent;
 }
 
 /// A receipt that reached the server, opened by the rep to be read or played.
@@ -87,7 +83,7 @@ class RepOpenedReceipt {
   /// The rep already said the customer is there to play.
   final bool customerIsHere;
 
-  /// Null when it was kept by an app version that did not ask.
+  /// Only on a receipt kept by an app version that asked (TAG-272).
   final RepConsent? consent;
 }
 

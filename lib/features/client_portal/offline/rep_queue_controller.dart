@@ -325,7 +325,6 @@ class RepQueueController extends ChangeNotifier with WidgetsBindingObserver impl
       sha256: hashes,
       name: capture.name,
       phone: capture.phone,
-      consent: capture.consent,
     );
     try {
       await store.add(item, capture.photos);
