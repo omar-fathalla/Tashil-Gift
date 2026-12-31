@@ -62,8 +62,10 @@ verbose=()
 
 if [[ ! -d functions/node_modules ]]; then (cd functions && npm ci --no-audit --no-fund); fi
 
+# The release build of the tests takes 65 to 95 s on the CI machines, and more on
+# a slow one, so patrol's own 120 s limit stopped runs that had no fault.
 # Runs inside emulators:exec so the emulators stop with the tests.
-cmd=$(printf '%q ' patrol test "${verbose[@]}" "--$MODE" --device chrome "$headless" --web-port "$WEB_PORT" \
+cmd=$(printf '%q ' patrol test "${verbose[@]}" "--$MODE" --device chrome "$headless" --web-port "$WEB_PORT" --web-server-timeout 300 \
   --web-locale "${PATROL_WEB_LOCALE:-en-US}" \
   --web-results-dir "$OUT/results" --web-report-dir "$OUT/report" \
   --web-browser-args "${PATROL_BROWSER_ARGS:-[\"--no-sandbox\",\"--disable-dev-shm-usage\"]}" \
