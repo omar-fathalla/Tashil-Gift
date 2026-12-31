@@ -1227,6 +1227,7 @@ class _ClientReceiptUploadScreenState
       event,
       isPortalPreview: widget.isPortalPreview,
       portalBranch: PortalBranchScope.read(context)?.branch,
+      branches: widget.isPortalPreview ? null : () => _readRepBranchIndex([event]),
     );
     // TAG-198: the pin may have changed in there.
     if (mounted) await _refreshRepBranch();
@@ -1249,11 +1250,8 @@ class _ClientReceiptUploadScreenState
       ? _availableCompanyEvents
       : [if (_activeEvent != null) _activeEvent!];
 
-  Future<void> _refreshRepBranch() async {
-    // The portal preview never reads or changes the rep's own choice.
-    if (widget.isPortalPreview) return;
-    final load = ++_repBranchLoad;
-    final events = _repCampaigns;
+  /// The branches of [events], after the lists they need were read.
+  Future<PortalBranchIndex> _readRepBranchIndex(List<EventModel> events) async {
     for (final e in events.where(RepBranchStore.needsBranchList)) {
       if (_repBranchLists.containsKey(e.id)) continue;
       try {
@@ -1263,7 +1261,15 @@ class _ClientReceiptUploadScreenState
         debugPrint('Rep branch list failed: $err');
       }
     }
-    final index = RepBranchStore.indexFor(events, loaded: _repBranchLists);
+    return RepBranchStore.indexFor(events, loaded: _repBranchLists);
+  }
+
+  Future<void> _refreshRepBranch() async {
+    // The portal preview never reads or changes the rep's own choice.
+    if (widget.isPortalPreview) return;
+    final load = ++_repBranchLoad;
+    final events = _repCampaigns;
+    final index = await _readRepBranchIndex(events);
     final branch = await _repBranchStore.load(index, events);
     if (!mounted || load != _repBranchLoad) return;
     setState(() {

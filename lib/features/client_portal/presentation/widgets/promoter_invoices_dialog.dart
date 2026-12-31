@@ -97,11 +97,16 @@ class PromoterInvoicesDialog extends ConsumerStatefulWidget {
   final bool isPortalPreview;
   final PortalBranchOption? portalBranch;
 
+  /// TAG-385: reads the campaign's branches, for a campaign of a whole chain
+  /// that names a few of them only.
+  final Future<PortalBranchIndex> Function()? branches;
+
   const PromoterInvoicesDialog({
     super.key,
     required this.event,
     this.isPortalPreview = false,
     this.portalBranch,
+    this.branches,
   });
 
   /// Opens the log with the M3 enter and exit transition.
@@ -110,6 +115,7 @@ class PromoterInvoicesDialog extends ConsumerStatefulWidget {
     EventModel event, {
     bool isPortalPreview = false,
     PortalBranchOption? portalBranch,
+    Future<PortalBranchIndex> Function()? branches,
   }) {
     return showTashilDialog<void>(
       context: context,
@@ -117,6 +123,7 @@ class PromoterInvoicesDialog extends ConsumerStatefulWidget {
         event: event,
         isPortalPreview: isPortalPreview,
         portalBranch: portalBranch,
+        branches: branches,
       ),
     );
   }
@@ -319,8 +326,11 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
         ref.watch(authClaimsProvider).isLoading;
   }
 
-  late final List<PortalBranchOption> _pickable =
+  late List<PortalBranchOption> _pickable =
       pickableBranches(widget.event.branchNames, widget.event.branchIds);
+
+  /// TAG-385: the saved branch, when the campaign runs in it without naming it.
+  PortalBranchOption? _unnamedBranch;
 
   /// The ids receipts of the branch [name] are saved with. Empty when the
   /// campaign was saved without ids: then the name decides, on the device.
@@ -328,6 +338,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
         for (final (i, n) in widget.event.branchNames.indexed)
           if (n.trim() == name && i < widget.event.branchIds.length && widget.event.branchIds[i].trim().isNotEmpty)
             widget.event.branchIds[i].trim(),
+        if (_unnamedBranch case final own? when own.name == name && own.id.isNotEmpty) own.id,
       }.toList();
 
   /// Every branch of the campaign has an id, so a receipt without one is of no
@@ -476,18 +487,28 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
 
   // TAG-198: the same saved choice as the page and «الرصيد».
   final RepBranchStore _branchStore = RepBranchStore();
-  late final PortalBranchIndex _branchIndex = RepBranchStore.indexFor([widget.event]);
+  late PortalBranchIndex _branchIndex = RepBranchStore.indexFor([widget.event]);
 
-  PortalBranchOption _branchFor(String name) => _branchIndex.branches.firstWhere(
+  PortalBranchOption _branchFor(String name) => _unnamedBranch?.name == name ? _unnamedBranch! : _branchIndex.branches.firstWhere(
         (b) => b.nameIn(widget.event) == name,
         orElse: () => PortalBranchOption(name: name),
       );
 
   Future<void> _loadPinnedBranch() async {
-    final saved = await _branchStore.load(_branchIndex, [widget.event]);
-    final name = saved?.nameIn(widget.event);
+    final event = widget.event;
+    // Any other campaign says itself which branches it has.
+    if (widget.branches != null && _pickable.isNotEmpty && RepBranchStore.needsBranchList(event)) {
+      final known = _branchIndex;
+      _branchIndex = await widget.branches!().timeout(const Duration(seconds: 5), onTimeout: () => known);
+    }
+    final saved = await _branchStore.load(_branchIndex, [event]);
+    final name = saved == null ? null : repBranchName(_branchIndex, saved, event);
     if (!mounted) return;
     setState(() {
+      if (name != null && _pickable.isNotEmpty && saved!.nameIn(event) == null) {
+        final own = _unnamedBranch = PortalBranchOption(id: saved.id, name: name);
+        _pickable = [own, ..._pickable];
+      }
       _branchReady = true;
       if (name != null && _pickable.any((b) => b.name == name)) {
         _pinnedBranch = name;
@@ -927,9 +948,19 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
         detectedName: rawBranch,
         receiptNumber: (data['receipt_number'] ?? '').toString(),
       );
-      final canonicalBranch = identity.certain && identity.name.trim().isNotEmpty
-          ? identity.name.trim()
-          : rawBranch;
+      final own = _unnamedBranch;
+      final canonicalBranch = own != null &&
+              isReceiptOfUnnamedBranch(
+                own,
+                widget.event,
+                branchId: (data['branch_id'] ?? '').toString(),
+                branchName: rawBranch,
+                receiptNumber: (data['receipt_number'] ?? '').toString(),
+              )
+          ? own.name
+          : identity.certain && identity.name.trim().isNotEmpty
+              ? identity.name.trim()
+              : rawBranch;
 
       if (isSupersededRefusal(data)) continue;
 

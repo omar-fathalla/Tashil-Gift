@@ -212,6 +212,9 @@ class PortalBranchIndex {
   /// True while the branch list of some campaign is not known.
   bool get hasOpenEvents => _openEvents.isNotEmpty;
 
+  /// True while the branch list of [event] is not known.
+  bool isOpen(EventModel event) => _openEvents.contains(event.id) || !_byEvent.containsKey(event.id);
+
   List<PortalBranchOption> _optionsOf(EventModel event) => _byEvent[event.id] ?? const [];
 
   /// [branch] as [event] writes it, or null when it is not in the campaign.
@@ -219,7 +222,7 @@ class PortalBranchIndex {
   PortalBranchOption? inEvent(PortalBranchOption branch, EventModel event) {
     final hit = _unique(_optionsOf(event), branch.isSame);
     if (hit != null) return hit;
-    return _openEvents.contains(event.id) || !_byEvent.containsKey(event.id) ? branch : null;
+    return isOpen(event) ? branch : null;
   }
 
   /// [branch] with its current name (a branch renamed since it was saved).
