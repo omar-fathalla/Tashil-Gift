@@ -22,6 +22,7 @@ import 'package:al_mraay/features/client_portal/presentation/widgets/rep_stock_p
 import 'package:al_mraay/features/company_portal/domain/portal_branch_filter.dart';
 import 'package:al_mraay/features/company_portal/domain/receipt_gift.dart';
 import 'package:al_mraay/main_rep.dart';
+import 'package:cloud_firestore/cloud_firestore.dart' show Source;
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:firebase_auth_mocks/firebase_auth_mocks.dart';
 import 'package:flutter/material.dart';
@@ -71,9 +72,11 @@ class _Chains extends Fake implements RetailChainsService {
   bool fails = false;
 
   @override
-  Future<List<BranchModel>> getCampaignBranches({
+  Future<List<BranchModel>> campaignBranchesFrom(
+    Source source, {
     List<String> branchIds = const [],
     String retailChainId = '',
+    void Function()? onPhoneCopy,
   }) async {
     if (fails) throw Exception('offline');
     return [
