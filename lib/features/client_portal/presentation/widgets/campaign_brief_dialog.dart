@@ -20,6 +20,7 @@ import '../../../admin/domain/retail_chain_model.dart';
 import '../../../../core/services/retail_chains_service.dart';
 import '../../../../core/widgets/rep_app_scope.dart';
 import '../../../../core/utils/branch_chain_resolver.dart';
+import '../../domain/rep_gift_pick.dart';
 import 'campaign_gift_balance_dialog.dart';
 import 'promoter_invoices_dialog.dart';
 import 'package:al_mraay/core/utils/receipt_date_window.dart';
@@ -37,7 +38,8 @@ import 'package:al_mraay/core/utils/receipt_date_window.dart';
 ///   participating organisation.
 /// * Guide: C-22 outlined card, C-01 tonal buttons «الهدايا» and «الفواتير».
 /// * Rules: C-22 outlined card per rule; type as a `labelMedium` text, the
-///   condition and the reward as C-23 rows, linked gifts «N × اسم الهدية».
+///   condition and the reward as C-23 rows, then one linked gift per line
+///   (TAG-381: «N × اسم الهدية» in a direct gift offer, the name alone else).
 /// * No rules: P-06 [EmptyState]. General conditions: C-22 + F-14.
 ///
 /// The kit lives in `package:material_ui`, apart from the app's
@@ -655,13 +657,16 @@ class _CampaignBriefDialogState extends ConsumerState<CampaignBriefDialog> {
     String? subtitle,
     Widget? subtitleWidget,
     CrossAxisAlignment alignment = CrossAxisAlignment.center,
+    double bottom = TashilSpacing.md,
   }) {
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
     return Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: TashilSpacing.lg,
-        vertical: TashilSpacing.md,
+      padding: EdgeInsets.fromLTRB(
+        TashilSpacing.lg,
+        TashilSpacing.md,
+        TashilSpacing.lg,
+        bottom,
       ),
       child: Row(
         crossAxisAlignment: alignment,
@@ -688,6 +693,55 @@ class _CampaignBriefDialogState extends ConsumerState<CampaignBriefDialog> {
           ),
         ],
       ),
+    );
+  }
+
+  /// TAG-381: one gift per line under the reward text. The list only says which
+  /// gifts can come out, so it has names and no numbers; a direct gift offer
+  /// ([counted]) hands over every gift in it, so its numbers stay. Without a
+  /// reward text (TAG-131), or when it is the only gift's name, nothing is
+  /// written above the gifts.
+  Widget _giftLines(
+    BuildContext context,
+    AppStrings strings,
+    PromotionalRuleItem rule, {
+    required bool app,
+    required bool counted,
+  }) {
+    final theme = Theme.of(context);
+    final gifts = rule.linkedGifts;
+    final reward = rule.rewardValue.trim();
+    final repeated = !counted && gifts.length == 1 && gifts.single.giftName.trim() == reward;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (reward.isNotEmpty && !repeated)
+          Text(
+            ruleRewardText(strings, rule, app: app),
+            style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+          ),
+        for (final g in gifts)
+          Padding(
+            padding: const EdgeInsets.only(top: TashilSpacing.sm),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  g.isVoucher ? Icons.confirmation_number_rounded : Icons.card_giftcard_rounded,
+                  size: 20,
+                  color: theme.colorScheme.primary,
+                ),
+                const SizedBox(width: TashilSpacing.sm),
+                Expanded(
+                  child: Text(
+                    counted ? '${g.quantity} × ${g.giftName}' : g.giftName,
+                    style: theme.textTheme.bodyMedium,
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
     );
   }
 
@@ -747,48 +801,25 @@ class _CampaignBriefDialogState extends ConsumerState<CampaignBriefDialog> {
             subtitleWidget:
                 lines == null ? null : _buildConditionLines(context, strings, '$index:${rule.id}', lines),
             alignment: lines == null ? CrossAxisAlignment.center : CrossAxisAlignment.start,
+            // The «الكل (N)» button brings its own space.
+            bottom: lines != null && lines.items.length > _shortListLength ? 0 : TashilSpacing.md,
           ),
           _row(
             context,
             leading: Icon(isVoucher ? Icons.payments_rounded : Icons.redeem_rounded),
             title: strings.repGuideGet(app: app),
             subtitle: ruleRewardText(strings, rule, app: app),
+            subtitleWidget: rule.linkedGifts.isEmpty
+                ? null
+                : _giftLines(
+                    context,
+                    strings,
+                    rule,
+                    app: app,
+                    counted: ruleGiftPick(widget.event, rule) == RepGiftPick.direct,
+                  ),
+            alignment: rule.linkedGifts.isEmpty ? CrossAxisAlignment.center : CrossAxisAlignment.start,
           ),
-          // TAG-131: without a reward text the line above already lists the
-          // linked gifts; the chips would repeat them.
-          if (rule.linkedGifts.isNotEmpty && rule.rewardValue.trim().isNotEmpty)
-            Padding(
-              padding: const EdgeInsetsDirectional.fromSTEB(
-                TashilSpacing.lg,
-                0,
-                TashilSpacing.lg,
-                TashilSpacing.md,
-              ),
-              child: Wrap(
-                spacing: TashilSpacing.md,
-                runSpacing: TashilSpacing.xs,
-                children: [
-                  for (final g in rule.linkedGifts)
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          g.isVoucher ? Icons.confirmation_number_rounded : Icons.card_giftcard_rounded,
-                          size: 16,
-                          color: scheme.primary,
-                        ),
-                        const SizedBox(width: TashilSpacing.xs),
-                        Flexible(
-                          child: Text(
-                            '${g.quantity} × ${g.giftName}',
-                            style: textTheme.labelMedium,
-                          ),
-                        ),
-                      ],
-                    ),
-                ],
-              ),
-            ),
         ],
       ),
     );
