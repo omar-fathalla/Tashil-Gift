@@ -1,6 +1,6 @@
 import 'package:cloud_functions/cloud_functions.dart';
 
-/// Error from the local callable request. Staff stock fallback inspects [code].
+/// Error from the local callable request.
 class ClaimCallableException extends FirebaseFunctionsException {
   ClaimCallableException({
     required super.code,
@@ -9,9 +9,10 @@ class ClaimCallableException extends FirebaseFunctionsException {
   });
 }
 
-/// Staff may write stock directly only when the callable could not be reached.
-/// A security or business rejection must stay a rejection.
-bool staffCallableMayUseLocalStock({
+/// True when the claim function could not be reached, and not when it refused.
+/// TAG-268: only decides the message staff see; stock is never written from a
+/// device.
+bool claimServerUnreachable({
   required String code,
   required String message,
   required bool emulator,

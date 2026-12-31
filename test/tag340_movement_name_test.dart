@@ -67,7 +67,7 @@ Future<void> _openLedger(
     child: MaterialApp(
       home: Scaffold(
         body: CompanyPrizesStockReportScreen(
-            lockedCompanySlug: slug, lockedCompanyName: slug, isEmbedded: true, isReadOnly: true),
+            lockedCompanySlug: slug, lockedCompanyName: slug, isEmbedded: true),
       ),
     ),
   ));
