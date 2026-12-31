@@ -125,6 +125,11 @@ class _UsersScreenState extends ConsumerState<UsersScreen> with SingleTickerProv
       if (!mounted || id != _loadId) return;
       setState(() {
         _companies = companies;
+        // Whoever signed up again with another branch is decided on afresh.
+        final asked = {for (final r in _requests ?? const <JoinRequest>[]) r.id: r.branch?.id};
+        for (final r in requests) {
+          if (asked.containsKey(r.id) && asked[r.id] != r.branch?.id) _approvePlace.remove(r.id);
+        }
         _requests = requests;
         if (people != null) _people[section] = people;
         if (invites) _invites = sent;
@@ -207,7 +212,7 @@ class _UsersScreenState extends ConsumerState<UsersScreen> with SingleTickerProv
         campaigns: _service.campaigns,
       ),
     );
-    if (next != null) await _change(() => _service.update(person.id, next));
+    if (next != null) await _change(() => _service.update(person, next));
   }
 
   Future<MarketingPlace?> _pickPlace(
@@ -236,7 +241,7 @@ class _UsersScreenState extends ConsumerState<UsersScreen> with SingleTickerProv
       manager: person.manager,
       note: _strings.usersEditNote,
     );
-    if (next != null) await _change(() => _service.updateMarketing(person.id, next));
+    if (next != null) await _change(() => _service.updateMarketing(person, next));
   }
 
   Future<void> _password(PortalPerson person) async {
@@ -421,7 +426,7 @@ class _UsersScreenState extends ConsumerState<UsersScreen> with SingleTickerProv
 
   /// What the person works for: companies, or branches for marketing.
   List<NamedId> _places(PortalPerson p) => _section == _Section.marketing
-      ? [for (final b in p.branches) (id: b.id, name: b.name)]
+      ? [for (final b in p.branches) (id: b.id, name: branchTitle(b))]
       : [for (final slug in p.companies.keys) (id: slug, name: nameOf(_companies!, slug))];
 
   String _placesLine(PortalPerson p) {
@@ -722,7 +727,7 @@ class _UsersScreenState extends ConsumerState<UsersScreen> with SingleTickerProv
           if (r.marketing)
             Row(
               children: [
-                Expanded(child: Text('${_strings.usersBranch}: ${place?.branch.name ?? '—'}')),
+                Expanded(child: Text('${_strings.usersBranch}: ${place == null ? '—' : branchTitle(place.branch)}')),
                 TextButton(
                   onPressed: _busy
                       ? null
@@ -757,7 +762,7 @@ class _UsersScreenState extends ConsumerState<UsersScreen> with SingleTickerProv
                       ? null
                       : () => _change(
                           () => r.marketing
-                              ? _service.approveMarketing(r.id, place!)
+                              ? _service.approveMarketing(r, place!)
                               : _service.approve(r.id, company),
                           done: _strings.usersApproved,
                         ),
@@ -1029,7 +1034,7 @@ class _LogViewState extends State<_LogView> {
     if (manager != null && (l.action == 'approve' || (staff != null && staff != manager))) {
       yield '${_strings.usersKind}: ${[?staff, manager].map(_strings.usersMarketingKind).join(_to)}';
     }
-    String names(List<PortalBranch> all) => all.isEmpty ? '—' : all.map((b) => b.name).join('، ');
+    String names(List<PortalBranch> all) => all.isEmpty ? '—' : all.map(branchTitle).join('، ');
     final (was, now) = (names(l.branchesBefore), names(l.branchesAfter));
     if (was == now) return;
     // A refused request never had the branch.

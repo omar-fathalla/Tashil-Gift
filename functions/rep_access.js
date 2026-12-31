@@ -194,18 +194,23 @@ async function readGroupAccess(tx, db, group) {
     .filter(ofCompany);
 }
 
-/** Names of [groups] (one chain); two branches with one name get their city. */
+/** Names of [groups] (one chain), each once: two with one name get their city, then their code. */
 function branchLabels(groups) {
   const count = new Map();
   for (const g of groups) {
     const n = s(g.chosen.data.branchName);
     count.set(n, (count.get(n) || 0) + 1);
   }
-  return new Map(groups.map((g) => {
+  const labels = groups.map((g) => {
     const name = s(g.chosen.data.branchName);
     const city = s(g.chosen.data.city);
-    return [g.key, count.get(name) > 1 && city ? `${name} (${city})` : name];
-  }));
+    return count.get(name) > 1 && city ? `${name} (${city})` : name;
+  });
+  const seen = new Map();
+  for (const l of labels) seen.set(l, (seen.get(l) || 0) + 1);
+  return new Map(groups.map((g, i) => [
+    g.key, seen.get(labels[i]) > 1 ? `${labels[i]} - ${s(g.chosen.data.branchCode) || g.chosen.id}` : labels[i],
+  ]));
 }
 
 /** The code docs of [group]; of one company only when [slug] is given. */

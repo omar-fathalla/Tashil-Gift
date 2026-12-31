@@ -101,6 +101,17 @@ function managerOf(raw) {
 /** What the log keeps of a marketing person. */
 const marketingOf = (person) => ({ role: MARKETING, branchIds: person.branchIds || [], manager: isManager(person) });
 
+const sameIds = (a, b) => JSON.stringify([...(a || [])].sort()) === JSON.stringify([...(b || [])].sort());
+const stale = () => refuse("البيانات اتغيّرت من ساعة ما فتحتها. راجعها وجرّب تاني.");
+const decided = () => refuse("الطلب ده اتاخد فيه قرار قبل كده.");
+
+/** The same decision sent again (a lost answer), not another one on a closed request. */
+function sameDecision(r, person, { chosen, branches, manager }) {
+  if (r.role !== MARKETING) return sameIds(chosen || [r.companySlug], r.approvedSlugs);
+  const was = typeof r.approvedManager === "boolean" ? r.approvedManager : isManager(person);
+  return sameIds(branches || [r.branchId], r.approvedBranchIds) && (manager === true) === was;
+}
+
 async function assertBranches(db, tx, ids) {
   const docs = await Promise.all(ids.map((x) => tx.get(db.collection("branches").doc(x))));
   if (docs.some((d) => !d.exists)) throw missing("الفرع مش موجود.");
@@ -121,8 +132,13 @@ async function approve(db, data, { by, auth }) {
     const personRef = db.collection(PEOPLE).doc(r.personId);
     const personSnap = await tx.get(personRef);
     const person = personSnap.exists ? personSnap.data() || {} : null;
-    if (r.status === "approved" && person && person.status === "approved") return r.personId; // sent again
-    if (r.status !== "pending") throw refuse("الطلب ده اتاخد فيه قرار قبل كده.");
+    if (r.status === "approved" && person && person.status === "approved") {
+      if (!sameDecision(r, person, { chosen, branches, manager })) throw decided();
+      return r.personId; // sent again
+    }
+    if (r.status !== "pending") throw decided();
+    // They signed up again with another branch after the page was opened.
+    if (r.role === MARKETING && data.seenBranchId != null && s(data.seenBranchId) !== r.branchId) throw stale();
     if (!person) throw refuse("حساب الشخص مش موجود.");
     if (person.status === "disabled") throw refuse("الحساب موقوف. رجّعه الأول.");
     if (isMarketing(person) !== (r.role === MARKETING)) throw refuse("نوع الحساب مش نفس نوع الطلب.");
@@ -133,7 +149,9 @@ async function approve(db, data, { by, auth }) {
       tx.update(personRef, {
         branchIds: ids, manager: manager === true, roles: [MARKETING], status: "approved", approvedAt: stamp(), approvedBy: by,
       });
-      tx.update(reqRef, { status: "approved", approvedBranchIds: ids, decidedAt: stamp(), decidedBy: by });
+      tx.update(reqRef, {
+        status: "approved", approvedBranchIds: ids, approvedManager: manager === true, decidedAt: stamp(), decidedBy: by,
+      });
       logPersonChange(tx, db, {
         action: "approve", personId: r.personId, name: person.name, by,
         after: marketingOf({ ...person, branchIds: ids, manager: manager === true }),
@@ -294,6 +312,8 @@ async function update(db, data, { by, auth }) {
   const uid = await changePerson(db, data, { action: "update", by }, async (p, tx) => {
     if (isMarketing(p)) throw refuse("موظف التسويق بيتحدد له فرع، مش شركة.");
     if (sameGrants(p.companies, next)) return null;
+    // An edit replaces the whole list, so not over one the editor never saw.
+    if (data.seen != null && !sameGrants(p.companies, data.seen)) throw stale();
     const limited = slugs.filter((x) => next[x].eventId);
     const [companies, events, epLock] = await Promise.all([
       Promise.all(slugs.map((x) => tx.get(db.collection("companies").doc(x)))),
@@ -325,6 +345,8 @@ async function updateBranches(db, data, { by, auth }) {
     const before = marketingOf(p);
     const after = { ...before, branchIds, manager: manager ?? before.manager };
     if (JSON.stringify(before) === JSON.stringify(after)) return null;
+    const seen = data.seen;
+    if (seen != null && !(sameIds(before.branchIds, seen.branchIds) && before.manager === seen.manager)) throw stale();
     await assertBranches(db, tx, branchIds);
     return {
       change: {

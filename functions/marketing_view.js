@@ -80,9 +80,9 @@ async function readMarketing(db, { auth, rawRequest }) {
 
 const branchCache = new WeakMap();
 /** The kept copy serves only while it knows one of [wantedIds]; a branch it has not seen is read again. */
-async function readDirectory(db, wantedIds) {
+async function readDirectory(db, wantedIds, { all = false } = {}) {
   const hit = branchCache.get(db);
-  if (hit && Date.now() - hit.at < BRANCHES_MS && wantedIds.some((id) => groupOf(hit.groups, id))) return hit;
+  if (hit && Date.now() - hit.at < BRANCHES_MS && wantedIds[all ? "every" : "some"]((id) => groupOf(hit.groups, id))) return hit;
   const [branches, chains] = await Promise.all([readBranches(db), readChains(db)]);
   const byId = new Map(branches.map((b) => [b.id, s(b.data.branchName)]));
   const groups = branchGroups(branches).map((g) => ({
@@ -362,7 +362,8 @@ async function answer(db, person, request, now) {
   const first = data.action === "campaigns" && data.branchId == null;
   const branchId = first ? own[0] : cleanId(data.branchId);
   if (!own.length || !branchId || !(manager || own.includes(branchId))) throw denied("not_your_branch");
-  const directory = await readDirectory(db, first ? own : [branchId]);
+  // A manager's branches come from the home branch, so the cache must know it too.
+  const directory = await readDirectory(db, manager ? [own[0], branchId] : first ? own : [branchId], { all: manager });
   const branches = manager ? chainBranches(own, directory) : branchesOf(own, directory);
   const group = groupOf(directory.groups, first && branches.length ? branches[0].id : branchId);
   if (!group || (manager && !branches.some((b) => group.ids.includes(b.id)))) throw denied("not_your_branch");
