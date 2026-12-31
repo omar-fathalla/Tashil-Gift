@@ -96,3 +96,12 @@ jobs:
           emulator=$(printf 'FIREBASE_EMULATOR=true' | base64)
           ./gradlew -q :app:assembleDevDebug --dry-run -Pdart-defines="$dev"
           ./gradlew -q :app:assembleDevDebug --dry-run -Pdart-defines="$emulator"
+
+      # TAG-399: the store build is shrunk; the profile build above is not. Needs
+      # no signing key. Fails when R8 misses a class a plugin refers to.
+      - name: Shrink the release code (R8)
+        working-directory: android
+        run: |
+          dev=$(printf 'APP_ENV=dev' | base64)
+          ./gradlew -q :app:minifyDevReleaseWithR8 -Pdart-defines="$dev" -Ptarget=lib/main_rep.dart
+          test -s ../build/app/outputs/mapping/devRelease/mapping.txt

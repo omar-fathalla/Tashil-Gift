@@ -68,8 +68,12 @@ android {
     buildTypes {
         release {
             signingConfig = signingConfigs.getByName("release")
-            isMinifyEnabled = false
-            isShrinkResources = false
+            // TAG-399: Google Play asks for shrunk, obfuscated code from
+            // 15/2/2027. Flutter's Gradle plugin adds proguard-android-optimize.txt
+            // and its own rules, and reads proguard-rules.pro here if one exists.
+            // R8 runs in release only: a profile build does not prove a change.
+            isMinifyEnabled = true
+            isShrinkResources = true
         }
     }
 }
