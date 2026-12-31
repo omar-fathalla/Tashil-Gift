@@ -1,6 +1,6 @@
 /**
  * TAG-268 on the local emulators (demo-* only): a gift is renamed, gets a
- * picture or is deleted while other branches claim. Every deduction stays, with
+ * picture or is asked to be deleted while other branches claim. Every deduction stays, with
  * the stock_used switches (TAG-218, TAG-266) off and on.
  *
  * Run from functions/: npm run test:emulator
@@ -90,27 +90,64 @@ for (const [mode, on, live] of MODES) {
     assert.deepStrictEqual(await left(id, "شنطة"), [STOCK - 1, STOCK - 1]);
   });
 
-  test(`${mode}: a claim during the delete of another gift stays off the stock`, opts, async () => {
+  test(`${mode}: a delete asked for while the campaign runs is refused, and every claim stays off the stock`, opts, async () => {
     fixSwitch(db, on, live);
     const id = `t268_delete_${mode}`;
     await seed(id, 2);
     await claim(id, "كوب", 1);
     await claim(id, `${id}_bag`, 0);
-    await during(() => deleteGift(db, { giftId: `${id}_bag`, uid: "admin" }), () => claim(id, "كوب", 0));
+    await assert.rejects(deleteGift(db, { giftId: `${id}_bag`, uid: "admin" }), { code: "failed-precondition" });
+    await Promise.all([claim(id, "كوب", 0),
+      assert.rejects(deleteGift(db, { giftId: `${id}_bag`, uid: "admin" }), { code: "failed-precondition" })]);
     assert.deepStrictEqual(await left(id, "كوب"), [STOCK - 1, STOCK - 1]);
-    assert.deepStrictEqual(await left(id, "شنطة"), []);
-    assert.equal((await db.doc(`company_gifts/${id}_bag`).get()).exists, false);
+    assert.deepStrictEqual(await left(id, "شنطة"), [STOCK - 1, STOCK]);
+    assert.equal((await db.doc(`company_gifts/${id}_bag`).get()).exists, true);
   });
 }
 
-test("many claims, an edit and a delete all at once", opts, async () => {
+test("TAG-364: before the campaign opens the gift goes; from its first day on, it stays", opts, async () => {
+  fixSwitch(db, true, true);
+  const later = new Date(Date.now() + 5 * 86400000);
+  await seed("t364_later", 2);
+  await db.doc("events/t364_later").update({ startDate: later });
+  await deleteGift(db, { giftId: "t364_later_bag", uid: "admin" });
+  assert.deepStrictEqual(await left("t364_later", "كوب"), [STOCK, STOCK]);
+  assert.deepStrictEqual(await left("t364_later", "شنطة"), []);
+
+  await seed("t364_opens", 1);
+  await db.doc("events/t364_opens").update({ startDate: later });
+  const wanted = deleteGift(db, { giftId: "t364_opens_bag", uid: "admin", nowMs: later.getTime() });
+  await assert.rejects(wanted, { code: "failed-precondition" });
+  assert.deepStrictEqual(await left("t364_opens", "شنطة"), [STOCK]);
+});
+
+test("TAG-364: a campaign opened while a delete runs keeps the gift whole or lost it before it opened", opts, async () => {
+  fixSwitch(db, true, true);
+  for (let i = 0; i < 5; i++) {
+    const id = `t364_race_${i}`;
+    await seed(id, 2);
+    await db.doc(`events/${id}`).update({ startDate: new Date(Date.now() + 5 * 86400000) });
+    const [deleted] = await Promise.allSettled([
+      deleteGift(db, { giftId: `${id}_bag`, uid: "admin" }),
+      db.doc(`events/${id}`).update({ startDate: new Date(0) }),
+    ]);
+    if (deleted.status === "rejected") assert.equal(deleted.reason.code, "failed-precondition");
+    const stays = deleted.status === "rejected";
+    assert.deepStrictEqual(await left(id, "شنطة"), stays ? [STOCK, STOCK] : []);
+    assert.equal((await db.doc(`company_gifts/${id}_bag`).get()).exists, stays);
+    assert.deepStrictEqual(await left(id, "كوب"), [STOCK, STOCK]);
+    assert.equal((await db.doc(`events/${id}`).get()).data().startDate.toMillis(), 0);
+  }
+});
+
+test("many claims, an edit and a refused delete all at once", opts, async () => {
   fixSwitch(db, true, true);
   const id = "t268_burst", branches = 5;
   await seed(id, branches);
   const work = [];
   for (let b = 0; b < branches; b++) work.push(claim(id, "كوب", b), claim(id, "كوب", b));
   work.push(updateGift(db, { giftId: `${id}_cup`, change: { name: "", imageUrl: "https://x/y.png" } }));
-  work.push(deleteGift(db, { giftId: `${id}_bag`, uid: "admin" }));
+  work.push(assert.rejects(deleteGift(db, { giftId: `${id}_bag`, uid: "admin" }), { code: "failed-precondition" }));
   work.push(foldStockUsed(db, id));
   await Promise.all(work);
   assert.deepStrictEqual(await left(id, "كوب"), Array(branches).fill(STOCK - 2));
