@@ -123,6 +123,12 @@ jobs:
           npm ci
           npm test
 
+      # TAG-273: the compiled rules the server runs are the Dart rules of this
+      # commit. A ref from before them (rollback) has no such script.
+      - name: Scan rules for the server (bundle up to date, same answers)
+        if: inputs.run_tests && hashFiles('tool/scan_server/check.sh') != ''
+        run: bash tool/scan_server/check.sh
+
       # prod: exactly the same command as before the env split (no defines).
       - name: flutter build web --release (prod)
         if: env.APP_ENV == 'prod'

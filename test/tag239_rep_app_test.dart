@@ -368,6 +368,7 @@ void main() {
     // The campaign and gift models the rep's scan and games run on. They sit in
     // the admin folder, and have no screen. Nothing else of that folder.
     const adminModels = {
+      'lib/features/admin/domain/allocated_prize.dart',
       'lib/features/admin/data/campaign_content_repository.dart',
       'lib/features/admin/domain/campaign_branding.dart',
       'lib/features/admin/domain/campaign_status_toggle.dart',
@@ -376,6 +377,7 @@ void main() {
       'lib/features/admin/domain/event_model.dart',
       'lib/features/admin/domain/linked_gift_cleanup.dart',
       'lib/features/admin/domain/playable_chances.dart',
+      'lib/features/admin/domain/promotional_rule.dart',
       'lib/features/admin/domain/rep_stock.dart',
       'lib/features/admin/domain/retail_chain_model.dart',
     };
