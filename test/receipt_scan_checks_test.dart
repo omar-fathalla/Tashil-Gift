@@ -18,7 +18,7 @@ PromotionalRuleItem spendRule(String title, double min, {double tol = 5}) => Pro
 
 EventModel ev(String id, List<PromotionalRuleItem> rules, {double minimumSpend = 0}) => EventModel(
       id: id, eventName: id, targetCompany: 'كنور', minimumSpend: minimumSpend,
-      retailChainId: 'x', startDate: DateTime(2026, 1, 1), endDate: DateTime(2026, 12, 31),
+      retailChainId: 'x', startDate: DateTime(2026, 1, 1), endDate: DateTime(2099, 12, 31),
       branchNames: const [], isAllBranches: true, isActive: true, promotionalRules: rules);
 
 void main() {
