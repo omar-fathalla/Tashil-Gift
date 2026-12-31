@@ -520,6 +520,32 @@ function countedAmount({ event, receipt }) {
 }
 
 /**
+ * TAG-382: the campaign's own lines of a receipt, for the rep's receipts log.
+ * The same lines the claim check counts, each with the amount it counts for;
+ * a line without a readable price has none. Null when no lines were saved.
+ * [event] must carry its requiredProducts and its rules' products.
+ */
+function countedItems({ event, receipt }) {
+  if (!receipt || !Array.isArray(receipt.extracted_products)) return null;
+  const ev = event || {};
+  const { isMember, pageCounts } = countedLines(ev, receipt, scopeOf(ev));
+  const lineSpend = ev.spendLadderMode === "consuming" ? netLine : grossLine;
+  const cents = (v) => Math.round(v * 100) / 100;
+  return usableLines(receipt).filter((line) => isMember(line) || pageCounts(line)).map((line) => {
+    const quantity = Number(line.quantity) > 0 ? Number(line.quantity) : 1;
+    const total = lineSpend(line);
+    const priced = Number.isFinite(total) && total > 0;
+    return {
+      name: String(line.name || "").trim(),
+      barcode: String(line.barcode || "").trim(),
+      quantity,
+      price: priced ? cents(total / quantity) : null,
+      total: priced ? cents(total) : null,
+    };
+  });
+}
+
+/**
  * @param {object} args
  * @param {object} args.event     campaign document data
  * @param {object} args.receipt   stored receipt (or the receipt being created)
@@ -621,6 +647,7 @@ module.exports = {
   ELIGIBILITY_REASONS,
   evaluateClaimEligibility,
   countedAmount,
+  countedItems,
   metRules,
   campaignWindow,
   isCampaignEnded,
