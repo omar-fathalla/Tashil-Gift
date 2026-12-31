@@ -115,6 +115,21 @@ test("one call reads, judges, keeps the reading and answers in the page's shape"
   assert.equal(scanDoc.expiresAt.toMillis(), Math.max(ACCEPTED.campaign.endMs, scanDoc.createdAt.toMillis()) + 30 * 24 * 60 * 60 * 1000);
 });
 
+test("a refused receipt comes with its message in three languages (TAG-307)", async () => {
+  const codes = {};
+  for (const kase of cases.filter((c) => !c.expected.error)) {
+    const { scan } = setup({ kase, texts: [kase.reading, kase.reading, kase.reading] });
+    const out = await scan().catch(() => null);
+    if (!out || !out.on) continue;
+    assert.equal(!!out.issue, !out.result.isValid, kase.name);
+    if (!out.issue) continue;
+    codes[out.issue.code] = (codes[out.issue.code] || 0) + 1;
+    for (const field of ["title", "hint"]) assert.deepEqual(Object.keys(out.issue[field]), ["ar", "en", "hi"]);
+    assert.match(out.issue.action, /^(retake|close)$/);
+  }
+  assert.deepEqual(codes, { belowMinimum: 1, handwritten: 1, noProducts: 3, outOfDate: 1, promoNotMet: 2, screenCapture: 1, tampered: 1, wrongBranch: 1 });
+});
+
 test("the same scan asked again is answered without a second reading", async () => {
   const { scan, calls, kept } = setup();
   const scanId = newScanId();

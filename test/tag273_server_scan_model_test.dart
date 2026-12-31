@@ -79,20 +79,28 @@ void main() {
 
   group('the call', () {
     late List<Map<String, dynamic>> calls;
-    ServerReceiptScan server(FutureOr<Map<String, dynamic>> Function(Map<String, dynamic> data) answer) {
+    ServerReceiptScan server(
+      FutureOr<Map<String, dynamic>> Function(Map<String, dynamic> data) answer, {
+      DateTime Function() now = DateTime.now,
+    }) {
       calls = [];
-      return ServerReceiptScan(call: (data, timeout) async {
+      return ServerReceiptScan(now: now, call: (data, timeout) async {
         calls.add(data);
         return answer(data);
       });
     }
 
-    Future<ServerScanAnswer?> scan(ServerReceiptScan s) => s.scan(
+    Future<ServerScanAnswer?> scanNow(ServerReceiptScan s) => s.scan(
           eventIds: ['e1'],
           primaryId: 'e1',
           isMulti: false,
           photos: () async => [('image/jpeg', Uint8List.fromList([1, 2, 3]))],
         );
+    // As on the page: the question comes first, with the page or the camera.
+    Future<ServerScanAnswer?> scan(ServerReceiptScan s) async {
+      await s.ask(['e1']);
+      return scanNow(s);
+    }
     final answer = {'on': true, 'scanId': 's1', 'result': accepted, 'members': {}, 'catalog_load': {'status': 'ok'}};
     bool asksStatus(Map<String, dynamic> d) => d['mode'] == 'status';
     FirebaseFunctionsException failed(String code) => FirebaseFunctionsException(message: code, code: code);
@@ -153,18 +161,28 @@ void main() {
       expect(calls, hasLength(2), reason: 'no second try for a refusal');
     });
 
-    testWidgets('a server that does not answer the question does not hold the scan', (tester) async {
-      final s = server((_) => Completer<Map<String, dynamic>>().future);
-      ServerScanAnswer? got;
-      var done = false;
-      unawaited(scan(s).then((v) {
-        got = v;
-        done = true;
-      }));
-      await tester.pump(ServerReceiptScan.statusWait);
-      await tester.pump();
-      expect(done, isTrue);
-      expect(got, isNull);
+    test('the scan never waits for the question', () async {
+      final asked = Completer<Map<String, dynamic>>();
+      final s = server((d) => asksStatus(d) ? asked.future : answer);
+      expect(await scanNow(s), isNull, reason: 'no answer yet: the phone scans');
+      asked.complete({'on': true});
+      await s.ask(['e1']);
+      await Future<void>.delayed(Duration.zero);
+      expect(await scanNow(s), isNotNull);
+      expect(calls.where(asksStatus), hasLength(1));
+    });
+
+    test('an old answer is used at once and asked again in the background', () async {
+      var on = true;
+      var now = DateTime(2026, 12, 31, 10);
+      final s = server((d) => asksStatus(d) ? {'on': on} : answer, now: () => now);
+      await s.ask(['e1']);
+      on = false;
+      now = now.add(const Duration(minutes: 6));
+      expect(await scanNow(s), isNotNull);
+      await Future<void>.delayed(Duration.zero);
+      expect(await scanNow(s), isNull);
+      expect(calls.where(asksStatus), hasLength(2));
     });
   });
 

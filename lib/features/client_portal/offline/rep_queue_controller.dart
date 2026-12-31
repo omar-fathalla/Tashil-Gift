@@ -546,6 +546,8 @@ class RepQueueController extends ChangeNotifier with WidgetsBindingObserver impl
           RepOpenedOutcome.duplicate => RepQueueStatus.duplicate,
           RepOpenedOutcome.waitingStock => RepQueueStatus.waitingStock,
         }
+        ..reasonCode = r.reason == null ? i.reasonCode : r.reasonCode
+        ..reasonTitles = r.reason == null ? i.reasonTitles : r.reasonTitles
         ..reason = r.reason ?? i.reason
         ..receiptId = r.receiptId ?? i.receiptId
         ..chances = r.chances ?? i.chances

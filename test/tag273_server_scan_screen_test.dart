@@ -10,7 +10,9 @@ import 'package:al_mraay/core/services/campaign_branch_cache.dart';
 import 'package:al_mraay/core/services/firebase_service.dart';
 import 'package:al_mraay/core/services/retail_chains_service.dart';
 import 'package:al_mraay/core/services/server_receipt_scan.dart';
+import 'package:al_mraay/core/localization/locale_provider.dart';
 import 'package:al_mraay/core/utils/receipt_engine_prep.dart';
+import 'package:al_mraay/core/widgets/rep_app_scope.dart';
 import 'package:al_mraay/features/admin/domain/event_model.dart';
 import 'package:al_mraay/features/admin/domain/retail_chain_model.dart';
 import 'package:al_mraay/features/client_portal/domain/rep_app_host.dart';
@@ -98,6 +100,8 @@ void main() {
   late File file;
   late bool on;
   late List<Map<String, dynamic>> calls;
+  late Map<String, Object?>? issue;
+  late Map<String, Object?> changes;
 
   Future<Map<String, dynamic>> answer(Map<String, dynamic> data, Duration _) async {
     calls.add(data);
@@ -108,7 +112,9 @@ void main() {
       'result': <String, dynamic>{
         ...(jsonDecode(File('test/fixtures/receipt_reading_parity.json').readAsStringSync())['cases'] as List)
             .firstWhere((c) => c['name'] == 'below the minimum, read as accepted')['expected'] as Map,
+        ...changes,
       },
+      if (issue != null) 'issue': issue,
       'members': <String, Object?>{},
       'catalog_load': {'status': 'ok'},
     };
@@ -121,6 +127,8 @@ void main() {
     chains = _Chains()..server.complete();
     on = false;
     calls = [];
+    issue = null;
+    changes = {};
     ClientReceiptUploadScreen.debugServerScan = ServerReceiptScan(call: answer);
     file = File('${Directory.systemTemp.createTempSync('tag301').path}/r.jpg')
       ..writeAsBytesSync(_photo);
@@ -141,7 +149,7 @@ void main() {
   RepReceiptCaptureView view(WidgetTester t) =>
       t.widget<RepReceiptCaptureView>(find.byType(RepReceiptCaptureView));
 
-  Future<void> open(WidgetTester t, {required bool app}) async {
+  Future<void> open(WidgetTester t, {required bool app, String lang = 'ar'}) async {
     t.view.physicalSize = const Size(400, 900);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
@@ -180,8 +188,10 @@ void main() {
           ),
           aiReceiptServiceProvider.overrideWithValue(ai),
           retailChainsServiceProvider.overrideWithValue(chains),
+          localeProvider.overrideWith((_) => Locale(lang)),
         ],
         child: MaterialApp(
+          builder: (_, child) => app ? RepAppScope(child: child!) : child!,
           home: ClientReceiptUploadScreen(
             companySlug: 'acme',
             appHost: app
@@ -241,6 +251,63 @@ void main() {
     await settle(t, () => ai.reads.isNotEmpty);
     expect(ai.reads, hasLength(1));
     expect(calls, isEmpty);
+    await close(t);
+  });
+
+  // TAG-307: the refusal's words come with the server's answer.
+  Future<ReceiptIssueDialog> refused(WidgetTester t, String lang) async {
+    on = true;
+    await open(t, app: true, lang: lang);
+    await scan(t);
+    await settle(t, () => find.byType(ReceiptIssueDialog).evaluate().isNotEmpty);
+    return t.widget<ReceiptIssueDialog>(find.byType(ReceiptIssueDialog));
+  }
+
+  const newReason = {
+    'code': 'returnSlip',
+    'title': {'ar': 'دي فاتورة مرتجع', 'en': 'This is a return slip', 'hi': 'यह वापसी की रसीद है'},
+    'hint': {'ar': 'صوّر [فاتورة البيع](https://x.y).', 'en': 'Take the sale receipt.', 'hi': 'बिक्री की रसीद की फोटो लें।'},
+    'action': 'retake',
+  };
+
+  for (final (lang, button) in [('ar', 'صوّر تاني'), ('en', 'Retake'), ('hi', 'फिर खींचें')]) {
+    testWidgets('a reason this app does not know, $lang: its text and button', (t) async {
+      issue = newReason;
+      // Without the new reason this amount would only ask for a new photo.
+      changes = {'targetCompanyTotal': 95.0, 'unfulfilledConditions': ['أقل من الحد الأدنى']};
+      final dialog = await refused(t, lang);
+      expect(dialog.kind, ReceiptIssueKind.generic);
+      expect(find.text((newReason['title'] as Map)[lang] as String), findsOneWidget);
+      expect(find.text((newReason['hint'] as Map)[lang] as String), findsOneWidget, reason: 'plain text');
+      expect(find.widgetWithText(FilledButton, button), findsOneWidget);
+      await t.tap(find.widgetWithText(FilledButton, button));
+      await t.pump(const Duration(seconds: 1));
+      expect(view(t).partCount, 0);
+      await close(t);
+    });
+  }
+
+  testWidgets('below the minimum: the numbers stay, under the server title', (t) async {
+    changes = {'targetCompanyTotal': 50.0, 'unfulfilledConditions': ['أقل من الحد الأدنى']};
+    issue = {
+      'code': 'belowMinimum',
+      'title': {'ar': 'المبلغ ناقص', 'en': 'Amount too low', 'hi': 'राशि कम है'},
+      'hint': {'ar': 'نص عام', 'en': 'General text', 'hi': 'सामान्य पाठ'},
+      'action': 'close',
+    };
+    final dialog = await refused(t, 'hi');
+    expect(find.text('राशि कम है'), findsOneWidget);
+    expect(dialog.subtitleOverride, allOf(contains('100'), contains('ज़रूरी राशि')));
+    expect(find.text('सामान्य पाठ'), findsNothing);
+    expect(find.widgetWithText(FilledButton, 'समझ गया'), findsOneWidget);
+    await close(t);
+  });
+
+  testWidgets('an answer without a message: the app\'s own, as before', (t) async {
+    final dialog = await refused(t, 'hi');
+    final spec = receiptIssueSpecs[dialog.kind]!;
+    expect(dialog.titleOverride, isNull);
+    expect(find.text(spec.titleEn), findsOneWidget);
     await close(t);
   });
 }

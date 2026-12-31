@@ -83,7 +83,7 @@ String lastPlayDayOf(RepQueueItem item) {
     RepQueueStatus.waitingStock => (Icons.inventory_2_outlined, s.lineStock),
     RepQueueStatus.refused => (
       Icons.close,
-      onItsPage ? s.lineRefused : _orElse(item.reason, s.refusedTitle),
+      onItsPage ? s.lineRefused : _orElse(item.reasonIn(s.lang), s.refusedTitle),
     ),
     RepQueueStatus.duplicate => (Icons.content_copy, s.lineDuplicate),
     RepQueueStatus.campaignEnded => (Icons.event_busy, s.lineEnded),
@@ -673,7 +673,7 @@ class _RepQueueItemPageState extends State<RepQueueItemPage> {
     final (title, why) = switch (item.status) {
       RepQueueStatus.wrongRep => (s.wrongRepTitle, s.wrongRepBody),
       RepQueueStatus.photoLost => (s.photoLostTitle, s.photoLostBody),
-      _ => (item.reason ?? s.refusedTitle, null),
+      _ => (item.reasonIn(s.lang) ?? s.refusedTitle, null),
     };
     final kept = _photos.isNotEmpty;
     return (
