@@ -4337,6 +4337,29 @@ class AppStrings {
     en: 'Not updated since $when',
     hi: '$when से अपडेट नहीं हुई',
   );
+  /// TAG-400: not updated, and the saved list has nothing on the picked days.
+  String repLogSavedNone({required bool oneDay, required bool range}) => oneDay
+      ? _t(
+          ar: 'القايمة المحفوظة مفيهاش فواتير في اليوم ده',
+          en: 'The saved list has no receipts on this day',
+          hi: 'सहेजी सूची में इस दिन की कोई रसीद नहीं है',
+        )
+      : range
+      ? _t(
+          ar: 'القايمة المحفوظة مفيهاش فواتير في الفترة دي',
+          en: 'The saved list has no receipts in this period',
+          hi: 'सहेजी सूची में इस अवधि की कोई रसीद नहीं है',
+        )
+      : _t(
+          ar: 'القايمة المحفوظة مفيهاش فواتير',
+          en: 'The saved list has no receipts',
+          hi: 'सहेजी सूची में कोई रसीद नहीं है',
+        );
+  String get repLogSavedNoneHint => _t(
+    ar: 'ممكن يكون فيه فواتير جديدة لسه ما ظهرتش.',
+    en: 'There may be new receipts that do not show yet.',
+    hi: 'हो सकता है नई रसीदें अभी न दिख रही हों।',
+  );
   String get repLogBranchLoading => _t(
     ar: 'بنحمّل فواتير الفرع…',
     en: 'Loading the branch receipts…',
