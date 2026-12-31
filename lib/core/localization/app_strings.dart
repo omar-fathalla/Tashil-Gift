@@ -2348,6 +2348,17 @@ class AppStrings {
     en: 'There is no company on your account now. Please contact Tashil',
     hi: 'अभी आपके खाते में कोई कंपनी नहीं है। तसहील से संपर्क करें',
   );
+  String get accountAgencyOnWeb => _t(
+    ar:
+        'حساب شركة الدعاية لسه مش متاح من الأبلكيشن. '
+        'ادخل من لينك الشركة على المتصفح.',
+    en:
+        'Agency accounts are not in the app yet. '
+        'Open the company link in your browser.',
+    hi:
+        'विज्ञापन एजेंसी का खाता अभी ऐप में उपलब्ध नहीं है। '
+        'ब्राउज़र में कंपनी का लिंक खोलें।',
+  );
   String get accountEdit => _t(
     ar: 'تعديل',
     en: 'Edit',

@@ -118,8 +118,10 @@ Future<void> main() async {
 /// TAG-353: null (the rep sign-in alone, nothing read or asked for accounts)
 /// where people accounts are off, which is production for now.
 @visibleForTesting
-AccountController? repAppAccount({bool enabled = kPeopleAccountsEnabled}) =>
-    enabled ? AccountController() : null;
+AccountController? repAppAccount({
+  bool enabled = kPeopleAccountsEnabled,
+  bool agencyEnabled = kAgencyAccountsEnabled,
+}) => enabled ? AccountController(agencyEnabled: agencyEnabled) : null;
 
 /// TAG-271: receipts taken with no network. The app opens without it when it
 /// cannot start.
