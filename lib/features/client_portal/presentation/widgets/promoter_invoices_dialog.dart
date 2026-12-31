@@ -1046,15 +1046,18 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
         (log.isLoaded ? inPeriod.isEmpty && !log.isCurrent : inPeriod.isEmpty || !_refreshFailed);
 
     // Nothing to show: the error says it alone, with one button.
-    final nothing = unknown && inPeriod.isEmpty && _refreshFailed && !log.isLoading;
+    final nothing = unknown && filteredInvoices.isEmpty && _refreshFailed && !log.isLoading;
 
     final Widget list;
-    if (unknown && inPeriod.isEmpty) {
+    if (unknown && filteredInvoices.isEmpty) {
       list = nothing
           ? SliverToBoxAdapter(
               child: _buildErrorState(context, strings, strings.repLogLoadFailed, onRetry: _refreshHistory),
             )
           : _loadingSliver;
+    } else if (filteredInvoices.isEmpty && log != null && !log.isCurrent && !_refreshFailed) {
+      // «No receipts» of this search or status is the server's word, too.
+      list = _loadingSliver;
     } else if (waiting && (campaignInvoices.isEmpty || (staff != null && filteredInvoices.isEmpty))) {
       list = _loadingSliver;
     } else if (filteredInvoices.isEmpty) {
