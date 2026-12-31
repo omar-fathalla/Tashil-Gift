@@ -74,7 +74,7 @@ void main() {
         expect(map.containsKey(k), isFalse, reason: k);
       }
       final opened = _campaign(pausedManually: true);
-      final draft = opened.copyWith(endDate: DateTime(2026, 12, 31), isActive: true, pausedManually: false);
+      final draft = opened.copyWith(endDate: DateTime(2099, 12, 31), isActive: true, pausedManually: false);
       final patch = CampaignEditSave.buildEditPatch(
         draft: draft,
         opened: opened,
