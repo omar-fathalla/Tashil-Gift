@@ -993,6 +993,11 @@ class AppStrings {
     en: 'Campaign Stock Breakdown',
     hi: 'अभियान वार स्टॉक',
   );
+  // The same tabs on a phone, where the full name does not fit (TAG-389).
+  String get giftStockItemsShortTab => _t(ar: 'الأصناف', en: 'Items', hi: 'उपहार');
+  String get giftStockBranchesShortTab => _t(ar: 'الفروع', en: 'Branches', hi: 'शाखाएँ');
+  String get giftStockCampaignsShortTab => _t(ar: 'الحملات', en: 'Campaigns', hi: 'अभियान');
+  String get giftStockMovementsShortTab => _t(ar: 'الحركات', en: 'Movements', hi: 'Movements');
   String get dailyTargetRateLabel => _t(
     ar: 'المعدل اليومي',
     en: 'Daily Rate',
@@ -5753,6 +5758,9 @@ class AppStrings {
     en: 'Weekend Waves',
     hi: 'सप्ताहांत तुलना',
   );
+  // The same tabs on a phone, where the full name does not fit (TAG-389).
+  String get headToHeadShortTab => _t(ar: 'حملتين', en: 'Compare', hi: 'तुलना');
+  String get weekendShortTab => _t(ar: 'ويك إند', en: 'Weekend', hi: 'सप्ताहांत');
   String get selectTargetCampaignToAnalyze => _t(
     ar: 'اختر الحملة المراد تحليل فتراتها',
     en: 'Select Campaign to Analyze',

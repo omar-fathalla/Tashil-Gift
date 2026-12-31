@@ -78,7 +78,10 @@ typedef GiftStockNumbers<T> = ({
 
   /// Every gift of the company, with a gift that has no stock too.
   List<AggregatedGiftStock> gifts,
+  /// Every branch of the company's campaigns, for the branch picker.
   Set<String> branches,
+
+  /// The branches of the campaigns and the branch on the page.
   int coveredBranches,
   bool branchMissing,
   bool sharedStock,
@@ -342,17 +345,23 @@ abstract final class GiftStockReport {
     CompanyGiftModel? masterOf(AllocatedPrize prize) =>
         masterByRow.putIfAbsent(prize, () => masterGiftOf(prize, masterGifts));
 
-    // 3. Extract distinct branches across filtered events
-    final Set<String> distinctBranches = {};
-    for (final event in companyEvents) {
-      for (final bName in event.branchNames) {
-        if (bName.trim().isNotEmpty) distinctBranches.add(bName.trim());
-      }
-      for (final prize in event.allocatedPrizes) {
-        if (prize.branchName.trim().isNotEmpty) {
-          distinctBranches.add(prize.branchName.trim());
-        }
-      }
+    // 3. The branch picker lists the branches of all the campaigns; the card
+    // counts those of the campaigns and the branch on the page (TAG-389).
+    Set<String> branchesOf(List<EventModel> events) => {
+          for (final event in events) ...[
+            ...event.branchNames.map((n) => n.trim()),
+            ...event.allocatedPrizes.map((p) => p.branchName.trim()),
+          ],
+        }..remove('');
+    final distinctBranches = branchesOf(companyEvents);
+    final shownBranches = branchesOf(filteredEvents);
+    final int coveredBranches;
+    if (selectedBranch != null && selectedBranch.isNotEmpty) {
+      coveredBranches = shownBranches.contains(selectedBranch) ? 1 : 0;
+    } else {
+      coveredBranches = shownBranches.isNotEmpty
+          ? shownBranches.length
+          : (filteredEvents.isNotEmpty ? filteredEvents.length : 1);
     }
 
     // 4. Aggregate all prizes across filtered events & branches
@@ -481,9 +490,7 @@ abstract final class GiftStockReport {
       receipts: transactionDocs,
       gifts: aggregatedMap.values.toList(),
       branches: distinctBranches,
-      coveredBranches: distinctBranches.isNotEmpty
-          ? distinctBranches.length
-          : (companyEvents.isNotEmpty ? companyEvents.length : 1),
+      coveredBranches: coveredBranches,
       branchMissing: branchMissing,
       sharedStock: sharedStock,
       unknownBranch: unknownBranch,

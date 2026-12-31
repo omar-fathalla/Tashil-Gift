@@ -1756,30 +1756,32 @@ class _CompanyPrizesStockReportScreenState
       height: 44,
       borderRadius: 14,
       isExpanded: isMobile,
+      // Four names in a phone's width leave no room for icons (TAG-389).
+      showCheckmark: !isMobile,
       segments: [
         M3ButtonSegment<int>(
           value: 0,
-          icon: Icons.view_list_rounded,
+          icon: isMobile ? null : Icons.view_list_rounded,
           selectedIcon: Icons.view_list_rounded,
-          label: strings.itemizedGiftsTab,
+          label: isMobile ? strings.giftStockItemsShortTab : strings.itemizedGiftsTab,
           tooltip: isAr
               ? 'جرد تفصيلي لكافة أصناف وهدايا الشركة مع أشرطة النفاذ المئوية'
               : 'Detailed SKU-level gift stock with depletion progress',
         ),
         M3ButtonSegment<int>(
           value: 1,
-          icon: Icons.storefront_rounded,
+          icon: isMobile ? null : Icons.storefront_rounded,
           selectedIcon: Icons.storefront_rounded,
-          label: strings.branchBreakdownTab,
+          label: isMobile ? strings.giftStockBranchesShortTab : strings.branchBreakdownTab,
           tooltip: isAr
               ? 'توزيع الأرصدة والهدايا المتبقية في كل فرع وسلسلة'
               : 'Stock balances grouped per retail branch',
         ),
         M3ButtonSegment<int>(
           value: 2,
-          icon: Icons.campaign_rounded,
+          icon: isMobile ? null : Icons.campaign_rounded,
           selectedIcon: Icons.campaign_rounded,
-          label: strings.campaignBreakdownTab,
+          label: isMobile ? strings.giftStockCampaignsShortTab : strings.campaignBreakdownTab,
           tooltip: isAr
               ? 'أرصدة الجوائز واستهلاكها حسب كل فعالية وحملة ترويجية'
               : 'Prize consumption per promotional campaign',
@@ -1787,9 +1789,9 @@ class _CompanyPrizesStockReportScreenState
         if (!_isEventLocked)
         M3ButtonSegment<int>(
           value: 3,
-          icon: Icons.history_edu_rounded,
+          icon: isMobile ? null : Icons.history_edu_rounded,
           selectedIcon: Icons.history_edu_rounded,
-          label: isAr ? 'سجل الحركات والتوريد' : 'Supply & Movements',
+          label: isMobile ? strings.giftStockMovementsShortTab : (isAr ? 'سجل الحركات والتوريد' : 'Supply & Movements'),
           tooltip: isAr
               ? 'سجل تفصيلي لكافة دفعات التوريد، التسويات، الصرف والمرتجعات مع التواريخ والمراجع'
               : 'Audit ledger of all supply batches, adjustments, claims and returns',

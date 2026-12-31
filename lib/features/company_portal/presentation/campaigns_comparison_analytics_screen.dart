@@ -796,13 +796,13 @@ class _CampaignsComparisonAnalyticsScreenState
                       M3ButtonSegment<int>(
                         value: 0,
                         icon: Icons.compare_arrows_rounded,
-                        label: strings.headToHeadComparisonTab,
+                        label: strings.headToHeadShortTab,
                         tooltip: strings.headToHeadComparisonTab,
                       ),
                       M3ButtonSegment<int>(
                         value: 1,
                         icon: Icons.date_range_rounded,
-                        label: strings.intraCampaignWeekendTab,
+                        label: strings.weekendShortTab,
                         tooltip: strings.intraCampaignWeekendTab,
                       ),
                     ],
@@ -4638,7 +4638,7 @@ class _CampaignsComparisonAnalyticsScreenState
                           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                         ),
-                        icon: Icon(Icons.file_download_rounded, size: 16, color: _queries.blocksExport ? null : colorScheme.primary),
+                        icon: const Icon(Icons.file_download_rounded, size: 16),
                         label: Text(
                           strings.exportComparisonCsv,
                           style: GoogleFonts.cairo(fontWeight: FontWeight.bold, fontSize: 13),

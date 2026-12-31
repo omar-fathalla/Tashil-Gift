@@ -1741,8 +1741,8 @@ class _DailyBranchSalesScreenState extends ConsumerState<DailyBranchSalesScreen>
         const salesColWidth = 105.0;
         final giftColWidth = masterGifts.isEmpty ? 100.0 : 100.0;
         const totalGiftsColWidth = 85.0;
-        const totalVouchersColWidth = 105.0;
-        const shareColWidth = 80.0;
+        const totalVouchersColWidth = 120.0;
+        const shareColWidth = 120.0;
 
         final baseTotalWidth = branchColWidth +
             invoicesColWidth +
