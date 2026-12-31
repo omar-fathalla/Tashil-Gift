@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../../core/services/branch_quota.dart';
 import '../../../core/utils/branch_names.dart';
+import '../../../core/utils/error_handler.dart';
 import '../../admin/domain/company_gift_model.dart';
 import '../../admin/domain/event_model.dart';
 import 'company_phone_data.dart';
@@ -285,7 +286,7 @@ class BalanceEditor extends ChangeNotifier {
         case 'resource-exhausted':
           return BalanceNote.tooMany;
         case 'failed-precondition' || 'invalid-argument' || 'not-found':
-          _reason = (e.message ?? '').trim();
+          _reason = serverSentence(e.message);
           return BalanceNote.refused;
       }
       return BalanceNote.unknown;

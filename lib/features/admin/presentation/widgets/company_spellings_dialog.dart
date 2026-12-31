@@ -49,7 +49,8 @@ class _CompanySpellingsDialogState extends ConsumerState<CompanySpellingsDialog>
   /// The server's own sentence when it refused for a reason the admin can act on.
   static String _message(Object e) {
     if (e is FirebaseFunctionsException && const {'failed-precondition', 'invalid-argument'}.contains(e.code)) {
-      return e.message ?? 'حاول تاني';
+      final text = serverSentence(e.message);
+      return text.isEmpty ? 'حاول تاني' : text;
     }
     return AppErrorHandler.getFriendlyMessage(e, defaultMessage: 'ما حصلش حفظ، حاول تاني');
   }

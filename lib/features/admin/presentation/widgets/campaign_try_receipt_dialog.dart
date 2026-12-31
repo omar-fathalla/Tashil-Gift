@@ -2,6 +2,7 @@ import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../core/services/firebase_scope.dart';
+import '../../../../core/utils/error_handler.dart';
 import '../../domain/campaign_dry_run.dart';
 import '../../domain/event_model.dart';
 import '../../../../core/theme/admin_look.dart';
@@ -94,9 +95,10 @@ class _CampaignTryReceiptDialogState extends State<CampaignTryReceiptDialog> {
       setState(() => _error = e.message);
     } on FirebaseFunctionsException catch (e) {
       if (!mounted) return;
-      setState(() => _error = e.code == 'not-found' && (e.message ?? '').isEmpty
+      final text = serverSentence(e.message);
+      setState(() => _error = e.code == 'not-found' && text.isEmpty
           ? 'خدمة التجربة مش متاحة لسه على السيرفر.'
-          : ((e.message ?? '').isNotEmpty ? e.message! : 'تعذر تشغيل التجربة، حاول تاني.'));
+          : (text.isNotEmpty ? text : 'تعذر تشغيل التجربة، حاول تاني.'));
     } catch (e) {
       if (!mounted) return;
       debugPrint('C-05 dry run failed: $e');

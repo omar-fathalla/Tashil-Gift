@@ -170,6 +170,13 @@ void main() {
         ]) {
           await _tap(tester, open, name);
           _isOpen(tester, name);
+          if (name == 'delete gift') {
+            // TAG-364: the window says which gift.
+            expect(
+              find.descendant(of: find.byType(AlertDialog), matching: find.textContaining('«$_gift»')),
+              findsOneWidget,
+            );
+          }
           part(name);
           await closeAdminWindows(tester);
         }
