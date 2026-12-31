@@ -4198,6 +4198,34 @@ class AppStrings {
     en: 'Includes $n receipt(s) for this branch from another session/device.',
     hi: 'इसमें इस शाखा की $n रसीदें किसी दूसरे सत्र/डिवाइस की हैं।',
   );
+  // TAG-383: how old the list is (rep app only).
+  String repLogTime(String time, [String? day]) => _t(
+    ar: day == null ? 'الساعة $time' : 'يوم $day الساعة $time',
+    en: day == null ? time : '$day, $time',
+    hi: day == null ? time : '$day, $time',
+  );
+  String repLogUpdated(String when) =>
+      _t(ar: 'آخر تحديث $when', en: 'Updated at $when', hi: '$when पर अपडेट किया गया');
+  String repLogSavedUpdating(String when) => _t(
+    ar: 'محفوظة من $when، بنحدّثها…',
+    en: 'Saved at $when, updating…',
+    hi: '$when की सहेजी सूची, अपडेट हो रही है…',
+  );
+  String repLogSavedFailed(String when) => _t(
+    ar: 'ما اتحدّثتش من $when',
+    en: 'Not updated since $when',
+    hi: '$when से अपडेट नहीं हुई',
+  );
+  String get repLogBranchLoading => _t(
+    ar: 'بنحمّل فواتير الفرع…',
+    en: 'Loading the branch receipts…',
+    hi: 'शाखा की रसीदें लोड हो रही हैं…',
+  );
+  String get repLogPhoneOnly => _t(
+    ar: 'فواتير الفرع ما اتحمّلتش، دي فواتير الموبايل ده بس',
+    en: 'The branch receipts did not load. These are from this phone only.',
+    hi: 'शाखा की रसीदें लोड नहीं हुईं। ये केवल इस फ़ोन की हैं।',
+  );
   String repLogNewestOnly(int n) => _t(
     ar: 'الأرقام من أحدث $n فاتورة في الفرع، وفيه أقدم.',
     en: 'Counted from the newest $n receipts of the branch. There are older ones.',
