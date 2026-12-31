@@ -548,6 +548,10 @@ class AiReceiptAnalysisResult {
   final int aiDurationMs;
   final int dartDurationMs;
 
+  /// How a broken answer was read (TAG-313): `repaired`, `repair_failed`
+  /// (its fields only, no lines), or '' for a sound answer.
+  final String readingRepair;
+
   AiReceiptAnalysisResult({
     required this.isValid,
     required this.receiptNumber,
@@ -586,6 +590,7 @@ class AiReceiptAnalysisResult {
     this.pipelineTierUsed = 'fast_tier',
     this.aiDurationMs = 0,
     this.dartDurationMs = 0,
+    this.readingRepair = '',
   }) : kpiRating =
            kpiRating ??
            calculateKpiRating(
@@ -727,6 +732,7 @@ class AiReceiptAnalysisResult {
       pipelineTierUsed: json['pipelineTierUsed']?.toString() ?? 'fast_tier',
       aiDurationMs: (json['aiDurationMs'] as num?)?.toInt() ?? 0,
       dartDurationMs: (json['dartDurationMs'] as num?)?.toInt() ?? 0,
+      readingRepair: json['readingRepair']?.toString() ?? '',
     );
   }
 
@@ -769,6 +775,7 @@ class AiReceiptAnalysisResult {
       'pipelineTierUsed': pipelineTierUsed,
       'aiDurationMs': aiDurationMs,
       'dartDurationMs': dartDurationMs,
+      if (readingRepair.isNotEmpty) 'readingRepair': readingRepair,
     };
   }
 
@@ -810,6 +817,7 @@ class AiReceiptAnalysisResult {
     String? pipelineTierUsed,
     int? aiDurationMs,
     int? dartDurationMs,
+    String? readingRepair,
   }) {
     final double effectiveDurationSec = durationSeconds ?? this.durationSeconds;
     return AiReceiptAnalysisResult(
@@ -859,6 +867,7 @@ class AiReceiptAnalysisResult {
       pipelineTierUsed: pipelineTierUsed ?? this.pipelineTierUsed,
       aiDurationMs: aiDurationMs ?? this.aiDurationMs,
       dartDurationMs: dartDurationMs ?? this.dartDurationMs,
+      readingRepair: readingRepair ?? this.readingRepair,
     );
   }
 }

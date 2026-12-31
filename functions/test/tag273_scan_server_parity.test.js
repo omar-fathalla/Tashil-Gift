@@ -50,6 +50,7 @@ for (const c of fixture("receipt_reading_parity.json").cases) {
     assert.equal(createHash("sha256").update(rules.buildInstructions(c)).digest("hex"), c.promptSha256, "the text given to the reading changed");
     const got = await rules.judgeReading(c);
     assert.deepEqual(Object.fromEntries(Object.keys(c.expected).map((k) => [k, got[k]])), c.expected);
+    assert.equal(got.readingRepair, c.expected.readingRepair, "TAG-313: only a broken answer is marked");
   });
 }
 

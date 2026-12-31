@@ -80,6 +80,7 @@ void main() {
       final got = jsonDecode(await judgeReading(jsonEncode(c))) as Map<String, dynamic>;
       final expected = c['expected'] as Map<String, dynamic>;
       expect({for (final k in expected.keys) k: got[k]}, expected);
+      expect(got['readingRepair'], expected['readingRepair'], reason: 'TAG-313: only a broken answer is marked');
     });
   }
 

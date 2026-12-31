@@ -3469,6 +3469,7 @@ class _ClientReceiptUploadScreenState
                   if (_lastPriceCheck.isNotEmpty)
                     'price_check': _lastPriceCheck,
                   if (_lastSecondRead.isNotEmpty) 'second_read': _lastSecondRead,
+                  if (result.readingRepair.isNotEmpty) 'reading_repair': result.readingRepair,
                   if (_lastNearMiss.isNotEmpty) 'near_miss': _lastNearMiss,
                   'receipt_date': result.receiptDate,
                   'analysis_duration_seconds': result.durationSeconds,
@@ -3888,6 +3889,7 @@ class _ClientReceiptUploadScreenState
         if (_lastCatalogLoad.isNotEmpty) 'catalog_load': _catalogLoadLog,
         if (_lastPriceCheck.isNotEmpty) 'price_check': _lastPriceCheck,
         if (_lastSecondRead.isNotEmpty) 'second_read': _lastSecondRead,
+        if (result.readingRepair.isNotEmpty) 'reading_repair': result.readingRepair,
         if (_lastNearMiss.isNotEmpty) 'near_miss': _lastNearMiss,
         ...photos.receiptFields,
         'parts_count': allBytesList.length,
@@ -5688,6 +5690,7 @@ class _ClientReceiptUploadScreenState
         if (_lastCatalogLoad.isNotEmpty) 'catalog_load': _catalogLoadLog,
         if (_lastPriceCheck.isNotEmpty) 'price_check': _lastPriceCheck,
         if (_lastSecondRead.isNotEmpty) 'second_read': _lastSecondRead,
+        if (result.readingRepair.isNotEmpty) 'reading_repair': result.readingRepair,
         if (_lastNearMiss.isNotEmpty) 'near_miss': _lastNearMiss,
         'is_handwritten': result.isHandwritten,
         'is_thermal_pos_receipt': result.isThermalPosReceipt,

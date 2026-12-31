@@ -1127,26 +1127,32 @@ abstract final class ReceiptReading {
     }
 
     try {
-      return Map<String, dynamic>.from(jsonDecode(text));
+      return Map<String, dynamic>.from(jsonDecode(text))..remove('readingRepair');
     } catch (_) {
       final repaired = _attemptRepairJson(text);
       if (repaired != null) {
-        return repaired;
+        return repaired..['readingRepair'] = 'repaired';
       }
-      return _extractFieldsViaRegex(raw);
+      return _extractFieldsViaRegex(raw)..['readingRepair'] = 'repair_failed';
     }
   }
 
+  static final _nothingAfterComma = RegExp(r',\s*(?:[}\]]|$)');
+
   static Map<String, dynamic>? _attemptRepairJson(String text) {
     try {
-      var sanitized = text.replaceAll(RegExp(r',\s*([\}\]])'), r'$1');
+      final kept = StringBuffer();
       int openBraces = 0;
       int openBrackets = 0;
       bool inString = false;
       bool escape = false;
 
-      for (int i = 0; i < sanitized.length; i++) {
-        final char = sanitized[i];
+      for (int i = 0; i < text.length; i++) {
+        final char = text[i];
+        // A comma with nothing after it but a closing bracket, or the end of a
+        // cut answer. Only outside quotes: an item's name may hold one.
+        if (!inString && char == ',' && _nothingAfterComma.matchAsPrefix(text, i) != null) continue;
+        kept.write(char);
         if (escape) {
           escape = false;
           continue;
@@ -1167,18 +1173,19 @@ abstract final class ReceiptReading {
         }
       }
 
-      var buffer = StringBuffer(sanitized);
-      if (inString) buffer.write('"');
+      if (inString) kept.write('"');
+      // All `]` then all `}`, on purpose: an answer cut inside an item stays
+      // unreadable here, so a cut number is never taken as the item's value.
       while (openBrackets > 0) {
-        buffer.write(']');
+        kept.write(']');
         openBrackets--;
       }
       while (openBraces > 0) {
-        buffer.write('}');
+        kept.write('}');
         openBraces--;
       }
 
-      return Map<String, dynamic>.from(jsonDecode(buffer.toString()));
+      return Map<String, dynamic>.from(jsonDecode(kept.toString()));
     } catch (_) {
       return null;
     }

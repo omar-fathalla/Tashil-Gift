@@ -165,6 +165,8 @@ describe("anonymous field reps", () => {
 
   test("creates a receipt only for an active campaign and only as themselves", async () => {
     await assertSucceeds(setDoc(doc(anon(), "receipts_transactions/new-1"), receiptPayload()));
+    // TAG-313: the mark of a broken reading answer.
+    await assertSucceeds(setDoc(doc(anon(), "receipts_transactions/new-2"), receiptPayload({ reading_repair: "repair_failed" })));
     await assertFails(setDoc(doc(anon(), "receipts_transactions/bad-uid"), receiptPayload({
       submittedByUid: "someone-else",
     })));
@@ -329,6 +331,7 @@ describe("staff and partner claims", () => {
     await assertFails(updateDoc(doc(partner(), "company_gifts/gift-1"), { availableQuantity: 0 }));
     await assertFails(updateDoc(doc(partner(), "receipts_transactions/owned"), { status: "rejected" }));
     await assertSucceeds(updateDoc(doc(partnerOps(), "receipts_transactions/owned"), { status: "rejected" }));
+    await assertSucceeds(updateDoc(doc(partnerOps(), "receipts_transactions/owned"), { reading_repair: "repaired" }));
   });
 
   test("whatsapp webhook collections are readable by staff and not writable by clients", async () => {
