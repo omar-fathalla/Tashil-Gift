@@ -617,7 +617,7 @@ feature branch ──PR──► dev ──(version PR)──► release PR ─�
 | `checks.yml` | بيتنادى من الباقي | فحص الإصدار، analyze، اختبارات Flutter وfunctions، build web |
 | `dev-preview.yml` | PR أو push على `dev` | معاينة Hosting (`pr-N`، أو الموقع على `tashil-gift-dev`) |
 | `dev-preview-cleanup.yml` | قفل أو دمج PR على `dev` | يمسح channel الـ `pr-N` من `tashil-gift-dev` بس (حد الـ site 50 preview channel، TAG-142) |
-| `android-build.yml` | PR أو push على `dev` فيه تغيير في ملفات أندرويد أو المكتبات | TAG-246: بيبني أبلكيشن dev ويفحصه بـ `tool/ci/check_android_apk.py`: أي صلاحية جديدة أو HTTP = فشل. من غير رفع ولا نشر ولا مفتاح توقيع |
+| `android-build.yml` | PR أو push على `dev` فيه تغيير في ملفات أندرويد أو المكتبات | TAG-246: بيبني أبلكيشن dev ويفحصه بـ `tool/ci/check_android_apk.py`: أي صلاحية جديدة أو HTTP = فشل. وبيشغّل تصغير كود الـ release (R8، TAG-399؛ شوف `docs/DEV_ENVIRONMENT.md`). من غير رفع ولا نشر ولا مفتاح توقيع |
 | `ios-build.yml` | PR أو push على `dev` فيه تغيير في ملفات iOS أو المكتبات | TAG-349: نفس الفكرة لنسخة iPhone dev على macOS، من غير توقيع ولا رفع: bundle id وأقل نسخة والصلاحيات ومفيش كود ميكروفون ولا موقع ولا Patrol |
 | `dev-deploy.yml` | يدوي | نشر ref معيّن على `tashil-gift-dev` |
 | `deploy-dev-backend.yml` | يدوي | functions وrules وindexes على dev |
