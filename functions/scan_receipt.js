@@ -325,7 +325,7 @@ async function scan(db, { uid, scan: asked, choice, apiKey, call, log = console.
     reads: readings.length, servedBy: readings.map((r) => r.servedBy), rules: rules.version, catalog: catalogLoad.source, ms: Date.now() - started, at,
   }));
   return {
-    on: true, scanId: id, result, members,
+    on: true, scanId: id, result, members, ...(answer.issue ? { issue: answer.issue } : {}),
     price_check: answer.price_check, second_read: answer.second_read, reading_names: answer.reading_names,
     catalog_failed: answer.catalog_failed, catalog_load: { ...catalogLoad, ...why },
     branch_load: { ...branchLoad, count: branches.length, campaign_branch_ids: new Set(events.flatMap((e) => list(e.branchIds))).size },

@@ -199,8 +199,24 @@ void main() {
     test('nothing the old matcher accepted is rejected now', () {
       final lost = <String>[];
       final gained = <String>[];
+      // The old matcher takes a name only if it has the line's first word,
+      // exact or one letter apart. Only those names are judged: the corpus
+      // grows with every test, and all the pairs took many minutes.
+      final namesWith = <String, List<String>>{};
+      for (final c in corpus.catalog) {
+        for (final w in _words(c).toSet()) {
+          (namesWith[w] ??= []).add(c);
+        }
+      }
+      final namesFor = <String, Set<String>>{};
       for (final l in corpus.lines) {
-        for (final c in corpus.catalog) {
+        final words = _words(l);
+        if (words.length < 2) continue;
+        final names = namesFor[words.first] ??= {
+          for (final MapEntry(:key, :value) in namesWith.entries)
+            if (key == words.first || CatalogBarcodeFill.oneLetterApart(words.first, key)) ...value,
+        };
+        for (final c in names) {
           final before = _legacyNameMatches(l, c);
           final after = CatalogBarcodeFill.nameMatches(l, c);
           if (before && !after) lost.add('$l  ⟶  $c');

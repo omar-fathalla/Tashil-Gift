@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../../../core/localization/rep_label.dart';
+import '../../../../core/scan/refusal.dart';
 import '../../../../core/services/receipt_save_failure.dart' show isLostConnectionOnIphone;
 import '../../../../core/widgets/rep_app_scope.dart';
 import '../../../../core/utils/receipt_scan_checks.dart';
@@ -12,9 +13,8 @@ import '../../../../core/localization/app_strings.dart';
 import '../../../games/presentation/widgets/chances_card.dart';
 import '../../domain/refusal_titles.dart';
 
+export '../../../../core/scan/refusal.dart' show ReceiptIssueAction, kindForInvalidReceipt;
 export '../../domain/refusal_titles.dart';
-
-enum ReceiptIssueAction { retake, tryAgain, close, resume, playRemaining, reloadPage }
 
 class ReceiptIssueSpec {
   final IconData icon;
@@ -24,76 +24,72 @@ class ReceiptIssueSpec {
   final String hintEn;
   final ReceiptIssueAction action;
   const ReceiptIssueSpec(this.icon, this.titleAr, this.titleEn, this.hintAr, this.hintEn, this.action);
+
+  /// The shared text of a refusal (TAG-307).
+  ReceiptIssueSpec.refusal(this.icon, ReceiptIssueKind kind)
+      : titleAr = refusalTexts[kind]!.title['ar']!,
+        titleEn = refusalTexts[kind]!.title['en']!,
+        hintAr = refusalTexts[kind]!.hint['ar']!,
+        hintEn = refusalTexts[kind]!.hint['en']!,
+        action = refusalTexts[kind]!.action;
 }
 
-const Map<ReceiptIssueKind, ReceiptIssueSpec> receiptIssueSpecs = {
-  ReceiptIssueKind.noImage: ReceiptIssueSpec(Icons.add_a_photo_rounded, 'أضف صورة الفاتورة أولاً', 'Add a receipt photo first',
+final Map<ReceiptIssueKind, ReceiptIssueSpec> receiptIssueSpecs = {
+  ReceiptIssueKind.noImage: const ReceiptIssueSpec(Icons.add_a_photo_rounded, 'أضف صورة الفاتورة أولاً', 'Add a receipt photo first',
       'صوّر الفاتورة أو اخترها من المعرض ثم اضغط فحص.', 'Take or pick a receipt photo, then tap Scan.', ReceiptIssueAction.close),
-  ReceiptIssueKind.campaignUnavailable: ReceiptIssueSpec(Icons.event_busy_rounded, 'الحملة غير متاحة', 'Campaign unavailable',
+  ReceiptIssueKind.campaignUnavailable: const ReceiptIssueSpec(Icons.event_busy_rounded, 'الحملة غير متاحة', 'Campaign unavailable',
       'افتح رابط الحملة من جديد أو تواصل مع المشرف.', 'Reopen the campaign link or contact your supervisor.', ReceiptIssueAction.close),
-  ReceiptIssueKind.campaignEnded: ReceiptIssueSpec(Icons.event_busy_rounded, 'انتهت الحملة', 'Campaign has ended',
+  ReceiptIssueKind.campaignEnded: const ReceiptIssueSpec(Icons.event_busy_rounded, 'انتهت الحملة', 'Campaign has ended',
       'لا يمكن قبول فواتير جديدة لهذه الحملة.', 'New receipts can no longer be accepted.', ReceiptIssueAction.close),
-  ReceiptIssueKind.campaignNotStarted: ReceiptIssueSpec(Icons.schedule_rounded, 'الحملة لم تبدأ بعد', 'Campaign not started yet',
+  ReceiptIssueKind.campaignNotStarted: const ReceiptIssueSpec(Icons.schedule_rounded, 'الحملة لم تبدأ بعد', 'Campaign not started yet',
       'أعد المحاولة عند بدء الحملة.', 'Try again once the campaign starts.', ReceiptIssueAction.close),
   // TAG-152: the branch (or the whole campaign) has no gift stock left.
-  ReceiptIssueKind.branchNoStock: ReceiptIssueSpec(Icons.inventory_2_rounded, 'الفرع مفيهوش رصيد هدايا', 'This branch has no gift stock',
+  ReceiptIssueKind.branchNoStock: const ReceiptIssueSpec(Icons.inventory_2_rounded, 'الفرع مفيهوش رصيد هدايا', 'This branch has no gift stock',
       'برجاء إدخال رصيد هدايا للفرع، وبعدها افحص الفاتورة تاني.', 'Please add gift stock for this branch, then scan the receipt again.', ReceiptIssueAction.close),
-  ReceiptIssueKind.notReceipt: ReceiptIssueSpec(Icons.receipt_long_rounded, 'الصورة ليست بون كاشير', 'Not a cashier receipt',
-      'صوّر بون الكاشير المطبوع من الماكينة.', 'Photograph the printed cashier (POS) receipt.', ReceiptIssueAction.retake),
-  ReceiptIssueKind.unreadable: ReceiptIssueSpec(Icons.blur_on_rounded, 'الصورة غير واضحة', 'Photo is not clear',
-      'صوّر مرة أخرى في إضاءة جيدة وبدون اهتزاز.', 'Retake in good light and hold the phone steady.', ReceiptIssueAction.retake),
-  ReceiptIssueKind.incomplete: ReceiptIssueSpec(Icons.crop_free_rounded, 'الفاتورة غير كاملة في الصورة', 'Receipt is cut off',
-      'اظهر الفاتورة كاملة من الأعلى للأسفل (أو صوّرها على جزأين).', 'Show the whole receipt top to bottom (or shoot it in two parts).', ReceiptIssueAction.retake),
-  ReceiptIssueKind.handwritten: ReceiptIssueSpec(Icons.edit_note_rounded, 'فاتورة مكتوبة بخط اليد', 'Handwritten receipt',
-      'المقبول فقط بون الكاشير المطبوع.', 'Only printed cashier receipts are accepted.', ReceiptIssueAction.retake),
-  ReceiptIssueKind.tampered: ReceiptIssueSpec(Icons.gpp_maybe_rounded, 'يوجد تعديل أو شطب في الفاتورة', 'Receipt looks edited',
-      'استخدم الفاتورة الأصلية بدون أي تعديل.', 'Use the original receipt without any edits.', ReceiptIssueAction.retake),
-  ReceiptIssueKind.screenCapture: ReceiptIssueSpec(Icons.phone_android_rounded, 'الصورة ملتقطة من شاشة', 'Photo taken of a screen',
-      'صوّر الفاتورة الورقية الأصلية مباشرة.', 'Photograph the original paper receipt.', ReceiptIssueAction.retake),
-  ReceiptIssueKind.wrongChain: ReceiptIssueSpec(Icons.storefront_rounded, 'الفاتورة من سلسلة غير مشاركة', 'Store chain not in this offer',
-      'العرض صالح فقط في السلاسل المحددة بالحملة.', 'The offer is valid only at the campaign\'s store chains.', ReceiptIssueAction.close),
-  ReceiptIssueKind.wrongBranch: ReceiptIssueSpec(Icons.location_off_rounded, 'الفرع غير مشارك في العرض', 'Branch not in this offer',
-      'تأكد أن الفاتورة من أحد الفروع المعتمدة.', 'Make sure the receipt is from an approved branch.', ReceiptIssueAction.close),
-  ReceiptIssueKind.outOfDate: ReceiptIssueSpec(Icons.event_rounded, 'تاريخ الفاتورة خارج فترة العرض', 'Receipt date is outside the offer',
-      'المقبول فقط الفواتير خلال فترة الحملة.', 'Only receipts dated within the campaign are accepted.', ReceiptIssueAction.close),
-  ReceiptIssueKind.noProducts: ReceiptIssueSpec(Icons.remove_shopping_cart_rounded, 'لا توجد منتجات العرض في الفاتورة', 'No offer products on the receipt',
-      'تأكد أن الفاتورة تحتوي منتجات الشركة المشاركة.', 'Check the receipt contains the brand\'s products.', ReceiptIssueAction.retake),
-  ReceiptIssueKind.belowMinimum: ReceiptIssueSpec(Icons.price_check_rounded, 'قيمة المشتريات أقل من المطلوب', 'Purchase is below the minimum',
-      'يحتاج العميل لإضافة منتجات حتى يصل للحد الأدنى.', 'The customer needs to buy more to reach the minimum.', ReceiptIssueAction.close),
-  ReceiptIssueKind.nearMissRetake: ReceiptIssueSpec(Icons.photo_camera_rounded, 'صوّر الفاتورة تاني مفرودة وفي نور كويس', 'Retake the receipt flat and in good light',
+  ReceiptIssueKind.notReceipt: ReceiptIssueSpec.refusal(Icons.receipt_long_rounded, ReceiptIssueKind.notReceipt),
+  ReceiptIssueKind.unreadable: ReceiptIssueSpec.refusal(Icons.blur_on_rounded, ReceiptIssueKind.unreadable),
+  ReceiptIssueKind.incomplete: ReceiptIssueSpec.refusal(Icons.crop_free_rounded, ReceiptIssueKind.incomplete),
+  ReceiptIssueKind.handwritten: ReceiptIssueSpec.refusal(Icons.edit_note_rounded, ReceiptIssueKind.handwritten),
+  ReceiptIssueKind.tampered: ReceiptIssueSpec.refusal(Icons.gpp_maybe_rounded, ReceiptIssueKind.tampered),
+  ReceiptIssueKind.screenCapture: ReceiptIssueSpec.refusal(Icons.phone_android_rounded, ReceiptIssueKind.screenCapture),
+  ReceiptIssueKind.wrongChain: ReceiptIssueSpec.refusal(Icons.storefront_rounded, ReceiptIssueKind.wrongChain),
+  ReceiptIssueKind.wrongBranch: ReceiptIssueSpec.refusal(Icons.location_off_rounded, ReceiptIssueKind.wrongBranch),
+  ReceiptIssueKind.outOfDate: ReceiptIssueSpec.refusal(Icons.event_rounded, ReceiptIssueKind.outOfDate),
+  ReceiptIssueKind.noProducts: ReceiptIssueSpec.refusal(Icons.remove_shopping_cart_rounded, ReceiptIssueKind.noProducts),
+  ReceiptIssueKind.belowMinimum: ReceiptIssueSpec.refusal(Icons.price_check_rounded, ReceiptIssueKind.belowMinimum),
+  ReceiptIssueKind.nearMissRetake: const ReceiptIssueSpec(Icons.photo_camera_rounded, 'صوّر الفاتورة تاني مفرودة وفي نور كويس', 'Retake the receipt flat and in good light',
       'الإجمالي قريب جداً من المطلوب، وممكن يكون سعر اتقرا غلط. افرد الفاتورة كويس وصوّرها من فوق في نور حلو، وخلي سطور منتجات العرض واضحة.', 'The total is very close to the minimum; a price may have been misread. Flatten the receipt and shoot it straight in good light.', ReceiptIssueAction.retake),
-  ReceiptIssueKind.catalogRetry: ReceiptIssueSpec(Icons.refresh_rounded, 'أصناف العرض ما اتحمّلتش، دوس حاول مرة أخرى', 'Offer products did not load, tap Try again',
+  ReceiptIssueKind.catalogRetry: const ReceiptIssueSpec(Icons.refresh_rounded, 'أصناف العرض ما اتحمّلتش، دوس حاول مرة أخرى', 'Offer products did not load, tap Try again',
       'الفاتورة فيها منتجات الشركة بقيمة كافية، بس أصناف العرض ما اتحمّلتش كلها. دوس "حاول مرة أخرى" عشان نفحص نفس الصورة تاني.', 'The receipt has enough company products, but the offer products did not fully load. Tap "Try again" to scan the same photo again.', ReceiptIssueAction.tryAgain),
-  ReceiptIssueKind.promoNotMet: ReceiptIssueSpec(Icons.inventory_2_outlined, 'شروط العرض غير مكتملة', 'Offer conditions not met',
-      'راجع الأصناف والكميات المطلوبة للعرض.', 'Check the required items and quantities.', ReceiptIssueAction.close),
-  ReceiptIssueKind.multiNoMatch: ReceiptIssueSpec(Icons.layers_clear_rounded, 'الفاتورة لا تطابق أي عرض', 'Receipt matches no offer',
+  ReceiptIssueKind.promoNotMet: ReceiptIssueSpec.refusal(Icons.inventory_2_outlined, ReceiptIssueKind.promoNotMet),
+  ReceiptIssueKind.multiNoMatch: const ReceiptIssueSpec(Icons.layers_clear_rounded, 'الفاتورة لا تطابق أي عرض', 'Receipt matches no offer',
       'راجع شروط عروض الشركة.', 'Review the company\'s offer conditions.', ReceiptIssueAction.close),
-  ReceiptIssueKind.alreadyRedeemed: ReceiptIssueSpec(Icons.verified_rounded, 'الفاتورة دي اترفعت واتقبلت قبل كده', 'Receipt already uploaded and accepted',
+  ReceiptIssueKind.alreadyRedeemed: const ReceiptIssueSpec(Icons.verified_rounded, 'الفاتورة دي اترفعت واتقبلت قبل كده', 'Receipt already uploaded and accepted',
       'لا يمكن استخدام نفس الفاتورة مرتين. استخدم فاتورة جديدة.', 'A receipt can be used only once. Use a new receipt.', ReceiptIssueAction.close),
   // TAG-163: this rep's own accepted receipt was saved but never played.
-  ReceiptIssueKind.resumeClaim: ReceiptIssueSpec(Icons.play_circle_rounded, 'الفاتورة دي اتقبلت قبل كده والعميل لسه ما لعبش', 'Receipt already accepted, not played yet',
+  ReceiptIssueKind.resumeClaim: const ReceiptIssueSpec(Icons.play_circle_rounded, 'الفاتورة دي اتقبلت قبل كده والعميل لسه ما لعبش', 'Receipt already accepted, not played yet',
       'الحفظ وصل قبل كده بس الرد اتأخر. دوس "كمّل اللعب" علشان العميل ياخد فرصه.', 'It was saved earlier but the reply was lost. Tap "Continue" so the customer gets their chances.', ReceiptIssueAction.resume),
   // TAG-211: this device's own receipt, played in part.
-  ReceiptIssueKind.resumePartial: ReceiptIssueSpec(Icons.redeem_rounded, 'الفاتورة دي كسبت قبل كده، ولسه ليها فرصة تانية', 'This receipt already won, and still has a chance left',
+  ReceiptIssueKind.resumePartial: const ReceiptIssueSpec(Icons.redeem_rounded, 'الفاتورة دي كسبت قبل كده، ولسه ليها فرصة تانية', 'This receipt already won, and still has a chance left',
       'دوس "العب الفرصة الباقية" علشان العميل ياخد باقي حقه. الهدية اللي فاتت مش هتتكرر.', 'Tap "Play the remaining chance". The earlier gift is not given again.', ReceiptIssueAction.playRemaining),
-  ReceiptIssueKind.permission: ReceiptIssueSpec(Icons.lock_outline_rounded, 'تعذّر حفظ الفاتورة', 'Could not save the receipt',
+  ReceiptIssueKind.permission: const ReceiptIssueSpec(Icons.lock_outline_rounded, 'تعذّر حفظ الفاتورة', 'Could not save the receipt',
       'أعد فتح رابط الحملة ثم حاول مرة أخرى.', 'Reopen the campaign link and try again.', ReceiptIssueAction.tryAgain),
-  ReceiptIssueKind.timeout: ReceiptIssueSpec(Icons.hourglass_bottom_rounded, 'الفحص اتأخر، دوس حاول مرة أخرى', 'The scan took too long',
+  ReceiptIssueKind.timeout: const ReceiptIssueSpec(Icons.hourglass_bottom_rounded, 'الفحص اتأخر، دوس حاول مرة أخرى', 'The scan took too long',
       'دوس "حاول مرة أخرى" لإعادة الفحص.', 'Tap "Try again" to scan again.', ReceiptIssueAction.tryAgain),
-  ReceiptIssueKind.network: ReceiptIssueSpec(Icons.wifi_off_rounded, 'لا يوجد اتصال بالإنترنت', 'No internet connection',
+  ReceiptIssueKind.network: const ReceiptIssueSpec(Icons.wifi_off_rounded, 'لا يوجد اتصال بالإنترنت', 'No internet connection',
       'تأكد من الإنترنت ثم حاول مرة أخرى.', 'Check your connection and try again.', ReceiptIssueAction.tryAgain),
-  ReceiptIssueKind.aiUnavailable: ReceiptIssueSpec(Icons.cloud_off_rounded, 'خدمة الفحص غير متاحة الآن', 'Scanning service is unavailable',
+  ReceiptIssueKind.aiUnavailable: const ReceiptIssueSpec(Icons.cloud_off_rounded, 'خدمة الفحص غير متاحة الآن', 'Scanning service is unavailable',
       'انتظر دقيقة ثم حاول مرة أخرى.', 'Wait a minute and try again.', ReceiptIssueAction.tryAgain),
-  ReceiptIssueKind.aiBilling: ReceiptIssueSpec(Icons.cloud_off_rounded, 'خدمة الفحص متوقفة مؤقتاً', 'Scanning is paused',
+  ReceiptIssueKind.aiBilling: const ReceiptIssueSpec(Icons.cloud_off_rounded, 'خدمة الفحص متوقفة مؤقتاً', 'Scanning is paused',
       'تواصل مع المشرف لإعادة تفعيل الخدمة.', 'Contact your supervisor to restore the service.', ReceiptIssueAction.close),
-  ReceiptIssueKind.rateLimit: ReceiptIssueSpec(Icons.hourglass_top_rounded, 'محاولات كثيرة في وقت قصير', 'Too many attempts',
+  ReceiptIssueKind.rateLimit: const ReceiptIssueSpec(Icons.hourglass_top_rounded, 'محاولات كثيرة في وقت قصير', 'Too many attempts',
       'انتظر دقيقة ثم حاول مرة أخرى.', 'Wait a minute, then try again.', ReceiptIssueAction.tryAgain),
-  ReceiptIssueKind.appCheck: ReceiptIssueSpec(Icons.shield_outlined, 'تعذّر التحقق من الجهاز', 'Device check failed',
+  ReceiptIssueKind.appCheck: const ReceiptIssueSpec(Icons.shield_outlined, 'تعذّر التحقق من الجهاز', 'Device check failed',
       'دوس "حدّث الصفحة"، وبعدها صوّر الفاتورة تاني. اسم العميل ورقمه هيفضلوا مكتوبين.', 'Tap "Refresh page", then take the receipt photo again. The customer name and phone stay filled in.', ReceiptIssueAction.reloadPage),
   // TAG-240: the Android app; its texts come from AppStrings (Hindi too).
-  ReceiptIssueKind.appCheckApp: ReceiptIssueSpec(Icons.shield_outlined, 'تعذّر التحقق من الجهاز', 'Device check failed',
+  ReceiptIssueKind.appCheckApp: const ReceiptIssueSpec(Icons.shield_outlined, 'تعذّر التحقق من الجهاز', 'Device check failed',
       'تأكد من الإنترنت ثم حاول مرة أخرى.', 'Check your connection and try again.', ReceiptIssueAction.tryAgain),
-  ReceiptIssueKind.generic: ReceiptIssueSpec(Icons.error_outline_rounded, 'حدث خطأ غير متوقع', 'Something went wrong',
+  ReceiptIssueKind.generic: const ReceiptIssueSpec(Icons.error_outline_rounded, 'حدث خطأ غير متوقع', 'Something went wrong',
       'حاول مرة أخرى، وإن تكرر تواصل مع المشرف.', 'Try again; if it repeats, contact your supervisor.', ReceiptIssueAction.tryAgain),
 };
 
@@ -138,53 +134,6 @@ ReceiptIssueKind classifyReceiptException(Object error) {
   if (has(['permission-denied', 'permission_denied', 'insufficient permissions', 'unauthenticated'])) return ReceiptIssueKind.permission;
   if (has(['ai_service_error', 'geminigenerate', 'gemini', 'generative', 'internal', 'firebase_functions', '500', '503'])) return ReceiptIssueKind.aiUnavailable;
   return ReceiptIssueKind.generic;
-}
-
-/// TAG-125: the rep-facing reason for an invalid receipt, in a fixed order.
-/// Pure (no widget state): the screen passes the chain/date checks it
-/// computed against the active campaign.
-ReceiptIssueKind kindForInvalidReceipt({
-  required bool isHandwritten,
-  required bool isTampered,
-  required bool isScreenCapture,
-  required bool isThermalPosReceipt,
-  required String message,
-  required List<String> reasons,
-  required bool hasProducts,
-  required bool? chainMet,
-  required bool isBranchMatched,
-  required bool? dateMet,
-  required double minimumSpend,
-  required double targetCompanyTotal,
-  double? eligible,
-}) {
-  if (isHandwritten) return ReceiptIssueKind.handwritten;
-  if (isTampered) return ReceiptIssueKind.tampered;
-  if (isScreenCapture) return ReceiptIssueKind.screenCapture;
-  if (!isThermalPosReceipt) return ReceiptIssueKind.notReceipt;
-  final fromText = classifyConditionText('$message ${reasons.join(' ')}');
-  if (fromText == ReceiptIssueKind.unreadable ||
-      fromText == ReceiptIssueKind.incomplete ||
-      fromText == ReceiptIssueKind.notReceipt) {
-    return fromText;
-  }
-  if (!hasProducts) return ReceiptIssueKind.noProducts;
-  if (chainMet == false) return ReceiptIssueKind.wrongChain;
-  if (!isBranchMatched) return ReceiptIssueKind.wrongBranch;
-  if (dateMet == false) return ReceiptIssueKind.outOfDate;
-  if (minimumSpend > 0 && targetCompanyTotal < minimumSpend) {
-    return ReceiptIssueKind.belowMinimum;
-  }
-  final kind = reasons.isNotEmpty ? classifyConditionText(reasons.first) : fromText;
-  // TAG-179: some offer items were counted, so «no offer products» is wrong:
-  // the amount is what fell short.
-  if (kind == ReceiptIssueKind.noProducts &&
-      eligible != null &&
-      eligible > 0 &&
-      eligible < minimumSpend) {
-    return ReceiptIssueKind.belowMinimum;
-  }
-  return kind;
 }
 
 class ReceiptCheckChip {
@@ -249,6 +198,7 @@ String? eligibleShortfallHint({
   required double minimumSpend,
   required bool isArabic,
   required String currency,
+  bool isHindi = false,
 }) {
   if ((kind != ReceiptIssueKind.promoNotMet &&
           kind != ReceiptIssueKind.belowMinimum) ||
@@ -259,6 +209,7 @@ String? eligibleShortfallHint({
   }
   final got = UncountedItems.amountText(eligible);
   final need = UncountedItems.amountText(minimumSpend);
+  if (isHindi) return 'रसीद में ऑफ़र के उत्पाद: $got $currency। ज़रूरी राशि: $need $currency।';
   return isArabic
       ? 'أصناف العرض في الفاتورة بـ $got $currency، والمطلوب $need $currency.'
       : 'Offer items on the receipt: $got $currency. Required: $need $currency.';
@@ -287,6 +238,8 @@ Future<void> showReceiptIssueDialog({
   String currency = '',
   String? titleOverride,
   String? subtitleOverride,
+  ReceiptIssueAction? action,
+  String? lang,
   String? errorCode,
   ({List<String> won, int left, AppStrings strings})? chances,
   VoidCallback? onPrimary,
@@ -304,6 +257,8 @@ Future<void> showReceiptIssueDialog({
       currency: currency,
       titleOverride: titleOverride,
       subtitleOverride: subtitleOverride,
+      action: action,
+      lang: lang,
       errorCode: errorCode,
       chances: chances,
       onPrimary: onPrimary,
@@ -323,6 +278,11 @@ class ReceiptIssueDialog extends StatelessWidget {
   final String currency;
   final String? titleOverride;
   final String? subtitleOverride;
+
+  /// TAG-307: the server's button for its own message, and the language of
+  /// that message; the buttons follow it.
+  final ReceiptIssueAction? action;
+  final String? lang;
   /// 2.0.148: raw error code shown small under the hint (for support).
   final String? errorCode;
 
@@ -344,6 +304,8 @@ class ReceiptIssueDialog extends StatelessWidget {
     this.currency = '',
     this.titleOverride,
     this.subtitleOverride,
+    this.action,
+    this.lang,
     this.errorCode,
     this.chances,
     this.onPrimary,
@@ -364,9 +326,10 @@ class ReceiptIssueDialog extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     final spec = receiptIssueSpecs[kind]!;
     final ar = isArabic;
-    // The message is Arabic or English only: its buttons follow it, so a Hindi
-    // phone does not read "Keep playing" above a Hindi button.
-    final lang = ar ? 'ar' : 'en';
+    final action = this.action ?? spec.action;
+    // The app's own message is Arabic or English only: its buttons follow it, so
+    // a Hindi phone does not read "Keep playing" above a Hindi button.
+    final lang = this.lang ?? (ar ? 'ar' : 'en');
     final isDup = kind == ReceiptIssueKind.alreadyRedeemed ||
         kind == ReceiptIssueKind.resumeClaim ||
         kind == ReceiptIssueKind.resumePartial;
@@ -374,7 +337,7 @@ class ReceiptIssueDialog extends StatelessWidget {
     final accentBg = isDup ? cs.tertiaryContainer : cs.errorContainer;
     final font = GoogleFonts.cairo;
     final moreUncounted = uncounted?.more ?? const <UncountedItem>[];
-    final actionLabel = switch (spec.action) {
+    final actionLabel = switch (action) {
       ReceiptIssueAction.retake => RepLabel.retake.or(context, ar ? 'إعادة التصوير' : 'Retake photo', lang: lang),
       ReceiptIssueAction.tryAgain => RepLabel.retry.or(context, ar ? 'حاول مرة أخرى' : 'Try again', lang: lang),
       ReceiptIssueAction.close => RepLabel.understood.or(context, ar ? 'فهمت' : 'Got it', lang: lang),
@@ -382,7 +345,7 @@ class ReceiptIssueDialog extends StatelessWidget {
       ReceiptIssueAction.playRemaining => RepLabel.playOn.or(context, ar ? 'العب الفرصة الباقية' : 'Play the remaining chance', lang: lang),
       ReceiptIssueAction.reloadPage => RepLabel.reload.or(context, ar ? 'حدّث الصفحة' : 'Refresh page', lang: lang),
     };
-    final actionIcon = switch (spec.action) {
+    final actionIcon = switch (action) {
       ReceiptIssueAction.retake => Icons.photo_camera_rounded,
       ReceiptIssueAction.tryAgain => Icons.refresh_rounded,
       ReceiptIssueAction.close => Icons.check_rounded,
@@ -567,7 +530,7 @@ class ReceiptIssueDialog extends StatelessWidget {
                       ),
                       onPressed: () {
                         Navigator.of(context).pop();
-                        if (spec.action != ReceiptIssueAction.close) onPrimary?.call();
+                        if (action != ReceiptIssueAction.close) onPrimary?.call();
                       },
                       icon: Icon(actionIcon),
                       label: Text(actionLabel, style: font(fontSize: 16, fontWeight: FontWeight.w700)),
@@ -587,7 +550,7 @@ class ReceiptIssueDialog extends StatelessWidget {
                         label: Text(ar ? RepLabel.keep.ar : RepLabel.keep.en, style: font(fontWeight: FontWeight.w700)),
                       ),
                     ],
-                    if (spec.action != ReceiptIssueAction.close) ...[
+                    if (action != ReceiptIssueAction.close) ...[
                       const SizedBox(height: 6),
                       TextButton(
                         onPressed: () => Navigator.of(context).pop(),

@@ -75,6 +75,8 @@ class RepQueueItem {
       consent = RepConsent.fromJson(json['consent']),
       status = RepQueueStatus.values.asNameMap()[json['status']] ?? RepQueueStatus.waiting,
       reason = json['reason'] as String?,
+      reasonCode = json['reasonCode'] as String?,
+      reasonTitles = (json['reasonTitles'] as Map?)?.cast<String, String>(),
       receiptId = json['receiptId'] as String?,
       chances = json['chances'] as int?,
       counted = (json['counted'] as num?)?.toDouble(),
@@ -117,6 +119,10 @@ class RepQueueItem {
 
   /// Why it was refused, in the words the rep saw.
   String? reason;
+  String? reasonCode;
+  Map<String, String>? reasonTitles;
+
+  String? reasonIn(String lang) => reasonTitles?[lang] ?? reasonTitles?['en'] ?? reason;
   String? receiptId;
   int? chances;
   double? counted;
@@ -157,6 +163,8 @@ class RepQueueItem {
     'consent': consent?.toJson(),
     'status': status.name,
     'reason': reason,
+    'reasonCode': reasonCode,
+    'reasonTitles': reasonTitles,
     'receiptId': receiptId,
     'chances': chances,
     'counted': counted,
