@@ -10,7 +10,9 @@ import 'package:al_mraay/core/services/e2e_semantics.dart';
 import 'package:al_mraay/features/client_portal/presentation/rep_sign_in_screen.dart';
 import 'package:al_mraay/core/services/app_check_guard.dart';
 import 'package:al_mraay/core/services/camera_recovery.dart';
+import 'package:al_mraay/core/localization/locale_provider.dart';
 import 'package:al_mraay/core/services/firebase_service.dart';
+import 'package:al_mraay/core/services/server_receipt_scan.dart';
 import 'package:al_mraay/core/theme/app_theme.dart';
 import 'package:al_mraay/features/client_portal/domain/rep_access.dart';
 import 'package:al_mraay/features/client_portal/domain/rep_entry.dart';
@@ -416,6 +418,38 @@ void main() {
     await _settle(t, 40, () => queue.items.single.chances == 1);
     expect(queue.items.single.status, RepQueueStatus.accepted);
     expect(queue.items.single.chances, 1);
+    await closeApp(t);
+  });
+
+  testWidgets('TAG-307: refused by the server on a Hindi phone: Arabic and the code are kept', (t) async {
+    ClientReceiptUploadScreen.debugServerScan = ServerReceiptScan(
+      call: (data, _) async => data['mode'] == 'status'
+          ? {'on': true}
+          : {
+              'on': true,
+              'scanId': 's1',
+              'result': {'isValid': false, 'isThermalPosReceipt': true, 'receiptNumber': '1/2/3', 'message': 'x'},
+              'issue': {
+                'code': 'returnSlip',
+                'title': {'ar': 'دي فاتورة مرتجع', 'en': 'Return slip', 'hi': 'वापसी की रसीद'},
+                'hint': {'ar': 'أ', 'en': 'A', 'hi': 'ह'},
+                'action': 'retake',
+              },
+            },
+    );
+    addTearDown(() => ClientReceiptUploadScreen.debugServerScan = null);
+    const s = RepQueueStrings('hi');
+    await t.runAsync(() => keepOnDisk('cap-00001'));
+    await openApp(t);
+    ProviderScope.containerOf(t.element(find.byType(RepReceiptCaptureView))).read(localeProvider.notifier).state =
+        const Locale('hi');
+    await _settle(t);
+    await tap(t, find.byKey(const ValueKey('rep-queue-card')));
+    await tap(t, find.text(s.actionCheck), until: _shown(find.byType(ReceiptIssueDialog)));
+    expect(find.text('वापसी की रसीद'), findsWidgets);
+    final kept = queue.items.single;
+    expect(kept.status, RepQueueStatus.refused);
+    expect([kept.reason, kept.reasonCode], ['دي فاتورة مرتجع', 'returnSlip']);
     await closeApp(t);
   });
 

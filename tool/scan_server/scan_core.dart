@@ -9,6 +9,7 @@ import 'package:al_mraay/core/scan/product_set_membership.dart';
 import 'package:al_mraay/core/scan/promotional_rule_matcher.dart';
 import 'package:al_mraay/core/scan/catalog_lines.dart';
 import 'package:al_mraay/core/scan/receipt_branch.dart';
+import 'package:al_mraay/core/scan/refusal.dart';
 import 'package:al_mraay/core/scan/receipt_instructions.dart';
 import 'package:al_mraay/core/scan/receipt_lines.dart';
 import 'package:al_mraay/core/scan/price_sanity.dart';
@@ -251,8 +252,9 @@ typedef ScanHost = Future<String> Function(String what, String input);
 /// * `catalog` `{lines}` to `{items, vocabulary, setLookupLines?}`, or null
 /// * `prices` `{lines}` to `{flags}`, or null
 ///
-/// Output `{result, price_check, second_read, reading_names, catalog_failed,
-/// set_lines}`, or `{error}`.
+/// Output `{result, issue?, price_check, second_read, reading_names,
+/// catalog_failed, set_lines}`, or `{error}`. `issue` is the refusal's message
+/// (refusal.dart).
 Future<String> scanReceipt(String input, ScanHost host) async {
   final i = _map(jsonDecode(input));
   final offers = [for (final e in _list(i['campaigns']).map(_map)) ScanOfferDoc('${e['id']}', e)];
@@ -375,8 +377,20 @@ Future<String> scanReceipt(String input, ScanHost host) async {
       primary: primary,
       catalogFailed: () => catalogFailed,
     ).run();
+    final judgedPrimary = judged.firstWhere((o) => o.id == primary.id);
+    final issue = refusalIssue(
+      answer.result,
+      rules: judgedPrimary.promotionalRules,
+      ruleGroups: isMulti
+          ? [for (final o in judged) o.promotionalRules]
+          : [judgedPrimary.promotionalRules],
+      chainMet: ReceiptScanFlow.chainMet(answer.result, primary),
+      dateMet: ReceiptScanFlow.dateMet(answer.result, primary),
+      minimumSpend: inputs.minimumSpend,
+    );
     return jsonEncode({
       'result': answer.result.toJson(),
+      if (issue != null) 'issue': issue,
       'price_check': answer.priceCheck,
       'second_read': answer.secondRead,
       'reading_names': inputs.readingNames,

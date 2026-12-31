@@ -27,6 +27,9 @@ class ServerScanAnswer {
   /// `resolveReceiptProductSets` answers them.
   final Map<String, Object?> members;
 
+  /// The refusal's message, as sent (TAG-307); see ServerIssue.
+  final Object? issue;
+
   const ServerScanAnswer({
     required this.scan,
     required this.scanId,
@@ -35,6 +38,7 @@ class ServerScanAnswer {
     this.branchLoad = const {},
     this.readingNames = 0,
     this.members = const {},
+    this.issue,
   });
 
   factory ServerScanAnswer.fromMap(Map<String, dynamic> m) {
@@ -51,6 +55,7 @@ class ServerScanAnswer {
       branchLoad: map('branch_load'),
       readingNames: (m['reading_names'] as num?)?.toInt() ?? 0,
       members: map('members'),
+      issue: m['issue'],
     );
   }
 }

@@ -94,6 +94,8 @@ class RepOpenedResult {
   const RepOpenedResult(
     this.outcome, {
     this.reason,
+    this.reasonCode,
+    this.reasonTitles,
     this.receiptId,
     this.chances,
     this.counted,
@@ -103,6 +105,11 @@ class RepOpenedResult {
 
   final RepOpenedOutcome outcome;
   final String? reason;
+
+  /// TAG-307: a reason sent by the server: its code, and its title by language
+  /// ([reason] is then the Arabic one).
+  final String? reasonCode;
+  final Map<String, String>? reasonTitles;
   final String? receiptId;
   final int? chances;
   final double? counted;

@@ -104,6 +104,9 @@ import '../domain/rep_consent.dart';
 import '../domain/rep_queue.dart';
 import '../domain/rep_saved_receipt.dart';
 import '../domain/rep_scan_step.dart';
+import '../domain/server_issue.dart';
+import '../../../core/widgets/rep_app_scope.dart';
+import '../../../core/scan/refusal.dart';
 import '../domain/wheel_chances.dart';
 import '../../../core/utils/receipt_image_calibrator.dart';
 import '../../../core/utils/receipt_image_storage.dart';
@@ -3065,34 +3068,29 @@ class _ClientReceiptUploadScreenState
 
       if (!result.isValid) {
         if (!mounted) return;
-        final rawUnfulfilled = result.unfulfilledConditions.isNotEmpty
-            ? result.unfulfilledConditions
-            : (_activeEvent!.promotionalRules.isNotEmpty
-                  ? PromotionalRuleMatcher.getUnfulfilledPromotionReasons(
-                      result: result,
-                      promotionalRules: _activeEvent!.promotionalRules,
-                    )
-                  : [
-                      result.message.trim().isNotEmpty
-                          ? result.message.trim()
-                          : 'الفاتورة غير مطابقة لشروط الحملة',
-                    ]);
-
         // 2.0.155: never store/show an empty rejection reason.
-        final unfulfilledList = rawUnfulfilled
-            .where((r) => r.trim().isNotEmpty)
-            .toList();
+        final unfulfilledList = refusalReasons(
+          result,
+          _activeEvent!.promotionalRules,
+        );
         if (unfulfilledList.isEmpty) {
           unfulfilledList.add(fallbackRejectionReason(result.message));
         }
 
-        if (_tryNearMissRetake(
-          result: result,
-          reasons: unfulfilledList,
-          campaigns: scanEvents,
-          allBytesList: allBytesList,
-          recordEvent: _activeEvent!,
-        )) {
+        // TAG-307: the server's own words for this refusal, in the app only.
+        final issue = RepAppScope.of(context)
+            ? ServerIssue.parse(served?.issue)
+            : null;
+
+        // A reason this app does not know is the server's decision.
+        if (issue?.isKnown != false &&
+            _tryNearMissRetake(
+              result: result,
+              reasons: unfulfilledList,
+              campaigns: scanEvents,
+              allBytesList: allBytesList,
+              recordEvent: _activeEvent!,
+            )) {
           return;
         }
 
@@ -3133,13 +3131,16 @@ class _ClientReceiptUploadScreenState
           totalValue: result.targetCompanyTotal,
         );
 
-        final issueKind = _kindForInvalidResult(
-          result,
-          unfulfilledList,
-          effectiveCampaignMinSpend,
-        );
+        final issueKind =
+            issue?.kind ??
+            _kindForInvalidResult(
+              result,
+              unfulfilledList,
+              effectiveCampaignMinSpend,
+            );
         _showIssue(
           issueKind,
+          server: issue,
           scan: result,
           minimumSpend: effectiveCampaignMinSpend,
           chips: _receiptChips(
@@ -3155,7 +3156,9 @@ class _ClientReceiptUploadScreenState
               ...conditions.map((c) => c.description),
             }.toList(),
           ),
-          onPrimary: _clearPhotosForRetake,
+          onPrimary: issue?.action == ReceiptIssueAction.tryAgain
+              ? _submitAndValidateReceipt
+              : _clearPhotosForRetake,
         );
         return;
       }
@@ -4504,15 +4507,19 @@ class _ClientReceiptUploadScreenState
     // were not counted. TAG-255: also its number and branch.
     AiReceiptAnalysisResult? scan,
     double minimumSpend = 0,
+    // TAG-307: the message the server sent for this refusal.
+    ServerIssue? server,
   }) {
     if (!mounted) return;
     final spec = receiptIssueSpecs[kind]!;
+    final action = server?.action ?? spec.action;
+    final lang = server?.messageLang(ref.read(localeProvider).languageCode);
     if (onKeep != null) {
       subtitle =
           '${subtitle ?? (_isAr ? spec.hintAr : spec.hintEn)}\n${_strings.repKeepHint}';
     }
     // TAG-231: scanning again on the same page cannot help here.
-    if (spec.action == ReceiptIssueAction.reloadPage) {
+    if (action == ReceiptIssueAction.reloadPage) {
       onPrimary = _reloadForDeviceCheck;
       if (_deviceCheckReload.reloadedRecently) {
         subtitle = deviceCheckRepeatedHint(isArabic: _isAr);
@@ -4521,7 +4528,7 @@ class _ClientReceiptUploadScreenState
     final opened = _opened;
     final queue = _queue;
     if (opened != null && queue != null) {
-      onPrimary = switch (spec.action) {
+      onPrimary = switch (action) {
         ReceiptIssueAction.retake => () => unawaited(
           queue.photographAgain(context, opened.captureId),
         ),
@@ -4530,13 +4537,20 @@ class _ClientReceiptUploadScreenState
         ),
         _ => null,
       };
-      final outcome = _openedOutcomeOf(kind);
+      // A reason this app does not know is still a refusal.
+      final outcome = server == null
+          ? _openedOutcomeOf(kind)
+          : RepOpenedOutcome.refused;
       if (outcome != null) {
         unawaited(
           _reportOpened(
             RepOpenedResult(
               outcome,
-              reason: title ?? (_isAr ? spec.titleAr : spec.titleEn),
+              reason: server == null
+                  ? title ?? (_isAr ? spec.titleAr : spec.titleEn)
+                  : server.titles['ar'] ?? spec.titleAr,
+              reasonCode: server?.code,
+              reasonTitles: server?.titles,
               counted: scan == null
                   ? null
                   : eligibleSpendAmountForCampaigns(
@@ -4575,7 +4589,9 @@ class _ClientReceiptUploadScreenState
       extraReasons: extraReasons.where((r) => r.trim().isNotEmpty).toList(),
       uncounted: uncounted,
       currency: currency,
-      titleOverride: title,
+      titleOverride: title ?? server?.titles[lang],
+      action: server?.action,
+      lang: lang,
       subtitleOverride:
           subtitle ??
           eligibleShortfallHint(
@@ -4589,12 +4605,14 @@ class _ClientReceiptUploadScreenState
                   ),
             minimumSpend: minimumSpend,
             isArabic: _isAr,
+            isHindi: lang == 'hi',
             currency: currency,
-          ),
+          ) ??
+          server?.hints[lang],
       errorCode: errorCode,
       onPrimary:
           onPrimary ??
-          (spec.action == ReceiptIssueAction.retake
+          (action == ReceiptIssueAction.retake
               ? _clearPhotosForRetake
               : null),
       onKeep: onKeep,
