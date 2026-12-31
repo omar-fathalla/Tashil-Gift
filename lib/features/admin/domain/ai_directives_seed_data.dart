@@ -1819,9 +1819,9 @@ class AiDirectivesSeedData {
           titleAr: 'معيار برومبت القواعد الكبيرة بكلمات الماركات فقط',
           titleEn: 'Set-Backed Rule Brand-Hint Prompt Standard',
           descriptionAr:
-              'القاعدة التي تُحفظ منتجاتها في events/{id}/products (TAG-101) لا تُرسل قائمة أصنافها للذكاء الاصطناعي. البرومبت يذكر كلمات الماركات المحفوظة في ملخص القاعدة (productSetBrandHints، حتى 40 كلمة) فقط، والذكاء الاصطناعي يقرأ كل سطور الفاتورة كما هي بالباركود والاسم، ثم تُبنى عضوية القاعدة من سطور الفاتورة نفسها على الخادم.',
+              'القاعدة التي تُحفظ منتجاتها في events/{id}/products (TAG-101) لا تُرسل قائمة أصنافها للذكاء الاصطناعي. البرومبت يذكر كلمات الماركات المحفوظة في ملخص القاعدة (productSetBrandHints، حتى 200 كلمة) فقط، والذكاء الاصطناعي يقرأ كل سطور الفاتورة كما هي بالباركود والاسم، ثم تُبنى عضوية القاعدة من سطور الفاتورة نفسها على الخادم.',
           descriptionEn:
-              'A rule whose products live in events/{id}/products (TAG-101) never sends its item list to the AI. The prompt names only the brand words kept on the rule summary (productSetBrandHints, up to 40), the AI reads every receipt line as printed with barcode and name, and rule membership is rebuilt server-side from those lines.',
+              'A rule whose products live in events/{id}/products (TAG-101) never sends its item list to the AI. The prompt names only the brand words kept on the rule summary (productSetBrandHints, up to 200), the AI reads every receipt line as printed with barcode and name, and rule membership is rebuilt server-side from those lines.',
           logicAr:
               '1. القاعدة ذات productSetVersion: البرومبت = عنوان القاعدة وشرطها + كلمات الماركات من الملخص.\n2. لا يُطلب من الذكاء الاصطناعي الحكم على انتماء سطر للقائمة؛ يكتفي بقراءة الاسم والباركود وسعر الوحدة بدقة.\n3. العضوية تُحسب بعد القراءة بنفس استعلامات الصرف (باركود أو بادئة 12/13 رقم أو اسم مطابق بعد التطبيع).\n4. القواعد الصغيرة (أقل من 500 صنف) لا تتغير.',
           logicEn:
@@ -2281,6 +2281,26 @@ class AiDirectivesSeedData {
           exampleInput: 'سطر «كيت كات مينشر» من غير باركود، والكتابة متسجلة على «كيت كات مينتشرز 160جم».',
           exampleOutput: 'السطر بيتحسب في كل حملة مفتاحها مفتوح وفيها الصنف ده.',
           tags: ['receipt-reading', 'catalog', 'tag-308', 'air-112'],
+          lastUpdated: '2026-12-31',
+        ),
+        AiDirectiveModel(
+          id: 'AIR-113',
+          code: 'ALL_BRANDS_OF_A_BIG_OFFER',
+          orderIndex: 113,
+          category: AiDirectiveCategory.promotionalRules,
+          titleAr: 'القراية بتعرف كل براندات الحملة الكبيرة',
+          titleEn: 'The Reading Knows Every Brand Of A Big Offer',
+          descriptionAr:
+              'الحملة اللي أصنافها متخزنة لوحدها بتبعت للقراية براندات العرض بس. كانت أول 40 براند، فسطور باقي البراندات كانت بتسقط من القراية وما بتتحسبش (TAG-391).',
+          descriptionEn:
+              'A campaign whose items are stored on their own sends the reading the offer brands only. It was the first 40, so the lines of the other brands were left out of the reading and not counted (TAG-391).',
+          logicAr:
+              '1. ملخص القاعدة بيشيل لحد 200 براند، الأكتر أصنافًا الأول.\n2. أكتر من 200 بيتسجل في اللوج.\n3. حملة اتحفظت قبل كده بـ 40 براند وعندها أكتر بتاخد القايمة الكاملة مع أول حفظ.\n4. المطابقة والحد الأدنى ما اتغيروش: السطر لسه لازم يطابق صنف في العرض.',
+          logicEn:
+              '1. The rule summary keeps up to 200 brands, the ones with most items first.\n2. More than 200 is written to the log.\n3. A campaign saved with 40 brands that has more gets the whole list on its next save.\n4. Matching and the minimum are unchanged: a line must still match an offer item.',
+          exampleInput: 'فاتورة 25 سطر بـ 800 جنيه في حملة 8000 صنف و50 براند.',
+          exampleOutput: 'الـ 25 سطر بيرجعوا من القراية، بدل 17.',
+          tags: ['receipt-reading', 'campaign', 'tag-391', 'air-113'],
           lastUpdated: '2026-12-31',
         ),
       ];

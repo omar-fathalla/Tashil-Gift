@@ -10,7 +10,7 @@ const path = require("node:path");
 const { FieldValue, Timestamp } = require("firebase-admin/firestore");
 const { documentBytes, BLOCK_BYTES, WARN_BYTES } = require("../firestore_doc_size");
 const { assertDocSize, EditRejected } = require("../campaign_edit_save");
-const { changedSlugs, bumpCatalogVersions } = require("../catalog_meta");
+const { changedSlugs, bumpCatalogVersions, createCatalogBumper } = require("../catalog_meta");
 
 const FIX = JSON.parse(fs.readFileSync(path.join(__dirname, "../../test/fixtures/firestore_doc_size_cases.json"), "utf8"));
 
@@ -72,4 +72,47 @@ test("bumpCatalogVersions: merge-set with an increment per slug", async () => {
     assert.deepEqual(w.opts, { merge: true });
     assert.ok(w.data.version instanceof FieldValue.increment(1).constructor);
   }
+});
+
+test("TAG-393: writes that arrive together share a bump, and none is missed", async () => {
+  let version = 0;
+  let writes = 0;
+  let product = 0;
+  let seen = -1;
+  const write = async () => {
+    writes++;
+    seen = product;
+    await new Promise((r) => setTimeout(r, 5));
+    version++;
+  };
+  const bump = createCatalogBumper({}, { gapMs: 10, retryMs: 1, write });
+  const calls = [];
+  for (let i = 0; i < 2000; i++) {
+    product++;
+    const mine = product;
+    calls.push(bump(["big"]).then(() => assert.ok(seen >= mine, `write ${mine} got no later version`)));
+    if (i % 200 === 0) await new Promise((r) => setTimeout(r, 3));
+  }
+  await Promise.all(calls);
+  assert.equal(seen, 2000);
+  assert.equal(version, writes);
+  assert.ok(writes < 20, `${writes} writes`);
+  // A write after a quiet moment is not lost.
+  await bump(["big"]);
+  assert.equal(version, writes);
+});
+
+test("TAG-393: a failing bump is retried, then told to its callers, and the next one works", async () => {
+  let fail = 2;
+  let tries = 0;
+  const write = async () => {
+    tries++;
+    if (fail-- > 0) throw new Error("busy");
+  };
+  const bump = createCatalogBumper({}, { gapMs: 0, retryMs: 1, write });
+  await bump(["a", "b"]);
+  assert.ok(tries >= 4);
+  fail = 4;
+  await assert.rejects(Promise.all([bump(["a"]), bump(["a"])]), /busy/);
+  await bump(["a"]);
 });

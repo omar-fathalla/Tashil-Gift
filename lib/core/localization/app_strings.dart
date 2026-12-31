@@ -7065,4 +7065,25 @@ class AppStrings {
   }
 
   String movementBy(String name) => _t(ar: 'بواسطة: $name', en: 'By: $name', hi: 'द्वारा: $name');
+
+  // --- TAG-392: labels of the refusal window -------------------------------
+
+  /// Hindi for the English labels of the refusal window (ReceiptIssueDialog).
+  static const Map<String, String> issueLabelsHi = {
+    'Receipt no.': 'रसीद नंबर',
+    'Branch': 'शाखा',
+    'Chain': 'स्टोर चेन',
+    'Date': 'तारीख',
+    'Products': 'उत्पाद',
+    'Min. spend': 'न्यूनतम राशि',
+    'Eligible amount': 'मान्य राशि',
+    'Details': 'विवरण',
+    'Error code': 'त्रुटि कोड',
+    'Items not counted in the offer': 'ऑफ़र में न गिने गए उत्पाद',
+    'Other items not counted': 'न गिने गए अन्य उत्पाद',
+    'Unreadable item': 'उत्पाद का नाम साफ़ नहीं है',
+    'Not clear in the photo': 'फ़ोटो में साफ़ नहीं है',
+    'We could not find them among the campaign items. If one is part of the offer, tell your supervisor.':
+        'ये उत्पाद अभियान की सूची में नहीं मिले। अगर इनमें से कोई ऑफ़र में है, तो अपने सुपरवाइज़र को बताएं।',
+  };
 }

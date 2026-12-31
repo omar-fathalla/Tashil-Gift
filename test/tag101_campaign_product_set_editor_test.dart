@@ -100,6 +100,31 @@ void main() {
     expect(out[1].productSet!.version, 'ps3');
   });
 
+  test('TAG-391: a set saved with 40 brand words of 50 is written again, once', () async {
+    PromotionalRuleItem big(int brands, List<String> hints) => PromotionalRuleItem.fromMap({
+          'id': 'a', 'ruleTitle': 'a', 'triggerProduct': 'a', 'rewardValue': '1',
+          'productSetVersion': 'ps1', 'productSetCount': brands, 'productSetHash': 'h', 'productSetBrandHints': hints,
+          'selectedProductNames': [for (var i = 0; i < brands; i++) 'براند$i شامبو'],
+        }, eventId: 'ev1');
+    Future<int> writesFor(PromotionalRuleItem r) async {
+      var writes = 0;
+      final loaded = r.copyWith(selectedProductNames: r.selectedProductNames);
+      await CampaignProductSetEditor.prepareForSave(
+        asSets: true, rules: [loaded], eventId: 'ev1', loaded: CampaignProductSetEditor.loadedState([loaded]),
+        write: (_, list) async {
+          writes++;
+          return {'summaries': {for (final x in list) x['id']: {'productSetVersion': 'ps2', 'productSetCount': 50}}};
+        },
+      );
+      return writes;
+    }
+
+    List<String> words(int n) => [for (var i = 0; i < n; i++) 'براند$i'];
+    expect(await writesFor(big(50, words(40))), 1);
+    expect(await writesFor(big(50, words(50))), 0);
+    expect(await writesFor(big(40, words(40))), 0);
+  });
+
   test('missing or incomplete meta: load fails, never empty lists', () async {
     final db = FakeFirebaseFirestore();
     await expectLater(CampaignProductSetEditor.loadLists(db, 'ev1', [rule('a', barcodes: ['1'], version: 'ps1')]),

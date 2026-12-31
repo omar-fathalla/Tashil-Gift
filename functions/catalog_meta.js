@@ -33,4 +33,46 @@ async function bumpCatalogVersions(db, slugs) {
     }, { merge: true })));
 }
 
-module.exports = { changedSlugs, bumpCatalogVersions };
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * TAG-393: one bump for all the product writes that arrive together. An
+ * import of 8000 products used to write the same doc 8000 times, and the
+ * calls waiting on it used up every instance.
+ *
+ * bump(slugs) resolves after a write that STARTED after the call, so no
+ * product change is left without a new version, and rejects when that write
+ * failed 4 times. One instance writes a slug at most once per [gapMs].
+ */
+function createCatalogBumper(db, { gapMs = 1000, retryMs = 500, write = bumpCatalogVersions } = {}) {
+  const lanes = new Map();
+  const writeWithRetry = async (slug) => {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await write(db, [slug]);
+      } catch (e) {
+        if (attempt >= 4) throw e;
+        await wait(retryMs * 2 ** attempt);
+      }
+    }
+  };
+  const bumpOne = (slug) => {
+    if (!lanes.has(slug)) lanes.set(slug, { running: null, next: null, startedAt: 0 });
+    const lane = lanes.get(slug);
+    if (!lane.next) {
+      lane.next = (async () => {
+        await lane.running?.catch(() => {});
+        await wait(Math.max(0, lane.startedAt + gapMs - Date.now()));
+        // From here on a new call needs a write of its own.
+        lane.next = null;
+        lane.startedAt = Date.now();
+        lane.running = writeWithRetry(slug);
+        return lane.running;
+      })();
+    }
+    return lane.next;
+  };
+  return (slugs) => Promise.all(slugs.map(bumpOne));
+}
+
+module.exports = { changedSlugs, bumpCatalogVersions, createCatalogBumper };

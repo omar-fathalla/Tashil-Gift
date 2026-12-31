@@ -84,13 +84,21 @@ function coveredBrandTokens(names) {
  * First word of each product name (deduped, at most [limit]): what the
  * client's _extractCampaignBrands and the AI prompt read instead of the full
  * name list once the set moves out.
+ *
+ * TAG-391: the reading leaves out the lines of a brand it is not told, so the
+ * limit only guards the size of the campaign doc (it was 40, and a company of
+ * 50 brands lost the lines of the last 10).
  */
-function brandHints(names, limit = 40) {
+const BRAND_HINTS = 200;
+function brandHints(names, limit = BRAND_HINTS) {
   const counts = new Map();
   for (const name of trimList(names)) {
     const first = name.split(/\s+/)[0];
     if (!first || norm(first).length < 2) continue;
     counts.set(first, (counts.get(first) || 0) + 1);
+  }
+  if (counts.size > limit) {
+    console.warn(JSON.stringify({ severity: "WARNING", fn: "brandHints", words: counts.size, kept: limit }));
   }
   return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
     .slice(0, limit).map(([word]) => word);

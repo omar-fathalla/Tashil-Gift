@@ -203,6 +203,7 @@ List<String> unmatchedLineReasons(
   List<ExtractedProductItem> lines, {
   required bool isArabic,
   required String currency,
+  bool isHindi = false,
   int maxLines = 2,
 }) {
   String amount(double v) =>
@@ -211,6 +212,8 @@ List<String> unmatchedLineReasons(
     for (final p in lines.take(maxLines))
       isArabic
           ? '«${p.name.trim()}» ${amount(p.actualLineSpend)} $currency: ما اتحسبش في العرض لأنه مش متطابق مع صنف من أصناف العرض.'
+          : isHindi
+          ? '"${p.name.trim()}" ${amount(p.actualLineSpend)} $currency: नहीं गिना गया, यह ऑफ़र के किसी उत्पाद से मेल नहीं खाता।'
           : '"${p.name.trim()}" ${amount(p.actualLineSpend)} $currency: not counted, it does not match an offer item.',
   ];
   final rest = lines.length - maxLines;
@@ -221,6 +224,8 @@ List<String> unmatchedLineReasons(
     out.add(
       isArabic
           ? 'وكمان $rest من أصناف الشركة ما اتحسبتش (${amount(restSum)} $currency).'
+          : isHindi
+          ? 'कंपनी के $rest और उत्पाद नहीं गिने गए (${amount(restSum)} $currency)।'
           : 'And $rest more company lines not counted (${amount(restSum)} $currency).',
     );
   }
@@ -266,10 +271,12 @@ class UncountedItems {
     List<UncountedItem> rest, {
     required bool isArabic,
     required String currency,
+    bool isHindi = false,
   }) {
     if (rest.isEmpty) return null;
     final n = rest.length;
     final sum = amountText(rest.fold<double>(0, (a, i) => a + i.amount));
+    if (isHindi) return 'और $n उत्पाद: $sum $currency';
     if (!isArabic) {
       return 'And $n more ${n == 1 ? 'item' : 'items'}: $sum $currency';
     }

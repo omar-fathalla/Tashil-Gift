@@ -202,6 +202,9 @@ test("stored rule is small and keeps the summary only", () => {
   assert.ok(JSON.stringify(r).length < 4000, `stored rule ${JSON.stringify(r).length} chars`);
   assert.equal(docs.size, 100000);
   assert.deepEqual(brandHints(["دوف شامبو", "دوف بلسم", "لوكس صابون"]), ["دوف", "لوكس"]);
+  // TAG-391: the reading leaves out the lines of a brand it is not told.
+  const brands = (n) => Array.from({ length: n }, (_, i) => `براند${i} شامبو`);
+  assert.deepEqual([50, 200, 201].map((n) => brandHints(brands(n)).length), [50, 200, 200]);
 });
 
 test("saveCampaignEdit guard: one place per rule, no mixed campaign", () => {

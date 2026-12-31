@@ -16,6 +16,13 @@ import '../../domain/refusal_titles.dart';
 export '../../../../core/scan/refusal.dart' show ReceiptIssueAction, kindForInvalidReceipt;
 export '../../domain/refusal_titles.dart';
 
+/// TAG-392: a label of this window: [ar], or [en] and its Hindi for [lang] 'hi'.
+String _label(String lang, String ar, String en) => switch (lang) {
+      'ar' => ar,
+      'hi' => AppStrings.issueLabelsHi[en] ?? en,
+      _ => en,
+    };
+
 class ReceiptIssueSpec {
   final IconData icon;
   final String titleAr;
@@ -413,7 +420,7 @@ class ReceiptIssueDialog extends StatelessWidget {
                       if (errorCode != null && errorCode!.trim().isNotEmpty) ...[
                         const SizedBox(height: 6),
                         Text(
-                          '${ar ? 'رمز الخطأ' : 'Error code'}: ${errorCode!.trim()}',
+                          '${_label(lang, 'رمز الخطأ', 'Error code')}: ${errorCode!.trim()}',
                           key: const Key('receipt_issue_error_code'),
                           textAlign: TextAlign.center,
                           style: font(fontSize: 11, color: cs.outline),
@@ -438,13 +445,13 @@ class ReceiptIssueDialog extends StatelessWidget {
                                       const SizedBox(width: 10),
                                       ConstrainedBox(
                                         constraints: const BoxConstraints(maxWidth: 160),
-                                        child: Text(ar ? details[i].labelAr : details[i].labelEn,
+                                        child: Text(_label(lang, details[i].labelAr, details[i].labelEn),
                                             style: font(fontSize: 13, color: cs.onSurfaceVariant)),
                                       ),
                                       const SizedBox(width: 8),
                                       Expanded(
                                         child: Text(
-                                          details[i].value,
+                                          _label(lang, details[i].value, details[i].value),
                                           textDirection: details[i].valueLtr ? TextDirection.ltr : null,
                                           textAlign: details[i].valueLtr && ar ? TextAlign.start : TextAlign.end,
                                           style: font(fontSize: 14, fontWeight: FontWeight.w700, color: cs.onSurface),
@@ -470,7 +477,7 @@ class ReceiptIssueDialog extends StatelessWidget {
                                 avatar: Icon(c.met ? Icons.check_circle_rounded : Icons.cancel_rounded,
                                     size: 18, color: c.met ? cs.primary : cs.error),
                                 label: Text(
-                                  c.value == null ? (ar ? c.labelAr : c.labelEn) : '${ar ? c.labelAr : c.labelEn}: ${c.value}',
+                                  [_label(lang, c.labelAr, c.labelEn), ?c.value].join(': '),
                                   style: font(fontSize: 12.5, fontWeight: FontWeight.w600,
                                       color: c.met ? cs.onSecondaryContainer : cs.onErrorContainer),
                                 ),
@@ -484,7 +491,7 @@ class ReceiptIssueDialog extends StatelessWidget {
                       ],
                       if (uncounted != null) ...[
                         const SizedBox(height: 16),
-                        _UncountedItemsBlock(items: uncounted!, isArabic: ar, currency: currency),
+                        _UncountedItemsBlock(items: uncounted!, lang: lang, currency: currency),
                       ],
                       if (extraReasons.isNotEmpty || moreUncounted.isNotEmpty) ...[
                         const SizedBox(height: 8),
@@ -493,7 +500,7 @@ class ReceiptIssueDialog extends StatelessWidget {
                           child: ExpansionTile(
                             tilePadding: const EdgeInsets.symmetric(horizontal: 4),
                             childrenPadding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-                            title: Text(ar ? 'التفاصيل' : 'Details',
+                            title: Text(_label(lang, 'التفاصيل', 'Details'),
                                 style: font(fontSize: 13, fontWeight: FontWeight.w600, color: cs.onSurfaceVariant)),
                             children: [
                               for (final r in extraReasons.take(5))
@@ -508,7 +515,7 @@ class ReceiptIssueDialog extends StatelessWidget {
                                   ),
                                 ),
                               if (moreUncounted.isNotEmpty)
-                                _MoreUncountedItems(items: uncounted!, isArabic: ar, currency: currency),
+                                _MoreUncountedItems(items: uncounted!, lang: lang, currency: currency),
                             ],
                           ),
                         ),
@@ -547,7 +554,7 @@ class ReceiptIssueDialog extends StatelessWidget {
                           keep();
                         },
                         icon: const Icon(Icons.save_alt_rounded),
-                        label: Text(ar ? RepLabel.keep.ar : RepLabel.keep.en, style: font(fontWeight: FontWeight.w700)),
+                        label: Text(switch (lang) { 'ar' => RepLabel.keep.ar, 'hi' => RepLabel.keep.hi, _ => RepLabel.keep.en }, style: font(fontWeight: FontWeight.w700)),
                       ),
                     ],
                     if (action != ReceiptIssueAction.close) ...[
@@ -574,15 +581,15 @@ class ReceiptIssueDialog extends StatelessWidget {
 /// was not matched", so the text says the items were not found there.
 class _UncountedItemsBlock extends StatelessWidget {
   final UncountedItems items;
-  final bool isArabic;
+  final String lang;
   final String currency;
-  const _UncountedItemsBlock({required this.items, required this.isArabic, required this.currency});
+  const _UncountedItemsBlock({required this.items, required this.lang, required this.currency});
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
-    final rest = UncountedItems.summaryText(items.afterVisible, isArabic: isArabic, currency: currency);
+    final rest = UncountedItems.summaryText(items.afterVisible, isArabic: lang == 'ar', isHindi: lang == 'hi', currency: currency);
     return Container(
       key: const Key('receipt_issue_uncounted'),
       padding: const EdgeInsets.all(16),
@@ -594,19 +601,21 @@ class _UncountedItemsBlock extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            isArabic ? 'أصناف ما اتحسبتش في العرض' : 'Items not counted in the offer',
+            _label(lang, 'أصناف ما اتحسبتش في العرض', 'Items not counted in the offer'),
             style: GoogleFonts.cairo(textStyle: tt.titleSmall, color: cs.onSurface),
           ),
           const SizedBox(height: 8),
           for (final item in items.visible)
-            _UncountedItemRow(item: item, isArabic: isArabic, currency: currency),
+            _UncountedItemRow(item: item, lang: lang, currency: currency),
           if (rest != null)
             Text(rest, style: GoogleFonts.cairo(textStyle: tt.bodyMedium, color: cs.onSurfaceVariant)),
           const SizedBox(height: 8),
           Text(
-            isArabic
-                ? 'مش لاقيينها ضمن أصناف الحملة. لو صنف منهم موجود في العرض، بلّغ المشرف.'
-                : 'We could not find them among the campaign items. If one is part of the offer, tell your supervisor.',
+            _label(
+              lang,
+              'مش لاقيينها ضمن أصناف الحملة. لو صنف منهم موجود في العرض، بلّغ المشرف.',
+              'We could not find them among the campaign items. If one is part of the offer, tell your supervisor.',
+            ),
             style: GoogleFonts.cairo(textStyle: tt.bodySmall, color: cs.onSurfaceVariant),
           ),
         ],
@@ -618,26 +627,26 @@ class _UncountedItemsBlock extends StatelessWidget {
 /// TAG-168: the next uncounted items, under «التفاصيل».
 class _MoreUncountedItems extends StatelessWidget {
   final UncountedItems items;
-  final bool isArabic;
+  final String lang;
   final String currency;
-  const _MoreUncountedItems({required this.items, required this.isArabic, required this.currency});
+  const _MoreUncountedItems({required this.items, required this.lang, required this.currency});
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
-    final rest = UncountedItems.summaryText(items.afterMore, isArabic: isArabic, currency: currency);
+    final rest = UncountedItems.summaryText(items.afterMore, isArabic: lang == 'ar', isHindi: lang == 'hi', currency: currency);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const SizedBox(height: 8),
         Text(
-          isArabic ? 'باقي الأصناف اللي ما اتحسبتش' : 'Other items not counted',
+          _label(lang, 'باقي الأصناف اللي ما اتحسبتش', 'Other items not counted'),
           style: GoogleFonts.cairo(textStyle: tt.labelLarge, color: cs.onSurfaceVariant),
         ),
         const SizedBox(height: 8),
         for (final item in items.more)
-          _UncountedItemRow(item: item, isArabic: isArabic, currency: currency),
+          _UncountedItemRow(item: item, lang: lang, currency: currency),
         if (rest != null)
           Text(rest, style: GoogleFonts.cairo(textStyle: tt.bodyMedium, color: cs.onSurfaceVariant)),
       ],
@@ -647,15 +656,15 @@ class _MoreUncountedItems extends StatelessWidget {
 
 class _UncountedItemRow extends StatelessWidget {
   final UncountedItem item;
-  final bool isArabic;
+  final String lang;
   final String currency;
-  const _UncountedItemRow({required this.item, required this.isArabic, required this.currency});
+  const _UncountedItemRow({required this.item, required this.lang, required this.currency});
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final style = GoogleFonts.cairo(textStyle: Theme.of(context).textTheme.bodyMedium, color: cs.onSurface);
-    final name = item.name.isEmpty ? (isArabic ? 'صنف اسمه مش واضح' : 'Unreadable item') : item.name;
+    final name = item.name.isEmpty ? _label(lang, 'صنف اسمه مش واضح', 'Unreadable item') : item.name;
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Row(

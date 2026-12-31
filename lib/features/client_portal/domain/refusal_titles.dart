@@ -21,3 +21,18 @@ List<String> refusalTitles(AppStrings strings, List<String> reasons) => {
           _ => strings.repLogNoReason,
         },
     }.toList();
+
+final _arabic = RegExp(r'[\u0600-\u06FF]');
+final _quotedName = RegExp('["«][^"»]*["»]');
+
+/// TAG-392: the «Details» lines of a refusal for a rep who does not read
+/// Arabic. A reason of a known kind is translated, any other Arabic reason is
+/// left out, and an Arabic item name in quotes stays. The saved text is not
+/// touched.
+List<String> shownRefusalReasons(AppStrings strings, List<String> reasons) => {
+      for (final reason in reasons)
+        if (!_arabic.hasMatch(reason.replaceAll(_quotedName, '')))
+          reason
+        else
+          ...refusalTitles(strings, [reason]).where((t) => t != strings.repLogNoReason),
+    }.toList();
