@@ -20,7 +20,7 @@ const { HttpsError } = require("firebase-functions/v2/https");
 const { Timestamp } = require("firebase-admin/firestore");
 const { withCampaignContent } = require("./campaign_content");
 const { isSetBacked, withReadingNames } = require("./product_set");
-const { withCompanySpellings } = require("./company_spellings");
+const { withCompanySpellings, withSpelledBarcodes } = require("./company_spellings");
 const { setLookupLines } = require("./campaign_product_set");
 const { branchesForEvent, dedupeBranches, isCampaignRunning, projectBranch } = require("./public_company_slugs");
 const { catalogSlugs, loadCatalog, cleanLines, cleanPriceLines, priceFlagsFor, productsForLines, SMALL_CATALOG } = require("./receipt_catalog");
@@ -304,7 +304,7 @@ async function scan(db, { uid, scan: asked, choice, apiKey, call, log = console.
     if (list(events[i].promotionalRules).some(isSetBacked)) members[id] = await membersOf(db, id, events[i], answer.set_lines);
   }));
 
-  const { result } = answer;
+  const result = { ...answer.result, extractedProducts: withSpelledBarcodes(events, list(answer.result.extractedProducts)) };
   const now = Date.now();
   const lastEnd = Math.max(...offers.map((o) => o.endDate || 0));
   const expiresAt = Timestamp.fromMillis(lastEnd ? Math.max(lastEnd, now) + 30 * DAY_MS : now + 90 * DAY_MS);

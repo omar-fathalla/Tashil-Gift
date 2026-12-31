@@ -103,6 +103,34 @@ async function withCompanySpellings(db, event) {
   return { ...event, promotionalRules };
 }
 
+/**
+ * [lines] of a scan where a line read with no barcode, under a name one of the
+ * scan's rules lists, gets that name's barcode. The phone judges the answer
+ * again with the campaign's own names, which do not have the company's
+ * spellings, so without this it refuses what the server accepted.
+ */
+function withSpelledBarcodes(events, lines) {
+  const codes = new Map();
+  for (const event of events.filter(usesCompanySpellings)) {
+    for (const rule of list(event.promotionalRules)) {
+      const names = list(rule && rule.selectedProductNames);
+      const barcodes = list(rule && rule.selectedBarcodes);
+      if (names.length !== barcodes.length) continue;
+      names.forEach((name, i) => {
+        const key = norm(name);
+        const code = text(barcodes[i]);
+        if (!key || !code) return;
+        codes.set(key, codes.has(key) && codes.get(key) !== code ? "" : code);
+      });
+    }
+  }
+  if (!codes.size) return lines;
+  return lines.map((line) => {
+    const code = text(line.barcode) ? "" : codes.get(norm(line.name));
+    return code ? { ...line, barcode: code, barcodeSource: "company_spelling" } : line;
+  });
+}
+
 module.exports = {
   SPELLINGS,
   SPELLINGS_META,
@@ -114,4 +142,5 @@ module.exports = {
   withSpellings,
   companySpellings,
   withCompanySpellings,
+  withSpelledBarcodes,
 };

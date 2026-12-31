@@ -260,3 +260,31 @@ test("a consuming campaign keeps its saved total; new lines without a scan drop 
   assert.equal("server_scan_id" in buildNewDoc(saved(), { extracted_products: [] }, "replace", "admin"), false);
   assert.equal(buildNewDoc(saved(), { extracted_products: [], server_scan_id: "s2" }, "replace", "admin").server_scan_id, "s2");
 });
+
+test("a line under one of the company's spellings leaves with its barcode, so the phone counts it too (TAG-308)", async () => {
+  const [barcode, other] = ACCEPTED.campaign.promotionalRules[0].selectedBarcodes;
+  const spelled = "كندرلا دبلومات";
+  const reading = JSON.parse(ACCEPTED.reading);
+  reading.extractedProducts = [
+    { name: spelled, price: 100, quantity: 4, barcode: "", isTargetCompany: true },
+    { name: "زيت ذرة", price: 195, quantity: 1, barcode: "", isTargetCompany: false },
+  ];
+  const docs = {
+    "company_spellings_meta/77": { version: 1 },
+    "company_product_spellings/77__a": { companySlug: "77", spelling: spelled, barcode, active: true },
+  };
+  const run = async (companySpellings, more = {}) => {
+    const { scan, kept } = setup({ event: { companySpellings }, docs: { ...docs, ...more }, texts: [JSON.stringify(reading)] });
+    const { result } = await scan();
+    assert.deepEqual(kept()[0].products.map((p) => p.barcode || ""), result.extractedProducts.map((p) => p.barcode || ""));
+    return result;
+  };
+  const on = await run(true);
+  assert.equal(on.isValid, true);
+  assert.deepEqual(on.extractedProducts.map((p) => [p.name, p.barcode || "", p.barcodeSource || ""]), [[spelled, barcode, "company_spelling"], ["زيت ذرة", "", ""]]);
+  const off = await run(false);
+  assert.equal(off.extractedProducts[0].barcode || "", "");
+  // Two items under one name: nobody knows which, so neither.
+  const both = await run(true, { "company_product_spellings/77__b": { companySlug: "77", spelling: spelled, barcode: other, active: true } });
+  assert.equal(both.extractedProducts[0].barcode || "", "");
+});
