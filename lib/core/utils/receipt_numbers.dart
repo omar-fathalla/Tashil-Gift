@@ -5,10 +5,22 @@ class ReceiptNumbers {
   /// Firestore field holding every physical receipt number in an upload.
   static const String componentsField = 'component_receipt_numbers';
 
+  /// TAG-398: the word printed before the number ("Trans:203", "Trans No. 203").
+  /// Read with it, one paper had a second number that no check linked to 203.
+  /// Same pattern as `NUMBER_LABEL` in functions/receipt_duplicate_check.js
+  /// (test/fixtures/receipt_number_labels.json).
+  static final RegExp _label = RegExp(
+    r'(^|\+)(\s*)trans(?:action)?\s*(?:no|num|number|id)?[\s.:#-]*(?=[\d\u0660-\u0669\u06F0-\u06F9])',
+    caseSensitive: false,
+  );
+
+  static String withoutLabel(String raw) =>
+      raw.replaceAllMapped(_label, (m) => '${m[1]}${m[2]}');
+
   /// Cleans and normalizes a receipt number for consistent queries and comparisons.
   static String normalizeReceiptNumber(String? raw) {
     if (raw == null) return '';
-    return raw.trim().replaceAll(RegExp(r'\s+'), '');
+    return withoutLabel(raw).trim().replaceAll(RegExp(r'\s+'), '');
   }
 
   /// Physical receipt numbers inside one upload. A combined upload stores

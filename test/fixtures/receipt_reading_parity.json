@@ -107,7 +107,7 @@
     }
    ],
    "reading": "{\"isValid\": true, \"receiptNumber\": \"295/8/224/151226\", \"targetCompanyTotal\": 400, \"receiptDate\": \"15/12/2026\", \"receiptTime\": \"21:58\", \"storeChainDetected\": \"فتح الله ماركت\", \"branchDetected\": \"عجمي ستار\", \"isBranchMatched\": true, \"isHandwritten\": false, \"isThermalPosReceipt\": true, \"isTampered\": false, \"isScreenCapture\": false, \"chancesEarned\": 1, \"message\": \"تم قبول الفاتورة\", \"unfulfilledConditions\": [], \"extractedProducts\": [{\"name\": \"كادبورى ديرى ميلك\", \"price\": 100, \"quantity\": 4, \"barcode\": \"6221000000014\", \"isTargetCompany\": true}, {\"name\": \"زيت ذرة\", \"price\": 195, \"quantity\": 1, \"barcode\": \"\", \"isTargetCompany\": false}]}",
-   "promptSha256": "d90dc0e1a099e4b2f49b85127e1cd0c98797011fa3876765e80ab66ac95352c9",
+   "promptSha256": "7f977eefcb0baa6a416363ced829c2192cd9e329352317bd782b6bec1bf10a5b",
    "expected": {
     "isValid": true,
     "receiptNumber": "295/8/224/151226",
@@ -270,7 +270,7 @@
     }
    ],
    "reading": "{\"isValid\": true, \"receiptNumber\": \"295/8/224/151226\", \"targetCompanyTotal\": 1200, \"receiptDate\": \"15/12/2026\", \"receiptTime\": \"21:58\", \"storeChainDetected\": \"فتح الله ماركت\", \"branchDetected\": \"عجمي ستار\", \"isBranchMatched\": true, \"isHandwritten\": false, \"isThermalPosReceipt\": true, \"isTampered\": false, \"isScreenCapture\": false, \"chancesEarned\": 1, \"message\": \"تم قبول الفاتورة\", \"unfulfilledConditions\": [], \"extractedProducts\": [{\"name\": \"مورو شوكولاتة\", \"price\": 100, \"quantity\": 12, \"barcode\": \"6221000000021\", \"isTargetCompany\": true}]}",
-   "promptSha256": "d90dc0e1a099e4b2f49b85127e1cd0c98797011fa3876765e80ab66ac95352c9",
+   "promptSha256": "7f977eefcb0baa6a416363ced829c2192cd9e329352317bd782b6bec1bf10a5b",
    "expected": {
     "isValid": true,
     "receiptNumber": "295/8/224/151226",
@@ -422,7 +422,7 @@
     }
    ],
    "reading": "{\"isValid\": true, \"receiptNumber\": \"295/8/224/151226\", \"targetCompanyTotal\": 500, \"receiptDate\": \"15/12/2026\", \"receiptTime\": \"21:58\", \"storeChainDetected\": \"فتح الله ماركت\", \"branchDetected\": \"عجمي ستار\", \"isBranchMatched\": true, \"isHandwritten\": false, \"isThermalPosReceipt\": true, \"isTampered\": false, \"isScreenCapture\": false, \"chancesEarned\": 1, \"message\": \"تم قبول الفاتورة\", \"unfulfilledConditions\": [], \"extractedProducts\": [{\"name\": \"مورو شوكولاتة\", \"price\": 100, \"quantity\": 2, \"barcode\": \"6221000000021\", \"isTargetCompany\": true}]}",
-   "promptSha256": "d90dc0e1a099e4b2f49b85127e1cd0c98797011fa3876765e80ab66ac95352c9",
+   "promptSha256": "7f977eefcb0baa6a416363ced829c2192cd9e329352317bd782b6bec1bf10a5b",
    "expected": {
     "isValid": false,
     "receiptNumber": "295/8/224/151226",
@@ -574,7 +574,7 @@
     }
    ],
    "reading": "{\"isValid\": false, \"receiptNumber\": \"295/8/224/151226\", \"targetCompanyTotal\": 300, \"receiptDate\": \"15/12/2026\", \"receiptTime\": \"21:58\", \"storeChainDetected\": \"فتح الله ماركت\", \"branchDetected\": \"عجمي ستار\", \"isBranchMatched\": true, \"isHandwritten\": false, \"isThermalPosReceipt\": true, \"isTampered\": false, \"isScreenCapture\": false, \"chancesEarned\": 1, \"message\": \"تم قبول الفاتورة\", \"unfulfilledConditions\": [\"الإجمالي لا يصل للحد الأدنى\"], \"extractedProducts\": [{\"name\": \"كادبورى ديرى ميلك\", \"price\": 100, \"quantity\": 4, \"barcode\": \"6221000000014\", \"isTargetCompany\": true}, {\"name\": \"زيت ذرة\", \"price\": 195, \"quantity\": 1, \"barcode\": \"\", \"isTargetCompany\": false}]}",
-   "promptSha256": "d90dc0e1a099e4b2f49b85127e1cd0c98797011fa3876765e80ab66ac95352c9",
+   "promptSha256": "7f977eefcb0baa6a416363ced829c2192cd9e329352317bd782b6bec1bf10a5b",
    "expected": {
     "isValid": true,
     "receiptNumber": "295/8/224/151226",
@@ -737,7 +737,7 @@
     }
    ],
    "reading": "{\"isValid\": true, \"receiptNumber\": \"295/8/224/151226\", \"targetCompanyTotal\": 400, \"receiptDate\": \"15/12/2026\", \"receiptTime\": \"21:58\", \"storeChainDetected\": \"فتح الله ماركت\", \"branchDetected\": \"عجمي ستار\", \"isBranchMatched\": true, \"isHandwritten\": true, \"isThermalPosReceipt\": true, \"isTampered\": false, \"isScreenCapture\": false, \"chancesEarned\": 1, \"message\": \"تم قبول الفاتورة\", \"unfulfilledConditions\": [], \"extractedProducts\": [{\"name\": \"كادبورى ديرى ميلك\", \"price\": 100, \"quantity\": 4, \"barcode\": \"6221000000014\", \"isTargetCompany\": true}, {\"name\": \"زيت ذرة\", \"price\": 195, \"quantity\": 1, \"barcode\": \"\", \"isTargetCompany\": false}]}",
-   "promptSha256": "d90dc0e1a099e4b2f49b85127e1cd0c98797011fa3876765e80ab66ac95352c9",
+   "promptSha256": "7f977eefcb0baa6a416363ced829c2192cd9e329352317bd782b6bec1bf10a5b",
    "expected": {
     "isValid": false,
     "receiptNumber": "295/8/224/151226",
@@ -904,7 +904,7 @@
     }
    ],
    "reading": "{\"isValid\": true, \"receiptNumber\": \"295/8/224/151226\", \"targetCompanyTotal\": 400, \"receiptDate\": \"15/12/2026\", \"receiptTime\": \"21:58\", \"storeChainDetected\": \"فتح الله ماركت\", \"branchDetected\": \"عجمي ستار\", \"isBranchMatched\": true, \"isHandwritten\": false, \"isThermalPosReceipt\": true, \"isTampered\": true, \"isScreenCapture\": false, \"chancesEarned\": 1, \"message\": \"تم قبول الفاتورة\", \"unfulfilledConditions\": [], \"extractedProducts\": [{\"name\": \"كادبورى ديرى ميلك\", \"price\": 100, \"quantity\": 4, \"barcode\": \"6221000000014\", \"isTargetCompany\": true}, {\"name\": \"زيت ذرة\", \"price\": 195, \"quantity\": 1, \"barcode\": \"\", \"isTargetCompany\": false}]}",
-   "promptSha256": "d90dc0e1a099e4b2f49b85127e1cd0c98797011fa3876765e80ab66ac95352c9",
+   "promptSha256": "7f977eefcb0baa6a416363ced829c2192cd9e329352317bd782b6bec1bf10a5b",
    "expected": {
     "isValid": false,
     "receiptNumber": "295/8/224/151226",
@@ -1069,7 +1069,7 @@
     }
    ],
    "reading": "{\"isValid\": true, \"receiptNumber\": \"295/8/224/151226\", \"targetCompanyTotal\": 400, \"receiptDate\": \"15/12/2026\", \"receiptTime\": \"21:58\", \"storeChainDetected\": \"فتح الله ماركت\", \"branchDetected\": \"عجمي ستار\", \"isBranchMatched\": true, \"isHandwritten\": false, \"isThermalPosReceipt\": true, \"isTampered\": false, \"isScreenCapture\": true, \"chancesEarned\": 1, \"message\": \"تم قبول الفاتورة\", \"unfulfilledConditions\": [], \"extractedProducts\": [{\"name\": \"كادبورى ديرى ميلك\", \"price\": 100, \"quantity\": 4, \"barcode\": \"6221000000014\", \"isTargetCompany\": true}, {\"name\": \"زيت ذرة\", \"price\": 195, \"quantity\": 1, \"barcode\": \"\", \"isTargetCompany\": false}]}",
-   "promptSha256": "d90dc0e1a099e4b2f49b85127e1cd0c98797011fa3876765e80ab66ac95352c9",
+   "promptSha256": "7f977eefcb0baa6a416363ced829c2192cd9e329352317bd782b6bec1bf10a5b",
    "expected": {
     "isValid": false,
     "receiptNumber": "295/8/224/151226",
@@ -1234,7 +1234,7 @@
     }
    ],
    "reading": "{\"isValid\": true, \"receiptNumber\": \"64/6/224/151226 + 109/8/224/151226\", \"targetCompanyTotal\": 400, \"receiptDate\": \"15/12/2026\", \"receiptTime\": \"21:58\", \"storeChainDetected\": \"فتح الله ماركت\", \"branchDetected\": \"عجمي ستار\", \"isBranchMatched\": true, \"isHandwritten\": false, \"isThermalPosReceipt\": true, \"isTampered\": false, \"isScreenCapture\": false, \"chancesEarned\": 1, \"message\": \"تم قبول الفاتورة\", \"unfulfilledConditions\": [], \"extractedProducts\": [{\"name\": \"كادبورى ديرى ميلك\", \"price\": 100, \"quantity\": 4, \"barcode\": \"6221000000014\", \"isTargetCompany\": true}, {\"name\": \"زيت ذرة\", \"price\": 195, \"quantity\": 1, \"barcode\": \"\", \"isTargetCompany\": false}]}",
-   "promptSha256": "d90dc0e1a099e4b2f49b85127e1cd0c98797011fa3876765e80ab66ac95352c9",
+   "promptSha256": "7f977eefcb0baa6a416363ced829c2192cd9e329352317bd782b6bec1bf10a5b",
    "expected": {
     "isValid": false,
     "receiptNumber": "64/6/224/151226 + 109/8/224/151226",
@@ -1400,7 +1400,7 @@
     }
    ],
    "reading": "{\"isValid\": true, \"receiptNumber\": \"64/6/224/151226 + 109/8/224/151226\", \"targetCompanyTotal\": 400, \"receiptDate\": \"15/12/2026\", \"receiptTime\": \"21:58\", \"storeChainDetected\": \"فتح الله ماركت\", \"branchDetected\": \"عجمي ستار\", \"isBranchMatched\": true, \"isHandwritten\": false, \"isThermalPosReceipt\": true, \"isTampered\": false, \"isScreenCapture\": false, \"chancesEarned\": 1, \"message\": \"تم قبول الفاتورة\", \"unfulfilledConditions\": [], \"extractedProducts\": [{\"name\": \"كادبورى ديرى ميلك\", \"price\": 100, \"quantity\": 4, \"barcode\": \"6221000000014\", \"isTargetCompany\": true}, {\"name\": \"زيت ذرة\", \"price\": 195, \"quantity\": 1, \"barcode\": \"\", \"isTargetCompany\": false}]}",
-   "promptSha256": "6c2682483ab38d9229c5333399d7f3b449a034a204d269edfe708f61c4cdbcaf",
+   "promptSha256": "395e72ea83c3a073a445e1967acd978f52ea95d1884661b882c28bdd76854903",
    "expected": {
     "isValid": true,
     "receiptNumber": "64/6/224/151226 + 109/8/224/151226",
@@ -1563,7 +1563,7 @@
     }
    ],
    "reading": "{\"isValid\": true, \"receiptNumber\": \"295/8/224/151226\", \"targetCompanyTotal\": 400, \"receiptDate\": \"15/12/2026\", \"receiptTime\": \"21:58\", \"storeChainDetected\": \"فتح الله ماركت\", \"branchDetected\": \"عجمي ستار\", \"isBranchMatched\": true, \"isHandwritten\": false, \"isThermalPosReceipt\": true, \"isTampered\": false, \"isScreenCapture\": false, \"chancesEarned\": 1, \"message\": \"تم قبول الفاتورة\", \"unfulfilledConditions\": [], \"extractedProducts\": [{\"name\": \"مورو شوكولاتة\", \"price\": 200, \"quantity\": 1, \"barcode\": \"6221000000021\", \"isTargetCompany\": true}, {\"name\": \"مورو شوكولاتة\", \"price\": 200, \"quantity\": 1, \"barcode\": \"6221000000021\", \"isTargetCompany\": true}]}",
-   "promptSha256": "aa97ab5d0637ae4aa419fcfd55d1bac4ff7664935297abf677a65218da296b1a",
+   "promptSha256": "f62751663c9f760010edf5eff065ecd27c0bffae662e824d0da6ebf70f8f6b4b",
    "expected": {
     "isValid": false,
     "receiptNumber": "295/8/224/151226",
@@ -1715,7 +1715,7 @@
     }
    ],
    "reading": "{\"isValid\": true, \"receiptNumber\": \"295/8/224/151226\", \"targetCompanyTotal\": 375, \"receiptDate\": \"15/12/2026\", \"receiptTime\": \"21:58\", \"storeChainDetected\": \"فتح الله ماركت\", \"branchDetected\": \"عجمي ستار\", \"isBranchMatched\": true, \"isHandwritten\": false, \"isThermalPosReceipt\": true, \"isTampered\": false, \"isScreenCapture\": false, \"chancesEarned\": 1, \"message\": \"تم قبول الفاتورة\", \"unfulfilledConditions\": [], \"extractedProducts\": [{\"name\": \"سنيكرز منتشيرز\", \"price\": 225, \"quantity\": 1, \"barcode\": \"\", \"isTargetCompany\": true}, {\"name\": \"كادبورى ديرى ميلك شوكو\", \"price\": 150, \"quantity\": 1, \"barcode\": \"\", \"isTargetCompany\": true}]}",
-   "promptSha256": "d90dc0e1a099e4b2f49b85127e1cd0c98797011fa3876765e80ab66ac95352c9",
+   "promptSha256": "7f977eefcb0baa6a416363ced829c2192cd9e329352317bd782b6bec1bf10a5b",
    "expected": {
     "isValid": true,
     "receiptNumber": "295/8/224/151226",
@@ -1880,7 +1880,7 @@
     }
    ],
    "reading": "{\"isValid\": false, \"receiptNumber\": \"295/8/245/151226\", \"targetCompanyTotal\": 400, \"receiptDate\": \"15/12/2026\", \"receiptTime\": \"21:58\", \"storeChainDetected\": \"فتح الله ماركت\", \"branchDetected\": \"سموحة\", \"isBranchMatched\": false, \"isHandwritten\": false, \"isThermalPosReceipt\": true, \"isTampered\": false, \"isScreenCapture\": false, \"chancesEarned\": 1, \"message\": \"فرع غير مشمول\", \"unfulfilledConditions\": [\"فرع غير مشمول بالعرض\"], \"extractedProducts\": [{\"name\": \"كادبورى ديرى ميلك\", \"price\": 100, \"quantity\": 4, \"barcode\": \"6221000000014\", \"isTargetCompany\": true}, {\"name\": \"زيت ذرة\", \"price\": 195, \"quantity\": 1, \"barcode\": \"\", \"isTargetCompany\": false}]}",
-   "promptSha256": "d90dc0e1a099e4b2f49b85127e1cd0c98797011fa3876765e80ab66ac95352c9",
+   "promptSha256": "7f977eefcb0baa6a416363ced829c2192cd9e329352317bd782b6bec1bf10a5b",
    "expected": {
     "isValid": true,
     "receiptNumber": "295/8/245/151226",
@@ -2043,7 +2043,7 @@
     }
    ],
    "reading": "{\"isValid\": true, \"receiptNumber\": \"116\", \"targetCompanyTotal\": 400, \"receiptDate\": \"15/12/2026\", \"receiptTime\": \"21:58\", \"storeChainDetected\": \"فتح الله ماركت\", \"branchDetected\": \"\", \"isBranchMatched\": true, \"isHandwritten\": false, \"isThermalPosReceipt\": true, \"isTampered\": false, \"isScreenCapture\": false, \"chancesEarned\": 1, \"message\": \"تم قبول الفاتورة\", \"unfulfilledConditions\": [], \"extractedProducts\": [{\"name\": \"كادبورى ديرى ميلك\", \"price\": 100, \"quantity\": 4, \"barcode\": \"6221000000014\", \"isTargetCompany\": true}, {\"name\": \"زيت ذرة\", \"price\": 195, \"quantity\": 1, \"barcode\": \"\", \"isTargetCompany\": false}], \"storeId\": \"Store:245\"}",
-   "promptSha256": "d90dc0e1a099e4b2f49b85127e1cd0c98797011fa3876765e80ab66ac95352c9",
+   "promptSha256": "7f977eefcb0baa6a416363ced829c2192cd9e329352317bd782b6bec1bf10a5b",
    "expected": {
     "isValid": true,
     "receiptNumber": "116",
@@ -2206,7 +2206,7 @@
     }
    ],
    "reading": "{\"isValid\": true, \"receiptNumber\": \"295/8/999/151226\", \"targetCompanyTotal\": 400, \"receiptDate\": \"15/12/2026\", \"receiptTime\": \"21:58\", \"storeChainDetected\": \"فتح الله ماركت\", \"branchDetected\": \"سموحة\", \"isBranchMatched\": false, \"isHandwritten\": false, \"isThermalPosReceipt\": true, \"isTampered\": false, \"isScreenCapture\": false, \"chancesEarned\": 1, \"message\": \"تم قبول الفاتورة\", \"unfulfilledConditions\": [], \"extractedProducts\": [{\"name\": \"كادبورى ديرى ميلك\", \"price\": 100, \"quantity\": 4, \"barcode\": \"6221000000014\", \"isTargetCompany\": true}, {\"name\": \"زيت ذرة\", \"price\": 195, \"quantity\": 1, \"barcode\": \"\", \"isTargetCompany\": false}]}",
-   "promptSha256": "d90dc0e1a099e4b2f49b85127e1cd0c98797011fa3876765e80ab66ac95352c9",
+   "promptSha256": "7f977eefcb0baa6a416363ced829c2192cd9e329352317bd782b6bec1bf10a5b",
    "expected": {
     "isValid": false,
     "receiptNumber": "295/8/999/151226",
@@ -2369,7 +2369,7 @@
     }
    ],
    "reading": "{\"isValid\": true, \"receiptNumber\": \"295/8/224/151226\", \"targetCompanyTotal\": 400, \"receiptDate\": \"12/15/26\", \"receiptTime\": \"21:58\", \"storeChainDetected\": \"فتح الله ماركت\", \"branchDetected\": \"عجمي ستار\", \"isBranchMatched\": true, \"isHandwritten\": false, \"isThermalPosReceipt\": true, \"isTampered\": false, \"isScreenCapture\": false, \"chancesEarned\": 1, \"message\": \"تم قبول الفاتورة\", \"unfulfilledConditions\": [], \"extractedProducts\": [{\"name\": \"كادبورى ديرى ميلك\", \"price\": 100, \"quantity\": 4, \"barcode\": \"6221000000014\", \"isTargetCompany\": true}, {\"name\": \"زيت ذرة\", \"price\": 195, \"quantity\": 1, \"barcode\": \"\", \"isTargetCompany\": false}]}",
-   "promptSha256": "d90dc0e1a099e4b2f49b85127e1cd0c98797011fa3876765e80ab66ac95352c9",
+   "promptSha256": "7f977eefcb0baa6a416363ced829c2192cd9e329352317bd782b6bec1bf10a5b",
    "expected": {
     "isValid": true,
     "receiptNumber": "295/8/224/151226",
@@ -2532,7 +2532,7 @@
     }
    ],
    "reading": "{\"isValid\": true, \"receiptNumber\": \"295/8/224/151226\", \"targetCompanyTotal\": 400, \"receiptDate\": \"20/11/2026\", \"receiptTime\": \"21:58\", \"storeChainDetected\": \"فتح الله ماركت\", \"branchDetected\": \"عجمي ستار\", \"isBranchMatched\": true, \"isHandwritten\": false, \"isThermalPosReceipt\": true, \"isTampered\": false, \"isScreenCapture\": false, \"chancesEarned\": 1, \"message\": \"تم قبول الفاتورة\", \"unfulfilledConditions\": [], \"extractedProducts\": [{\"name\": \"كادبورى ديرى ميلك\", \"price\": 100, \"quantity\": 4, \"barcode\": \"6221000000014\", \"isTargetCompany\": true}, {\"name\": \"زيت ذرة\", \"price\": 195, \"quantity\": 1, \"barcode\": \"\", \"isTargetCompany\": false}]}",
-   "promptSha256": "d90dc0e1a099e4b2f49b85127e1cd0c98797011fa3876765e80ab66ac95352c9",
+   "promptSha256": "7f977eefcb0baa6a416363ced829c2192cd9e329352317bd782b6bec1bf10a5b",
    "expected": {
     "isValid": false,
     "receiptNumber": "295/8/224/151226",
@@ -2695,7 +2695,7 @@
     }
    ],
    "reading": "{\"isValid\": true, \"receiptNumber\": \"295/8/224/151226\", \"targetCompanyTotal\": 400, \"receiptDate\": \"15/12/2024 17:37\", \"receiptTime\": \"21:58\", \"storeChainDetected\": \"فتح الله ماركت\", \"branchDetected\": \"عجمي ستار\", \"isBranchMatched\": true, \"isHandwritten\": false, \"isThermalPosReceipt\": true, \"isTampered\": false, \"isScreenCapture\": false, \"chancesEarned\": 1, \"message\": \"تم قبول الفاتورة\", \"unfulfilledConditions\": [], \"extractedProducts\": [{\"name\": \"كادبورى ديرى ميلك\", \"price\": 100, \"quantity\": 4, \"barcode\": \"6221000000014\", \"isTargetCompany\": true}, {\"name\": \"زيت ذرة\", \"price\": 195, \"quantity\": 1, \"barcode\": \"\", \"isTargetCompany\": false}]}",
-   "promptSha256": "d90dc0e1a099e4b2f49b85127e1cd0c98797011fa3876765e80ab66ac95352c9",
+   "promptSha256": "7f977eefcb0baa6a416363ced829c2192cd9e329352317bd782b6bec1bf10a5b",
    "expected": {
     "isValid": true,
     "receiptNumber": "295/8/224/151226",
@@ -2858,7 +2858,7 @@
     }
    ],
    "reading": "{\"isValid\": true, \"receiptNumber\": \"295/8/224/151226\", \"targetCompanyTotal\": 400, \"receiptDate\": \"15/12/2026\", \"receiptTime\": \"21:58\", \"storeChainDetected\": \"فتح الله ماركت\", \"branchDetected\": \"عجمي ستار\", \"isBranchMatched\": true, \"isHandwritten\": false, \"isThermalPosReceipt\": true, \"isTampered\": false, \"isScreenCapture\": false, \"chancesEarned\": 1, \"message\": \"تم قبول الفاتورة\", \"unfulfilledConditions\": [], \"extractedProducts\": [{\"name\": \"مالتي باك شوكولاتة\", \"price\": 400, \"quantity\": 1, \"barcode\": \"\", \"isTargetCompany\": true}]}",
-   "promptSha256": "d90dc0e1a099e4b2f49b85127e1cd0c98797011fa3876765e80ab66ac95352c9",
+   "promptSha256": "7f977eefcb0baa6a416363ced829c2192cd9e329352317bd782b6bec1bf10a5b",
    "expected": {
     "isValid": false,
     "receiptNumber": "295/8/224/151226",
@@ -2965,7 +2965,7 @@
    },
    "catalog": [],
    "reading": "{\"isValid\": true, \"receiptNumber\": \"295/8/224/151226\", \"targetCompanyTotal\": 760, \"receiptDate\": \"15/12/2026\", \"receiptTime\": \"21:58\", \"storeChainDetected\": \"فتح الله ماركت\", \"branchDetected\": \"عجمي ستار\", \"isBranchMatched\": true, \"isHandwritten\": false, \"isThermalPosReceipt\": true, \"isTampered\": false, \"isScreenCapture\": false, \"chancesEarned\": 1, \"message\": \"تم قبول الفاتورة\", \"unfulfilledConditions\": [], \"extractedProducts\": [{\"name\": \"كلوركس الوان\", \"price\": 200, \"quantity\": 2, \"barcode\": \"\", \"isTargetCompany\": true}, {\"name\": \"كلوريل 4 لتر\", \"price\": 180, \"quantity\": 2, \"barcode\": \"\", \"isTargetCompany\": true}]}",
-   "promptSha256": "0d664e53b1608bdf78bc4dc9cd63480099635133dc2d1a8bebcd2d760bb68fc2",
+   "promptSha256": "5bda664095377461a1e4d1f65744185e54c106570e018357e567793ca56e067a",
    "expected": {
     "isValid": true,
     "receiptNumber": "295/8/224/151226",
@@ -3081,7 +3081,7 @@
    },
    "catalog": [],
    "reading": "{\"isValid\": true, \"receiptNumber\": \"295/8/224/151226\", \"targetCompanyTotal\": 670, \"receiptDate\": \"15/12/2026\", \"receiptTime\": \"21:58\", \"storeChainDetected\": \"فتح الله ماركت\", \"branchDetected\": \"عجمي ستار\", \"isBranchMatched\": true, \"isHandwritten\": false, \"isThermalPosReceipt\": true, \"isTampered\": false, \"isScreenCapture\": false, \"chancesEarned\": 1, \"message\": \"تم قبول الفاتورة\", \"unfulfilledConditions\": [], \"extractedProducts\": [{\"name\": \"الدرة صلصة\", \"price\": 200, \"quantity\": 2, \"barcode\": \"\", \"isTargetCompany\": true}, {\"name\": \"ارز الساعة\", \"price\": 60, \"quantity\": 3, \"barcode\": \"\", \"isTargetCompany\": true}, {\"name\": \"هاينز كاتشب\", \"price\": 90, \"quantity\": 1, \"barcode\": \"\", \"isTargetCompany\": true}]}",
-   "promptSha256": "1529d07cfab923ed8ce5ab3610321b283d82b14cd6694ee7d167190f7b8997f4",
+   "promptSha256": "a459369da6e1ffdb5ad9c1a9ea741dcc30777ebb31c5203b909b1d8a0d5d0b63",
    "expected": {
     "isValid": true,
     "receiptNumber": "295/8/224/151226",
@@ -3213,7 +3213,7 @@
    },
    "catalog": [],
    "reading": "{\"isValid\": true, \"receiptNumber\": \"295/8/224/151226\", \"targetCompanyTotal\": 400, \"receiptDate\": \"15/12/2026\", \"receiptTime\": \"21:58\", \"storeChainDetected\": \"فتح الله ماركت\", \"branchDetected\": \"عجمي ستار\", \"isBranchMatched\": true, \"isHandwritten\": false, \"isThermalPosReceipt\": true, \"isTampered\": false, \"isScreenCapture\": false, \"chancesEarned\": 1, \"message\": \"تم قبول الفاتورة\", \"unfulfilledConditions\": [], \"extractedProducts\": [{\"name\": \"مورو شوكولاتة\", \"price\": 200, \"quantity\": 2, \"barcode\": \"\", \"isTargetCompany\": true}]}",
-   "promptSha256": "30527b09a374a819458bcff4172d63b532a356318aac305b7d120a3680cc1e12",
+   "promptSha256": "91e1a64a3387f2c9d20c22ab02b3ef589f9ea2948184d5c984db960e98a442f6",
    "expected": {
     "isValid": true,
     "receiptNumber": "295/8/224/151226",
@@ -3389,7 +3389,7 @@
     }
    ],
    "reading": "{\"isValid\": true, \"receiptNumber\": \"295/8/224/151226\", \"targetCompanyTotal\": 1200, \"receiptDate\": \"15/12/2026\", \"receiptTime\": \"21:58\", \"storeChainDetected\": \"فتح الله ماركت\", \"branchDetected\": \"عجمي ستار\", \"isBranchMatched\": true, \"isHandwritten\": false, \"isThermalPosReceipt\": true, \"isTampered\": false, \"isScreenCapture\": false, \"chancesEarned\": 1, \"message\": \"تم قبول الفاتورة\", \"unfulfilledConditions\": [], \"extractedProducts\": [{\"name\": \"مورو شوكولاتة\", \"price\": 300, \"quantity\": 4, \"barcode\": \"6221000000021\", \"isTargetCompany\": true}]}",
-   "promptSha256": "bf7192a597a2197cecb1c1552279978b1a16815274c138cb14357e8b1f2e56f0",
+   "promptSha256": "fb60b309ceaf52415fd197d2084643121f0c2fc86832b9db3f3345cd99bc58fc",
    "expected": {
     "isValid": true,
     "receiptNumber": "295/8/224/151226",
@@ -3566,7 +3566,7 @@
     }
    ],
    "reading": "{\"isValid\": true, \"receiptNumber\": \"295/8/224/151226\", \"targetCompanyTotal\": 1250, \"receiptDate\": \"15/12/2026\", \"receiptTime\": \"21:58\", \"storeChainDetected\": \"فتح الله ماركت\", \"branchDetected\": \"عجمي ستار\", \"isBranchMatched\": true, \"isHandwritten\": false, \"isThermalPosReceipt\": true, \"isTampered\": false, \"isScreenCapture\": false, \"chancesEarned\": 1, \"message\": \"تم قبول الفاتورة\", \"unfulfilledConditions\": [], \"extractedProducts\": [{\"name\": \"مورو شوكولاتة\", \"price\": 300, \"quantity\": 4, \"barcode\": \"6221000000021\", \"isTargetCompany\": true}, {\"name\": \"بسكويت\", \"price\": 50, \"quantity\": 1, \"barcode\": \"\", \"isTargetCompany\": true}]}",
-   "promptSha256": "edbeda9762499d18c05ad74c3b27ee83f4b9ba8698cf2b5b0a7490080a1ef1ea",
+   "promptSha256": "77f6d6a12fb66848c36023966544c93481023e6d59ab9a70f5e0efb718837de8",
    "expected": {
     "isValid": true,
     "receiptNumber": "295/8/224/151226",
@@ -3705,7 +3705,7 @@
     }
    ],
    "reading": "{\"isValid\": true, \"receiptNumber\": \"295/8/224/151226\", \"targetCompanyTotal\": 400, \"receiptDate\": \"15/12/2026\", \"receiptTime\": \"21:58\", \"storeChainDetected\": \"فتح الله ماركت\", \"branchDetected\": \"عجمي ستار\", \"isBranchMatched\": true, \"isHandwritten\": false, \"isThermalPosReceipt\": true, \"isTampered\": false, \"isScreenCapture\": false, \"chancesEarned\": 1, \"message\": \"تم قبول الفاتورة\", \"unfulfilledConditions\": [], \"extractedProducts\": [{\"name\": \"كادبورى ديرى ميلك\", \"price\": 100, \"quantity\": 4, \"barcode\": \"6221000000014\", \"isTargetCompany\": true}, {\"name\": \"زيت ذرة\", \"price\": 195, \"quantity\": 1, \"barcode\": \"\", \"isTargetCompany\": false}]}",
-   "promptSha256": "f3080dc84600967ecdb18797312dc07079a037560fb6db6bb3d31f9bf2618b7d",
+   "promptSha256": "acf2e4de55e7548fd9736266db4a67cc52ffffec9f03fda6b49057430daddb51",
    "expected": {
     "isValid": false,
     "receiptNumber": "295/8/224/151226",
@@ -3870,7 +3870,7 @@
     }
    ],
    "reading": "```json\n{\"isValid\": true, \"receiptNumber\": \"295/8/224/151226\", \"targetCompanyTotal\": 400, \"receiptDate\": \"15/12/2026\", \"receiptTime\": \"21:58\", \"storeChainDetected\": \"فتح الله ماركت\", \"branchDetected\": \"عجمي ستار\", \"isBranchMatched\": true, \"isHandwritten\": false, \"isThermalPosReceipt\": true, \"isTampered\": false, \"isScreenCapture\": false, \"chancesEarned\": 1, \"message\": \"تم قبول الفاتورة\", \"unfulfilledConditions\": [], \"extractedProducts\": [{\"name\": \"كادبورى ديرى ميلك\", \"price\": 100, \"quantity\": 4, \"barcode\": \"6221000000014\", \"isTargetCompany\": true}, {\"name\": \"زيت ذرة\", \"price\": 195, \"quantity\": 1, \"barcode\": \"\", \"isTargetCompany\": false}]}\n```",
-   "promptSha256": "d90dc0e1a099e4b2f49b85127e1cd0c98797011fa3876765e80ab66ac95352c9",
+   "promptSha256": "7f977eefcb0baa6a416363ced829c2192cd9e329352317bd782b6bec1bf10a5b",
    "expected": {
     "isValid": true,
     "receiptNumber": "295/8/224/151226",
@@ -4033,7 +4033,7 @@
     }
    ],
    "reading": "{\"isValid\": true, \"receiptNumber\": \"295/8/224/151226\", \"targetCompanyTotal\": 400, \"receiptDate\": \"15/12/2026\", \"receiptTime\": \"21:58\", \"storeChainDetected\": \"فتح الله ماركت\", \"branchDetected\": \"عجمي ستار\", \"isBranchMatched\": true, \"isHandwritten\": false, \"isThermalPosReceipt\": true, \"isTampered\": false, \"isScreenCapture\": false, \"chancesEarned\": 1, \"message\": \"تم قبول الفاتورة\", \"unfulfilledConditions\": [], \"extractedProducts\": [{\"name\": \"كادبورى ديرى ميلك\", \"price\": 100, \"quantity\": 4, \"barcode\": \"6221000000014\", \"isTargetCompany\": true}, {\"name\": \"زيت ذرة\", \"price\": 195, \"quantity\": 1, \"barcode\": \"\", \"isTargetCompany\": false}],}",
-   "promptSha256": "d90dc0e1a099e4b2f49b85127e1cd0c98797011fa3876765e80ab66ac95352c9",
+   "promptSha256": "7f977eefcb0baa6a416363ced829c2192cd9e329352317bd782b6bec1bf10a5b",
    "expected": {
     "isValid": true,
     "receiptNumber": "295/8/224/151226",
@@ -4197,7 +4197,7 @@
     }
    ],
    "reading": "{\"isValid\": true, \"receiptNumber\": \"295/8/224/151226\", \"targetCompanyTotal\": 400, \"receiptDate\": \"15/12/2026\", \"receiptTime\": \"21:58\", \"storeChainDetected\": \"فتح الله ماركت\", \"branchDetected\": \"عجمي ستار\", \"isBranchMatched\": true, \"isHandwritten\": false, \"isThermalPosReceipt\": true, \"isTampered\": false, \"isScreenCapture\": false, \"chancesEarned\": 1, \"message\": \"تم قبول الفاتورة\", \"unfulfilledConditions\": [], \"extractedProducts\": [{\"name\": \"كادبورى ديرى ميلك\", \"price\": ",
-   "promptSha256": "d90dc0e1a099e4b2f49b85127e1cd0c98797011fa3876765e80ab66ac95352c9",
+   "promptSha256": "7f977eefcb0baa6a416363ced829c2192cd9e329352317bd782b6bec1bf10a5b",
    "expected": {
     "isValid": false,
     "receiptNumber": "295/8/224/151226",
@@ -4338,7 +4338,7 @@
     }
    ],
    "reading": "{\"isValid\":true,\"receiptNumber\":\"295/8/224/151226\",\"targetCompanyTotal\":400,\"receiptDate\":\"15/12/2026\",\"receiptTime\":\"21:58\",\"storeChainDetected\":\"فتح الله ماركت\",\"branchDetected\":\"عجمي ستار\",\"isBranchMatched\":true,\"isHandwritten\":false,\"isThermalPosReceipt\":true,\"isTampered\":false,\"isScreenCapture\":false,\"chancesEarned\":1,\"message\":\"تم قبول الفاتورة\",\"unfulfilledConditions\":[],\"extractedProducts\":[{\"name\":\"كادبورى ديرى ميلك\",\"price\":100,\"quantity\":4,\"barcode\":\"6221000000014\",\"isTargetCompany\":true,\n  },{\"name\":\"زيت ذرة\",\"price\":195,\"quantity\":1,\"barcode\":\"\",\"isTargetCompany\":false,\n  } , \n],\n  }",
-   "promptSha256": "d90dc0e1a099e4b2f49b85127e1cd0c98797011fa3876765e80ab66ac95352c9",
+   "promptSha256": "7f977eefcb0baa6a416363ced829c2192cd9e329352317bd782b6bec1bf10a5b",
    "expected": {
     "isValid": true,
     "receiptNumber": "295/8/224/151226",
@@ -4502,7 +4502,7 @@
     }
    ],
    "reading": "{\"isValid\":true,\"receiptNumber\":\"295/8/224/151226\",\"targetCompanyTotal\":400,\"receiptDate\":\"15/12/2026\",\"receiptTime\":\"21:58\",\"storeChainDetected\":\"فتح الله ماركت\",\"branchDetected\":\"عجمي ستار\",\"isBranchMatched\":true,\"isHandwritten\":false,\"isThermalPosReceipt\":true,\"isTampered\":false,\"isScreenCapture\":false,\"chancesEarned\":1,\"message\":\"تم ,} \\\\ ,]\",\"unfulfilledConditions\":[],\"extractedProducts\":[{\"name\":\"كادبورى \\\"ديرى\\\" ميلك ,] ,}\",\"price\":100,\"quantity\":4,\"barcode\":\"6221000000014\",\"isTargetCompany\":true},{\"name\":\"زيت ذرة\",\"price\":195,\"quantity\":1,\"barcode\":\"\",\"isTargetCompany\":false}],}",
-   "promptSha256": "d90dc0e1a099e4b2f49b85127e1cd0c98797011fa3876765e80ab66ac95352c9",
+   "promptSha256": "7f977eefcb0baa6a416363ced829c2192cd9e329352317bd782b6bec1bf10a5b",
    "expected": {
     "isValid": true,
     "receiptNumber": "295/8/224/151226",
@@ -4666,7 +4666,7 @@
     }
    ],
    "reading": "{\"isValid\":true,\"receiptNumber\":\"295/8/224/151226\",\"targetCompanyTotal\":400,\"receiptDate\":\"15/12/2026\",\"receiptTime\":\"21:58\",\"storeChainDetected\":\"فتح الله ماركت\",\"branchDetected\":\"عجمي ستار\",\"isBranchMatched\":true,\"isHandwritten\":false,\"isThermalPosReceipt\":true,\"isTampered\":false,\"isScreenCapture\":false,\"chancesEarned\":1,\"message\":\"تم قبول الفاتورة\",\"unfulfilledConditions\":[],\"extractedProducts\":[{\"name\":\"كادبورى ديرى ميلك\",\"price\":100,\"quantity\":4,\"barcode\":\"6221000000014\",\"isTargetCompany\":true},",
-   "promptSha256": "d90dc0e1a099e4b2f49b85127e1cd0c98797011fa3876765e80ab66ac95352c9",
+   "promptSha256": "7f977eefcb0baa6a416363ced829c2192cd9e329352317bd782b6bec1bf10a5b",
    "expected": {
     "isValid": true,
     "receiptNumber": "295/8/224/151226",
@@ -4819,7 +4819,7 @@
     }
    ],
    "reading": "{\"isValid\":true,\"receiptNumber\":\"295/8/224/151226\",\"targetCompanyTotal\":400,\"receiptDate\":\"15/12/2026\",\"receiptTime\":\"21:58\",\"storeChainDetected\":\"فتح الله ماركت\",\"branchDetected\":\"عجمي ستار\",\"isBranchMatched\":true,\"isHandwritten\":false,\"isThermalPosReceipt\":true,\"isTampered\":false,\"isScreenCapture\":false,\"chancesEarned\":1,\"message\":\"تم قبول الفاتورة\",\"unfulfilledConditions\":[],\"extractedProducts\":[{\"name\":\"كادبورى ديرى ميلك\",\"price\":100,\"quantity\":4,\"barcode\":\"6221000000014\",\"isTargetCompany\":true},{\"name\":\"زيت ذرة\",\"price\":19",
-   "promptSha256": "d90dc0e1a099e4b2f49b85127e1cd0c98797011fa3876765e80ab66ac95352c9",
+   "promptSha256": "7f977eefcb0baa6a416363ced829c2192cd9e329352317bd782b6bec1bf10a5b",
    "expected": {
     "isValid": true,
     "receiptNumber": "295/8/224/151226",
@@ -4972,7 +4972,7 @@
     }
    ],
    "reading": "{\"isValid\":true,\"receiptNumber\":\"295/8/224/151226\",\"targetCompanyTotal\":400,\"receiptDate\":\"15/12/2026\",\"receiptTime\":\"21:58\",\"storeChainDetected\":\"فتح الله ماركت\",\"branchDetected\":\"عجمي ستار\",\"isBranchMatched\":true,\"isHandwritten\":false,\"isThermalPosReceipt\":true,\"isTampered\":false,\"isScreenCapture\":false,\"chancesEarned\":1,\"message\":\"تم قبول الفاتورة\",\"unfulfilledConditions\":[],\"extractedProducts\":[{\"name\":\"كادبورى ديرى ميلك\",\"price\":10",
-   "promptSha256": "d90dc0e1a099e4b2f49b85127e1cd0c98797011fa3876765e80ab66ac95352c9",
+   "promptSha256": "7f977eefcb0baa6a416363ced829c2192cd9e329352317bd782b6bec1bf10a5b",
    "expected": {
     "isValid": false,
     "receiptNumber": "295/8/224/151226",
@@ -5089,7 +5089,7 @@
     }
    ],
    "reading": "{\"isValid\": true, \"receiptNumber\": \"295/8/224/151226\", \"targetCompanyTotal\": 400, \"receiptDate\": \"15/12/2026\", \"receiptTime\": \"21:58\", \"storeChainDetected\": \"فتح الله ماركت\", \"branchDetected\": \"عجمي ستار\", \"isBranchMatched\": true, \"isHandwritten\": false, \"isThermalPosReceipt\": true, \"isTampered\": false, \"isScreenCapture\": false, \"chancesEarned\": 1, \"message\": \"تم قبول الفاتورة\", \"unfulfilledConditions\": [], \"extractedProducts\": [{\"name\": \"كادبورى ديرى ميلك\", \"price\": 100, \"quantity\": 4, \"barcode\": \"6221000000014\", \"isTargetCompany\": true}, {\"name\": \"زيت ذرة\", \"price\": 195, \"quantity\": 1, \"barcode\": \"\", \"isTargetCompany\": false}]}",
-   "promptSha256": "7a5e05e36ceef6b2160e786e673056fe81408c585bad980bccf5043dbcb815e2",
+   "promptSha256": "feef765af571c20a910da5123b6c78e91d003d823b8965cd4bd03afbeb05d0ca",
    "expected": {
     "isValid": true,
     "receiptNumber": "295/8/224/151226",
@@ -5249,7 +5249,7 @@
     }
    ],
    "reading": "{\"isValid\": true, \"receiptNumber\": \"295/8/224/151226\", \"targetCompanyTotal\": 400, \"receiptDate\": \"15/12/2026\", \"receiptTime\": \"21:58\", \"storeChainDetected\": \"فتح الله ماركت\", \"branchDetected\": \"عجمي ستار\", \"isBranchMatched\": true, \"isHandwritten\": false, \"isThermalPosReceipt\": true, \"isTampered\": false, \"isScreenCapture\": false, \"chancesEarned\": 1, \"message\": \"تم قبول الفاتورة\", \"unfulfilledConditions\": [], \"extractedProducts\": [{\"name\": \"كادبورى ديرى ميلك\", \"price\": 100, \"quantity\": 4, \"barcode\": \"6221000000014\", \"isTargetCompany\": true}, {\"name\": \"زيت ذرة\", \"price\": 195, \"quantity\": 1, \"barcode\": \"\", \"isTargetCompany\": false}]}",
-   "promptSha256": "4fc8c924bbe56bfbf6d5c1f87b3d8a8b2de5218f3b034aef85e41cb6fe4a3814",
+   "promptSha256": "035c3289316b8b68b202942ed7594f33068dd49b15c049dc7d2355df885accb5",
    "expected": {
     "isValid": true,
     "receiptNumber": "295/8/224/151226",
@@ -5389,7 +5389,7 @@
     }
    ],
    "reading": "{\"isValid\": true, \"receiptNumber\": \"295/8/224/151226\", \"targetCompanyTotal\": 140, \"receiptDate\": \"15/12/2026\", \"receiptTime\": \"21:58\", \"storeChainDetected\": \"فتح الله ماركت\", \"branchDetected\": \"عجمي ستار\", \"isBranchMatched\": true, \"isHandwritten\": false, \"isThermalPosReceipt\": true, \"isTampered\": false, \"isScreenCapture\": false, \"chancesEarned\": 1, \"message\": \"تم قبول الفاتورة\", \"unfulfilledConditions\": [], \"extractedProducts\": [{\"name\": \"ريكسونا رول اون 50 مل\", \"price\": 70, \"quantity\": 2, \"barcode\": \"\", \"isTargetCompany\": true}]}",
-   "promptSha256": "883b7fc503156506365a8bf35f001f0ee9401b5af8787e5fbb493f39d8872a13",
+   "promptSha256": "f6143c76c04f071be3a1145b74d2a52fb91492eb3e391207deb231c647d1a0a3",
    "expected": {
     "isValid": true,
     "receiptNumber": "295/8/224/151226",

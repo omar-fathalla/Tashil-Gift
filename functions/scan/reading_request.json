@@ -24,7 +24,7 @@
     },
     "receiptNumber": {
      "type": "STRING",
-     "description": "The unique receipt number or transaction ID (e.g., 295/8/211/220726). If the receipt prints a composite trans/pos/store/ddmmyy number (e.g., 295/8/211/220726, usually under the barcode), return that whole number, never the short Trans number (295) alone. Return empty string if not found."
+     "description": "The unique receipt number or transaction ID (e.g., 295/8/211/220726). If the receipt prints a composite trans/pos/store/ddmmyy number (e.g., 295/8/211/220726, usually under the barcode), return that whole number, never the short Trans number (295) alone. If only the short number is printed, return the number without the word Trans (203, not Trans:203). Return empty string if not found."
     },
     "targetCompanyTotal": {
      "type": "NUMBER",

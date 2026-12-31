@@ -1,6 +1,7 @@
 const { analyzeReceiptWithGateway } = require("./gemini_gateway");
 const { RECEIPT_VERIFICATION_MODEL, GEMINI_UPSTREAM_TIMEOUT_MS } = require("./ai_models");
 const { receiptDayCandidates } = require("./campaign_eligibility");
+const { withoutLabel } = require("./receipt_duplicate_check");
 
 /** The printed date as text, or "" when no day can be read from it. */
 function printedDate(raw) {
@@ -32,6 +33,7 @@ async function callGeminiForReceipt({ apiKey, imagePayload, branches, products, 
     "Eligible products: " + JSON.stringify(products || []) + ". " +
     "If the receipt prints a composite number like 295/8/211/220726 (trans/pos/store/ddmmyy, usually under the barcode), " +
     "receiptNumber is that whole number, never the short Trans number alone. " +
+    "If only the short number is printed, return it without the word Trans. " +
     "receiptDate is the purchase date printed on the receipt, day first, as dd/mm/yyyy in English digits. " +
     "If the date is missing or not clearly readable, receiptDate is an empty string; never guess it. " +
     "branchDetected is the branch printed on the receipt, written as in Known branches when it is one of them, " +
@@ -82,7 +84,7 @@ async function callGeminiForReceipt({ apiKey, imagePayload, branches, products, 
       const parsed = JSON.parse(jsonMatch[0]);
       return {
         isValid: parsed.isValid === true,
-        receiptNumber: String(parsed.receiptNumber || ("EXT-" + imageHash.substring(0, 8).toUpperCase())),
+        receiptNumber: withoutLabel(parsed.receiptNumber || ("EXT-" + imageHash.substring(0, 8).toUpperCase())),
         receiptDate: printedDate(parsed.receiptDate),
         storeChainDetected: String(parsed.storeChainDetected || ""),
         branchDetected: String(parsed.branchDetected || ""),

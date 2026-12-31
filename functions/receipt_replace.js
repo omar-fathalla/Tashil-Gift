@@ -161,7 +161,7 @@ async function replaceReceiptHandler(db, request) {
   return db.runTransaction(async (tx) => {
     // TAG-234: the second paper of a number printed twice has its own document.
     const { ref, snap } = await resolvePaperDoc({
-      db, campaignId, receiptNumber, paper: data.receipt, get: (x) => tx.get(x),
+      db, campaignId, receiptNumber, rawNumber: data.receiptNumber, paper: data.receipt, get: (x) => tx.get(x),
     });
     if (!snap.exists) return { replaced: false, mode: "create", receiptId: ref.id };
     const old = snap.data() || {};
