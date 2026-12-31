@@ -65,7 +65,9 @@ typedef ServerScanCaller = Future<Map<String, dynamic>> Function(
 /// branch whether it is on (system_settings/scan_server); when it is off, or
 /// does not answer, the phone scans as before.
 class ServerReceiptScan {
-  ServerReceiptScan({required ServerScanCaller call}) : _call = call;
+  ServerReceiptScan({required ServerScanCaller call, DateTime Function() now = DateTime.now})
+      : _call = call,
+        _now = now;
 
   factory ServerReceiptScan.firebase() => ServerReceiptScan(
         call: (data, timeout) async {
@@ -78,11 +80,10 @@ class ServerReceiptScan {
       );
 
   final ServerScanCaller _call;
+  final DateTime Function() _now;
 
   static const Duration statusTimeout = Duration(seconds: 10);
 
-  /// How long a scan waits for [isOn] when the page has not heard yet.
-  static const Duration statusWait = Duration(seconds: 2);
   static const Duration statusFresh = Duration(minutes: 5);
 
   /// Over the function's own worst case (functions/scan_receipt.js).
@@ -91,32 +92,38 @@ class ServerReceiptScan {
   /// After this long a failed scan is not started again on the phone.
   static const Duration tooLateForPhone = Duration(seconds: 40);
 
+  List<String> _eventIds = const [];
+  String _branchId = '';
   String _askedFor = '';
   DateTime _askedAt = DateTime(0);
-  Future<bool>? _asked;
 
-  /// Asked when the page opens, so a scan does not wait for it. [branchId] is
-  /// the rep's own branch, for the rollout list only.
-  Future<bool> isOn(List<String> eventIds, {String branchId = ''}) {
+  /// The last answer for each choice of campaigns.
+  final Map<String, bool> _known = {};
+
+  /// Asks whether the server scans for these campaigns. Called when the page
+  /// opens and when the campaign changes; [branchId] is the rep's own branch,
+  /// for the rollout list only.
+  Future<void> ask(List<String> eventIds, {String branchId = ''}) async {
+    _eventIds = eventIds;
+    _branchId = branchId;
     final key = '${eventIds.join(',')}|$branchId';
-    final fresh = DateTime.now().difference(_askedAt) < statusFresh;
-    if (_asked != null && key == _askedFor && fresh) return _asked!;
+    if (key == _askedFor && _now().difference(_askedAt) < statusFresh) return;
     _askedFor = key;
-    _askedAt = DateTime.now();
-    return _asked = _status(eventIds, branchId);
-  }
-
-  Future<bool> _status(List<String> eventIds, String branchId) async {
+    _askedAt = _now();
     try {
       final res = await _call(
         {'mode': 'status', 'eventIds': eventIds, 'branchId': branchId},
         statusTimeout,
       );
-      return res['on'] == true;
+      if (_askedFor == key) _known[eventIds.join(',')] = res['on'] == true;
     } catch (_) {
-      _asked = null;
-      return false;
+      if (_askedFor == key) _askedFor = '';
     }
+  }
+
+  /// The same question again if its answer is old: called with the camera.
+  Future<void> askAgain() async {
+    if (_eventIds.isNotEmpty) await ask(_eventIds, branchId: _branchId);
   }
 
   /// Null when the phone should scan by itself. Throws only the usual
@@ -128,8 +135,9 @@ class ServerReceiptScan {
     required Future<List<(String, Uint8List)>> Function() photos,
     String branchId = '',
   }) async {
-    final on = await isOn(eventIds, branchId: branchId).timeout(statusWait, onTimeout: () => false);
-    if (!on) return null;
+    // Never waits for the question: no answer yet means the phone scans.
+    unawaited(ask(eventIds, branchId: branchId));
+    if (_known[eventIds.join(',')] != true) return null;
     final data = {
       'mode': 'scan',
       'tier': 'receipt_fast',
@@ -154,7 +162,7 @@ class ServerReceiptScan {
           onTimeout: () => throw tooLong(),
         );
         if (res['on'] != true) {
-          _asked = Future.value(false);
+          _known[eventIds.join(',')] = false;
           return null;
         }
         return ServerScanAnswer.fromMap(res);

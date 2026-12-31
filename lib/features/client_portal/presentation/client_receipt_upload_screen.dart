@@ -1207,7 +1207,7 @@ class _ClientReceiptUploadScreenState
   /// TAG-301: the rest of what a scan asks for once per campaign.
   void _warmScan(List<EventModel> events, EventModel primary, bool multi) {
     if (widget.appHost == null) return;
-    unawaited(_serverScan?.isOn([for (final e in events) e.id], branchId: _repBranch?.id ?? ''));
+    unawaited(_serverScan?.ask([for (final e in events) e.id], branchId: _repBranch?.id ?? ''));
     for (final event in events) {
       if (!event.contentInfo.needsLoad || !_warmedContent.add(event.id)) {
         continue;
@@ -1300,6 +1300,7 @@ class _ClientReceiptUploadScreenState
     if (widget.appHost == null || widget.isPortalPreview) return;
     _sessionAhead = _restoreRepSession();
     unawaited(_checkDevice());
+    unawaited(_serverScan?.askAgain());
   }
 
   /// TAG-164: start loading the branches the next scan will use as soon as
