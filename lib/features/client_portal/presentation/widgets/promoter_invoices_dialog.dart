@@ -8,7 +8,7 @@ import 'package:intl/intl.dart' hide Bidi, TextDirection;
 import 'package:material_ui/material_ui.dart';
 import 'package:http/http.dart' as http;
 
-import 'receipt_issue_dialog.dart' show refusalTitles;
+import 'receipt_issue_dialog.dart' show ReceiptIssueKind, classifyReceiptException, refusalTitles;
 import '../../../../core/utils/receipt_photo_upload.dart';
 import '../../../../core/widgets/report_scope_line.dart';
 import '../../../../core/widgets/rep_app_scope.dart';
@@ -188,6 +188,9 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
   /// The last refresh of [_history] failed.
   bool _refreshFailed = false;
 
+  /// It failed because the phone is offline (TAG-400).
+  bool _refreshOffline = false;
+
   bool get _isAnonymousRep {
     final user = ref.read(firebaseAuthProvider).currentUser;
     return user != null && user.isAnonymous;
@@ -202,15 +205,20 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
 
   Future<void> _readHistory(BranchHistory history, Future<void> Function() read, {bool older = false}) async {
     var failed = false;
+    var offline = false;
     try {
       await read();
     } catch (e) {
       debugPrint('listBranchReceipts unavailable: $e');
       failed = true;
+      offline = classifyReceiptException(e) == ReceiptIssueKind.network;
       // The campaign was closed, or the branch left it: nothing saved is shown.
       if (const {'permission-denied', 'not-found'}.contains(receiptErrorCode(e))) unawaited(_logs?.drop(history));
     }
-    if (identical(history, _history) && !older) _refreshFailed = failed;
+    if (identical(history, _history) && !older) {
+      _refreshFailed = failed;
+      _refreshOffline = offline;
+    }
     // A refresh that worked lets the older page be tried again.
     if (identical(history, _history) && (older || !failed)) _olderFailed = failed;
     if (mounted && identical(history, _history)) setState(() {});
@@ -1077,13 +1085,30 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
         (log.isLoaded ? inPeriod.isEmpty && !log.isCurrent : inPeriod.isEmpty || !_refreshFailed);
 
     // Nothing to show: the error says it alone, with one button.
-    final nothing = unknown && filteredInvoices.isEmpty && _refreshFailed && !log.isLoading;
+    final nothing = unknown && filteredInvoices.isEmpty && _refreshFailed && !log.isLoading && !log.isLoaded;
+    // TAG-400: there is a saved list, with nothing on the picked days. That is
+    // not an error: its age stays above, and the button is there.
+    final savedWithout = unknown && filteredInvoices.isEmpty && _refreshFailed && log.isLoaded;
 
     final Widget list;
     if (unknown && filteredInvoices.isEmpty) {
       list = nothing
           ? SliverToBoxAdapter(
-              child: _buildErrorState(context, strings, strings.repLogLoadFailed, onRetry: _refreshHistory),
+              child: _buildErrorState(
+                context,
+                strings,
+                strings.repLogLoadFailed,
+                title: _refreshOffline ? strings.accountOffline : null,
+                onRetry: _refreshHistory,
+              ),
+            )
+          : savedWithout
+          ? SliverToBoxAdapter(
+              child: EmptyState(
+                icon: Icons.receipt_long_outlined,
+                title: strings.repLogSavedNone(oneDay: _oneDay, range: _customSelectedRange != null),
+                message: strings.repLogSavedNoneHint,
+              ),
             )
           : _loadingSliver;
     } else if (filteredInvoices.isEmpty && log != null && !log.isCurrent && !_refreshFailed) {
@@ -3576,6 +3601,8 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
     );
   }
 
+  bool get _oneDay => _dateFilter == PromoterDateFilter.today || _customSelectedDate != null;
+
   Widget _buildEmptyState(BuildContext context, AppStrings strings) {
     if (_app && _searchController.text.isEmpty) {
       return EmptyState(
@@ -3586,7 +3613,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
             PromoterStatusFilter.accepted => true,
             PromoterStatusFilter.rejected => false,
           },
-          oneDay: _dateFilter == PromoterDateFilter.today || _customSelectedDate != null,
+          oneDay: _oneDay,
           range: _customSelectedRange != null,
         ),
       );
@@ -3602,10 +3629,10 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
     );
   }
 
-  Widget _buildErrorState(BuildContext context, AppStrings strings, Object? error, {VoidCallback? onRetry}) {
+  Widget _buildErrorState(BuildContext context, AppStrings strings, Object? error, {String? title, VoidCallback? onRetry}) {
     return EmptyState(
-      icon: Icons.error_outline_rounded,
-      title: AppErrorHandler.getFriendlyMessage(error, defaultMessage: strings.repLogLoadFailed),
+      icon: title == null ? Icons.error_outline_rounded : Icons.wifi_off_rounded,
+      title: title ?? AppErrorHandler.getFriendlyMessage(error, defaultMessage: strings.repLogLoadFailed),
       action: FilledButton.tonal(
         onPressed: onRetry ?? () => Navigator.of(context).pop(),
         child: Text(onRetry == null ? strings.close : strings.wheelTryAgain),

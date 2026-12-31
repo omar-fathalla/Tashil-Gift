@@ -510,12 +510,48 @@ void main() {
       expect(_shows('A'), findsOneWidget);
     });
 
-    testWidgets('nothing saved and no network: an error with a button, not zero', (t) async {
+    testWidgets('nothing saved and no network: it says so with a button, not zero', (t) async {
       final s = _Server({})..error = StateError('no network');
       await _open(t, s, BranchLogs(files: files));
       expect(_zeros, findsNothing);
+      expect(find.text('لا يوجد اتصال'), findsOneWidget);
       expect(find.text('حاول تاني'), findsOneWidget);
     });
+
+    testWidgets('nothing saved and the server fails: the load error', (t) async {
+      final s = _Server({})..error = StateError('broken');
+      await _open(t, s, BranchLogs(files: files));
+      expect(find.text('حدث خطأ أثناء تحميل الفواتير'), findsOneWidget);
+      expect(find.text('حاول تاني'), findsOneWidget);
+    });
+
+    // TAG-400: closed and opened again without internet, on a day (or a branch)
+    // that has no receipts in the saved list.
+    for (final (name, times, age) in [
+      ('a branch without receipts', <String, DateTime>{}, const Duration(minutes: 1)),
+      ('receipts of an earlier day only', {'Y': ago(const Duration(hours: 24, minutes: 1))}, const Duration(minutes: 1)),
+    ]) {
+      testWidgets('TAG-400: no network, $name: the saved list and its age, not an error', (t) async {
+        final s = _Server(times);
+        await keep(s, age);
+        s.error = StateError('no network');
+        await _open(t, s, BranchLogs(files: files));
+        expect(find.text('حدث خطأ أثناء تحميل الفواتير'), findsNothing);
+        expect(find.text('لا يوجد اتصال'), findsNothing);
+        expect(find.text('القايمة المحفوظة مفيهاش فواتير في اليوم ده'), findsOneWidget);
+        expect(_age(t), contains('ما اتحدّثتش من'));
+        expect(_zeros, findsNothing, reason: 'the server did not say zero');
+        expect(find.text('حاول تاني'), findsOneWidget);
+
+        s
+          ..error = null
+          ..times['N'] = DateTime.now();
+        await t.tap(find.text('حاول تاني'));
+        await _run(t);
+        expect(_shows('N'), findsOneWidget);
+        expect(_age(t), contains('آخر تحديث'));
+      });
+    }
 
     testWidgets('the server refuses the branch: the saved list goes from the page and the phone', (t) async {
       final s = _Server({'A': ago(const Duration(seconds: 3))});
@@ -567,6 +603,12 @@ void main() {
       files.kept.clear();
       await _open(t, s, BranchLogs(files: files));
       await shot('4-nothing-saved');
+      s.error = null;
+      s.times.clear();
+      await keep(s, const Duration(minutes: 1));
+      s.error = StateError('no network');
+      await _open(t, s, BranchLogs(files: files));
+      await shot('5-saved-without');
     });
 
     testWidgets('the web link has no line and keeps nothing', (t) async {
