@@ -13,7 +13,7 @@ void main() {
       minimumSpend: 0,
       retailChainId: 'fathalla',
       startDate: DateTime(2026, 1, 1),
-      endDate: DateTime(2026, 12, 31),
+      endDate: DateTime(2099, 12, 31),
       branchNames: ['فرع مدينة الرحاب (القاهرة)'],
       isAllBranches: false,
       isActive: true,

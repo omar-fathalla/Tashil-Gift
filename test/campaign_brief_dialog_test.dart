@@ -307,6 +307,7 @@ EventModel _event() => EventModel(
           ),
           PromotionalRuleItem(
             id: 'rule_2',
+            gameType: 'directGift',
             ruleTitle: 'عرض اسبراي ريكسونا أو أكس (قطعتين) -> فواتشر 125 ج.م',
             triggerProduct: 'اسبراي ريكسونا، اسبراي أكس',
             minQuantity: 2,
