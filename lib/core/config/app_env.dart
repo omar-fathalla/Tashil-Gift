@@ -49,6 +49,11 @@ const bool kIsDevEnv = kAppEnvRaw == 'dev' || kAppEnvRaw == 'development';
 /// the production app shows the rep sign-in alone.
 const bool kPeopleAccountsEnabled = kIsDevEnv;
 
+/// TAG-370: agency accounts in the app. Their pages are not there yet, so
+/// production hides them even once [kPeopleAccountsEnabled] is on. Turn it on
+/// only in the release that carries the agency pages (TAG-327).
+const bool kAgencyAccountsEnabled = kIsDevEnv;
+
 class AppEnv {
   AppEnv._();
 

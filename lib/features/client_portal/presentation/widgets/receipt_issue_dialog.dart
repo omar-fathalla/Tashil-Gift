@@ -290,6 +290,7 @@ Future<void> showReceiptIssueDialog({
   String? errorCode,
   ({List<String> won, int left, AppStrings strings})? chances,
   VoidCallback? onPrimary,
+  VoidCallback? onKeep,
 }) {
   return showDialog<void>(
     context: context,
@@ -306,6 +307,7 @@ Future<void> showReceiptIssueDialog({
       errorCode: errorCode,
       chances: chances,
       onPrimary: onPrimary,
+      onKeep: onKeep,
     ),
   );
 }
@@ -328,6 +330,9 @@ class ReceiptIssueDialog extends StatelessWidget {
   final ({List<String> won, int left, AppStrings strings})? chances;
   final VoidCallback? onPrimary;
 
+  /// TAG-374, the rep app: keep the receipt on the phone and send it later.
+  final VoidCallback? onKeep;
+
   const ReceiptIssueDialog({
     super.key,
     required this.kind,
@@ -342,6 +347,7 @@ class ReceiptIssueDialog extends StatelessWidget {
     this.errorCode,
     this.chances,
     this.onPrimary,
+    this.onKeep,
   });
 
   /// TAG-281: the texts name a button; the app's button is shorter.
@@ -566,6 +572,21 @@ class ReceiptIssueDialog extends StatelessWidget {
                       icon: Icon(actionIcon),
                       label: Text(actionLabel, style: font(fontSize: 16, fontWeight: FontWeight.w700)),
                     ),
+                    if (onKeep case final keep?) ...[
+                      const SizedBox(height: 8),
+                      OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size.fromHeight(48),
+                          shape: const StadiumBorder(),
+                        ),
+                        onPressed: () {
+                          Navigator.of(context).pop();
+                          keep();
+                        },
+                        icon: const Icon(Icons.save_alt_rounded),
+                        label: Text(ar ? RepLabel.keep.ar : RepLabel.keep.en, style: font(fontWeight: FontWeight.w700)),
+                      ),
+                    ],
                     if (spec.action != ReceiptIssueAction.close) ...[
                       const SizedBox(height: 6),
                       TextButton(

@@ -748,5 +748,6 @@ module.exports = {
   normBranch,
   loadClaimed,
   claimedFor,
+  syncAvailable,
   _test: { cleanPrize, assertConsumedKept, authorize, buildHandedOut, buildClaimed, claimedFor, capRemainingToClaimed, assertBranchRowsDistinct, branchMatches, lockedEventOf, giftKeysOf, bulk, settlement, applyEdits, mergeSentRows },
 };

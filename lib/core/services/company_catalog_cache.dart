@@ -114,6 +114,16 @@ class CompanyCatalogCache {
 
   static final Map<String, _Entry> _shared = {};
 
+  /// TAG-316: forgets [companySlug]'s catalog after a write to it from this
+  /// session. The version only moves once the server trigger has run, so
+  /// loading again right away would return the copy from before the write.
+  static void invalidate(String companySlug) {
+    final slugs = catalogSlugs(companySlug);
+    if (slugs.isEmpty) return;
+    final probe = [for (final s in slugs) '$s@0'].join(',');
+    _shared.removeWhere((k, _) => _sameSlugs(k, probe));
+  }
+
   /// Tests only.
   static void clearForTest() => _shared.clear();
 

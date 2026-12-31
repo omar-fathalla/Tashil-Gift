@@ -164,6 +164,13 @@ const { deleteReceiptHandler } = require("./receipt_delete");
 exports.deleteReceipt = onCall(callableOptions, notForPeople((request) =>
   deleteReceiptHandler(db, request)));
 
+const { updateCompanyGiftHandler, deleteCompanyGiftHandler } = require("./company_gift_edit");
+/** TAG-268: admin-only: a catalog gift is edited or deleted together with the campaigns that use it, in one transaction. */
+exports.updateCompanyGift = onCall({ ...callableOptions, memory: "512MiB" }, notForPeople((request) =>
+  updateCompanyGiftHandler(db, request)));
+exports.deleteCompanyGift = onCall({ ...callableOptions, memory: "512MiB" }, notForPeople((request) =>
+  deleteCompanyGiftHandler(db, request)));
+
 const { saveCampaignEditHandler } = require("./campaign_edit_save");
 /** TAG-38: campaign edit save (admins). Stock merged from the stored rows; stockRev guards re-allocations. */
 exports.saveCampaignEdit = onCall(callableOptions, notForPeople((request) =>

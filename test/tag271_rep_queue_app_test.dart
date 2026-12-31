@@ -8,6 +8,7 @@ import 'dart:ui' as ui;
 import 'package:al_mraay/core/design/bidi.dart';
 import 'package:al_mraay/core/services/e2e_semantics.dart';
 import 'package:al_mraay/features/client_portal/presentation/rep_sign_in_screen.dart';
+import 'package:al_mraay/core/services/app_check_guard.dart';
 import 'package:al_mraay/core/services/camera_recovery.dart';
 import 'package:al_mraay/core/services/firebase_service.dart';
 import 'package:al_mraay/core/theme/app_theme.dart';
@@ -23,12 +24,14 @@ import 'package:al_mraay/features/client_portal/offline/rep_queue_pages.dart';
 import 'package:al_mraay/features/client_portal/offline/rep_queue_store.dart';
 import 'package:al_mraay/features/client_portal/offline/rep_queue_strings.dart';
 import 'package:al_mraay/features/client_portal/presentation/client_receipt_upload_screen.dart';
+import 'package:al_mraay/features/client_portal/presentation/widgets/receipt_issue_dialog.dart';
 import 'package:al_mraay/features/client_portal/presentation/widgets/rep_receipt_capture_view.dart';
 import 'package:al_mraay/features/games/presentation/spin_the_wheel_screen.dart';
 import 'package:al_mraay/main_rep.dart';
 import 'package:cloud_firestore/cloud_firestore.dart' show Timestamp;
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:firebase_auth_mocks/firebase_auth_mocks.dart';
+import 'package:flutter/foundation.dart' show debugDefaultTargetPlatformOverride;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -474,6 +477,20 @@ void main() {
     await _settle(t, 40, () => queue.itemOf('w')!.status == RepQueueStatus.arrived);
     expect(queue.itemOf('w')!.status, RepQueueStatus.arrived);
 
+    // TAG-374: nothing to do for this company, and no customer on the list.
+    expect(find.byKey(const ValueKey('rep-queue-card')), findsNothing);
+    await tap(t, find.byKey(const ValueKey(E2eIds.repMenu)));
+    await tap(t, find.textContaining(_s.listTitle), until: _shown(find.byType(RepQueueListPage)));
+    expect(find.text('عرض zeta'), findsNWidgets(3));
+    expect(find.text(_s.otherCompanyLine), findsNWidgets(3));
+    expect(find.text('أحمد'), findsNothing);
+    expect(find.textContaining('482'), findsNothing);
+    await tap(t, find.text(_s.actionOpen).first);
+    expect(find.byType(RepQueueItemPage), findsNothing);
+    expect(find.textContaining('وهي لشركة تانية'), findsOneWidget);
+    Navigator.of(t.element(find.byType(RepQueueListPage))).popUntil((r) => r.isFirst);
+    await _settle(t, 100);
+
     final context = t.element(find.byType(ClientReceiptUploadScreen));
     await t.runAsync(() => queue.open(context, 'cap-00002'));
     await _settle(t);
@@ -490,6 +507,58 @@ void main() {
     );
     await closeApp(t);
   });
+
+  testWidgets('TAG-374: a receipt of an old sign-in shows its photo and survives a retake', (t) async {
+    await t.runAsync(() => keepOnDisk('x', status: RepQueueStatus.wrongRep));
+    await openApp(t);
+    await tap(t, find.byKey(const ValueKey('rep-queue-card')));
+    await tap(t, find.text(_s.actionOpen), until: _shown(find.byType(Image)));
+    expect(find.byType(Image), findsOneWidget);
+    expect(find.text(_s.wrongRepKept), findsOneWidget);
+    await tap(t, find.text(_s.photographAgain), until: () => view(t).nameController.text == 'أحمد');
+    expect(view(t).nameController.text, 'أحمد');
+    expect(queue.itemOf('x'), isNotNull);
+    expect(File('${dir.path}/x_0.photo').existsSync(), isTrue);
+    await closeApp(t);
+  });
+
+  for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
+    testWidgets('TAG-374: a Wi-Fi with no internet, ${platform.name}', (t) async {
+      debugDefaultTargetPlatformOverride = platform;
+      final file = File('${dir.path}/../tag374-${platform.name}.png')..writeAsBytesSync(_photo);
+      addTearDown(() => file.existsSync() ? file.deleteSync() : null);
+      ImagePickerPlatform.instance = _OneShot(XFile(file.path));
+      // The phone says it is online; the device check gets no answer.
+      ClientReceiptUploadScreen.debugAppCheckGuard = AppCheckGuard(
+        isApp: true,
+        limit: const Duration(milliseconds: 100),
+        getToken: (_) => Completer<String?>().future,
+      );
+      addTearDown(() => ClientReceiptUploadScreen.debugAppCheckGuard = null);
+      await openApp(t);
+      view(t).onCamera();
+      await _settle(t, 40, () => view(t).partCount == 1);
+      view(t).nameController.text = 'منى';
+      view(t).phoneController.text = '01000000482';
+      view(t).onFieldsChanged();
+      await t.pump();
+      view(t).onScan();
+      await _settle(t, 40, _shown(find.byType(ReceiptIssueDialog)));
+      expect(find.byType(ReceiptIssueDialog), findsOneWidget);
+      if (platform == TargetPlatform.android) {
+        expect(find.text('احفظها'), findsNothing);
+      } else {
+        expect(queue.items, isEmpty, reason: 'never kept alone');
+        await tap(t, find.text('احفظها'), until: _shown(find.text(_s.checkYes)));
+        await tap(t, find.text(_s.checkYes), until: _shown(find.text(_s.keptTitle)));
+        await tap(t, find.text(_s.told), until: () => view(t).partCount == 0);
+        expect(queue.items.single.phone, '01000000482');
+        expect(view(t).partCount, 0);
+      }
+      debugDefaultTargetPlatformOverride = null;
+      await closeApp(t);
+    });
+  }
 
   testWidgets('a paused campaign keeps the receipt as it was', (t) async {
     await t.runAsync(() => keepOnDisk('cap-00001', change: (i) {}));
@@ -626,6 +695,7 @@ void main() {
     for (final line in [
       'وصلت، ولسه ما اتفحصتش', 'اتقبلت، مستنية العميل ييجي يلعب', 'الفرع مفيهوش رصيد هدايا دلوقتي',
       'الصورة مش واضحة', 'اترفعت قبل كده', 'وصلت بعد ما الحملة خلصت', 'اتصورت من تسجيل دخول قديم',
+      'صورة الفاتورة ضاعت من الموبايل',
     ]) {
       expect(find.text(line), findsAtLeastNWidgets(1), reason: line);
     }
@@ -712,6 +782,7 @@ void main() {
         );
         await keepOnDisk('d', status: RepQueueStatus.duplicate);
         await keepOnDisk('x', status: RepQueueStatus.wrongRep);
+        await keepOnDisk('l', status: RepQueueStatus.photoLost);
       });
       native.online = false;
       await openApp(t);
@@ -738,7 +809,7 @@ void main() {
         ('2-check', RepQueueCheckPage(strings: _s, photos: [_photo])),
         ('3-kept', RepQueueKeptPage(strings: _s, item: item)),
         ('4-list', RepQueueListPage(queue: queue, formStarted: () => false)),
-        for (final (n, id) in [('5', 'a'), ('6', 'r'), ('7', 'e'), ('8', 's'), ('9', 'd'), ('10', 'x')])
+        for (final (n, id) in [('5', 'a'), ('6', 'r'), ('7', 'e'), ('8', 's'), ('9', 'd'), ('10', 'x'), ('11', 'l')])
           ('$n-$id', RepQueueItemPage(queue: queue, id: id)),
       ]) {
         unawaited(pushQueuePage<void>(context, (_) => page));

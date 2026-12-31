@@ -34,12 +34,11 @@ void main() {
   GoogleFonts.config.allowRuntimeFetching = false;
 
   group('Gift stock tab (TAG-79)', () {
-    test('report is read-only by default', () {
+    test('report shows every campaign by default', () {
       const screen = CompanyPrizesStockReportScreen(
         lockedCompanySlug: 'adco',
         lockedCompanyName: 'Adco',
       );
-      expect(screen.isReadOnly, isTrue);
       expect(screen.lockedEventId, isNull);
     });
 
@@ -63,7 +62,7 @@ void main() {
       expect(CompanyPrizesStockReportScreen.scopeEventsToLock(events, 'other'), isEmpty);
     });
 
-    testWidgets('brand portal has 8 tabs, gift stock is index 7 and read-only', (tester) async {
+    testWidgets('brand portal has 8 tabs, gift stock is index 7', (tester) async {
       await _desktop(tester);
       await tester.pumpWidget(_app(const CompanyManagerPortalScreen(companySlug: 'adco')));
       await tester.pump();
@@ -77,12 +76,11 @@ void main() {
 
       expect(tester.widget<NavigationRail>(find.byType(NavigationRail)).selectedIndex, 7);
       final stock = tester.widget<CompanyPrizesStockReportScreen>(find.byType(CompanyPrizesStockReportScreen));
-      expect(stock.isReadOnly, isTrue);
       expect(stock.isEmbedded, isTrue);
       expect(stock.lockedCompanySlug, 'adco');
     });
 
-    testWidgets('ops portal has 5 tabs, gift stock is index 4 and read-only', (tester) async {
+    testWidgets('ops portal has 5 tabs, gift stock is index 4', (tester) async {
       await _desktop(tester);
       await tester.pumpWidget(_app(const CompanyManagerPortalScreen(companySlug: 'adco', isAgencyOpsMode: true)));
       await tester.pump();
@@ -94,8 +92,6 @@ void main() {
       await tester.pump();
 
       expect(tester.widget<NavigationRail>(find.byType(NavigationRail)).selectedIndex, 4);
-      final stock = tester.widget<CompanyPrizesStockReportScreen>(find.byType(CompanyPrizesStockReportScreen));
-      expect(stock.isReadOnly, isTrue);
     });
 
     testWidgets('unlocked report offers "all campaigns" and the movements ledger', (tester) async {

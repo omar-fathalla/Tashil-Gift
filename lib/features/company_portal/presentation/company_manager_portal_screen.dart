@@ -968,7 +968,6 @@ class _CompanyManagerPortalScreenState extends ConsumerState<CompanyManagerPorta
             lockedCompanySlug: effectiveSlug,
             lockedCompanyName: companyDisplayName,
             isEmbedded: true,
-            isReadOnly: true,
           );
         default:
           return const SizedBox.shrink();
@@ -1048,7 +1047,6 @@ class _CompanyManagerPortalScreenState extends ConsumerState<CompanyManagerPorta
           lockedCompanySlug: effectiveSlug,
           lockedCompanyName: companyDisplayName,
           isEmbedded: true,
-          isReadOnly: true,
         );
       default:
         return const SizedBox.shrink();

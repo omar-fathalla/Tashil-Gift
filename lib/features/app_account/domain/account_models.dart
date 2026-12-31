@@ -100,6 +100,17 @@ class AccountProfile {
       ? const {AccountChoice.marketing}
       : {for (final c in companies) c.choice};
 
+  /// The same person without the agency companies (TAG-370).
+  AccountProfile get withoutAgency => AccountProfile(
+    personId: personId,
+    name: name,
+    isMarketing: isMarketing,
+    companies: [
+      for (final c in companies)
+        if (c.choice != AccountChoice.agency) c,
+    ],
+  );
+
   AccountCompany? company(String? slug) =>
       companies.where((c) => c.slug == slug).firstOrNull;
 
@@ -144,6 +155,9 @@ enum AccountProblem {
   /// The password was changed, or the sign-in is not valid any more.
   ended,
   companyRemoved,
+
+  /// TAG-370: only agency companies, and this build has no pages for them.
+  agencyOnWeb,
   tooManyTries,
 
   /// The server refused the device (App Check).

@@ -28,6 +28,12 @@ class AccountChoices extends ConsumerWidget {
     [AccountChoice.agency, AccountChoice.marketing],
   ];
 
+  /// TAG-370: the rep takes the whole first row.
+  static const _rowsNoAgency = [
+    [AccountChoice.rep],
+    [AccountChoice.product, AccountChoice.marketing],
+  ];
+
   static IconData _icon(AccountChoice choice) => switch (choice) {
     AccountChoice.rep => Icons.person_outlined,
     AccountChoice.product => Icons.apartment_outlined,
@@ -40,7 +46,7 @@ class AccountChoices extends ConsumerWidget {
     final strings = AppStrings.of(ref);
     return Column(
       children: [
-        for (final row in _rows)
+        for (final row in account.agencyEnabled ? _rows : _rowsNoAgency)
           Padding(
             padding: const EdgeInsets.only(bottom: TashilSpacing.sm),
             child: IntrinsicHeight(

@@ -21,6 +21,8 @@
 | `setUserRole` | callable | `security_functions.js` | تعيين custom claims للأدوار |
 | `dryRunCampaignEligibility` | callable | `campaign_dry_run.js` | «جرّب على فاتورة» للـ staff، من غير كتابة |
 | `deleteReceipt` | callable | `receipt_delete.js` | TAG-233: للأدمن بس: يمسح الفاتورة ويرجّع هداياها لرصيد فرعها في transaction واحدة. من غير صف رصيد بيرفض (`stock_row_missing`) إلا مع `withoutReturn: true`. الفاتورة اللي اتمسحت قبل كده بترجع `deleted: false` من غير أي رجوع |
+| `updateCompanyGift` | callable | `company_gift_edit.js` | TAG-268: للأدمن بس: `{giftId, giftName?, unitValue?, imageUrl?, removeImage?}`. بيغيّر الهدية في الكتالوج، واسمها وصورتها في صفوف وقواعد حملات الشركة في نفس الـ transaction. الأرصدة ما بتتغيرش غير بنقل المستنّي في `stock_used` |
+| `deleteCompanyGift` | callable | `company_gift_edit.js` | TAG-268: للأدمن بس: `{giftId}`. بيرفض (`gift_in_started_campaign`) لو الهدية في حملة بدأت أو من غير تاريخ بداية (TAG-364). غير كده بيمسح الهدية وصفوفها وروابطها في transaction واحدة، وبيوقف الحملة اللي ضاعت منها آخر قاعدة (`statusReason: gift_deleted`)، والصفوف اللي اتشالت محفوظة في حركة `gift_deleted` (`removedRows`) |
 | `findAcceptedCopy` | callable | `receipt_accepted_copy.js` | TAG-207: للـ staff، قبل إعادة الفحص: السجل المقبول أو الملعوب لنفس الورقة (`copy`) وحالة الفاتورة نفسها (`own`)، بعدد الفرص الباقية. من غير كتابة |
 | `updateBranchAllocations` | callable | `branch_allocations.js` | حفظ أرصدة الفروع وتسوية نهاية الأسبوع. TAG-322: صاحب الحساب الشخصي بيتفحص مع كل نداء، والاسم من حسابه. `bulk` بياخد `edits` (الخانات اللي اتعدلت بس، `from`/`to`) والمتبقي بيتحسب من المحفوظ لحظة الحفظ (TAG-216) |
 | `sendWinnerWhatsApp` | callable | `winner_whatsapp.js` | رسالة WhatsApp للفائز |
@@ -59,7 +61,7 @@
 | `resolveReceiptProductSets` | callable | `campaign_product_set.js` | TAG-101: صفحة المندوب تبعت سطور الفاتورة (≤80) وترجع أعضاء كل قاعدة set-backed اللي السطور دي لمستهم بس (2 إلى 6 استعلامات). الحملة لازم تكون نشطة لغير الـ staff |
 | `repSignInDirectory` | callable (rate limit `repDirectory`) | `rep_access.js` | TAG-270: السلاسل والفروع اللي ليها كود شغال، والسلسلة الافتراضية |
 | `repAccess` | callable | `rep_access.js` | TAG-270: `activate` (كود الفرع، بحد محاولات لكل موبايل وشبكة) بيربط الـ uid بالفرع وشركة الكود (TAG-317) ويرجّع `company` وحملاتها الشغالة فيه بس، و`status` بيقول لسه داخل ولا اتخرّج. ما بيأثرش على قبول الفواتير ولا الرصيد |
-| `setRepBranchCode` | callable (`super_admin` بس) | `rep_access.js` | TAG-270: `status` / `create` / `createMissing` / `disable` / `disableAll` (TAG-380: كل أكواد شركة في سلسلة) / `setDefaultChain`. الأكواد لشركة واحدة (`companySlug`، TAG-317) |
+| `setRepBranchCode` | callable (`super_admin` بس) | `rep_access.js` | TAG-270: `status` / `create` / `createMissing` / `show` (TAG-379: الكود الشغال تاني، وكل مرة بتتسجل في `rep_code_views`) / `disable` / `disableAll` (TAG-380: كل أكواد شركة في سلسلة) / `setDefaultChain`. الأكواد لشركة واحدة (`companySlug`، TAG-317) |
 
 على فرع `feat/tag18-auto-activate` (TAG-18، In Review): `auto_activate_campaigns.js` للتفعيل التلقائي يوم البداية.
 
@@ -107,3 +109,5 @@
 * **الشاشات بتقرا منه** بس لو `daily_campaign_branch_sales/state_{campaignId}.ready == true`، وغير كده من الفواتير: «التحليلات» و«المبيعات اليومية» و«مخزون الهدايا» لما حملة واحدة تكون مختارة في بوابة شركة، و«المقارنة» لكل حملة لوحدها (TAG-377، ولازم `rev >= 2`). تصدير «التحليلات» بينزّل الفواتير وقت الضغط بس.
 
 التشغيل بـ `functions/scripts/daily_summary.js` (من غير اختيار = مقارنة، قراية بس): `--write on`، ثم `--backfill`، ثم مقارنة لحد ما `different` يبقى 0، ثم `--show on` (بيرفض لو فيه فرق). الرجوع: `--show off` للحملة أو `--write off` للكل. الكتابة على الإنتاج لازم `--approved-by`. لو `contribution` اتغيّرت، زوّد `REV`: فحص 4:30 الفجر بيعيد حساب كل الفواتير لوحده (الأرقام بتفضل صح وهو شغال)، ولما المقارنة تطلع 0 فرق بيكتب `rev` الجديد في مستند الحالة. ولو عايزها قبل كده: `--backfill` ثم `--show on`.
+
+**الرجوع لـ functions أقدم من TAG-377 (`REV` أقل من 2):** الكود القديم ما يعرفش مستندات العملاء (`v2s_`)، فبيسيبها زي ما هي، وفحصه اليومي بيشوفها فرق ويقفل الملخص (الأرقام صح بس الشاشات أبطأ)، والرجوع للكود الجديد بعدها ممكن يعدّ عميل مرتين. علشان كده، قبل نشر الـ functions القديمة **وكمان** قبل نشر الجديدة تاني بعدها: `--write off`، دقيقة، ثم `--campaign <id> --reset` (بيمسح الملخص بس، عمره ما بيمسح فاتورة)، والنشر، وبعده `--write on`، دقيقة، `--backfill`، `--show on`. رجوع الـ Hosting بس مش محتاج أي خطوة: الصفحات القديمة بتقرا `receipt` و`upload` بس.
