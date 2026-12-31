@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:flutter/foundation.dart' show debugPrint, setEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/services/firebase_service.dart';
@@ -21,26 +21,51 @@ const Duration _readyTimeout = Duration(seconds: 6);
 /// answer, or an error, is a no: the screens then add up the receipts.
 final dailySummaryReadyProvider =
     StreamProvider.autoDispose.family<bool, DailySummaryScope>((ref, scope) {
-  final db = ref.watch(firestoreProvider);
-  final out = StreamController<bool>();
-  final timeout = Timer(_readyTimeout, () => out.add(false));
-  final sub = db
+  final states = ref
+      .watch(firestoreProvider)
       .collection(DailySummary.collection)
       .where('companySlug', isEqualTo: scope.companySlug)
       .where('campaignId', isEqualTo: scope.campaignId)
-      .where('kind', isEqualTo: 'state')
-      .snapshots()
-      .listen(
+      .where('kind', isEqualTo: 'state');
+  return _follow(ref, states, none: false, read: (docs) => docs.any((d) => d['ready'] == true)).distinct();
+});
+
+/// TAG-377: the campaigns of a company whose ready totals also hold the codes
+/// of the customers, for pages that show several campaigns at once. Empty when
+/// there is no answer.
+final dailySummaryShoppersProvider = StreamProvider.autoDispose.family<Set<String>, String>((ref, companySlug) {
+  final states = ref
+      .watch(firestoreProvider)
+      .collection(DailySummary.collection)
+      .where('companySlug', isEqualTo: companySlug)
+      .where('kind', isEqualTo: 'state');
+  return _follow(ref, states, none: const <String>{}, read: (docs) => {
+        for (final d in docs)
+          // From rule 2 on (REV in functions/daily_summary.js).
+          if (d['ready'] == true && ((d['rev'] as num?) ?? 0) >= 2) d['campaignId'].toString(),
+      }).distinct(setEquals);
+});
+
+/// What [read] makes of the state documents, or [none] when they do not arrive.
+Stream<T> _follow<T>(
+  Ref ref,
+  Query<Map<String, dynamic>> states, {
+  required T none,
+  required T Function(List<Map<String, dynamic>> docs) read,
+}) {
+  final out = StreamController<T>();
+  final timeout = Timer(_readyTimeout, () => out.add(none));
+  final sub = states.snapshots().listen(
     (snap) {
       // Nothing saved on the device yet is not an answer.
       if (snap.docs.isEmpty && snap.metadata.isFromCache) return;
       timeout.cancel();
-      out.add(snap.docs.any((d) => d.data()['ready'] == true));
+      out.add(read([for (final d in snap.docs) d.data()]));
     },
     onError: (Object e) {
       debugPrint('Daily summary state not read: $e');
       timeout.cancel();
-      out.add(false);
+      out.add(none);
     },
   );
   ref.onDispose(() {
@@ -48,8 +73,8 @@ final dailySummaryReadyProvider =
     sub.cancel();
     out.close();
   });
-  return out.stream.distinct();
-});
+  return out.stream;
+}
 
 /// The server's totals of one campaign, one row per branch and printed day
 /// (functions/daily_summary.js).
@@ -77,6 +102,13 @@ class DailySummary {
           .where('companySlug', isEqualTo: scope.companySlug)
           .where('campaignId', isEqualTo: scope.campaignId)
           .where('dayType', isEqualTo: byUploadDay ? 'upload' : 'receipt');
+
+  /// The codes of the customers, one document per branch and printed day.
+  static Query<Map<String, dynamic>> shoppersQuery(FirebaseFirestore db, DailySummaryScope scope) => db
+      .collection(collection)
+      .where('companySlug', isEqualTo: scope.companySlug)
+      .where('campaignId', isEqualTo: scope.campaignId)
+      .where('dayType', isEqualTo: 'shopper');
 
   static List<DailySummaryRow> rows(Iterable<DocumentSnapshot> docs) => [
         for (final d in docs)
@@ -115,6 +147,21 @@ class DailySummaryRow {
   int get rejected => _int('rejectedCount');
   double get sales => _double('totalSalesAmount');
   int get units => _int('totalUnits');
+
+  /// Codes of the customers with an accepted receipt ([DailySummary.shoppersQuery]).
+  Iterable<String> get shoppers => ((_data['shoppers'] as Map?) ?? const {}).keys.cast<String>();
+
+  late final List<DailyGiftDisbursalItem> gifts = [
+    for (final g in _list('gifts'))
+      DailyGiftDisbursalItem(
+        giftKey: (g['key'] ?? '').toString(),
+        giftName: (g['name'] ?? '').toString(),
+        quantity: (g['count'] as num?)?.toInt() ?? 0,
+        isVoucher: g['type'] == 'voucher',
+        unitValue: (g['unitValue'] as num?)?.toDouble() ?? 0,
+        totalValue: (g['totalValue'] as num?)?.toDouble() ?? 0,
+      ),
+  ];
 
   /// The reading time of the accepted receipts that have one, in seconds.
   double get acceptedSeconds => _double('acceptedDurationSum');
@@ -171,17 +218,9 @@ class DailySummaryRow {
   /// As DailySalesAggregationService gives it from the receipts, under
   /// [branchName].
   DailyBranchSalesModel toDailySales({required String campaignName, required String branchName}) {
-    final gifts = <String, DailyGiftDisbursalItem>{};
-    for (final g in _list('gifts')) {
-      final item = DailyGiftDisbursalItem(
-        giftKey: (g['key'] ?? '').toString(),
-        giftName: (g['name'] ?? '').toString(),
-        quantity: (g['count'] as num?)?.toInt() ?? 0,
-        isVoucher: g['type'] == 'voucher',
-        unitValue: (g['unitValue'] as num?)?.toDouble() ?? 0,
-        totalValue: (g['totalValue'] as num?)?.toDouble() ?? 0,
-      );
-      DailyGiftDisbursalItem.addTo(gifts, item);
+    final byKey = <String, DailyGiftDisbursalItem>{};
+    for (final g in gifts) {
+      DailyGiftDisbursalItem.addTo(byKey, g);
     }
     final day = DateTime.tryParse(this.day) ?? DateTime.now();
     return DailyBranchSalesModel(
@@ -198,7 +237,7 @@ class DailySummaryRow {
       totalSalesAmount: sales,
       totalGiftsCount: _int('totalGiftsCount'),
       totalVouchersValue: _double('totalVouchersValue'),
-      giftsDisbursed: gifts,
+      giftsDisbursed: byKey,
       topProducts: [
         for (final p in products)
           DailyTopProductItem(productName: p.name, quantity: p.quantity, totalSales: p.sales),

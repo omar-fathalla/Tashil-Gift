@@ -14,6 +14,9 @@
  *  - sales: target_company_total, else total_value (0 stays 0);
  *  - dayType "receipt": the printed date, else the upload day; "upload": the
  *    upload day. Cairo time. Neither known: "nodate", never today;
+ *  - dayType "shopper" (TAG-377): who bought at that branch on the printed day,
+ *    for the count of different customers. Codes only, never a phone number;
+ *    complete only when the campaign's state document says rev >= 2;
  *  - branch: as PortalBranchIndex.branchOf (portal_branch_filter.dart). Not
  *    certain: its own document ("unknown"), never a guess.
  * The gift and branch rules are the Dart ones: test/fixtures/daily_summary_cases.json.
@@ -27,7 +30,7 @@ const RECEIPTS = "receipts_transactions";
 const SETTINGS = "system_settings/daily_summary";
 const SCHEMA = 2;
 /** Raise it when [contribution] changes: the daily check then counts every receipt again. */
-const REV = 1;
+const REV = 2;
 const SWITCH_TTL_MS = 30000;
 const PAGE = 500;
 const POOL = 10;
@@ -43,6 +46,7 @@ const RECEIPT_FIELDS = [
   "store_chain_detected", "retail_chain", "retail_chain_name",
   "claimed_gifts", "linkedGifts", "linked_gifts", "prizes_won", "prize_won", "prizeName", "gift_name",
   "voucher_value", "voucherValue",
+  ...["customerPhone", "customer_phone", "userPhone", "phoneNumber", "phone_number"],
 ];
 const EVENT_FIELDS = [
   "companySlug", "eventName", "branchIds", "branchNames", "isAllBranches", "retailChainId", "allocatedPrizes",
@@ -295,17 +299,25 @@ function branchSignature(ev) {
 
 // ----------------------------------------------------------- what one receipt adds
 
-const summaryId = (dayType, campaignId, branchKey, day) =>
-  `${dayType === "upload" ? "v2u" : "v2"}_${campaignId}_${branchKey}_${day}`;
+const ID_PREFIX = { receipt: "v2", upload: "v2u", shopper: "v2s" };
+const summaryId = (dayType, campaignId, branchKey, day) => `${ID_PREFIX[dayType]}_${campaignId}_${branchKey}_${day}`;
 
-/** Everything one receipt adds to the summary (pure). [campaign] = {id, companySlug, options, open}. */
+/** A code for the customer inside one campaign, or "" with no phone. The phone cannot be found from it without [key]. */
+function shopperOf(d, campaignId, key) {
+  const phone = s(d.customerPhone ?? d.customer_phone ?? d.userPhone ?? d.phoneNumber ?? d.phone_number);
+  if (!key || !phone || phone === "null") return "";
+  return crypto.createHmac("sha256", key).update(`${campaignId}|${phone}`).digest("hex").slice(0, 12);
+}
+
+/** Everything one receipt adds to the summary (pure). [campaign] = {id, companySlug, options, open, shopperKey}. */
 function contribution(d, campaign) {
   const evidence = evidenceOf(d);
   const branch = resolveBranch(campaign, evidence);
   const accepted = isValidInvoice(d);
   const seconds = round(Math.max(0, number(d, ["analysis_duration_seconds"]) || 0));
-  const part = { accepted, sales: 0, units: 0, seconds, chain: "", gifts: [], products: [] };
+  const part = { accepted, sales: 0, units: 0, seconds, chain: "", shopper: "", gifts: [], products: [] };
   if (accepted) {
+    part.shopper = shopperOf(d, campaign.id, campaign.shopperKey);
     part.sales = round(salesOf(d));
     part.chain = first(d, ["store_chain_detected", "retail_chain", "retail_chain_name"]);
     part.gifts = giftsOf(d).map((g) => ({ ...g, totalValue: round(g.totalValue) }));
@@ -338,7 +350,9 @@ function contribution(d, campaign) {
 /** The summary documents a contribution belongs to: {id: header}. */
 function targetsOf(c) {
   const out = {};
-  for (const [dayType, dateStr] of [["receipt", c.receiptDay], ["upload", c.uploadDay]]) {
+  const days = [["receipt", c.receiptDay], ["upload", c.uploadDay]];
+  if (c.part.shopper) days.push(["shopper", c.receiptDay]);
+  for (const [dayType, dateStr] of days) {
     out[summaryId(dayType, c.campaignId, c.branchKey, dateStr)] = {
       schema: SCHEMA, dayType, dateStr, campaignId: c.campaignId, companySlug: c.companySlug,
       branchKey: c.branchKey, branchId: c.branchId, branchName: c.branchName,
@@ -372,6 +386,13 @@ const chainRow = (c) => c.name;
 
 /** [doc] with one receipt's [part] added or taken out (pure). */
 function addPart(doc, part, sign, dayType) {
+  if (dayType === "shopper") {
+    const shoppers = { ...doc.shoppers };
+    const times = (shoppers[part.shopper] || 0) + sign;
+    if (times === 0) delete shoppers[part.shopper];
+    else shoppers[part.shopper] = times;
+    return { receiptsCount: (doc.receiptsCount || 0) + sign, shoppers };
+  }
   const out = { ...doc };
   for (const f of COUNTS) out[f] = out[f] || 0;
   const add = (f, n) => { out[f] = round(out[f] + sign * n); };
@@ -417,14 +438,37 @@ async function chainBranches(db, retailChainId) {
     .map(({ id, name, city }) => ({ id, name: city && !name.includes(city) && !name.includes("(") ? `${name} (${city})` : name }));
 }
 
+const shopperKeys = new WeakMap();
+/**
+ * The secret behind the customer codes, kept where only the server reads.
+ * Made once, on the first write; a comparison ([create] false) never makes it.
+ */
+async function shopperKey(db, create) {
+  if (shopperKeys.has(db)) return shopperKeys.get(db);
+  const ref = db.collection(PARTS).doc("_shopper_key");
+  let snap = await ref.get();
+  if (!snap.exists) {
+    if (!create) return "";
+    // Two servers at once: the first one's key stays.
+    await ref.create({ key: crypto.randomBytes(32).toString("hex") }).catch(() => {});
+    snap = await ref.get();
+  }
+  const { key } = snap.data();
+  shopperKeys.set(db, key);
+  return key;
+}
+
 /** The campaign as [contribution] needs it, or null when it does not exist. */
-async function loadCampaign(db, campaignId) {
+async function loadCampaign(db, campaignId, { create = true } = {}) {
   if (!campaignId || campaignId.includes("/")) return null;
-  const [snap] = await db.getAll(db.collection("events").doc(campaignId), { fieldMask: EVENT_FIELDS });
+  const [[snap], key] = await Promise.all([
+    db.getAll(db.collection("events").doc(campaignId), { fieldMask: EVENT_FIELDS }),
+    shopperKey(db, create),
+  ]);
   if (!snap.exists) return null;
   const ev = snap.data();
   const chain = usesWholeChain(ev) ? await chainBranches(db, ev.retailChainId) : null;
-  return { id: campaignId, companySlug: s(ev.companySlug).toLowerCase(), ...branchOptions(ev, chain) };
+  return { id: campaignId, companySlug: s(ev.companySlug).toLowerCase(), shopperKey: key, ...branchOptions(ev, chain) };
 }
 
 // Only this field: the screens, the backfill and the comparison all ask by it.
@@ -546,9 +590,9 @@ async function writeOn(db) {
 }
 
 const stateRef = (db, campaignId) => db.collection(SUMMARIES).doc(`state_${campaignId}`);
-/** `ready` is what lets the screens read the summary of a campaign. */
+/** `ready` lets the screens read the summary of a campaign; `rev` is the rule every receipt in it was counted by. */
 async function setReady(db, campaignId, companySlug, ready, reason = "") {
-  await stateRef(db, campaignId).set({ campaignId, companySlug, kind: "state", ready, reason, updatedAt: new Date() });
+  await stateRef(db, campaignId).set({ campaignId, companySlug, kind: "state", ready, reason, rev: ready ? REV : 0, updatedAt: new Date() });
 }
 
 /** Counts again the receipts whose branch is another one now that the campaign's branches changed. */
@@ -618,7 +662,7 @@ const comparable = ({ updatedAt, branchName, ...doc }) => JSON.stringify(doc, Ob
 
 /** Saved summary against the receipts (reads only): the ids that differ, and both totals. */
 async function compareCampaign(db, campaignId) {
-  const campaign = await loadCampaign(db, campaignId);
+  const campaign = await loadCampaign(db, campaignId, { create: false });
   if (!campaign) throw new Error(`campaign ${campaignId} does not exist`);
   const expected = new Map();
   await eachDoc(db.collection(RECEIPTS).where("campaignId", "==", campaignId).select(...RECEIPT_FIELDS),
@@ -660,12 +704,14 @@ async function dailyCheck(db, options) {
   if (!(await writeOn(db))) return [];
   const open = await db.collection("events").where("isActive", "==", true).select("companySlug").get();
   const shown = await db.collection(SUMMARIES).where("kind", "==", "state").get();
-  const ready = new Set(shown.docs.filter((d) => d.data().ready === true).map((d) => d.data().campaignId));
+  const ready = new Map(shown.docs.filter((d) => d.data().ready === true).map((d) => [d.data().campaignId, d.data().rev]));
   const out = [];
-  for (const id of new Set([...open.docs.map((d) => d.id), ...ready])) {
+  for (const id of new Set([...open.docs.map((d) => d.id), ...ready.keys()])) {
     try {
       const r = await checkCampaign(db, id, options);
       if (r.different.length && ready.has(id)) await setReady(db, id, r.companySlug, false, "daily check found a difference");
+      // Every receipt is now counted by this rule: the screens may read what it added.
+      else if (!r.different.length && ready.has(id) && ready.get(id) !== REV) await setReady(db, id, r.companySlug, true);
       console.log(JSON.stringify({
         severity: r.different.length ? "ERROR" : "INFO", fn: "dailySummaryCheck", campaignId: id, repaired: r.repaired,
         different: r.different.length, sample: r.different.slice(0, 5), receipts: r.receipts, summary: r.summary,
