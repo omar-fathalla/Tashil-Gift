@@ -906,7 +906,12 @@ class _ChooseGiftScreenState extends ConsumerState<ChooseGiftScreen>
                             ? SizedBox(
                                 width: isMobile ? 16 : 20,
                                 height: isMobile ? 16 : 20,
-                                child: const CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                                // TAG-387: it stays on behind the win message; the
+                                // app doesn't keep turning it there.
+                                child: TickerMode(
+                                  enabled: !RepAppScope.of(context) || (ModalRoute.isCurrentOf(context) ?? true),
+                                  child: const CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                                ),
                               )
                             : Icon(Icons.check_circle_rounded, size: isMobile ? 18 : 20),
                         label: Text(
