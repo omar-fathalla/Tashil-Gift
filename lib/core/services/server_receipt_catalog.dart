@@ -1,6 +1,7 @@
 import 'dart:async';
 
-import 'package:al_mraay/core/services/ai_receipt_service.dart' show ExtractedProductItem;
+import 'package:al_mraay/core/scan/catalog_lines.dart';
+import 'package:al_mraay/core/scan/product_set_membership.dart';
 import 'package:al_mraay/core/services/catalog_barcode_fill.dart';
 import 'package:al_mraay/core/services/company_products_service.dart';
 import 'package:al_mraay/core/services/firebase_scope.dart';
@@ -70,6 +71,8 @@ class ServerCatalogResult {
       };
 }
 
+typedef _Attempt = ({Map<String, dynamic>? res, String status, String error, int ms, int tried});
+
 /// Calls the callable with [data] and returns its result map.
 typedef ServerCatalogCaller = Future<Map<String, dynamic>> Function(Map<String, dynamic> data);
 
@@ -107,33 +110,15 @@ class ServerReceiptCatalog {
 
   /// The catalog products [lines] can name, plus the whole catalog's
   /// vocabulary. After the AI read.
-  Future<ServerCatalogResult> forLines(String eventId, List<Map<String, String>> lines) =>
-      _run({'mode': 'lines', 'eventId': eventId, 'lines': lines.take(120).toList()});
-
-  /// Lines as sent: the name and barcode the AI read. TAG-212: the cut size
-  /// and the price are no barcode, so such a line is looked up by its name.
-  /// TAG-223: a line whose name ends with the till's price is looked up
-  /// without it too, and one whose short code may be the price also without
-  /// the code (a catalog may hold a real short code). These come last, so the
-  /// server's line limit never drops a line as read for them.
-  static List<Map<String, String>> linesOf(Iterable<dynamic> products) {
-    final asRead = <Map<String, String>>[];
-    final unglued = <Map<String, String>>[];
-    for (final p in products) {
-      final name = (p.name as String?)?.trim() ?? '';
-      final code = (p.barcode as String?)?.trim() ?? '';
-      final item = p is ExtractedProductItem ? p : null;
-      final codeIsPrice = item?.sizeGluedToPrice != null;
-      final surely = codeIsPrice && code.contains(RegExp('[.,]'));
-      asRead.add({'name': name, 'barcode': surely ? '' : code});
-      if (codeIsPrice && !surely) unglued.add({'name': name, 'barcode': ''});
-      final cleaned = item?.nameWithoutPrice;
-      if (cleaned != null && (code.isEmpty || codeIsPrice)) {
-        unglued.add({'name': cleaned.name, 'barcode': ''});
-      }
-    }
-    return [...asRead, ...unglued];
+  Future<ServerCatalogResult> forLines(String eventId, List<Map<String, String>> lines) async {
+    final out = await _attempt({'mode': 'lines', 'eventId': eventId, 'lines': lines.take(120).toList()});
+    // TAG-315: how many products the fill may look up in the campaign's sets.
+    ProductSetRules.lookupLines = out.res?['setLookupLines'];
+    return _resultOf(out);
   }
+
+  /// Lines as sent ([catalogLines]).
+  static List<Map<String, String>> linesOf(Iterable<dynamic> products) => catalogLines(products);
 
   /// TAG-157: the price check (ReceiptPriceSanity) of the receipt's target
   /// lines against the WHOLE catalog's reference prices, done on the server
@@ -165,14 +150,15 @@ class ServerReceiptCatalog {
     ];
   }
 
-  Future<ServerCatalogResult> _run(Map<String, dynamic> data) async {
-    final out = await _attempt(data);
+  Future<ServerCatalogResult> _run(Map<String, dynamic> data) async => _resultOf(await _attempt(data));
+
+  static ServerCatalogResult _resultOf(_Attempt out) {
     if (out.res != null) return _parse(out.res!, out.ms, out.tried);
     return ServerCatalogResult(status: out.status, ms: out.ms, attempts: out.tried, error: out.error);
   }
 
   /// One call, tried again when slow or failed (not when refused).
-  Future<({Map<String, dynamic>? res, String status, String error, int ms, int tried})> _attempt(
+  Future<_Attempt> _attempt(
     Map<String, dynamic> data,
   ) async {
     final watch = Stopwatch()..start();

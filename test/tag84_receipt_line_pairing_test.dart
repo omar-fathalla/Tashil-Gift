@@ -45,18 +45,20 @@ void main() {
     });
 
     test('every receipt prompt (custom and default) gets the rule before the model call', () {
-      final src = File('lib/core/services/ai_receipt_service.dart').readAsStringSync();
-      final apply = src.indexOf('finalPromptText = AiReceiptService.withPosLinePairingRule(finalPromptText);');
-      final call = src.indexOf('final prompt = TextPart(finalPromptText);');
+      final src = File('lib/core/scan/receipt_instructions.dart').readAsStringSync();
+      final apply = src.indexOf('finalPromptText = withPosLinePairingRule(finalPromptText);');
+      final call = src.indexOf('return finalPromptText;');
       expect(apply, greaterThan(0));
       expect(call, greaterThan(apply));
-      expect('TextPart('.allMatches(src).length, 1, reason: 'one prompt build point');
+      final service = File('lib/core/services/ai_receipt_service.dart').readAsStringSync();
+      expect(service, contains('final finalPromptText = ReceiptInstructions.build('));
+      expect('TextPart('.allMatches(service).length, 1, reason: 'one prompt build point');
       // The old AIR-26 wording said the name is always on the numbers line.
       expect(src, isNot(contains('على نفس السطر الأفقي للصنف تماماً')));
     });
 
     test('price re-read prompt allows the name-above layout', () {
-      final p = ReceiptPriceSanity.reReadPrompt(const [PriceSanityFlag('كنور', 18, 130, 'name')]);
+      final p = PriceSanity.reReadPrompt(const [PriceSanityFlag('كنور', 18, 130, 'name')]);
       expect(p, contains('نفس السطر'));
       expect(p, contains('تحت الاسم مباشرة'));
     });

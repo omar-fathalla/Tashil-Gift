@@ -47,7 +47,6 @@ import '../../../core/services/chain_products_intelligence_service.dart';
 import '../../../core/services/company_products_service.dart';
 import '../../../core/services/branch_device_copy.dart';
 import '../../../core/services/campaign_rule_catalog.dart';
-import '../../../core/services/reading_product_names.dart';
 import '../../../core/services/company_catalog_cache.dart';
 import '../../../core/services/server_catalog_summary_cache.dart';
 import '../../../core/services/server_receipt_catalog.dart';
@@ -114,6 +113,10 @@ import '../../../core/widgets/optimistic_receipt_scanner_card.dart';
 import '../../../core/services/branch_stock_gate.dart';
 import '../../../core/services/pending_stock.dart';
 import '../../../core/services/campaign_branch_cache.dart';
+import '../../../core/services/server_receipt_scan.dart';
+import '../../../core/scan/product_set_membership.dart';
+import '../../../core/scan/receipt_scan_flow.dart';
+import '../../../core/scan/scan_inputs.dart';
 
 /// TAG-92: Arabic texts of the brand portal preview notice.
 const String kPortalPreviewTitleAr = 'معاينة فقط';
@@ -152,6 +155,10 @@ class ClientReceiptUploadScreen extends ConsumerStatefulWidget {
   static AppCheckGuard? debugAppCheckGuard;
   @visibleForTesting
   static DeviceCheckReload? debugDeviceCheckReload;
+
+  /// TAG-273: tests set the server scan here.
+  @visibleForTesting
+  static ServerReceiptScan? debugServerScan;
 
   @override
   ConsumerState<ClientReceiptUploadScreen> createState() =>
@@ -274,6 +281,13 @@ class _ClientReceiptUploadScreenState
 
   /// TAG-205: what the automatic second read did, saved as `second_read`.
   Map<String, dynamic> _lastSecondRead = const {};
+
+  /// TAG-273: the server scan, in the rep app only; null on the web link.
+  late final ServerReceiptScan? _serverScan =
+      widget.appHost == null ? null : (ClientReceiptUploadScreen.debugServerScan ?? ServerReceiptScan.firebase());
+
+  /// `receipt_scans` id of the reading on the page, '' when the phone read it.
+  String _lastServerScanId = '';
   Map<String, dynamic> _lastNearMiss = const {};
   bool _isLoadingEvent = true;
   // TAG-81: replaces the free-text _errorMessage (see campaign_load_state.dart).
@@ -1193,6 +1207,7 @@ class _ClientReceiptUploadScreenState
   /// TAG-301: the rest of what a scan asks for once per campaign.
   void _warmScan(List<EventModel> events, EventModel primary, bool multi) {
     if (widget.appHost == null) return;
+    unawaited(_serverScan?.isOn([for (final e in events) e.id], branchId: _repBranch?.id ?? ''));
     for (final event in events) {
       if (!event.contentInfo.needsLoad || !_warmedContent.add(event.id)) {
         continue;
@@ -1232,6 +1247,40 @@ class _ClientReceiptUploadScreenState
   ) => widget.appHost == null
       ? catalog.summary(eventId)
       : ServerCatalogSummaryCache.load(eventId, () => catalog.summary(eventId));
+
+  /// TAG-273: the receipt read and judged on the server, or null when the
+  /// phone does it: the web link, switched off, or no answer. Its set members
+  /// are kept, so the steps after the scan match the same items.
+  Future<ServerScanAnswer?> _scanOnServer(
+    List<EventModel> events, {
+    required EventModel primary,
+    required bool isMulti,
+    required Future<List<(String, Uint8List)>> Function() photos,
+  }) async {
+    final answer = await _serverScan?.scan(
+      eventIds: [for (final e in events) e.id],
+      primaryId: primary.id,
+      isMulti: isMulti,
+      branchId: _repBranch?.id ?? '',
+      photos: photos,
+    );
+    if (answer == null) return null;
+    _logScanTime('server scan');
+    _lastServerScanId = answer.scanId;
+    _lastCatalogLoad = answer.catalogLoad;
+    _lastCatalogFailed = answer.catalogFailed;
+    _lastBranchLoad = answer.branchLoad;
+    _lastReadingNames = answer.readingNames;
+    for (final event in events) {
+      ProductSetRules.remember(
+        event.id,
+        event.promotionalRules,
+        answer.scan.result.extractedProducts,
+        answer.members[event.id],
+      );
+    }
+    return answer;
+  }
 
   CampaignRuleCatalog _scanRuleCatalog(
     List<EventModel> events,
@@ -2637,20 +2686,6 @@ class _ClientReceiptUploadScreenState
       primaryCalibFuture.ignore();
       addCalibsFuture.ignore();
 
-      // Fetch company product barcodes catalog and branch signatures concurrently in parallel
-      List<String> registeredBarcodes = [];
-      Map<String, String> catalogBarcodeMap = {};
-      List<CatalogProductRef> catalogProducts = [];
-      // TAG-157: server catalog (size before the read, products after).
-      int registeredProductCount = 0;
-      CatalogForLines? catalogForLines;
-      List<BranchModel> chainBranches = [];
-
-      run.step = ReceiptSaveStep.lookup;
-      // 2.0.170: branches load on their own (campaign branch docs only, own
-      // timeout, one retry) so a slow products catalog can't leave the
-      // scanner without branch signatures. The outcome is logged on the
-      // receipt record (`branch_load`).
       final scanEvents = isMultiScan && _availableCompanyEvents.isNotEmpty
           ? _availableCompanyEvents
           : <EventModel>[primaryTargetEvent];
@@ -2661,39 +2696,7 @@ class _ClientReceiptUploadScreenState
       );
       final List<String> campaignBranchIds = branchScope.branchIds;
       final List<String> campaignBranchNames = branchScope.branchNames;
-      String branchLoadStatus = 'ok';
-      String branchLoadError = '';
-      int branchLoadAttempts = 0;
       String branchLoadSource = CampaignBranchCache.sourceFor(branchScope.cacheKey);
-      final branchLoadWatch = Stopwatch()..start();
-      Future<List<BranchModel>> loadBranches() async {
-        final phone = await _branchesOfSlowServer(branchScope, primaryTargetEvent);
-        if (phone != null) {
-          branchLoadSource = 'device';
-          return phone;
-        }
-        for (int attempt = 1; attempt <= 2; attempt++) {
-          branchLoadAttempts = attempt;
-          try {
-            // TAG-164: a timed-out attempt keeps running; the next attempt
-            // waits on that same load instead of starting a new one.
-            final list = await _loadCampaignBranches(branchScope, primaryTargetEvent)
-                .timeout(AiReceiptService.preScanLookupTimeout);
-            if (list.isNotEmpty) {
-              branchLoadStatus = 'ok';
-              return list;
-            }
-            branchLoadStatus = 'empty';
-          } on TimeoutException {
-            branchLoadStatus = 'timeout';
-          } catch (e) {
-            branchLoadStatus = 'error';
-            final msg = e.toString();
-            branchLoadError = msg.length > 200 ? msg.substring(0, 200) : msg;
-          }
-        }
-        return <BranchModel>[];
-      }
 
       // TAG-149: when every offer rule is a plain list rule, the scan matches
       // against the products picked in the rules (names + barcodes on the
@@ -2720,333 +2723,6 @@ class _ClientReceiptUploadScreenState
                 : [scanRules])
           : const [];
       _lastCatalogFailed = false;
-      // The load outcome is kept (catalog_load) and shown instead of a
-      // silent empty list (TAG-99). TAG-157: the phone no longer reads the company catalog. The server
-      // sends its size now and, after the AI read, the products the lines can
-      // name (functions/receipt_catalog.js).
-      final ServerReceiptCatalog? serverCatalog =
-          ruleCatalog.usesRules ? null : ServerReceiptCatalog.firebase();
-      final Future<ServerCatalogResult>? productsFuture = serverCatalog == null
-          ? null
-          : _catalogSummary(serverCatalog, primaryTargetEvent.id);
-      final branchesFuture = loadBranches();
-      List<CompanyProductItem> catalogForPriceCheck = const [];
-      if (productsFuture == null) {
-        final items = ruleCatalog.items!;
-        catalogProducts = items;
-        catalogBarcodeMap = {for (final item in items) item.name: item.barcode};
-        registeredBarcodes = [
-          for (final item in items) '${item.name} (${item.barcode})',
-        ];
-        // Price check: only a copy already in memory, never a read.
-        catalogForPriceCheck = CompanyCatalogCache.peek(
-          primaryTargetEvent.companySlug,
-        );
-        _lastCatalogLoad = {
-          ...ruleCatalog.toDiagnostics(),
-          'price_ref_count': catalogForPriceCheck.length,
-        };
-      } else {
-        final catalogEventId = primaryTargetEvent.id;
-        final rulesDiagnostics = <String, dynamic>{
-          'rules_reason': ruleCatalog.reason,
-          if (ruleCatalog.ruleId.isNotEmpty) 'rules_rule': ruleCatalog.ruleId,
-        };
-        final summary = await productsFuture;
-        _logScanTime('catalog size');
-        registeredProductCount = summary.count;
-        registeredBarcodes = [
-          for (final item in summary.items) '${item.productName} (${item.barcode})',
-        ];
-        // Price check: only a copy already in memory, never a read (TAG-149).
-        catalogForPriceCheck = CompanyCatalogCache.peek(primaryTargetEvent.companySlug);
-        _lastCatalogLoad = {...summary.toDiagnostics(), 'phase': 'summary', ...rulesDiagnostics};
-        // `empty` = the company has no products: a retry changes nothing.
-        if (!summary.isOk) {
-          _lastCatalogFailed = true;
-          _showCatalogLoadWarning(summary.status);
-        }
-        catalogForLines = (lines) async {
-          final res = await serverCatalog!.forLines(
-            catalogEventId,
-            ServerReceiptCatalog.linesOf(lines),
-          );
-          _lastCatalogLoad = {...res.toDiagnostics(), 'phase': 'lines', ...rulesDiagnostics};
-          if (!res.isOk) {
-            _lastCatalogFailed = true;
-            _showCatalogLoadWarning(res.status);
-            return null;
-          }
-          _lastCatalogFailed = false;
-          return CatalogForLinesResult(
-            products: res.refs,
-            barcodeMap: res.barcodeMap,
-            vocabulary: res.vocabulary,
-          );
-        };
-      }
-      chainBranches = await branchesFuture;
-      branchLoadWatch.stop();
-      _logScanTime('branches ($branchLoadSource)');
-      _lastBranchLoad = {
-        'status': branchLoadStatus,
-        'source': branchLoadSource,
-        'attempts': branchLoadAttempts,
-        'count': chainBranches.length,
-        'campaign_branch_ids': campaignBranchIds.length,
-        'ms': branchLoadWatch.elapsedMilliseconds,
-        if (branchLoadError.isNotEmpty) 'error': branchLoadError,
-      };
-
-      // TAG-62: products/prompt may be in events/{id}/content (read once per
-      // content version; no read when they are on the campaign doc).
-      final contentRepo = CampaignContentRepository(
-        ref.read(firestoreProvider),
-      );
-      final List<EventModel> contentEvents = isMultiScan
-          ? await contentRepo.hydrateAll(_availableCompanyEvents)
-          : const <EventModel>[];
-      final EventModel? contentActive = _activeEvent == null
-          ? null
-          : await contentRepo.hydrate(_activeEvent!);
-      _logScanTime('campaign content');
-
-      List<String> combinedRequiredProducts = [];
-      List<PromotionalRuleItem> combinedPromotionalRules = [];
-      List<String> combinedAllowedBranches = [];
-      bool combinedIsAllBranches = false;
-
-      if (isMultiScan) {
-        final Set<String> reqProdSet = {};
-        final Set<String> ruleIdSet = {};
-        final Set<String> branchSet = {};
-
-        for (final ev in contentEvents) {
-          if (ev.isAllBranches) combinedIsAllBranches = true;
-          for (final b in ev.branchNames) {
-            if (b.trim().isNotEmpty) branchSet.add(b.trim());
-          }
-          for (final p in ev.requiredProducts) {
-            if (p.trim().isNotEmpty) reqProdSet.add(p.trim());
-          }
-          for (final r in ev.promotionalRules) {
-            final key = '${ev.id}_${r.id.isNotEmpty ? r.id : r.ruleTitle}';
-            if (ruleIdSet.add(key)) {
-              combinedPromotionalRules.add(r);
-            }
-            // TAG-101: a set-backed rule gives the prompt its brand words only.
-            for (final sp
-                in r.isSetBacked
-                    ? r.productSet!.brandHints
-                    : r.selectedProductNames) {
-              if (sp.trim().isNotEmpty) reqProdSet.add(sp.trim());
-            }
-            for (final rb in r.requiredBrands) {
-              if (rb.trim().isNotEmpty) reqProdSet.add(rb.trim());
-            }
-          }
-        }
-        combinedRequiredProducts = reqProdSet.toList();
-        combinedAllowedBranches = branchSet.toList();
-      } else {
-        final Set<String> singleReqProds = Set<String>.from(
-          contentActive!.requiredProducts,
-        );
-        for (final r in _activeEvent!.promotionalRules) {
-          for (final sp
-              in r.isSetBacked
-                  ? r.productSet!.brandHints
-                  : r.selectedProductNames) {
-            if (sp.trim().isNotEmpty) singleReqProds.add(sp.trim());
-          }
-          for (final rb in r.requiredBrands) {
-            if (rb.trim().isNotEmpty) singleReqProds.add(rb.trim());
-          }
-        }
-        combinedRequiredProducts = singleReqProds.toList();
-        combinedPromotionalRules = _activeEvent!.promotionalRules;
-        combinedAllowedBranches = _activeEvent!.branchNames;
-        combinedIsAllBranches = _activeEvent!.isAllBranches;
-      }
-
-      _lastReadingNames = ReadingProductNames.of(
-        combinedRequiredProducts,
-        combinedPromotionalRules,
-      ).sentCount;
-
-      final double effectiveCampaignMinSpend = isMultiScan
-          ? 0.0
-          : (combinedPromotionalRules
-                .where((r) => r.isSpendBased)
-                .map((r) => r.effectiveMinSpend)
-                .fold<double>(
-                  _activeEvent!.minimumSpend,
-                  (min, s) => s > 0 && (min <= 0 || s < min) ? s : min,
-                ));
-
-      // Step 1: Calibrate primary image & thermal contrast
-      final primaryCalib = await primaryCalibFuture;
-      final bytes = primaryCalib.bytes;
-      final mimeType = primaryCalib.mimeType;
-
-      // Step 2: Calibrate additional parts if present
-      final addCalibs = await addCalibsFuture;
-      _logScanTime('photo (${primaryCalib.duration.inMilliseconds} ms of work)');
-      final List<Uint8List> additionalBytesList = [
-        for (final c in addCalibs) c.bytes,
-      ];
-      final List<String> additionalMimesList = [
-        for (final c in addCalibs) c.mimeType,
-      ];
-
-      final allBytesList = [bytes, ...additionalBytesList];
-
-      if (mounted) {
-        setState(() {
-          _latestCalibration = primaryCalib;
-          _previewImageBytes = primaryCalib.bytes;
-          _aiPhase = 1;
-          _setScanStep(RepScanStep.read);
-        });
-      }
-
-      // Run Gemini AI analysis
-      run.step = ReceiptSaveStep.ai;
-      Future<AiReceiptAnalysisResult> analyzeRaw({
-        String extraPrompt = '',
-      }) => aiService
-          .analyzeReceiptImage(
-            bytes,
-            mimeType,
-            additionalImagesBytes: additionalBytesList,
-            additionalMimeTypes: additionalMimesList,
-            targetCompany: primaryTargetEvent.targetCompany,
-            minimumSpend: effectiveCampaignMinSpend,
-            requiredProducts: combinedRequiredProducts,
-            registeredBarcodes: registeredBarcodes,
-            catalogBarcodeMap: catalogBarcodeMap,
-            catalogProducts: catalogProducts,
-            registeredProductCount: registeredProductCount,
-            catalogForLines: catalogForLines,
-            retailChainName: primaryTargetEvent.retailChainName,
-            allowedBranches: combinedAllowedBranches,
-            isAllBranches: combinedIsAllBranches,
-            registeredBranches: chainBranches,
-            campaignBranchIds: campaignBranchIds,
-            campaignBranchNames: campaignBranchNames,
-            startDate: isMultiScan ? null : _activeEvent!.startDate,
-            endDate: isMultiScan ? null : _activeEvent!.endDate,
-            customPrompt: [
-              if (!isMultiScan) contentActive!.customPrompt,
-              extraPrompt,
-            ].where((t) => t.trim().isNotEmpty).join('\n\n'),
-            // Multi-scan keeps true here; the per-campaign evaluator applies
-            // each campaign's own switch and cap afterwards.
-            allowMultipleChances: isMultiScan
-                ? true
-                : _activeEvent!.allowMultipleChances,
-            multiplierBasis: isMultiScan
-                ? 'both'
-                : _activeEvent!.multiplierBasis,
-            maxChancesPerReceipt: isMultiScan
-                ? 0
-                : _activeEvent!.maxChancesPerReceipt,
-            promotionalRules: combinedPromotionalRules,
-            spendLadderMode: isMultiScan
-                ? 'exclusive'
-                : _activeEvent!.spendLadderMode,
-            allowComplementaryReceipts:
-                _activeEvent?.allowComplementaryReceipts ?? false,
-          );
-      // TAG-118: only visible time counts toward the ceiling, so a scan
-      // resumed after the phone screen locked is not cut off on unlock.
-      Future<AiReceiptAnalysisResult> analyze({String extraPrompt = ''}) =>
-          PageVisibility.visibleTimeout(
-            analyzeRaw(extraPrompt: extraPrompt),
-            AiReceiptService.stage2Ceiling,
-            onTimeout: () => throw TimeoutException(
-              AiReceiptService.stage2TimeoutMessage,
-              AiReceiptService.stage2Ceiling,
-            ),
-          );
-
-      _lastNearMiss = const {};
-      _lastPriceCheck = const {};
-      _lastSecondRead = const {};
-      final firstScanWatch = Stopwatch()..start();
-      var result = await analyze();
-      firstScanWatch.stop();
-      _logScanTime('read');
-
-      // 2.0.171 (A): target lines priced far from the catalog reference get
-      // ONE focused fresh re-read; the re-read is used only if it fixed them.
-      // TAG-157: with no catalog on the phone, the server checks the prices
-      // against the whole catalog (same rules); a copy in memory still wins.
-      var priceServerFailed = false;
-      final priceEventId = primaryTargetEvent.id;
-      Future<List<PriceSanityFlag>> priceFlagsOf(List<ExtractedProductItem> products) async {
-        if (catalogForPriceCheck.isNotEmpty || serverCatalog == null) {
-          return ReceiptPriceSanity.suspiciousLines(products, catalogForPriceCheck);
-        }
-        final flags = await serverCatalog.priceFlags(priceEventId, products);
-        if (flags == null) priceServerFailed = true;
-        return flags ?? const [];
-      }
-
-      final priceFlags = await priceFlagsOf(result.extractedProducts);
-      if (priceFlags.isEmpty && priceServerFailed) {
-        _lastPriceCheck = const {'server_failed': true};
-      }
-      // TAG-107: when the first read was already slow, a second full read
-      // would double the rep's wait; keep the first result.
-      if (priceFlags.isNotEmpty &&
-          !AiReceiptService.shouldPriceReRead(firstScanWatch.elapsed)) {
-        _lastPriceCheck = {
-          'flags': [for (final f in priceFlags.take(5)) f.toJson()],
-          'reread': false,
-          'used': 'skipped_slow',
-          'first_scan_ms': firstScanWatch.elapsedMilliseconds,
-        };
-      } else if (priceFlags.isNotEmpty) {
-        final checkWatch = Stopwatch()..start();
-        String used = 'original';
-        List<PriceSanityFlag> afterFlags = const [];
-        String reReadError = '';
-        if (mounted) {
-          setState(
-            () => _setScanStep(RepScanStep.prices),
-          );
-        }
-        try {
-          final second = await analyze(
-            extraPrompt: ReceiptPriceSanity.reReadPrompt(priceFlags),
-          );
-          afterFlags = await priceFlagsOf(second.extractedProducts);
-          if (ReceiptPriceSanity.reReadIsBetter(
-            before: priceFlags,
-            after: afterFlags,
-            reRead: second,
-          )) {
-            used = 'reread';
-            result = second.copyWith(
-              durationMs: result.durationMs + second.durationMs,
-            );
-          }
-        } catch (e) {
-          final m = e.toString();
-          reReadError = m.length > 150 ? m.substring(0, 150) : m;
-        }
-        checkWatch.stop();
-        _lastPriceCheck = {
-          'flags': [for (final f in priceFlags.take(5)) f.toJson()],
-          'reread': true,
-          'used': used,
-          'flags_after': afterFlags.length,
-          'ms': checkWatch.elapsedMilliseconds,
-          if (reReadError.isNotEmpty) 'error': reReadError,
-        };
-      }
-
       // TAG-101: campaigns whose rules keep their products in
       // events/{id}/products get the members of this receipt's lines (one
       // server call per campaign, shared with the scan), so every matcher
@@ -3080,45 +2756,269 @@ class _ClientReceiptUploadScreenState
         }
       }
 
-      await hydrateRulesFor(result.extractedProducts);
-
-      // TAG-205 (AIR-107): only the amount fails, so read the photo once more
-      // before refusing. The second read is used whole or not at all.
       List<EventModel> offersOfScan() => isMultiScan
           ? receiptCompanyEvents
           : [if (_activeEvent != null) _activeEvent!];
-      final secondReadReason = SecondRead.reasonFor(
-        result: result,
-        campaigns: offersOfScan(),
-        otherConditionsMet:
-            _chainMet(result) != false &&
-            _dateMet(result) != false &&
-            (result.isValid || onlySpendReasons(result.unfulfilledConditions)),
-        catalogFailed: _lastCatalogFailed,
-        alreadyReadTwice: priceFlags.isNotEmpty,
-        firstRead: firstScanWatch.elapsed,
-      );
-      if (secondReadReason != null) {
-        if (mounted) {
-          setState(() => _setScanStep(RepScanStep.readAgain));
-        }
-        final (kept, log) = await SecondRead.run(
-          reason: secondReadReason,
-          first: result,
-          read: () => PageVisibility.visibleTimeout(
-            analyzeRaw(extraPrompt: SecondRead.prompt),
-            SecondRead.ceiling,
-            onTimeout: () =>
-                throw TimeoutException('second read', SecondRead.ceiling),
-          ),
-          hydrate: hydrateRulesFor,
-          hasPriceFlags: (products) async =>
-              (await priceFlagsOf(products)).isNotEmpty,
-          campaigns: offersOfScan,
-        );
-        result = kept;
-        _lastSecondRead = log;
+
+      late final CalibratedImageResult primaryCalib;
+      late final List<Uint8List> allBytesList;
+      late final List<String> allMimesList;
+      var photosDone = false;
+      Future<void> photosReady() async {
+        photosDone = true;
+        primaryCalib = await primaryCalibFuture;
+        final addCalibs = await addCalibsFuture;
+        _logScanTime('photo (${primaryCalib.duration.inMilliseconds} ms of work)');
+        allBytesList = [primaryCalib.bytes, for (final c in addCalibs) c.bytes];
+        allMimesList = [primaryCalib.mimeType, for (final c in addCalibs) c.mimeType];
+        run.step = ReceiptSaveStep.ai;
+        if (!mounted) return;
+        setState(() {
+          _latestCalibration = primaryCalib;
+          _previewImageBytes = primaryCalib.bytes;
+          _aiPhase = 1;
+          _setScanStep(RepScanStep.read);
+        });
       }
+
+      // The phone's own scan: its lookups, then the reading.
+      Future<ScanFlowAnswer> scanHere() async {
+        // Fetch company product barcodes catalog and branch signatures concurrently in parallel
+        List<String> registeredBarcodes = [];
+        Map<String, String> catalogBarcodeMap = {};
+        List<CatalogProductRef> catalogProducts = [];
+        // TAG-157: server catalog (size before the read, products after).
+        int registeredProductCount = 0;
+        CatalogForLines? catalogForLines;
+        List<BranchModel> chainBranches = [];
+
+        // 2.0.170: branches load on their own (campaign branch docs only, own
+        // timeout, one retry) so a slow products catalog can't leave the
+        // scanner without branch signatures. The outcome is logged on the
+        // receipt record (`branch_load`).
+        String branchLoadStatus = 'ok';
+        String branchLoadError = '';
+        int branchLoadAttempts = 0;
+        final branchLoadWatch = Stopwatch()..start();
+        Future<List<BranchModel>> loadBranches() async {
+          final phone = await _branchesOfSlowServer(branchScope, primaryTargetEvent);
+          if (phone != null) {
+            branchLoadSource = 'device';
+            return phone;
+          }
+          for (int attempt = 1; attempt <= 2; attempt++) {
+            branchLoadAttempts = attempt;
+            try {
+              // TAG-164: a timed-out attempt keeps running; the next attempt
+              // waits on that same load instead of starting a new one.
+              final list = await _loadCampaignBranches(branchScope, primaryTargetEvent)
+                  .timeout(AiReceiptService.preScanLookupTimeout);
+              if (list.isNotEmpty) {
+                branchLoadStatus = 'ok';
+                return list;
+              }
+              branchLoadStatus = 'empty';
+            } on TimeoutException {
+              branchLoadStatus = 'timeout';
+            } catch (e) {
+              branchLoadStatus = 'error';
+              final msg = e.toString();
+              branchLoadError = msg.length > 200 ? msg.substring(0, 200) : msg;
+            }
+          }
+          return <BranchModel>[];
+        }
+
+        // The load outcome is kept (catalog_load) and shown instead of a
+        // silent empty list (TAG-99). TAG-157: the phone no longer reads the company catalog. The server
+        // sends its size now and, after the AI read, the products the lines can
+        // name (functions/receipt_catalog.js).
+        final ServerReceiptCatalog? serverCatalog =
+            ruleCatalog.usesRules ? null : ServerReceiptCatalog.firebase();
+        final Future<ServerCatalogResult>? productsFuture = serverCatalog == null
+            ? null
+            : _catalogSummary(serverCatalog, primaryTargetEvent.id);
+        final branchesFuture = loadBranches();
+        List<CompanyProductItem> catalogForPriceCheck = const [];
+        if (productsFuture == null) {
+          final items = ruleCatalog.items!;
+          catalogProducts = items;
+          catalogBarcodeMap = {for (final item in items) item.name: item.barcode};
+          registeredBarcodes = [
+            for (final item in items) '${item.name} (${item.barcode})',
+          ];
+          // Price check: only a copy already in memory, never a read.
+          catalogForPriceCheck = CompanyCatalogCache.peek(
+            primaryTargetEvent.companySlug,
+          );
+          _lastCatalogLoad = {
+            ...ruleCatalog.toDiagnostics(),
+            'price_ref_count': catalogForPriceCheck.length,
+          };
+        } else {
+          final catalogEventId = primaryTargetEvent.id;
+          final rulesDiagnostics = <String, dynamic>{
+            'rules_reason': ruleCatalog.reason,
+            if (ruleCatalog.ruleId.isNotEmpty) 'rules_rule': ruleCatalog.ruleId,
+          };
+          final summary = await productsFuture;
+          _logScanTime('catalog size');
+          registeredProductCount = summary.count;
+          registeredBarcodes = [
+            for (final item in summary.items) '${item.productName} (${item.barcode})',
+          ];
+          // Price check: only a copy already in memory, never a read (TAG-149).
+          catalogForPriceCheck = CompanyCatalogCache.peek(primaryTargetEvent.companySlug);
+          _lastCatalogLoad = {...summary.toDiagnostics(), 'phase': 'summary', ...rulesDiagnostics};
+          // `empty` = the company has no products: a retry changes nothing.
+          if (!summary.isOk) {
+            _lastCatalogFailed = true;
+            _showCatalogLoadWarning(summary.status);
+          }
+          catalogForLines = (lines) async {
+            final res = await serverCatalog!.forLines(
+              catalogEventId,
+              ServerReceiptCatalog.linesOf(lines),
+            );
+            _lastCatalogLoad = {...res.toDiagnostics(), 'phase': 'lines', ...rulesDiagnostics};
+            if (!res.isOk) {
+              _lastCatalogFailed = true;
+              _showCatalogLoadWarning(res.status);
+              return null;
+            }
+            _lastCatalogFailed = false;
+            return CatalogForLinesResult(
+              products: res.refs,
+              barcodeMap: res.barcodeMap,
+              vocabulary: res.vocabulary,
+            );
+          };
+        }
+        chainBranches = await branchesFuture;
+        branchLoadWatch.stop();
+        _logScanTime('branches ($branchLoadSource)');
+        _lastBranchLoad = {
+          'status': branchLoadStatus,
+          'source': branchLoadSource,
+          'attempts': branchLoadAttempts,
+          'count': chainBranches.length,
+          'campaign_branch_ids': campaignBranchIds.length,
+          'ms': branchLoadWatch.elapsedMilliseconds,
+          if (branchLoadError.isNotEmpty) 'error': branchLoadError,
+        };
+
+        // TAG-62: products/prompt may be in events/{id}/content (read once per
+        // content version; no read when they are on the campaign doc).
+        final contentRepo = CampaignContentRepository(
+          ref.read(firestoreProvider),
+        );
+        final List<EventModel> contentEvents = isMultiScan
+            ? await contentRepo.hydrateAll(_availableCompanyEvents)
+            : const <EventModel>[];
+        final EventModel? contentActive = _activeEvent == null
+            ? null
+            : await contentRepo.hydrate(_activeEvent!);
+        _logScanTime('campaign content');
+
+        final inputs = ScanInputs.of(
+          isMultiScan ? contentEvents : [contentActive!],
+          primary: _activeEvent ?? primaryTargetEvent,
+          isMulti: isMultiScan,
+        );
+        _lastReadingNames = inputs.readingNames;
+        if (!photosDone) await photosReady();
+
+        Future<AiReceiptAnalysisResult> analyzeRaw(String extraPrompt) => aiService
+            .analyzeReceiptImage(
+              primaryCalib.bytes,
+              primaryCalib.mimeType,
+              additionalImagesBytes: allBytesList.sublist(1),
+              additionalMimeTypes: allMimesList.sublist(1),
+              targetCompany: primaryTargetEvent.targetCompany,
+              minimumSpend: inputs.minimumSpend,
+              requiredProducts: inputs.requiredProducts,
+              registeredBarcodes: registeredBarcodes,
+              catalogBarcodeMap: catalogBarcodeMap,
+              catalogProducts: catalogProducts,
+              registeredProductCount: registeredProductCount,
+              catalogForLines: catalogForLines,
+              retailChainName: primaryTargetEvent.retailChainName,
+              allowedBranches: inputs.allowedBranches,
+              isAllBranches: inputs.isAllBranches,
+              registeredBranches: chainBranches,
+              campaignBranchIds: campaignBranchIds,
+              campaignBranchNames: campaignBranchNames,
+              startDate: inputs.startDate,
+              endDate: inputs.endDate,
+              customPrompt: inputs.prompt(contentActive?.customPrompt ?? '', extraPrompt),
+              allowMultipleChances: inputs.allowMultipleChances,
+              multiplierBasis: inputs.multiplierBasis,
+              maxChancesPerReceipt: inputs.maxChancesPerReceipt,
+              promotionalRules: inputs.rules,
+              spendLadderMode: inputs.spendLadderMode,
+              allowComplementaryReceipts: inputs.allowComplementaryReceipts,
+            );
+        // TAG-118: only visible time counts toward the ceiling, so a scan
+        // resumed after the phone screen locked is not cut off on unlock.
+        Future<AiReceiptAnalysisResult> read({String extraPrompt = '', bool second = false}) async {
+          final ceiling = second ? SecondRead.ceiling : AiReceiptService.stage2Ceiling;
+          final result = await PageVisibility.visibleTimeout(
+            analyzeRaw(extraPrompt),
+            ceiling,
+            onTimeout: () => throw TimeoutException(
+              second ? 'second read' : AiReceiptService.stage2TimeoutMessage,
+              ceiling,
+            ),
+          );
+          if (extraPrompt.isEmpty) _logScanTime('read');
+          return result;
+        }
+
+        return ReceiptScanFlow(
+          read: read,
+          // TAG-157: with no catalog on the phone, the server checks the prices
+          // against the whole catalog (same rules); a copy in memory still wins.
+          priceFlags: (products) async => catalogForPriceCheck.isNotEmpty || serverCatalog == null
+              ? ReceiptPriceSanity.suspiciousLines(products, catalogForPriceCheck)
+              : await serverCatalog.priceFlags(primaryTargetEvent.id, products),
+          hydrate: hydrateRulesFor,
+          offers: offersOfScan,
+          primary: _activeEvent,
+          catalogFailed: () => _lastCatalogFailed,
+          onStep: (step) {
+            if (!mounted) return;
+            setState(() => _setScanStep(switch (step) {
+                  ScanFlowStep.prices => RepScanStep.prices,
+                  ScanFlowStep.readAgain => RepScanStep.readAgain,
+                }));
+          },
+        ).run();
+      }
+
+      run.step = ReceiptSaveStep.lookup;
+      _lastNearMiss = const {};
+      _lastServerScanId = '';
+      final ServerScanAnswer? served = await _scanOnServer(
+        scanEvents,
+        primary: _activeEvent ?? primaryTargetEvent,
+        isMulti: isMultiScan,
+        photos: () async {
+          await photosReady();
+          return [for (var i = 0; i < allBytesList.length; i++) (allMimesList[i], allBytesList[i])];
+        },
+      );
+      if (served != null) await hydrateRulesFor(served.scan.result.extractedProducts);
+      final answer = served?.scan ?? await scanHere();
+      final result = answer.result;
+      _lastPriceCheck = answer.priceCheck;
+      _lastSecondRead = answer.secondRead;
+      final bytes = primaryCalib.bytes;
+      final mimeType = primaryCalib.mimeType;
+      final double effectiveCampaignMinSpend = ScanInputs.of(
+        scanEvents,
+        primary: _activeEvent ?? primaryTargetEvent,
+        isMulti: isMultiScan,
+      ).minimumSpend;
 
       // TAG-301: a branch that is not in the campaign may come from an old
       // copy, so the next scan waits for the server.
@@ -3475,6 +3375,8 @@ class _ClientReceiptUploadScreenState
                   if (_lastPriceCheck.isNotEmpty)
                     'price_check': _lastPriceCheck,
                   if (_lastSecondRead.isNotEmpty) 'second_read': _lastSecondRead,
+                  if (result.readingRepair.isNotEmpty) 'reading_repair': result.readingRepair,
+                  if (_lastServerScanId.isNotEmpty) 'server_scan_id': _lastServerScanId,
                   if (_lastNearMiss.isNotEmpty) 'near_miss': _lastNearMiss,
                   'receipt_date': result.receiptDate,
                   'analysis_duration_seconds': result.durationSeconds,
@@ -3894,6 +3796,8 @@ class _ClientReceiptUploadScreenState
         if (_lastCatalogLoad.isNotEmpty) 'catalog_load': _catalogLoadLog,
         if (_lastPriceCheck.isNotEmpty) 'price_check': _lastPriceCheck,
         if (_lastSecondRead.isNotEmpty) 'second_read': _lastSecondRead,
+        if (result.readingRepair.isNotEmpty) 'reading_repair': result.readingRepair,
+        if (_lastServerScanId.isNotEmpty) 'server_scan_id': _lastServerScanId,
         if (_lastNearMiss.isNotEmpty) 'near_miss': _lastNearMiss,
         ...photos.receiptFields,
         'parts_count': allBytesList.length,
@@ -4762,6 +4666,7 @@ class _ClientReceiptUploadScreenState
         chances: chances,
         photoPaths: uploaded.paths,
         paperHints: paperHints,
+        serverScanId: _lastServerScanId,
       );
       return resume == null ? dup : dup.resumedBy(resume);
     } catch (e) {
@@ -5126,29 +5031,9 @@ class _ClientReceiptUploadScreenState
     ),
   );
 
-  bool? _chainMet(AiReceiptAnalysisResult r) {
-    final allowed = (_activeEvent?.retailChainName ?? '').trim();
-    final got = r.storeChainDetected.trim();
-    if (allowed.isEmpty || got.isEmpty) return null;
-    String n(String x) => x
-        .replaceAll(RegExp(r'[\sـ]'), '')
-        .replaceAll('أ', 'ا')
-        .replaceAll('إ', 'ا')
-        .replaceAll('ة', 'ه')
-        .replaceAll('ى', 'ي');
-    final g = n(got);
-    return allowed
-        .split('•')
-        .map((c) => n(c))
-        .where((c) => c.isNotEmpty)
-        .any((c) => g.contains(c) || c.contains(g));
-  }
+  bool? _chainMet(AiReceiptAnalysisResult r) => ReceiptScanFlow.chainMet(r, _activeEvent);
 
-  bool? _dateMet(AiReceiptAnalysisResult r) => receiptDateWithinCampaign(
-    r.receiptDate,
-    _activeEvent?.startDate,
-    _activeEvent?.endDate,
-  );
+  bool? _dateMet(AiReceiptAnalysisResult r) => ReceiptScanFlow.dateMet(r, _activeEvent);
 
   /// Lowest spend threshold (after tolerance) of [campaigns], 0 when none.
   double _closestSpendThreshold(List<EventModel> campaigns) {
@@ -5694,6 +5579,8 @@ class _ClientReceiptUploadScreenState
         if (_lastCatalogLoad.isNotEmpty) 'catalog_load': _catalogLoadLog,
         if (_lastPriceCheck.isNotEmpty) 'price_check': _lastPriceCheck,
         if (_lastSecondRead.isNotEmpty) 'second_read': _lastSecondRead,
+        if (result.readingRepair.isNotEmpty) 'reading_repair': result.readingRepair,
+        if (_lastServerScanId.isNotEmpty) 'server_scan_id': _lastServerScanId,
         if (_lastNearMiss.isNotEmpty) 'near_miss': _lastNearMiss,
         'is_handwritten': result.isHandwritten,
         'is_thermal_pos_receipt': result.isThermalPosReceipt,

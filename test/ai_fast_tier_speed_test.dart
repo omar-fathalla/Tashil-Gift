@@ -38,7 +38,8 @@ void main() {
         throwsA(isA<TimeoutException>()));
   });
   test('automatic second forensic check is removed from the scan pipeline', () {
-    final src = File('lib/core/services/ai_receipt_service.dart').readAsStringSync();
+    final src = File('lib/core/services/ai_receipt_service.dart').readAsStringSync() +
+        File('lib/core/scan/receipt_reading.dart').readAsStringSync();
     expect(src.contains('_deepAuditModel\n                .generateContent'), isFalse);
     expect(src.contains('result.fraudRiskScore >= 40 &&'), isFalse);
   });

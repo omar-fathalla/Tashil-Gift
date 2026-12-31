@@ -54,7 +54,29 @@ function change(a, b) {
   return SHAPE.has(a) && SHAPE.get(a) === SHAPE.get(b) ? 0.5 : 1;
 }
 
+// TAG-315: the same few words come back for every product of the catalog, so
+// the cost of a pair is remembered. Cleared whole when it is full.
+const COSTS_MAX = 200000;
+const costs = [new Map(), new Map()];
+let costsHeld = 0;
 function wordCost(read, name, cut = false) {
+  const byRead = costs[cut ? 1 : 0];
+  let byName = byRead.get(read);
+  let cost = byName && byName.get(name);
+  if (cost !== undefined) return cost;
+  cost = measureCost(read, name, cut);
+  if (costsHeld >= COSTS_MAX) {
+    costs.forEach((m) => m.clear());
+    costsHeld = 0;
+    byName = undefined;
+  }
+  if (!byName) byRead.set(read, byName = new Map());
+  byName.set(name, cost);
+  costsHeld++;
+  return cost;
+}
+
+function measureCost(read, name, cut) {
   const n = read.length, m = name.length;
   if (n - m > 4 || (!cut && m - n > 4)) return TOO_FAR;
   let before = new Array(m + 1).fill(0), above = new Array(m + 1).fill(0), row = new Array(m + 1).fill(0);
@@ -208,4 +230,4 @@ function canStart(line, name, common) {
   return false;
 }
 
-module.exports = { canStart, closeGuessCost, guessWords, withoutStrayDigit };
+module.exports = { canStart, closeGuessCost, guessWords, withoutStrayDigit, _test: { wordCost, measureCost, COSTS_MAX } };

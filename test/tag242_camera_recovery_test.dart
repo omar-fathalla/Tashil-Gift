@@ -8,6 +8,7 @@ import 'package:al_mraay/core/services/firebase_service.dart';
 import 'package:al_mraay/features/client_portal/domain/rep_entry.dart';
 import 'package:al_mraay/features/client_portal/domain/rep_entry_store.dart';
 import 'package:al_mraay/features/client_portal/presentation/widgets/leave_scan_question.dart';
+import 'package:al_mraay/features/client_portal/presentation/widgets/receipt_issue_dialog.dart';
 import 'package:al_mraay/features/client_portal/presentation/widgets/rep_receipt_capture_view.dart';
 import 'package:al_mraay/features/client_portal/presentation/rep_home_page.dart';
 import 'package:al_mraay/main_rep.dart';
@@ -218,9 +219,14 @@ void main() {
     t.widget<LeaveScanQuestion>(question).onLeave();
     await t.pump();
     expect(app, contains('SystemNavigator.pop'));
-    // The scan ends (here with an error) and the question is gone.
-    await t.pump(const Duration(minutes: 3));
-    await _realIo(t);
+    // The scan ends (here with an error) and the question is gone. It reads the
+    // photo in real time, so on a busy machine it may start its waits late.
+    final ended = find.byType(ReceiptIssueDialog);
+    for (var i = 0; i < 100 && ended.evaluate().isEmpty; i++) {
+      await _realIo(t);
+      await t.pump(const Duration(minutes: 3));
+    }
+    expect(ended, findsOneWidget);
     expect(question, findsNothing);
   });
 

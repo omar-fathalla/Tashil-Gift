@@ -6,17 +6,16 @@ Future<Map<String, ProductSetMembers>> defaultProductSetLoader(
   String eventId,
   List<Map<String, String>> lines,
 ) async {
+  final sent = lines.take(ProductSetRules.lookupLines).toList();
   final res = await scopedFunctions()
       .httpsCallable('resolveReceiptProductSets')
-      .call<dynamic>({'eventId': eventId, 'lines': lines.take(80).toList()});
-  final data = Map<String, dynamic>.from(res.data as Map);
-  final rules = Map<String, dynamic>.from((data['rules'] as Map?) ?? const {});
-  List<String> strings(Object? v) => (v as List?)?.map((e) => e.toString()).toList() ?? const [];
-  return {
-    for (final entry in rules.entries)
-      ProductSetRules.key(entry.key, (entry.value as Map)['productSetVersion']?.toString() ?? ''): ProductSetMembers(
-        barcodes: strings((entry.value as Map)['selectedBarcodes']),
-        names: strings((entry.value as Map)['selectedProductNames']),
-      ),
-  };
+      .call<dynamic>({'eventId': eventId, 'lines': sent});
+  final answer = res.data as Map;
+  // TAG-315: the switch went off in between and the server cut the list. A
+  // product it did not look up must not read as "not in the offer".
+  if (sent.length > kSetLookupLines && answer['lines'] != sent.length) {
+    ProductSetRules.lookupLines = null;
+    throw const ProductSetUnavailableException();
+  }
+  return ProductSetRules.parse(answer['rules']);
 }

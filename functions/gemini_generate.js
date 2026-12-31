@@ -9,7 +9,8 @@ const { ALLOWED_MODEL_IDS, GEMINI_UPSTREAM_TIMEOUT_MS } = require("./ai_models")
 const { warmMinInstances } = require("./env_config");
 const { Timestamp } = require("firebase-admin/firestore");
 const { createScanResume, resumeScanId, runWithScanResume } = require("./receipt_scan_resume");
-const { loadRouteSettings, routeModel, isReceiptScanRequest, requestTierLabel, adaptGenerationConfig, hedgedCall } = require("./gemini_route");
+const { loadRouteSettings, routeModel, isReceiptScanRequest, requestTierLabel, hedgedCall } = require("./gemini_route");
+const { modelCaller } = require("./model_call");
 
 const ALLOWED_MODELS = new Set(ALLOWED_MODEL_IDS);
 
@@ -166,66 +167,7 @@ function createGeminiGenerate({ geminiApiKey, callableOptions, getDb }) {
       let deadline = null;
       const startedAt = Date.now();
 
-      const callModel = async (target, hedgeSignal) => {
-        const targetBody = target === model
-          ? body
-          : { ...body, ...(body.generationConfig ? { generationConfig: adaptGenerationConfig(body.generationConfig, target) } : {}) };
-        const url =
-          "https://generativelanguage.googleapis.com/v1beta/models/" +
-          encodeURIComponent(target) +
-          ":generateContent?key=" +
-          encodeURIComponent(apiKey);
-
-        let response;
-        try {
-          response = await fetch(url, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(targetBody),
-            signal: AbortSignal.any([deadline, hedgeSignal]),
-          });
-        } catch (err) {
-          if (deadline.aborted) {
-            console.warn(`geminiGenerate upstream timeout after ${GEMINI_UPSTREAM_TIMEOUT_MS}ms (model ${target})`);
-            throw new HttpsError("deadline-exceeded", "Gemini did not answer in time.");
-          }
-          if (hedgeSignal.aborted) throw new HttpsError("cancelled", "Superseded by the other model.");
-          console.error("geminiGenerate network error:", err);
-          throw new HttpsError("unavailable", "Failed to reach Gemini API.");
-        }
-
-        let responseText;
-        try {
-          responseText = await response.text();
-        } catch (err) {
-          if (deadline.aborted) {
-            console.warn(`geminiGenerate upstream timeout after ${GEMINI_UPSTREAM_TIMEOUT_MS}ms (model ${target})`);
-            throw new HttpsError("deadline-exceeded", "Gemini did not answer in time.");
-          }
-          throw new HttpsError("unavailable", "Gemini response was cut off.");
-        }
-        let parsed;
-        try {
-          parsed = JSON.parse(responseText);
-        } catch (_) {
-          parsed = { rawText: responseText.slice(0, 500) };
-        }
-
-        if (!response.ok) {
-          const message =
-            (parsed && parsed.error && parsed.error.message) ||
-            `Gemini HTTP ${response.status}`;
-          console.error("geminiGenerate upstream error:", response.status, message, `(model ${target})`);
-          if (response.status === 429) {
-            throw new HttpsError("resource-exhausted", message);
-          }
-          if (response.status === 400) {
-            throw new HttpsError("invalid-argument", message);
-          }
-          throw new HttpsError("internal", message);
-        }
-        return parsed;
-      };
+      const callModel = modelCaller({ apiKey, model, body, deadline: () => deadline });
 
       const runModel = async () => {
         deadline = AbortSignal.timeout(GEMINI_UPSTREAM_TIMEOUT_MS);

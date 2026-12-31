@@ -58,9 +58,9 @@ void main() {
       final good = AiReceiptAnalysisResult(isValid: true, receiptNumber: '1', targetCompanyTotal: 76.5,
           receiptDate: '', extractedProducts: [line('كنور خلطة فيجيتار', 33)], storeChainDetected: '',
           branchDetected: '', isBranchMatched: true, message: '');
-      expect(ReceiptPriceSanity.reReadIsBetter(before: [f], after: [], reRead: good), isTrue);
-      expect(ReceiptPriceSanity.reReadIsBetter(before: [f], after: [f], reRead: good), isFalse);
-      expect(ReceiptPriceSanity.reReadPrompt([f]), contains('نفس السطر'));
+      expect(PriceSanity.reReadIsBetter(before: [f], after: [], reRead: good), isTrue);
+      expect(PriceSanity.reReadIsBetter(before: [f], after: [f], reRead: good), isFalse);
+      expect(PriceSanity.reReadPrompt([f]), contains('نفس السطر'));
     });
   });
 

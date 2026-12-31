@@ -2,6 +2,7 @@
 // shared fixtures. Dart twin: test/tag273_scan_server_parity_test.dart.
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const { createHash } = require("node:crypto");
 const path = require("node:path");
 const fs = require("node:fs");
 const { loadScanRules } = require("../scan");
@@ -41,6 +42,15 @@ for (const c of fill.cases) {
       { barcode: line.barcode || "", source: line.barcodeSource || "", name: line.name, barcodeRead: line.barcodeRead || "", nameRead: line.nameRead || "" },
       { name: c.line.name, barcodeRead: "", nameRead: "", ...c.expect },
     );
+  });
+}
+
+for (const c of fixture("receipt_reading_parity.json").cases) {
+  test(`reading: ${c.name}`, async () => {
+    assert.equal(createHash("sha256").update(rules.buildInstructions(c)).digest("hex"), c.promptSha256, "the text given to the reading changed");
+    const got = await rules.judgeReading(c);
+    assert.deepEqual(Object.fromEntries(Object.keys(c.expected).map((k) => [k, got[k]])), c.expected);
+    assert.equal(got.readingRepair, c.expected.readingRepair, "TAG-313: only a broken answer is marked");
   });
 }
 

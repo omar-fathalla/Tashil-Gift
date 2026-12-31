@@ -33,6 +33,8 @@ void main() {
     }
     expect(outside, isEmpty);
     expect(seen.keys, contains('lib/core/scan/promotional_rule_matcher.dart'));
+    expect(seen.keys, contains('lib/core/scan/receipt_instructions.dart'));
+    expect(seen.keys, contains('lib/core/scan/receipt_reading.dart'));
     expect(seen.keys, contains('lib/core/services/catalog_close_guess.dart'));
   });
 }

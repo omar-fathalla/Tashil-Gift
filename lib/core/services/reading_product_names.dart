@@ -36,6 +36,16 @@ class ReadingProductNames {
 
   static final RegExp _letter = RegExp(r'\p{L}', unicode: true);
 
+  /// The rule's names with the barcode on the same line (trimmed, the barcode
+  /// may be blank), or null when the two lists do not line up and no name can
+  /// be tied to a barcode.
+  static List<({String name, String barcode})>? pairs(PromotionalRuleItem r) {
+    final names = r.selectedProductNames;
+    final barcodes = r.selectedBarcodes;
+    if (names.length != barcodes.length || names.any((n) => n.trim().isEmpty)) return null;
+    return [for (var i = 0; i < names.length; i++) (name: names[i].trim(), barcode: barcodes[i].trim())];
+  }
+
   /// [requiredProducts] comes from the page and already holds the rule names,
   /// so spellings are taken out of it as well.
   factory ReadingProductNames.of(
@@ -59,25 +69,19 @@ class ReadingProductNames {
       ];
       all.addAll(brands);
       keep.addAll(brands);
-      final barcodes = [
-        for (final b in r.selectedBarcodes)
-          if (b.trim().isNotEmpty) b.trim(),
-      ];
+      final paired = r.isSetBacked ? null : pairs(r);
       // Names and barcodes that do not line up can't be paired: all are kept.
-      if (r.isSetBacked ||
-          names.length != r.selectedProductNames.length ||
-          barcodes.length != r.selectedBarcodes.length ||
-          names.length != barcodes.length) {
+      if (paired == null || paired.any((p) => p.barcode.isEmpty)) {
         keep.addAll(names);
         continue;
       }
       final named = <String>{};
-      for (var i = 0; i < names.length; i++) {
+      for (final p in paired) {
         // An entry with no letter («15225») is a misread price, not a name.
-        if (_letter.hasMatch(names[i]) && named.add(barcodes[i])) {
-          keep.add(names[i]);
+        if (_letter.hasMatch(p.name) && named.add(p.barcode)) {
+          keep.add(p.name);
         } else {
-          spellings.add(names[i]);
+          spellings.add(p.name);
         }
       }
     }

@@ -26,6 +26,7 @@ const { consumeRateLimit, clientKey, RateLimitError } = require("./rate_limit");
 const {
   normalizeReceiptNumber, partialResumeInfo, resumeInfo, storedComponents,
 } = require("./receipt_duplicate_check");
+const { scannedLines } = require("./scan_record");
 const { dayOfPrintedDate, linesOf, parseReceiptNumber, resolvePaperDoc, sharedLines } = require("./receipt_identity");
 const { evaluateClaimEligibility } = require("./campaign_eligibility");
 const { exclusiveLadderUnits } = require("./exclusive_spend_ladder");
@@ -182,7 +183,7 @@ function parseInput(data) {
   const sum = lines.reduce((s, l) => s + (l.isTargetCompany ? (l.price || 0) * (l.quantity || 1) : 0), 0);
   const total = Math.round(Math.min(sum, Number.isFinite(data.companyTotal) ? data.companyTotal : sum) * 100) / 100;
   return {
-    campaignId, receiptNumber, chances, photoPaths,
+    campaignId, receiptNumber, chances, photoPaths, serverScanId: text(data.serverScanId, 128),
     read: {
       receipt_number: receiptNumber,
       receipt_time: text(data.receiptTime, 10),
@@ -214,7 +215,7 @@ async function recountReceiptHandler(db, request, { bucket, now = Date.now } = {
   if (!request.app) throw new HttpsError("failed-precondition", "App Check token is required.");
   const uid = request.auth && request.auth.uid;
   if (!uid) throw new HttpsError("unauthenticated", "Sign-in is required.");
-  const { campaignId, receiptNumber, chances, photoPaths, read } = parseInput(request.data || {});
+  const { campaignId, receiptNumber, chances, photoPaths, serverScanId, read } = parseInput(request.data || {});
   try {
     await consumeRateLimit({ db, scope: "receiptCheck", key: clientKey({ uid, rawRequest: request.rawRequest }) });
   } catch (err) {
@@ -236,6 +237,13 @@ async function recountReceiptHandler(db, request, { bucket, now = Date.now } = {
   }
   if (!(await photosStored(bucket, photoPaths, { companySlug: event.companySlug, uid }))) {
     return { raised: false, reason: "no_photo" };
+  }
+
+  // TAG-273: the server's own reading of the new photo, when it made one.
+  const scanned = await scannedLines(db, serverScanId, { uid, campaignId, receiptNumber });
+  if (scanned) {
+    const total = scanned.target_company_total;
+    Object.assign(read, { extracted_products: scanned.extracted_products, target_company_total: total, total_value: total });
   }
 
   // The campaign is read outside the transaction on purpose: locking it here
@@ -264,6 +272,7 @@ async function recountReceiptHandler(db, request, { bucket, now = Date.now } = {
     if (!answer) return { raised: false, reason: "not_recountable" };
     tx.update(ref, {
       extracted_products: next.extracted_products,
+      server_scan_id: scanned ? serverScanId : FieldValue.delete(),
       target_company_total: next.target_company_total,
       total_value: next.total_value,
       chances_earned: next.chances_earned,

@@ -1,5 +1,5 @@
-import 'package:al_mraay/features/admin/domain/retail_chain_model.dart';
-import 'arabic_numbers_utils.dart';
+import '../scan/receipt_branch.dart';
+import 'arabic_digits.dart';
 
 /// Deterministic branch resolution from the store code printed inside the
 /// receipt number (2.0.153+214).
@@ -36,7 +36,7 @@ class StoreCodeBranchResolver {
   /// 2.0.170: every code a branch may print on a receipt: branchCode,
   /// storeId and the digits at the end of each (`GML-418` -> `418`).
   /// Upper-cased so `gml-418` == `GML-418`.
-  static List<String> codes(BranchModel b) {
+  static List<String> codes(ReceiptBranch b) {
     final out = <String>[];
     void add(String raw) {
       final c = raw.trim().toEnglishDigits().toUpperCase();
@@ -51,7 +51,7 @@ class StoreCodeBranchResolver {
 
   /// Position of the code counted from the end of the receipt number, read
   /// from the branch pattern. Null when the pattern does not place the code.
-  static int? _offsetFromEnd(BranchModel b, String code) {
+  static int? _offsetFromEnd(ReceiptBranch b, String code) {
     final pattern = (b.receiptSignature?.receiptPattern ?? '').trim();
     if (pattern.isEmpty) return null;
     final segs = segments(pattern).map((e) => e.toUpperCase()).toList();
@@ -62,10 +62,10 @@ class StoreCodeBranchResolver {
 
   /// Returns the single branch whose store code appears at its expected
   /// position in [receiptNumber], or null (no match / ambiguous).
-  static BranchModel? resolve(String receiptNumber, List<BranchModel> branches) {
+  static T? resolve<T extends ReceiptBranch>(String receiptNumber, List<T> branches) {
     final segs = segments(receiptNumber).map((e) => e.toUpperCase()).toList();
     if (segs.length < 2) return null;
-    final hits = <String, BranchModel>{};
+    final hits = <String, T>{};
     for (final b in branches) {
       for (final code in codes(b)) {
         int? offset = _offsetFromEnd(b, code);
@@ -142,7 +142,7 @@ class StoreCodeBranchResolver {
   static String _plain(String code) =>
       RegExp(r'^\d+$').hasMatch(code) ? code.replaceFirst(RegExp(r'^0+(?=\d)'), '') : code;
 
-  static Set<String> _plainCodes(BranchModel b) => {for (final c in codes(b)) _plain(c)};
+  static Set<String> _plainCodes(ReceiptBranch b) => {for (final c in codes(b)) _plain(c)};
 
   /// TAG-343: may a receipt that prints [storeId] be [b]'s own?
   ///
@@ -150,7 +150,7 @@ class StoreCodeBranchResolver {
   /// by, even if no branch owns that number yet, and no when another branch of
   /// the chain in [branches] owns it. A code without digits (`ZAH-RSH`) is not
   /// a store number, and an empty [storeId] rules nothing out.
-  static bool mayBelongTo(String storeId, BranchModel b, Iterable<BranchModel> branches) {
+  static bool mayBelongTo(String storeId, ReceiptBranch b, Iterable<ReceiptBranch> branches) {
     final printed = printedStoreCode(storeId);
     final code =
         printed.isNotEmpty ? printed : _plain(storeId.trim().toEnglishDigits().toUpperCase());
@@ -162,7 +162,7 @@ class StoreCodeBranchResolver {
   }
 
   /// TAG-225: the single branch that owns the printed store code, or null.
-  static BranchModel? resolveStoreId(String storeId, List<BranchModel> branches) {
+  static T? resolveStoreId<T extends ReceiptBranch>(String storeId, List<T> branches) {
     final code = printedStoreCode(storeId);
     if (code.isEmpty) return null;
     final hits = {for (final b in branches) if (codes(b).contains(code)) b.id: b};

@@ -26,7 +26,7 @@ run() {
 METRICS=(
   "tashil_claim_failures|decrementCampaignPrize refused or failed a claim|jsonPayload.fn=\"decrementCampaignPrize\" AND severity>=WARNING|20"
   "tashil_receipt_save_failures|The rep app reported a failed receipt save (logReceiptSaveFailure)|jsonPayload.message=\"receipt_save_failure\"|10"
-  "tashil_gemini_errors|geminiGenerate upstream or network errors|textPayload:\"geminiGenerate\" AND severity>=ERROR|30"
+  "tashil_gemini_errors|geminiGenerate and scanReceipt upstream or network errors|(textPayload:\"geminiGenerate\" OR textPayload:\"scanReceipt\") AND severity>=ERROR|30"
 )
 
 BASE='resource.type="cloud_run_revision"'

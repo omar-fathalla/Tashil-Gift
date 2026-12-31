@@ -370,6 +370,7 @@ class ReceiptDeduplicationHelper {
     required int chances,
     required List<String> photoPaths,
     Map<String, Object?> paperHints = const {},
+    String serverScanId = '',
   }) async {
     final payload = <String, Object?>{
       ...paperHints,
@@ -377,6 +378,7 @@ class ReceiptDeduplicationHelper {
       'receiptNumber': normalizeReceiptNumber(receiptNumber),
       'chances': chances,
       'photoPaths': photoPaths,
+      if (serverScanId.isNotEmpty) 'serverScanId': serverScanId,
       'lines': [for (final p in result.extractedProducts.take(80)) p.toJson()],
     };
     final data = kFirebaseEmulator

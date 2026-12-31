@@ -215,6 +215,21 @@ class ExtractedProductItem {
       discountPercent > 0 ||
       (originalPrice != null && originalPrice! > price);
 
+  /// Exactly what [toJson] wrote: no reading rule runs again (TAG-273).
+  factory ExtractedProductItem.exact(Map<String, dynamic> j) => ExtractedProductItem(
+        name: '${j['name']}',
+        price: (j['price'] as num).toDouble(),
+        quantity: (j['quantity'] as num).toInt(),
+        isTargetCompany: j['isTargetCompany'] == true,
+        barcode: '${j['barcode'] ?? ''}',
+        originalPrice: (j['originalPrice'] as num?)?.toDouble(),
+        discountAmount: (j['discountAmount'] as num?)?.toDouble() ?? 0,
+        discountPercent: (j['discountPercent'] as num?)?.toDouble() ?? 0,
+        barcodeSource: '${j['barcodeSource'] ?? ''}',
+        barcodeRead: '${j['barcodeRead'] ?? ''}',
+        nameRead: '${j['nameRead'] ?? ''}',
+      );
+
   factory ExtractedProductItem.fromJson(
     Map<String, dynamic> json, {
     String? targetCompany,
@@ -548,6 +563,10 @@ class AiReceiptAnalysisResult {
   final int aiDurationMs;
   final int dartDurationMs;
 
+  /// How a broken answer was read (TAG-313): `repaired`, `repair_failed`
+  /// (its fields only, no lines), or '' for a sound answer.
+  final String readingRepair;
+
   AiReceiptAnalysisResult({
     required this.isValid,
     required this.receiptNumber,
@@ -586,6 +605,7 @@ class AiReceiptAnalysisResult {
     this.pipelineTierUsed = 'fast_tier',
     this.aiDurationMs = 0,
     this.dartDurationMs = 0,
+    this.readingRepair = '',
   }) : kpiRating =
            kpiRating ??
            calculateKpiRating(
@@ -612,6 +632,51 @@ class AiReceiptAnalysisResult {
     if (seconds <= 5.0) return '#F57F17';
     return '#D50000';
   }
+
+  /// Exactly what [toJson] wrote: a result judged on the server (TAG-273).
+  factory AiReceiptAnalysisResult.exact(Map<String, dynamic> j) => AiReceiptAnalysisResult(
+        isValid: j['isValid'] == true,
+        receiptNumber: '${j['receiptNumber'] ?? ''}',
+        targetCompanyTotal: (j['targetCompanyTotal'] as num?)?.toDouble() ?? 0,
+        receiptDate: '${j['receiptDate'] ?? ''}',
+        receiptTime: '${j['receiptTime'] ?? ''}',
+        extractedProducts: [
+          for (final p in (j['extractedProducts'] as List?) ?? const [])
+            ExtractedProductItem.exact(Map<String, dynamic>.from(p as Map)),
+        ],
+        storeChainDetected: '${j['storeChainDetected'] ?? ''}',
+        branchDetected: '${j['branchDetected'] ?? ''}',
+        isBranchMatched: j['isBranchMatched'] == true,
+        message: '${j['message'] ?? ''}',
+        unfulfilledConditions: [for (final x in (j['unfulfilledConditions'] as List?) ?? const []) '$x'],
+        durationMs: (j['durationMs'] as num?)?.toInt() ?? 0,
+        durationSeconds: (j['durationSeconds'] as num?)?.toDouble() ?? 0,
+        kpiRating: '${j['kpiRating'] ?? ''}',
+        kpiColorHex: '${j['kpiColorHex'] ?? ''}',
+        chancesEarned: (j['chancesEarned'] as num?)?.toInt() ?? 0,
+        matchedRuleId: '${j['matchedRuleId'] ?? ''}',
+        matchedRuleIds: [for (final x in (j['matchedRuleIds'] as List?) ?? const []) '$x'],
+        matchedRuleTitle: '${j['matchedRuleTitle'] ?? ''}',
+        matchedRewardValue: '${j['matchedRewardValue'] ?? ''}',
+        matchedRewardAmount: (j['matchedRewardAmount'] as num?)?.toDouble() ?? 0,
+        matchedRewardType: '${j['matchedRewardType'] ?? ''}',
+        isHandwritten: j['isHandwritten'] == true,
+        isThermalPosReceipt: j['isThermalPosReceipt'] == true,
+        isTampered: j['isTampered'] == true,
+        isScreenCapture: j['isScreenCapture'] == true,
+        fraudRiskScore: (j['fraudRiskScore'] as num?)?.toInt() ?? 0,
+        fraudReasons: [for (final x in (j['fraudReasons'] as List?) ?? const []) '$x'],
+        storeId: '${j['storeId'] ?? ''}',
+        posNumber: '${j['posNumber'] ?? ''}',
+        taxNumber: '${j['taxNumber'] ?? ''}',
+        commercialReg: '${j['commercialReg'] ?? ''}',
+        hotline: '${j['hotline'] ?? ''}',
+        branchAddress: '${j['branchAddress'] ?? ''}',
+        pipelineTierUsed: '${j['pipelineTierUsed'] ?? ''}',
+        aiDurationMs: (j['aiDurationMs'] as num?)?.toInt() ?? 0,
+        dartDurationMs: (j['dartDurationMs'] as num?)?.toInt() ?? 0,
+        readingRepair: '${j['readingRepair'] ?? ''}',
+      );
 
   factory AiReceiptAnalysisResult.fromJson(
     Map<String, dynamic> json, {
@@ -727,6 +792,7 @@ class AiReceiptAnalysisResult {
       pipelineTierUsed: json['pipelineTierUsed']?.toString() ?? 'fast_tier',
       aiDurationMs: (json['aiDurationMs'] as num?)?.toInt() ?? 0,
       dartDurationMs: (json['dartDurationMs'] as num?)?.toInt() ?? 0,
+      readingRepair: json['readingRepair']?.toString() ?? '',
     );
   }
 
@@ -769,6 +835,7 @@ class AiReceiptAnalysisResult {
       'pipelineTierUsed': pipelineTierUsed,
       'aiDurationMs': aiDurationMs,
       'dartDurationMs': dartDurationMs,
+      if (readingRepair.isNotEmpty) 'readingRepair': readingRepair,
     };
   }
 
@@ -810,6 +877,7 @@ class AiReceiptAnalysisResult {
     String? pipelineTierUsed,
     int? aiDurationMs,
     int? dartDurationMs,
+    String? readingRepair,
   }) {
     final double effectiveDurationSec = durationSeconds ?? this.durationSeconds;
     return AiReceiptAnalysisResult(
@@ -859,6 +927,7 @@ class AiReceiptAnalysisResult {
       pipelineTierUsed: pipelineTierUsed ?? this.pipelineTierUsed,
       aiDurationMs: aiDurationMs ?? this.aiDurationMs,
       dartDurationMs: dartDurationMs ?? this.dartDurationMs,
+      readingRepair: readingRepair ?? this.readingRepair,
     );
   }
 }

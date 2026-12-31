@@ -433,6 +433,12 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // TAG-315: packed copies of company catalogs, prices included. Server only
+    // (functions/packed_catalog.js).
+    match /company_catalog_packed/{docId} {
+      allow read, write: if false;
+    }
+
     match /chain_products_catalog/{catId} {
       allow read, write: if isAdmin();
     }
@@ -614,6 +620,12 @@ service cloud.firestore {
     // picked up again after the phone screen locked. Reached only through the
     // geminiGenerate callable, which checks the uid.
     match /receipt_scan_results/{docId} {
+      allow read, write: if false;
+    }
+
+    // TAG-273: what the server read on a rep's photo. The claim counts from
+    // it, so no client may see or change it.
+    match /receipt_scans/{docId} {
       allow read, write: if false;
     }
 

@@ -107,6 +107,8 @@ function buildNewDoc(old, payload, mode, uid) {
     if (consent) out.consent = consent; else delete out.consent;
     out.previous_rejection_reason = old.rejection_reason == null ? null : String(old.rejection_reason).slice(0, 500);
   }
+  // TAG-273: new lines without a scan of their own never count from the old one.
+  if ("extracted_products" in clean && !("server_scan_id" in clean)) delete out.server_scan_id;
   out.replace_count = (Number(old.replace_count) || 0) + 1;
   out.last_replaced_by_uid = uid;
   out.last_replace_mode = mode;

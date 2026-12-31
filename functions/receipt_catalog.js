@@ -39,9 +39,14 @@
  */
 const { canStart, closeGuessCost, guessWords, withoutStrayDigit } = require("./catalog_close_guess");
 const { HttpsError } = require("firebase-functions/v2/https");
+const { setLookupLines } = require("./campaign_product_set");
+const { eventHasProductSets } = require("./product_set");
+const { readPacked, writePacked } = require("./packed_catalog");
+const { scanSwitches } = require("./scan_switch");
 
 const MAX_LINES = 120;
 const SMALL_CATALOG = 25;
+const MIN_LOGGED_ITEMS = 500;
 const CACHE_MAX_AGE_MS = 30 * 60 * 1000;
 const STAFF_ROLES = new Set(["super_admin", "admin"]);
 
@@ -535,14 +540,34 @@ async function readVersion(db, slug) {
 
 /** The catalog of [slugs] in document-id order, cached per catalog version. */
 async function loadCatalog(db, slugs, nowMs = Date.now()) {
-  const versions = await Promise.all(slugs.map((s) => readVersion(db, s)));
+  const [versions, { packedCatalog }] = await Promise.all([
+    Promise.all(slugs.map((s) => readVersion(db, s))),
+    scanSwitches(db),
+  ]);
   const key = slugs.map((s, i) => `${s}@${versions[i]}`).join(",");
   const hit = cache.get(key);
   if (hit && nowMs - hit.at < CACHE_MAX_AGE_MS) return { key, ...hit, fromCache: true };
+  const started = Date.now();
+  const packed = packedCatalog ? await readPacked(db, slugs, key, nowMs) : null;
+  const items = packed || await readProducts(db, slugs);
+  const readMs = Date.now() - started;
+  if (packedCatalog && !packed) await writePacked(db, slugs, key, items, nowMs);
+  if (items.length >= MIN_LOGGED_ITEMS) {
+    console.log(JSON.stringify({ severity: "INFO", fn: "loadCatalog", key, items: items.length, packed: !!packed, readMs }));
+  }
+  const vocabulary = vocabularyOf(items.filter((p) => p.productName.trim() && p.barcode.trim()).map((p) => p.productName));
+  for (const k of cache.keys()) if (k.split(",").map((p) => p.split("@")[0]).join(",") === slugs.join(",")) cache.delete(k);
+  const entry = { items, vocabulary, index: buildIndex(items), at: nowMs };
+  cache.set(key, entry);
+  return { key, ...entry, fromCache: false };
+}
+
+/** Every product of [slugs], one document each, in document-id order. */
+async function readProducts(db, slugs) {
   const col = db.collection("company_products");
   const snap = slugs.length > 1 ? await col.where("companySlug", "in", slugs).get()
     : await col.where("companySlug", "==", slugs[0]).get();
-  const items = snap.docs
+  return snap.docs
     .map((d) => {
       const x = d.data() || {};
       const out = { id: d.id, productName: str(x.productName), barcode: str(x.barcode) };
@@ -552,11 +577,6 @@ async function loadCatalog(db, slugs, nowMs = Date.now()) {
       return out;
     })
     .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-  const vocabulary = vocabularyOf(items.filter((p) => p.productName.trim() && p.barcode.trim()).map((p) => p.productName));
-  for (const k of cache.keys()) if (k.split(",").map((p) => p.split("@")[0]).join(",") === slugs.join(",")) cache.delete(k);
-  const entry = { items, vocabulary, index: buildIndex(items), at: nowMs };
-  cache.set(key, entry);
-  return { key, ...entry, fromCache: false };
 }
 
 // ------------------------------------------------------------------ price check
@@ -654,6 +674,13 @@ function cleanLines(raw) {
   }));
 }
 
+/** Lines priced far from [catalog] (a loadCatalog answer). */
+function priceFlagsFor(catalog, lines) {
+  const entry = cache.get(catalog.key) || catalog;
+  if (!entry.priceDf) entry.priceDf = priceDocFrequency(catalog.items);
+  return suspiciousPriceLines(lines, catalog.items, entry.priceDf);
+}
+
 async function resolveReceiptCatalogHandler(db, request, nowMs = Date.now()) {
   if (!request.auth || !request.auth.uid) throw new HttpsError("unauthenticated", "سجّل الدخول الأول.");
   const data = plainObject(request.data) ? request.data : {};
@@ -682,10 +709,8 @@ async function resolveReceiptCatalogHandler(db, request, nowMs = Date.now()) {
     });
   }
   if (mode === "prices") {
-    const entry = cache.get(catalog.key) || catalog;
-    if (!entry.priceDf) entry.priceDf = priceDocFrequency(catalog.items);
     return Object.assign(base, {
-      flags: suspiciousPriceLines(lines, catalog.items, entry.priceDf),
+      flags: priceFlagsFor(catalog, lines),
       priceRefCount: catalog.items.filter((c) => (c.referencePrice || 0) > 0).length,
       ms: Date.now() - started,
     });
@@ -693,11 +718,20 @@ async function resolveReceiptCatalogHandler(db, request, nowMs = Date.now()) {
   return Object.assign(base, {
     items: productsForLines(catalog.index, lines),
     vocabulary: catalog.vocabulary,
+    // TAG-315: how many lines the app may ask the campaign's item sets for.
+    ...(eventHasProductSets(event) ? { setLookupLines: await setLookupLines(db) } : {}),
     ms: Date.now() - started,
   });
 }
 
 module.exports = {
   resolveReceiptCatalogHandler,
+  catalogSlugs,
+  loadCatalog,
+  productsForLines,
+  priceFlagsFor,
+  cleanLines,
+  cleanPriceLines,
+  SMALL_CATALOG,
   _test: { printedLength, splitGluedNumbers, oneLetterApart, vowelApart, typoApart, normalize, words, bareNumbers, vocabularyOf, tokensOf, productsForLines, buildIndex, catalogSlugs, cleanLines, loadCatalog, cache, oneDigitApart, priceNormalize, priceTokens, suspiciousPriceLines, priceDocFrequency },
 };

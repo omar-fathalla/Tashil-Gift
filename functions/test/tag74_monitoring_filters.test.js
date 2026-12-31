@@ -25,11 +25,13 @@ test("receipt save failures: logger.warn(\"receipt_save_failure\")", () => {
   assert.match(read("receipt_save_failure_log.js"), /logger\.warn\("receipt_save_failure"/);
 });
 
-test("gemini errors: console.error lines start with geminiGenerate", () => {
-  assert.match(script, /textPayload:\\"geminiGenerate\\" AND severity>=ERROR/);
-  const src = read("gemini_generate.js");
-  assert.match(src, /console\.error\("geminiGenerate network error:/);
-  assert.match(src, /console\.error\("geminiGenerate upstream error:/);
+test("gemini errors: console.error lines start with geminiGenerate or scanReceipt", () => {
+  assert.match(script, /\(textPayload:\\"geminiGenerate\\" OR textPayload:\\"scanReceipt\\"\) AND severity>=ERROR/);
+  const src = read("model_call.js");
+  assert.match(src, /console\.error\(`\$\{fn\} network error:`/);
+  assert.match(src, /console\.error\(`\$\{fn\} upstream error:`/);
+  assert.match(src, /fn = "geminiGenerate"/);
+  assert.match(read("scan_receipt.js"), /fn: "scanReceipt", timeoutMs/);
 });
 
 test("the script never names the production project", () => {
