@@ -14,20 +14,9 @@ import 'campaign_brief_dialog.dart' show ruleConditionText;
 import 'privacy_policy_tile.dart';
 
 /// How the gifts of [event] are given, by the games its receipts can open.
-Set<RepGiftPick> repGiftPicks(EventModel event) {
-  RepGiftPick pick(String? type) => switch (type) {
-    'directGift' => RepGiftPick.direct,
-    'chooseGift' => RepGiftPick.choose,
-    'scratch' => RepGiftPick.scratch,
-    _ => RepGiftPick.wheel,
-  };
-  if (event.spendLadderMode == 'consuming') return {RepGiftPick.choose};
-  if (event.promotionalRules.isEmpty) return {pick(event.gameType)};
-  return {
-    for (final rule in event.promotionalRules)
-      pick((rule.gameType ?? '').isEmpty ? event.gameType : rule.gameType),
-  };
-}
+Set<RepGiftPick> repGiftPicks(EventModel event) => event.promotionalRules.isEmpty
+    ? {ruleGiftPick(event)}
+    : {for (final rule in event.promotionalRules) ruleGiftPick(event, rule)};
 
 /// TAG-272, TAG-365, the rep app: the official terms of the running offers and
 /// what happens to the customer's data.

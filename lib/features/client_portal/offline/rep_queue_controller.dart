@@ -36,6 +36,7 @@ class RepQueueController extends ChangeNotifier with WidgetsBindingObserver impl
     Future<SharedPreferences> Function()? prefs,
     RepQueueLock? lock,
     this.lockedWait = const Duration(seconds: 3),
+    this.sendEvery = const Duration(seconds: 60),
   }) : _native = native,
        _schedule = schedule ?? scheduleRepQueue,
        _prefs = prefs ?? SharedPreferences.getInstance,
@@ -50,6 +51,10 @@ class RepQueueController extends ChangeNotifier with WidgetsBindingObserver impl
 
   /// How soon the list is read again while the background task is sending.
   final Duration lockedWait;
+
+  /// How often the open app tries to send, and to read the switch until it
+  /// was read once.
+  final Duration sendEvery;
 
   static const String enabledKey = 'rep_queue_enabled';
   static const int maxReceipts = 50;
@@ -92,6 +97,10 @@ class RepQueueController extends ChangeNotifier with WidgetsBindingObserver impl
   bool _again = false;
   bool _disposed = false;
 
+  /// TAG-378: the server answered about the switch since the app was opened.
+  bool _switchRead = false;
+  bool _readingSwitch = false;
+
   /// Receipts of a finished campaign that were removed, told once.
   int purged = 0;
   Timer? _netTimer;
@@ -115,7 +124,10 @@ class RepQueueController extends ChangeNotifier with WidgetsBindingObserver impl
 
   void _startTimers() {
     _netTimer ??= Timer.periodic(const Duration(seconds: 5), (_) => _checkNet());
-    _sendTimer ??= Timer.periodic(const Duration(seconds: 60), (_) => send());
+    _sendTimer ??= Timer.periodic(sendEvery, (_) {
+      _readSwitchAgain();
+      send();
+    });
   }
 
   void _stopTimers() {
@@ -131,6 +143,7 @@ class RepQueueController extends ChangeNotifier with WidgetsBindingObserver impl
       _startTimers();
       unawaited(_reload());
       unawaited(_checkNet());
+      _readSwitchAgain();
       unawaited(send());
     } else if (state == AppLifecycleState.paused) {
       _stopTimers();
@@ -176,12 +189,26 @@ class RepQueueController extends ChangeNotifier with WidgetsBindingObserver impl
   }
 
   Future<void> _readSwitch() async {
-    final value = await server.enabled();
+    if (_readingSwitch) return;
+    _readingSwitch = true;
+    final bool? value;
+    try {
+      value = await server.enabled();
+      _switchRead = true;
+    } finally {
+      _readingSwitch = false;
+    }
     if (value == null) return;
     await (await _prefs()).setBool(enabledKey, value);
     if (value == _enabled) return;
     _enabled = value;
     _changed();
+  }
+
+  /// A read that failed is tried again, until the server answers once.
+  void _readSwitchAgain() {
+    if (_switchRead || !_online || _disposed) return;
+    unawaited(_quietly('switch', _readSwitch));
   }
 
   // Network.

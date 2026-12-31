@@ -9,6 +9,7 @@ import 'package:http/http.dart' as http;
 
 import '../../../core/config/app_env.dart';
 import '../../../core/constants/app_version_config.dart';
+import '../../../core/services/rep_session_guard.dart' show signInAnonymouslyOnce;
 import '../domain/rep_app_update.dart' show repAppConfigPath;
 import '../domain/rep_entry.dart' show kRepLinkHosts;
 import 'rep_queue_item.dart';
@@ -136,6 +137,9 @@ class FirebaseRepQueueServer implements RepQueueBack {
   /// The admin's switch, or null when it says nothing.
   @override
   Future<bool?> enabled() async {
+    // TAG-378: the first open reads this before its sign-in is done, and the
+    // rules refuse it then.
+    if (auth.currentUser == null) await signInAnonymouslyOnce(auth).timeout(_limit);
     final snap = await firestore
         .doc(repAppConfigPath)
         .get(const GetOptions(source: Source.server))
