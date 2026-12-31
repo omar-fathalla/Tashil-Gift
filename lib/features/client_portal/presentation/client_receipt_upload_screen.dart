@@ -1040,6 +1040,7 @@ class _ClientReceiptUploadScreenState
     final errorCode = errorCodeWithStep(logCode ?? code, run.step);
     if (_appCheckGuard?.isApp ?? false) {
       final offline = _appCheckProblem?.isOffline ?? false;
+      final unanswered = _appCheckProblem?.isUnanswered ?? false;
       _showIssue(
         offline ? ReceiptIssueKind.network : ReceiptIssueKind.appCheckApp,
         title: offline ? null : _strings.repDeviceCheckTitle,
@@ -1051,6 +1052,7 @@ class _ClientReceiptUploadScreenState
                 _forceDeviceCheck = !(_appCheckProblem?.isUnanswered ?? false);
                 _submitAndValidateReceipt();
               },
+        onKeep: offline || unanswered ? _offerToKeep(run) : null,
       );
       return;
     }
@@ -2313,6 +2315,23 @@ class _ClientReceiptUploadScreenState
       await _keepOffline();
     }
   }
+
+  /// Before these end, nothing of the receipt is on the server.
+  static const _stepsBeforeSaving = {
+    ReceiptSaveStep.session,
+    ReceiptSaveStep.lookup,
+    ReceiptSaveStep.ai,
+  };
+
+  /// TAG-374: the network was lost while the phone says it has one. Keeping the
+  /// receipt is offered, never done alone: the next try may work.
+  VoidCallback? _offerToKeep(ReceiptRunState run) =>
+      _opened == null &&
+          _receiptImages.isNotEmpty &&
+          _stepsBeforeSaving.contains(run.step) &&
+          (_queue?.offersToKeep ?? false)
+      ? () => unawaited(_keepOffline())
+      : null;
 
   /// TAG-271: true when there is no network and the photo is kept instead.
   Future<bool> _keepInstead() async {
@@ -3883,16 +3902,12 @@ class _ClientReceiptUploadScreenState
           return;
         }
         final kind = classifyReceiptException(e);
+        final lostNet =
+            kind == ReceiptIssueKind.network ||
+            kind == ReceiptIssueKind.timeout;
         if (_queue != null &&
-            const {
-              ReceiptIssueKind.network,
-              ReceiptIssueKind.timeout,
-            }.contains(kind) &&
-            const {
-              ReceiptSaveStep.session,
-              ReceiptSaveStep.lookup,
-              ReceiptSaveStep.ai,
-            }.contains(run.step)) {
+            lostNet &&
+            _stepsBeforeSaving.contains(run.step)) {
           if (await _keepInstead() || !mounted) return;
         }
         if (kind == ReceiptIssueKind.permission &&
@@ -3925,6 +3940,7 @@ class _ClientReceiptUploadScreenState
           onPrimary: _receiptImages.isNotEmpty
               ? _submitAndValidateReceipt
               : null,
+          onKeep: lostNet ? _offerToKeep(run) : null,
         );
       }
     } finally {
@@ -4415,6 +4431,7 @@ class _ClientReceiptUploadScreenState
     String? subtitle,
     String? errorCode,
     VoidCallback? onPrimary,
+    VoidCallback? onKeep,
     // TAG-168: a refused scan and its spend threshold, for the items that
     // were not counted. TAG-255: also its number and branch.
     AiReceiptAnalysisResult? scan,
@@ -4422,6 +4439,10 @@ class _ClientReceiptUploadScreenState
   }) {
     if (!mounted) return;
     final spec = receiptIssueSpecs[kind]!;
+    if (onKeep != null) {
+      subtitle =
+          '${subtitle ?? (_isAr ? spec.hintAr : spec.hintEn)}\n${_strings.repKeepHint}';
+    }
     // TAG-231: scanning again on the same page cannot help here.
     if (spec.action == ReceiptIssueAction.reloadPage) {
       onPrimary = _reloadForDeviceCheck;
@@ -4508,6 +4529,7 @@ class _ClientReceiptUploadScreenState
           (spec.action == ReceiptIssueAction.retake
               ? _clearPhotosForRetake
               : null),
+      onKeep: onKeep,
     );
   }
 

@@ -72,7 +72,8 @@ class RepQueueSender {
     for (final item in items) {
       if (stop()) return false;
       if (item.uid != uid) {
-        await _finish(item.id, RepQueueStatus.wrongRep);
+        // TAG-374: the photo may be all that is left of the receipt.
+        await _change(item.id, (i) => i.status = RepQueueStatus.wrongRep);
         continue;
       }
       if (!force && item.nextTryMs > _clock().millisecondsSinceEpoch) {
@@ -86,8 +87,7 @@ class RepQueueSender {
         final code = receiptErrorCode(e);
         debugPrint('[RepQueue] ${item.id} not sent: $code');
         if (e is RepQueueUnreadable) {
-          // The photo is lost with its key; the list says so.
-          await _finish(item.id, RepQueueStatus.refused);
+          await _finish(item.id, RepQueueStatus.photoLost);
           continue;
         }
         if (code == 'permission-denied') {
@@ -195,7 +195,7 @@ class RepQueueSender {
     final phoneNow = _clock();
     for (final i in items) {
       final seen = i.seenAtMs;
-      if (!i.status.isFinal || seen == null) continue;
+      if (!i.status.isFinal || i.status == RepQueueStatus.wrongRep || seen == null) continue;
       if (phoneNow.millisecondsSinceEpoch - seen < kRepQueueKeepSeen.inMilliseconds) continue;
       await store.remove(i.id);
     }

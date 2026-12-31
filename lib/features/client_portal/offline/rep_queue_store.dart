@@ -139,8 +139,16 @@ class RepQueueStore {
     return item;
   });
 
-  Future<Uint8List> photo(String id, int part) async =>
-      cipher.open(await _photoFile(id, part).readAsBytes());
+  /// Throws [RepQueueUnreadable] when the photo is gone for good.
+  Future<Uint8List> photo(String id, int part) async {
+    final Uint8List sealed;
+    try {
+      sealed = await _photoFile(id, part).readAsBytes();
+    } on PathNotFoundException {
+      throw const RepQueueUnreadable();
+    }
+    return cipher.open(sealed);
+  }
 
   Future<void> removePhotos(String id) => _inTurn(() => _removePhotos(id));
 

@@ -4,6 +4,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:al_mraay/core/localization/app_strings.dart';
 import 'package:al_mraay/core/services/anonymous_session_policy.dart';
 import 'package:al_mraay/core/services/app_check_bootstrap.dart';
 import 'package:al_mraay/core/services/app_check_guard.dart';
@@ -142,6 +143,17 @@ void main() {
       });
       await openRepQueueStore();
       expect(kept, ['${home.path}/rep_queue']);
+    });
+
+    test('TAG-374: a check that keeps failing says to open the app again', () {
+      for (final lang in ['ar', 'en', 'hi']) {
+        final s = AppStrings.fromLocale(lang);
+        debugDefaultTargetPlatformOverride = TargetPlatform.android;
+        final android = s.repDeviceCheckRetry;
+        debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+        expect(s.repDeviceCheckRetry, isNot(android), reason: lang);
+      }
+      expect(AppStrings.fromLocale('ar').repDeviceCheckRetry, contains('اقفل الأبلكيشن'));
     });
 
     test('nothing is asked of the system for later', () async {
