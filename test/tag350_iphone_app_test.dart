@@ -232,6 +232,15 @@ void main() {
       expect(_read('ios/Runner/Info.plist'), contains(r'<string>$(FIREBASE_URL_SCHEME)</string>'));
     });
 
+    test('the phone check comes back to every Firebase app (TAG-402)', () {
+      final scene = _read('ios/Runner/SceneDelegate.swift');
+      // The plugin asks the default app only; a new number is on another one.
+      expect(scene, contains('FirebaseApp.allApps'));
+      expect(scene, contains(r'Auth.auth(app: $0).canHandle(url)'));
+      // Any other link, such as a rep's campaign link, still reaches Flutter.
+      expect(scene, contains('super.scene(scene, openURLContexts: others)'));
+    });
+
     test('the free space question is declared to Apple', () {
       final privacy = _read('ios/Runner/PrivacyInfo.xcprivacy');
       expect(privacy, contains('NSPrivacyAccessedAPICategoryDiskSpace'));
