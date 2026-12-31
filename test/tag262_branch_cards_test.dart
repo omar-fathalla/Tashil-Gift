@@ -1,3 +1,4 @@
+import 'package:al_mraay/core/localization/app_strings.dart';
 // TAG-262: the by-branch view builds only the cards on screen, and the rest
 // still appear when scrolled to.
 import 'package:al_mraay/core/services/firebase_service.dart';
@@ -84,9 +85,11 @@ void main() {
       }
 
       await settle();
+      final tabName = AppStrings.fromLocale('ar').giftStockBranchesShortTab;
       final tab = find.descendant(
           of: find.byWidgetPredicate((w) => w is M3ConnectedButtonGroup<int>),
-          matching: find.byIcon(Icons.storefront_rounded));
+          // On a phone the tabs have short names and no icons (TAG-389).
+          matching: name == 'phone' ? find.text(tabName) : find.byIcon(Icons.storefront_rounded));
       await tester.ensureVisible(tab.first);
       await tester.pump();
       await tester.tap(tab.first);
