@@ -163,3 +163,41 @@ test("lost events: the daily run repairs them; a difference it cannot repair hid
   assert.equal((await run(db, { mode: "backfill", campaign: c.id })).different, 0);
   await same(c.id);
 });
+
+// TAG-377
+test("customers follow the receipt, and only the daily check says an older summary has them", opts, async () => {
+  const c = await campaign();
+  const shoppers = async () => {
+    const snap = await db.collection(daily.SUMMARIES).where("campaignId", "==", c.id).where("dayType", "==", "shopper").get();
+    return Object.fromEntries(snap.docs.map((d) => [d.data().branchId, Object.values(d.data().shoppers)]));
+  };
+  await c.ref(1).set(c.receipt(1, { customerPhone: "01000000001" }));
+  await c.ref(2).set(c.receipt(2, { customerPhone: "01000000001" }));
+  await c.ref(3).set(c.receipt(3));
+  assert.equal(await daily.repairCampaign(db, c.id), 3);
+  await same(c.id);
+  assert.deepEqual(await shoppers(), { ch_1: [2] });
+  await c.ref(2).update({ branch_id: "ch_2" });
+  await daily.applyReceipt(db, c.ref(2).id);
+  assert.deepEqual(await shoppers(), { ch_1: [1], ch_2: [1] });
+  await c.ref(2).update({ customerPhone: "" });
+  await daily.applyReceipt(db, c.ref(2).id);
+  assert.deepEqual(await shoppers(), { ch_1: [1] });
+
+  // As the version before this one left it: no codes, no rev on the state.
+  const parts = await db.collection(daily.PARTS).where("campaignId", "==", c.id).get();
+  await Promise.all(parts.docs.map((d) => d.ref.update({ rev: 1, "part.shopper": "" })));
+  for (const d of (await db.collection(daily.SUMMARIES).where("campaignId", "==", c.id).where("dayType", "==", "shopper").get()).docs) await d.ref.delete();
+  await db.doc(daily.SETTINGS).set({ write: true }, { merge: true });
+  await daily.stateRef(db, c.id).set({ campaignId: c.id, companySlug: c.id.toLowerCase(), kind: "state", ready: true });
+  // A receipt written meanwhile is counted by the new rule; the state still does not promise the codes.
+  await c.ref(1).update({ target_company_total: 200 });
+  await daily.applyReceipt(db, c.ref(1).id);
+  assert.equal((await daily.stateRef(db, c.id).get()).data().rev, undefined);
+  const mine = (await daily.dailyCheck(db, { wait: async () => {} })).find((r) => r.campaignId === c.id);
+  assert.deepEqual(mine.different, []);
+  const state = (await daily.stateRef(db, c.id).get()).data();
+  assert.deepEqual([state.ready, state.rev], [true, daily.REV]);
+  assert.deepEqual(await shoppers(), { ch_1: [1] });
+  await run(db, { mode: "write", on: false });
+});

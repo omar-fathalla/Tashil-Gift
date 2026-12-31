@@ -5,7 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/services/firebase_scope.dart';
 
 /// TAG-270: the codes of the rep app (`setRepBranchCode`, super admin only).
-/// TAG-317: each company has its own in every branch. A code is returned once, when it is made; nothing can read it again.
+/// TAG-317: each company has its own in every branch.
+/// The working code can be shown again (TAG-379).
 enum BranchCodeState { active, disabled, none }
 
 @immutable
@@ -50,6 +51,7 @@ class CodesBranch {
     required this.running,
     required this.phones,
     required this.activeCodes,
+    required this.canShow,
   });
 
   final String id;
@@ -64,6 +66,9 @@ class CodesBranch {
 
   /// More than one: two documents of one branch each kept a working code.
   final int activeCodes;
+
+  /// False for a code made before TAG-379 until a phone signs in with it.
+  final bool canShow;
 }
 
 @immutable
@@ -74,6 +79,7 @@ class BranchCodes {
     required this.chainId,
     required this.companies,
     required this.companySlug,
+    required this.campaigns,
     required this.rows,
   });
 
@@ -81,6 +87,7 @@ class BranchCodes {
     defaultChainId: json['defaultChainId'] as String?,
     chainId: '${json['chainId'] ?? ''}',
     companySlug: '${json['companySlug'] ?? ''}',
+    campaigns: [...(json['campaigns'] as List? ?? const []).cast<String>()],
     companies: [
       for (final c in (json['companies'] as List).cast<Map<dynamic, dynamic>>())
         CodesCompany(
@@ -107,6 +114,7 @@ class BranchCodes {
           running: r['running'] == true,
           phones: (r['phones'] as num).toInt(),
           activeCodes: (r['activeCodes'] as num).toInt(),
+          canShow: r['canShow'] == true,
         ),
     ],
   );
@@ -120,6 +128,9 @@ class BranchCodes {
   /// The chain and the company that [rows] belong to.
   final String chainId;
   final String companySlug;
+
+  /// The company's running campaigns in this chain.
+  final List<String> campaigns;
   final List<CodesBranch> rows;
 }
 
@@ -167,6 +178,18 @@ class BranchCodesService {
     }),
   );
 
+  /// The working code again; the server records who asked.
+  Future<NewBranchCode> show(
+    String branchId, {
+    required String companySlug,
+  }) async => _code(
+    await _ask({
+      'action': 'show',
+      'branchId': branchId,
+      'companySlug': companySlug,
+    }),
+  );
+
   Future<({List<NewBranchCode> codes, int failed})> createMissing(
     String chainId, {
     required String companySlug,
@@ -190,6 +213,22 @@ class BranchCodesService {
     'branchId': branchId,
     'companySlug': companySlug,
   });
+
+  /// Every working code of the company in the chain; the phones on them leave.
+  Future<({int stopped, int failed})> disableAll(
+    String chainId, {
+    required String companySlug,
+  }) async {
+    final json = await _ask({
+      'action': 'disableAll',
+      'chainId': chainId,
+      'companySlug': companySlug,
+    });
+    return (
+      stopped: (json['stopped'] as num).toInt(),
+      failed: (json['failed'] as num).toInt(),
+    );
+  }
 
   Future<void> setDefaultChain(String chainId) =>
       _ask({'action': 'setDefaultChain', 'chainId': chainId});

@@ -8,6 +8,7 @@ import '../../../core/services/company_gifts_service.dart';
 import '../../../core/services/daily_sales_aggregation_service.dart';
 import '../../../core/utils/store_code_branch_resolver.dart';
 import '../../admin/domain/event_model.dart';
+import '../../admin/domain/retail_chain_model.dart';
 
 /// TAG-193: one branch of the company, as the brand portal's branch picker
 /// shows it.
@@ -130,6 +131,40 @@ class PortalBranchIndex {
   final Map<PortalBranchOption, PortalBranchOption> _companyMemo = {};
 
   static bool usesWholeChain(EventModel e) => e.isAllBranches || e.branchNames.every((n) => n.trim().isEmpty);
+
+  /// The chains a campaign's `retailChainId` names (it can hold several).
+  static List<String> chainIdsOf(String key) =>
+      key.split(RegExp(r'[,،]')).map((s) => s.trim()).where((s) => s.isNotEmpty).take(30).toList();
+
+  /// A chain's branch under the display name the campaign editor saves in
+  /// `branchNames`; null when it has no name.
+  static PortalBranchOption? chainOption({required String id, required String branchName, required String city}) {
+    final name = branchName.trim(), place = city.trim();
+    if (name.isEmpty) return null;
+    final display = place.isNotEmpty && !name.contains(place) && !name.contains('(') ? '$name ($place)' : name;
+    return PortalBranchOption(id: id, name: display);
+  }
+
+  /// `chainBranches` for [build] out of [branches] already in memory. A chain
+  /// with no branch there stays out of the map: its list is not known yet.
+  static Map<String, List<PortalBranchOption>> chainBranchesFrom(
+    Iterable<EventModel> events,
+    Iterable<BranchModel> branches,
+  ) {
+    final out = <String, List<PortalBranchOption>>{};
+    for (final e in events.where(usesWholeChain)) {
+      final key = e.retailChainId.trim();
+      if (key.isEmpty || out.containsKey(key)) continue;
+      final ids = chainIdsOf(key).toSet();
+      final options = [
+        for (final b in branches)
+          if (ids.contains(b.retailChainId.trim()))
+            ?chainOption(id: b.id, branchName: b.branchName, city: b.city),
+      ];
+      if (options.isNotEmpty) out[key] = options;
+    }
+    return out;
+  }
 
   static String signatureOf(Iterable<EventModel> events, Map<String, List<PortalBranchOption>> chainBranches) {
     final b = StringBuffer();

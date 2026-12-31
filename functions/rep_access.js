@@ -8,7 +8,7 @@
  *  repAccess           `activate` (branch + code) links the phone's anonymous
  *                      uid to the code; `status` says if it still is.
  *  setRepBranchCode    super_admin only: status / create / createMissing /
- *                      disable / setDefaultChain.
+ *                      show / disable / disableAll / setDefaultChain.
  *
  * A code names the phone and lets us switch it off. It gives no extra access
  * and never decides a receipt's branch, acceptance, stock or gift.
@@ -18,15 +18,17 @@
  *
  * Collections (no client access at all, not even staff):
  *  rep_branch_access/{branchId}__{companySlug}
- *                          branchId, companySlug, codeHmac, codeVersion,
- *                          sessionEpoch, status active | disabled | replaced.
+ *                          branchId, companySlug, codeHmac, codeSealed,
+ *                          codeVersion, sessionEpoch, status active | disabled | replaced.
  *                          A doc without companySlug (before TAG-317) is nobody's.
  *  rep_device_links/{uid}  accessId, branchId, companySlug, sessionEpoch,
  *                          lastSeenAt, expireAt (TTL)
+ *  rep_code_views/{id}     TAG-379: who saw a code again, and when (no code)
  *  rep_app_config/sign_in  defaultChainId
  *
- * The raw code is returned once by create/createMissing. It is never stored
- * and never logged.
+ * The raw code is returned by create/createMissing, and by show (TAG-379) from
+ * codeSealed: AES-256-GCM under a key derived from REP_CODE_SECRET, which is
+ * not in Firestore. It is never stored in the clear and never logged.
  */
 const crypto = require("node:crypto");
 const net = require("node:net");
@@ -40,6 +42,7 @@ const {
 
 const ACCESS = "rep_branch_access";
 const LINKS = "rep_device_links";
+const VIEWS = "rep_code_views";
 const CONFIG = "rep_app_config";
 const CONFIG_ID = "sign_in";
 
@@ -57,7 +60,7 @@ const BRANCH_WARN_EVERY = 20; // wrong codes on one branch in an hour, log only
 const BRANCH_WARN_WINDOW_MS = 60 * MINUTE;
 
 const CODE_LENGTH = 8;
-const CREATE_PARALLEL = 5;
+const WRITE_PARALLEL = 5;
 const IN_MAX = 30; // values in one Firestore `in` filter
 
 const s = (v) => (v == null ? "" : String(v).trim());
@@ -90,6 +93,32 @@ const formatCode = (code) => `${code.slice(0, 4)} ${code.slice(4)}`;
 function codeHmac(secret, branchId, slug, code) {
   if (!secret) throw new HttpsError("internal", "Sign-in is not configured.");
   return crypto.createHmac("sha256", secret).update(`${branchId}|${slug}|${code}`).digest("hex");
+}
+
+const sealKey = (secret) =>
+  Buffer.from(crypto.hkdfSync("sha256", secret, "", "tashil-rep-code-seal-v1", 32));
+/** The doc and version a sealed code belongs to: it opens nowhere else. */
+const sealAad = (d) => Buffer.from(`${d.branchId}|${d.companySlug}|${Number(d.codeVersion) || 0}`);
+
+/** [code] of the access doc [d], encrypted: "iv.tag.text" in base64url. */
+function sealCode(secret, d, code) {
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv("aes-256-gcm", sealKey(secret), iv).setAAD(sealAad(d));
+  const text = Buffer.concat([cipher.update(code, "utf8"), cipher.final()]);
+  return [iv, cipher.getAuthTag(), text].map((b) => b.toString("base64url")).join(".");
+}
+
+/** The code sealed in the access doc [d]; "" when there is none or it does not open. */
+function openCode(secret, d) {
+  const [iv, tag, text] = s(d.codeSealed).split(".").map((p) => Buffer.from(p, "base64url"));
+  if (!iv || iv.length !== 12 || !tag || tag.length !== 16 || !text) return "";
+  try {
+    const box = crypto.createDecipheriv("aes-256-gcm", sealKey(secret), iv, { authTagLength: 16 })
+      .setAAD(sealAad(d)).setAuthTag(tag);
+    return normalizeCode(Buffer.concat([box.update(text), box.final()]).toString("utf8"));
+  } catch {
+    return ""; // the secret was changed
+  }
 }
 
 function sameHmac(a, b) {
@@ -150,7 +179,7 @@ const ofCompany = (a) => !!s(a.data.branchId) && !!s(a.data.companySlug);
 
 /** Every code doc: [{id, data}]. */
 async function readAccess(db) {
-  const list = await readAll(db, ACCESS, ["branchId", "companySlug", "status", "sessionEpoch"]);
+  const list = await readAll(db, ACCESS, ["branchId", "companySlug", "status", "sessionEpoch", "codeSealed"]);
   return list.filter(ofCompany);
 }
 
@@ -206,6 +235,7 @@ function runningCampaigns(branches, events) {
       id,
       slug,
       name: s(d.targetCompany),
+      title: s(d.eventName),
       keys: new Set(branchesForEvent(branches, {
         retailChainId: d.retailChainId,
         branchIds: Array.isArray(d.branchIds) ? d.branchIds : [],
@@ -449,6 +479,8 @@ async function activate(db, request, uid, { secret, now }) {
         sessionEpoch: Number(hit.data.sessionEpoch) || 0,
         ...linkTimes(now),
       });
+      // A code of before TAG-379: from now on the super admin can see it.
+      if (!hit.data.codeSealed) tx.update(hit.ref, { codeSealed: sealCode(secret, hit.data, code) });
       return hit.data.companySlug;
     });
   }
@@ -552,10 +584,13 @@ async function adminStatus(db, data, now) {
       running: mineOnly.some((c) => runsIn(c, g)),
       phones: counts.reduce((a, b) => a + b, 0),
       activeCodes: docs.filter((a) => a.data.status === "active").length,
+      canShow: docs.some((a) => a.data.status === "active" && !!a.data.codeSealed),
     };
   }));
   rows.sort((a, b) => byName(a.name, b.name));
-  return { defaultChainId, chains: list, chainId, companies, companySlug, rows };
+  // Names only: the page shows what the codes are for before making them.
+  const running = mineOnly.filter((c) => c.title && mine.some((g) => runsIn(c, g))).map((c) => c.title);
+  return { defaultChainId, chains: list, chainId, companies, companySlug, campaigns: running, rows };
 }
 
 /** The company the page works on; its codes only are touched. */
@@ -595,14 +630,18 @@ async function writeCode(db, group, slug, { secret, by, now, signOutAll, onlyMis
     const epoch = (d) => (Number(d.sessionEpoch) || 0) + (signOutAll ? 1 : 0);
     for (const a of docs) {
       if (a.id === mineId) continue;
-      tx.update(a.ref, { status: "replaced", sessionEpoch: epoch(a.data), ...stamp });
+      tx.update(a.ref, { status: "replaced", codeSealed: null, sessionEpoch: epoch(a.data), ...stamp });
     }
     const mine = docs.find((a) => a.id === mineId);
-    tx.set(db.collection(ACCESS).doc(mineId), {
+    const id = {
       branchId: chosenId,
       companySlug: slug,
-      codeHmac: codeHmac(secret, chosenId, slug, code),
       codeVersion: (mine ? Number(mine.data.codeVersion) || 0 : 0) + 1,
+    };
+    tx.set(db.collection(ACCESS).doc(mineId), {
+      ...id,
+      codeHmac: codeHmac(secret, chosenId, slug, code),
+      codeSealed: sealCode(secret, id, code),
       sessionEpoch: mine ? epoch(mine.data) : 0,
       status: "active",
       ...stamp,
@@ -645,27 +684,84 @@ async function createMissing(db, data, ctx) {
       }
     }
   };
-  await Promise.all(Array.from({ length: CREATE_PARALLEL }, worker));
+  await Promise.all(Array.from({ length: WRITE_PARALLEL }, worker));
   codes.sort((a, b) => byName(a.name, b.name));
   return { codes, failed };
 }
 
-async function disable(db, data, { by, now }) {
+/** TAG-379: the working code again. Who asked is written in the same
+ * transaction, so no code leaves without its record. */
+async function show(db, data, { secret, by, now }) {
   const slug = cleanSlug(data.companySlug);
   if (!slug) throw new HttpsError("invalid-argument", "companySlug is required.");
   const group = await findGroup(db, data.branchId);
-  await db.runTransaction(async (tx) => {
-    for (const a of await readGroupAccess(tx, db, group)) {
-      if (a.data.companySlug !== slug) continue;
+  const code = await db.runTransaction(async (tx) => {
+    const docs = (await readGroupAccess(tx, db, group))
+      .filter((a) => a.data.companySlug === slug && a.data.status === "active")
+      .sort((a, b) => Number(b.data.branchId === group.chosen.id) - Number(a.data.branchId === group.chosen.id));
+    for (const a of docs) {
+      const opened = openCode(secret, a.data);
+      if (!opened) continue;
+      tx.set(db.collection(VIEWS).doc(), {
+        by, at: new Date(now), branchId: a.data.branchId, companySlug: slug,
+        codeVersion: Number(a.data.codeVersion) || 0,
+      });
+      return opened;
+    }
+    return "";
+  });
+  if (!code) throw new HttpsError("not-found", "الكود ده مش محفوظ. هيظهر بعد أول دخول بيه، أو اعمل كود جديد.");
+  return { branchId: group.chosen.id, name: s(group.chosen.data.branchName), code: formatCode(code) };
+}
+
+/** Stops the codes of [slug] in [group] and signs their phones out; false when
+ * [onlyActive] and none works any more. */
+function stopGroup(db, group, slug, { by, now, onlyActive = false }) {
+  return db.runTransaction(async (tx) => {
+    const docs = (await readGroupAccess(tx, db, group)).filter((a) => a.data.companySlug === slug);
+    if (onlyActive && codeState(docs) !== "active") return false;
+    for (const a of docs) {
       tx.update(a.ref, {
         status: "disabled",
+        codeSealed: null,
         sessionEpoch: (Number(a.data.sessionEpoch) || 0) + 1,
         updatedAt: new Date(now),
         updatedBy: by,
       });
     }
+    return true;
   });
+}
+
+async function disable(db, data, ctx) {
+  const slug = cleanSlug(data.companySlug);
+  if (!slug) throw new HttpsError("invalid-argument", "companySlug is required.");
+  await stopGroup(db, await findGroup(db, data.branchId), slug, ctx);
   return { ok: true };
+}
+
+/** TAG-380: every working code of one company in one chain. */
+async function disableAll(db, data, ctx) {
+  const slug = cleanSlug(data.companySlug);
+  const chainId = cleanId(data.chainId);
+  if (!slug || !chainId) throw new HttpsError("invalid-argument", "chainId and companySlug are required.");
+  const [branches, access] = await Promise.all([readBranches(db), readAccess(db)]);
+  const todo = branchGroups(branches).filter((g) => lower(g.chosen.data.retailChainId) === lower(chainId)
+    && codeState(accessOf(g, access, slug)) === "active");
+  let stopped = 0;
+  let failed = 0;
+  const worker = async () => {
+    for (let g = todo.shift(); g; g = todo.shift()) {
+      try {
+        if (await stopGroup(db, g, slug, { ...ctx, onlyActive: true })) stopped++;
+      } catch (e) {
+        failed++;
+        logger.error("rep branch code not stopped", { branchId: g.chosen.id, code: e && e.code });
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: WRITE_PARALLEL }, worker));
+  return { stopped, failed };
 }
 
 async function setDefaultChain(db, data, { by, now }) {
@@ -696,7 +792,9 @@ async function setRepBranchCodeHandler(db, request, { secret, now = Date.now(), 
       break;
     }
     case "createMissing": result = await createMissing(db, data, ctx); break;
+    case "show": result = await show(db, data, ctx); break;
     case "disable": result = await disable(db, data, ctx); break;
+    case "disableAll": result = await disableAll(db, data, ctx); break;
     case "setDefaultChain": result = await setDefaultChain(db, data, ctx); break;
     default: throw new HttpsError("invalid-argument", "Unknown action.");
   }
@@ -706,12 +804,13 @@ async function setRepBranchCodeHandler(db, request, { secret, now = Date.now(), 
     branchId: cleanId(data.branchId) || null, chainId: cleanId(data.chainId) || null,
     companySlug: cleanSlug(data.companySlug) || null,
     signOutAll: data.signOutAll === true,
+    ...(data.action === "disableAll" ? result : {}),
   });
   return result;
 }
 
 module.exports = {
-  ACCESS, LINKS, CONFIG, CONFIG_ID, UID_MAX, IP_MAX, IP_DAY_MAX,
+  ACCESS, LINKS, VIEWS, CONFIG, CONFIG_ID, UID_MAX, IP_MAX, IP_DAY_MAX,
   normalizeCode, ipBucket, branchGroups, codeGroupKey,
   repSignInDirectoryHandler, repAccessHandler, setRepBranchCodeHandler,
 };

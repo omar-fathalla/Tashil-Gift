@@ -529,6 +529,15 @@ class CompanyGiftsService {
   /// Strips parenthetical governorates (e.g. "(الإسكندرية)", "(القاهرة)"), retail chain prefixes,
   /// and "فرع", while preserving all Arabic characters without destructive ASCII regexes.
   static String normalizeBranchToken(String raw) {
+    // A few hundred branch names are compared thousands of times when a
+    // branch index is built for all campaigns (TAG-341).
+    if (_branchTokens.length > 5000) _branchTokens.clear();
+    return _branchTokens.putIfAbsent(raw, () => _branchToken(raw));
+  }
+
+  static final _branchTokens = <String, String>{};
+
+  static String _branchToken(String raw) {
     var s = raw
         .toLowerCase()
         .replaceAll(RegExp(r'[\u064B-\u065F\u0670\u0640]'), '')
