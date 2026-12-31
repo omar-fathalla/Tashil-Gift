@@ -28,6 +28,11 @@ void main() {
       expect(kPeopleAccountsEnabled, isFalse);
     });
 
+    test('agency accounts in the app: on in dev only (TAG-370)', () {
+      expect(kAgencyAccountsEnabled, kIsDevEnv);
+      expect(kAgencyAccountsEnabled, isFalse);
+    });
+
     test('parse accepts only known values', () {
       expect(parseAppEnvironment(''), AppEnvironment.prod);
       expect(parseAppEnvironment('prod'), AppEnvironment.prod);
