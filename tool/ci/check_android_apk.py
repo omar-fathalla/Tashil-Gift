@@ -52,6 +52,14 @@ def problems(permissions, manifest, network, package):
     return out, sorted(names)
 
 
+def network_config_path(resources):
+    """A release build shortens the names of the files under res/ (TAG-399)."""
+    m = re.search(r"^\s*resource \S+ xml/network_security_config\n.*?\(file\) (\S+)", resources, re.M)
+    if not m:
+        sys.exit("::error::xml/network_security_config is not in the APK")
+    return m.group(1)
+
+
 def aapt2():
     sdk = os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT") or ""
     tools = glob.glob(os.path.join(sdk, "build-tools", "*", "aapt2"))
@@ -73,7 +81,7 @@ def main():
     bad, names = problems(
         dump("permissions"),
         dump("xmltree", "--file", "AndroidManifest.xml"),
-        dump("xmltree", "--file", "res/xml/network_security_config.xml"),
+        dump("xmltree", "--file", network_config_path(dump("resources"))),
         args.package,
     )
     print(f"{args.package}: {os.path.getsize(args.apk) / 1e6:.1f} MB, permissions:")
