@@ -265,6 +265,27 @@ void main() {
     expect(find.text('4 هدايا'), findsOneWidget);
   });
 
+  testWidgets('TAG-390: given: a failure is asked again when the net is back', (t) async {
+    _answer = (_) async => throw StateError('no net');
+    final event = _event(_campaign());
+    final stock = ValueNotifier<RepStockNow>((events: [event], confirmed: false));
+    await _open(t, home: _page(stock));
+    await _tap(t, 'المنصرف');
+    expect(find.text('مش قادرين نجيب سجل الصرف دلوقتي'), findsOneWidget);
+    _answer = (_) async => _spend({'مج': 4});
+    final before = _asked.length;
+    stock.value = (events: [event], confirmed: true);
+    await _settle(t);
+    await t.pump(const Duration(seconds: 2));
+    await _settle(t);
+    expect(find.text('4 هدايا'), findsOneWidget);
+    // Told twice that the server is there: one question.
+    stock.value = (events: [event], confirmed: true);
+    await _settle(t);
+    await t.pump(const Duration(seconds: 2));
+    expect(_asked.length, before + 1);
+  });
+
   testWidgets('given: a gift handed out while the page is open updates it', (t) async {
     final stock = ValueNotifier<RepStockNow>((events: [_event(_campaign())], confirmed: true));
     await _open(t, home: _page(stock));

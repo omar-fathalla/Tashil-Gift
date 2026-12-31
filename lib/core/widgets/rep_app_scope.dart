@@ -11,3 +11,13 @@ class RepAppScope extends InheritedWidget {
   @override
   bool updateShouldNotify(RepAppScope oldWidget) => false;
 }
+
+extension RepAppAnimation on AnimationController {
+  /// TAG-387: in the rep app an endless effect stops after [count] runs, so a
+  /// page left open draws nothing. The web keeps it running. Call it from
+  /// `didChangeDependencies`; an effect that has started is left alone.
+  void repeatInApp(BuildContext context, {required int count, bool reverse = false}) {
+    if (isAnimating || value != lowerBound) return;
+    repeat(reverse: reverse, count: RepAppScope.of(context) ? count : null);
+  }
+}
