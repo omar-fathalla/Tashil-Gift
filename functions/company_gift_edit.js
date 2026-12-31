@@ -18,10 +18,13 @@ const { normalizePrizeText } = require("./security_functions")._testing;
 const { readUsed, takeUsedOff, clearUsed } = require("./stock_used");
 const { assertAdmin } = require("./receipt_delete");
 const { syncAvailable } = require("./branch_allocations");
+const { campaignWindow } = require("./campaign_eligibility");
 
 const EVENT_FIELDS = ["companySlug", "eventName", "isActive", "startDate", "endDate", "allocatedPrizes", "promotionalRules"];
 /** Removed rows kept in the stock log, so that the old balances can be read back. */
 const MAX_LOGGED_ROWS = 400;
+
+const GIFT_IN_STARTED_CAMPAIGN = "gift_in_started_campaign";
 
 const s = (v) => (v === undefined || v === null ? "" : String(v)).trim();
 const num = (v) => Number(v) || 0;
@@ -199,7 +202,30 @@ async function updateGift(db, { giftId, change }) {
   }, { maxAttempts: 10 });
 }
 
-async function deleteGift(db, { giftId, uid, performedBy = "" }) {
+/**
+ * TAG-364: a campaign that has opened, running or over, can have handed the gift
+ * out. Its rows are the only place the reports read the allocation from, so the
+ * gift stays while it is in one. Not certain that it has not opened: it has.
+ */
+function hasOpened(event, nowMs) {
+  const { opensAtMs } = campaignWindow(event);
+  return opensAtMs == null || opensAtMs <= nowMs;
+}
+
+function refuseOpened(plans, nowMs) {
+  const opened = plans.filter((p) => hasOpened(p.data, nowMs) || p.pending.length > 0 ||
+    // Its dates were moved after gifts went out.
+    p.result.removed.some((row) => num(row.remainingQuantity) < num(row.allocatedQuantity)));
+  if (!opened.length) return;
+  const names = opened.map((p) => `«${s(p.data.eventName) || p.doc.id}»`);
+  const more = names.length > 5 ? ` و${names.length - 5} كمان` : "";
+  throw new HttpsError("failed-precondition",
+    `الهدية دي مستخدمة في حملة بدأت: ${names.slice(0, 5).join("، ")}${more}. مسحها كان هيشيل رصيدها واللي اتصرف منها من التقارير. ` +
+    "لو عايز توقف صرفها، خلّي رصيدها صفر من شاشة أرصدة الفروع.",
+    { reason: GIFT_IN_STARTED_CAMPAIGN, campaigns: opened.map((p) => p.doc.id).slice(0, 50) });
+}
+
+async function deleteGift(db, { giftId, uid, performedBy = "", nowMs = Date.now() }) {
   const ref = db.collection("company_gifts").doc(giftId);
   const result = await db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
@@ -208,6 +234,7 @@ async function deleteGift(db, { giftId, uid, performedBy = "" }) {
     const gift = storedGift(snap);
     const docs = await campaignsOf(db, tx, gift);
     const plans = await planEvents(db, tx, docs, (data) => removeGiftFrom(data, gift));
+    refuseOpened(plans, nowMs);
 
     for (const p of plans) {
       // TAG-100 / TAG-115: a campaign with no rule left gives gifts without a
@@ -296,5 +323,6 @@ async function deleteCompanyGiftHandler(db, request) {
 }
 
 module.exports = {
-  updateCompanyGiftHandler, deleteCompanyGiftHandler, updateGift, deleteGift, editGiftIn, removeGiftFrom,
+  updateCompanyGiftHandler, deleteCompanyGiftHandler, updateGift, deleteGift, editGiftIn, removeGiftFrom, hasOpened,
+  GIFT_IN_STARTED_CAMPAIGN,
 };

@@ -714,8 +714,8 @@ class _CompanyGiftsScreenState extends ConsumerState<CompanyGiftsScreen> {
           ),
           content: Text(
             isAr
-                ? 'هل أنت متأكد من رغبتك في حذف هذا الصنف من الكتالوج المعتمد؟ سيتم مسح مخصصاته من الفعاليات التابعة للشركة.'
-                : 'Are you sure you want to delete this item from the master catalog? All related campaign allocations will be removed.',
+                ? 'هل أنت متأكد من رغبتك في حذف هذا الصنف من الكتالوج المعتمد؟ هيتشال كمان من الحملات اللي لسه ما بدأتش. لو مستخدم في حملة بدأت، مش هيتحذف.'
+                : 'Are you sure you want to delete this item from the master catalog? It also leaves campaigns that have not started. If a started campaign uses it, it is not deleted.',
             style: adminText(context, color: colorScheme.onSurfaceVariant),
           ),
           actions: [

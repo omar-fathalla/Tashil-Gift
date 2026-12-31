@@ -32,6 +32,8 @@ const catalog = () => ({
   "company_gifts/card": { companySlug: "devco-choco", giftName: card, totalQuantity: 10, availableQuantity: 10 },
 });
 const event = (fields) => ({ companySlug: "devco-choco", eventName: "حملة", isActive: true, stockRev: 3, ...fields });
+// TAG-364: only a campaign that has not opened lets its gift go.
+const later = (fields) => event({ startDate: new Date(Date.now() + 5 * 86400000), ...fields });
 const waiting = (key, n, entry, bucket = "b_a") => ({ bucket, units: n, sinceMs: 1, used: { [key]: { n, ...entry } } });
 const movements = (db) => [...db.store].filter(([k]) => k.startsWith("gift_stock_movements/")).map(([, v]) => v);
 
@@ -130,13 +132,11 @@ test("picture: added and removed; saving the same values does not write the camp
   assert.equal("promotionalRules" in db.store.get("events/e1"), false, "a field the campaign lacks is not created");
 });
 
-test("delete: other rows keep their waiting counts, and the log keeps what was removed", async () => {
+test("delete: the other gift stays as it was, and the log keeps what was removed", async () => {
   const db = fakeDb({
     ...catalog(),
-    "events/live": event({ allocatedPrizes: [row("card", card, "a"), row("qa06", qa, "a", 4)],
+    "events/live": later({ allocatedPrizes: [row("card", card, "a", 8), row("qa06", qa, "a")],
       promotionalRules: [rule("r", [link("card", card), link("qa06", qa)])] }),
-    "events/live/stock_used/b_a": { bucket: "b_a", units: 3, sinceMs: 1, used: {
-      "g:card#0": { n: 2, giftId: "card", branchId: "a" }, "g:qa06#0": { n: 1, giftId: "qa06", branchId: "a" } } },
   });
   const r = await remove(db, { giftId: "qa06" });
   assert.deepStrictEqual(r, { ok: true, deleted: true, campaigns: ["live"], stopped: [] });
@@ -148,7 +148,7 @@ test("delete: other rows keep their waiting counts, and the log keeps what was r
   assert.equal(db.store.has("company_gifts/qa06"), false);
   const [m] = movements(db);
   assert.equal(m.movementType, "gift_deleted");
-  assert.deepStrictEqual(m.removedRows, [{ eventId: "live", branchId: "a", branchName: "فرع a", allocatedQuantity: 10, remainingQuantity: 3 }]);
+  assert.deepStrictEqual(m.removedRows, [{ eventId: "live", branchId: "a", branchName: "فرع a", allocatedQuantity: 10, remainingQuantity: 10 }]);
   // Twice (two tabs): nothing more is written.
   assert.deepStrictEqual(await remove(db, { giftId: "qa06" }), { ok: true, deleted: false, campaigns: [], stopped: [] });
   assert.equal(movements(db).length, 1);
@@ -157,9 +157,9 @@ test("delete: other rows keep their waiting counts, and the log keeps what was r
 test("delete: the last rule losing its last gift stops the campaign, marked paused by the admin (TAG-115)", async () => {
   const db = fakeDb({
     ...catalog(),
-    "events/only": event({ promotionalRules: [rule("r", [link("qa06", qa)])], allocatedPrizes: [row("qa06", qa)] }),
-    "events/two": event({ promotionalRules: [rule("r", [link("qa06", qa)]), rule("c", [link("card", card)])] }),
-    "events/ruleFree": event({ allocatedPrizes: [row("qa06", qa), row("card", card)] }),
+    "events/only": later({ promotionalRules: [rule("r", [link("qa06", qa)])], allocatedPrizes: [row("qa06", qa)] }),
+    "events/two": later({ promotionalRules: [rule("r", [link("qa06", qa)]), rule("c", [link("card", card)])] }),
+    "events/ruleFree": later({ allocatedPrizes: [row("qa06", qa), row("card", card)] }),
   });
   const r = await remove(db, { giftId: "qa06" });
   assert.deepStrictEqual(r.stopped, ["only"]);
@@ -170,6 +170,45 @@ test("delete: the last rule losing its last gift stops the campaign, marked paus
     assert.equal(db.store.get(`events/${id}`).isActive, true);
     assert.equal("statusReason" in db.store.get(`events/${id}`), false);
   }
+});
+
+test("TAG-364: a gift of a campaign that has started, running or over, is not deleted, and nothing changes", async () => {
+  const day = 86400000, at = (d) => new Date(Date.now() + d * day);
+  const used = { allocatedPrizes: [row("qa06", qa, "a")] };
+  const started = {
+    running: event({ ...used, startDate: at(-3), endDate: at(3) }),
+    today: event({ ...used, startDate: new Date() }),
+    over: event({ ...used, isActive: false, startDate: at(-30), endDate: at(-9) }),
+    noDates: event(used),
+    onlyInRule: event({ startDate: at(-3), promotionalRules: [rule("r", [link("qa06", qa), link("card", card)])] }),
+    onlyAChoice: event({ startDate: at(-3), promotionalRules: [{ id: "c", rewardOptions: [link("qa06", qa), link("card", card)] }] }),
+    byName: event({ startDate: at(-3), allocatedPrizes: [row("", qa, "a")] }),
+    movedLater: later({ allocatedPrizes: [row("qa06", qa, "a", 9)] }),
+  };
+  for (const [id, data] of Object.entries(started)) {
+    const db = fakeDb({ ...catalog(), [`events/${id}`]: { ...data, eventName: `حملة ${id}` }, "events/next": later(used) });
+    const before = JSON.stringify([...db.store]);
+    await assert.rejects(() => remove(db, { giftId: "qa06" }), (e) => {
+      assert.equal(e.code, "failed-precondition", id);
+      assert.deepStrictEqual(e.details, { reason: "gift_in_started_campaign", campaigns: [id] });
+      assert.match(e.message, new RegExp(`«حملة ${id}».*أرصدة الفروع`));
+      return true;
+    });
+    assert.equal(JSON.stringify([...db.store]), before, id);
+  }
+  const waits = fakeDb({ ...catalog(), "events/w": later(used),
+    "events/w/stock_used/b_a": waiting("g:qa06#0", 1, { giftId: "qa06", branchId: "a" }) });
+  await assert.rejects(() => remove(waits, { giftId: "qa06" }), { code: "failed-precondition" });
+
+  const many = fakeDb({ ...catalog(), ...Object.fromEntries([1, 2, 3, 4, 5, 6, 7].map((n) => [`events/m${n}`, event({ ...used, eventName: `م${n}` })])) });
+  await assert.rejects(() => remove(many, { giftId: "qa06" }), /«م5» و2 كمان/);
+});
+
+test("TAG-364: a gift in no campaign, or only beside one that started without it, is deleted", async () => {
+  const db = fakeDb({ ...catalog(), "events/running": event({ startDate: new Date(0), allocatedPrizes: [row("card", card, "a"), row("other", qa)] }),
+    "events/foreign": event({ companySlug: "other-co", allocatedPrizes: [row("", qa)] }) });
+  assert.deepStrictEqual(await remove(db, { giftId: "qa06" }), { ok: true, deleted: true, campaigns: [], stopped: [] });
+  assert.equal(db.store.get("events/running").stockRev, 3);
 });
 
 test("admins only, and bad input is refused before anything is read", async () => {
