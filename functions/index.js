@@ -691,3 +691,14 @@ exports.cleanupReceiptInbox = onSchedule(
     if (totals.scanned || totals.photos) console.log(JSON.stringify({ fn: "cleanupReceiptInbox", ...totals }));
   },
 );
+
+// TAG-366: customer names, phones and receipt photos go 12 months after their
+// campaign ended. Does nothing until privacy_cleanup/_switch turns it on.
+const { runCustomerDataCleanup } = require("./customer_data_cleanup");
+exports.cleanupCustomerData = onSchedule(
+  { region: "us-central1", schedule: "50 3 * * *", timeZone: "Africa/Cairo", memory: "512MiB", timeoutSeconds: 900, maxInstances: 1 },
+  async () => {
+    const totals = await runCustomerDataCleanup({ db, bucket: admin.storage().bucket() });
+    if (totals.mode !== "off") console.log(JSON.stringify({ fn: "cleanupCustomerData", ...totals }));
+  },
+);
