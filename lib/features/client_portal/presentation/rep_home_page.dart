@@ -12,6 +12,7 @@ import '../../app_account/domain/account_models.dart';
 import '../../app_account/presentation/account_choices.dart';
 import '../../app_account/presentation/account_sign_in_form.dart';
 import '../../company_portal/domain/portal_branch_filter.dart';
+import '../domain/branch_logs.dart';
 import '../domain/campaign_load_state.dart';
 import '../domain/rep_access.dart';
 import '../domain/rep_app_host.dart';
@@ -144,6 +145,7 @@ class _RepHomePageState extends ConsumerState<RepHomePage> {
       _loading = false;
     });
     _queue?.signedInCompany = _company?.slug;
+    if (!_signedIn) _forgetLogs();
     unawaited(_checkUpdate());
     if (_signedIn) unawaited(_askStatus());
     unawaited(_followLink());
@@ -163,6 +165,10 @@ class _RepHomePageState extends ConsumerState<RepHomePage> {
     if (slug == null || slug.toLowerCase() == _entry?.slug) return;
     _open(RepEntry(slug: slug.toLowerCase()), slug);
   });
+
+  /// TAG-383: the receipts lists kept on the phone are of one sign-in: they go
+  /// with it, and with another branch or company.
+  void _forgetLogs() => _keep(ref.read(branchLogsProvider)?.clear() ?? Future.value());
 
   // --- Branch sign-in (TAG-270) ---
 
@@ -210,6 +216,9 @@ class _RepHomePageState extends ConsumerState<RepHomePage> {
     final open = _entry == null && _companies == null && !_wantsList;
     final campaigns = {for (final c in access.companies) c.slug: c.campaignIds};
     _tellSource(access.branch!, campaigns);
+    if (_branch?.id != access.branch!.id || (_company != null && _company!.slug != access.company?.slug)) {
+      _forgetLogs();
+    }
     _queue?.signedInCompany = access.company?.slug;
     setState(() {
       _branch = access.branch;
@@ -242,6 +251,7 @@ class _RepHomePageState extends ConsumerState<RepHomePage> {
     final branch = access.branch!;
     _session++;
     _closeTimer?.cancel();
+    _forgetLogs();
     // Another code is of another branch or company.
     await _tryKeep(_store.clear());
     await _tryKeep(
@@ -297,6 +307,7 @@ class _RepHomePageState extends ConsumerState<RepHomePage> {
     final branch = _branch;
     _session++;
     _source?.signedOut();
+    _forgetLogs();
     _queue?.signedInCompany = null;
     _closeTimer?.cancel();
     setState(() {

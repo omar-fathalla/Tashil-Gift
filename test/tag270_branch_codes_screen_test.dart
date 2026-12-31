@@ -2,6 +2,7 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:al_mraay/core/localization/app_strings.dart';
 import 'package:al_mraay/core/services/firebase_service.dart';
 import 'package:al_mraay/core/theme/app_theme.dart';
 import 'package:al_mraay/features/admin/data/branch_codes_service.dart';
@@ -19,6 +20,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 class _Server {
   final calls = <Map<String, Object?>>[];
   Object? error;
+  int failedStops = 0;
   String defaultChain = 'fathalla';
   final rows = <String, List<Object>>{
     'سموحة': ['active', 3, 1],
@@ -52,6 +54,7 @@ class _Server {
           ],
           'chainId': chain,
           'companySlug': company,
+          'campaigns': [if (company == 'acme') 'مهرجان أ'],
           'companies': [
             {'slug': 'acme', 'name': 'شركة أ', 'running': true},
             {'slug': 'beta', 'name': 'شركة ب', 'running': false},
@@ -76,6 +79,11 @@ class _Server {
       case 'disable':
         rows[data['branchId']! as String] = ['disabled', 0, 0];
         return {'ok': true};
+      case 'disableAll':
+        for (final e in rows.entries) {
+          if (e.value[0] == 'active') rows[e.key] = ['disabled', 0, 0];
+        }
+        return {'stopped': 2, 'failed': failedStops};
       case 'setDefaultChain':
         defaultChain = data['chainId']! as String;
         return {'defaultChainId': defaultChain};
@@ -86,6 +94,18 @@ class _Server {
   Map<String, Object?> last(String action) =>
       calls.lastWhere((c) => c['action'] == action);
   bool asked(String action) => calls.any((c) => c['action'] == action);
+}
+
+/// Answers like the real server for a chain and a company that are gone.
+class _GoneServer extends _Server {
+  _GoneServer(this.inner);
+  final _Server inner;
+
+  @override
+  Future<Object?> call(Map<String, Object?> data) async {
+    final answer = await inner.call({...data, 'companySlug': 'acme'}) as Map;
+    return data['chainId'] == 'deleted' ? {...answer, 'chainId': 'deleted', 'rows': <Object>[]} : answer;
+  }
 }
 
 Finder _in(String branch, String text) => find.descendant(
@@ -133,7 +153,8 @@ Future<void> _tap(WidgetTester t, Finder f) async {
 void main() {
   late List<String> copied;
   setUp(() {
-    SharedPreferences.setMockInitialValues({});
+    // The company picked last time on this device (TAG-380).
+    SharedPreferences.setMockInitialValues({'branch_codes_company': 'acme'});
     copied = [];
     TestWidgetsFlutterBinding.ensureInitialized()
         .defaultBinaryMessenger
@@ -163,10 +184,14 @@ void main() {
     expect(find.textContaining('ليه كودين شغالين'), findsOneWidget);
   });
 
-  testWidgets('a first code: shown once, copied, not closed by a tap outside', (t) async {
+  testWidgets('a first code: asked, shown, copied, not closed by a tap outside', (t) async {
     final server = _Server();
     await _open(t, server);
     await _tap(t, _in('عجمي ستار', 'اعمل كود'));
+    await _tap(t, find.text('إلغاء'));
+    expect(server.asked('create'), isFalse);
+    await _tap(t, _in('عجمي ستار', 'اعمل كود'));
+    await _tap(t, find.text('اعمل لـ شركة أ'));
     expect(server.last('create'), {
       'action': 'create',
       'branchId': 'عجمي ستار',
@@ -228,6 +253,15 @@ void main() {
     final server = _Server();
     await _open(t, server);
     await _tap(t, find.text('اعمل كود للفروع الناقصة (1)'));
+    // TAG-380: the company and its campaign are read before any code is made.
+    for (final text in ['شركة أ', 'الحملة: مهرجان أ']) {
+      expect(find.descendant(of: find.byType(AlertDialog), matching: find.text(text)), findsOneWidget);
+    }
+    expect(find.textContaining('فرع واحد في Fathalla Market'), findsOneWidget);
+    await _tap(t, find.text('إلغاء'));
+    expect(server.asked('createMissing'), isFalse);
+    await _tap(t, find.text('اعمل كود للفروع الناقصة (1)'));
+    await _tap(t, find.text('اعمل لـ شركة أ'));
     expect(server.last('createMissing')['chainId'], 'fathalla');
     expect(find.text('1111 2222'), findsOneWidget);
     expect(find.textContaining('1 فرع ما اتعملهمش كود'), findsOneWidget);
@@ -264,10 +298,12 @@ void main() {
     expect(_in('سموحة', 'من غير كود'), findsOneWidget);
     // Only where its campaign runs.
     await _tap(t, find.text('اعمل كود للفروع الناقصة (1)'));
+    await _tap(t, find.text('اعمل لـ شركة ب'));
     expect(server.last('createMissing')['companySlug'], 'beta');
     expect(find.textContaining('شركة ب'), findsWidgets);
     await _tap(t, find.text('تمام'));
     await _tap(t, _in('سموحة', 'اعمل كود'));
+    await _tap(t, find.text('اعمل لـ شركة ب'));
     expect(server.last('create')['companySlug'], 'beta');
   });
 
@@ -282,6 +318,100 @@ void main() {
     );
     await _tap(t, find.widgetWithText(FilledButton, 'إيقاف'));
     expect(server.last('disable')['companySlug'], 'acme');
+  });
+
+  testWidgets('TAG-380: no company until one is picked, then the last one', (t) async {
+    SharedPreferences.setMockInitialValues({});
+    final server = _Server();
+    await _open(t, server);
+    // The server named its first company; the page does not take it.
+    expect(server.calls.single, {'action': 'status'});
+    expect(find.textContaining('اختار الشركة الأول'), findsOneWidget);
+    expect(find.byKey(const ValueKey('codes-branch-سموحة')), findsNothing);
+    expect(find.textContaining('اعمل كود'), findsNothing);
+    expect(find.text('إيقاف الكل'), findsNothing);
+
+    await _tap(t, find.byKey(const ValueKey('codes-company-menu')));
+    await _tap(t, find.text('شركة ب (مفيش حملة شغالة)').last);
+    expect(find.byKey(const ValueKey('codes-branch-سموحة')), findsOneWidget);
+    expect(find.text('مفيش حملة شغالة للشركة في السلسلة دي'), findsOneWidget);
+
+    await t.pumpWidget(const SizedBox());
+    await _open(t, server);
+    expect(server.calls.last['companySlug'], 'beta');
+    expect(find.byKey(const ValueKey('codes-branch-سموحة')), findsOneWidget);
+  });
+
+  testWidgets('TAG-380: a saved company or chain that is gone', (t) async {
+    SharedPreferences.setMockInitialValues({
+      'branch_codes_company': 'deleted',
+      'branch_codes_chain': 'deleted',
+    });
+    final server = _Server();
+    await _open(t, _GoneServer(server));
+    expect(find.textContaining('اختار الشركة الأول'), findsOneWidget);
+    expect(find.byKey(const ValueKey('codes-chain-fathalla')), findsOneWidget);
+    expect(server.calls.length, 2);
+  });
+
+  testWidgets('TAG-380: stop all asks with the company, then stops', (t) async {
+    final server = _Server()..failedStops = 1;
+    await _open(t, server);
+    await _tap(t, find.text('إيقاف الكل'));
+    expect(find.descendant(of: find.byType(AlertDialog), matching: find.text('شركة أ')), findsOneWidget);
+    expect(find.textContaining('فرعين في Fathalla Market'), findsOneWidget);
+    expect(find.textContaining('3 موبايلات في آخر'), findsOneWidget);
+    await _tap(t, find.text('إلغاء'));
+    expect(server.asked('disableAll'), isFalse);
+    await _tap(t, find.text('إيقاف الكل'));
+    await _tap(t, find.text('وقّف أكواد شركة أ'));
+    expect(server.last('disableAll'), {'action': 'disableAll', 'chainId': 'fathalla', 'companySlug': 'acme'});
+    expect(_in('سموحة', 'موقوف'), findsOneWidget);
+    expect(find.text('إيقاف الكل'), findsNothing);
+    expect(find.textContaining('فرع واحد كودهم لسه شغال'), findsOneWidget);
+  });
+
+  testWidgets('TAG-380: the phones count follows by itself, not under a dialog', (t) async {
+    final server = _Server();
+    await _open(t, server);
+    server.rows['سموحة'] = ['active', 5, 1];
+    await t.pump(const Duration(seconds: 61));
+    await t.pumpAndSettle();
+    expect(_in('سموحة', '5 موبايلات'), findsOneWidget);
+
+    // A failure keeps the last numbers.
+    server.error = StateError('no');
+    await t.pump(const Duration(seconds: 60));
+    await t.pumpAndSettle();
+    expect(_in('سموحة', '5 موبايلات'), findsOneWidget);
+    server.error = null;
+
+    await _tap(t, _in('سموحة', 'إيقاف'));
+    final asked = server.calls.length;
+    await t.pump(const Duration(seconds: 120));
+    expect(server.calls.length, asked);
+    await _tap(t, find.text('إلغاء'));
+
+    // Hidden: nothing. Back on the page: at once.
+    for (final s in [AppLifecycleState.inactive, AppLifecycleState.hidden]) {
+      t.binding.handleAppLifecycleStateChanged(s);
+    }
+    await t.pump(const Duration(seconds: 120));
+    expect(server.calls.length, asked);
+    for (final s in [AppLifecycleState.inactive, AppLifecycleState.resumed]) {
+      t.binding.handleAppLifecycleStateChanged(s);
+    }
+    await t.pumpAndSettle();
+    expect(server.calls.length, asked + 1);
+  });
+
+  test('TAG-380: «فرع» is not written twice', () {
+    final s = AppStrings('ar');
+    expect(s.branchCodesOneTitle('فرع ميامي'), 'كود فرع ميامي');
+    expect(s.branchCodesOneTitle('سموحة'), 'كود فرع سموحة');
+    expect(s.branchCodesOneTitle('فرعون'), 'كود فرع فرعون');
+    expect(s.branchCodesNewTitle('فرع ميامي'), 'كود جديد لفرع ميامي');
+    expect(s.branchCodesStopTitle('فرع ميامي'), 'توقف كود فرع ميامي؟');
   });
 
   testWidgets('the English name is saved alone', (t) async {
@@ -306,6 +436,7 @@ void main() {
     await _open(t, server);
     server.error = FirebaseFunctionsException(message: '', code: 'deadline-exceeded');
     await _tap(t, _in('عجمي ستار', 'اعمل كود'));
+    await _tap(t, find.text('اعمل لـ شركة أ'));
     expect(find.textContaining('شوف حالة الفرع قبل ما تعيد'), findsOneWidget);
     expect(find.text('حاول تاني'), findsOneWidget);
     server.error = null;
