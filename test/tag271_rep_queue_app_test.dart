@@ -45,7 +45,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 final _photo = base64Decode(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
 );
-const _s = RepQueueStrings(true);
+const _s = RepQueueStrings('ar');
 
 class _Cipher implements RepQueueCipher {
   Duration slow = Duration.zero;

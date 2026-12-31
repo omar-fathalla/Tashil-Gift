@@ -207,7 +207,7 @@ test("old versions, waiting photos, WhatsApp copies and leftover files go too", 
 
 test("Storage down, or stopped half way: the next night finishes and no file is forgotten", opts, async () => {
   await campaign("old");
-  for (let i = 0; i < 60; i++) await receipt(`r${String(i).padStart(2, "0")}`, "old", {}, { photo: `receipts/acme/inbox/p${i}.jpg` });
+  for (let i = 0; i < 60; i++) await receipt(`r${String(i).padStart(2, "0")}`, "old", { customerPhone: `010000000${i + 10}` }, { photo: `receipts/acme/inbox/p${i}.jpg` });
   bucket.fail.add("receipts/acme/inbox/p3.jpg");
   await mode("delete");
   const first = await clean({ maxReceipts: 25 });
@@ -250,7 +250,7 @@ test("one customer's request: counts first, then only theirs, not in a running c
   await receipt("mine_held", "ended", { privacy_hold: true });
   await receipt("other", "ended", { customerPhone: "01199999999" });
   await db.collection("marketing_contacts").doc("m").set({ cleanPhone: "201012345678" });
-  const ask = (apply) => removeOneCustomer({ db, bucket, phone: "+20 101 234 5678", apply, log: quiet });
+  const ask = (apply) => removeOneCustomer({ db, bucket, phone: "+20 101 234 5678", apply, nowMs: NOW, log: quiet });
   const counted = await ask(false);
   assert.deepEqual([counted.receipts, counted.waiting, counted.marketingContacts], [2, 2, 1]);
   await untouched("mine");
@@ -263,6 +263,53 @@ test("one customer's request: counts first, then only theirs, not in a running c
   assert.equal((await get("other")).customerPhone, "01199999999");
   assert.equal((await db.collection("marketing_contacts").get()).size, 0);
   assert.equal(JSON.stringify(done).includes("1012345678"), false);
+});
+
+test("one customer's request: a paused campaign waits, and the photo inbox goes too", opts, async () => {
+  const later = Timestamp.fromDate(new Date("2027-08-01T10:00:00Z"));
+  await campaign("ended", { endDate: Timestamp.fromDate(new Date("2027-05-01T10:00:00Z")) });
+  await campaign("paused", { endDate: later });
+  await campaign("no_end", { endDate: null });
+  await receipt("r_paused", "paused");
+  await receipt("r_no_end", "no_end");
+  await receipt("r_held", "ended", { privacy_hold: true, capture_id: "cap-held" });
+  await receipt("r_ended", "ended", { capture_id: "cap-used" }, { photo: "receipts/acme/inbox/cap-used_part1.jpg" });
+  const inbox = db.collection("receipt_inbox");
+  for (const [id, campaignId, customerPhone] of [["cap-held", "ended", "01012345678"], ["cap-used", "ended", "01012345678"],
+    ["cap-alone", "ended", "01012345678"], ["cap-paused", "paused", "01012345678"], ["cap-other", "ended", "01199999999"]]) {
+    await inbox.doc(id).set({ campaignId, companySlug: "acme", customerPhone, customerName: "منى" });
+    bucket.put(`receipts/acme/inbox/${id}_part1.jpg`);
+  }
+  const ask = (apply) => removeOneCustomer({ db, bucket, phone: "01012345678", apply, nowMs: NOW, log: quiet });
+  const counted = await ask(false);
+  assert.deepEqual([counted.receipts, counted.waiting, counted.inbox, counted.inboxWaiting], [1, 3, 2, 2]);
+  assert.equal((await inbox.get()).size, 5);
+  assert.equal((await ask(true)).failed, 0);
+  for (const id of ["r_paused", "r_no_end", "r_held"]) await untouched(id);
+  await removed("r_ended");
+  assert.deepEqual((await inbox.get()).docs.map((d) => d.id).sort(), ["cap-held", "cap-other", "cap-paused"]);
+  assert.deepEqual([...bucket.files.keys()].filter((p) => p.includes("/inbox/")).sort(),
+    ["cap-held", "cap-other", "cap-paused"].map((id) => `receipts/acme/inbox/${id}_part1.jpg`));
+});
+
+test("a run that stops half way never leaves one customer counted as two", opts, async () => {
+  await campaign("old");
+  const phones = ["01012345678", "01112345678", "01212345678"];
+  for (let i = 0; i < 60; i++) await receipt(`r${String(i).padStart(2, "0")}`, "old", { customerPhone: phones[i % 3] }, { photo: "" });
+  const shoppers = async () => {
+    for (let i = 0; i < 60; i++) await daily.applyReceipt(db, `r${String(i).padStart(2, "0")}`);
+    return (await db.collection("daily_campaign_branch_sales").where("dayType", "==", "shopper").get()).docs
+      .flatMap((d) => Object.values(d.data().shoppers)).length;
+  };
+  assert.equal(await shoppers(), 3);
+  await mode("delete");
+  await receipt("s_last", "old", { customerPhone: "01512345678" }, { photo: "" });
+  assert.equal((await clean({ maxReceipts: 25 })).unfinished, true);
+  assert.equal(await shoppers(), 3);
+  assert.equal((await get("s_last")).customerPhone, "01512345678");
+  await clean();
+  assert.equal(await shoppers(), 3);
+  assert.equal((await get("s_last")).customerPhone, undefined);
 });
 
 test("the switch: deleting needs a fresh count", opts, async () => {

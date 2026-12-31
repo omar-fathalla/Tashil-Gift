@@ -161,14 +161,18 @@ void main() {
     });
 
     test('no text says that a closed app sends them', () {
-      for (final isAr in [true, false]) {
-        final s = RepQueueStrings(isAr);
+      for (final (lang, open) in [
+        ('ar', 'سيب الأبلكيشن مفتوح'),
+        ('en', 'keep the app open'),
+        ('hi', 'ऐप खुला रखें'),
+      ]) {
+        final s = RepQueueStrings(lang);
         debugDefaultTargetPlatformOverride = TargetPlatform.android;
         final android = [s.listOffline, s.listSending];
         debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
         expect(s.listOffline, isNot(android[0]));
         expect(s.listSending, isNot(android[1]));
-        expect(s.listSending, contains(isAr ? 'سيب الأبلكيشن مفتوح' : 'keep the app open'));
+        expect(s.listSending, contains(open));
       }
     });
   });
