@@ -2470,11 +2470,6 @@ class AppStrings {
     en: 'Discard',
     hi: 'छोड़ें',
   );
-  String get accountSoon => _t(
-    ar: 'الشاشات هنا لسه بتتجهز',
-    en: 'The screens here are being prepared',
-    hi: 'यहाँ की स्क्रीन तैयार हो रही हैं',
-  );
   String accountHello(String name) => _t(
     ar: 'أهلاً $name',
     en: 'Hello $name',
@@ -6938,6 +6933,35 @@ class AppStrings {
   String choosePick(int? round) => round == null
       ? _t(ar: 'اضغط للاختيار', en: 'Tap to Pick', hi: 'चुनने के लिए दबाएँ')
       : _t(ar: 'اختيار للفرصة $round', en: 'Pick for #$round', hi: 'मौका $round के लिए चुनें');
+
+  // The ad agency changes balances in the phone app (TAG-327).
+  String get agencyQuotaHint => _t(ar: 'الرقم اللي بين + و − هو المخصص للفرع', en: 'The number between + and − is the branch allocation', hi: '+ और − के बीच की संख्या शाखा का आवंटन है');
+  String agencyEdits(String count) => _t(ar: 'تعديلات: $count', en: 'Changes: $count', hi: 'बदलाव: $count');
+  String agencyGivenAndLeft(String given, String left) => _t(ar: 'المنصرف $given · المتبقي $left', en: 'Given $given · Left $left', hi: 'वितरित $given · शेष $left');
+  String agencyGiven(String given) => _t(ar: 'المنصرف $given', en: 'Given $given', hi: 'वितरित $given');
+  String agencyWas(String from) => _t(ar: 'كان $from، ولسه ما اتحفظش', en: 'Was $from, not saved yet', hi: 'पहले $from, अभी सहेजा नहीं गया');
+  String agencyMoved(String seen, String now) => _t(ar: 'اتغيّر من مكان تاني من $seen لـ $now', en: 'Changed elsewhere from $seen to $now', hi: 'कहीं और से $seen से $now किया गया');
+  String agencyFromTo(String from, String to) => _t(ar: 'من $from لـ $to', en: '$from to $to', hi: '$from से $to');
+  String agencyTooLow(String given) => _t(ar: 'مينفعش أقل من المنصرف ($given)', en: 'Not less than what was given ($given)', hi: 'वितरित ($given) से कम नहीं');
+  String get agencyLess => _t(ar: 'قلّل', en: 'Less', hi: 'घटाएँ');
+  String get agencyMore => _t(ar: 'زوّد', en: 'More', hi: 'बढ़ाएँ');
+  String get agencySave => _t(ar: 'حفظ', en: 'Save', hi: 'सहेजें');
+  String get agencyUndo => _t(ar: 'تراجع', en: 'Undo', hi: 'पूर्ववत');
+  String get agencyDone => _t(ar: 'تمام', en: 'Done', hi: 'हो गया');
+  String get agencyCancel => _t(ar: 'إلغاء', en: 'Cancel', hi: 'रद्द करें');
+  String get agencyConfirmTitle => _t(ar: 'تحفظ الأرصدة دي؟', en: 'Save these balances?', hi: 'ये शेष सहेजें?');
+  String get agencyYourName => _t(ar: 'التعديل هيتسجل باسمك.', en: 'The change is recorded under your name.', hi: 'बदलाव आपके नाम से दर्ज होगा।');
+  String get agencyPickOne => _t(ar: 'اختار حملة واحدة علشان تعدّل أرصدتها', en: 'Pick one campaign to change its balances', hi: 'शेष बदलने के लिए एक अभियान चुनें');
+  String get agencyLocked => _t(ar: 'التعديل هيفتح لما السيرفر يأكّد الأرقام', en: 'Editing opens when the server confirms the numbers', hi: 'सर्वर संख्याओं की पुष्टि करेगा तब बदलाव खुलेगा');
+  String get agencyWebOnly => _t(ar: 'تعديل أرصدة الحملة دي من الموقع بس', en: 'The balances of this campaign are changed on the website only', hi: 'इस अभियान के शेष केवल वेबसाइट पर बदले जाते हैं');
+  String get agencySaved => _t(ar: 'الأرصدة اتحفظت', en: 'The balances were saved', hi: 'शेष सहेजे गए');
+  String get agencyChanged => _t(ar: 'فيه رقم اتغيّر من مكان تاني، وما اتحفظش حاجة. راجع الأرقام واحفظ تاني.', en: 'A number was changed elsewhere, and nothing was saved. Check the numbers and save again.', hi: 'एक संख्या कहीं और से बदली गई और कुछ सहेजा नहीं गया। संख्याएँ जाँचें और फिर सहेजें।');
+  String get agencyRefused => _t(ar: 'السيرفر رفض الحفظ، وما اتحفظش حاجة. راجع الأرقام.', en: 'The server refused, and nothing was saved. Check that no number is below what was given.', hi: 'सर्वर ने मना किया और कुछ सहेजा नहीं गया। जाँचें कि कोई संख्या वितरित से कम न हो।');
+  String get agencyLost => _t(ar: 'ما اتحفظش حاجة. راجع الأرقام واحفظ تاني.', en: 'Nothing was saved. Check the numbers and save again.', hi: 'कुछ सहेजा नहीं गया। संख्याएँ जाँचें और फिर सहेजें।');
+  String get agencyTooMany => _t(ar: 'حفظت كذا مرة ورا بعض. استنى دقيقة وحاول تاني.', en: 'Too many saves in a row. Wait a minute and try again.', hi: 'लगातार कई बार सहेजा गया। एक मिनट रुककर फिर कोशिश करें।');
+  String get agencyNotAllowed => _t(ar: 'حسابك مش مسموح له يعدّل الأرصدة دي دلوقتي. ما اتحفظش حاجة.', en: 'Your account may not change these balances now. Nothing was saved.', hi: 'आपका खाता अभी ये शेष नहीं बदल सकता। कुछ सहेजा नहीं गया।');
+  String get agencyDevice => _t(ar: 'السيرفر ما اتأكدش من الموبايل، وما اتحفظش حاجة. حاول تاني.', en: 'The server could not verify this phone, and nothing was saved. Try again.', hi: 'सर्वर इस फ़ोन की पुष्टि नहीं कर सका और कुछ सहेजा नहीं गया। फिर कोशिश करें।');
+  String get agencyUnknown => _t(ar: 'السيرفر ما ردّش، ومش مؤكد إيه اللي محفوظ دلوقتي. حدّث الأرقام الأول.', en: 'The server did not answer, so it is not certain what is saved now. Refresh the numbers first.', hi: 'सर्वर ने जवाब नहीं दिया, इसलिए पक्का नहीं कि अभी क्या सहेजा है। पहले संख्याएँ ताज़ा करें।');
 
   // The product company's screens in the phone app (TAG-326).
   String get phoneIndicators => _t(ar: 'المؤشرات', en: 'Totals', hi: 'सारांश');

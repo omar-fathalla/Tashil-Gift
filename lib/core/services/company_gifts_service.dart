@@ -6,6 +6,7 @@ import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
+import 'branch_quota.dart';
 import 'claim_callable_fallback.dart';
 import 'emulator_callable.dart';
 import 'firebase_emulator_config.dart';
@@ -454,18 +455,13 @@ class CompanyGiftsService {
 
           final isShared = sharedStockBranchNames.contains(branchName);
           final branchId = isShared ? '' : _branchIdOf(branchName, event, branchIdsByName);
-          final row = event.allocatedPrizes.where((p) {
-            final sameGift = p.name.trim().toLowerCase() == gift.giftName.trim().toLowerCase() ||
-                (gift.id.isNotEmpty && p.giftId.trim().toLowerCase() == gift.id.trim().toLowerCase());
-            if (!sameGift) return false;
-            if (p.isGeneral) return isShared;
-            return isSameBranch(
-              rowBranchId: p.branchId,
-              rowBranchName: p.branchName,
-              branchId: branchId,
-              branchName: branchName,
-            );
-          }).firstOrNull;
+          final row = BranchQuota.rowOf(
+            event.allocatedPrizes,
+            gift,
+            branchName: branchName,
+            branchId: branchId,
+            isShared: isShared,
+          );
           final from = shownAllocations[cellKey] ?? row?.allocatedQuantity ?? 0;
           if (to == from) continue;
 
@@ -473,27 +469,15 @@ class CompanyGiftsService {
           if (to < claimed) {
             throw Exception('لا يمكن تعيين رصيد فرع ($branchName) لصنف (${gift.giftName}) أقل من المنصرف ($claimed قطعة)');
           }
-          final target = row ??
-              AllocatedPrize(
-                giftId: giftKey,
-                name: gift.giftName,
-                allocatedQuantity: to,
-                remainingQuantity: to,
-                branchId: branchId,
-                branchName: isShared ? '' : branchName,
-                giftType: gift.giftType,
-                unitValue: gift.unitValue,
-              );
-          edits.add({
-            'giftId': target.giftId.isNotEmpty ? target.giftId : giftKey,
-            'name': target.name.isNotEmpty ? target.name : gift.giftName,
-            'branchId': target.branchId.isNotEmpty ? target.branchId : branchId,
-            'branchName': target.branchName.isNotEmpty || isShared ? target.branchName : branchName,
-            'giftType': target.giftType,
-            'unitValue': target.unitValue,
-            'from': from,
-            'to': to,
-          });
+          edits.add(BranchQuota.edit(
+            row,
+            gift,
+            branchName: branchName,
+            branchId: branchId,
+            isShared: isShared,
+            from: from,
+            to: to,
+          ));
         }
       }
       if (edits.isEmpty) continue;
@@ -517,9 +501,8 @@ class CompanyGiftsService {
     return count;
   }
 
-  /// The balances screen's one line for a campaign without branches: its cells
-  /// are the campaign's shared stock, not a branch.
-  static const Set<String> sharedStockBranchNames = {'كافة الفروع / عام', 'All Branches'};
+  /// See [BranchQuota.sharedStockBranchNames].
+  static const Set<String> sharedStockBranchNames = BranchQuota.sharedStockBranchNames;
 
   /// Adds a new gift to a company's master inventory with initial batch creation.
   Future<void> addGift({
