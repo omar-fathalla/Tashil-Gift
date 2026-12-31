@@ -366,7 +366,8 @@ test("sign-up: pick a branch, wait, approved for the branch the super admin says
   assert.equal((await approve({ companySlugs: ["t323-acme"] })).status, 400);
   assert.equal((await approve({ branchIds: ["nope"] })).status, 404);
   assert.deepEqual((await approve({ branchIds: ["t323-a1"] })).result, { ok: true, accountUpdated: true });
-  assert.deepEqual((await approve()).result, { ok: true, accountUpdated: true });
+  assert.deepEqual((await approve({ branchIds: ["t323-a1"] })).result, { ok: true, accountUpdated: true }); // sent again
+  assert.equal((await approve()).status, 400); // the branch they asked for: another decision than the saved one
   const doc = await person(user.localId);
   assert.deepEqual([doc.kind, doc.status, doc.branchIds, doc.companies], ["marketing", "approved", ["t323-a1"], {}]);
   assert.equal(doc.manager, false);
