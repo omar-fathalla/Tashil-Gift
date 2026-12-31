@@ -1733,24 +1733,26 @@ class _DailyBranchSalesScreenState extends ConsumerState<DailyBranchSalesScreen>
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final availableWidth = constraints.maxWidth;
+        // The card's border takes 1 px on each side.
+        final availableWidth = constraints.maxWidth - 2;
 
         // Base column widths - compact and responsive
-        const branchColWidth = 175.0;
         const invoicesColWidth = 82.0;
         const salesColWidth = 105.0;
         final giftColWidth = masterGifts.isEmpty ? 100.0 : 100.0;
         const totalGiftsColWidth = 85.0;
-        const totalVouchersColWidth = 120.0;
-        const shareColWidth = 120.0;
+        const totalVouchersColWidth = 116.0;
+        const shareColWidth = 116.0;
 
-        final baseTotalWidth = branchColWidth +
-            invoicesColWidth +
+        final otherColsWidth = invoicesColWidth +
             salesColWidth +
             (masterGifts.length * giftColWidth) +
             totalGiftsColWidth +
             totalVouchersColWidth +
             shareColWidth;
+        // The branch column gives up a little before the table has to scroll.
+        final branchColWidth = (availableWidth - otherColsWidth).clamp(150.0, 175.0);
+        final baseTotalWidth = branchColWidth + otherColsWidth;
 
         final scale = availableWidth > baseTotalWidth ? (availableWidth / baseTotalWidth) : 1.0;
 
