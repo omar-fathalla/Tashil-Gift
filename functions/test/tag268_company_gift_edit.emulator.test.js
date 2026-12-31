@@ -121,6 +121,25 @@ test("TAG-364: before the campaign opens the gift goes; from its first day on, i
   assert.deepStrictEqual(await left("t364_opens", "شنطة"), [STOCK]);
 });
 
+test("TAG-364: a campaign opened while a delete runs keeps the gift whole or lost it before it opened", opts, async () => {
+  fixSwitch(db, true, true);
+  for (let i = 0; i < 5; i++) {
+    const id = `t364_race_${i}`;
+    await seed(id, 2);
+    await db.doc(`events/${id}`).update({ startDate: new Date(Date.now() + 5 * 86400000) });
+    const [deleted] = await Promise.allSettled([
+      deleteGift(db, { giftId: `${id}_bag`, uid: "admin" }),
+      db.doc(`events/${id}`).update({ startDate: new Date(0) }),
+    ]);
+    if (deleted.status === "rejected") assert.equal(deleted.reason.code, "failed-precondition");
+    const stays = deleted.status === "rejected";
+    assert.deepStrictEqual(await left(id, "شنطة"), stays ? [STOCK, STOCK] : []);
+    assert.equal((await db.doc(`company_gifts/${id}_bag`).get()).exists, stays);
+    assert.deepStrictEqual(await left(id, "كوب"), [STOCK, STOCK]);
+    assert.equal((await db.doc(`events/${id}`).get()).data().startDate.toMillis(), 0);
+  }
+});
+
 test("many claims, an edit and a refused delete all at once", opts, async () => {
   fixSwitch(db, true, true);
   const id = "t268_burst", branches = 5;
