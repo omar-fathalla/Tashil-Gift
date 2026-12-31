@@ -1,6 +1,9 @@
 /**
  * TAG-306: a receipts sample read as if it were Firestore, so the replay runs
  * the functions' own readers. Reads only: it has no write method.
+ *
+ * `sample.spellings` ([{spelling, barcode}], replay.js --spellings) stands for
+ * the company's list of spellings, with the campaign's switch on (TAG-308).
  */
 "use strict";
 
@@ -32,7 +35,7 @@ function sampleDb(docs) {
       collection: (name) => collection(`${base}/${id}/${name}`),
     }),
   });
-  return { collection };
+  return { collection, getAll: (...refs) => Promise.all(refs.map((r) => r.get())) };
 }
 
 /** The documents a sample stands for (tool/dev/tag101_fetch_prod_sample.js). */
@@ -40,6 +43,13 @@ function sampleDocs(sample, switches = []) {
   const docs = { [`events/${sample.eventId}`]: sample.event };
   for (const p of sample.catalog || []) docs[`company_products/${p.id}`] = p;
   for (const p of sample.productSet || []) docs[`events/${sample.eventId}/products/${p.id}`] = p.data;
+  if (sample.spellings) {
+    const { SPELLINGS, SPELLINGS_META, spellingDocId, spellingSlug } = require("../../functions/company_spellings");
+    docs[`events/${sample.eventId}`] = { ...sample.event, companySpellings: true };
+    const slug = spellingSlug(sample.event.companySlug);
+    for (const s of sample.spellings) docs[`${SPELLINGS}/${spellingDocId(slug, s.spelling)}`] = { ...s, companySlug: slug, active: true };
+    docs[`${SPELLINGS_META}/${slug}`] = { version: 1 };
+  }
   docs["system_settings/scan_server"] = Object.fromEntries(switches.map((s) => [s, true]));
   return docs;
 }

@@ -36,6 +36,7 @@
 const crypto = require("node:crypto");
 const { norm } = require("./consuming_spend_ladder");
 const { GROUP_TOKENS, hasWords } = require("./known_brands");
+const { spellingsOfLines, usesCompanySpellings, withSpellings } = require("./company_spellings");
 
 const SUBCOLLECTION = "products";
 const BATCH_SIZE = 500;
@@ -311,6 +312,20 @@ function hasInlineLists(rule) {
   return INLINE_LIST_FIELDS.some((f) => trimList(rule && rule[f]).length > 0);
 }
 
+/** Whether hydrateEventProductSets has anything to look up for this campaign. */
+const needsLineLookup = (event) => eventHasProductSets(event)
+  || (usesCompanySpellings(event) && Array.isArray(event.promotionalRules));
+
+async function readSpellings(db, event, lines, { tx }) {
+  if (!usesCompanySpellings(event)) return [];
+  try {
+    return await spellingsOfLines(db, event, lines, { tx });
+  } catch (e) {
+    if (tx && e && e.code === 10) throw e; // ABORTED: the transaction runs again
+    throw new ProductSetUnavailable("company spellings could not be read", { cause: String((e && e.message) || e) });
+  }
+}
+
 const metaDocId = (setVersion) => `_meta_${setVersion}`;
 
 function newSetVersion(nowMs = Date.now()) {
@@ -322,10 +337,18 @@ function newSetVersion(nowMs = Date.now()) {
  * selectedProductNames = only the members those lines can hit). Throws
  * ProductSetUnavailable when a rule carries both shapes, or its version has
  * no meta doc (partial or missing write): no gift without the product check.
- * Returns the event unchanged (same object) when no rule is set-backed.
+ * A campaign with companySpellings also gets the company's spellings of those
+ * lines (TAG-308), found first so that a set answers for their barcodes too; if
+ * they cannot be read it throws as well.
+ * Returns the event unchanged (same object) when there is nothing to add.
  */
 async function hydrateEventProductSets(db, eventId, event, lines, { tx } = {}) {
-  if (!eventHasProductSets(event)) return event;
+  if (!needsLineLookup(event)) return event;
+  const spellings = await readSpellings(db, event, lines, { tx });
+  if (!eventHasProductSets(event)) {
+    return Object.assign({}, event, { promotionalRules: withSpellings(event.promotionalRules, spellings) });
+  }
+  const lookup = [...(lines || []), ...spellings.map((s) => ({ barcode: s.barcode }))];
   const rules = event.promotionalRules;
   const versions = new Set();
   for (const rule of rules) {
@@ -344,15 +367,57 @@ async function hydrateEventProductSets(db, eventId, event, lines, { tx } = {}) {
     if (!meta.exists || !(meta.data() || {}).complete) {
       throw new ProductSetUnavailable("product set version is not complete", { version });
     }
-    const found = await resolveCandidates(db, eventId, version, lines, { tx });
+    const found = await resolveCandidates(db, eventId, version, lookup, { tx });
     queries += found.queries + 1;
     byVersion.set(version, found.candidates);
   }
   const hydrated = rules.map((rule) =>
     (isSetBacked(rule) ? hydrateRuleFromCandidates(rule, byVersion.get(setVersionOf(rule))) : rule));
-  const out = Object.assign({}, event, { promotionalRules: hydrated });
+  const out = Object.assign({}, event, { promotionalRules: withSpellings(hydrated, spellings) });
   Object.defineProperty(out, "productSetReads", { value: queries, enumerable: false });
   return out;
+}
+
+const READING_NAMES = 300;
+/**
+ * TAG-308: {ruleId: names}, each item once under its first name, for the
+ * server's scan to name them in the reading (ReadingProductNames). Empty when
+ * the campaign has more than 300 items, which the reading is not given.
+ */
+function readingNames(rules) {
+  const out = {};
+  const all = new Set();
+  for (const rule of rules) {
+    const codes = Array.isArray(rule.selectedBarcodes) ? rule.selectedBarcodes : [];
+    const names = Array.isArray(rule.selectedProductNames) ? rule.selectedProductNames : [];
+    if (codes.length !== names.length) return {};
+    const named = new Set();
+    out[String(rule.id)] = names.map((n) => String(n || "").trim()).filter((name, i) => {
+      const code = String(codes[i] || "").trim();
+      if (!/\p{L}/u.test(name) || (code && named.has(code))) return false;
+      named.add(code);
+      all.add(name);
+      return true;
+    });
+    if (all.size > READING_NAMES) return {};
+  }
+  return out;
+}
+
+/** [event] with those names on its set-backed rules; a version saved before TAG-308 has none. */
+async function withReadingNames(db, eventId, event) {
+  if (!usesCompanySpellings(event) || !eventHasProductSets(event)) return event;
+  const col = db.collection("events").doc(eventId).collection(SUBCOLLECTION);
+  const versions = [...new Set(event.promotionalRules.filter(isSetBacked).map(setVersionOf))];
+  const metas = await Promise.all(versions.map(async (v) => [v, ((await col.doc(metaDocId(v)).get()).data() || {}).readingNames || {}]));
+  const byVersion = new Map(metas);
+  return {
+    ...event,
+    promotionalRules: event.promotionalRules.map((rule) => {
+      const names = isSetBacked(rule) && byVersion.get(setVersionOf(rule))[String(rule.id)];
+      return names && names.length ? { ...rule, productSetReadingNames: names } : rule;
+    }),
+  };
 }
 
 /**
@@ -381,6 +446,7 @@ async function writeProductSetVersion(db, eventId, rules, { setVersion = newSetV
   }
   await col.doc(metaDocId(setVersion)).set({
     kind: "meta",
+    readingNames: readingNames(list),
     setVersion,
     complete: true,
     docCount: docs.size,
@@ -424,11 +490,13 @@ module.exports = {
   setVersionOf,
   isSetBacked,
   eventHasProductSets,
+  needsLineLookup,
   hasInlineLists,
   metaDocId,
   newSetVersion,
   hydrateEventProductSets,
   writeProductSetVersion,
+  withReadingNames,
   pruneProductSetVersions,
   compactRule,
   brandHints,

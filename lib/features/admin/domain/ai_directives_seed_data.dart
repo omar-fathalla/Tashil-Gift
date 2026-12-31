@@ -2263,6 +2263,26 @@ class AiDirectivesSeedData {
           tags: ['receipt-reading', 'catalog', 'tag-315', 'air-111'],
           lastUpdated: '2026-12-30',
         ),
+        AiDirectiveModel(
+          id: 'AIR-112',
+          code: 'COMPANY_SPELLINGS_LIST',
+          orderIndex: 112,
+          category: AiDirectiveCategory.nlpMatching,
+          titleAr: 'كتابة الاسم الغلط بتتسجل مرة واحدة للشركة',
+          titleEn: 'A Misread Name Is Kept Once Per Company',
+          descriptionAr:
+              'لما القراية تكتب اسم صنف بشكل غلط، الكتابة دي بتتضاف للصنف من كتالوج الشركة، بدل ما تتكتب جوه كل حملة لوحدها (TAG-308).',
+          descriptionEn:
+              'When the reading writes an item name wrongly, that spelling is added to the item in the company catalog, instead of inside every campaign (TAG-308).',
+          logicAr:
+              '1. بيشتغل للحملة اللي مفتاحها companySpellings مفتوح بس، والسيرفر بس بيفتحه.\n2. الاسم اللي في السطر لازم يطابق الكتابة كلها، والكتابة لصنف واحد بس.\n3. الكتابة بتنفع القواعد اللي فيها باركود الصنف ده بس، والحساب نفسه ما اتغيرش.\n4. القراية بتاخد الاسم الصح لكل صنف بس (لحد 300)، في الحملات الكبيرة كمان.\n5. لو القايمة ما اتقرتش وقت الصرف: «حاول تاني»، من غير هدية ناقصة.',
+          logicEn:
+              '1. Only for a campaign whose companySpellings switch is on, and only the server turns it on.\n2. The line name must be the whole spelling, and a spelling belongs to one item.\n3. It helps only the rules that list that item\'s barcode; the count itself is unchanged.\n4. The reading is given each item\'s correct name only (up to 300), in big campaigns too.\n5. If the list cannot be read at the claim: "try again", never a smaller gift.',
+          exampleInput: 'سطر «كيت كات مينشر» من غير باركود، والكتابة متسجلة على «كيت كات مينتشرز 160جم».',
+          exampleOutput: 'السطر بيتحسب في كل حملة مفتاحها مفتوح وفيها الصنف ده.',
+          tags: ['receipt-reading', 'catalog', 'tag-308', 'air-112'],
+          lastUpdated: '2026-12-31',
+        ),
       ];
 }
 

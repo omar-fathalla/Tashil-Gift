@@ -41,6 +41,7 @@ const { canStart, closeGuessCost, guessWords, withoutStrayDigit } = require("./c
 const { HttpsError } = require("firebase-functions/v2/https");
 const { setLookupLines } = require("./campaign_product_set");
 const { eventHasProductSets } = require("./product_set");
+const { catalogSlugs } = require("./company_spellings");
 const { readPacked, writePacked } = require("./packed_catalog");
 const { scanSwitches } = require("./scan_switch");
 
@@ -522,13 +523,6 @@ function oneDigitApart(a, b) {
 }
 
 // ------------------------------------------------------------ catalog cache
-
-/** Same slugs as CompanyCatalogCache.catalogSlugs / getProductsForCompany. */
-function catalogSlugs(companySlug) {
-  const clean = str(companySlug).trim().toLowerCase();
-  if (clean === "512" || clean === "unilever" || clean === "يونيليفر") return ["512", "unilever"];
-  return clean ? [clean] : [];
-}
 
 const cache = new Map();
 

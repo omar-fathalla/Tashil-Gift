@@ -2372,7 +2372,7 @@ break}n=A.nY(b)
 k=t.N
 j=A.J(k)
 for(i=J.C(a);i.l();){h=i.gp().dy
-if(h!=null)j.n(0,h.y)}if(j.h(0,""))throw A.k(B.y)
+if(h!=null)j.n(0,h.z)}if(j.h(0,""))throw A.k(B.y)
 g=A.K(k,t.gI)
 k=A.bv(j,j.r,j.$ti.c),j=k.$ti.c
 case 3:if(!k.l()){s=4
@@ -2410,7 +2410,7 @@ case 2:return A.ar(o.at(-1),r)}})
 return A.at($async$bY,r)},
 qT(a,b,c){var s,r,q,p=A.J(t.N)
 for(s=J.C(b);s.l();){r=s.gp().dy
-if(r!=null&&r.y===a)p.n(0,r.a)}s=A.x(c)
+if(r!=null&&r.z===a)p.n(0,r.a)}s=A.x(c)
 q=new A.D(c,s.i("a(1)").a(new A.hb()),s.i("D<1,a>")).D(0,"\x02")
 return a+"\x03"+p.D(0,",")+"\x03"+q},
 qU(b0,b1){var s,r,q,p,o,n,m,l,k,j,i,h,g,f,e,d,c,b,a,a0,a1,a2,a3,a4,a5,a6,a7,a8=null,a9=A.d([],t.n)
@@ -5725,35 +5725,45 @@ s=A.d([],t.cg)
 for(r=0;r<p.length;++r){q=B.a.k(p[r])
 if(!(r<o.length))return A.b(o,r)
 s.push(new A.dp(B.a.k(o[r]),q))}return s},
-mN(a0,a1){var s,r,q,p,o,n,m,l,k,j,i,h,g,f,e,d=t.N,c=A.bW(a0,d),b=A.J(d),a=A.J(d)
-for(s=a1.length,r=t.s,q=0;q<a1.length;a1.length===s||(0,A.r)(a1),++q){p=a1[q]
-o=A.d([],r)
-n=p.dy
-m=n!=null
-n=m?n.r:p.as
-l=n.length
-k=0
-for(;k<n.length;n.length===l||(0,A.r)(n),++k){j=B.a.k(n[k])
-if(j.length!==0)o.push(j)}c.C(0,o)
+mN(a2,a3){var s,r,q,p,o,n,m,l,k,j,i,h,g,f,e,d,c,b=t.N,a=A.bW(a2,b),a0=A.J(b),a1=A.J(b)
+for(s=a3.length,r=t.s,q=!1,p=0;p<a3.length;a3.length===s||(0,A.r)(a3),++p){o=a3[p]
+n=o.dy
+m=n==null
+l=m?null:n.y
+if(l==null)l=B.i
+m=!m
+if(m&&l.length!==0){a.C(0,l)
+n=n.r
+a.C(0,n)
+a0.C(0,l)
+a1.C(0,n)
+q=!0
+continue}k=A.d([],r)
+n=m?n.r:o.as
+j=n.length
+i=0
+for(;i<n.length;n.length===j||(0,A.r)(n),++i){h=B.a.k(n[i])
+if(h.length!==0)k.push(h)}a.C(0,k)
 n=A.d([],r)
-for(l=p.y,j=l.length,k=0;k<l.length;l.length===j||(0,A.r)(l),++k){i=B.a.k(l[k])
-if(i.length!==0)n.push(i)}c.C(0,n)
-b.C(0,n)
-h=m?null:A.rq(p)
-if(h==null||B.b.u(h,new A.jG())){b.C(0,o)
-continue}g=A.J(d)
-for(o=h.length,k=0;k<h.length;h.length===o||(0,A.r)(h),++k){f=h[k]
-n=$.pq()
-m=f.b
-if(n.b.test(m)&&g.n(0,f.a))b.n(0,m)
-else a.n(0,m)}}a.eg(b)
-d=A.d([],r)
-for(s=A.w(c),r=A.bv(c,c.r,s.c),o=r.$ti.c;r.l();){n=r.d
-if(n==null)n=o.a(n)
-if(!a.h(0,B.a.k(n)))d.push(n)}e=A.p(c,s.c)
-return new A.jF(e,d.length===0?e:d)},
-jF:function jF(a,b){this.a=a
-this.b=b},
+for(j=o.y,h=j.length,i=0;i<j.length;j.length===h||(0,A.r)(j),++i){g=B.a.k(j[i])
+if(g.length!==0)n.push(g)}a.C(0,n)
+a0.C(0,n)
+f=m?null:A.rq(o)
+if(f==null||B.b.u(f,new A.jG())){a0.C(0,k)
+continue}e=A.J(b)
+for(n=f.length,i=0;i<f.length;f.length===n||(0,A.r)(f),++i){d=f[i]
+m=$.pq()
+k=d.b
+if(m.b.test(k)&&e.n(0,d.a))a0.n(0,k)
+else a1.n(0,k)}}a1.eg(a0)
+b=A.d([],r)
+for(s=A.w(a),r=A.bv(a,a.r,s.c),n=r.$ti.c;r.l();){m=r.d
+if(m==null)m=n.a(m)
+if(!a1.h(0,B.a.k(m)))b.push(m)}c=A.p(a,s.c)
+return new A.jF(c,b.length===0?c:b,q)},
+jF:function jF(a,b,c){this.a=a
+this.b=b
+this.c=c},
 jH:function jH(){},
 jG:function jG(){},
 mk(a){if($.mj.a>5000)$.mj.aF(0)
@@ -6053,7 +6063,7 @@ if(q==null)q=""
 p=m.$1(a.j(0,"productSetCoveredBrandTokens"))
 o=m.$1(a.j(0,"productSetBrandHints"))
 J.I(a.j(0,"productSetMentionsRollOn"),!0)
-return new A.hf(l,s,r,q,p,o,m.$1(a.j(0,"productSetBrandsInNames")),b)},
+return new A.hf(l,s,r,q,p,o,m.$1(a.j(0,"productSetBrandsInNames")),m.$1(a.j(0,"productSetReadingNames")),b)},
 mE(a){var s
 if(t.j.b(a)){s=J.aa(a,new A.h8(),t.N)
 s=s.O(0,s.$ti.i("i(u.E)").a(new A.h9()))
@@ -6174,7 +6184,7 @@ _.e=e
 _.f=f
 _.r=g
 _.w=h},
-hf:function hf(a,b,c,d,e,f,g,h){var _=this
+hf:function hf(a,b,c,d,e,f,g,h,i){var _=this
 _.a=a
 _.c=b
 _.d=c
@@ -6182,7 +6192,8 @@ _.e=d
 _.f=e
 _.r=f
 _.x=g
-_.y=h},
+_.y=h
+_.z=i},
 hg:function hg(){},
 hh:function hh(){},
 hi:function hi(){},
@@ -10322,7 +10333,8 @@ $4$isOwn$lineWords(a,b,c,d){return this.$6$isOwn$lineWords$nameWords$sameButVowe
 $3$lineWords(a,b,c){return this.$6$isOwn$lineWords$nameWords$sameButVowels(a,b,!1,c,1,!1)},
 $S:75}
 A.jF.prototype={
-gbP(){return this.a.length<=120||this.b.length<=300?this.b.length:40},
+gbP(){var s=this
+return!s.c&&s.a.length<=120||s.b.length<=300?s.b.length:40},
 em(a){var s,r,q,p,o
 t.cs.a(a)
 s=this.b
@@ -10330,10 +10342,10 @@ r=A.cV(s,A.x(s).c)
 s=A.d([],t.s)
 for(q=a.length,p=0;p<a.length;a.length===q||(0,A.r)(a),++p){o=a[p]
 if(r.h(0,o))s.push(o)}return s},
-dK(a){var s=this.b,r=s.length
-if(r===0)return'\u0627\u0628\u062d\u062b \u0639\u0646 \u0643\u0627\u0641\u0629 \u0627\u0644\u0623\u0635\u0646\u0627\u0641 \u0627\u0644\u0645\u0634\u062a\u0631\u0627\u0629\u060c \u0648\u0642\u0645 \u0628\u062a\u0635\u0641\u064a\u062a\u0647\u0627 \u0644\u062a\u062d\u062f\u064a\u062f \u0627\u0644\u0645\u0646\u062a\u062c\u0627\u062a \u0627\u0644\u062a\u0627\u0628\u0639\u0629 \u0644\u0634\u0631\u0643\u0629 "'+a+'" \u0641\u0642\u0637 \u0648\u062c\u0645\u0639 \u0623\u0633\u0639\u0627\u0631\u0647\u0627.'
-if(this.a.length<=120)return"\u062a\u0646\u0628\u064a\u0647 \u062e\u0627\u0635 \u0628\u0627\u0644\u0645\u0646\u062a\u062c\u0627\u062a \u0627\u0644\u0645\u0634\u0631\u0648\u0637\u0629 \u0628\u0627\u0644\u0639\u0631\u0636: \u0627\u0644\u0645\u0646\u062a\u062c\u0627\u062a \u0627\u0644\u0645\u0634\u0645\u0648\u0644\u0629 \u0641\u064a \u0647\u0630\u0627 \u0627\u0644\u0639\u0631\u0636 \u0647\u064a: ["+B.b.D(s,"\u060c ")+']. \u064a\u062c\u0628 \u0623\u0646 \u062a\u062d\u062a\u0648\u064a \u0627\u0644\u0641\u0627\u062a\u0648\u0631\u0629 \u0639\u0644\u0649 \u0648\u0627\u062d\u062f \u0623\u0648 \u0623\u0643\u062b\u0631 \u0645\u0646 \u0647\u0630\u0647 \u0627\u0644\u0645\u0646\u062a\u062c\u0627\u062a \u0627\u0644\u0645\u062d\u062f\u062f\u0629\u060c \u0648\u064a\u062a\u0645 \u0627\u062d\u062a\u0633\u0627\u0628 \u0625\u062c\u0645\u0627\u0644\u064a (targetCompanyTotal) \u0628\u0646\u0627\u0621\u064b \u0639\u0644\u0649 \u0623\u0633\u0639\u0627\u0631 \u0645\u0646\u062a\u062c\u0627\u062a \u0634\u0631\u0643\u0629 "'+a+'" \u0627\u0644\u0645\u0634\u0645\u0648\u0644\u0629 \u0628\u0627\u0644\u0639\u0631\u0636.'
-return"\u062a\u0646\u0628\u064a\u0647 \u062e\u0627\u0635 \u0628\u0627\u0644\u0645\u0646\u062a\u062c\u0627\u062a \u0627\u0644\u0645\u0634\u0631\u0648\u0637\u0629 \u0628\u0627\u0644\u0639\u0631\u0636: \u0627\u0644\u0639\u0631\u0636 \u064a\u0634\u0645\u0644 "+r+' \u0635\u0646\u0641\u0627\u064b \u0645\u0639\u062a\u0645\u062f\u0627\u064b \u0644\u0634\u0631\u0643\u0629 "'+a+'" (\u0645\u062b\u0644: '+A.eu(s,0,A.by(this.gbP(),"count",t.S),A.x(s).c).D(0,"\u060c ")+'... \u0625\u0644\u062e). \u0627\u0628\u062d\u062b \u0639\u0646 \u0643\u0627\u0641\u0629 \u0623\u0635\u0646\u0627\u0641 \u0648\u0639\u0644\u0627\u0645\u0627\u062a \u0634\u0631\u0643\u0629 "'+a+'" \u0628\u0627\u0644\u0641\u0627\u062a\u0648\u0631\u0629 \u0648\u0627\u062d\u0633\u0628 \u0625\u062c\u0645\u0627\u0644\u064a (targetCompanyTotal) \u0628\u0646\u0627\u0621\u064b \u0639\u0644\u0649 \u0627\u0644\u0645\u0646\u062a\u062c\u0627\u062a \u0627\u0644\u062a\u0627\u0628\u0639\u0629 \u0644\u0644\u0634\u0631\u0643\u0629.'}}
+dK(a){var s=this,r=s.b,q=r.length
+if(q===0)return'\u0627\u0628\u062d\u062b \u0639\u0646 \u0643\u0627\u0641\u0629 \u0627\u0644\u0623\u0635\u0646\u0627\u0641 \u0627\u0644\u0645\u0634\u062a\u0631\u0627\u0629\u060c \u0648\u0642\u0645 \u0628\u062a\u0635\u0641\u064a\u062a\u0647\u0627 \u0644\u062a\u062d\u062f\u064a\u062f \u0627\u0644\u0645\u0646\u062a\u062c\u0627\u062a \u0627\u0644\u062a\u0627\u0628\u0639\u0629 \u0644\u0634\u0631\u0643\u0629 "'+a+'" \u0641\u0642\u0637 \u0648\u062c\u0645\u0639 \u0623\u0633\u0639\u0627\u0631\u0647\u0627.'
+if(!s.c&&s.a.length<=120)return"\u062a\u0646\u0628\u064a\u0647 \u062e\u0627\u0635 \u0628\u0627\u0644\u0645\u0646\u062a\u062c\u0627\u062a \u0627\u0644\u0645\u0634\u0631\u0648\u0637\u0629 \u0628\u0627\u0644\u0639\u0631\u0636: \u0627\u0644\u0645\u0646\u062a\u062c\u0627\u062a \u0627\u0644\u0645\u0634\u0645\u0648\u0644\u0629 \u0641\u064a \u0647\u0630\u0627 \u0627\u0644\u0639\u0631\u0636 \u0647\u064a: ["+B.b.D(r,"\u060c ")+']. \u064a\u062c\u0628 \u0623\u0646 \u062a\u062d\u062a\u0648\u064a \u0627\u0644\u0641\u0627\u062a\u0648\u0631\u0629 \u0639\u0644\u0649 \u0648\u0627\u062d\u062f \u0623\u0648 \u0623\u0643\u062b\u0631 \u0645\u0646 \u0647\u0630\u0647 \u0627\u0644\u0645\u0646\u062a\u062c\u0627\u062a \u0627\u0644\u0645\u062d\u062f\u062f\u0629\u060c \u0648\u064a\u062a\u0645 \u0627\u062d\u062a\u0633\u0627\u0628 \u0625\u062c\u0645\u0627\u0644\u064a (targetCompanyTotal) \u0628\u0646\u0627\u0621\u064b \u0639\u0644\u0649 \u0623\u0633\u0639\u0627\u0631 \u0645\u0646\u062a\u062c\u0627\u062a \u0634\u0631\u0643\u0629 "'+a+'" \u0627\u0644\u0645\u0634\u0645\u0648\u0644\u0629 \u0628\u0627\u0644\u0639\u0631\u0636.'
+return"\u062a\u0646\u0628\u064a\u0647 \u062e\u0627\u0635 \u0628\u0627\u0644\u0645\u0646\u062a\u062c\u0627\u062a \u0627\u0644\u0645\u0634\u0631\u0648\u0637\u0629 \u0628\u0627\u0644\u0639\u0631\u0636: \u0627\u0644\u0639\u0631\u0636 \u064a\u0634\u0645\u0644 "+q+' \u0635\u0646\u0641\u0627\u064b \u0645\u0639\u062a\u0645\u062f\u0627\u064b \u0644\u0634\u0631\u0643\u0629 "'+a+'" (\u0645\u062b\u0644: '+A.eu(r,0,A.by(s.gbP(),"count",t.S),A.x(r).c).D(0,"\u060c ")+'... \u0625\u0644\u062e). \u0627\u0628\u062d\u062b \u0639\u0646 \u0643\u0627\u0641\u0629 \u0623\u0635\u0646\u0627\u0641 \u0648\u0639\u0644\u0627\u0645\u0627\u062a \u0634\u0631\u0643\u0629 "'+a+'" \u0628\u0627\u0644\u0641\u0627\u062a\u0648\u0631\u0629 \u0648\u0627\u062d\u0633\u0628 \u0625\u062c\u0645\u0627\u0644\u064a (targetCompanyTotal) \u0628\u0646\u0627\u0621\u064b \u0639\u0644\u0649 \u0627\u0644\u0645\u0646\u062a\u062c\u0627\u062a \u0627\u0644\u062a\u0627\u0628\u0639\u0629 \u0644\u0644\u0634\u0631\u0643\u0629.'}}
 A.jH.prototype={
 $1(a){return B.a.k(A.h(a)).length===0},
 $S:0}

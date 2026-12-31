@@ -197,6 +197,11 @@ exports.saveCampaignProductSet = onCall({ ...callableOptions, memory: "1GiB", ti
 exports.resolveReceiptProductSets = onCall(callableOptions, notForPeople((request) =>
   resolveReceiptProductSetsHandler(db, request)));
 
+const { companySpellingsHandler } = require("./company_spellings_admin");
+/** TAG-308: the company's list of item name spellings, for the catalog page; admins only. */
+exports.companySpellings = onCall({ ...callableOptions, memory: "512MiB" }, notForPeople((request) =>
+  companySpellingsHandler(db, request)));
+
 const { resolveReceiptCatalogHandler } = require("./receipt_catalog");
 /** TAG-157: catalog size, and the catalog products a receipt's lines can name (the phone no longer reads the catalog). */
 exports.resolveReceiptCatalog = onCall({ ...callableOptions, memory: "512MiB" }, notForPeople((request) =>

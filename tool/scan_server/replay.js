@@ -5,6 +5,11 @@
  *
  *   node tool/scan_server/replay.js --old <sha|dir> --new <sha|dir> \
  *     --sample <sample.json> --out <report.json> [--switch wideSetLookup]
+ *     [--spellings <list.json>]
+ *
+ * --spellings (TAG-308): [{spelling, barcode}], the company's list as it is or
+ * would be. The new side then answers with the campaign's companySpellings on;
+ * --old and --new may be the same commit. Run it before opening the switch.
  *
  * The sample comes from tool/dev/tag101_fetch_prod_sample.js (reads only, no
  * customer field). Each version runs in its own process, from the functions of
@@ -83,19 +88,19 @@ function compareAnswers(receipts, before, after) {
   return { ...out, extraGifts, lostGifts, verdict: lostGifts ? "stop" : extraGifts ? "needs_approval" : "same" };
 }
 
-async function replay({ oldRef, newRef, sample, switches = [] }) {
+async function replay({ oldRef, newRef, sample, switches = [], spellings = null }) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "replay-"));
   try {
     const { receipts, lost } = await comparable(sample);
-    const input = path.join(tmp, "input.json");
-    fs.writeFileSync(input, JSON.stringify({ sample: { ...sample, receipts: [] }, switches, receipts }), { mode: 0o600 });
-    const run = async (ref, name) => {
+    const run = async (ref, name, extra) => {
+      const input = path.join(tmp, `${name}_input.json`);
+      fs.writeFileSync(input, JSON.stringify({ sample: { ...sample, receipts: [], ...extra }, switches, receipts }), { mode: 0o600 });
       const output = path.join(tmp, `${name}.json`);
       await promisify(execFile)(process.execPath, [path.join(__dirname, "replay_worker.js"), versionDir(ref, tmp, name), input, output],
         { env: { ...process.env, TZ: "Africa/Cairo" }, maxBuffer: 1 << 26 });
       return JSON.parse(fs.readFileSync(output, "utf8"));
     };
-    const [before, after] = await Promise.all([run(oldRef, "old"), run(newRef, "new")]);
+    const [before, after] = await Promise.all([run(oldRef, "old"), run(newRef, "new", spellings ? { spellings } : {})]);
     return {
       old: { ref: oldRef, rules: before.version },
       new: { ref: newRef, rules: after.version },
@@ -119,6 +124,7 @@ function options(argv) {
     else if (argv[i] === "--sample") o.sample = v;
     else if (argv[i] === "--out") o.out = v;
     else if (argv[i] === "--switch") o.switches.push(v);
+    else if (argv[i] === "--spellings") o.spellings = v;
     else return null;
   }
   return o.oldRef && o.newRef && o.sample && o.out ? o : null;
@@ -127,11 +133,12 @@ function options(argv) {
 async function main() {
   const o = options(process.argv.slice(2));
   if (!o) {
-    console.error("Usage: replay.js --old <sha|dir> --new <sha|dir> --sample <sample.json> --out <report.json> [--switch <name>]");
+    console.error("Usage: replay.js --old <sha|dir> --new <sha|dir> --sample <sample.json> --out <report.json> [--switch <name>] [--spellings <list.json>]");
     process.exit(2);
   }
   const started = Date.now();
-  const report = await replay({ ...o, sample: JSON.parse(fs.readFileSync(o.sample, "utf8")) });
+  const read = (file) => JSON.parse(fs.readFileSync(file, "utf8"));
+  const report = await replay({ ...o, sample: read(o.sample), spellings: o.spellings ? read(o.spellings) : null });
   fs.writeFileSync(o.out, `${JSON.stringify(report, null, 1)}\n`);
   const count = (k) => `${k}=${report[k].length}`;
   console.log(`receipts=${report.receipts} notComparable=${report.notComparable} ${["accepted", "refused", "more", "less", "sameButOtherRule", "unsure"].map(count).join(" ")}`);

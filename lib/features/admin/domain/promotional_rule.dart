@@ -243,6 +243,11 @@ class ProductSetSummary {
   final List<String> brandHints;
   final bool mentionsRollOn;
   final List<String> brandsInNames;
+
+  /// TAG-308: the items' correct names (up to 300), put here by the server for
+  /// its own scan only. Never on the campaign document.
+  final List<String> readingNames;
+
   /// Campaign doc id the summary was read from (in memory only).
   final String eventId;
 
@@ -256,6 +261,7 @@ class ProductSetSummary {
     this.brandHints = const [],
     this.mentionsRollOn = false,
     this.brandsInNames = const [],
+    this.readingNames = const [],
     this.eventId = '',
   });
 
@@ -274,6 +280,7 @@ class ProductSetSummary {
       brandHints: strings(data['productSetBrandHints']),
       mentionsRollOn: data['productSetMentionsRollOn'] == true,
       brandsInNames: strings(data['productSetBrandsInNames']),
+      readingNames: strings(data['productSetReadingNames']),
       eventId: eventId,
     );
   }
