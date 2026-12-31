@@ -351,6 +351,7 @@ void main() {
         'noor': {'role': 'agency_ops', 'access': 'ops'},
         'badr': {'role': 'agency_ops', 'access': 'ops'},
       },
+      'seen': {'noor': _agencyView},
     });
   });
 
@@ -391,7 +392,7 @@ void main() {
     await _open(t, s);
     await _tap(t, _tab('الاعتمادات'));
     expect(find.text('شركة المنتج · من 20 دقيقة'), findsOneWidget);
-    expect(find.text('الفرع: سموحة'), findsOneWidget);
+    expect(find.text('الفرع: سموحة · Fathalla Market'), findsOneWidget);
     expect(find.textContaining('موظف تسويق الفرع · '), findsOneWidget);
     await _tap(t, find.text('شركة النور'));
     await _tap(t, find.text('شركة بدر').last);
@@ -399,7 +400,7 @@ void main() {
     expect(_asked(s, 'approve'), {'requestId': 'r1', 'companySlugs': ['badr']});
     s.calls.clear();
     await _tap(t, find.text('موافقة').at(1));
-    expect(_asked(s, 'approve'), {'requestId': 'r2', 'branchIds': ['b7'], 'manager': false});
+    expect(_asked(s, 'approve'), {'requestId': 'r2', 'branchIds': ['b7'], 'manager': false, 'seenBranchId': 'b7'});
     await _tap(t, find.text('رفض').first);
     expect(s.done('reject'), isEmpty);
     await _tap(t, _inDialog('رفض'));
@@ -413,14 +414,14 @@ void main() {
     expect(find.text('ندى فؤاد'), findsOneWidget);
     expect(find.text('مدير'), findsOneWidget);
     expect(find.text('موظف'), findsOneWidget);
-    expect(find.text('gone، ميامي'), findsOneWidget); // a branch that is gone shows its id
+    expect(find.text('gone، ميامي · Fathalla Market'), findsOneWidget); // a branch that is gone shows its id
     await t.enterText(find.byType(TextField).first, 'سموحة');
     await t.pumpAndSettle();
     expect(find.text('عادل سامي'), findsNothing);
     await t.enterText(find.byType(TextField).first, '');
     await t.pumpAndSettle();
     await _tap(t, find.byType(DropdownButtonFormField<String?>));
-    await _tap(t, find.text('ميامي').last);
+    await _tap(t, find.text('ميامي · Fathalla Market').last);
     expect(find.text('ندى فؤاد'), findsNothing);
     expect(find.text('عادل سامي'), findsOneWidget);
     s.marketing = [];
@@ -467,7 +468,10 @@ void main() {
     await _tap(t, find.text('سموحة').last);
     await _tap(t, _inDialog('موظف تسويق الفرع'));
     await _tap(t, _inDialog('حفظ'));
-    expect(_asked(s, 'updateBranches'), {'personId': 'nada', 'branchIds': ['c1'], 'manager': false});
+    expect(_asked(s, 'updateBranches'), {
+      'personId': 'nada', 'branchIds': ['c1'], 'manager': false,
+      'seen': {'branchIds': ['b7'], 'manager': true},
+    });
   });
 
   testWidgets('marketing: an account of several branches gets one', (t) async {
@@ -482,7 +486,10 @@ void main() {
     await _tap(t, menu(1));
     await _tap(t, find.text('ميامي').last);
     await _tap(t, _inDialog('حفظ'));
-    expect(_asked(s, 'updateBranches'), {'personId': 'adel', 'branchIds': ['b8'], 'manager': false});
+    expect(_asked(s, 'updateBranches'), {
+      'personId': 'adel', 'branchIds': ['b8'], 'manager': false,
+      'seen': {'branchIds': ['gone', 'b8'], 'manager': false},
+    });
   });
 
   testWidgets('marketing request: approved as a manager of another branch', (t) async {
@@ -494,11 +501,29 @@ void main() {
     await _tap(t, find.text('ميامي').last);
     await _tap(t, _inDialog('مدير تسويق الفرع'));
     await _tap(t, _inDialog('حفظ'));
-    expect(find.text('الفرع: ميامي'), findsOneWidget);
+    expect(find.text('الفرع: ميامي · Fathalla Market'), findsOneWidget);
     expect(find.textContaining('مدير تسويق الفرع · '), findsOneWidget);
     expect(s.done('approve'), isEmpty);
     await _tap(t, find.text('موافقة').at(1));
-    expect(_asked(s, 'approve'), {'requestId': 'r2', 'branchIds': ['b8'], 'manager': true});
+    expect(_asked(s, 'approve'), {'requestId': 'r2', 'branchIds': ['b8'], 'manager': true, 'seenBranchId': 'b7'});
+  });
+
+  testWidgets('marketing request: signed up again with another branch drops the kept choice', (t) async {
+    final s = _Server();
+    await _open(t, s);
+    await _tap(t, _tab('الاعتمادات'));
+    await _tap(t, find.widgetWithText(TextButton, 'تعديل'));
+    await _tap(t, _inDialog('مدير تسويق الفرع'));
+    await _tap(t, _inDialog('حفظ'));
+    s.requests[1] = {
+      ...s.requests[1], 'branch': {'id': 'c1', 'name': 'سموحة', 'chainName': 'Carrefour'},
+    };
+    await _tap(t, _tab('التسويق'));
+    await _tap(t, _tab('الاعتمادات'));
+    expect(find.text('الفرع: سموحة · Carrefour'), findsOneWidget);
+    expect(find.textContaining('موظف تسويق الفرع · '), findsOneWidget);
+    await _tap(t, find.text('موافقة').at(1));
+    expect(_asked(s, 'approve'), {'requestId': 'r2', 'branchIds': ['c1'], 'manager': false, 'seenBranchId': 'c1'});
   });
 
   for (final language in ['ar', 'en']) {

@@ -337,7 +337,7 @@ async function beginAttempt(request, db, identifier) {
     // Not counted, so no password is checked: the app says "try again".
     if (isContention(err)) {
       console.warn("login attempt not counted", { event: "login_begin_contention" });
-      throw new HttpsError("unavailable", "Busy. Please try again.", { retryAfterSec: 5 });
+      throw new HttpsError("unavailable", "Busy. Please try again.", { reason: "busy", retryAfterSec: 5 });
     }
     throw err;
   }

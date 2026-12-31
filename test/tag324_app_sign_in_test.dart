@@ -673,6 +673,7 @@ void main() {
               details: details,
             ),
           ).problem;
+      expect(of('unavailable', {'reason': 'busy', 'retryAfterSec': 5}), AccountProblem.noAnswer);
       expect(
         of('resource-exhausted', {'retryAfterSec': 90}),
         AccountProblem.tooManyTries,
