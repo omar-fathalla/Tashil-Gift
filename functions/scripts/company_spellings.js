@@ -83,7 +83,7 @@ function options(argv) {
   if (o.apply + o.on + o.off > 1) throw new Error("one of --apply, --on, --off");
   if (o.undo && (o.on || o.off)) throw new Error("--undo goes with --apply only");
   if (o.apply && o.campaign && !o.backup) throw new Error("--apply needs --backup <file.json>");
-  if ((o.apply || o.on || o.off) && o.project === "tashil-gift" && !value("approved-by")) {
+  if ((o.apply || o.on || o.off) && o.project !== "tashil-gift-dev" && !value("approved-by")) {
     throw new Error("writing to production needs --approved-by \"<name>\" (Mohamed's own approval for this campaign)");
   }
   return o;
