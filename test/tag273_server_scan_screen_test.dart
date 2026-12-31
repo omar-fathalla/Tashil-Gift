@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:al_mraay/core/scan/refusal.dart';
 import 'package:al_mraay/core/services/ai_receipt_service.dart';
 import 'package:al_mraay/core/services/campaign_branch_cache.dart';
 import 'package:al_mraay/core/services/firebase_service.dart';
@@ -172,7 +173,7 @@ void main() {
           'minSpend': 100,
           'matchBrandWords': false,
           'selectedProductNames': ['كاكاو'],
-          'selectedProductBarcodes': ['6221000000001'],
+          'selectedBarcodes': ['6221000000001'],
         }).toMap(),
       ],
     });
@@ -303,11 +304,42 @@ void main() {
     await close(t);
   });
 
-  testWidgets('an answer without a message: the app\'s own, as before', (t) async {
+  testWidgets('an answer without a message: the app\'s own, all in Hindi', (t) async {
     final dialog = await refused(t, 'hi');
-    final spec = receiptIssueSpecs[dialog.kind]!;
-    expect(dialog.titleOverride, isNull);
-    expect(find.text(spec.titleEn), findsOneWidget);
+    final own = refusalTexts[dialog.kind]!;
+    expect(dialog.lang, 'hi');
+    expect(find.text(own.title['hi']!), findsOneWidget);
+    expect(find.text(receiptIssueSpecs[dialog.kind]!.titleEn), findsNothing);
     await close(t);
   });
+
+  testWidgets('and in English and Arabic as before', (t) async {
+    final dialog = await refused(t, 'en');
+    expect([dialog.titleOverride, dialog.lang], [null, null]);
+    expect(find.text(receiptIssueSpecs[dialog.kind]!.titleEn), findsOneWidget);
+    await close(t);
+  });
+
+  // A line the server gave a barcode by the company's spelling: the phone's own
+  // rules do not know the name and count it by the barcode (TAG-308).
+  for (final (barcode, counted) in [('6221000000001', true), ('', false)]) {
+    testWidgets('a spelled name, barcode "$barcode": counted $counted', (t) async {
+      changes = {
+        'isValid': true,
+        'targetCompanyTotal': 150.0,
+        'unfulfilledConditions': <String>[],
+        'extractedProducts': [
+          {'name': 'كندرلا دبلومات', 'price': 150, 'quantity': 1, 'barcode': barcode, 'isTargetCompany': true},
+        ],
+      };
+      on = true;
+      await open(t, app: true);
+      await scan(t);
+      await settle(t, () => find.byType(ReceiptIssueDialog).evaluate().isNotEmpty);
+      // Counted: past the rules, and stopped only where a test cannot save.
+      final kind = t.widget<ReceiptIssueDialog>(find.byType(ReceiptIssueDialog)).kind;
+      expect(kind, counted ? ReceiptIssueKind.generic : ReceiptIssueKind.promoNotMet);
+      await close(t);
+    });
+  }
 }

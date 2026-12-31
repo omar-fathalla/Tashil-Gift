@@ -39,3 +39,17 @@ error of `scanReceipt`, `resolveReceiptCatalog`, `decrementCampaignPrize`, `onRe
 
 `$W --switch <name> --off` for serverScan, wideSetLookup, packedCatalog, compare, and `$W` to confirm.
 `node $S --remove`. Delete the five pictures. App on the same branch as before, in Arabic.
+
+## Second round (TAG-391, 393, 308), after #540
+
+1. The dev build on the phone is 47f59023 or newer. `$S --seed`, then count the trigger errors of the seeding:
+   `gcloud logging read 'resource.labels.service_name="oncompanyproductwritten" AND severity>=ERROR' --freshness=15m --project tashil-gift-dev --format='value(timestamp)' --limit=9000 | wc -l`
+   (4612 on 31/12 before the fix; note also the version in `$S --show`).
+2. `compare`, `serverScan` (both campaigns) and `wideSetLookup` on, wait 40 s.
+3. scan8000, 605: accepted. How many lines are in `extracted_products` of the receipt (25; it was 17)?
+4. scansmall, 601: accepted, 260 as before.
+5. scansmall, 604: refused, and the line «دوريتوس فوط بالبندق 400جم» is in the saved receipt. `$S --spelling`, `companySpellings` on for
+   dev-scan-small, wait 40 s, 604 again: accepted.
+6. Only when the dev admin site is already signed in in Chrome (never type a password): the catalog of scan8000 searches an item
+   that is not among the first 20, and dev-scan-big opens in the editor and saves with no change.
+7. Put back as above, then count the errors of the removal the same way.

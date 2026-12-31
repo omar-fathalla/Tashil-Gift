@@ -4513,7 +4513,19 @@ class _ClientReceiptUploadScreenState
     if (!mounted) return;
     final spec = receiptIssueSpecs[kind]!;
     final action = server?.action ?? spec.action;
-    final lang = server?.messageLang(ref.read(localeProvider).languageCode);
+    // TAG-392: the phone's own refusal has the same Hindi texts, in the app.
+    final hindi =
+        widget.appHost != null &&
+            server == null &&
+            title == null &&
+            subtitle == null &&
+            onKeep == null &&
+            ref.read(localeProvider).languageCode == 'hi'
+        ? refusalTexts[kind]
+        : null;
+    final lang = hindi != null
+        ? 'hi'
+        : server?.messageLang(ref.read(localeProvider).languageCode);
     if (onKeep != null) {
       subtitle =
           '${subtitle ?? (_isAr ? spec.hintAr : spec.hintEn)}\n${_strings.repKeepHint}';
@@ -4597,7 +4609,7 @@ class _ClientReceiptUploadScreenState
       ],
       uncounted: uncounted,
       currency: currency,
-      titleOverride: title ?? server?.titles[lang],
+      titleOverride: title ?? server?.titles[lang] ?? hindi?.title['hi'],
       action: server?.action,
       lang: lang,
       subtitleOverride:
@@ -4616,7 +4628,8 @@ class _ClientReceiptUploadScreenState
             isHindi: lang == 'hi',
             currency: currency,
           ) ??
-          server?.hints[lang],
+          server?.hints[lang] ??
+          hindi?.hint['hi'],
       errorCode: errorCode,
       onPrimary:
           onPrimary ??

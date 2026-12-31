@@ -13,11 +13,11 @@ What each receipt must give (the shipped server scan, fed a perfect reading of i
 
 | Receipt | Company | Total | Result |
 |---|---|---|---|
-| 601 | scansmall | 320 | accepted, 1 chance |
+| 601 | scansmall | 320 (260 in the offer) | accepted, 1 chance |
 | 602 | scansmall | 245 | accepted, 1 chance (names cut, no barcodes) |
 | 603 | scansmall | 130 | refused, below the minimum |
-| 604 | scansmall | 230 | refused; accepted when «كلوبر تاجا نوشى» is in the company list and the campaign's `companySpellings` is on |
-| 605 | scan8000 | 800 | refused with `wideSetLookup` off; accepted with it on (24 of 25 items found) |
+| 604 | scansmall | 230 | refused; accepted when «دوريتوس فوط بالبندق 400جم» is in the company list and the campaign's `companySpellings` is on |
+| 605 | scan8000 | 800 | refused with `wideSetLookup` off; accepted with it on (all 25 lines read since TAG-391, 24 or 25 of them found) |
 
 `--remove` leaves the uploaded photos and the small `company_products_meta`
 documents the trigger writes again.
