@@ -99,6 +99,14 @@ test("a campaign with large lists reads its members from the sample", async () =
   assert.deepEqual([r.receipts, r.refused.length], [2, 1]);
 });
 
+test("the company's spellings on the new side (TAG-308): which receipts would gain", async () => {
+  const s = sample([receipt([line()]), receipt([line({ barcode: "", name: "حوى فادق ٦" })])]);
+  const same = await run(s, FUNCTIONS, { spellings: [{ spelling: B.productName, barcode: B.barcode }] });
+  assert.equal(same.verdict, "same");
+  const r = await run(s, FUNCTIONS, { spellings: [{ spelling: "حوى فادق ٦", barcode: A.barcode }] });
+  assert.deepEqual([r.verdict, numbers(r.accepted), r.extraGifts], ["needs_approval", [s.receipts[1].receipt_number], 1]);
+});
+
 test("the command: exit code, and a report with no name, phone or id number", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "replay-cli-"));
   made.push(dir);

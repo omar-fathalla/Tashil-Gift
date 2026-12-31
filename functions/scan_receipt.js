@@ -19,7 +19,8 @@
 const { HttpsError } = require("firebase-functions/v2/https");
 const { Timestamp } = require("firebase-admin/firestore");
 const { withCampaignContent } = require("./campaign_content");
-const { isSetBacked } = require("./product_set");
+const { isSetBacked, withReadingNames } = require("./product_set");
+const { withCompanySpellings } = require("./company_spellings");
 const { setLookupLines } = require("./campaign_product_set");
 const { branchesForEvent, dedupeBranches, isCampaignRunning, projectBranch } = require("./public_company_slugs");
 const { catalogSlugs, loadCatalog, cleanLines, cleanPriceLines, priceFlagsFor, productsForLines, SMALL_CATALOG } = require("./receipt_catalog");
@@ -200,7 +201,8 @@ function versionFor(db, name, events) {
 async function openCampaigns(db, eventIds) {
   const snaps = await db.getAll(...eventIds.map((id) => db.collection("events").doc(id)));
   if (snaps.some((s) => !s.exists || !isCampaignRunning(s.data()))) return null;
-  const events = await Promise.all(snaps.map((s) => withCampaignContent(db, s.id, s.data())));
+  const events = await Promise.all(snaps.map(async (s) =>
+    withReadingNames(db, s.id, await withCompanySpellings(db, await withCampaignContent(db, s.id, s.data())))));
   const company = JSON.stringify(catalogSlugs(events[0].companySlug));
   if (events.some((e) => JSON.stringify(catalogSlugs(e.companySlug)) !== company)) return null;
   return events;

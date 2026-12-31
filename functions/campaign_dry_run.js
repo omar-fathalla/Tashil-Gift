@@ -8,7 +8,7 @@
 const { HttpsError } = require("firebase-functions/v2/https");
 const { evaluateClaimEligibility } = require("./campaign_eligibility");
 const { withCampaignContent, CampaignContentUnavailable } = require("./campaign_content");
-const { hydrateEventProductSets, eventHasProductSets, ProductSetUnavailable } = require("./product_set");
+const { hydrateEventProductSets, eventHasProductSets, needsLineLookup, ProductSetUnavailable } = require("./product_set");
 
 const STAFF_ROLES = new Set(["super_admin", "admin"]);
 const MAX_LINES = 200;
@@ -18,11 +18,11 @@ const MAX_LINES = 200;
 const MAX_PAYLOAD_CHARS = 4000000;
 const LINE_KEYS = ["name", "barcode", "price", "quantity", "isTargetCompany", "discountAmount", "originalPrice"];
 
-function assertStaff(auth) {
+function assertStaff(auth, message = "تجربة الحملة على فاتورة متاحة للإدارة فقط.") {
   const provider = auth && auth.token && auth.token.firebase && auth.token.firebase.sign_in_provider;
   const role = auth && auth.token ? auth.token.role : null;
   if (!auth || provider === "anonymous" || !STAFF_ROLES.has(role)) {
-    throw new HttpsError("permission-denied", "تجربة الحملة على فاتورة متاحة للإدارة فقط.");
+    throw new HttpsError("permission-denied", message);
   }
 }
 
@@ -74,10 +74,12 @@ async function dryRunCampaignEligibilityHandler(db, request, nowMs = Date.now())
       // TAG-62: a large product list is not sent; use the stored one.
       const contentEventId = typeof data.contentEventId === "string" ? data.contentEventId.trim() : "";
       setEventId = contentEventId;
+      // TAG-308: the server's switch on the saved campaign, never the page's word.
+      const saved = contentEventId ? await db.collection("events").doc(contentEventId).get() : null;
+      campaign = Object.assign({}, campaign, { companySpellings: !!(saved && saved.exists && (saved.data() || {}).companySpellings === true) });
       if (contentEventId && !Array.isArray(campaign.requiredProducts)) {
-        const snap = await db.collection("events").doc(contentEventId).get();
-        if (!snap.exists) throw new HttpsError("not-found", "الحملة غير موجودة.");
-        const stored = await withCampaignContent(db, contentEventId, snap.data() || {}, { prompt: false });
+        if (!saved.exists) throw new HttpsError("not-found", "الحملة غير موجودة.");
+        const stored = await withCampaignContent(db, contentEventId, saved.data() || {}, { prompt: false });
         campaign = Object.assign({}, campaign, { requiredProducts: stored.requiredProducts || [] });
       }
     } else if (typeof data.eventId === "string" && data.eventId.trim()) {
@@ -113,8 +115,8 @@ async function dryRunCampaignEligibilityHandler(db, request, nowMs = Date.now())
   // TAG-101: set-backed rules are rebuilt from this receipt's lines, as the
   // claim does.
   let productSetReads = 0;
-  if (eventHasProductSets(campaign)) {
-    if (!setEventId) throw new HttpsError("invalid-argument", "الحملة لازم تتحفظ الأول عشان تتجرب منتجاتها.");
+  if (needsLineLookup(campaign)) {
+    if (!setEventId && eventHasProductSets(campaign)) throw new HttpsError("invalid-argument", "الحملة لازم تتحفظ الأول عشان تتجرب منتجاتها.");
     try {
       campaign = await hydrateEventProductSets(db, setEventId, campaign,
         Array.isArray(receipt.extracted_products) ? receipt.extracted_products : []);

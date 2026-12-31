@@ -23,6 +23,7 @@ import 'widgets/ai_discovered_products_dialog.dart';
 import 'widgets/portal_credentials_dialog.dart';
 import 'widgets/portal_invite_dialog.dart';
 import 'widgets/company_catalog_search_results.dart';
+import 'widgets/company_spellings_dialog.dart';
 import '../domain/company_catalog_search.dart';
 import '../domain/company_model.dart';
 import '../../../core/utils/confirmed_write.dart';
@@ -3993,10 +3994,29 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
           ),
         ],
       ),
-      trailing: IconButton(
-        icon: Icon(Icons.delete_outline_rounded, color: colorScheme.error, size: 20),
-        tooltip: 'حذف هذا الصنف وباركوده من النظام نهائياً',
-        onPressed: () => _deleteCatalogProduct(item),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // A spelling is kept by the item's barcode (TAG-308).
+          if (item.barcode.trim().isNotEmpty)
+            IconButton(
+              icon: const Icon(Icons.spellcheck_rounded, size: 20),
+              tooltip: 'كتابات الاسم في القراية',
+              onPressed: () => showDialog<void>(
+                context: context,
+                builder: (_) => CompanySpellingsDialog(
+                  companySlug: item.companySlug,
+                  barcode: item.barcode.trim(),
+                  productName: item.productName,
+                ),
+              ),
+            ),
+          IconButton(
+            icon: Icon(Icons.delete_outline_rounded, color: colorScheme.error, size: 20),
+            tooltip: 'حذف هذا الصنف وباركوده من النظام نهائياً',
+            onPressed: () => _deleteCatalogProduct(item),
+          ),
+        ],
       ),
     );
   }

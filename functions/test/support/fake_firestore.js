@@ -134,6 +134,7 @@ function fakeDb(initial = {}) {
       const writes = [];
       const tx = {
         get: async (r) => (r.path ? snap(r.path) : r.get()),
+        getAll: async (...refs) => refs.map((r) => snap(r.path)),
         set: (r, data, opts) => writes.push(() => apply(r.path, data, opts && opts.merge)),
         update: (r, data) => writes.push(() => {
           if (!store.has(r.path)) throw new Error(`NOT_FOUND ${r.path}`);

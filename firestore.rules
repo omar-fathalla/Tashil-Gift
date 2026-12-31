@@ -140,7 +140,8 @@ service cloud.firestore {
 
     // TAG-70: portal passwords are server-side hashes (portal_secrets). A
     // client may only clear a legacy plaintext field, never write one; the
-    // campaign agency-user switch is the server's only. Checked on the keys
+    // campaign agency-user switch is the server's only, and so is
+    // companySpellings (TAG-308), which changes what a receipt earns. Checked on the keys
     // a write changes, so old docs with plaintext still update normally.
     function emptyOrAbsent(data, field) {
       return !(field in data) || data[field] == '';
@@ -148,11 +149,12 @@ service cloud.firestore {
 
     function eventCredsCreateOk(data) {
       return (!('hasCustomAgencyCredentials' in data) || data.hasCustomAgencyCredentials == false)
+        && (!('companySpellings' in data) || data.companySpellings == false)
         && emptyOrAbsent(data, 'customAgencyPassword');
     }
 
     function eventCredsUpdateOk(data, changed) {
-      return !changed.hasAny(['hasCustomAgencyCredentials'])
+      return !changed.hasAny(['hasCustomAgencyCredentials', 'companySpellings'])
         && (!changed.hasAny(['customAgencyPassword']) || emptyOrAbsent(data, 'customAgencyPassword'));
     }
 
@@ -430,6 +432,18 @@ service cloud.firestore {
       allow read: if isAdmin()
         || (isAnonymous() && (!anonScopeOn() || isPublicCompany(slug)))
         || sameCompany(slug);
+      allow write: if false;
+    }
+
+    // TAG-308: spellings of the company's item names
+    // (functions/company_spellings_admin.js writes them).
+    match /company_product_spellings/{docId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    match /company_spellings_meta/{slug} {
+      allow read: if isAdmin();
       allow write: if false;
     }
 

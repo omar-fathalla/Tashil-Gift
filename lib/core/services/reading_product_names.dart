@@ -20,7 +20,11 @@ class ReadingProductNames {
   /// What the reading may see: [all] without the extra spellings.
   final List<String> forReading;
 
-  const ReadingProductNames._(this.all, this.forReading);
+  /// Some names come from a stored product set (TAG-308): a big offer, so the
+  /// open sentence whatever their number.
+  final bool _fromSet;
+
+  const ReadingProductNames._(this.all, this.forReading, this._fromSet);
 
   /// A list of up to this many entries (spellings included) keeps the strict
   /// sentence «the products of this offer are: [...]». Longer lists keep the
@@ -55,7 +59,18 @@ class ReadingProductNames {
     final all = <String>{...requiredProducts};
     final keep = <String>{};
     final spellings = <String>{};
+    var fromSet = false;
     for (final r in rules) {
+      final setNames = r.productSet?.readingNames ?? const <String>[];
+      if (r.isSetBacked && setNames.isNotEmpty) {
+        fromSet = true;
+        all
+          ..addAll(setNames)
+          ..addAll(r.productSet!.brandHints);
+        keep.addAll(setNames);
+        spellings.addAll(r.productSet!.brandHints);
+        continue;
+      }
       // TAG-101: a set-backed rule (50k products) gives the prompt its brand
       // words only, never the product list.
       final names = [
@@ -91,10 +106,10 @@ class ReadingProductNames {
         if (!spellings.contains(n.trim())) n,
     ];
     final list = all.toList();
-    return ReadingProductNames._(list, forReading.isEmpty ? list : forReading);
+    return ReadingProductNames._(list, forReading.isEmpty ? list : forReading, fromSet);
   }
 
-  bool get _strict => all.length <= strictSentenceLimit;
+  bool get _strict => !_fromSet && all.length <= strictSentenceLimit;
 
   /// Names written in the instructions, saved on the receipt.
   int get sentCount =>
