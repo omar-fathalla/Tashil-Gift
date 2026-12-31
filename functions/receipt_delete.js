@@ -24,12 +24,12 @@ const NO_GIFT = new Set(["", "null", "لم يفز", "لا توجد هدية"]);
 const s = (v) => (v === undefined || v === null ? "" : String(v)).trim();
 const num = (v) => Number(v) || 0;
 
-function assertAdmin(auth) {
+function assertAdmin(auth, message = "مسح الفواتير متاح للأدمن بس.") {
   const token = (auth && auth.token) || {};
   const provider = token.firebase && token.firebase.sign_in_provider;
   if (!auth || !auth.uid) throw new HttpsError("unauthenticated", "Sign-in is required.");
   if (provider === "anonymous" || !ADMIN_ROLES.has(token.role)) {
-    throw new HttpsError("permission-denied", "مسح الفواتير متاح للأدمن بس.");
+    throw new HttpsError("permission-denied", message);
   }
 }
 
@@ -222,4 +222,4 @@ async function deleteReceiptHandler(db, request) {
   return result;
 }
 
-module.exports = { deleteReceiptHandler, deleteReceipt, STOCK_ROW_MISSING };
+module.exports = { assertAdmin, deleteReceiptHandler, deleteReceipt, STOCK_ROW_MISSING };

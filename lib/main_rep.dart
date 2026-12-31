@@ -28,6 +28,7 @@ import 'core/services/rep_device_id.dart';
 import 'core/services/rep_firebase_start.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/cairo_font_preload.dart';
+import 'core/theme/rep_app_theme_mode.dart';
 import 'core/widgets/env_badge.dart';
 import 'core/widgets/env_config_error_app.dart';
 import 'core/widgets/rep_app_scope.dart';
@@ -50,6 +51,7 @@ Future<void> main() async {
   // TAG-244: before anything waits, so no link is missed.
   final links = RepAppLinks()..start();
   final savedLocale = RepAppLanguage.load();
+  final savedTheme = RepAppThemeMode.load();
   // TAG-324: reads the phone only. Its Firebase app starts when it is used.
   final account = repAppAccount();
   final savedAccount = account?.load().timeout(
@@ -80,11 +82,13 @@ Future<void> main() async {
   final queue = await _startQueue();
   await awaitCairoFonts();
   final locale = await savedLocale;
+  final theme = await savedTheme;
   await savedAccount;
   runApp(
     ProviderScope(
       overrides: [
         localeProvider.overrideWith((ref) => locale),
+        themeModeProvider.overrideWith((ref) => theme),
         cameraRecoveryProvider.overrideWithValue(recovery),
         repAppLinksProvider.overrideWithValue(links),
         repQueueProvider.overrideWithValue(queue),
@@ -114,8 +118,10 @@ Future<void> main() async {
 /// TAG-353: null (the rep sign-in alone, nothing read or asked for accounts)
 /// where people accounts are off, which is production for now.
 @visibleForTesting
-AccountController? repAppAccount({bool enabled = kPeopleAccountsEnabled}) =>
-    enabled ? AccountController() : null;
+AccountController? repAppAccount({
+  bool enabled = kPeopleAccountsEnabled,
+  bool agencyEnabled = kAgencyAccountsEnabled,
+}) => enabled ? AccountController(agencyEnabled: agencyEnabled) : null;
 
 /// TAG-271: receipts taken with no network. The app opens without it when it
 /// cannot start.
@@ -141,6 +147,7 @@ class RepApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     RepAppLanguage.keep(ref);
+    RepAppThemeMode.keep(ref);
     final locale = ref.watch(localeProvider);
     return MaterialApp(
       title: 'Tashil Gift',

@@ -73,7 +73,7 @@ void main() {
         child: MaterialApp(
           home: Scaffold(
             body: CompanyPrizesStockReportScreen(
-                lockedCompanySlug: slug, lockedCompanyName: slug, isEmbedded: true, isReadOnly: true),
+                lockedCompanySlug: slug, lockedCompanyName: slug, isEmbedded: true),
           ),
         ),
       ));

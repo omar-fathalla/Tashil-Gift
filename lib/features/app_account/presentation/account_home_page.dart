@@ -10,6 +10,7 @@ import '../../../core/design/widgets/loading_indicator.dart';
 import '../../../core/design/widgets/menus.dart';
 import '../../../core/localization/app_strings.dart';
 import '../../../core/services/e2e_semantics.dart';
+import '../../../core/widgets/confirm_discard.dart';
 import '../../client_portal/domain/rep_app_update.dart';
 import '../../client_portal/presentation/widgets/rep_message.dart';
 import '../../client_portal/presentation/rep_update_screen.dart';
@@ -65,38 +66,20 @@ class _AccountHomePageState extends ConsumerState<AccountHomePage> {
     _showUpdate();
   }
 
+  /// Nothing is typed anywhere once the page closed.
+  bool get _hasUnsaved => _account.unsaved.value && _account.open != null;
+
   /// What was typed is saved or dropped first.
   void _showUpdate() {
     final must = _update?.required ?? false;
-    if (!mounted || must == _mustUpdate || _account.unsaved.value) return;
+    if (!mounted || must == _mustUpdate || _hasUnsaved) return;
     setState(() => _mustUpdate = must);
   }
 
   /// True when nothing typed would be lost, or the person agreed.
   Future<bool> _mayLeave() async {
-    if (!_account.unsaved.value) return true;
-    final strings = AppStrings.of(ref);
-    final leave = await showTashilDialog<bool>(
-      context: context,
-      // This context is above the scope of the page.
-      builder: (c) => M3Scope(
-        child: AlertDialog(
-          title: Text(strings.accountUnsavedTitle),
-          content: Text(strings.accountUnsavedBody),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(c, false),
-              child: Text(strings.accountKeepEditing),
-            ),
-            TextButton(
-              onPressed: () => Navigator.pop(c, true),
-              child: Text(strings.accountDiscard),
-            ),
-          ],
-        ),
-      ),
-    );
-    return leave ?? false;
+    if (!_hasUnsaved) return true;
+    return confirmDiscardChanges(context, AppStrings.of(ref));
   }
 
   Future<void> _switch() async {

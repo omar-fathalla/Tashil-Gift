@@ -308,7 +308,7 @@ void main() {
         lockedCompanySlug: 'tag266p', initialEventId: 'p', isEmbedded: true, isReadOnly: true)),
     ('vouchers', const CompanyVouchersReportScreen(lockedCompanySlug: 'tag266p', lockedCompanyName: 'شركة')),
     ('gift stock', const CompanyPrizesStockReportScreen(
-        lockedCompanySlug: 'tag266p', lockedCompanyName: 'شركة', isEmbedded: true, isReadOnly: true)),
+        lockedCompanySlug: 'tag266p', lockedCompanyName: 'شركة', isEmbedded: true)),
   ]) {
     testWidgets('portal $name: the first count and every later one reach the numbers', (tester) async {
       final original = FlutterError.onError;

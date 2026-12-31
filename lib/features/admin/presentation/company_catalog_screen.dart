@@ -6,6 +6,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:file_picker/file_picker.dart';
 
 import '../../../core/services/firebase_service.dart';
+import '../../../core/services/company_catalog_cache.dart';
 import '../../../core/services/company_products_service.dart';
 import '../../../core/services/ai_product_catalog_service.dart';
 import '../../../core/animations/m3_motion.dart';
@@ -21,6 +22,8 @@ import '../../../core/services/partner_portal_auth_service.dart';
 import 'widgets/ai_discovered_products_dialog.dart';
 import 'widgets/portal_credentials_dialog.dart';
 import 'widgets/portal_invite_dialog.dart';
+import 'widgets/company_catalog_search_results.dart';
+import '../domain/company_catalog_search.dart';
 import '../domain/company_model.dart';
 import '../../../core/utils/confirmed_write.dart';
 import '../../../core/widgets/unconfirmed_write_snack.dart';
@@ -72,6 +75,9 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
   String _companiesSortBy = 'PRODUCTS_DESC'; // 'PRODUCTS_DESC', 'PRODUCTS_ASC', 'NAME_ASC', 'SLUG_ASC'
   int _catalogDisplayLimit = 20;
 
+  /// TAG-316: the whole catalog of the company being searched.
+  late final CompanyCatalogSearch _catalogSearch;
+
   List<CompanyModel> _existingCompanies = [];
 
   CompanyModel? _findCompanyByCode(String code) {
@@ -117,6 +123,19 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
   }
 
   @override
+  void initState() {
+    super.initState();
+    _catalogSearch = CompanyCatalogSearch(
+      CompanyCatalogCache.firestore(
+        ref.read(firestoreProvider),
+        ref.read(companyProductsServiceProvider),
+        // An admin can wait longer than a rep with a customer (8 s).
+        timeout: const Duration(seconds: 30),
+      ).load,
+    );
+  }
+
+  @override
   void dispose() {
     _regCompanyNameController.dispose();
     _regCompanySlugController.dispose();
@@ -127,6 +146,7 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
     _manualProductNameController.dispose();
     _csvPasteController.dispose();
     _globalSearchQueryController.dispose();
+    _catalogSearch.dispose();
     super.dispose();
   }
 
@@ -669,6 +689,7 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
         );
       }
     } finally {
+      _catalogSearch.changed(company.slug);
       if (mounted) {
         setState(() => _isSavingProducts = false);
       }
@@ -717,6 +738,7 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
         companyName: company.name,
         discoveredProducts: discovered,
         onSavedSuccessfully: () {
+          _catalogSearch.changed(company.slug);
           if (mounted) setState(() {});
         },
       );
@@ -876,6 +898,8 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                           }
 
                           await batch.commit();
+                          _catalogSearch.changed(company.slug);
+                          _catalogSearch.changed(newCode);
 
                           if (mounted) {
                             setState(() {
@@ -963,6 +987,7 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
       }
 
       await batch.commit();
+      _catalogSearch.changed(slug);
 
       if (_selectedProductCompanySlug == slug) {
         setState(() => _selectedProductCompanySlug = null);
@@ -1107,6 +1132,8 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
           isSuccess: false,
         );
       }
+    } finally {
+      _catalogSearch.changed(slug);
     }
   }
 
@@ -1166,6 +1193,8 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
           isSuccess: false,
         );
       }
+    } finally {
+      _catalogSearch.changed(company.slug);
     }
   }
 
@@ -3614,6 +3643,25 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
         ),
         const SizedBox(height: 14),
 
+        // TAG-316: a search looks through the company's whole catalog, not
+        // only the products loaded in the list below.
+        if (_globalSearchQueryController.text.trim().isNotEmpty)
+          CompanyCatalogSearchResults(
+            search: _catalogSearch,
+            companySlug: selectedCompany.slug,
+            companyName: selectedCompany.name,
+            query: _globalSearchQueryController.text,
+            tileBuilder: (context, item) => _buildCatalogProductTile(
+              CompanyProductModel(
+                id: item.id,
+                companySlug: item.companySlug,
+                productName: item.productName,
+                barcode: item.barcode,
+                chainAliases: item.chainAliases,
+              ),
+            ),
+          )
+        else
         // Firestore Stream for this Company (Limited to _catalogDisplayLimit)
         StreamBuilder<QuerySnapshot>(
           stream: _ensureCompanyProductsStream(firestore, selectedCompany.slug),
@@ -3679,28 +3727,9 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
               );
             }
 
-            final query = _globalSearchQueryController.text.trim().toLowerCase();
-            final items = rawDocs
-                .map((d) => CompanyProductModel.fromFirestore(d))
-                .where((p) {
-                  if (query.isEmpty) return true;
-                  return p.productName.toLowerCase().contains(query) ||
-                      p.barcode.toLowerCase().contains(query);
-                })
-                .toList();
+            final items = rawDocs.map((d) => CompanyProductModel.fromFirestore(d)).toList();
 
             items.sort((a, b) => (b.createdAt ?? DateTime(0)).compareTo(a.createdAt ?? DateTime(0)));
-
-            if (items.isEmpty) {
-              return Container(
-                padding: const EdgeInsets.all(24),
-                alignment: Alignment.center,
-                child: Text(
-                  'لا توجد نتائج مطابقة لبحثك في منتجات ${selectedCompany.name}.',
-                  style: adminText(context, color: colorScheme.onSurfaceVariant),
-                ),
-              );
-            }
 
             final displayedItems = items;
             final totalCompanyItems = selectedCompany.productsCount > 0 ? selectedCompany.productsCount : rawDocs.length;
@@ -3818,105 +3847,7 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
                     itemCount: displayedItems.length,
                     separatorBuilder: (context, index) => const Divider(height: 1),
                     itemBuilder: (context, index) {
-                      final item = displayedItems[index];
-                      return ListTile(
-                        leading: Container(
-                          padding: const EdgeInsets.all(8),
-                          decoration: BoxDecoration(
-                            color: colorScheme.primaryContainer,
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Icon(Icons.qr_code_2_rounded, color: colorScheme.onPrimaryContainer, size: 22),
-                        ),
-                        title: Text(
-                          item.productName,
-                          style: adminText(context, fontWeight: FontWeight.bold, fontSize: 14),
-                        ),
-                        subtitle: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Wrap(
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              runSpacing: 8,
-                              children: [
-                                Text(
-                                  'الباركود: ${item.barcode}',
-                                  style: adminText(context, fontSize: 12, color: colorScheme.onSurfaceVariant),
-                                ),
-                                const SizedBox(width: 8),
-                                InkWell(
-                                  onTap: () {
-                                    Clipboard.setData(ClipboardData(text: item.barcode));
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
-                                        content: Text('تم نسخ الباركود (${item.barcode}) بنجاح'),
-                                        duration: const Duration(seconds: 2),
-                                      ),
-                                    );
-                                  },
-                                  borderRadius: BorderRadius.circular(4),
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                                    child: Icon(Icons.copy_rounded, size: 14, color: colorScheme.primary),
-                                  ),
-                                ),
-                                if (item.chainAliases.isNotEmpty) ...[
-                                  const SizedBox(width: 8),
-                                  InkWell(
-                                    onTap: () => _showChainAliasesDialog(context, item),
-                                    borderRadius: BorderRadius.circular(8),
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                                      decoration: BoxDecoration(
-                                        color: colorScheme.tertiaryContainer,
-                                        borderRadius: BorderRadius.circular(8),
-                                        border: Border.all(color: colorScheme.tertiary.withValues(alpha: 0.3)),
-                                      ),
-                                      child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Icon(Icons.storefront_rounded, size: 12, color: colorScheme.onTertiaryContainer),
-                                          const SizedBox(width: 4),
-                                          Text(
-                                            '${item.chainAliases.length} سلاسل مرصودة',
-                                            style: adminText(
-                                              context,
-                                              fontSize: 11,
-                                              fontWeight: FontWeight.bold,
-                                              color: colorScheme.onTertiaryContainer,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ],
-                        ),
-                        trailing: IconButton(
-                          icon: Icon(Icons.delete_outline_rounded, color: colorScheme.error, size: 20),
-                          tooltip: 'حذف هذا الصنف وباركوده من النظام نهائياً',
-                          onPressed: () async {
-                            final messenger = ScaffoldMessenger.of(context);
-                            if (!await _confirmDeleteProduct(item)) return;
-                            final batch = firestore.batch();
-                            batch.delete(firestore.collection('company_products').doc(item.id));
-                            if (item.companySlug.isNotEmpty) {
-                              batch.update(firestore.collection('companies').doc(item.companySlug), {
-                                'productsCount': FieldValue.increment(-1),
-                              });
-                            }
-                            await batch.commit();
-                            if (mounted) {
-                              messenger.showSnackBar(
-                                SnackBar(content: Text('تم حذف "${item.productName}" بنجاح')),
-                              );
-                            }
-                          },
-                        ),
-                      );
+                      return _buildCatalogProductTile(displayedItems[index]);
                     },
                   ),
                 ),
@@ -3981,6 +3912,114 @@ class _CompanyCatalogScreenState extends ConsumerState<CompanyCatalogScreen> {
         ),
       ],
     );
+  }
+
+  /// One product of the catalog, in the list and in the search results.
+  Widget _buildCatalogProductTile(CompanyProductModel item) {
+    final colorScheme = adminColors(context);
+    return ListTile(
+      leading: Container(
+        padding: const EdgeInsets.all(8),
+        decoration: BoxDecoration(
+          color: colorScheme.primaryContainer,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Icon(Icons.qr_code_2_rounded, color: colorScheme.onPrimaryContainer, size: 22),
+      ),
+      title: Text(
+        item.productName,
+        style: adminText(context, fontWeight: FontWeight.bold, fontSize: 14),
+      ),
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            runSpacing: 8,
+            children: [
+              Text(
+                'الباركود: ${item.barcode}',
+                style: adminText(context, fontSize: 12, color: colorScheme.onSurfaceVariant),
+              ),
+              const SizedBox(width: 8),
+              InkWell(
+                onTap: () {
+                  Clipboard.setData(ClipboardData(text: item.barcode));
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text('تم نسخ الباركود (${item.barcode}) بنجاح'),
+                      duration: const Duration(seconds: 2),
+                    ),
+                  );
+                },
+                borderRadius: BorderRadius.circular(4),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                  child: Icon(Icons.copy_rounded, size: 14, color: colorScheme.primary),
+                ),
+              ),
+              if (item.chainAliases.isNotEmpty) ...[
+                const SizedBox(width: 8),
+                InkWell(
+                  onTap: () => _showChainAliasesDialog(context, item),
+                  borderRadius: BorderRadius.circular(8),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: colorScheme.tertiaryContainer,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: colorScheme.tertiary.withValues(alpha: 0.3)),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.storefront_rounded, size: 12, color: colorScheme.onTertiaryContainer),
+                        const SizedBox(width: 4),
+                        Text(
+                          '${item.chainAliases.length} سلاسل مرصودة',
+                          style: adminText(
+                            context,
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold,
+                            color: colorScheme.onTertiaryContainer,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ],
+      ),
+      trailing: IconButton(
+        icon: Icon(Icons.delete_outline_rounded, color: colorScheme.error, size: 20),
+        tooltip: 'حذف هذا الصنف وباركوده من النظام نهائياً',
+        onPressed: () => _deleteCatalogProduct(item),
+      ),
+    );
+  }
+
+  Future<void> _deleteCatalogProduct(CompanyProductModel item) async {
+    final messenger = ScaffoldMessenger.of(context);
+    if (!await _confirmDeleteProduct(item)) return;
+    try {
+      final deleted = await ref.read(companyProductsServiceProvider).deleteProduct(item.id);
+      _catalogSearch.removed(item.companySlug, item.id);
+      if (!mounted) return;
+      messenger.showSnackBar(
+        SnackBar(content: Text(deleted ? 'تم حذف "${item.productName}" بنجاح' : 'الصنف "${item.productName}" اتحذف قبل كده')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(AppErrorHandler.getFriendlyMessage(e, defaultMessage: 'الصنف ما اتحذفش، حاول تاني')),
+          backgroundColor: colorScheme.error,
+        ),
+      );
+    }
   }
 
   void _showChainAliasesDialog(BuildContext context, CompanyProductModel item) {

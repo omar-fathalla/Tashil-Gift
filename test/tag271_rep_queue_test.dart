@@ -227,6 +227,26 @@ void main() {
       expect((await read('b-2')).status, RepQueueStatus.arrived);
     });
 
+    test('TAG-374: its photo stays until the rep closes it', () async {
+      await add('a-1', uid: 'rep-0');
+      await sender().run();
+      expect(files(), ['a-1.item', 'a-1_0.photo']);
+      await store.update('a-1', (i) => i.seenAtMs = now.millisecondsSinceEpoch);
+      now = now.add(const Duration(hours: 25));
+      await sender().purge();
+      expect(files(), ['a-1.item', 'a-1_0.photo'], reason: 'seen a day ago');
+    });
+
+    test('TAG-374: a photo file that is gone does not wait for ever', () async {
+      await add('a-1', parts: 2);
+      await add('b-2', minute: 1);
+      File('${dir.path}/a-1_1.photo').deleteSync();
+      expect(await sender().run(), isTrue);
+      expect((await read('a-1')).status, RepQueueStatus.photoLost);
+      expect(server.calls.where((c) => c.startsWith('record a-1')), isEmpty);
+      expect((await read('b-2')).status, RepQueueStatus.arrived);
+    });
+
     test('a network error stops the round and waits longer each time', () async {
       await add('a-1', parts: 2);
       await add('b-2', minute: 1);

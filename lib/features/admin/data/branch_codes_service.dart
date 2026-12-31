@@ -6,7 +6,7 @@ import '../../../core/services/firebase_scope.dart';
 
 /// TAG-270: the codes of the rep app (`setRepBranchCode`, super admin only).
 /// TAG-317: each company has its own in every branch.
-/// A code is returned once, when it is made; nothing can read it again.
+/// The working code can be shown again (TAG-379).
 enum BranchCodeState { active, disabled, none }
 
 @immutable
@@ -51,6 +51,7 @@ class CodesBranch {
     required this.running,
     required this.phones,
     required this.activeCodes,
+    required this.canShow,
   });
 
   final String id;
@@ -65,6 +66,9 @@ class CodesBranch {
 
   /// More than one: two documents of one branch each kept a working code.
   final int activeCodes;
+
+  /// False for a code made before TAG-379 until a phone signs in with it.
+  final bool canShow;
 }
 
 @immutable
@@ -110,6 +114,7 @@ class BranchCodes {
           running: r['running'] == true,
           phones: (r['phones'] as num).toInt(),
           activeCodes: (r['activeCodes'] as num).toInt(),
+          canShow: r['canShow'] == true,
         ),
     ],
   );
@@ -170,6 +175,18 @@ class BranchCodesService {
       'branchId': branchId,
       'companySlug': companySlug,
       'signOutAll': signOutAll,
+    }),
+  );
+
+  /// The working code again; the server records who asked.
+  Future<NewBranchCode> show(
+    String branchId, {
+    required String companySlug,
+  }) async => _code(
+    await _ask({
+      'action': 'show',
+      'branchId': branchId,
+      'companySlug': companySlug,
     }),
   );
 

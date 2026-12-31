@@ -130,6 +130,7 @@ class RepQueueStrings {
   );
   String get unreadableOk => _('تمام، شيلها', 'Remove');
   String get customer => _('عميل', 'Customer');
+  String get receipt => _('فاتورة', 'Receipt');
   String tail(String digits) => _('آخر 3 أرقام ${Bidi.ltr(digits)}', 'Phone ends with $digits');
 
   // One short line under each customer: what happens next, or what is wrong.
@@ -194,6 +195,21 @@ class RepQueueStrings {
   String get tryAgain => _('جرّب تاني', 'Try again');
   String get wrongRepTitle => _('اتصورت من تسجيل دخول قديم', 'Taken with an older sign-in');
   String get wrongRepBody => _('مش هتتبعت من الموبايل ده', 'It will not be sent from this phone');
+  String get wrongRepKept => _(
+    'الصورة محفوظة هنا لحد ما تقفل الفاتورة، أو لحد أسبوع بعد الحملة',
+    'The photo is kept here until you close the receipt, or a week after the campaign',
+  );
+  String get closeHintPhoto => _(
+    'لما تقفلها، الصورة وبيانات العميل يتمسحوا من الموبايل',
+    'Closing it removes the photo and the customer\'s data from the phone',
+  );
+  String get photoLostTitle =>
+      _('صورة الفاتورة ضاعت من الموبايل', 'The receipt photo is gone from the phone');
+  String get photoLostBody =>
+      _('ما اتبعتتش، ومش هتتبعت لوحدها', 'It was not sent, and will not be sent on its own');
+
+  /// TAG-374: under a receipt of another company, instead of its customer.
+  String get otherCompanyLine => _('فاتورة شركة تانية', 'Receipt of another company');
 
   // Messages.
   String get needsNet =>

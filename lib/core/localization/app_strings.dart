@@ -2,6 +2,7 @@ import '../../features/client_portal/domain/rep_gift_pick.dart';
 import '../../features/client_portal/domain/rep_scan_step.dart';
 import 'package:al_mraay/core/config/ai_config.dart';
 import 'package:al_mraay/core/constants/ai_models.dart';
+import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'locale_provider.dart';
 
@@ -2013,14 +2014,14 @@ class AppStrings {
     hi: 'इस शाखा में इस कंपनी का कोई चालू अभियान नहीं है। प्रतिनिधि प्रवेश कर सकता है पर कोई अभियान नहीं मिलेगा।',
   );
   String get branchCodesOnce => _t(
-    ar: 'انسخه دلوقتي وابعته للفرع. مش هيظهر تاني، ولو ضاع اعمل كود جديد.',
-    en: 'Copy it now and send it to the branch. It is not shown again; if it is lost, create a new one.',
-    hi: 'इसे अभी कॉपी करके शाखा को भेजें। यह दोबारा नहीं दिखेगा; खो जाए तो नया कोड बनाएं।',
+    ar: 'ابعته لمندوب الفرع بس. تقدر تشوفه تاني من «إظهار».',
+    en: 'Send it to the branch rep only. You can see it again with Show.',
+    hi: 'इसे सिर्फ़ शाखा के प्रतिनिधि को भेजें। «दिखाएं» से दोबारा देख सकते हैं।',
   );
   String get branchCodesOnceAll => _t(
-    ar: 'انسخهم دلوقتي. مش هيظهروا تاني.',
-    en: 'Copy them now. They are not shown again.',
-    hi: 'इन्हें अभी कॉपी करें। ये दोबारा नहीं दिखेंगे।',
+    ar: 'تقدر تشوف أي كود تاني من «إظهار» جنب الفرع.',
+    en: 'You can see any code again with Show beside the branch.',
+    hi: 'शाखा के पास «दिखाएं» से कोई भी कोड दोबारा देख सकते हैं।',
   );
   String get branchCodesAllTitle => _t(
     ar: 'أكواد الفروع الجديدة',
@@ -2120,6 +2121,16 @@ class AppStrings {
   /// Some branches are saved as «فرع …» already.
   static String _branchAr(String branch) =>
       branch.startsWith('فرع ') ? branch : 'فرع $branch';
+  String get branchCodesShow => _t(
+    ar: 'إظهار',
+    en: 'Show',
+    hi: 'दिखाएं',
+  );
+  String get branchCodesNotYet => _t(
+    ar: 'الكود ده معمول قبل التحديث. هيظهر هنا بعد أول مندوب يدخل بيه، أو اعمل كود جديد.',
+    en: 'This code was made before the update. It shows here after the first rep signs in with it, or create a new one.',
+    hi: 'यह कोड अपडेट से पहले बना था। किसी प्रतिनिधि के इससे प्रवेश करने के बाद यहां दिखेगा, या नया कोड बनाएं।',
+  );
   String get branchCodesPick => _t(
     ar: 'اختار الشركة الأول علشان تشوف فروعها وأكوادها.',
     en: 'Choose the company first to see its branches and codes.',
@@ -2348,6 +2359,17 @@ class AppStrings {
     en: 'There is no company on your account now. Please contact Tashil',
     hi: 'अभी आपके खाते में कोई कंपनी नहीं है। तसहील से संपर्क करें',
   );
+  String get accountAgencyOnWeb => _t(
+    ar:
+        'حساب شركة الدعاية لسه مش متاح من الأبلكيشن. '
+        'ادخل من لينك الشركة على المتصفح.',
+    en:
+        'Agency accounts are not in the app yet. '
+        'Open the company link in your browser.',
+    hi:
+        'विज्ञापन एजेंसी का खाता अभी ऐप में उपलब्ध नहीं है। '
+        'ब्राउज़र में कंपनी का लिंक खोलें।',
+  );
   String get accountEdit => _t(
     ar: 'تعديل',
     en: 'Edit',
@@ -2447,11 +2469,6 @@ class AppStrings {
     ar: 'تجاهل',
     en: 'Discard',
     hi: 'छोड़ें',
-  );
-  String get accountSoon => _t(
-    ar: 'الشاشات هنا لسه بتتجهز',
-    en: 'The screens here are being prepared',
-    hi: 'यहाँ की स्क्रीन तैयार हो रही हैं',
   );
   String accountHello(String name) => _t(
     ar: 'أهلاً $name',
@@ -6203,10 +6220,25 @@ class AppStrings {
     hi: 'डिवाइस की जाँच नहीं हो सकी',
   );
 
-  String get repDeviceCheckRetry => _t(
-    ar: 'الفاتورة لسه على الشاشة. تأكد من النت ودوس "حاول مرة أخرى"، ولو اتكررت كلّم المشرف.',
-    en: 'The receipt is still on the screen. Check your connection and tap "Try again". If it repeats, contact your supervisor.',
-    hi: 'रसीद अभी स्क्रीन पर है। इंटरनेट जाँचें और "Try again" दबाएँ। फिर भी न हो तो सुपरवाइज़र से बात करें।',
+  /// TAG-374: on the iPhone a refused check may last until the app is opened
+  /// again, so its text says that before the supervisor.
+  String get repDeviceCheckRetry => defaultTargetPlatform == TargetPlatform.iOS
+      ? _t(
+          ar: 'الفاتورة لسه على الشاشة. تأكد من النت ودوس "حاول مرة أخرى". لو اتكررت، اقفل الأبلكيشن خالص وافتحه وصوّر الفاتورة تاني. ولو لسه، كلّم المشرف.',
+          en: 'The receipt is still on the screen. Check your connection and tap "Try again". If it repeats, close the app fully, open it and photograph the receipt again. If it still fails, contact your supervisor.',
+          hi: 'रसीद अभी स्क्रीन पर है। इंटरनेट जाँचें और "Try again" दबाएँ। फिर भी न हो तो ऐप पूरी तरह बंद करके खोलें और रसीद की फोटो फिर लें। तब भी न हो तो सुपरवाइज़र से बात करें।',
+        )
+      : _t(
+          ar: 'الفاتورة لسه على الشاشة. تأكد من النت ودوس "حاول مرة أخرى"، ولو اتكررت كلّم المشرف.',
+          en: 'The receipt is still on the screen. Check your connection and tap "Try again". If it repeats, contact your supervisor.',
+          hi: 'रसीद अभी स्क्रीन पर है। इंटरनेट जाँचें और "Try again" दबाएँ। फिर भी न हो तो सुपरवाइज़र से बात करें।',
+        );
+
+  /// TAG-374: under a lost connection, next to the button that keeps it.
+  String get repKeepHint => _t(
+    ar: 'أو دوس "احفظها" والفاتورة تتحفظ على الموبايل، وتتبعت لما النت يشتغل والأبلكيشن مفتوح.',
+    en: 'Or tap "Keep": the receipt stays on the phone and is sent when the internet works and the app is open.',
+    hi: 'या "Keep" दबाएँ: रसीद फ़ोन में रहेगी और इंटरनेट चलने पर ऐप खुला होने पर भेजी जाएगी।',
   );
 
   String get repBranchNoStockTitle => _t(
@@ -6901,6 +6933,35 @@ class AppStrings {
   String choosePick(int? round) => round == null
       ? _t(ar: 'اضغط للاختيار', en: 'Tap to Pick', hi: 'चुनने के लिए दबाएँ')
       : _t(ar: 'اختيار للفرصة $round', en: 'Pick for #$round', hi: 'मौका $round के लिए चुनें');
+
+  // The ad agency changes balances in the phone app (TAG-327).
+  String get agencyQuotaHint => _t(ar: 'الرقم اللي بين + و − هو المخصص للفرع', en: 'The number between + and − is the branch allocation', hi: '+ और − के बीच की संख्या शाखा का आवंटन है');
+  String agencyEdits(String count) => _t(ar: 'تعديلات: $count', en: 'Changes: $count', hi: 'बदलाव: $count');
+  String agencyGivenAndLeft(String given, String left) => _t(ar: 'المنصرف $given · المتبقي $left', en: 'Given $given · Left $left', hi: 'वितरित $given · शेष $left');
+  String agencyGiven(String given) => _t(ar: 'المنصرف $given', en: 'Given $given', hi: 'वितरित $given');
+  String agencyWas(String from) => _t(ar: 'كان $from، ولسه ما اتحفظش', en: 'Was $from, not saved yet', hi: 'पहले $from, अभी सहेजा नहीं गया');
+  String agencyMoved(String seen, String now) => _t(ar: 'اتغيّر من مكان تاني من $seen لـ $now', en: 'Changed elsewhere from $seen to $now', hi: 'कहीं और से $seen से $now किया गया');
+  String agencyFromTo(String from, String to) => _t(ar: 'من $from لـ $to', en: '$from to $to', hi: '$from से $to');
+  String agencyTooLow(String given) => _t(ar: 'مينفعش أقل من المنصرف ($given)', en: 'Not less than what was given ($given)', hi: 'वितरित ($given) से कम नहीं');
+  String get agencyLess => _t(ar: 'قلّل', en: 'Less', hi: 'घटाएँ');
+  String get agencyMore => _t(ar: 'زوّد', en: 'More', hi: 'बढ़ाएँ');
+  String get agencySave => _t(ar: 'حفظ', en: 'Save', hi: 'सहेजें');
+  String get agencyUndo => _t(ar: 'تراجع', en: 'Undo', hi: 'पूर्ववत');
+  String get agencyDone => _t(ar: 'تمام', en: 'Done', hi: 'हो गया');
+  String get agencyCancel => _t(ar: 'إلغاء', en: 'Cancel', hi: 'रद्द करें');
+  String get agencyConfirmTitle => _t(ar: 'تحفظ الأرصدة دي؟', en: 'Save these balances?', hi: 'ये शेष सहेजें?');
+  String get agencyYourName => _t(ar: 'التعديل هيتسجل باسمك.', en: 'The change is recorded under your name.', hi: 'बदलाव आपके नाम से दर्ज होगा।');
+  String get agencyPickOne => _t(ar: 'اختار حملة واحدة علشان تعدّل أرصدتها', en: 'Pick one campaign to change its balances', hi: 'शेष बदलने के लिए एक अभियान चुनें');
+  String get agencyLocked => _t(ar: 'التعديل هيفتح لما السيرفر يأكّد الأرقام', en: 'Editing opens when the server confirms the numbers', hi: 'सर्वर संख्याओं की पुष्टि करेगा तब बदलाव खुलेगा');
+  String get agencyWebOnly => _t(ar: 'تعديل أرصدة الحملة دي من الموقع بس', en: 'The balances of this campaign are changed on the website only', hi: 'इस अभियान के शेष केवल वेबसाइट पर बदले जाते हैं');
+  String get agencySaved => _t(ar: 'الأرصدة اتحفظت', en: 'The balances were saved', hi: 'शेष सहेजे गए');
+  String get agencyChanged => _t(ar: 'فيه رقم اتغيّر من مكان تاني، وما اتحفظش حاجة. راجع الأرقام واحفظ تاني.', en: 'A number was changed elsewhere, and nothing was saved. Check the numbers and save again.', hi: 'एक संख्या कहीं और से बदली गई और कुछ सहेजा नहीं गया। संख्याएँ जाँचें और फिर सहेजें।');
+  String get agencyRefused => _t(ar: 'السيرفر رفض الحفظ، وما اتحفظش حاجة. راجع الأرقام.', en: 'The server refused, and nothing was saved. Check that no number is below what was given.', hi: 'सर्वर ने मना किया और कुछ सहेजा नहीं गया। जाँचें कि कोई संख्या वितरित से कम न हो।');
+  String get agencyLost => _t(ar: 'ما اتحفظش حاجة. راجع الأرقام واحفظ تاني.', en: 'Nothing was saved. Check the numbers and save again.', hi: 'कुछ सहेजा नहीं गया। संख्याएँ जाँचें और फिर सहेजें।');
+  String get agencyTooMany => _t(ar: 'حفظت كذا مرة ورا بعض. استنى دقيقة وحاول تاني.', en: 'Too many saves in a row. Wait a minute and try again.', hi: 'लगातार कई बार सहेजा गया। एक मिनट रुककर फिर कोशिश करें।');
+  String get agencyNotAllowed => _t(ar: 'حسابك مش مسموح له يعدّل الأرصدة دي دلوقتي. ما اتحفظش حاجة.', en: 'Your account may not change these balances now. Nothing was saved.', hi: 'आपका खाता अभी ये शेष नहीं बदल सकता। कुछ सहेजा नहीं गया।');
+  String get agencyDevice => _t(ar: 'السيرفر ما اتأكدش من الموبايل، وما اتحفظش حاجة. حاول تاني.', en: 'The server could not verify this phone, and nothing was saved. Try again.', hi: 'सर्वर इस फ़ोन की पुष्टि नहीं कर सका और कुछ सहेजा नहीं गया। फिर कोशिश करें।');
+  String get agencyUnknown => _t(ar: 'السيرفر ما ردّش، ومش مؤكد إيه اللي محفوظ دلوقتي. حدّث الأرقام الأول.', en: 'The server did not answer, so it is not certain what is saved now. Refresh the numbers first.', hi: 'सर्वर ने जवाब नहीं दिया, इसलिए पक्का नहीं कि अभी क्या सहेजा है। पहले संख्याएँ ताज़ा करें।');
 
   // The product company's screens in the phone app (TAG-326).
   String get phoneIndicators => _t(ar: 'المؤشرات', en: 'Totals', hi: 'सारांश');

@@ -42,7 +42,8 @@
 | `whatsapp_*` (inbound, status, outbox, sender_links, webhook_config, webhook_campaigns) | WhatsApp | الأدمن | السيرفر بس |
 | `rateLimits`, `loginThrottle` | حماية من الإساءة | محدش | السيرفر بس |
 | `receipt_claim_locks/{campaignId}_{branch}_{yyyymmdd}_{trans}` | قفل صرف نفس البون برقمين، كامل ومختصر (TAG-165). وللرقم الكامل `print` = الوقت والإجمالي والسطور وقت أول صرف (TAG-234) | محدش | السيرفر بس، جوه transaction الصرف |
-| `rep_branch_access/{branchId}__{companySlug}` | TAG-270، TAG-317: كود دخول شركة واحدة في الفرع (`branchId`, `companySlug`, `codeHmac`, `codeVersion`, `sessionEpoch`, `status`: `active`/`disabled`/`replaced`). الكود نفسه مش متخزن | محدش | السيرفر بس (`setRepBranchCode`) |
+| `rep_branch_access/{branchId}__{companySlug}` | TAG-270، TAG-317: كود دخول شركة واحدة في الفرع (`branchId`, `companySlug`, `codeHmac`, `codeVersion`, `sessionEpoch`, `status`: `active`/`disabled`/`replaced`). الكود نفسه مش متخزن مكشوف: `codeSealed` (TAG-379) مشفّر بمفتاح من `REP_CODE_SECRET`، وبيتمسح مع الإيقاف | محدش | السيرفر بس (`setRepBranchCode`) |
+| `rep_code_views/{autoId}` | TAG-379: مين شاف كود فرع تاني وإمتى (`by`, `at`, `branchId`, `companySlug`, `codeVersion`)، من غير الكود | محدش | السيرفر بس |
 | `rep_device_links/{uid}` | TAG-270: الموبايل اللي دخل بكود (`accessId`, `branchId`, `companySlug`, `sessionEpoch`, `lastSeenAt`, `expireAt` بـ TTL) | محدش | السيرفر بس (`repAccess`) |
 | `rep_app_config/sign_in` | TAG-270: `defaultChainId`، السلسلة اللي الأبلكيشن بيفتح عليها | محدش | السيرفر بس |
 | `rep_app_config/android`, `rep_app_config/ios` | TAG-271, TAG-245, TAG-350: `offlineQueueEnabled`، `minVersion`، `latestVersion`، مستند لكل متجر | المندوب والأدمن | الأدمن |

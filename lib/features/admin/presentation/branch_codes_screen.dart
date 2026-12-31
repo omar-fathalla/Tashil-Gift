@@ -310,10 +310,20 @@ class _BranchCodesScreenState extends ConsumerState<BranchCodesScreen> {
     bool many = false,
   }) => showDialog<void>(
     context: context,
-    // Shown once: a tap outside must not lose it.
+    // A tap outside must not lose a code that is being copied.
     barrierDismissible: false,
     builder: (_) => _CodesDialog(codes: codes, company: company, many: many),
   );
+
+  Future<void> _showAgain(CodesBranch branch) async {
+    final company = _company!, shown = _shown;
+    if (!branch.canShow) return _say(_strings.branchCodesNotYet);
+    final code = await _run(
+      () => _service.show(branch.id, companySlug: company),
+    );
+    if (code == null || !mounted) return;
+    await _show([code], shown);
+  }
 
   Future<void> _stop(CodesBranch branch) async {
     final company = _company!;
@@ -652,6 +662,11 @@ class _BranchCodesScreenState extends ConsumerState<BranchCodesScreen> {
       icon: const Icon(Icons.block),
       label: Text(_strings.branchCodesStop),
     );
+    final show = TextButton.icon(
+      onPressed: _busy ? null : () => _showAgain(r),
+      icon: const Icon(Icons.visibility_outlined),
+      label: Text(_strings.branchCodesShow),
+    );
     final create = active
         ? OutlinedButton(
             onPressed: _busy ? null : () => _create(r),
@@ -685,7 +700,7 @@ class _BranchCodesScreenState extends ConsumerState<BranchCodesScreen> {
                         ),
                       ),
                       Expanded(flex: 2, child: phones),
-                      if (active) stop,
+                      if (active) ...[show, stop],
                       const SizedBox(width: 8),
                       SizedBox(width: 136, child: create),
                     ],
@@ -711,7 +726,7 @@ class _BranchCodesScreenState extends ConsumerState<BranchCodesScreen> {
                         runSpacing: 8,
                         alignment: WrapAlignment.end,
                         crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [if (active) stop, create],
+                        children: [if (active) ...[show, stop], create],
                       ),
                     ],
                   ),

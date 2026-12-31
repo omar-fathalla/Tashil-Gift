@@ -435,6 +435,24 @@ class CompanyProductsService {
     await confirmedWrite(batch.commit(), '');
   }
 
+  /// TAG-316: deletes one product and takes it off its company's count.
+  /// Returns false, and changes nothing, when it was already deleted.
+  Future<bool> deleteProduct(String productId) {
+    final productRef = _firestore.collection('company_products').doc(productId);
+    return _firestore.runTransaction<bool>((tx) async {
+      final product = await tx.get(productRef);
+      if (!product.exists) return false;
+      final slug = (product.data()?['companySlug'] ?? '').toString().trim();
+      final companyRef = slug.isEmpty ? null : _firestore.collection('companies').doc(slug);
+      final company = companyRef == null ? null : await tx.get(companyRef);
+      tx.delete(productRef);
+      if (companyRef != null && company!.exists) {
+        tx.update(companyRef, {'productsCount': FieldValue.increment(-1)});
+      }
+      return true;
+    });
+  }
+
   /// Deletes ALL products registered for a specific company from Firestore in chunks
   Future<int> deleteAllProductsForCompany({
     required String companySlug,

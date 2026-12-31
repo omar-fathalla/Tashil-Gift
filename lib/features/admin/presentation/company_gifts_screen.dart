@@ -442,6 +442,7 @@ class _CompanyGiftsScreenState extends ConsumerState<CompanyGiftsScreen> {
     String? currentImageUrl = gift.imageUrl;
     bool removeImage = false;
     bool isSavingEdit = false;
+    String? editError;
 
     showDialog(
       context: context,
@@ -617,6 +618,10 @@ class _CompanyGiftsScreenState extends ConsumerState<CompanyGiftsScreen> {
                         ),
                       ),
                     ],
+                    if (editError != null) ...[
+                      const SizedBox(height: 16),
+                      Text(editError!, style: adminText(context, color: colorScheme.error)),
+                    ],
                   ],
                 ),
               ),
@@ -636,7 +641,10 @@ class _CompanyGiftsScreenState extends ConsumerState<CompanyGiftsScreen> {
                           final unitVal = editUnitValController.text.trim().toDoubleOrNull() ?? rawUnitVal;
                           if (newName.isEmpty) return;
 
-                          setDialogState(() => isSavingEdit = true);
+                          setDialogState(() {
+                            isSavingEdit = true;
+                            editError = null;
+                          });
 
                           try {
                             String? updatedImageUrl;
@@ -671,7 +679,11 @@ class _CompanyGiftsScreenState extends ConsumerState<CompanyGiftsScreen> {
                             if (dialogCtx.mounted) Navigator.of(dialogCtx).pop();
                           } catch (e) {
                             debugPrint('Error updating gift details: $e');
-                            setDialogState(() => isSavingEdit = false);
+                            if (!dialogCtx.mounted) return;
+                            setDialogState(() {
+                              isSavingEdit = false;
+                              editError = e is GiftChangeException ? e.message : AppErrorHandler.getFriendlyMessage(e);
+                            });
                           }
                         },
                   label: Text(
@@ -702,8 +714,8 @@ class _CompanyGiftsScreenState extends ConsumerState<CompanyGiftsScreen> {
           ),
           content: Text(
             isAr
-                ? 'هل أنت متأكد من رغبتك في حذف هذا الصنف من الكتالوج المعتمد؟ سيتم مسح مخصصاته من الفعاليات التابعة للشركة.'
-                : 'Are you sure you want to delete this item from the master catalog? All related campaign allocations will be removed.',
+                ? 'هل أنت متأكد من رغبتك في حذف هذا الصنف من الكتالوج المعتمد؟ هيتشال كمان من الحملات اللي لسه ما بدأتش. لو مستخدم في حملة بدأت، مش هيتحذف.'
+                : 'Are you sure you want to delete this item from the master catalog? It also leaves campaigns that have not started. If a started campaign uses it, it is not deleted.',
             style: adminText(context, color: colorScheme.onSurfaceVariant),
           ),
           actions: [
@@ -726,13 +738,7 @@ class _CompanyGiftsScreenState extends ConsumerState<CompanyGiftsScreen> {
 
     if (confirm == true) {
       try {
-        await ref.read(companyGiftsServiceProvider).deleteGiftCascade(
-          giftId: giftId,
-          // TAG-115: the campaign status write must carry the admin's uid.
-          actorUid: ref.read(firebaseAuthProvider).currentUser?.uid ?? '',
-          companySlug: _selectedCompanySlug,
-          performedBy: 'مسؤول النظام (الأدمن)',
-        );
+        await ref.read(companyGiftsServiceProvider).deleteCompanyGift(giftId);
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
@@ -748,7 +754,7 @@ class _CompanyGiftsScreenState extends ConsumerState<CompanyGiftsScreen> {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(
-                e is GiftDeleteException
+                e is GiftChangeException
                     ? e.message
                     : 'خطأ أثناء الحذف: ${AppErrorHandler.getFriendlyMessage(e)}',
                 style: adminText(context),

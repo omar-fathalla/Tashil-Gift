@@ -164,6 +164,13 @@ const { deleteReceiptHandler } = require("./receipt_delete");
 exports.deleteReceipt = onCall(callableOptions, notForPeople((request) =>
   deleteReceiptHandler(db, request)));
 
+const { updateCompanyGiftHandler, deleteCompanyGiftHandler } = require("./company_gift_edit");
+/** TAG-268: admin-only: a catalog gift is edited or deleted together with the campaigns that use it, in one transaction. */
+exports.updateCompanyGift = onCall({ ...callableOptions, memory: "512MiB" }, notForPeople((request) =>
+  updateCompanyGiftHandler(db, request)));
+exports.deleteCompanyGift = onCall({ ...callableOptions, memory: "512MiB" }, notForPeople((request) =>
+  deleteCompanyGiftHandler(db, request)));
+
 const { saveCampaignEditHandler } = require("./campaign_edit_save");
 /** TAG-38: campaign edit save (admins). Stock merged from the stored rows; stockRev guards re-allocations. */
 exports.saveCampaignEdit = onCall(callableOptions, notForPeople((request) =>
@@ -682,5 +689,16 @@ exports.cleanupReceiptInbox = onSchedule(
   async () => {
     const totals = await cleanupReceiptInbox({ db, bucket: admin.storage().bucket() });
     if (totals.scanned || totals.photos) console.log(JSON.stringify({ fn: "cleanupReceiptInbox", ...totals }));
+  },
+);
+
+// TAG-366: customer names, phones and receipt photos go 12 months after their
+// campaign ended. Does nothing until privacy_cleanup/_switch turns it on.
+const { runCustomerDataCleanup } = require("./customer_data_cleanup");
+exports.cleanupCustomerData = onSchedule(
+  { region: "us-central1", schedule: "50 3 * * *", timeZone: "Africa/Cairo", memory: "512MiB", timeoutSeconds: 900, maxInstances: 1 },
+  async () => {
+    const totals = await runCustomerDataCleanup({ db, bucket: admin.storage().bucket() });
+    if (totals.mode !== "off") console.log(JSON.stringify({ fn: "cleanupCustomerData", ...totals }));
   },
 );

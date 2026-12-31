@@ -214,7 +214,7 @@ final _screens = [
   _Screen('vouchers', 2, (w) => CompanyVouchersReportScreen(lockedCompanySlug: w.slug, lockedCompanyName: w.slug)),
   _Screen('gift stock', 2,
       (w) => CompanyPrizesStockReportScreen(
-          lockedCompanySlug: w.slug, lockedCompanyName: w.slug, isEmbedded: true, isReadOnly: true)),
+          lockedCompanySlug: w.slug, lockedCompanyName: w.slug, isEmbedded: true)),
   _Screen('comparison', 1,
       (w) => CampaignsComparisonAnalyticsScreen(lockedCompanySlug: w.slug, lockedCompanyName: w.slug, isEmbedded: true)),
   _Screen('invoices', 1,

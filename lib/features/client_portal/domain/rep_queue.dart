@@ -11,9 +11,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'rep_consent.dart';
 
 /// Days after the campaign's last day in which a customer whose receipt
-/// arrived in time may still come back and play. Mohamed's decision is open
-/// (2026-12-29); 0 = the campaign's last day. The server closes the game with
-/// the campaign, so another number also needs the claim changed
+/// arrived in time may still come back and play. 0 = the campaign's last day
+/// (Mohamed, 2026-12-30). The server closes the game with the campaign, so another number also needs the claim changed
 /// (functions/campaign_eligibility.js, campaignWindow).
 const int kPlayDaysAfterCampaignEnd = 0;
 
@@ -133,6 +132,10 @@ abstract class RepQueue implements Listenable {
 
   /// Switched on, and the phone has no internet.
   bool get offline;
+
+  /// TAG-374: a scan that lost the network may offer to keep the receipt. The
+  /// iPhone calls a Wi-Fi with no internet behind it "online"; Android does not.
+  bool get offersToKeep;
 
   /// Asks the phone again instead of the last known answer.
   Future<bool> checkOffline();

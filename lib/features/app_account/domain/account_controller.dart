@@ -27,12 +27,27 @@ class AccountController extends ChangeNotifier {
     AccountBackend? backend,
     AccountStore? store,
     Future<void> Function()? screensClosed,
+    this.agencyEnabled = true,
   }) : backend = backend ?? FirebaseAccountBackend(),
        _store = store ?? AccountStore(),
        _screensClosed = screensClosed ?? _nextFrame;
 
   final AccountBackend backend;
   final AccountStore _store;
+
+  /// False: no agency choice, and no agency company opens (TAG-370).
+  final bool agencyEnabled;
+
+  /// What this build may show of the server's answer. Throws when the account
+  /// has agency companies only.
+  AccountProfile _shown(AccountProfile profile) {
+    if (agencyEnabled) return profile;
+    final shown = profile.withoutAgency;
+    if (shown.companies.isEmpty && profile.companies.isNotEmpty) {
+      throw const AccountException(AccountProblem.agencyOnWeb);
+    }
+    return shown;
+  }
 
   /// Done once the screens of the last company are gone with their listeners.
   final Future<void> Function() _screensClosed;
@@ -103,9 +118,13 @@ class AccountController extends ChangeNotifier {
   Future<void> _load() async {
     final saved = await _store.load();
     // A choice made while a slow phone was still reading is the newer one.
-    if (!_chosen || saved.profile != null) _choice = saved.choice;
+    if (!_chosen || saved.profile != null) {
+      final hidden = saved.choice == AccountChoice.agency && !agencyEnabled;
+      _choice = hidden ? AccountChoice.rep : saved.choice;
+    }
     _toWipe = saved.toWipe;
-    _profile = saved.profile;
+    // One with agency companies only closes on the first answer of [check].
+    _profile = agencyEnabled ? saved.profile : saved.profile?.withoutAgency;
     _lastSlug = saved.openSlug;
     if (saved.profile != null) _stage = AccountStage.starting;
     notifyListeners();
@@ -173,8 +192,10 @@ class AccountController extends ChangeNotifier {
     final AccountProfile profile;
     final String token;
     try {
-      profile = AccountProfile.fromJson(answer);
+      profile = _shown(AccountProfile.fromJson(answer));
       token = answer['customToken'] as String;
+    } on AccountException {
+      rethrow;
     } catch (_) {
       throw const AccountException(AccountProblem.noAnswer);
     }
@@ -235,6 +256,10 @@ class AccountController extends ChangeNotifier {
         'action': 'open',
         'companySlug': ?company?.slug,
       });
+      // It became an agency company after the list was read.
+      if (!agencyEnabled && answer['role'] == 'agency_ops') {
+        throw const AccountException(AccountProblem.companyRemoved);
+      }
       // The old company is gone from the phone before the new one is let in.
       await _wipe();
       final opened = company == null
@@ -324,14 +349,16 @@ class AccountController extends ChangeNotifier {
     _checkedAt = DateTime.now();
     final AccountProfile fresh;
     try {
-      fresh = AccountProfile.fromJson(
-        await backend.call(const {'action': 'companies'}),
+      fresh = _shown(
+        AccountProfile.fromJson(
+          await backend.call(const {'action': 'companies'}),
+        ),
       );
     } catch (e) {
       final error = AccountException.from(e);
       // Another account, or a company being opened: that one has the word.
       if (!identical(_profile, profile) || _busy) return;
-      if (error.endsSession) {
+      if (error.endsSession || error.problem == AccountProblem.agencyOnWeb) {
         _busy = true;
         await _close(error);
         _busy = false;

@@ -2,7 +2,7 @@ import 'package:al_mraay/core/services/claim_callable_fallback.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('security and business callable errors do not write stock locally', () {
+  test('a refusal of the function is not «unreachable»', () {
     const blocked = [
       'failed-precondition',
       'permission-denied',
@@ -12,7 +12,7 @@ void main() {
     ];
     for (final code in blocked) {
       expect(
-        staffCallableMayUseLocalStock(
+        claimServerUnreachable(
           code: code,
           message: 'rejected',
           emulator: true,
@@ -22,7 +22,7 @@ void main() {
       );
     }
     expect(
-      staffCallableMayUseLocalStock(
+      claimServerUnreachable(
         code: 'not-found',
         message: 'Campaign not found.',
         emulator: true,
@@ -30,7 +30,7 @@ void main() {
       isFalse,
     );
     expect(
-      staffCallableMayUseLocalStock(
+      claimServerUnreachable(
         code: 'internal',
         message: 'internal',
         emulator: true,
@@ -39,9 +39,9 @@ void main() {
     );
   });
 
-  test('only an unreachable function may fall back, including the emulator', () {
+  test('an unreachable function, including the emulator', () {
     expect(
-      staffCallableMayUseLocalStock(
+      claimServerUnreachable(
         code: 'unavailable',
         message: 'Connection refused',
         emulator: true,
@@ -49,7 +49,7 @@ void main() {
       isTrue,
     );
     expect(
-      staffCallableMayUseLocalStock(
+      claimServerUnreachable(
         code: 'not-found',
         message: 'Function not found',
         emulator: false,
@@ -57,7 +57,7 @@ void main() {
       isTrue,
     );
     expect(
-      staffCallableMayUseLocalStock(
+      claimServerUnreachable(
         code: 'unknown',
         message: 'ClientException: Connection refused',
         emulator: true,
@@ -65,7 +65,7 @@ void main() {
       isTrue,
     );
     expect(
-      staffCallableMayUseLocalStock(
+      claimServerUnreachable(
         code: 'unknown',
         message: 'ClientException: Connection refused',
         emulator: false,

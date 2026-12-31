@@ -1,4 +1,4 @@
-import 'arabic_numbers_utils.dart';
+import 'arabic_digits.dart';
 
 final _time = RegExp(r'(?:^|\s)(\d{1,2}):(\d{2})(?::\d{2})?\s*(am|pm|a\.m\.|p\.m\.|ص|م)?$');
 

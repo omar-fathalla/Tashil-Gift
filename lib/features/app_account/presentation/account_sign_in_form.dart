@@ -29,6 +29,7 @@ String accountErrorText(AppStrings strings, AccountException error) =>
       AccountProblem.stopped => strings.accountStopped,
       AccountProblem.ended => strings.accountEnded,
       AccountProblem.companyRemoved => strings.accountCompanyRemoved,
+      AccountProblem.agencyOnWeb => strings.accountAgencyOnWeb,
       AccountProblem.tooManyTries => strings.repSignInTooMany(
         ((error.retryAfter ?? const Duration(minutes: 1)).inSeconds / 60)
             .ceil()

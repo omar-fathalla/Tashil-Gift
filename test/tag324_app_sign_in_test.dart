@@ -243,6 +243,7 @@ Future<AccountController> _open(
   Size size = const Size(400, 900),
   double textScale = 1,
   Future<void>? phoneReads,
+  bool agency = true,
 }) async {
   t.view.devicePixelRatio = 1;
   t.view.physicalSize = size;
@@ -250,6 +251,7 @@ Future<AccountController> _open(
   addTearDown(t.view.reset);
   addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
   final account = AccountController(
+    agencyEnabled: agency,
     backend: backend,
     store: AccountStore(
       prefs: () async {
@@ -326,6 +328,9 @@ final _noor = find.text('شركة noor · تعديل');
 Future<void> _switch(WidgetTester t) async {
   await t.tap(_key(E2eIds.repMenu));
   await _settle(t);
+  // On a short phone the menu scrolls: the company's own lines come first.
+  await t.ensureVisible(_key(E2eIds.repChangeCompany));
+  await t.pump();
   await t.tap(_key(E2eIds.repChangeCompany));
   await _settle(t);
 }
@@ -340,7 +345,9 @@ void main() {
       expect(repAppAccount(enabled: true), isNotNull);
     });
 
-    testWidgets('chain, branch and code only, and the code signs in', (t) async {
+    testWidgets('chain, branch and code only, and the code signs in', (
+      t,
+    ) async {
       final calls = <String>[];
       t.view.devicePixelRatio = 1;
       t.view.physicalSize = const Size(400, 900);
@@ -440,6 +447,98 @@ void main() {
       await t.tap(_key(E2eIds.accountNew));
       await _settle(t);
       expect(find.textContaining('لينك الدعوة'), findsOneWidget);
+    });
+  });
+
+  group('TAG-370: production, with no agency pages yet', () {
+    test('people accounts on leaves the agency off', () {
+      expect(repAppAccount(enabled: true)!.agencyEnabled, isFalse);
+      expect(
+        repAppAccount(enabled: true, agencyEnabled: true)!.agencyEnabled,
+        isTrue,
+      );
+    });
+
+    testWidgets('an agency account is sent to the web, and nothing opens', (
+      t,
+    ) async {
+      final backend = _Backend();
+      final account = await _open(t, backend, agency: false);
+      await _signIn(t, choice: AccountChoice.product);
+      expect(find.textContaining('ادخل من لينك الشركة'), findsOneWidget);
+      expect(_key(E2eIds.accountOtherType), findsNothing);
+      expect(account.stage, AccountStage.none);
+      expect(backend.log, isNot(contains(startsWith('signIn'))));
+      expect((await AccountStore().load()).profile, isNull);
+    });
+
+    testWidgets('both kinds: the product companies only, every time', (
+      t,
+    ) async {
+      final backend = _Backend()
+        ..companies = [
+          _company('noor'),
+          _company('p1', role: 'brand_manager', access: 'read'),
+          _company('p2', role: 'brand_manager', access: 'read'),
+        ];
+      final account = await _open(t, backend, agency: false);
+      await _signIn(t, choice: AccountChoice.product);
+      List<String> slugs() => [
+        for (final c in account.profile!.companies) c.slug,
+      ];
+      expect(slugs(), ['p1', 'p2']);
+      expect(find.text('شركة p1'), findsOneWidget);
+      expect(find.text('شركة noor'), findsNothing);
+      await account.check(force: true);
+      expect(slugs(), ['p1', 'p2']);
+      final kept = (await AccountStore().load()).profile!;
+      expect([for (final c in kept.companies) c.slug], ['p1', 'p2']);
+    });
+
+    testWidgets('left with agency companies only: out, with the reason', (
+      t,
+    ) async {
+      final backend = _Backend()
+        ..companies = [
+          _company('p1', role: 'brand_manager', access: 'read'),
+          _company('p2', role: 'brand_manager', access: 'read'),
+        ];
+      final account = await _open(t, backend, agency: false);
+      await _signIn(t, choice: AccountChoice.product);
+      backend.companies = [_company('p1')];
+      // The list on the screen is older than the change.
+      await account.openCompany(account.profile!.companies.first);
+      await _settle(t);
+      expect(backend.log, isNot(contains('signIn open:p1')));
+      expect(account.stage, AccountStage.none);
+      expect(account.profile, isNull);
+      expect(find.textContaining('ادخل من لينك الشركة'), findsOneWidget);
+    });
+
+    testWidgets('an agency choice kept by an older build is the rep', (
+      t,
+    ) async {
+      await AccountStore().save((
+        choice: AccountChoice.agency,
+        profile: null,
+        openSlug: null,
+        toWipe: null,
+      ));
+      final account = await _open(t, _Backend(), agency: false);
+      expect(account.choice, AccountChoice.rep);
+      expect(_key(E2eIds.accountPhone), findsNothing);
+    });
+
+    testWidgets('an agency account kept by an older build closes', (t) async {
+      final backend = _Backend();
+      await _open(t, backend);
+      await _signIn(t);
+      expect(_noor, findsOneWidget);
+      final account = await _open(t, backend, agency: false);
+      expect(_noor, findsNothing);
+      expect(account.stage, AccountStage.none);
+      expect(account.profile, isNull);
+      expect(backend.log, containsAllInOrder(['wipe', 'signOut']));
     });
   });
 
@@ -795,9 +894,7 @@ void main() {
         same(_repAuth),
       );
       await _signIn(t);
-      final inside = ProviderScope.containerOf(
-        t.element(_noor),
-      );
+      final inside = ProviderScope.containerOf(t.element(_noor));
       expect(inside.read(firebaseAuthProvider), same(backend.auth));
       expect(inside.read(firestoreProvider), same(backend.firestore));
       // A provider that only watches an overridden one follows it too.
@@ -1068,6 +1165,31 @@ void main() {
         expect(t.takeException(), isNull);
         await _switch(t);
       }
+    });
+  }
+
+  // Last: the real font stays loaded for every test after it.
+  for (final locale in ['ar', 'en', 'hi']) {
+    testWidgets('TAG-370: three choices that fit a 320 phone ($locale)', (
+      t,
+    ) async {
+      await t.runAsync(_loadFonts);
+      await _open(
+        t,
+        _Backend(),
+        agency: false,
+        locale: locale,
+        size: const Size(320, 640),
+        textScale: 1.3,
+      );
+      expect(_choice(AccountChoice.agency), findsNothing);
+      final rep = t.getRect(_choice(AccountChoice.rep));
+      final product = t.getRect(_choice(AccountChoice.product));
+      final marketing = t.getRect(_choice(AccountChoice.marketing));
+      expect(product.top, marketing.top);
+      expect(product.top, greaterThan(rep.bottom));
+      expect(rep.width, greaterThan(product.width * 2));
+      expect(t.takeException(), isNull);
     });
   }
 
