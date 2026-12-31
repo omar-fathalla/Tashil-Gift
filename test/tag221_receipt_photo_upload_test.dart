@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:al_mraay/core/update/app_update_checker.dart' show UpdatePromptGuard;
 import 'package:al_mraay/core/utils/receipt_photo_upload.dart';
 import 'package:al_mraay/core/widgets/interactive_receipt_viewer_dialog.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -136,21 +137,27 @@ void main() {
       expect(PendingReceiptPhotos.joinParts([for (final d in docs) d.data()]), {1: bytes});
     });
 
-    test('a receipt whose large photo cannot be saved is still saved', () async {
-      final db = FakeFirebaseFirestore(
-        securityRules: '''
+    // TAG-397: a small photo used to travel with the receipt and hold it.
+    for (final size in [5, 100000, 500000]) {
+      test('a receipt whose $size byte photo cannot be saved is still saved', () async {
+        final db = FakeFirebaseFirestore(
+          securityRules: '''
 service cloud.firestore {
   match /databases/{database}/documents {
     match /receipts_transactions/{id} { allow read, write: if true; }
   }
 }''',
-      );
-      final ref = db.collection('receipts_transactions').doc('R');
-      final r = await _upload(_Storage({'p1': () async => throw _error('unknown')}), [_photo(500000)]);
-      await r.saveReceipt(ref, r.receiptFields);
-      await pumpEventQueue();
-      expect((await ref.get()).exists, isTrue);
-    });
+        );
+        final ref = db.collection('receipts_transactions').doc('R');
+        final r = await _upload(_Storage({'p1': () async => throw _error('unknown')}), [_photo(size)]);
+        Object? notSaved;
+        await r.saveReceipt(ref, r.receiptFields, onPhotosNotSaved: (e) => notSaved = e);
+        await pumpEventQueue();
+        expect(notSaved, isNotNull);
+        expect(UpdatePromptGuard.isBusy, isFalse);
+        expect((await ref.get()).exists, isTrue);
+      });
+    }
 
     test('parts beyond one write are recorded as failed, not pending', () {
       FailedReceiptPhoto part(int n, int size) => FailedReceiptPhoto(

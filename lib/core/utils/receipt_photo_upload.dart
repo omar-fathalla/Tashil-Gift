@@ -53,9 +53,6 @@ class ReceiptPhotoUpload {
   /// A Firestore write holds at most 10 MiB, and the bytes travel as base64.
   static const int maxPendingBytes = 6 * 1000 * 1000;
 
-  /// See [saveReceipt].
-  static const int togetherBytes = 400 * 1024;
-
   final String uploadId;
 
   /// One per part, in the order of the photos; empty for a failed part.
@@ -103,8 +100,8 @@ class ReceiptPhotoUpload {
             urls[i] = await file.getDownloadURL().timeout(urlTimeout);
           } catch (e) {
             debugPrint('Receipt photo part ${i + 1} not uploaded ($stage): $e');
-            // The bytes go with the receipt now; a stuck upload would only
-            // compete with that save on a weak connection.
+            // The bytes follow the receipt; a stuck upload would only compete
+            // with its save on a weak connection.
             if (stage == 'put' && e is TimeoutException) _cancel(task);
             failed.add(
               FailedReceiptPhoto(
@@ -193,38 +190,40 @@ class ReceiptPhotoUpload {
         },
   };
 
-  /// Saves the receipt with its pending photos. Up to [togetherBytes] of them
-  /// go in one write with it. Larger ones follow in the background: on a slow
-  /// connection they would hold the receipt, and the customer, past the save's
-  /// time limit.
+  /// Saves the receipt, then its pending photos in the background.
+  ///
+  /// TAG-397: photos up to 400 KB used to travel in the receipt's own write.
+  /// They are pending because the connection just failed to send them, so they
+  /// held the receipt, and the customer, past the save's time limit.
   Future<void> saveReceipt(
     DocumentReference<Map<String, dynamic>> receipt,
-    Map<String, dynamic> data,
-  ) async {
-    final size = pending.fold(0, (sum, photo) => sum + photo.bytes.length);
-    if (size == 0 || size > togetherBytes) {
-      await receipt.set(data);
-      if (size > 0) unawaited(_saveInBackground(receipt));
-      return;
-    }
-    final batch = receipt.firestore.batch()..set(receipt, data);
-    _addPending(batch, receipt);
-    await batch.commit();
+    Map<String, dynamic> data, {
+    void Function(Object error)? onPhotosNotSaved,
+  }) async {
+    await receipt.set(data);
+    savePendingLater(receipt, onNotSaved: onPhotosNotSaved);
   }
 
-  /// The page must not update itself while these are on their way (TAG-300).
-  /// The limit is there because a write without a network never ends.
-  Future<void> _saveInBackground(
-    DocumentReference<Map<String, dynamic>> receipt,
-  ) async {
+  /// Sends the pending photos without making anyone wait. Firestore itself
+  /// tries again while the page is open. The page must not update itself
+  /// meanwhile (TAG-300); the limit is there because a write without a network
+  /// never ends.
+  void savePendingLater(
+    DocumentReference<Map<String, dynamic>> receipt, {
+    void Function(Object error)? onNotSaved,
+  }) {
+    if (pending.isEmpty) return;
     UpdatePromptGuard.begin();
-    try {
-      await savePending(receipt).timeout(const Duration(minutes: 3));
-    } catch (e) {
-      debugPrint('Pending receipt photos not saved: $e');
-    } finally {
-      UpdatePromptGuard.end();
-    }
+    unawaited(() async {
+      try {
+        await savePending(receipt).timeout(const Duration(minutes: 3));
+      } catch (e) {
+        debugPrint('Pending receipt photos not saved: $e');
+        onNotSaved?.call(e);
+      } finally {
+        UpdatePromptGuard.end();
+      }
+    }());
   }
 
   /// Saves only the pending photos, for a receipt the server just wrote.
