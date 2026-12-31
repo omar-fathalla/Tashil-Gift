@@ -12,6 +12,7 @@ import '../../../core/utils/arabic_numbers_utils.dart';
 import 'account_controller.dart';
 import 'account_models.dart';
 import 'marketing_join_store.dart';
+import 'marketing_phone_code.dart';
 
 /// TAG-325: branch marketing signs up from the app. The server is `portalJoin`
 /// (functions/portal_join.js) and decides everything; the checks here only
@@ -220,13 +221,7 @@ class FirebaseJoinBackend implements JoinBackend {
   /// Starts the `partner-portal` app.
   final Future<void> Function() _start;
 
-  String? _verificationId;
-  int? _resendToken;
-  String? _sentTo;
-
-  /// Counts [sendCode] and [signOut]: a confirmation that comes after either
-  /// signs nobody in.
-  int _turn = 0;
+  late final _code = PhoneCode(_start, () => _auth);
 
   FirebaseApp get _app => Firebase.app(kPartnerPortalAppName);
   FirebaseAuth get _auth => FirebaseAuth.instanceFor(app: _app);
@@ -265,75 +260,11 @@ class FirebaseJoinBackend implements JoinBackend {
   }
 
   @override
-  Future<bool> sendCode(
-    String phone, {
-    required VoidCallback onConfirmed,
-  }) async {
-    final turn = ++_turn;
-    final sent = Completer<bool>();
-    void fail(Object e) {
-      if (!sent.isCompleted) sent.completeError(JoinException.from(e));
-    }
-
-    try {
-      await _start();
-      await _auth.verifyPhoneNumber(
-        phoneNumber: phone,
-        forceResendingToken: _sentTo == phone ? _resendToken : null,
-        verificationCompleted: (credential) async {
-          try {
-            await _signIn(credential, turn);
-          } catch (e) {
-            return fail(e);
-          }
-          if (!sent.isCompleted) {
-            sent.complete(true);
-          } else {
-            onConfirmed();
-          }
-        },
-        verificationFailed: fail,
-        codeSent: (id, resendToken) {
-          _verificationId = id;
-          _resendToken = resendToken;
-          _sentTo = phone;
-          if (!sent.isCompleted) sent.complete(false);
-        },
-        codeAutoRetrievalTimeout: (id) => _verificationId = id,
-      );
-    } catch (e) {
-      fail(e);
-    }
-    // Long: the phone may show a check in the browser first.
-    return sent.future.timeout(
-      const Duration(seconds: 90),
-      onTimeout: () => throw const JoinException(JoinProblem.offline),
-    );
-  }
-
-  Future<void> _signIn(AuthCredential credential, int turn) async {
-    if (turn != _turn) throw const JoinException(JoinProblem.codeOld);
-    await _auth
-        .signInWithCredential(credential)
-        .timeout(const Duration(seconds: 25));
-    if (turn == _turn) return;
-    await _auth.signOut();
-    throw const JoinException(JoinProblem.codeOld);
-  }
+  Future<bool> sendCode(String phone, {required VoidCallback onConfirmed}) =>
+      _code.send(phone, onConfirmed: onConfirmed);
 
   @override
-  Future<void> confirm(String code) async {
-    final id = _verificationId;
-    if (id == null) throw const JoinException(JoinProblem.codeOld);
-    try {
-      await _signIn(
-        PhoneAuthProvider.credential(verificationId: id, smsCode: code),
-        _turn,
-      );
-    } catch (e) {
-      throw JoinException.from(e);
-    }
-  }
+  Future<void> confirm(String code) => _code.confirm(code);
 
   @override
   Future<JoinTicket> submit({
@@ -365,8 +296,7 @@ class FirebaseJoinBackend implements JoinBackend {
 
   @override
   Future<void> signOut() async {
-    _turn++;
-    _verificationId = null;
+    _code.cancel();
     if (!Firebase.apps.any((a) => a.name == kPartnerPortalAppName)) return;
     await _auth.signOut();
   }

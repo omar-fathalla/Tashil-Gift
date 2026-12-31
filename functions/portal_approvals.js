@@ -381,7 +381,8 @@ async function removePerson(db, auth, personId, { action, by, check = () => {} }
     tx.delete(db.collection(PEOPLE_SECRETS).doc(id));
     return {
       change: {
-        phone: FieldValue.delete(), status: "disabled", credVersion: credVersion(p) + 1,
+        phone: FieldValue.delete(), email: FieldValue.delete(), authPhonePending: FieldValue.delete(),
+        status: "disabled", credVersion: credVersion(p) + 1,
         disabledAt: stamp(), disabledBy: by,
       },
       before: isMarketing(p) ? marketingOf(p) : { companies: p.companies || {} },

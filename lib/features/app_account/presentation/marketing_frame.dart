@@ -8,9 +8,12 @@ import '../../../core/localization/app_strings.dart';
 import '../../../core/services/e2e_semantics.dart';
 import '../../../core/utils/branch_search.dart';
 import '../../../core/utils/store_code_branch_resolver.dart';
+import '../../client_portal/presentation/widgets/rep_app_menu.dart'
+    show RepMenuItem;
 import '../domain/marketing_models.dart';
 import '../domain/marketing_store.dart';
 import 'account_frame.dart';
+import 'marketing_account_page.dart';
 
 /// TAG-368: the header and the menu of branch marketing. The staff see the
 /// name of their branch; who has more than one can go to another. The server
@@ -37,6 +40,18 @@ class MarketingFrame extends ConsumerWidget {
     return AccountFrame(
       personName: personName,
       place: branch?.name ?? strings.accountMarketing,
+      items: [
+        RepMenuItem(
+          identifier: E2eIds.accountMine,
+          icon: Icons.person_outlined,
+          label: strings.accountMine,
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => const MarketingAccountPage(),
+            ),
+          ),
+        ),
+      ],
       onSwitch: branch == null || store.branches.length < 2
           ? null
           : () => _pick(context, strings, store),

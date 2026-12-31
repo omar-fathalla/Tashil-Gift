@@ -41,6 +41,11 @@ String accountErrorText(AppStrings strings, AccountException error) =>
       AccountProblem.notWiped => strings.accountNotWiped,
       AccountProblem.noBranch => strings.marketingNoBranch,
       AccountProblem.campaignGone => strings.marketingCampaignGone,
+      AccountProblem.weakPassword => strings.joinPassWeak,
+      AccountProblem.samePhone => strings.accountSamePhone,
+      AccountProblem.phoneInUse => strings.joinInUse,
+      AccountProblem.badEmail => strings.accountBadEmail,
+      AccountProblem.phoneNotConfirmed => strings.accountPhoneNotConfirmed,
     };
 
 /// TAG-324: phone and password of a company or marketing person.
