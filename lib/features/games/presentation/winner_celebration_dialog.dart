@@ -199,6 +199,11 @@ class _WinnerCelebrationDialogState extends ConsumerState<WinnerCelebrationDialo
     super.dispose();
   }
 
+  /// TAG-375: in dark mode [ColorScheme.primary] is a light colour, so the
+  /// gradient under [ColorScheme.onPrimary] stays light to its end.
+  static Color _gradientEnd(ColorScheme cs) =>
+      cs.brightness == Brightness.dark ? cs.primaryFixed : cs.onPrimaryFixedVariant;
+
   @override
   Widget build(BuildContext context) {
     final repApp = RepAppScope.of(context);
@@ -332,9 +337,12 @@ class _WinnerCelebrationDialogState extends ConsumerState<WinnerCelebrationDialo
                             shape: BoxShape.circle,
                             gradient: RadialGradient(
                               colors: [
-                                colorScheme.primaryContainer,
+                                if (colorScheme.brightness == Brightness.dark)
+                                  colorScheme.primaryFixed
+                                else
+                                  colorScheme.primaryContainer,
                                 colorScheme.primary,
-                                colorScheme.onPrimaryFixedVariant,
+                                _gradientEnd(colorScheme),
                               ],
                             ),
                             boxShadow: [
@@ -345,10 +353,10 @@ class _WinnerCelebrationDialogState extends ConsumerState<WinnerCelebrationDialo
                               ),
                             ],
                           ),
-                          child: const Icon(
+                          child: Icon(
                             Icons.workspace_premium_rounded,
                             size: 50,
-                            color: Colors.white,
+                            color: colorScheme.onPrimary,
                           ),
                         ),
 
@@ -654,7 +662,7 @@ class _WinnerCelebrationDialogState extends ConsumerState<WinnerCelebrationDialo
                                             gradient: LinearGradient(
                                               colors: [
                                                 colorScheme.primary,
-                                                colorScheme.onPrimaryFixedVariant,
+                                                _gradientEnd(colorScheme),
                                               ],
                                               begin: Alignment.topLeft,
                                               end: Alignment.bottomRight,
@@ -672,7 +680,7 @@ class _WinnerCelebrationDialogState extends ConsumerState<WinnerCelebrationDialo
                                           child: Row(
                                             mainAxisSize: MainAxisSize.min,
                                             children: [
-                                              const Icon(Icons.payments_rounded, color: Colors.white, size: 22),
+                                              Icon(Icons.payments_rounded, color: colorScheme.onPrimary, size: 22),
                                               const SizedBox(width: 8),
                                               Flexible(
                                                 child: Text(
@@ -680,7 +688,7 @@ class _WinnerCelebrationDialogState extends ConsumerState<WinnerCelebrationDialo
                                                   style: GoogleFonts.cairo(
                                                     fontSize: 20,
                                                     fontWeight: FontWeight.w900,
-                                                    color: Colors.white,
+                                                    color: colorScheme.onPrimary,
                                                     letterSpacing: 0.5,
                                                   ),
                                                 ),
