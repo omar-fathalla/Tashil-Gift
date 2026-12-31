@@ -51,7 +51,9 @@ class CampaignDay {
         if (p is Map) d.units += DailySalesAggregationService.productOf(p).quantity;
       }
       DailySalesAggregationService.giftsOf(r).forEach(d._addGift);
-      final phone = (r['customerPhone'] ?? r['customer_phone'] ?? r['userPhone'] ?? r['phoneNumber'] ?? r['phone_number'] ?? '')
+      final phone = (r['customerPhone'] ?? r['customer_phone'] ?? r['userPhone'] ?? r['phoneNumber'] ?? r['phone_number'] ??
+              // TAG-366: what is left once the customer's data was removed.
+              r['customer_code'] ?? '')
           .toString()
           .trim();
       if (phone.isNotEmpty && phone != 'null') d.shoppers.add(phone);
