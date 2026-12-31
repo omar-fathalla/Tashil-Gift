@@ -209,7 +209,8 @@ exports.resolveReceiptCatalog = onCall({ ...callableOptions, memory: "512MiB" },
 
 // TAG-99 (1A): catalog version for the receipt page's catalog cache.
 const { onDocumentCreated, onDocumentWritten } = require("firebase-functions/v2/firestore");
-const { changedSlugs, bumpCatalogVersions } = require("./catalog_meta");
+const { changedSlugs, createCatalogBumper } = require("./catalog_meta");
+const bumpCatalog = createCatalogBumper(db);
 exports.onCompanyProductWritten = onDocumentWritten(
   // No platform retry policy: deploying one needs `firebase deploy --force`,
   // which our deploy workflows never pass. The bump retries in-process
@@ -220,16 +221,7 @@ exports.onCompanyProductWritten = onDocumentWritten(
     const before = event.data && event.data.before && event.data.before.exists ? event.data.before.data() : null;
     const after = event.data && event.data.after && event.data.after.exists ? event.data.after.data() : null;
     const slugs = changedSlugs(before, after);
-    if (!slugs.length) return;
-    for (let attempt = 1; ; attempt++) {
-      try {
-        await bumpCatalogVersions(db, slugs);
-        return;
-      } catch (e) {
-        if (attempt >= 4) throw e;
-        await new Promise((r) => setTimeout(r, 500 * 2 ** attempt));
-      }
-    }
+    if (slugs.length) await bumpCatalog(slugs);
   },
 );
 

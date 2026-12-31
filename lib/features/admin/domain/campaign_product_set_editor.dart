@@ -169,6 +169,16 @@ class CampaignProductSetEditor {
     ];
   }
 
+  /// TAG-391: a summary saved while the server kept 40 brand words only, for a
+  /// rule that has more. The next save writes it again with all of them.
+  static bool _brandsCut(ProductSetSummary summary, PromotionalRuleItem r) =>
+      summary.brandHints.length == 40 &&
+      {
+            for (final n in r.selectedProductNames)
+              if (n.trim().split(RegExp(r'\s+')).first case final w when w.length >= 3) w,
+          }.length >
+          40;
+
   /// Rules ready to store under [eventId]. Writes one new version (through
   /// [write]) for the rules whose lists changed; unchanged set-backed rules
   /// keep their summary. Returns [rules] unchanged unless [asSets].
@@ -190,7 +200,7 @@ class CampaignProductSetEditor {
         continue;
       }
       final prior = loaded[r.id];
-      if (prior != null && prior.fingerprint == fingerprint(r)) {
+      if (prior != null && prior.fingerprint == fingerprint(r) && !_brandsCut(prior.summary, r)) {
         out[i] = r.copyWith(productSet: _withEvent(prior.summary, eventId));
       } else {
         toWrite.add(i);

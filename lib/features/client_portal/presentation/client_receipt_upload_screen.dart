@@ -4586,7 +4586,15 @@ class _ClientReceiptUploadScreenState
               isAr: _isAr,
             )
           : details,
-      extraReasons: extraReasons.where((r) => r.trim().isNotEmpty).toList(),
+      extraReasons: [
+        for (final r in _isAr
+            ? extraReasons
+            : shownRefusalReasons(
+                lang == 'hi' ? _strings : AppStrings('en'),
+                extraReasons,
+              ))
+          if (r.trim().isNotEmpty) r,
+      ],
       uncounted: uncounted,
       currency: currency,
       titleOverride: title ?? server?.titles[lang],
@@ -5092,6 +5100,7 @@ class _ClientReceiptUploadScreenState
       unmatchedLineReasons(
         lines,
         isArabic: _isAr,
+        isHindi: ref.read(localeProvider).languageCode == 'hi',
         currency: _shownCurrency,
       ),
     );
