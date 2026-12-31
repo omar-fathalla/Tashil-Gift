@@ -355,7 +355,7 @@ class RepQueueController extends ChangeNotifier with WidgetsBindingObserver impl
   // Keeping a new receipt.
 
   RepQueueStrings stringsOf(BuildContext context) =>
-      RepQueueStrings(Localizations.localeOf(context).languageCode == 'ar');
+      RepQueueStrings(Localizations.localeOf(context).languageCode);
 
   @override
   Future<bool> keep(BuildContext context, RepCapture capture) async {

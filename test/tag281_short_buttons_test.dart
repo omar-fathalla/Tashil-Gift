@@ -149,7 +149,7 @@ void main() {
     }
     for (final lang in _langs) {
       final s = AppStrings(lang);
-      final q = RepQueueStrings(lang == 'ar');
+      final q = RepQueueStrings(lang);
       for (final b in [
         s.repAppGallery, s.repAppNextPart, s.repAppClear, s.repSignInByLink, s.repSignInRetry,
         s.repEntrySubmit, s.repCompaniesRefresh, s.repChangeBranch, s.repChangeCompany, s.repSwitchCompany, s.repSignOut,
