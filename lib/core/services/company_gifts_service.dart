@@ -10,38 +10,33 @@ import 'claim_callable_fallback.dart';
 import 'emulator_callable.dart';
 import 'firebase_emulator_config.dart';
 import 'firebase_service.dart';
-import 'distributed_counter_service.dart';
 import '../../features/admin/domain/company_gift_model.dart';
 import '../../features/admin/domain/event_model.dart';
-import '../../features/admin/domain/campaign_status_toggle.dart';
 import '../../features/admin/domain/linked_gift_cleanup.dart';
 import 'firebase_scope.dart';
 import '../utils/branch_names.dart';
 
 final companyGiftsServiceProvider = Provider<CompanyGiftsService>((ref) {
   final firestore = ref.watch(firestoreProvider);
-  final counterService = ref.watch(distributedCounterServiceProvider);
-  return CompanyGiftsService(firestore, counterService: counterService);
+  return CompanyGiftsService(firestore);
 });
 
-/// TAG-115: deleting a gift could not be finished; nothing was written.
-class GiftDeleteException implements Exception {
+/// TAG-268: the server did not edit or delete the gift; [message] says why, in
+/// Arabic, for the admin.
+class GiftChangeException implements Exception {
   final String message;
-  const GiftDeleteException(this.message);
+  const GiftChangeException(this.message);
   @override
   String toString() => message;
 }
 
 class CompanyGiftsService {
   final FirebaseFirestore _firestore;
-  final DistributedCounterService? _counterService;
 
   /// Replaces the callables of the current app in tests.
   final FirebaseFunctions? _functions;
 
-  CompanyGiftsService(this._firestore, {DistributedCounterService? counterService, FirebaseFunctions? functions})
-      : _functions = functions,
-        _counterService = counterService ?? DistributedCounterService(_firestore);
+  CompanyGiftsService(this._firestore, {FirebaseFunctions? functions}) : _functions = functions;
 
   /// Returns a real-time stream of all gifts for a specific company.
   Stream<List<CompanyGiftModel>> giftsStream(String companySlug) {
@@ -379,153 +374,6 @@ class CompanyGiftsService {
     await batch.commit();
   }
 
-  /// Updates or supplies prize allocation for a specific branch in a campaign event.
-  /// Enforces validation that new allocation cannot be less than already claimed/awarded prizes.
-  /// Automatically updates event's allocatedPrizes, logs a GiftStockMovement audit entry,
-  /// and synchronizes the company's master available inventory.
-  Future<void> updateBranchPrizeAllocation({
-    required String companySlug,
-    required String eventId,
-    required String branchName,
-    String branchId = '',
-    required String giftKey,
-    required int newAllocatedQuantity,
-    String notes = '',
-    String performedBy = 'مدير الشركة',
-  }) async {
-    final slug = companySlug.toLowerCase().trim();
-    if (eventId.isEmpty) return;
-
-    final eventRef = _firestore.collection('events').doc(eventId);
-    final eventSnap = await eventRef.get();
-    if (!eventSnap.exists) {
-      throw Exception('Campaign event not found: $eventId');
-    }
-
-    final eventData = eventSnap.data() ?? {};
-    final eventName = eventData['eventName'] as String? ?? 'حملة ترويجية';
-    final rawPrizes = (eventData['allocatedPrizes'] as List<dynamic>?) ?? [];
-
-    List<AllocatedPrize> prizes = rawPrizes
-        .map((p) => AllocatedPrize.fromMap(Map<String, dynamic>.from(p as Map)))
-        .toList();
-
-    final targetBranchNorm = branchName.trim().toLowerCase();
-    final targetBranchIdNorm = branchId.trim().toLowerCase();
-    final targetGiftKeyNorm = giftKey.trim().toLowerCase();
-
-    // Also find master gift record for audit/details if available
-    CompanyGiftModel? masterGift;
-    try {
-      final gifts = await getGiftsForCompany(slug);
-      masterGift = gifts.where(
-        (g) => g.id.toLowerCase() == targetGiftKeyNorm || g.giftName.trim().toLowerCase() == targetGiftKeyNorm,
-      ).firstOrNull;
-    } catch (_) {}
-
-    int matchedIndex = -1;
-    for (int i = 0; i < prizes.length; i++) {
-      final p = prizes[i];
-      final pBranchNorm = p.branchName.trim().toLowerCase();
-      final pBranchIdNorm = p.branchId.trim().toLowerCase();
-      final pGiftIdNorm = p.giftId.trim().toLowerCase();
-      final pNameNorm = p.name.trim().toLowerCase();
-
-      // TAG-156: ids decide when both sides have one; else the exact name.
-      final branchMatches = (targetBranchIdNorm.isNotEmpty && pBranchIdNorm.isNotEmpty)
-          ? pBranchIdNorm == targetBranchIdNorm
-          : (pBranchNorm == targetBranchNorm ||
-              (pBranchNorm.isNotEmpty && matchesBranchName(p.branchName, branchName)));
-      final giftMatches = pGiftIdNorm == targetGiftKeyNorm ||
-          pNameNorm == targetGiftKeyNorm ||
-          (masterGift != null && (pGiftIdNorm == masterGift.id.toLowerCase() || pNameNorm == masterGift.giftName.trim().toLowerCase()));
-
-      if (branchMatches && giftMatches) {
-        matchedIndex = i;
-        break;
-      }
-    }
-
-    int oldAllocated = 0;
-    int oldRemaining = 0;
-    String finalGiftId = masterGift?.id ?? giftKey;
-    String finalGiftName = masterGift?.giftName ?? giftKey;
-    String finalGiftType = masterGift?.giftType ?? 'product';
-    double finalUnitValue = masterGift?.unitValue ?? 0.0;
-
-    if (matchedIndex != -1) {
-      final p = prizes[matchedIndex];
-      oldAllocated = p.allocatedQuantity;
-      oldRemaining = p.remainingQuantity;
-      finalGiftId = p.giftId.isNotEmpty ? p.giftId : finalGiftId;
-      finalGiftName = p.name.isNotEmpty ? p.name : finalGiftName;
-      finalGiftType = p.giftType;
-      finalUnitValue = p.unitValue;
-    }
-
-    if (newAllocatedQuantity < 0) {
-      throw Exception('لا يمكن أن تكون حصة التخصيص سالبة');
-    }
-
-    final delta = newAllocatedQuantity - oldAllocated;
-    final newRemaining = (oldRemaining + delta).clamp(0, newAllocatedQuantity);
-
-    final updatedPrize = AllocatedPrize(
-      giftId: finalGiftId,
-      name: finalGiftName,
-      allocatedQuantity: newAllocatedQuantity,
-      remainingQuantity: newRemaining,
-      branchId: branchId.isNotEmpty ? branchId : (matchedIndex != -1 ? prizes[matchedIndex].branchId : ''),
-      branchName: branchName.isNotEmpty ? branchName : (matchedIndex != -1 ? prizes[matchedIndex].branchName : ''),
-      giftType: finalGiftType,
-      unitValue: finalUnitValue,
-    );
-
-    if (matchedIndex != -1) {
-      prizes[matchedIndex] = updatedPrize;
-    } else {
-      prizes.add(updatedPrize);
-    }
-
-    final batch = _firestore.batch();
-    batch.update(eventRef, {
-      'allocatedPrizes': prizes.map((p) => p.toMap()).toList(),
-      'stockRev': FieldValue.increment(1), // TAG-38
-    });
-
-    // Write movement audit if there is a non-zero quantity change
-    if (delta != 0) {
-      final movementRef = _firestore.collection('gift_stock_movements').doc();
-      final isIncrease = delta > 0;
-      final movement = GiftStockMovement(
-        id: movementRef.id,
-        companySlug: slug,
-        giftId: finalGiftId,
-        giftName: finalGiftName,
-        movementType: isIncrease ? 'branch_allocation_increase' : 'branch_allocation_decrease',
-        quantityChange: delta,
-        previousTotal: oldAllocated,
-        newTotal: newAllocatedQuantity,
-        previousAvailable: oldRemaining,
-        newAvailable: newRemaining,
-        reference: 'تعديل حصة $branchName في $eventName',
-        notes: notes.trim().isNotEmpty
-            ? notes.trim()
-            : (isIncrease
-                ? 'تزويد إضافي (+ $delta) لـ $branchName (المخصص: $newAllocatedQuantity، المتبقي: $newRemaining)'
-                : 'تخفيض حصة ($delta) لـ $branchName (المخصص: $newAllocatedQuantity، المتبقي: $newRemaining)'),
-        performedBy: performedBy.trim().isNotEmpty ? performedBy.trim() : 'مدير الشركة',
-        timestamp: DateTime.now(),
-      );
-      batch.set(movementRef, movement.toFirestore());
-    }
-
-    await batch.commit();
-
-    // Synchronize company available quantities
-    await syncCompanyGiftsAvailableQuantities(slug);
-  }
-
   /// See [BranchNames.normalizeBranchToken].
   static String normalizeBranchToken(String raw) =>
       BranchNames.normalizeBranchToken(raw);
@@ -746,103 +594,33 @@ class CompanyGiftsService {
     await batch.commit();
   }
 
-  /// Updates gift master details (name, voucher value, image) in the company's master catalog.
+  /// Edits a gift of the catalog (name, voucher value, picture), and its name
+  /// and picture in the company's campaigns with it.
+  ///
+  /// TAG-268: done by the server in one transaction. The page used to write
+  /// each campaign's whole stock list back, which could undo a gift handed out
+  /// in between. Throws [GiftChangeException].
   Future<void> updateGiftDetails({
     required String giftId,
     String? giftName,
     double? unitValue,
     String? imageUrl,
     bool removeImage = false,
-  }) async {
-    final docRef = _firestore.collection('company_gifts').doc(giftId);
-    final Map<String, dynamic> updates = {};
-    if (giftName != null && giftName.trim().isNotEmpty) {
-      updates['giftName'] = giftName.trim();
-      updates['name'] = giftName.trim();
-    }
-    if (unitValue != null) {
-      updates['unitValue'] = unitValue;
-    }
-    if (removeImage) {
-      updates['imageUrl'] = FieldValue.delete();
-    } else if (imageUrl != null && imageUrl.trim().isNotEmpty) {
-      updates['imageUrl'] = imageUrl.trim();
-    }
-    if (updates.isNotEmpty) {
-      await docRef.update(updates);
-    }
-
-    // Cascade update to company campaigns (allocatedPrizes & promotionalRules)
-    try {
-      final giftDoc = await docRef.get();
-      final slug = (giftDoc.data()?['companySlug'] ?? '').toString().trim().toLowerCase();
-      if (slug.isNotEmpty) {
-        final eventsSnap = await _firestore.collection('events').where('companySlug', isEqualTo: slug).get();
-        for (final eDoc in eventsSnap.docs) {
-          final eData = eDoc.data();
-          bool eventNeedsUpdate = false;
-          final rawAllocated = (eData['allocatedPrizes'] as List<dynamic>?) ?? [];
-          final List<Map<String, dynamic>> updatedAllocated = [];
-          for (final p in rawAllocated) {
-            if (p is Map<String, dynamic>) {
-              final copy = Map<String, dynamic>.from(p);
-              if (copy['giftId'] == giftId || (copy['name'] != null && copy['name'] == giftName)) {
-                if (giftName != null && giftName.trim().isNotEmpty) copy['name'] = giftName.trim();
-                if (removeImage) {
-                  copy.remove('imageUrl');
-                } else if (imageUrl != null && imageUrl.trim().isNotEmpty) {
-                  copy['imageUrl'] = imageUrl.trim();
-                }
-                eventNeedsUpdate = true;
-              }
-              updatedAllocated.add(copy);
-            }
-          }
-
-          final rawRules = (eData['promotionalRules'] as List<dynamic>?) ?? [];
-          final List<Map<String, dynamic>> updatedRules = [];
-          for (final r in rawRules) {
-            if (r is Map<String, dynamic>) {
-              final copyRule = Map<String, dynamic>.from(r);
-              final rawLinked = (copyRule['linkedGifts'] as List<dynamic>?) ?? [];
-              final List<Map<String, dynamic>> updatedLinked = [];
-              for (final lg in rawLinked) {
-                if (lg is Map<String, dynamic>) {
-                  final copyLg = Map<String, dynamic>.from(lg);
-                  if (copyLg['giftId'] == giftId || (copyLg['giftName'] != null && copyLg['giftName'] == giftName)) {
-                    if (giftName != null && giftName.trim().isNotEmpty) copyLg['giftName'] = giftName.trim();
-                    if (removeImage) {
-                      copyLg.remove('imageUrl');
-                    } else if (imageUrl != null && imageUrl.trim().isNotEmpty) {
-                      copyLg['imageUrl'] = imageUrl.trim();
-                    }
-                    eventNeedsUpdate = true;
-                  }
-                  updatedLinked.add(copyLg);
-                }
-              }
-              copyRule['linkedGifts'] = updatedLinked;
-              updatedRules.add(copyRule);
-            }
-          }
-
-          if (eventNeedsUpdate) {
-            await eDoc.reference.update({
-              'allocatedPrizes': updatedAllocated,
-              'promotionalRules': updatedRules,
-              'stockRev': FieldValue.increment(1), // TAG-38
-            });
-          }
-        }
-      }
-    } catch (_) {}
-  }
+  }) =>
+      _callGiftChange('updateCompanyGift', {
+        'giftId': giftId,
+        if (giftName != null && giftName.trim().isNotEmpty) 'giftName': giftName.trim(),
+        if (unitValue != null) 'unitValue': unitValue,
+        if (removeImage)
+          'removeImage': true
+        else if (imageUrl != null && imageUrl.trim().isNotEmpty)
+          'imageUrl': imageUrl.trim(),
+      });
 
   /// Resolves all prize image URLs for an event.
   /// Combines event.allocatedPrizes, event.promotionalRules.linkedGifts,
-  /// and live master records from `company_gifts`.
-  /// If any master gifts have images that are missing in the event doc,
-  /// this method automatically enriches/backfills the event in Firestore.
+  /// and live master records from `company_gifts`. Reads only: opening a game
+  /// must never write the campaign (TAG-268).
   Future<Map<String, String>> resolvePrizeImagesForEvent({
     String? eventId,
     String? companySlug,
@@ -851,14 +629,11 @@ class CompanyGiftsService {
     final Map<String, String> nameToImageMap = {};
     final cleanSlug = (companySlug ?? '').trim().toLowerCase();
     String resolvedSlug = cleanSlug;
-    DocumentSnapshot<Map<String, dynamic>>? eventDoc;
 
     if (eventData != null || (eventId != null && eventId.isNotEmpty)) {
       try {
-        // TAG-277: [eventData] is what the rep app already holds of the
-        // campaign. It may lack stock rows, so it is never written back.
-        if (eventData == null) eventDoc = await _firestore.collection('events').doc(eventId).get();
-        final data = eventData ?? eventDoc?.data();
+        // TAG-277: [eventData] is what the rep app already holds of the campaign.
+        final data = eventData ?? (await _firestore.collection('events').doc(eventId).get()).data();
         if (data != null) {
           if (resolvedSlug.isEmpty) {
             resolvedSlug = (data['companySlug'] ?? '').toString().trim().toLowerCase();
@@ -909,9 +684,6 @@ class CompanyGiftsService {
             .where('companySlug', isEqualTo: resolvedSlug)
             .get();
 
-        bool needsEventBackfill = false;
-        final Map<String, String> masterImagesById = {};
-
         for (final doc in giftsSnap.docs) {
           final data = doc.data();
           final gName = (data['giftName'] ?? data['name'] ?? '').toString().trim();
@@ -919,67 +691,6 @@ class CompanyGiftsService {
           if (gImg.isNotEmpty) {
             if (gName.isNotEmpty) nameToImageMap[gName] = gImg;
             nameToImageMap[doc.id] = gImg;
-            masterImagesById[doc.id] = gImg;
-          }
-        }
-
-        // 4. Backfill event document if it was created before images were uploaded
-        if (eventDoc != null && eventDoc.exists && masterImagesById.isNotEmpty) {
-          final data = eventDoc.data() ?? {};
-          final rawAllocated = (data['allocatedPrizes'] as List<dynamic>?) ?? [];
-          final List<Map<String, dynamic>> updatedAllocated = [];
-          for (final p in rawAllocated) {
-            if (p is Map<String, dynamic>) {
-              final copy = Map<String, dynamic>.from(p);
-              final giftId = copy['giftId'] as String? ?? '';
-              final name = (copy['name'] as String? ?? '').trim();
-              final currentImg = (copy['imageUrl'] as String? ?? '').trim();
-              if (currentImg.isEmpty) {
-                final foundImg = masterImagesById[giftId] ?? nameToImageMap[name];
-                if (foundImg != null && foundImg.isNotEmpty) {
-                  copy['imageUrl'] = foundImg;
-                  needsEventBackfill = true;
-                }
-              }
-              updatedAllocated.add(copy);
-            }
-          }
-
-          // Also check promotionalRules linkedGifts
-          final rawRules = (data['promotionalRules'] as List<dynamic>?) ?? [];
-          final List<Map<String, dynamic>> updatedRules = [];
-          for (final r in rawRules) {
-            if (r is Map<String, dynamic>) {
-              final copyRule = Map<String, dynamic>.from(r);
-              final rawLinked = (copyRule['linkedGifts'] as List<dynamic>?) ?? [];
-              final List<Map<String, dynamic>> updatedLinked = [];
-              for (final lg in rawLinked) {
-                if (lg is Map<String, dynamic>) {
-                  final copyLg = Map<String, dynamic>.from(lg);
-                  final giftId = copyLg['giftId'] as String? ?? '';
-                  final name = (copyLg['giftName'] as String? ?? '').trim();
-                  final currentImg = (copyLg['imageUrl'] as String? ?? '').trim();
-                  if (currentImg.isEmpty) {
-                    final foundImg = masterImagesById[giftId] ?? nameToImageMap[name];
-                    if (foundImg != null && foundImg.isNotEmpty) {
-                      copyLg['imageUrl'] = foundImg;
-                      needsEventBackfill = true;
-                    }
-                  }
-                  updatedLinked.add(copyLg);
-                }
-              }
-              copyRule['linkedGifts'] = updatedLinked;
-              updatedRules.add(copyRule);
-            }
-          }
-
-          if (needsEventBackfill && eventId != null) {
-            _firestore.collection('events').doc(eventId).update({
-              'allocatedPrizes': updatedAllocated,
-              'promotionalRules': updatedRules,
-              'stockRev': FieldValue.increment(1), // TAG-38
-            }).catchError((_) {});
           }
         }
       } catch (_) {}
@@ -1007,219 +718,27 @@ class CompanyGiftsService {
     });
   }
 
-  /// Max writes in one atomic batch (Firestore allows 500).
-  static const int _maxBatchWrites = 450;
+  static const String giftNoAnswerText =
+      'ماوصلش رد من السيرفر. حدّث الصفحة وشوف التغيير حصل ولا لأ قبل ما تجرّب تاني.';
 
-  static const String deleteNoActorText =
-      'مش قادرين نحدد حساب الأدمن. سجّل دخول تاني وجرّب المسح.';
-  static const String deleteFailedText =
-      'المسح ماكملش ومفيش حاجة اتغيرت: الهدية والحملات زي ما هي. جرّب تاني.';
-  static const String deleteTooManyText =
-      'الهدية دي مربوطة بحملات كتير أوي ومش هينفع تتمسح مرة واحدة. كلّم الدعم.';
-
-  /// Completely deletes a gift from the master inventory and cascades deletion
-  /// across all campaigns/events and promotional rules of that company.
+  /// Deletes a gift from the catalog, and its stock rows and rule links from
+  /// the company's campaigns. A campaign whose last rule goes with it is
+  /// switched off (TAG-100, TAG-115).
   ///
-  /// TAG-115: [actorUid] is the signed-in admin; a campaign this switches off
-  /// records it in `statusUpdatedBy` (the rules accept only the caller's own
-  /// uid) and the reason in `statusReason`. The campaign updates and the gift
-  /// delete go in one batch: either all of them land or none does, so a
-  /// failure never leaves a deleted gift with campaigns still pointing at it.
-  /// Throws [GiftDeleteException] (Arabic message) before any write when the
-  /// uid is empty, and when the batch fails.
-  Future<void> deleteGiftCascade({
-    required String giftId,
-    required String actorUid,
-    String? companySlug,
-    String? giftName,
-    String performedBy = 'مسؤول النظام',
-  }) async {
-    final actor = actorUid.trim();
-    if (actor.isEmpty) throw const GiftDeleteException(deleteNoActorText);
+  /// TAG-268: done by the server in one transaction (`company_gift_edit.js`).
+  /// Throws [GiftChangeException].
+  Future<void> deleteCompanyGift(String giftId) => _callGiftChange('deleteCompanyGift', {'giftId': giftId});
 
-    String slug = companySlug?.toLowerCase().trim() ?? '';
-    String targetName = giftName?.trim() ?? '';
-
-    // 1. Fetch gift document from Firestore if metadata is missing
-    final giftDocRef = _firestore.collection('company_gifts').doc(giftId);
-    final giftDocSnap = await giftDocRef.get();
-    if (giftDocSnap.exists) {
-      final giftData = giftDocSnap.data();
-      if (giftData != null) {
-        if (slug.isEmpty) {
-          slug = (giftData['companySlug'] ?? '').toString().toLowerCase().trim();
-        }
-        if (targetName.isEmpty) {
-          targetName = (giftData['giftName'] ?? giftData['name'] ?? '').toString().trim();
-        }
-      }
-    }
-
-    // 2. Work out the campaign updates.
-    // TAG-100: matched by gift id; the name is used only for a reference
-    // without an id and only as an exact match. Only the deleted gift's links
-    // leave a rule; a rule goes only when that gift was its last gift. With
-    // no company known, no name is used, so another company's campaign with
-    // a same-named gift is never touched.
-    final byNameAllowed = slug.isNotEmpty;
-    if (!byNameAllowed) {
-      debugPrint('deleteGiftCascade($giftId): no companySlug, cleaning campaigns by gift id only');
-    }
-    Query<Map<String, dynamic>> eventsQuery = _firestore.collection('events');
-    if (slug.isNotEmpty) {
-      eventsQuery = eventsQuery.where('companySlug', isEqualTo: slug);
-    }
-
-    final eventsSnap = await eventsQuery.get();
-
-    final updates = <DocumentReference<Map<String, dynamic>>, Map<String, Object?>>{};
-    for (final eventDoc in eventsSnap.docs) {
-      final result = LinkedGiftCleanup.removeGiftFromEvent(
-        eventDoc.data(),
-        giftId: giftId,
-        giftName: targetName,
-        allowName: byNameAllowed,
-      );
-      if (!result.changed) continue;
-      updates[eventDoc.reference] = {
-        'allocatedPrizes': result.allocatedPrizes,
-        'promotionalRules': result.promotionalRules,
-        'stockRev': FieldValue.increment(1), // TAG-38
-        // TAG-100: the last rule is gone; a campaign with zero rules gives a
-        // prize without any condition, so it is switched off and marked
-        // paused so the daily auto-activate does not turn it back on.
-        if (result.lostAllRules)
-          ...CampaignStatusToggle.patch(
-            active: false,
-            uid: actor,
-            reason: CampaignStatusToggle.reasonGiftDeleted,
-          ),
-      };
-    }
-    if (updates.length + 1 > _maxBatchWrites) {
-      throw const GiftDeleteException(deleteTooManyText);
-    }
-
-    // 3. One atomic write: campaign updates and the gift delete together.
-    final batch = _firestore.batch();
-    updates.forEach((ref, data) => batch.update(ref, data));
-    batch.delete(giftDocRef);
+  Future<void> _callGiftChange(String name, Map<String, Object?> payload) async {
     try {
-      await batch.commit();
+      await _callFunction(name, payload);
     } catch (e) {
-      debugPrint('deleteGiftCascade($giftId): batch failed, nothing written: $e');
-      throw const GiftDeleteException(deleteFailedText);
+      debugPrint('$name failed: $e');
+      final text = e is FirebaseFunctionsException ? (e.message ?? '').trim() : '';
+      // The refusals of the function are in Arabic; anything else (no net, a
+      // function not deployed yet, a crash) says nothing useful to the admin.
+      throw GiftChangeException(RegExp('[\u0600-\u06FF]').hasMatch(text) ? text : giftNoAnswerText);
     }
-
-    // 4-5. After the delete landed: audit log and stock re-sync are
-    // best-effort, so the admin is never told a finished delete failed.
-    try {
-      // 4. Log deletion in movements audit ledger
-      final movementRef = _firestore.collection('gift_stock_movements').doc();
-      final movement = GiftStockMovement(
-        id: movementRef.id,
-        companySlug: slug,
-        giftId: giftId,
-        giftName: targetName.isNotEmpty ? targetName : 'هدية محذوفة',
-        movementType: 'gift_deleted',
-        quantityChange: 0,
-        previousTotal: 0,
-        newTotal: 0,
-        previousAvailable: 0,
-        newAvailable: 0,
-        reference: 'حذف صنف نهائياً',
-        notes: 'تم حذف الصنف ومسح كافة مخصصاته وتبعياته من كافة الفعاليات والحملات',
-        performedBy: performedBy,
-        timestamp: DateTime.now(),
-      );
-      await movementRef.set(movement.toFirestore());
-
-      // 5. Re-synchronize remaining active company gifts
-      if (slug.isNotEmpty) {
-        await syncCompanyGiftsAvailableQuantities(slug);
-      }
-    } catch (e) {
-      debugPrint('deleteGiftCascade($giftId): gift deleted; audit/sync failed: $e');
-    }
-  }
-
-  /// Cleans up any orphaned prizes in events that no longer exist in master company_gifts.
-  Future<void> cleanupOrphanedPrizesForCompany(String companySlug) async {
-    final slug = companySlug.toLowerCase().trim();
-    if (slug.isEmpty) return;
-
-    try {
-      // 1. Fetch valid master gifts for this company
-      final giftsSnap = await _firestore
-          .collection('company_gifts')
-          .where('companySlug', isEqualTo: slug)
-          .get();
-
-      final liveGifts = [
-        for (final d in giftsSnap.docs)
-          (id: d.id, name: (d.data()['giftName'] ?? d.data()['name'] ?? '').toString()),
-      ];
-
-      // 2. Query events for this company
-      final eventsSnap = await _firestore
-          .collection('events')
-          .where('companySlug', isEqualTo: slug)
-          .get();
-
-      for (final eventDoc in eventsSnap.docs) {
-        final eventData = eventDoc.data();
-        final allocatedPrizesRaw = eventData['allocatedPrizes'] as List<dynamic>? ?? [];
-        bool eventChanged = false;
-
-        final updatedPrizes = allocatedPrizesRaw.where((p) {
-          if (p is! Map<String, dynamic>) return false;
-          final pGiftId = (p['giftId'] ?? '').toString();
-          final pName = (p['name'] ?? '').toString();
-
-          // TAG-100: same matcher as the delete cascade. A row with an id is
-          // live only if that id is a live gift (a stale id is an orphan even
-          // when a live gift has the same name). A row without an id is live
-          // only by an exact, non-empty normalized name: «كارت» never keeps a
-          // row of «كارت مشتريات 100 جنيه» alive.
-          final isValid = liveGifts.any((g) => LinkedGiftCleanup.refersTo(
-                refId: pGiftId,
-                refName: pName,
-                giftId: g.id,
-                giftName: g.name,
-              ));
-
-          if (!isValid) {
-            eventChanged = true;
-            return false; // Remove orphaned prize
-          }
-          return true;
-        }).toList();
-
-        if (eventChanged) {
-          await _firestore.collection('events').doc(eventDoc.id).update({
-            'allocatedPrizes': updatedPrizes,
-            'stockRev': FieldValue.increment(1), // TAG-38
-          });
-        }
-      }
-    } catch (_) {
-      // Best-effort cleanup
-    }
-  }
-
-  /// Deletes a gift from the master inventory.
-  Future<void> deleteGift(
-    String giftId, {
-    required String actorUid,
-    String? companySlug,
-    String? giftName,
-  }) async {
-    await deleteGiftCascade(
-      giftId: giftId,
-      actorUid: actorUid,
-      companySlug: companySlug,
-      giftName: giftName,
-    );
   }
 
   static String _normalizePrizeText(String text) => LinkedGiftCleanup.normalizeName(text);
@@ -1427,11 +946,10 @@ class CompanyGiftsService {
     }
   }
 
-  /// Sends the claim to `decrementCampaignPrize`. Returns true when the function
-  /// accepted the call. Staff may fall back to a direct write only when the
-  /// function cannot be reached. Security and business rejections are not
-  /// treated as a missing function. Anonymous callers never write stock locally.
-  Future<bool> _claimViaCallable({
+  /// Sends the claim to `decrementCampaignPrize`. TAG-268: nobody deducts stock
+  /// or marks a receipt from the device. When the function could not be
+  /// reached, staff are told so; its refusals pass through as they are.
+  Future<void> _claimViaCallable({
     required String eventId,
     String? receiptId,
     Map<String, dynamic>? receiptPatch,
@@ -1445,30 +963,34 @@ class CompanyGiftsService {
     };
     try {
       await _invokeDecrementCallable(body);
-      return true;
     } on FirebaseFunctionsException catch (e) {
       if (!_isAnonymousCaller() &&
-          staffCallableMayUseLocalStock(
+          claimServerUnreachable(
             code: e.code,
             message: e.message ?? '',
             emulator: kFirebaseEmulator,
           )) {
-        return false;
+        throw _claimNotSent();
       }
       rethrow;
     } catch (e) {
       if (!_isAnonymousCaller() &&
           kFirebaseEmulator &&
-          staffCallableMayUseLocalStock(
+          claimServerUnreachable(
             code: 'unknown',
             message: e.toString(),
             emulator: true,
           )) {
-        return false;
+        throw _claimNotSent();
       }
       rethrow;
     }
   }
+
+  static ClaimCallableException _claimNotSent() => ClaimCallableException(
+        code: 'unavailable',
+        message: 'لم يصل رد الخادم. لم يُخصم رصيد من هذا الجهاز.',
+      );
 
   /// Calls `decrementCampaignPrize` and returns its result map.
   Future<Map<String, dynamic>> _invokeDecrementCallable(Map<String, dynamic> body) async {
@@ -1493,7 +1015,7 @@ class CompanyGiftsService {
     if (kFirebaseEmulator) {
       return await _callDecrementOnLoopback(body);
     }
-    final callable = scopedFunctions().httpsCallable('decrementCampaignPrize');
+    final callable = (_functions ?? scopedFunctions()).httpsCallable('decrementCampaignPrize');
     final result = await callable.call(body);
     final data = result.data;
     return data is Map ? Map<String, dynamic>.from(data) : <String, dynamic>{};
@@ -1638,76 +1160,6 @@ class CompanyGiftsService {
     return 'internal';
   }
 
-  Future<void> _decrementCampaignPrizeLocal(
-    String eventId,
-    String prizeIdentifier, {
-    String? branchId,
-    int count = 1,
-    double? unitValue,
-    bool? isVoucher,
-    String gameType = 'claim',
-  }) async {
-    if (eventId.isEmpty || prizeIdentifier.isEmpty || count <= 0) return;
-
-    try {
-      await _counterService?.recordClaimEvent(
-        eventId: eventId,
-        prizeIdentifier: prizeIdentifier,
-        branchId: branchId,
-        count: count,
-        gameType: gameType,
-      );
-    } catch (e) {
-      debugPrint('⚠️ CompanyGiftsService.decrementCampaignPrize sharded record error: $e');
-    }
-
-    try {
-      final doc = await _firestore.collection('events').doc(eventId).get();
-      if (!doc.exists) return;
-
-      final data = doc.data()!;
-      final prizes = List<Map<String, dynamic>>.from(data['allocatedPrizes'] ?? []);
-      if (prizes.isEmpty) return;
-
-      final matchIndex = findBestPrizeMatchIndex(
-        prizes,
-        prizeIdentifier,
-        branchId: branchId,
-        unitValue: unitValue,
-        isVoucher: isVoucher,
-        preferWithRemaining: true,
-      );
-
-      if (matchIndex != -1) {
-        final remaining = (prizes[matchIndex]['remainingQuantity'] as num?)?.toInt() ?? 0;
-        final newRemaining = (remaining - count).clamp(0, double.infinity).toInt();
-        prizes[matchIndex]['remainingQuantity'] = newRemaining;
-        await _firestore.collection('events').doc(eventId).update({
-          'allocatedPrizes': prizes,
-        });
-      }
-    } catch (e) {
-      debugPrint('⚠️ CompanyGiftsService.decrementCampaignPrize root update contention fallback: $e');
-    }
-  }
-
-  /// A consuming ladder is only correct inside the callable transaction.
-  /// If the campaign cannot be read, local stock is also refused: an unknown
-  /// campaign must not be treated as an exclusive one.
-  Future<bool> _localStockWouldBypassConsumingLedger(String eventId) async {
-    try {
-      final doc = await _firestore.collection('events').doc(eventId).get();
-      if (!doc.exists) return true;
-      final data = doc.data() ?? const <String, dynamic>{};
-      final mode = (data['spendLadderMode'] ?? data['spend_ladder_mode'] ?? 'exclusive')
-          .toString()
-          .trim();
-      return mode == 'consuming';
-    } catch (_) {
-      return true;
-    }
-  }
-
   /// Records a gift claim and decrements campaign stock on the server.
   ///
   /// Anonymous field reps cannot update the receipt or the prize counters
@@ -1726,36 +1178,12 @@ class CompanyGiftsService {
     final patch = receiptPatch ?? const <String, dynamic>{};
     if (cleanDecrements.isEmpty && patch.isEmpty) return;
 
-    if (eventId.isNotEmpty) {
-      final handled = await _claimViaCallable(
-        eventId: eventId,
-        receiptId: receiptId,
-        receiptPatch: patch,
-        decrements: cleanDecrements,
-      );
-      if (handled) return;
-      if (await _localStockWouldBypassConsumingLedger(eventId)) {
-        throw ClaimCallableException(
-          code: 'unavailable',
-          message: 'لم يصل رد الخادم. لم يُخصم رصيد من هذا الجهاز.',
-        );
-      }
-    }
-
-    if (receiptId != null && receiptId.isNotEmpty && patch.isNotEmpty) {
-      await _firestore.collection('receipts_transactions').doc(receiptId).update(patch);
-    }
-    for (final item in cleanDecrements) {
-      await _decrementCampaignPrizeLocal(
-        eventId,
-        item['prizeIdentifier'].toString(),
-        branchId: item['branchId']?.toString(),
-        count: (item['count'] as num?)?.toInt() ?? 1,
-        unitValue: (item['unitValue'] as num?)?.toDouble(),
-        isVoucher: item['isVoucher'] as bool?,
-        gameType: (item['gameType'] ?? 'claim').toString(),
-      );
-    }
+    await _claimViaCallable(
+      eventId: eventId,
+      receiptId: receiptId,
+      receiptPatch: patch,
+      decrements: cleanDecrements,
+    );
   }
 
   /// Decrements the remaining quantity of a prize in a specific campaign after a win.
@@ -1919,26 +1347,28 @@ class CompanyGiftsService {
   }
 
   Future<Map<String, dynamic>> _callUpdateBranchAllocations(Map<String, dynamic> payload) async {
-    // TAG-91: the callable enforces App Check, and an emulator build has no
-    // App Check provider, so it goes through the loopback path with the
-    // local emulator header, like decrementCampaignPrize. Production and dev
-    // builds never take this path.
     try {
-      final Object? data;
-      if (kFirebaseEmulator) {
-        data = await callEmulatorCallable('updateBranchAllocations', payload);
-      } else {
-        final res = await (_functions ?? scopedFunctions())
-            .httpsCallable('updateBranchAllocations')
-            .call(payload);
-        data = res.data;
-      }
-      return data is Map ? Map<String, dynamic>.from(data) : <String, dynamic>{};
+      return await _callFunction('updateBranchAllocations', payload);
     } on FirebaseFunctionsException catch (e) {
       final msg = (e.message ?? '').trim();
       if (e.details case {'reason': 'balance_changed'}) throw StockBalanceChangedException(msg);
       throw Exception(msg.isNotEmpty ? msg : e.code);
     }
+  }
+
+  Future<Map<String, dynamic>> _callFunction(String name, Map<String, Object?> payload) async {
+    // TAG-91: the callables enforce App Check, and an emulator build has no
+    // App Check provider, so it goes through the loopback path with the
+    // local emulator header, like decrementCampaignPrize. Production and dev
+    // builds never take this path.
+    final Object? data;
+    if (kFirebaseEmulator) {
+      data = await callEmulatorCallable(name, payload);
+    } else {
+      final res = await (_functions ?? scopedFunctions()).httpsCallable(name).call(payload);
+      data = res.data;
+    }
+    return data is Map ? Map<String, dynamic>.from(data) : <String, dynamic>{};
   }
 }
 

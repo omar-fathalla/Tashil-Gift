@@ -155,7 +155,7 @@ final _screens = [
       3,
       Icons.table_chart_rounded,
       (w) => CompanyPrizesStockReportScreen(
-          lockedCompanySlug: w.slug, lockedCompanyName: w.slug, isEmbedded: true, isReadOnly: true)),
+          lockedCompanySlug: w.slug, lockedCompanyName: w.slug, isEmbedded: true)),
   _Screen('comparison', 2, Icons.file_download_rounded,
       (w) => CampaignsComparisonAnalyticsScreen(lockedCompanySlug: w.slug, lockedCompanyName: w.slug, isEmbedded: true)),
 ];
