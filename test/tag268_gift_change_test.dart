@@ -1,5 +1,7 @@
 import 'package:al_mraay/core/services/claim_callable_fallback.dart';
 import 'package:al_mraay/core/services/company_gifts_service.dart';
+import 'package:al_mraay/core/utils/error_handler.dart';
+import 'package:al_mraay/features/admin/domain/campaign_edit_save.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -106,6 +108,21 @@ void main() {
     server.refusal = FirebaseFunctionsException(message: 'INTERNAL', code: 'internal');
     await expectLater(service.updateGiftDetails(giftId: 'cup', giftName: 'x'),
         throwsA(isA<GiftChangeException>().having((e) => e.message, 'message', CompanyGiftsService.giftNoAnswerText)));
+  });
+
+  // TAG-364: the Firebase SDK of the web adds the HTTP status to the text.
+  test('a refusal shows the sentence of the server without the web status', () async {
+    const sentence = 'الهدية دي مستخدمة في حملة بدأت (مهرجان [2026])';
+    final refusal = FirebaseFunctionsException(message: '$sentence [400]', code: 'failed-precondition');
+    server.refusal = refusal;
+    await expectLater(service.deleteCompanyGift('cup'),
+        throwsA(isA<GiftChangeException>().having((e) => e.message, 'message', sentence)));
+    expect(AppErrorHandler.getFriendlyMessage(refusal), sentence);
+    expect(AppErrorHandler.claimFailureMessage(refusal), sentence);
+    expect(CampaignEditSave.rejectionFrom(refusal.code, refusal.message)!.message, sentence);
+    expect(serverSentence('حملة [2026]'), 'حملة [2026]');
+    expect(serverSentence(' [404]'), isEmpty);
+    expect(serverSentence(null), isEmpty);
   });
 
   test('opening a game with a picture missing on the campaign shows it and does not write the campaign', () async {

@@ -4,6 +4,11 @@ import 'package:firebase_auth/firebase_auth.dart';
 import '../services/receipt_save_failure.dart' show isLostConnectionOnIphone;
 import 'confirmed_write.dart';
 
+/// The server's own sentence in [message]. On the web the Firebase SDK puts the
+/// HTTP status after it («... [400]»), which says nothing to the user (TAG-364).
+String serverSentence(String? message) =>
+    (message ?? '').replaceFirst(RegExp(r'\s*\[[45]\d\d\]\s*$'), '').trim();
+
 /// AppErrorHandler provides centralized, user-friendly Arabic error messaging
 /// tailored for an Online-Only (أونلاين فقط) system architecture.
 class AppErrorHandler {
@@ -55,7 +60,7 @@ class AppErrorHandler {
 
     // Cloud Functions: the server already sends a specific Arabic message.
     if (error is FirebaseFunctionsException) {
-      final msg = (error.message ?? '').trim();
+      final msg = serverSentence(error.message);
       if (RegExp(r'[\u0600-\u06FF]').hasMatch(msg)) return msg;
     }
 
@@ -285,7 +290,7 @@ class AppErrorHandler {
   static String claimFailureMessage(dynamic error) {
     if (error is FirebaseFunctionsException) {
       if (isLostConnectionOnIphone(error)) return _noServer;
-      final msg = (error.message ?? '').trim();
+      final msg = serverSentence(error.message);
       // Checked first: the English stock message embeds Arabic gift/branch names.
       if (claimRejectionReason(error) == 'insufficient_stock' && error.details is Map) {
         return insufficientStockMessage(error.details as Map);

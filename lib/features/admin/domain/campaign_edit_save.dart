@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 
+import '../../../core/utils/error_handler.dart';
 import '../data/campaign_content_repository.dart';
 import 'event_model.dart';
 import 'campaign_save_confirmation.dart' show kCampaignSaveTokenField;
@@ -409,7 +410,7 @@ class CampaignEditSave {
   static CampaignEditRejected? rejectionFrom(String code, String? message) {
     const refusals = {'failed-precondition', 'invalid-argument', 'permission-denied', 'not-found'};
     if (!refusals.contains(code)) return null;
-    final text = (message ?? '').trim();
+    final text = serverSentence(message);
     return CampaignEditRejected(text.isNotEmpty ? text : 'لم يتم حفظ التعديل.');
   }
 

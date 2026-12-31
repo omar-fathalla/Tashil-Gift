@@ -16,6 +16,7 @@ import '../../features/admin/domain/event_model.dart';
 import '../../features/admin/domain/linked_gift_cleanup.dart';
 import 'firebase_scope.dart';
 import '../utils/branch_names.dart';
+import '../utils/error_handler.dart';
 
 final companyGiftsServiceProvider = Provider<CompanyGiftsService>((ref) {
   final firestore = ref.watch(firestoreProvider);
@@ -717,7 +718,7 @@ class CompanyGiftsService {
       await _callFunction(name, payload);
     } catch (e) {
       debugPrint('$name failed: $e');
-      final text = e is FirebaseFunctionsException ? (e.message ?? '').trim() : '';
+      final text = e is FirebaseFunctionsException ? serverSentence(e.message) : '';
       // The refusals of the function are in Arabic; anything else (no net, a
       // function not deployed yet, a crash) says nothing useful to the admin.
       throw GiftChangeException(RegExp('[\u0600-\u06FF]').hasMatch(text) ? text : giftNoAnswerText);
@@ -1333,7 +1334,7 @@ class CompanyGiftsService {
     try {
       return await _callFunction('updateBranchAllocations', payload);
     } on FirebaseFunctionsException catch (e) {
-      final msg = (e.message ?? '').trim();
+      final msg = serverSentence(e.message);
       if (e.details case {'reason': 'balance_changed'}) throw StockBalanceChangedException(msg);
       throw Exception(msg.isNotEmpty ? msg : e.code);
     }

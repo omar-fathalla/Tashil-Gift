@@ -699,7 +699,7 @@ class _CompanyGiftsScreenState extends ConsumerState<CompanyGiftsScreen> {
     );
   }
 
-  void _deleteGift(String giftId) async {
+  void _deleteGift(CompanyGiftModel gift) async {
     final isAr = ref.isArabic;
     final colorScheme = adminColors(context);
     final confirm = await showDialog<bool>(
@@ -714,8 +714,8 @@ class _CompanyGiftsScreenState extends ConsumerState<CompanyGiftsScreen> {
           ),
           content: Text(
             isAr
-                ? 'هل أنت متأكد من رغبتك في حذف هذا الصنف من الكتالوج المعتمد؟ هيتشال كمان من الحملات اللي لسه ما بدأتش. لو مستخدم في حملة بدأت، مش هيتحذف.'
-                : 'Are you sure you want to delete this item from the master catalog? It also leaves campaigns that have not started. If a started campaign uses it, it is not deleted.',
+                ? 'هتحذف «${gift.giftName}» من الكتالوج المعتمد؟ هيتشال كمان من الحملات اللي لسه ما بدأتش. لو مستخدم في حملة بدأت، مش هيتحذف.'
+                : 'Delete “${gift.giftName}” from the master catalog? It also leaves campaigns that have not started. If a started campaign uses it, it is not deleted.',
             style: adminText(context, color: colorScheme.onSurfaceVariant),
           ),
           actions: [
@@ -738,7 +738,7 @@ class _CompanyGiftsScreenState extends ConsumerState<CompanyGiftsScreen> {
 
     if (confirm == true) {
       try {
-        await ref.read(companyGiftsServiceProvider).deleteCompanyGift(giftId);
+        await ref.read(companyGiftsServiceProvider).deleteCompanyGift(gift.id);
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
@@ -1616,7 +1616,7 @@ class _CompanyGiftsScreenState extends ConsumerState<CompanyGiftsScreen> {
                                         IconButton.filledTonal(
                                           icon: const Icon(Icons.delete_rounded, size: 18),
                                           tooltip: isAr ? 'حذف الصنف من الكتالوج' : 'Delete from Catalog',
-                                          onPressed: () => _deleteGift(gift.id),
+                                          onPressed: () => _deleteGift(gift),
                                           style: IconButton.styleFrom(
                                             backgroundColor: colorScheme.errorContainer,
                                             foregroundColor: colorScheme.onErrorContainer,
