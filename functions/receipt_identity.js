@@ -42,7 +42,7 @@
 const { HttpsError } = require("firebase-functions/v2/https");
 const { campaignWindow, receiptDayCandidates, westernDigits } = require("./campaign_eligibility");
 const {
-  componentReceiptNumbers, storedComponents, deterministicDocId, isRedeemed,
+  componentReceiptNumbers, storedComponents, deterministicDocId, labelledDocId, normalizeReceiptNumber, isRedeemed,
 } = require("./receipt_duplicate_check");
 
 const LOCKS = "receipt_claim_locks";
@@ -60,7 +60,7 @@ const trimZeros = (s) => s.replace(/^0+(?=\d)/, "");
 
 /** {kind, trans, pos?, store?, day?} or null when the number has another shape. */
 function parseReceiptNumber(raw) {
-  const s = westernDigits(raw).replace(/\s+/g, "");
+  const s = westernDigits(normalizeReceiptNumber(raw));
   if (/^\d{1,6}$/.test(s)) return { kind: "short", trans: trimZeros(s) };
   const part = /^(\d{1,6})[/\\-](\d{1,3})[/\\-](\d{1,6})$/.exec(s);
   if (part) return { kind: "partial", trans: trimZeros(part[1]), pos: trimZeros(part[2]), store: trimZeros(part[3]) };
@@ -290,12 +290,19 @@ function asPaid(id, d, locks) {
  * fixed id. When that document is another print of the number, the paper has
  * its own `<id>_tHHMM`; a minute read differently still finds it.
  * `paper` has the fields of a stored receipt. Returns {ref, snap, reused}.
+ * TAG-398: an app that still sends "Trans:203" (`rawNumber`) saved it under
+ * that name, so its own document is looked up there too.
  */
-async function resolvePaperDoc({ db, campaignId, receiptNumber, paper, get = (x) => x.get() }) {
+async function resolvePaperDoc({ db, campaignId, receiptNumber, rawNumber = receiptNumber, paper, get = (x) => x.get() }) {
   const receipts = db.collection("receipts_transactions");
   const base = deterministicDocId(campaignId, receiptNumber);
   const ref = receipts.doc(base);
   const snap = await get(ref);
+  const labelled = labelledDocId(campaignId, rawNumber);
+  if (!snap.exists && labelled !== base) {
+    const labelledSnap = await get(receipts.doc(labelled));
+    if (labelledSnap.exists) return { ref: receipts.doc(labelled), snap: labelledSnap, reused: false };
+  }
   if (!paper || !snap.exists || !anotherPrint(paper, snap.data() || {}, [null, snap.createTime])) {
     return { ref, snap, reused: false };
   }
@@ -368,7 +375,9 @@ function siblingDocIds(campaignId, id) {
   let numbers = [];
   if (id.pos) numbers = [id.trans, ...(store ? [full(id.pos), `${id.trans}/${id.pos}/${store}`, backwards] : [])];
   else if (store) numbers = Array.from({ length: MAX_POS }, (_, i) => full(i + 1));
-  return numbers.map((n) => deterministicDocId(campaignId, n));
+  // TAG-398: records saved before the label was dropped from the number.
+  const labelled = id.pos || store ? [labelledDocId(campaignId, `Trans:${id.trans}`)] : [];
+  return [...labelled, ...numbers.map((n) => deterministicDocId(campaignId, n))];
 }
 
 /**

@@ -1,5 +1,6 @@
 const { analyzeReceiptWithGateway } = require("./gemini_gateway");
 const { RECEIPT_VERIFICATION_MODEL, GEMINI_UPSTREAM_TIMEOUT_MS } = require("./ai_models");
+const { withoutLabel } = require("./receipt_duplicate_check");
 
 /**
  * Gemini callback shared by the analyzeReceipt callable and the WhatsApp webhook.
@@ -25,6 +26,7 @@ async function callGeminiForReceipt({ apiKey, imagePayload, branches, products, 
     "Eligible products: " + JSON.stringify(products || []) + ". " +
     "If the receipt prints a composite number like 295/8/211/220726 (trans/pos/store/ddmmyy, usually under the barcode), " +
     "receiptNumber is that whole number, never the short Trans number alone. " +
+    "If only the short number is printed, return it without the word Trans. " +
     "Respond with ONLY compact JSON keys: isValid (bool), receiptNumber, storeChainDetected, " +
     "branchDetected, isBranchMatched (bool), message.";
 
@@ -71,7 +73,7 @@ async function callGeminiForReceipt({ apiKey, imagePayload, branches, products, 
       const parsed = JSON.parse(jsonMatch[0]);
       return {
         isValid: parsed.isValid === true,
-        receiptNumber: String(parsed.receiptNumber || ("EXT-" + imageHash.substring(0, 8).toUpperCase())),
+        receiptNumber: withoutLabel(parsed.receiptNumber || ("EXT-" + imageHash.substring(0, 8).toUpperCase())),
         storeChainDetected: String(parsed.storeChainDetected || ""),
         branchDetected: String(parsed.branchDetected || (branches[0] || "")),
         isBranchMatched: parsed.isBranchMatched === true,

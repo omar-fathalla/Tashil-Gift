@@ -12,8 +12,19 @@ const { consumeRateLimit, clientKey, RateLimitError } = require("./rate_limit");
  */
 const UNSAFE = /[/\\?%*:|"<>\s]/g;
 
+/**
+ * TAG-398: the word printed before the number ("Trans:203", "Trans No. 203").
+ * Read with it, one paper had a second number that no check linked to 203.
+ * Same pattern as ReceiptNumbers.withoutLabel (test/fixtures/receipt_number_labels.json).
+ */
+const NUMBER_LABEL = /(^|\+)(\s*)trans(?:action)?\s*(?:no|num|number|id)?[\s.:#-]*(?=[\d\u0660-\u0669\u06F0-\u06F9])/gi;
+
+function withoutLabel(raw) {
+  return String(raw == null ? "" : raw).replace(NUMBER_LABEL, "$1$2");
+}
+
 function normalizeReceiptNumber(raw) {
-  return String(raw == null ? "" : raw).trim().replace(/\s+/g, "");
+  return withoutLabel(raw).trim().replace(/\s+/g, "");
 }
 
 const MAX_COMPONENTS = 10;
@@ -51,7 +62,15 @@ function sharedComponent(components, d) {
 }
 
 function deterministicDocId(campaignId, receiptNumber) {
-  const clean = normalizeReceiptNumber(receiptNumber);
+  return docIdOf(campaignId, normalizeReceiptNumber(receiptNumber));
+}
+
+/** TAG-398: where app versions that kept the label save this number. */
+function labelledDocId(campaignId, receiptNumber) {
+  return docIdOf(campaignId, String(receiptNumber == null ? "" : receiptNumber).trim().replace(/\s+/g, ""));
+}
+
+function docIdOf(campaignId, clean) {
   const safe = clean ? clean.replace(UNSAFE, "_") : "UNKNOWN";
   return `rcpt_${String(campaignId).trim().replace(UNSAFE, "_")}_${safe}`;
 }
@@ -381,7 +400,7 @@ async function checkReceiptDuplicateHandler(db, request) {
   let ownDoc = {};
   if (campaignId) {
     const { ref, snap: direct, reused } = await resolvePaperDoc({
-      db, campaignId, receiptNumber, paper: isMultiScan ? null : paper,
+      db, campaignId, receiptNumber, rawNumber: data.receiptNumber, paper: isMultiScan ? null : paper,
     });
     paperDocId = ref.id;
     if (reused) ownDoc = { receiptDocId: ref.id };
@@ -505,6 +524,8 @@ module.exports = {
   resumeInfo,
   partialResumeInfo,
   otherDeviceInfo,
+  withoutLabel,
+  labelledDocId,
   normalizeReceiptNumber,
   componentReceiptNumbers,
   storedComponents,
