@@ -76,6 +76,13 @@ function isDue(event, nowMs) {
   return due != null && nowMs >= due;
 }
 
+/** Stopped and past its last day; a deleted campaign too. */
+function isOver(event, nowMs) {
+  if (!event) return true;
+  const { cutoffMs } = campaignWindow(event);
+  return event.isActive !== true && cutoffMs != null && nowMs >= cutoffMs;
+}
+
 /** The same day 12 months ago: anything newer is recent. */
 function recentSinceMs(nowMs) {
   const d = new Date(nowMs);
@@ -284,6 +291,30 @@ function stateOf(receipt, nowMs) {
 const messagesOf = (db, eventId) => ["whatsapp_inbound_messages", "whatsapp_sender_links"]
   .map((name) => db.collection(name).where("campaignId", "==", eventId));
 
+/**
+ * [docs] and every other receipt of the same customers in the campaign, in
+ * pages. Their codes change together: a customer half with the phone and half
+ * with the code would count as two in the portal, for a day when the run stops
+ * in between.
+ */
+async function* customerPages(db, eventId, docs) {
+  const seen = new Set(docs.map((d) => d.id));
+  const others = [];
+  const asked = new Set();
+  await pool(docs, async (d) => {
+    const data = d.data();
+    const key = PHONE_FIELDS.find((k) => str(data[k]) && str(data[k]) !== "null");
+    if (!key || asked.has(`${key}|${data[key]}`)) return;
+    asked.add(`${key}|${data[key]}`);
+    const same = await db.collection(RECEIPTS).where("campaignId", "==", eventId).where(key, "==", data[key]).select().get();
+    for (const o of same.docs) if (!seen.has(o.id)) { seen.add(o.id); others.push(o.ref); }
+  });
+  yield docs;
+  for (let i = 0; i < others.length; i += PAGE) {
+    yield (await db.getAll(...others.slice(i, i + PAGE))).filter((d) => d.exists);
+  }
+}
+
 async function countCampaign(db, event) {
   const out = { receipts: 0, photos: 0, held: 0, recent: 0, done: 0, messages: 0 };
   const photos = new Set();
@@ -322,10 +353,14 @@ async function cleanCampaign({ db, bucket, event, nowMs, untilMs, budget, totals
       if (state === "clean") todo.push(d);
       else mine[state]++;
     }
-    budget.left -= todo.length;
-    await cleanReceipts({
-      db, bucket, docs: todo, stateRef, allow, codeOf, keepNewerThanMs: recentSinceMs(nowMs), totals: mine, log,
-    });
+    // Finished once started, over the limit too: no customer is left in halves.
+    for await (const some of customerPages(db, event.id, todo)) {
+      const now = some.filter((d) => stateOf(d.data(), nowMs) === "clean");
+      budget.left -= now.length;
+      await cleanReceipts({
+        db, bucket, docs: now, stateRef, allow, codeOf, keepNewerThanMs: recentSinceMs(nowMs), totals: mine, log,
+      });
+    }
   }
 
   const fresh = await db.collection("events").doc(event.id).get();
@@ -413,11 +448,13 @@ function phoneForms(raw) {
 }
 
 /**
- * What a customer asked to be deleted, by phone, in any campaign that is over.
- * Receipts of a running campaign wait for its end; receipts on hold stay.
+ * What a customer asked to be deleted, by phone, in any campaign that is over:
+ * stopped and past its last day. A paused campaign can start again, so its
+ * receipts wait like those of a running one, and so do those of a stopped
+ * campaign with no end date (give it one first). Receipts on hold stay.
  * Reads only unless [apply]. Never returns the phone or the name.
  */
-async function removeOneCustomer({ db, bucket, phone, apply = false, log = console }) {
+async function removeOneCustomer({ db, bucket, phone, apply = false, nowMs = Date.now(), log = console }) {
   const forms = phoneForms(phone);
   if (!forms.length) throw new Error("not a phone number");
   const found = new Map();
@@ -425,14 +462,18 @@ async function removeOneCustomer({ db, bucket, phone, apply = false, log = conso
     const snap = await db.collection(RECEIPTS).where(key, "in", forms).get();
     for (const d of snap.docs) found.set(d.id, d);
   }
+  const captures = (await db.collection("receipt_inbox").where("customerPhone", "in", forms).get()).docs;
   const events = new Map();
-  for (const d of found.values()) {
+  for (const d of [...found.values(), ...captures]) {
     const id = str(d.data().campaignId) || str(d.data().event_id);
     if (id && !id.includes("/") && !events.has(id)) events.set(id, (await db.collection("events").doc(id).get()).data() || null);
   }
-  const allow = (event, receipt) => receipt.privacy_hold !== true && (!event || event.isActive !== true);
+  const allow = (event, receipt) => receipt.privacy_hold !== true && isOver(event, nowMs);
   const eventOf = (d) => events.get(str(d.data().campaignId) || str(d.data().event_id));
   const docs = [...found.values()].filter((d) => allow(eventOf(d), d.data()));
+  // A receipt that stays keeps the record of its photo too.
+  const kept = new Set([...found.values()].filter((d) => !docs.includes(d)).map((d) => str(d.data().capture_id)));
+  const inbox = captures.filter((d) => isOver(eventOf(d), nowMs) && !kept.has(d.id));
   const extra = [];
   for (const form of forms) extra.push(await db.collection("whatsapp_sender_links").doc(form).get());
   const messages = (await db.collection("whatsapp_inbound_messages").where("phone", "in", forms).select().get()).docs;
@@ -440,6 +481,7 @@ async function removeOneCustomer({ db, bucket, phone, apply = false, log = conso
   const others = [...extra.filter((s) => s.exists), ...messages, ...contacts];
   const out = {
     applied: apply, receipts: docs.length, waiting: found.size - docs.length,
+    inbox: inbox.length, inboxWaiting: captures.length - inbox.length,
     marketingContacts: contacts.length, whatsapp: others.length - contacts.length,
   };
   if (!apply) return out;
@@ -456,11 +498,20 @@ async function removeOneCustomer({ db, bucket, phone, apply = false, log = conso
   for (let i = 0; i < docs.length; i += PAGE) {
     await cleanReceipts({ db, bucket, docs: docs.slice(i, i + PAGE), stateRef, allow, codeOf, totals, log });
   }
+  for (const d of inbox) {
+    // The photos first: while the record is there, the next run finds them.
+    const slug = str(d.data().companySlug);
+    const [photos] = slug && !slug.includes("/")
+      ? await bucket.getFiles({ prefix: `receipts/${slug}/inbox/${d.id}_part` }) : [[]];
+    const failed = await deletePhotos({ db, bucket, paths: photos.map((f) => f.name), totals, log });
+    totals.failed += failed.length;
+    if (!failed.length) await d.ref.delete();
+  }
   for (const d of others) await d.ref.delete();
   return { ...out, ...totals, waiting: out.waiting + totals.kept };
 }
 
 module.exports = {
   STATE, SWITCH_DOC, REPORT_DOC, KEEP_MONTHS,
-  dueAtMs, isDue, stateOf, photoPaths, withoutCustomer, phoneForms, readMode, runCustomerDataCleanup, removeOneCustomer,
+  dueAtMs, isDue, isOver, stateOf, photoPaths, withoutCustomer, phoneForms, readMode, runCustomerDataCleanup, removeOneCustomer,
 };

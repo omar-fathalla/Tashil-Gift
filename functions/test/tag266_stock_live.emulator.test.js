@@ -47,6 +47,21 @@ const claim = (id, i) => applyCampaignPrizeClaim(db, {
   decrements: [{ prizeIdentifier: `gift_${i % 10}_0123456789abcdef`, branchId: `fathalla_${200 + (i % BRANCHES)}`, count: 1, gameType: "claim" }],
 });
 
+/**
+ * Several claims share a branch here, and the emulator gives a waiting one up
+ * ("Transaction lock timeout") when the test machine is slow. An aborted claim
+ * wrote nothing, so it is sent again; the counts below catch one taken twice.
+ */
+async function claimOnBusyMachine(id, i) {
+  for (let left = 3; ; left--) {
+    try {
+      return await claim(id, i);
+    } catch (e) {
+      if (left === 0 || e.code !== 10 || !/lock timeout/i.test(e.message)) throw e;
+    }
+  }
+}
+
 const shown = (id) => db.runTransaction(async (tx) => {
   const event = await tx.get(db.doc(`events/${id}`));
   return takeUsedOff(event.data().allocatedPrizes, await readUsed(db, tx, id)).rows
@@ -63,7 +78,7 @@ test("200 claims together: the campaign doc is not written, the shown stock is r
   const stop = ref.onSnapshot(() => { campaignSends++; });
   t.after(stop); // an open listener keeps the process alive when the test fails
   const began = Date.now();
-  await Promise.all(Array.from({ length: 200 }, (_, i) => claim(id, i)));
+  await Promise.all(Array.from({ length: 200 }, (_, i) => claimOnBusyMachine(id, i)));
   assert.ok((await ref.get()).updateTime.isEqual(start), "a claim wrote the campaign doc");
   assert.strictEqual(await shown(id), 360 * 100 - 200);
   assert.strictEqual(campaignSends, 0);

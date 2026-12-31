@@ -54,15 +54,15 @@ void main() {
 
   const paused = RepQueueStatus.campaignPaused;
   const waiting = RepQueueStatus.waiting;
-  for (final isAr in [true, false]) {
-    final s = RepQueueStrings(isAr);
+  for (final lang in ['ar', 'en', 'hi']) {
+    final s = RepQueueStrings(lang);
     for (final (name, online, statuses, note, title) in [
       ('all paused', true, [paused, paused], s.listPaused, s.pausedTitle(2)),
       ('paused, and one in turn', true, [paused, waiting], s.listSending, s.sendingTitle(2)),
       ('one arrived, the rest paused', true, [paused, RepQueueStatus.arrived], s.listPaused, s.readyTitle(1)),
       ('no internet', false, [paused, paused], s.listOffline, s.waitingTitle(2)),
     ]) {
-      testWidgets('$name, arabic: $isAr', (t) async {
+      testWidgets('$name, $lang', (t) async {
         t.view.physicalSize = const Size(360, 780);
         t.view.devicePixelRatio = 1;
         addTearDown(t.view.reset);
@@ -90,7 +90,7 @@ void main() {
         Widget page(Widget child) => MaterialApp(
           theme: ThemeData(fontFamily: 'Cairo'),
           home: Directionality(
-            textDirection: isAr ? TextDirection.rtl : TextDirection.ltr,
+            textDirection: lang == 'ar' ? TextDirection.rtl : TextDirection.ltr,
             child: M3Scope(child: child),
           ),
         );
