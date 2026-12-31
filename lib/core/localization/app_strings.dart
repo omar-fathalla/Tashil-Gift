@@ -2,6 +2,7 @@ import '../../features/client_portal/domain/rep_gift_pick.dart';
 import '../../features/client_portal/domain/rep_scan_step.dart';
 import 'package:al_mraay/core/config/ai_config.dart';
 import 'package:al_mraay/core/constants/ai_models.dart';
+import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'locale_provider.dart';
 
@@ -6214,10 +6215,25 @@ class AppStrings {
     hi: 'डिवाइस की जाँच नहीं हो सकी',
   );
 
-  String get repDeviceCheckRetry => _t(
-    ar: 'الفاتورة لسه على الشاشة. تأكد من النت ودوس "حاول مرة أخرى"، ولو اتكررت كلّم المشرف.',
-    en: 'The receipt is still on the screen. Check your connection and tap "Try again". If it repeats, contact your supervisor.',
-    hi: 'रसीद अभी स्क्रीन पर है। इंटरनेट जाँचें और "Try again" दबाएँ। फिर भी न हो तो सुपरवाइज़र से बात करें।',
+  /// TAG-374: on the iPhone a refused check may last until the app is opened
+  /// again, so its text says that before the supervisor.
+  String get repDeviceCheckRetry => defaultTargetPlatform == TargetPlatform.iOS
+      ? _t(
+          ar: 'الفاتورة لسه على الشاشة. تأكد من النت ودوس "حاول مرة أخرى". لو اتكررت، اقفل الأبلكيشن خالص وافتحه وصوّر الفاتورة تاني. ولو لسه، كلّم المشرف.',
+          en: 'The receipt is still on the screen. Check your connection and tap "Try again". If it repeats, close the app fully, open it and photograph the receipt again. If it still fails, contact your supervisor.',
+          hi: 'रसीद अभी स्क्रीन पर है। इंटरनेट जाँचें और "Try again" दबाएँ। फिर भी न हो तो ऐप पूरी तरह बंद करके खोलें और रसीद की फोटो फिर लें। तब भी न हो तो सुपरवाइज़र से बात करें।',
+        )
+      : _t(
+          ar: 'الفاتورة لسه على الشاشة. تأكد من النت ودوس "حاول مرة أخرى"، ولو اتكررت كلّم المشرف.',
+          en: 'The receipt is still on the screen. Check your connection and tap "Try again". If it repeats, contact your supervisor.',
+          hi: 'रसीद अभी स्क्रीन पर है। इंटरनेट जाँचें और "Try again" दबाएँ। फिर भी न हो तो सुपरवाइज़र से बात करें।',
+        );
+
+  /// TAG-374: under a lost connection, next to the button that keeps it.
+  String get repKeepHint => _t(
+    ar: 'أو دوس "احفظها" والفاتورة تتحفظ على الموبايل، وتتبعت لما النت يشتغل والأبلكيشن مفتوح.',
+    en: 'Or tap "Keep": the receipt stays on the phone and is sent when the internet works and the app is open.',
+    hi: 'या "Keep" दबाएँ: रसीद फ़ोन में रहेगी और इंटरनेट चलने पर ऐप खुला होने पर भेजी जाएगी।',
   );
 
   String get repBranchNoStockTitle => _t(

@@ -25,11 +25,21 @@ enum RepQueueStatus {
   refused,
   duplicate,
   campaignEnded,
-  wrongRep;
+
+  /// Photographed by a session this phone no longer has. Its photos stay until
+  /// the rep closes it (TAG-374).
+  wrongRep,
+
+  /// TAG-374: the photo's file is gone or can never be read again.
+  photoLost;
 
   bool get notSent => this == waiting || this == sending || this == campaignPaused;
   bool get isFinal =>
-      this == refused || this == duplicate || this == campaignEnded || this == wrongRep;
+      this == refused ||
+      this == duplicate ||
+      this == campaignEnded ||
+      this == wrongRep ||
+      this == photoLost;
 }
 
 class RepQueueItem {

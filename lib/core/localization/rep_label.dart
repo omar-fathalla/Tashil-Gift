@@ -25,6 +25,7 @@ enum RepLabel {
   goOn('كمّل', 'Continue', 'जारी रखें'),
   handOver('سلّم الهدية', 'Hand over', 'उपहार दें'),
   handedOver('تم التسليم', 'Handed over', 'दे दिया'),
+  keep('احفظها', 'Keep', 'सहेजें'),
   leave('خروج', 'Leave', 'बाहर जाएँ'),
   newReceipt('فاتورة تانية', 'New receipt', 'नई रसीद'),
   nextChance('الفرصة التالية', 'Next chance', 'अगला मौका'),
