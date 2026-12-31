@@ -15,6 +15,7 @@ import '../../../admin/domain/event_model.dart';
 import '../../../company_portal/domain/portal_branch_filter.dart';
 import '../../domain/branch_spend.dart';
 import '../../domain/rep_branch_stock.dart';
+import '../../domain/rep_branch_store.dart';
 import 'branch_spend_view.dart';
 
 /// The rep app's «الرصيد» (TAG-278, TAG-280): what the rep's own branch has
@@ -63,6 +64,8 @@ class _RepStockPageState extends ConsumerState<RepStockPage> {
     super.dispose();
   }
 
+  String? _nameIn(EventModel event) => repBranchName(widget.index, widget.branch, event);
+
   void _noteTime() {
     if (widget.stock.value.confirmed) _confirmedAt = DateTime.now();
   }
@@ -99,7 +102,7 @@ class _RepStockPageState extends ConsumerState<RepStockPage> {
     // here, and its total is not this branch's.
     final events = [
       for (final e in now.events)
-        if (widget.branch.nameIn(e) != null && widget.index.inEvent(widget.branch, e) != null) e,
+        if (_nameIn(e) != null && widget.index.inEvent(widget.branch, e) != null) e,
     ];
     return [
       ButtonGroup<bool>(
@@ -160,7 +163,7 @@ class _RepStockPageState extends ConsumerState<RepStockPage> {
 
   List<Widget> _leftIn(BuildContext context, AppStrings strings, EventModel event) {
     // TAG-277: the branch's rows are still on their way: not «nothing here».
-    if (!event.coversBranch(widget.branch.nameIn(event))) {
+    if (!event.coversBranch(_nameIn(event))) {
       return const [Center(child: DelayedLoadingIndicator())];
     }
     final stock = RepBranchStock.of(event, widget.branch);
@@ -168,7 +171,10 @@ class _RepStockPageState extends ConsumerState<RepStockPage> {
       return [_note(context, Icons.info_outline_rounded, strings.repStockUntracked)];
     }
     if (stock.gifts.isEmpty) {
-      return [_note(context, Icons.inventory_2_outlined, strings.repStockEmpty)];
+      return [
+        _total(context, strings.repStockRemaining, strings.repStockGifts(0)),
+        _note(context, Icons.inventory_2_outlined, strings.repStockEmpty),
+      ];
     }
     return [
       _total(context, strings.repStockRemaining, strings.repStockGifts(stock.left)),
@@ -193,7 +199,7 @@ class _RepStockPageState extends ConsumerState<RepStockPage> {
     load: ref.watch(branchSpendLoaderProvider),
     query: BranchSpendQuery(
       campaignId: event.id,
-      branchName: widget.branch.nameIn(event),
+      branchName: _nameIn(event),
       day: _day,
     ),
     // A gift given in this branch changes what it has left.

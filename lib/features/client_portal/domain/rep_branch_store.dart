@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/services/company_gifts_service.dart';
 import '../../../core/utils/receipt_branch_resolver.dart';
+import '../../../core/utils/store_code_branch_resolver.dart';
 import '../../admin/domain/event_model.dart';
 import '../../admin/domain/retail_chain_model.dart';
 import '../../company_portal/domain/portal_branch_filter.dart';
@@ -163,6 +164,40 @@ String repBranchKey(EventModel event, PortalBranchOption branch) {
       (event.branchIds.any((b) => b.trim().toLowerCase() == id) ||
           event.stockBranches.any((b) => b.id.toLowerCase() == id));
   return known ? branch.id : branch.nameIn(event) ?? branch.name;
+}
+
+/// TAG-385: what [branch] is called on [event]'s receipts, or null when it is
+/// not in the campaign. A campaign of a whole chain may name a few branches
+/// only: another branch of its chain is in it too, once the chain's list was
+/// read ([index]). Its stock row's name comes first, as the scan saves that.
+String? repBranchName(PortalBranchIndex index, PortalBranchOption branch, EventModel event) {
+  final named = branch.nameIn(event);
+  if (named != null || !event.isAllBranches || index.isOpen(event)) return named;
+  final own = index.inEvent(branch, event);
+  if (own == null) return null;
+  for (final row in event.stockBranches) {
+    if (own.id.isNotEmpty && row.id.trim().toLowerCase() == own.id.toLowerCase() && row.name.trim().isNotEmpty) {
+      return row.name.trim();
+    }
+  }
+  return own.name;
+}
+
+/// TAG-385: whether a receipt is of [own], a branch [event] does not name: by
+/// the saved id, else the store code in its number, else the full name.
+bool isReceiptOfUnnamedBranch(
+  PortalBranchOption own,
+  EventModel event, {
+  required String branchId,
+  required String branchName,
+  required String receiptNumber,
+}) {
+  if (branchId.trim().isNotEmpty) return own.id.toLowerCase() == branchId.trim().toLowerCase();
+  if (own.id.isNotEmpty) {
+    final i = StoreCodeBranchResolver.campaignBranchIndex(receiptNumber, [own.id, ...event.branchIds]);
+    if (i != null) return i == 0;
+  }
+  return own.isSame(PortalBranchOption(name: branchName.trim()));
 }
 
 /// TAG-198: the receipt's branches that are certain and are not [mine]. More
