@@ -326,6 +326,9 @@ final _noor = find.text('شركة noor · تعديل');
 Future<void> _switch(WidgetTester t) async {
   await t.tap(_key(E2eIds.repMenu));
   await _settle(t);
+  // On a short phone the menu scrolls: the company's own lines come first.
+  await t.ensureVisible(_key(E2eIds.repChangeCompany));
+  await t.pump();
   await t.tap(_key(E2eIds.repChangeCompany));
   await _settle(t);
 }

@@ -53,7 +53,8 @@ enum CampaignNeed {
 ///
 /// Every query is on the account's own Firebase app (the providers of its
 /// scope) and goes through [PortalScope], as on the web portal; the numbers
-/// come from the calculations the portal's pages use. Nothing is written here.
+/// come from the calculations the portal's pages use. Nothing is written here:
+/// the agency's editing is `BalanceEditor` (TAG-327).
 ///
 /// A campaign is counted from the server's ready totals (TAG-263). Without
 /// them its receipts are downloaded only after [loadReceipts].
@@ -63,6 +64,7 @@ class CompanyPhoneData {
     required String companySlug,
     required this.onChanged,
     String? lockedEventId,
+    this.isAgency = false,
   })  : slug = companySlug.trim().toLowerCase(),
         locked = PortalScope.lockedId(lockedEventId) {
     _base
@@ -86,6 +88,9 @@ class CompanyPhoneData {
   final void Function() onChanged;
 
   final String slug;
+
+  /// The ad agency's pages (TAG-327), not the product company's.
+  final bool isAgency;
 
   /// The only campaign of this session, or null.
   final String? locked;
@@ -119,8 +124,11 @@ class CompanyPhoneData {
   final _giftsMemo = Memo<List<CompanyGiftModel>>();
 
   /// Running campaigns first, then the newest.
-  List<EventModel> get events => _eventsMemo.of([_base.docs('events')], () {
-        final out = _parse(_base.docs('events'), EventModel.fromFirestore);
+  List<EventModel> get events => _eventsMemo.of([_base.docs('events'), _reads], () {
+        final out = [
+          for (final e in _parse(_base.docs('events'), EventModel.fromFirestore))
+            if (_read[e.id] case final read? when read.stockRev > e.stockRev) read else e,
+        ];
         final never = DateTime.fromMillisecondsSinceEpoch(0);
         DateTime made(EventModel e) => e.createdAt ?? e.startDate ?? never;
         return out
@@ -129,6 +137,32 @@ class CompanyPhoneData {
 
   List<CompanyGiftModel> get gifts =>
       _giftsMemo.of([_base.docs('gifts')], () => _parse(_base.docs('gifts'), CompanyGiftModel.fromFirestore));
+
+  /// Campaigns read by [readCampaign], shown until the live query has the same
+  /// save: every save of the balances adds one to `stockRev`.
+  final Map<String, EventModel> _read = {};
+  int _reads = 0;
+
+  /// Asks the server for a campaign's balances of now (TAG-327). False when it
+  /// did not answer: then nobody knows what a save left behind.
+  Future<bool> readCampaign(String eventId) async {
+    try {
+      final docs = (await _source
+              .fetchFromServer(PortalScope.events(_db, slug, lockedEventId: eventId))
+              .timeout(LiveDataFreshness.refreshTimeout))
+          .docs;
+      if (_disposed) return false;
+      final read = _parse(docs, EventModel.fromFirestore).firstOrNull;
+      if (read != null) {
+        _read[eventId] = read;
+        _reads++;
+        onChanged();
+      }
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
 
   static List<T> _parse<T>(List<QueryDocumentSnapshot>? docs, T Function(QueryDocumentSnapshot d) read) {
     final out = <T>[];
@@ -141,8 +175,10 @@ class CompanyPhoneData {
   }
 
   /// The company's portal is stopped, by the portal's own rule.
-  bool get isSuspended =>
-      events.isNotEmpty && (!events.first.isManagerActive || events.every((e) => !e.isManagerActive));
+  bool get isSuspended {
+    bool open(EventModel e) => isAgency ? e.isActive && e.isAgencyActive : e.isManagerActive;
+    return events.isNotEmpty && (!open(events.first) || !events.any(open));
+  }
 
   PortalBranchIndex _index = PortalBranchIndex.empty;
 
@@ -234,6 +270,7 @@ class CompanyPhoneData {
     final c = _campaigns[eventId];
     return (_memos[(page, eventId)] ??= Memo<Object?>()).of([
       _base.docs('events'),
+      _reads,
       _base.docs('gifts'),
       c?.receipts,
       c?.docs('totals'),

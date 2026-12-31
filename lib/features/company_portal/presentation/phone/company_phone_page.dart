@@ -17,11 +17,14 @@ import '../../../../core/services/firebase_service.dart';
 import '../../../../core/services/live_data_freshness.dart';
 import '../../../../core/services/live_pace.dart';
 import '../../../../core/utils/cairo_day.dart';
+import '../../../../core/widgets/confirm_discard.dart';
 import '../../../admin/domain/event_model.dart';
 import '../../../client_portal/presentation/widgets/quiet_line.dart';
 import '../../../client_portal/presentation/widgets/rep_message.dart';
+import '../../domain/balance_editor.dart';
 import '../../domain/company_phone_data.dart';
 import '../../domain/portal_branch_filter.dart';
+import 'phone_balance_edit.dart';
 import 'phone_numbers.dart';
 import 'phone_parts.dart';
 import 'phone_receipts.dart';
@@ -29,12 +32,31 @@ import 'phone_receipts.dart';
 /// TAG-326: the product company in the phone app. It reads what the company's
 /// web portal reads and shows the same numbers; nothing here can be changed.
 ///
+/// TAG-327: the ad agency's pages too, with [agency]. With an [editor] the
+/// balances of one campaign can be changed; the writing is in the editor.
+///
 /// This file and the ones next to it must not import the portal's web pages:
 /// some of them hold the editing of balances (tag326 checks it).
 class CompanyPhonePage extends ConsumerStatefulWidget {
-  const CompanyPhonePage(this.companySlug, {super.key, required this.extra});
+  const CompanyPhonePage(
+    this.companySlug, {
+    super.key,
+    required this.extra,
+    this.companyName = '',
+    this.agency = false,
+    this.editor,
+  });
 
   final String companySlug;
+
+  /// For the confirmation of a save.
+  final String companyName;
+
+  /// The ad agency's pages, not the product company's.
+  final bool agency;
+
+  /// Null: the person only looks.
+  final BalanceEditor? editor;
 
   /// The page opened from the menu, over the bar's page (TAG-369). The menu
   /// sets it; back and the bar clear it.
@@ -45,7 +67,10 @@ class CompanyPhonePage extends ConsumerStatefulWidget {
 }
 
 class _CompanyPhonePageState extends ConsumerState<CompanyPhonePage> with LivePace {
-  static const _tabs = [PhonePage.indicators, PhonePage.receipts, PhonePage.sales, PhonePage.balances];
+  late final List<PhonePage> _tabs = widget.agency
+      ? const [PhonePage.receipts, PhonePage.balances, PhonePage.sales]
+      : const [PhonePage.indicators, PhonePage.receipts, PhonePage.sales, PhonePage.balances];
+  late final BalanceEditor? _editor = widget.editor;
 
   CompanyPhoneData? _data;
   bool _sessionFailed = false;
@@ -64,9 +89,14 @@ class _CompanyPhonePageState extends ConsumerState<CompanyPhonePage> with LivePa
   @override
   Object? get liveStatus => _data?.status;
 
+  /// Numbers that are being changed follow every update.
+  @override
+  bool get pacesUpdates => _editor == null || _page != PhonePage.balances;
+
   @override
   void initState() {
     super.initState();
+    _editor?.addListener(_edited);
     widget.extra.addListener(_openExtra);
     unawaited(_start());
   }
@@ -81,10 +111,29 @@ class _CompanyPhonePageState extends ConsumerState<CompanyPhonePage> with LivePa
 
   @override
   void dispose() {
+    _editor?.removeListener(_edited);
     widget.extra.removeListener(_openExtra);
     _data?.dispose();
     _bar.dispose();
     super.dispose();
+  }
+
+  void _edited() {
+    if (mounted) setState(() {});
+  }
+
+  void _dataChanged() {
+    if (_data case final data?) _editor?.follow(data);
+    liveDataChanged();
+  }
+
+  /// True when no typed number would be lost, or the person agreed.
+  Future<bool> _mayDrop() async {
+    final editor = _editor;
+    if (editor == null || editor.isEmpty) return true;
+    if (!await confirmDiscardChanges(context, AppStrings.of(ref)) || !mounted) return false;
+    editor.clear();
+    return editor.isEmpty;
   }
 
   /// A session of one campaign may ask for that campaign only, so nothing is
@@ -101,7 +150,8 @@ class _CompanyPhonePageState extends ConsumerState<CompanyPhonePage> with LivePa
           providers,
           companySlug: widget.companySlug,
           lockedEventId: claims['lockedEventId']?.toString(),
-          onChanged: liveDataChanged,
+          isAgency: widget.agency,
+          onChanged: _dataChanged,
         );
       });
     } catch (_) {
@@ -144,11 +194,13 @@ class _CompanyPhonePageState extends ConsumerState<CompanyPhonePage> with LivePa
     TashilDestination tab(IconData icon, IconData selected, String label) =>
         TashilDestination(icon: icon, selectedIcon: selected, label: label);
     return PopScope(
-      canPop: !_hasBack,
+      canPop: !_hasBack && (_editor?.isEmpty ?? true),
       onPopInvokedWithResult: (didPop, _) {
         // With the menu open, back closes the menu only.
         final menuOpen = flutter.Scaffold.maybeOf(context)?.isDrawerOpen ?? false;
-        if (!didPop && !menuOpen) _back();
+        if (didPop || menuOpen) return;
+        // At the last page back leaves the app, and typed numbers with it.
+        _hasBack ? _back() : unawaited(_mayDrop());
       },
       child: Scaffold(
         body: _bar.listener(child: paced(context, () => _body(context, text))),
@@ -157,10 +209,13 @@ class _CompanyPhonePageState extends ConsumerState<CompanyPhonePage> with LivePa
           selectedIndex: _tab,
           onDestinationSelected: _pickTab,
           destinations: [
-            tab(Icons.insights_outlined, Icons.insights, strings.phoneIndicators),
-            tab(Icons.receipt_long_outlined, Icons.receipt_long, strings.phoneReceipts),
-            tab(Icons.payments_outlined, Icons.payments, strings.phoneSales),
-            tab(Icons.inventory_2_outlined, Icons.inventory_2, strings.phoneBalances),
+            for (final page in _tabs)
+              switch (page) {
+                PhonePage.indicators => tab(Icons.insights_outlined, Icons.insights, strings.phoneIndicators),
+                PhonePage.receipts => tab(Icons.receipt_long_outlined, Icons.receipt_long, strings.phoneReceipts),
+                PhonePage.sales => tab(Icons.payments_outlined, Icons.payments, strings.phoneSales),
+                _ => tab(Icons.inventory_2_outlined, Icons.inventory_2, strings.phoneBalances),
+              },
           ],
         ),
       ),
@@ -194,8 +249,9 @@ class _CompanyPhonePageState extends ConsumerState<CompanyPhonePage> with LivePa
     final event = events.where((e) => e.id == _eventId).firstOrNull;
     final page = _page;
     final receipt = _receipt;
+    final editor = page == PhonePage.balances && receipt == null ? _editor : null;
     // Under an open receipt the list stays, with what was loaded in it.
-    return Stack(
+    final pages = Stack(
       children: [
         Offstage(
           offstage: receipt != null,
@@ -225,6 +281,36 @@ class _CompanyPhonePageState extends ConsumerState<CompanyPhonePage> with LivePa
           ),
       ],
     );
+    return Column(
+      children: [
+        Expanded(child: pages),
+        if (editor != null && PhoneSaveBar.shows(editor))
+          PhoneSaveBar(
+            editor: editor,
+            strings: strings,
+            locked: data.freshness != DataFreshness.confirmed,
+            onSave: () => unawaited(_save(data, editor, strings)),
+            onCheck: () => unawaited(editor.check(data)),
+          ),
+      ],
+    );
+  }
+
+  Future<void> _save(CompanyPhoneData data, BalanceEditor editor, AppStrings strings) async {
+    final changes = editor.changes;
+    final id = changes.firstOrNull?.cell.eventId;
+    final event = data.events.where((e) => e.id == id).firstOrNull;
+    if (event == null) return;
+    final agreed = await confirmBalances(
+      context,
+      companyName: widget.companyName,
+      campaignName: event.eventName,
+      changes: changes,
+      strings: strings,
+    );
+    // The connection may have dropped while the person was reading.
+    if (!agreed || !mounted || data.freshness != DataFreshness.confirmed) return;
+    await editor.save(data, changes);
   }
 
   Widget _centre(List<Widget> children) => Center(
@@ -354,7 +440,10 @@ class _CompanyPhonePageState extends ConsumerState<CompanyPhonePage> with LivePa
       ],
       if (page.hasDay) QuietLine(page == PhonePage.receipts ? strings.phoneByUploadDay : strings.phoneByPrintedDay),
       if (unknown > 0) QuietLine(strings.portalBranchUnknownAccepted(unknown)),
-      if (event != null && figures.containsKey(event.id)) ...phoneDetails(page, data, event, filters, text),
+      if (event != null && figures.containsKey(event.id))
+        ..._details(data, page, event, filters, text)
+      else if (event == null && page == PhonePage.balances && _editor != null)
+        QuietLine(strings.agencyPickOne),
       if (page == PhonePage.receipts)
         PhoneReceiptsList(
           data: data,
@@ -364,6 +453,33 @@ class _CompanyPhonePageState extends ConsumerState<CompanyPhonePage> with LivePa
           text: text,
           onOpen: (r) => setState(() => _receipt = r),
         ),
+    ];
+  }
+
+  List<Widget> _details(
+    CompanyPhoneData data,
+    PhonePage page,
+    EventModel event,
+    PhoneFilters filters,
+    PhoneText text,
+  ) {
+    final strings = text.strings;
+    final editor = page == PhonePage.balances ? _editor : null;
+    if (editor == null) return phoneDetails(page, data, event, filters, text);
+    final stock = data.balances(event, branch: filters.branch, isAr: strings.isAr);
+    if (!phoneMayEdit(event, stock)) {
+      return [QuietLine(strings.agencyWebOnly), ...phoneDetails(page, data, event, filters, text)];
+    }
+    final confirmed = data.freshness == DataFreshness.confirmed;
+    return [
+      if (!confirmed) QuietLine(strings.agencyLocked),
+      PhoneBalanceCards(
+        event: event,
+        stock: stock,
+        editor: editor,
+        strings: strings,
+        locked: !confirmed || editor.busy || editor.needsCheck,
+      ),
     ];
   }
 
@@ -445,6 +561,9 @@ class _CompanyPhonePageState extends ConsumerState<CompanyPhonePage> with LivePa
       ],
     );
     if (picked == null || !mounted) return;
+    // Typed numbers are of one campaign, and saved with it.
+    if (picked.value != (_all ? null : _eventId) && !await _mayDrop()) return;
+    if (!mounted) return;
     setState(() {
       _all = picked.value == null;
       _eventId = picked.value ?? _eventId;
