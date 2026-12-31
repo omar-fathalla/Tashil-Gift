@@ -9,6 +9,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart' hide TextDirection;
 
+import '../domain/campaign_day.dart';
+import '../domain/daily_summary.dart';
 import '../domain/portal_branch_filter.dart';
 import '../domain/portal_scope.dart';
 import 'widgets/portal_branch_scope.dart';
@@ -24,6 +26,7 @@ import '../../../core/widgets/m3_button_groups.dart';
 import '../../../core/widgets/switch_point_branding.dart';
 import '../../admin/domain/event_model.dart';
 import '../../../core/utils/file_download_helper.dart';
+import '../../../core/utils/memo.dart';
 import '../../../core/utils/responsive.dart';
 import '../../../core/widgets/m3_adaptive_scaffold.dart';
 
@@ -133,6 +136,8 @@ class CampaignPeriodMetrics {
       activeDaysCount > 0 ? (totalInvoices / activeDaysCount) : totalInvoices.toDouble();
 }
 
+typedef _ComparisonData = ({List<CampaignDay> days, int unknown, int unknownAccepted});
+
 /// Material Design 3 Campaigns Benchmark & Intelligence Analytics Screen
 /// Provides side-by-side Head-to-Head comparisons (A vs B) and All-Campaigns Portfolio Ranking.
 class CampaignsComparisonAnalyticsScreen extends ConsumerStatefulWidget {
@@ -167,9 +172,6 @@ class _CampaignsComparisonAnalyticsScreenState
     _portalBranch = PortalBranchScope.maybeOf(context)?.filter;
   }
 
-  /// The metrics cache key: a branch never reads all-branches numbers.
-  String get _metricsKey => '${widget.lockedCompanySlug}${_portalBranch?.cacheKey ?? ''}';
-
   bool _inBranch(EventModel e) => _portalBranch?.hasBranch(e) ?? true;
 
   ColorScheme get colorScheme => Theme.of(context).colorScheme;
@@ -199,9 +201,9 @@ class _CampaignsComparisonAnalyticsScreenState
   DateTimeRange? _customRangeB;
   ComparisonDimension _intraDimension = ComparisonDimension.revenue;
 
-  // Cached computation for 0ms re-renders
-  final Map<String, CampaignMetricsSummary> _metricsCache = {};
-  String _lastCacheKey = '';
+  // Computed again only when a query brought something or the branch changed.
+  final _days = Memo<_ComparisonData>();
+  final _metrics = Memo<Map<String, CampaignMetricsSummary>>();
 
   /// TAG-194: every live query behind the numbers. Exports stay closed until
   /// the server confirmed all of them.
@@ -301,190 +303,135 @@ class _CampaignsComparisonAnalyticsScreenState
         .trim();
   }
 
-  /// Calculates aggregated metrics from raw invoices list for each campaign
-  Map<String, CampaignMetricsSummary> _computeMetrics({
-    required List<EventModel> events,
-    required List<QueryDocumentSnapshot> invoiceDocs,
-  }) {
-    final firstId = invoiceDocs.isNotEmpty ? invoiceDocs.first.id : '';
-    final lastId = invoiceDocs.isNotEmpty ? invoiceDocs.last.id : '';
-    final cacheKey =
-        '${_metricsKey}_${events.map((e) => e.id).join(',')}_${invoiceDocs.length}_${firstId}_${lastId}_${_queries.revision}';
-    if (_lastCacheKey == cacheKey && _metricsCache.isNotEmpty) {
-      return _metricsCache;
-    }
-
-    _metricsCache.clear();
-    _lastCacheKey = cacheKey;
-
-    // Group receipts_transactions by campaignId / event_id / eventName with robust normalization
-    final Map<String, List<Map<String, dynamic>>> invoicesByCampaign = {};
-    final Map<String, String> eventNameMap = {};
-    final Set<String> eventIdSet = {};
-
-    for (final e in events) {
-      eventIdSet.add(e.id);
-      final normName = _normalizeTitle(e.eventName);
-      if (normName.isNotEmpty) {
-        eventNameMap[normName] = e.id;
-      }
-      final rawName = e.eventName.trim().toLowerCase();
-      if (rawName.isNotEmpty) {
-        eventNameMap[rawName] = e.id;
-      }
-    }
-
-    for (final doc in invoiceDocs) {
-      final data = doc.data() as Map<String, dynamic>;
-      String cId = (data['campaignId'] ?? data['event_id'] ?? data['eventId'] ?? '').toString().trim();
-
-      // If cId does not directly match any event ID in our set, resolve via event name
-      if (!eventIdSet.contains(cId)) {
-        final rawEvName = (data['eventName'] ??
-                data['campaign_title'] ??
-                data['campaignName'] ??
-                data['event_name'] ??
-                '')
-            .toString()
-            .trim();
-        final normEvName = _normalizeTitle(rawEvName);
-        if (normEvName.isNotEmpty && eventNameMap.containsKey(normEvName)) {
-          cId = eventNameMap[normEvName]!;
-        } else if (rawEvName.isNotEmpty && eventNameMap.containsKey(rawEvName.toLowerCase())) {
-          cId = eventNameMap[rawEvName.toLowerCase()]!;
-        }
-      }
-
-      if (cId.isNotEmpty && eventIdSet.contains(cId)) {
-        invoicesByCampaign.putIfAbsent(cId, () => []).add(data);
-      }
-    }
-
-    for (final event in events) {
-      final invoices = invoicesByCampaign[event.id] ?? [];
-      double totalRev = 0.0;
-      int totalItems = 0;
-      int acceptedCount = 0;
-      final Set<String> uniquePhones = {};
-      int prizesCount = 0;
-      double prizesVal = 0.0;
-
-      for (final inv in invoices) {
-        final status = (inv['status'] ?? '').toString().toLowerCase().trim();
-        final bool isExplicitlyValid = inv['is_valid'] == true ||
-            inv['isValid'] == true ||
-            status == 'accepted' ||
-            status == 'approved' ||
-            status == 'claimed' ||
-            status == 'completed';
-        final bool isExplicitlyRejected = inv['is_valid'] == false ||
-            inv['isValid'] == false ||
-            status == 'rejected' ||
-            ((inv['unfulfilled_conditions'] as List?)?.isNotEmpty ?? false);
-        final bool isValid = isExplicitlyValid ||
-            (!isExplicitlyRejected && ((inv['unfulfilled_conditions'] as List?)?.isEmpty ?? true));
-
-        if (isValid) {
-          acceptedCount++;
-
-          // 1. Revenue: Check target_company_total / total_value / eligibleAmount / totalAmount
-          final double rev = (inv['target_company_total'] as num?)?.toDouble() ??
-              (inv['targetCompanyTotal'] as num?)?.toDouble() ??
-              (inv['total_value'] as num?)?.toDouble() ??
-              (inv['eligibleAmount'] as num?)?.toDouble() ??
-              (inv['totalAmount'] as num?)?.toDouble() ??
-              0.0;
-          totalRev += rev;
-
-          // 2. Products and units sold count
-          final rawProducts = inv['extracted_products'] ??
-              inv['extractedItems'] ??
-              inv['items'] ??
-              [];
-          if (rawProducts is List) {
-            for (final p in rawProducts) {
-              if (p is Map) {
-                final qty = (p['quantity'] as num?)?.toInt() ?? 1;
-                totalItems += qty;
-              } else {
-                totalItems++;
-              }
-            }
-          }
-
-          // 3. Unique Shopper phone number
-          final phone = (inv['customerPhone'] ??
-                  inv['customer_phone'] ??
-                  inv['userPhone'] ??
-                  inv['phoneNumber'] ??
-                  inv['phone_number'] ??
-                  '')
-              .toString()
-              .trim();
-          if (phone.isNotEmpty && phone != 'null') {
-            uniquePhones.add(phone);
-          }
-
-          // 4. Claimed Prizes & Vouchers
-          final claimedGifts = (inv['claimed_gifts'] as List?) ?? [];
-          if (claimedGifts.isNotEmpty) {
-            for (final cg in claimedGifts) {
-              if (cg is Map) {
-                final qty = (cg['quantity'] as num?)?.toInt() ?? 1;
-                final unitVal = (cg['unitValue'] as num?)?.toDouble() ?? 0.0;
-                prizesCount += qty;
-                prizesVal += (qty * unitVal);
-              }
-            }
-          } else {
-            final prizesWon = (inv['prizes_won'] as List?)?.map((p) => p.toString()).toList() ??
-                [(inv['prize_won'] ?? inv['prizeWon'] ?? '').toString()];
-            for (final p in prizesWon) {
-              if (p.trim().isNotEmpty && p != 'null') {
-                prizesCount += 1;
-                final match = RegExp(r'(\d+)').firstMatch(p);
-                final double extractedVal = match != null ? double.tryParse(match.group(1)!) ?? 50.0 : 50.0;
-                prizesVal += extractedVal;
-              }
-            }
-          }
-        }
-      }
-
-      _metricsCache[event.id] = CampaignMetricsSummary(
-        campaignId: event.id,
-        campaignTitle: event.eventName,
-        targetCompany: event.targetCompany,
-        startDate: event.startDate,
-        endDate: event.endDate,
-        totalRevenue: totalRev,
-        totalInvoices: acceptedCount,
-        totalProductsSold: totalItems,
-        uniqueShoppersCount: uniquePhones.isNotEmpty
-            ? uniquePhones.length
-            : (acceptedCount > 0 ? (acceptedCount * 0.85).round().clamp(1, acceptedCount) : 0),
-        claimedPrizesCount: prizesCount,
-        estimatedPrizesValue: prizesVal,
-        isActive: event.isActive,
-      );
-    }
-
-    return _metricsCache;
+  /// The campaign a receipt belongs to: its id, or for old receipts its name.
+  static String? Function(Map<String, dynamic>) _campaignOf(List<EventModel> events) {
+    final ids = {for (final e in events) e.id};
+    final byName = <String, String>{
+      for (final e in events) ...{
+        if (_normalizeTitle(e.eventName).isNotEmpty) _normalizeTitle(e.eventName): e.id,
+        if (e.eventName.trim().isNotEmpty) e.eventName.trim().toLowerCase(): e.id,
+      },
+    };
+    return (data) {
+      final id = (data['campaignId'] ?? data['event_id'] ?? data['eventId'] ?? '').toString().trim();
+      if (ids.contains(id)) return id;
+      final name = (data['eventName'] ?? data['campaign_title'] ?? data['campaignName'] ?? data['event_name'] ?? '')
+          .toString()
+          .trim();
+      return byName[_normalizeTitle(name)] ?? byName[name.toLowerCase()];
+    };
   }
 
-  void _openQueries(FirebaseFirestore db) {
+  static Map<String, CampaignMetricsSummary> _computeMetrics(List<EventModel> events, List<CampaignDay> days) {
+    final byCampaign = <String, List<CampaignDay>>{};
+    for (final d in days) {
+      byCampaign.putIfAbsent(d.campaignId, () => []).add(d);
+    }
+    return {
+      for (final event in events)
+        event.id: () {
+          final t = CampaignTotals.of(byCampaign[event.id] ?? const []);
+          return CampaignMetricsSummary(
+            campaignId: event.id,
+            campaignTitle: event.eventName,
+            targetCompany: event.targetCompany,
+            startDate: event.startDate,
+            endDate: event.endDate,
+            totalRevenue: t.sales,
+            totalInvoices: t.invoices,
+            totalProductsSold: t.units,
+            uniqueShoppersCount: t.shoppers,
+            claimedPrizesCount: t.prizes,
+            estimatedPrizesValue: t.prizesValue,
+            isActive: event.isActive,
+          );
+        }(),
+    };
+  }
+
+  String get _slug => widget.lockedCompanySlug.trim().toLowerCase();
+
+  /// TAG-377: the campaigns read from the server's ready totals, and those read
+  /// from their own receipts. Both null: the receipts of the whole company.
+  ({List<String> summary, List<String> receipts})? _plan;
+  final Set<String> _perCampaign = {};
+
+  /// More campaigns than this without ready totals: one download for all.
+  static const _maxReceiptQueries = 10;
+
+  void _openEvents(FirebaseFirestore db) => _queries.open(
+        'events',
+        ref.read(liveQuerySourceProvider),
+        db.collection('events').where('companySlug', isEqualTo: widget.lockedCompanySlug),
+        cacheKey: 'comparison/events/${widget.lockedCompanySlug}',
+      );
+
+  /// False while it is not known yet which campaigns have ready totals.
+  /// [events] is null while they load: only totals need them first.
+  bool _openNumbers(FirebaseFirestore db, List<EventModel>? events) {
     final slug = widget.lockedCompanySlug;
     final source = ref.read(liveQuerySourceProvider);
-    Query receipts = db.collection('receipts_transactions');
-    if (slug.isNotEmpty) receipts = PortalScope.receipts(db, slug);
-    _queries
-      ..open(
-        'events',
-        source,
-        db.collection('events').where('companySlug', isEqualTo: slug),
-        cacheKey: 'comparison/events/$slug',
-      )
-      ..open('receipts', source, receipts, cacheKey: 'comparison/receipts/$slug');
+    final answer = _slug.isEmpty ? const AsyncData(<String>{}) : ref.watch(dailySummaryShoppersProvider(_slug));
+    if (!answer.hasValue && !answer.hasError) return false;
+    final ready = answer.value ?? const <String>{};
+    if (events == null && ready.isNotEmpty) return false;
+    events ??= const [];
+    final fromSummary = [for (final e in events) if (ready.contains(e.id)) e.id];
+    final others = [for (final e in events) if (!ready.contains(e.id)) e.id];
+    _plan = fromSummary.isEmpty || others.length > _maxReceiptQueries ? null : (summary: fromSummary, receipts: others);
+
+    final wanted = <String, Query>{};
+    if (_plan case final plan?) {
+      for (final id in plan.summary) {
+        final scope = DailySummary.scope(slug, id)!;
+        wanted['days/$id'] = DailySummary.query(db, scope);
+        wanted['shoppers/$id'] = DailySummary.shoppersQuery(db, scope);
+      }
+      for (final id in plan.receipts) {
+        wanted['receipts/$id'] = PortalScope.receipts(db, slug, campaignId: id);
+      }
+    } else {
+      wanted['receipts'] = slug.isEmpty ? db.collection('receipts_transactions') : PortalScope.receipts(db, slug);
+    }
+    for (final name in _perCampaign.difference(wanted.keys.toSet())) {
+      _queries.close(name);
+    }
+    _perCampaign
+      ..clear()
+      ..addAll(wanted.keys);
+    wanted.forEach((name, query) => _queries.open(name, source, query, cacheKey: 'comparison/$name/$slug'));
+    return true;
+  }
+
+  /// The days of every campaign at the picked branch.
+  _ComparisonData _readDays(List<EventModel> events) {
+    final branch = _portalBranch;
+    var unknown = 0, unknownAccepted = 0;
+    List<T> mine<T>(PortalBranchSplit<T> split) {
+      unknown += split.unknown;
+      unknownAccepted += split.unknownAccepted;
+      return split.mine;
+    }
+
+    final plan = _plan;
+    final days = <CampaignDay>[];
+    for (final id in plan?.summary ?? const <String>[]) {
+      final rows = DailySummary.rows(_queries.docs('days/$id')!);
+      final shoppers = DailySummary.rows(_queries.docs('shoppers/$id')!);
+      days.addAll(CampaignDay.fromSummary(
+        id,
+        branch == null ? rows : mine(DailySummary.split(rows, branch)),
+        branch == null ? shoppers : DailySummary.split(shoppers, branch).mine,
+      ));
+    }
+    final receipts = [
+      if (plan == null) ..._queries.docs('receipts')! else for (final id in plan.receipts) ..._queries.docs('receipts/$id')!,
+    ];
+    days.addAll(CampaignDay.fromReceipts(
+      (branch == null ? receipts : mine(branch.split(receipts))).map((d) => d.data() as Map<String, dynamic>),
+      _campaignOf(events),
+    ));
+    return (days: days, unknown: unknown, unknownAccepted: unknownAccepted);
   }
 
   @override
@@ -494,7 +441,11 @@ class _CampaignsComparisonAnalyticsScreenState
   }
 
   @override
-  Widget build(BuildContext context) => paced(context, () => _compute(context));
+  Widget build(BuildContext context) {
+    // Out of [paced]: a hidden screen does not compute, and keeps the answer.
+    if (_slug.isNotEmpty) ref.watch(dailySummaryShoppersProvider(_slug));
+    return paced(context, () => _compute(context));
+  }
 
   Widget _compute(BuildContext context) {
     final theme = Theme.of(context);
@@ -523,8 +474,8 @@ class _CampaignsComparisonAnalyticsScreenState
           isHi: isHi,
           activeCountry: activeCountry,
           events: givenEvents,
-          metricsMap: _computeMetrics(events: givenEvents, invoiceDocs: const []),
-          effectiveDocs: const [],
+          metricsMap: _computeMetrics(givenEvents, const []),
+          days: const [],
         );
       }
 
@@ -539,8 +490,11 @@ class _CampaignsComparisonAnalyticsScreenState
       );
     }
 
-    _openQueries(firestore);
-    if (!_queries.hasAll) return LiveQueriesPlaceholder(queries: _queries);
+    _openEvents(firestore);
+    if (_queries.docs('events') == null) {
+      _openNumbers(firestore, null);
+      return LiveQueriesPlaceholder(queries: _queries);
+    }
 
     final events = [
       for (final d in _queries.docs('events') ?? const <QueryDocumentSnapshot>[]) EventModel.fromFirestore(d),
@@ -554,9 +508,10 @@ class _CampaignsComparisonAnalyticsScreenState
       });
     _initializeCampaignSelections(events);
 
-    final allDocs = _queries.docs('receipts') ?? const <QueryDocumentSnapshot>[];
-    final branchSplit = _portalBranch?.split(allDocs);
-    final effectiveDocs = branchSplit?.mine ?? allDocs;
+    if (!_openNumbers(firestore, events) || !_queries.hasAll) return LiveQueriesPlaceholder(queries: _queries);
+
+    final inputs = [_queries.revision, _plan?.summary.join(','), _plan?.receipts.join(','), _portalBranch?.cacheKey];
+    final data = _days.of(inputs, () => _readDays(events));
 
     return _buildMainScaffold(
       context: context,
@@ -566,10 +521,10 @@ class _CampaignsComparisonAnalyticsScreenState
       isHi: isHi,
       activeCountry: activeCountry,
       events: events,
-      metricsMap: _computeMetrics(events: events, invoiceDocs: effectiveDocs),
-      effectiveDocs: effectiveDocs,
-      unknownBranch: branchSplit?.unknown ?? 0,
-      unknownBranchAccepted: branchSplit?.unknownAccepted ?? 0,
+      metricsMap: _metrics.of(inputs, () => _computeMetrics(events, data.days)),
+      days: data.days,
+      unknownBranch: data.unknown,
+      unknownBranchAccepted: data.unknownAccepted,
     );
   }
 
@@ -582,7 +537,7 @@ class _CampaignsComparisonAnalyticsScreenState
     required CountryCurrency activeCountry,
     required List<EventModel> events,
     required Map<String, CampaignMetricsSummary> metricsMap,
-    required List<QueryDocumentSnapshot> effectiveDocs,
+    required List<CampaignDay> days,
     int unknownBranch = 0,
     int unknownBranchAccepted = 0,
   }) {
@@ -660,7 +615,7 @@ class _CampaignsComparisonAnalyticsScreenState
                         colorScheme: colorScheme,
                         strings: strings,
                         events: events,
-                        invoiceDocs: effectiveDocs,
+                        days: days,
                         activeCountry: activeCountry,
                         isAr: isAr,
                         isHi: isHi,
@@ -2798,28 +2753,6 @@ class _CampaignsComparisonAnalyticsScreenState
   // Intra-Campaign Weekend & Period Analytics (Waves / Sprints Analysis)
   // ---------------------------------------------------------------------------
 
-  static DateTime? _extractInvoiceDate(Map<String, dynamic> data) {
-    final rawReceiptDate = (data['receipt_date'] ?? data['receiptDate'] ?? data['dateStr'] ?? '').toString().trim();
-    if (rawReceiptDate.isNotEmpty && RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(rawReceiptDate)) {
-      return DateTime.tryParse(rawReceiptDate);
-    } else if (rawReceiptDate.isNotEmpty && RegExp(r'^\d{2}/\d{2}/\d{4}$').hasMatch(rawReceiptDate)) {
-      final parts = rawReceiptDate.split('/');
-      final dateStr = '${parts[2]}-${parts[1].padLeft(2, '0')}-${parts[0].padLeft(2, '0')}';
-      return DateTime.tryParse(dateStr);
-    }
-    final rawTs = data['timestamp'] ?? data['claimed_at'] ?? data['created_at'] ?? data['date'];
-    if (rawTs is Timestamp) {
-      return rawTs.toDate();
-    } else if (rawTs is String && rawTs.isNotEmpty) {
-      return DateTime.tryParse(rawTs);
-    }
-    return null;
-  }
-
-  static String _formatDateKey(DateTime dt) {
-    return "${dt.year.toString().padLeft(4, '0')}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}";
-  }
-
   static String _formatShortDate(DateTime dt, bool isAr) {
     if (!isAr) {
       return DateFormat('d MMM').format(dt);
@@ -2863,73 +2796,14 @@ class _CampaignsComparisonAnalyticsScreenState
     return prefixLetter;
   }
 
-  static bool _isValidInvoice(Map<String, dynamic> inv) {
-    final status = (inv['status'] ?? '').toString().toLowerCase().trim();
-    final bool isExplicitlyValid = inv['is_valid'] == true ||
-        inv['isValid'] == true ||
-        status == 'accepted' ||
-        status == 'approved' ||
-        status == 'claimed' ||
-        status == 'completed';
-    final bool isExplicitlyRejected = inv['is_valid'] == false ||
-        inv['isValid'] == false ||
-        status == 'rejected' ||
-        ((inv['unfulfilled_conditions'] as List?)?.isNotEmpty ?? false);
-    return isExplicitlyValid ||
-        (!isExplicitlyRejected && ((inv['unfulfilled_conditions'] as List?)?.isEmpty ?? true));
-  }
-
-  List<Map<String, dynamic>> _getIntraCampaignInvoices({
-    required String campaignId,
-    required List<EventModel> events,
-    required List<QueryDocumentSnapshot> invoiceDocs,
-  }) {
-    final targetEvent = events.firstWhere(
-      (e) => e.id == campaignId,
-      orElse: () => events.first,
-    );
-    final normTargetTitle = _normalizeTitle(targetEvent.eventName);
-    final rawTargetTitle = targetEvent.eventName.trim().toLowerCase();
-
-    final List<Map<String, dynamic>> campaignInvoices = [];
-    for (final doc in invoiceDocs) {
-      final data = doc.data() as Map<String, dynamic>;
-      final String cId = (data['campaignId'] ?? data['event_id'] ?? data['eventId'] ?? '').toString().trim();
-      bool matches = false;
-      if (cId == campaignId) {
-        matches = true;
-      } else {
-        final rawEvName = (data['eventName'] ?? data['campaign_title'] ?? data['campaignName'] ?? data['event_name'] ?? '').toString().trim();
-        final normEvName = _normalizeTitle(rawEvName);
-        if (normEvName.isNotEmpty && normEvName == normTargetTitle) {
-          matches = true;
-        } else if (rawEvName.isNotEmpty && rawEvName.toLowerCase() == rawTargetTitle) {
-          matches = true;
-        }
-      }
-      if (matches) {
-        campaignInvoices.add(data);
-      }
-    }
-    return campaignInvoices;
-  }
-
   List<CampaignWeekendCluster> _detectWeekendClusters({
-    required List<Map<String, dynamic>> invoices,
+    required List<CampaignDay> days,
     required bool isAr,
   }) {
-    final Map<String, List<Map<String, dynamic>>> invoicesByDate = {};
-    for (final inv in invoices) {
-      if (!_isValidInvoice(inv)) continue;
-      final dt = _extractInvoiceDate(inv);
-      if (dt == null) continue;
-      final dateKey = _formatDateKey(dt);
-      invoicesByDate.putIfAbsent(dateKey, () => []).add(inv);
-    }
+    final byDate = {for (final d in days) if (d.date != null) d.day: d};
+    if (byDate.isEmpty) return [];
 
-    if (invoicesByDate.isEmpty) return [];
-
-    final sortedDates = invoicesByDate.keys.toList()..sort();
+    final sortedDates = byDate.keys.toList()..sort();
     final List<List<String>> dateClusters = [];
     List<String> currentCluster = [sortedDates.first];
 
@@ -2959,21 +2833,7 @@ class _CampaignsComparisonAnalyticsScreenState
       final startDt = DateTime.parse(clusterDates.first);
       final endDt = DateTime.parse(clusterDates.last);
 
-      int totalInv = 0;
-      double totalSales = 0.0;
-      for (final d in clusterDates) {
-        final list = invoicesByDate[d] ?? [];
-        totalInv += list.length;
-        for (final inv in list) {
-          final rev = (inv['target_company_total'] as num?)?.toDouble() ??
-              (inv['targetCompanyTotal'] as num?)?.toDouble() ??
-              (inv['total_value'] as num?)?.toDouble() ??
-              (inv['eligibleAmount'] as num?)?.toDouble() ??
-              (inv['totalAmount'] as num?)?.toDouble() ??
-              0.0;
-          totalSales += rev;
-        }
-      }
+      final totals = CampaignTotals.of(clusterDates.map((d) => byDate[d]!));
 
       final label = _formatClusterLabel(wave, startDt, endDt, isAr);
       clusters.add(CampaignWeekendCluster(
@@ -2983,8 +2843,8 @@ class _CampaignsComparisonAnalyticsScreenState
         endDate: endDt,
         label: label,
         activeDates: clusterDates,
-        invoiceCount: totalInv,
-        totalSales: totalSales,
+        invoiceCount: totals.invoices,
+        totalSales: totals.sales,
       ));
       wave++;
     }
@@ -2999,89 +2859,15 @@ class _CampaignsComparisonAnalyticsScreenState
     required String campaignTitle,
     required DateTime startDate,
     required DateTime endDate,
-    required List<Map<String, dynamic>> campaignInvoices,
+    required List<CampaignDay> campaignDays,
     List<String>? activeDateStrings,
   }) {
-    double totalRev = 0.0;
-    int totalItems = 0;
-    int acceptedCount = 0;
-    final Set<String> uniquePhones = {};
-    int prizesCount = 0;
-    double prizesVal = 0.0;
-    final Set<String> activeDaysSet = {};
-
-    for (final inv in campaignInvoices) {
-      if (!_isValidInvoice(inv)) continue;
-      final dt = _extractInvoiceDate(inv);
-      if (dt == null) continue;
-      final dateKey = _formatDateKey(dt);
-
-      bool inPeriod = false;
-      if (activeDateStrings != null) {
-        inPeriod = activeDateStrings.contains(dateKey);
-      } else {
-        final dayOnly = DateTime(dt.year, dt.month, dt.day);
-        final startDay = DateTime(startDate.year, startDate.month, startDate.day);
-        final endDay = DateTime(endDate.year, endDate.month, endDate.day);
-        inPeriod = (dayOnly.isAfter(startDay.subtract(const Duration(seconds: 1))) &&
-            dayOnly.isBefore(endDay.add(const Duration(days: 1))));
-      }
-
-      if (!inPeriod) continue;
-
-      acceptedCount++;
-      activeDaysSet.add(dateKey);
-
-      final double rev = (inv['target_company_total'] as num?)?.toDouble() ??
-          (inv['targetCompanyTotal'] as num?)?.toDouble() ??
-          (inv['total_value'] as num?)?.toDouble() ??
-          (inv['eligibleAmount'] as num?)?.toDouble() ??
-          (inv['totalAmount'] as num?)?.toDouble() ??
-          0.0;
-      totalRev += rev;
-
-      final rawProducts = inv['extracted_products'] ?? inv['extractedItems'] ?? inv['items'] ?? [];
-      if (rawProducts is List) {
-        for (final p in rawProducts) {
-          if (p is Map) {
-            final qty = (p['quantity'] as num?)?.toInt() ?? 1;
-            totalItems += qty;
-          } else {
-            totalItems++;
-          }
-        }
-      }
-
-      final phone = (inv['customerPhone'] ?? inv['customer_phone'] ?? inv['userPhone'] ?? inv['phoneNumber'] ?? inv['phone_number'] ?? '').toString().trim();
-      if (phone.isNotEmpty && phone != 'null') {
-        uniquePhones.add(phone);
-      }
-
-      final claimedGifts = (inv['claimed_gifts'] as List?) ?? [];
-      if (claimedGifts.isNotEmpty) {
-        for (final cg in claimedGifts) {
-          if (cg is Map) {
-            final qty = (cg['quantity'] as num?)?.toInt() ?? 1;
-            final unitVal = (cg['unitValue'] as num?)?.toDouble() ?? 0.0;
-            prizesCount += qty;
-            prizesVal += (qty * unitVal);
-          }
-        }
-      } else {
-        final prizesWon = (inv['prizes_won'] as List?)?.map((p) => p.toString()).toList() ??
-            [(inv['prize_won'] ?? inv['prizeWon'] ?? '').toString()];
-        for (final p in prizesWon) {
-          if (p.trim().isNotEmpty && p != 'null') {
-            prizesCount += 1;
-            final match = RegExp(r'(\d+)').firstMatch(p);
-            final double extractedVal = match != null ? double.tryParse(match.group(1)!) ?? 50.0 : 50.0;
-            prizesVal += extractedVal;
-          }
-        }
-      }
-    }
-
-    final int effectiveDays = activeDaysSet.isNotEmpty ? activeDaysSet.length : 1;
+    final firstDay = DateUtils.dateOnly(startDate), lastDay = DateUtils.dateOnly(endDate);
+    final t = CampaignTotals.of([
+      for (final d in campaignDays)
+        if (d.date case final date?)
+          if (activeDateStrings?.contains(d.day) ?? (!date.isBefore(firstDay) && !date.isAfter(lastDay))) d,
+    ]);
 
     return CampaignPeriodMetrics(
       periodId: periodId,
@@ -3090,13 +2876,13 @@ class _CampaignsComparisonAnalyticsScreenState
       campaignTitle: campaignTitle,
       startDate: startDate,
       endDate: endDate,
-      activeDaysCount: effectiveDays,
-      totalRevenue: totalRev,
-      totalInvoices: acceptedCount,
-      totalProductsSold: totalItems,
-      uniqueShoppersCount: uniquePhones.isNotEmpty ? uniquePhones.length : (acceptedCount > 0 ? (acceptedCount * 0.85).round().clamp(1, acceptedCount) : 0),
-      claimedPrizesCount: prizesCount,
-      estimatedPrizesValue: prizesVal,
+      activeDaysCount: t.activeDays,
+      totalRevenue: t.sales,
+      totalInvoices: t.invoices,
+      totalProductsSold: t.units,
+      uniqueShoppersCount: t.shoppers,
+      claimedPrizesCount: t.prizes,
+      estimatedPrizesValue: t.prizesValue,
     );
   }
 
@@ -4304,7 +4090,7 @@ class _CampaignsComparisonAnalyticsScreenState
     required ColorScheme colorScheme,
     required AppStrings strings,
     required List<EventModel> events,
-    required List<QueryDocumentSnapshot> invoiceDocs,
+    required List<CampaignDay> days,
     required CountryCurrency activeCountry,
     required bool isAr,
     required bool isHi,
@@ -4348,18 +4134,11 @@ class _CampaignsComparisonAnalyticsScreenState
       );
     }
 
-    // 1. Get filtered invoices for this campaign
-    final invoices = _getIntraCampaignInvoices(
-      campaignId: targetCampaignId,
-      events: events,
-      invoiceDocs: invoiceDocs,
-    );
+    // 1. The days of this campaign
+    final campaignDays = [for (final d in days) if (d.campaignId == targetEvent.id) d];
 
     // 2. Detect weekend waves
-    final clusters = _detectWeekendClusters(
-      invoices: invoices,
-      isAr: isAr,
-    );
+    final clusters = _detectWeekendClusters(days: campaignDays, isAr: isAr);
 
     // Default cluster selections
     if (clusters.isNotEmpty) {
@@ -4394,7 +4173,7 @@ class _CampaignsComparisonAnalyticsScreenState
         campaignTitle: targetEvent.eventName,
         startDate: clusterA.startDate,
         endDate: clusterA.endDate,
-        campaignInvoices: invoices,
+        campaignDays: campaignDays,
         activeDateStrings: clusterA.activeDates,
       );
 
@@ -4405,7 +4184,7 @@ class _CampaignsComparisonAnalyticsScreenState
         campaignTitle: targetEvent.eventName,
         startDate: clusterB.startDate,
         endDate: clusterB.endDate,
-        campaignInvoices: invoices,
+        campaignDays: campaignDays,
         activeDateStrings: clusterB.activeDates,
       );
     } else if (_isCustomPeriodMode && _customRangeA != null && _customRangeB != null) {
@@ -4416,7 +4195,7 @@ class _CampaignsComparisonAnalyticsScreenState
         campaignTitle: targetEvent.eventName,
         startDate: _customRangeA!.start,
         endDate: _customRangeA!.end,
-        campaignInvoices: invoices,
+        campaignDays: campaignDays,
       );
 
       metricsB = _computePeriodMetrics(
@@ -4426,7 +4205,7 @@ class _CampaignsComparisonAnalyticsScreenState
         campaignTitle: targetEvent.eventName,
         startDate: _customRangeB!.start,
         endDate: _customRangeB!.end,
-        campaignInvoices: invoices,
+        campaignDays: campaignDays,
       );
     }
 
@@ -4439,7 +4218,7 @@ class _CampaignsComparisonAnalyticsScreenState
         campaignTitle: targetEvent.eventName,
         startDate: c.startDate,
         endDate: c.endDate,
-        campaignInvoices: invoices,
+        campaignDays: campaignDays,
         activeDateStrings: c.activeDates,
       );
     }).toList();

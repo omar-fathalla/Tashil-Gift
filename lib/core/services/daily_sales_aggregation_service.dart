@@ -111,6 +111,61 @@ class DailySalesAggregationService {
     );
   }
 
+  /// The gifts of an accepted receipt, as `giftsOf` in functions/daily_summary.js:
+  /// what was claimed, else the first of the older fields that names a gift.
+  static List<DailyGiftDisbursalItem> giftsOf(Map<String, dynamic> data) {
+    DailyGiftDisbursalItem named(String name) {
+      final value = VoucherText.valueIn(name);
+      return DailyGiftDisbursalItem(
+          giftKey: name, giftName: name, quantity: 1, isVoucher: _isVoucherText(name), unitValue: value, totalValue: value);
+    }
+
+    DailyGiftDisbursalItem read(Map<String, dynamic> map, {String? keyFallback}) {
+      final gift = ReceiptGift.fromMap(map);
+      final key = _giftKey(map, fallback: keyFallback ?? gift.name);
+      final name = gift.name.isEmpty && keyFallback != null ? key : gift.name;
+      final unit = gift.unitValue > 0 ? gift.unitValue : VoucherText.valueIn(name);
+      final total = keyFallback == null ? 0.0 : (map['totalValue'] ?? map['total_value'] as num?)?.toDouble() ?? 0.0;
+      return DailyGiftDisbursalItem(
+        giftKey: key,
+        giftName: name,
+        quantity: gift.quantity,
+        isVoucher: gift.isVoucher || _isVoucherText(name),
+        unitValue: unit,
+        totalValue: total > 0 ? total : gift.quantity * unit,
+      );
+    }
+
+    List<Map<String, dynamic>> maps(Object? list) =>
+        [for (final m in (list as List?) ?? const []) if (m is Map) Map<String, dynamic>.from(m)];
+    bool won(String name) => name.isNotEmpty && !const ['null', 'لم يفز', 'لا توجد هدية'].contains(name);
+
+    var gifts = [for (final m in maps(data['claimed_gifts'])) read(m, keyFallback: 'gift')];
+    if (gifts.isEmpty) {
+      gifts = [
+        for (final m in maps(data['linkedGifts'] ?? data['linked_gifts']))
+          if (read(m) case final g when g.giftName.isNotEmpty && g.quantity > 0) g,
+      ];
+    }
+    if (gifts.isEmpty) {
+      gifts = [
+        for (final p in (data['prizes_won'] as List?) ?? const [])
+          if (p.toString().trim() case final name when won(name)) named(name),
+      ];
+    }
+    if (gifts.isEmpty) {
+      final name = (data['prize_won'] ?? data['prizeName'] ?? data['gift_name'] ?? '').toString().trim();
+      if (won(name)) gifts = [named(name)];
+    }
+    final alone = (data['voucher_value'] ?? data['voucherValue'] as num?)?.toDouble() ?? 0.0;
+    if (alone > 0 && !gifts.any((g) => g.isVoucher && g.totalValue != 0)) {
+      final label = 'فواتشر ${alone.toInt()} جنيه';
+      gifts.add(DailyGiftDisbursalItem(
+          giftKey: label, giftName: label, quantity: 1, isVoucher: true, unitValue: alone, totalValue: alone));
+    }
+    return gifts;
+  }
+
   /// The day of a receipt with neither a printed nor an upload day.
   static const noDay = 'nodate';
 
@@ -399,119 +454,14 @@ class DailySalesAggregationService {
       final salesVal = extractSalesAmount(data);
       acc.totalSalesAmount += salesVal;
 
-      // Extract Disbursed Gifts and Vouchers
-      bool giftsFound = false;
-      final vouchersBefore = acc.totalVouchersValue;
-
-      // 1. claimed_gifts (List of maps)
-      final rawClaimedGifts = (data['claimed_gifts'] as List?) ?? [];
-      if (rawClaimedGifts.isNotEmpty) {
-        for (final g in rawClaimedGifts) {
-          if (g is Map) {
-            final gMap = Map<String, dynamic>.from(g);
-            final giftKey = _giftKey(gMap, fallback: 'gift');
-            final gift = ReceiptGift.fromMap(gMap);
-            final giftName = gift.name.isEmpty ? giftKey : gift.name;
-            final qty = gift.quantity;
-            final isVoucher = gift.isVoucher || _isVoucherText(giftName);
-            final unitVal = gift.unitValue > 0 ? gift.unitValue : VoucherText.valueIn(giftName);
-            final rawTotalVal = (gMap['totalValue'] ?? gMap['total_value'] as num?)?.toDouble() ?? 0.0;
-            final totalVal = rawTotalVal > 0 ? rawTotalVal : (qty * unitVal);
-
-            acc.addGiftDisbursal(
-              giftKey: giftKey,
-              giftName: giftName,
-              quantity: qty,
-              isVoucher: isVoucher,
-              unitValue: unitVal,
-              totalValue: totalVal,
-            );
-            giftsFound = true;
-          }
-        }
-      }
-
-      // 2. linkedGifts / linked_gifts
-      if (!giftsFound) {
-        final rawLinked = (data['linkedGifts'] ?? data['linked_gifts'] as List?) ?? [];
-        if (rawLinked.isNotEmpty) {
-          for (final lg in rawLinked) {
-            if (lg is Map) {
-              final lgMap = Map<String, dynamic>.from(lg);
-              final gift = ReceiptGift.fromMap(lgMap);
-              final gName = gift.name;
-              final gKey = _giftKey(lgMap, fallback: gName);
-              final gQty = gift.quantity;
-              final isVoucher = gift.isVoucher || _isVoucherText(gName);
-              final unitVal = gift.unitValue > 0 ? gift.unitValue : VoucherText.valueIn(gName);
-              if (gName.isNotEmpty && gQty > 0) {
-                acc.addGiftDisbursal(
-                  giftKey: gKey,
-                  giftName: gName,
-                  quantity: gQty,
-                  isVoucher: isVoucher,
-                  unitValue: unitVal,
-                  totalValue: unitVal * gQty,
-                );
-                giftsFound = true;
-              }
-            }
-          }
-        }
-      }
-
-      // 3. prizes_won (List of strings)
-      if (!giftsFound) {
-        final rawPrizesWon = (data['prizes_won'] as List?) ?? [];
-        if (rawPrizesWon.isNotEmpty) {
-          for (final p in rawPrizesWon) {
-            final pName = p.toString().trim();
-            if (pName.isNotEmpty && pName != 'null' && pName != 'لم يفز' && pName != 'لا توجد هدية') {
-              final isVoucher = _isVoucherText(pName);
-              final unitVal = VoucherText.valueIn(pName);
-              acc.addGiftDisbursal(
-                giftKey: pName,
-                giftName: pName,
-                quantity: 1,
-                isVoucher: isVoucher,
-                unitValue: unitVal,
-                totalValue: unitVal,
-              );
-              giftsFound = true;
-            }
-          }
-        }
-      }
-
-      // 4. prize_won (Single string)
-      if (!giftsFound) {
-        final prizeWon = (data['prize_won'] ?? data['prizeName'] ?? data['gift_name'] ?? '').toString().trim();
-        if (prizeWon.isNotEmpty && prizeWon != 'null' && prizeWon != 'لم يفز' && prizeWon != 'لا توجد هدية') {
-          final isVoucher = _isVoucherText(prizeWon);
-          final unitVal = VoucherText.valueIn(prizeWon);
-          acc.addGiftDisbursal(
-            giftKey: prizeWon,
-            giftName: prizeWon,
-            quantity: 1,
-            isVoucher: isVoucher,
-            unitValue: unitVal,
-            totalValue: unitVal,
-          );
-          giftsFound = true;
-        }
-      }
-
-      // 5. Standalone voucher values
-      final vVal = (data['voucher_value'] ?? data['voucherValue'] as num?)?.toDouble() ?? 0.0;
-      if (vVal > 0 && acc.totalVouchersValue == vouchersBefore) {
-        final label = 'فواتشر ${vVal.toInt()} جنيه';
+      for (final g in giftsOf(data)) {
         acc.addGiftDisbursal(
-          giftKey: label,
-          giftName: label,
-          quantity: 1,
-          isVoucher: true,
-          unitValue: vVal,
-          totalValue: vVal,
+          giftKey: g.giftKey,
+          giftName: g.giftName,
+          quantity: g.quantity,
+          isVoucher: g.isVoucher,
+          unitValue: g.unitValue,
+          totalValue: g.totalValue,
         );
       }
 
