@@ -6,12 +6,14 @@
  * `scanServerCheck: true`; --remove deletes only that and its receipts.
  *
  *   node tool/dev/scan_server_check/setup.js --seed | --remove | --show
+ *     --spelling   adds MISREAD for scansmall, as the catalog page does
+ *     --reread     raises scan8000's catalog version: the next scan reads it again
  *
  * Rep links: /c/scan8000 and /c/scansmall. Receipt photos: ./receipts.
  */
 const { createRequire } = require("module");
 const path = require("path");
-const { BIG, SMALL, itemsOf } = require("./data");
+const { BIG, SMALL, MISREAD, itemsOf } = require("./data");
 
 const PROJECT = "tashil-gift-dev";
 const ROOT = path.join(__dirname, "..", "..", "..");
@@ -104,9 +106,22 @@ async function show(db) {
   }
 }
 
+async function spelling(db) {
+  const { companySpellingsHandler } = require(path.join(ROOT, "functions", "company_spellings_admin"));
+  console.log(await companySpellingsHandler(db, {
+    auth: { uid: "scan-server-check", token: { role: "super_admin" } },
+    data: { action: "add", companySlug: SMALL.slug, barcode: itemsOf(1)[0].barcode, spelling: MISREAD, confirm: true },
+  }));
+}
+
+async function reread(db) {
+  const { FieldValue } = fnRequire("firebase-admin/firestore");
+  await db.doc(`company_products_meta/${BIG.slug}`).set({ version: FieldValue.increment(1) }, { merge: true });
+}
+
 async function main() {
-  const mode = { "--seed": seed, "--remove": remove, "--show": show }[process.argv[2]];
-  if (!mode) throw new Error("--seed, --remove or --show");
+  const mode = { "--seed": seed, "--remove": remove, "--show": show, "--spelling": spelling, "--reread": reread }[process.argv[2]];
+  if (!mode) throw new Error("--seed, --remove, --show, --spelling or --reread");
   const { initializeApp } = fnRequire("firebase-admin/app");
   const { getFirestore } = fnRequire("firebase-admin/firestore");
   const app = initializeApp({ projectId: PROJECT }, "scan-server-check");
