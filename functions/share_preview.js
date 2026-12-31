@@ -660,6 +660,9 @@ function buildPreviewHtml({ pageTitle, pageDescription, companyLogoUrl }) {
               }
             }
             r.files = window.__tashilFiles;
+            // TAG-276: why Cloudflare was given up, and how fast it answered.
+            r.fail = window.__tashilFilesFail;
+            r.first = window.__tashilFirstByteMs;
             if (navigator.connection) r.net = navigator.connection.effectiveType;
             navigator.sendBeacon(url, JSON.stringify(r));
           } catch (e) {}

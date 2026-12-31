@@ -15,7 +15,10 @@
     'tashil-gift.web.app': 'https://gift-files.sw-point.com',
     'tashil-gift-dev.web.app': 'https://gift-dev.sw-point.com'
   };
-  var STALL_MS = 8000; // no answer, or no new bytes, for this long
+  // TAG-276: a network that blocks Cloudflare gives no answer at all, so that is
+  // decided sooner than a download that started and stopped.
+  var FIRST_ANSWER_MS = 4000; // not one of the files answered
+  var STALL_MS = 8000; // a file got no answer, or no new bytes, for this long
   var SKIP_MS = 10 * 60 * 1000; // after a failure, go straight to Firebase
   var SKIP_KEY = 'tashil_files_failed_at';
 
@@ -44,6 +47,23 @@
   var kit = base + '/canvaskit/' + (chromium ? 'chromium/' : '');
 
   var control = new AbortController();
+  var askedAt = Date.now();
+  var firstAnswerTimer;
+
+  // Why Cloudflare was given up, for the boot log: no_answer, stalled, http,
+  // network or script.
+  function failure(kind, detail) {
+    var error = new Error(kind + ': ' + detail);
+    error.kind = kind;
+    return error;
+  }
+
+  // The headers of any file: Cloudflare can be reached from here.
+  function answered() {
+    if (window.__tashilFirstByteMs !== undefined) return;
+    window.__tashilFirstByteMs = Date.now() - askedAt;
+    clearTimeout(firstAnswerTimer);
+  }
 
   // Reads the whole file into the browser cache; Flutter then finds it there.
   function download(url) {
@@ -51,11 +71,12 @@
       var timer;
       function alive() {
         clearTimeout(timer);
-        timer = setTimeout(function () { reject(new Error('stalled: ' + url)); }, STALL_MS);
+        timer = setTimeout(function () { reject(failure('stalled', url)); }, STALL_MS);
       }
       alive();
       fetch(url, { signal: control.signal }).then(function (answer) {
-        if (!answer.ok || !answer.body) throw new Error('HTTP ' + answer.status + ': ' + url);
+        answered();
+        if (!answer.ok || !answer.body) throw failure('http', answer.status + ' ' + url);
         var reader = answer.body.getReader();
         function next() {
           alive();
@@ -64,7 +85,7 @@
         return next();
       }).then(function () { clearTimeout(timer); resolve(); }, function (error) {
         clearTimeout(timer);
-        reject(error);
+        reject(error && error.kind ? error : failure('network', error));
       });
     });
   }
@@ -78,7 +99,9 @@
   function fallBack(error) {
     if (fellBack) return;
     fellBack = true;
+    clearTimeout(firstAnswerTimer);
     control.abort();
+    window.__tashilFilesFail = error.kind;
     console.warn('Boot files: using Firebase instead of Cloudflare.', error);
     rememberFailure();
     start(null, 'fallback');
@@ -117,21 +140,28 @@
     } catch (e) {}
   }
 
+  firstAnswerTimer = setTimeout(function () {
+    fallBack(failure('no_answer', base));
+  }, FIRST_ANSWER_MS);
   Promise.all([
     download(base + '/main.dart.js'),
     download(kit + 'canvaskit.wasm'),
     // Importing it here proves the browser accepts it; Flutter reuses the module.
     download(kit + 'canvaskit.js').then(function () { return import(kit + 'canvaskit.js'); })
   ]).then(function () {
+    if (fellBack) return;
     window.addEventListener('error', function (event) {
       var tag = event.target;
       if (!tag || tag.tagName !== 'SCRIPT' || String(tag.src).indexOf(base + '/') !== 0) return;
-      if (tag.src === base + '/main.dart.js') fallBack('script error');
+      if (tag.src === base + '/main.dart.js') fallBack(failure('script', tag.src));
     }, true);
     // A part the page can't open without: DeferredPart calls this and reloads.
     // Not for every failed part: the game sounds are optional (TAG-251).
     window.tashilSkipFileCopy = rememberFailure;
     startDeviceCheckEarly();
     start({ entrypointBaseUrl: base + '/', canvasKitBaseUrl: base + '/canvaskit/' }, 'cdn');
-  }).catch(fallBack);
+  }).catch(function (error) {
+    // A download says why it failed; what is left is a file the browser refused.
+    fallBack(error && error.kind ? error : failure('script', error));
+  });
 })();

@@ -16,6 +16,8 @@ const PAGES = new Set(["c", "client", "promoter", "submit", "e", "event", "porta
   "company", "ops", "agency", "operations", "ep", "event-portal", "admin", "login", "auth", "root"]);
 // Where main.dart.js came from (web/flutter_bootstrap.js).
 const FILE_SOURCES = new Set(["cdn", "fallback", "skipped", "site"]);
+// Why the page gave Cloudflare up (TAG-276).
+const FAIL_KINDS = new Set(["no_answer", "stalled", "http", "network", "script"]);
 const NETWORKS = new Set(["slow-2g", "2g", "3g", "4g"]);
 
 function int(v, max) {
@@ -62,6 +64,9 @@ function parseBootReport(body, headers = {}) {
     jsSize: int(d.jsSize, MAX_BYTES),
     wasmEndMs: int(d.wasmEnd, MAX_MS),
     files: FILE_SOURCES.has(d.files) ? d.files : null,
+    failKind: d.files === "fallback" && FAIL_KINDS.has(d.fail) ? d.fail : null,
+    // From asking Cloudflare to the headers of its first answer.
+    firstByteMs: int(d.first, MAX_MS),
     wasHidden: d.hid === true,
     net: NETWORKS.has(d.net) ? d.net : null,
     host: hostOf(headers.origin),
