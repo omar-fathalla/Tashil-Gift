@@ -136,3 +136,28 @@ test("the rep app's copy of a campaign has no agency name", () => {
   assert.equal(base.eventName, "عرض");
   assert.equal("agencyName" in base, false);
 });
+
+test("two branches of a chain with one name and no city are told apart by their code", () => {
+  const { branchLabels } = require("../rep_access");
+  const doc = (id, branchName, branchCode, city = "") => ({ id, data: { retailChainId: "f", branchName, branchCode, city } });
+  const labels = [...branchLabels(branchGroups([
+    doc("a", "سموحة", "211"), doc("b", "سموحة", "212"), doc("c", "نيس", "213", "دمنهور"), doc("d", "نيس", "214", "طنطا"), doc("e", "ميامي", "215"),
+  ])).values()];
+  assert.deepEqual(labels, ["سموحة - 211", "سموحة - 212", "نيس (دمنهور)", "نيس (طنطا)", "ميامي"]);
+});
+
+test("a manager's home branch missing from the kept copy is read again, not refused", async () => {
+  const { marketingViewHandler } = require("../marketing_view");
+  const branch = (branchName, branchCode) => ({ retailChainId: "fath", branchName, branchCode });
+  const db = fakeDb({
+    "retail_chains/fath": { name: "فتح الله" }, "branches/b2": branch("ميامي", "212"),
+    "portal_people/u2": person({ branchIds: ["b2"] }), "portal_people/u1": person({ manager: true }),
+  });
+  const ask = (uid, data) => marketingViewHandler(db, {
+    app: {}, auth: { uid, token: { role: "marketing", personId: uid, credVersion: 3 } }, rawRequest: { headers: {} }, data,
+  });
+  await ask("u2", { action: "campaigns" }); // the copy is kept without b1
+  db.store.set("branches/b1", branch("سموحة", "211"));
+  const out = await ask("u1", { action: "campaigns", branchId: "b2" });
+  assert.deepEqual(out.branches.map((b) => b.id), ["b1", "b2"]);
+});

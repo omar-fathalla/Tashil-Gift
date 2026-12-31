@@ -149,11 +149,17 @@ class _ChooseGiftScreenState extends ConsumerState<ChooseGiftScreen>
     _pulseController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1200),
-    )..repeat(reverse: true);
+    );
 
     _pulseAnimation = Tween<double>(begin: 1.0, end: 1.03).animate(
       CurvedAnimation(parent: _pulseController, curve: Curves.easeInOut),
     );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _pulseController.repeatInApp(context, count: 6, reverse: true);
   }
 
   @override
@@ -900,7 +906,12 @@ class _ChooseGiftScreenState extends ConsumerState<ChooseGiftScreen>
                             ? SizedBox(
                                 width: isMobile ? 16 : 20,
                                 height: isMobile ? 16 : 20,
-                                child: const CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                                // TAG-387: it stays on behind the win message; the
+                                // app doesn't keep turning it there.
+                                child: TickerMode(
+                                  enabled: !RepAppScope.of(context) || (ModalRoute.isCurrentOf(context) ?? true),
+                                  child: const CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                                ),
                               )
                             : Icon(Icons.check_circle_rounded, size: isMobile ? 18 : 20),
                         label: Text(
@@ -1342,6 +1353,7 @@ class _ChooseGiftScreenState extends ConsumerState<ChooseGiftScreen>
                                         audioService.playWheelTick();
                                         setState(() {
                                           _selectedGiftIndex = index;
+                                          _pulseController.repeatInApp(context, count: 6, reverse: true);
                                         });
                                       },
                                       borderRadius: BorderRadius.circular(isMobile ? 18 : 22),

@@ -49,6 +49,13 @@ class FirebaseRepQueueServer implements RepQueueBack {
     }
   }
 
+  @override
+  Future<bool> signIn() async {
+    if (await uid() == null) return false;
+    // Asks the server only when the saved token has run out.
+    return await auth.currentUser?.getIdToken().timeout(const Duration(seconds: 20)) != null;
+  }
+
   DocumentReference<Map<String, dynamic>> _record(String captureId) =>
       firestore.collection('receipt_inbox').doc(captureId);
 

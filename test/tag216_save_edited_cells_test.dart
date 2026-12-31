@@ -61,8 +61,8 @@ void main() {
           ).toMap(),
       ];
 
-  Future<void> onServer(WidgetTester tester, int first) async {
-    await db.collection('events').doc('e1').update({'allocatedPrizes': rows(first)});
+  Future<void> onServer(WidgetTester tester, int first, {int? stockRev}) async {
+    await db.collection('events').doc('e1').update({'allocatedPrizes': rows(first), 'stockRev': ?stockRev});
     await tester.pumpAndSettle();
   }
 
@@ -173,5 +173,64 @@ void main() {
     await type(tester, '10');
     await save(tester);
     expect(server.lastEdits, ['b1/g1 40→10']);
+  });
+
+  // TAG-327: a tab in the background draws nothing, so its own save and the
+  // phone's save after it can arrive together.
+  String shown(WidgetTester tester) => tester.widget<TextField>(cell.first).controller!.text;
+
+  testWidgets('a save from the phone right after the one here is shown, not kept as an edit', (tester) async {
+    await open(tester, 'tag327-together');
+    await type(tester, '35');
+    await save(tester);
+    await onServer(tester, 36, stockRev: 2);
+    expect(shown(tester), '36');
+    await save(tester);
+    expect(server.calls, hasLength(1), reason: 'nothing was edited since');
+    await type(tester, '40');
+    await save(tester);
+    expect(server.lastEdits, ['b1/g1 36→40']);
+  });
+
+  testWidgets('the phone puts the first number back before this screen saw its own save', (tester) async {
+    await open(tester, 'tag327-back');
+    await type(tester, '35');
+    await save(tester);
+    await onServer(tester, 20, stockRev: 2);
+    expect(shown(tester), '20');
+    await type(tester, '25');
+    await save(tester);
+    expect(server.lastEdits, ['b1/g1 20→25']);
+  });
+
+  testWidgets('a number typed after the save stays, and is sent from what the user saw', (tester) async {
+    await open(tester, 'tag327-typed');
+    await type(tester, '35');
+    await save(tester);
+    await type(tester, '37');
+    await onServer(tester, 36, stockRev: 2);
+    expect(shown(tester), '37');
+    await save(tester);
+    expect(server.lastEdits, ['b1/g1 35→37'], reason: 'the server refuses it: the balance is 36 now');
+  });
+
+  testWidgets('before the server copy comes back the saved number stays', (tester) async {
+    await open(tester, 'tag327-waiting');
+    await type(tester, '35');
+    await save(tester);
+    await db.collection('events').doc('e1').update({'eventName': 'حملة تانية'});
+    await tester.pumpAndSettle();
+    expect(shown(tester), '35');
+  });
+
+  testWidgets('typing the old number again after a save is an edit', (tester) async {
+    await open(tester, 'tag327-undo');
+    await type(tester, '35');
+    await save(tester);
+    await type(tester, '20');
+    await onServer(tester, 35, stockRev: 1);
+    expect(shown(tester), '20');
+    await save(tester);
+    expect(server.lastEdits, ['b1/g1 35→20']);
   });
 }

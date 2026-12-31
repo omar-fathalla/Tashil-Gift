@@ -28,10 +28,11 @@ String marketingMoney(WidgetRef ref, num amount) {
 
 String marketingDate(DateTime d) => Bidi.ltr('${d.day}/${d.month}/${d.year}');
 
+/// The hour and its «PM» stay on one line.
 String marketingClock(BuildContext context, DateTime instant) =>
-    MaterialLocalizations.of(
-      context,
-    ).formatTimeOfDay(TimeOfDay.fromDateTime(cairoClock(instant)));
+    MaterialLocalizations.of(context)
+        .formatTimeOfDay(TimeOfDay.fromDateTime(cairoClock(instant)))
+        .replaceAll(' ', '\u00A0');
 
 /// Asks for the numbers its child shows, once for each [of], when they are
 /// [needed]. A question that failed is not asked again by itself.

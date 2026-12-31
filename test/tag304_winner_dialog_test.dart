@@ -113,6 +113,20 @@ void main() {
     }
   }
 
+  for (final app in [true, false]) {
+    testWidgets('TAG-387: the paper ${app ? 'stops in the app' : 'keeps falling on the web'}', (t) async {
+      Finder paper() => find.byWidgetPredicate(
+        (w) => w is CustomPaint && '${w.painter.runtimeType}' == '_ConfettiPainter',
+      );
+      await _show(t, _win('مج'), app: app);
+      expect(paper(), findsOneWidget);
+      await t.pump(const Duration(seconds: 9));
+      await t.pump();
+      expect(paper(), app ? findsNothing : findsOneWidget);
+      expect(t.binding.transientCallbackCount, app ? 0 : greaterThan(0));
+    });
+  }
+
   testWidgets('the web keeps one scrolling column', (t) async {
     await _show(t, _win(_long, left: 1), app: false);
     expect(

@@ -55,6 +55,9 @@ PortalBranch _branch(Map<dynamic, dynamic> json, [String? chain]) {
   return (id: id, name: name.isEmpty ? id : name, chain: chain ?? json['chainName'] as String? ?? '');
 }
 
+/// A branch name repeats across chains, so the chain goes with it.
+String branchTitle(PortalBranch b) => b.chain.isEmpty ? b.name : '${b.name} · ${b.chain}';
+
 List<PortalBranch> _branches(Object? json) => [
   for (final b in ((json as List?) ?? const []).cast<Map<dynamic, dynamic>>()) _branch(b),
 ];
@@ -241,15 +244,36 @@ class PortalPeopleService {
 
   Future<bool> approve(String requestId, String companySlug) =>
       _change('approve', {'requestId': requestId, 'companySlugs': [companySlug]});
-  Future<bool> approveMarketing(String requestId, MarketingPlace place) =>
-      _change('approve', {'requestId': requestId, 'branchIds': [place.branch.id], 'manager': place.manager});
-  Future<bool> reject(String requestId) => _change('reject', {'requestId': requestId});
-  Future<bool> update(String personId, Map<String, PortalGrant> companies) => _change('update', {
-    'personId': personId,
-    'companies': {for (final e in companies.entries) e.key: e.value.toJson()},
+  /// The server refuses when the request no longer asks for the branch on the page.
+  Future<bool> approveMarketing(JoinRequest request, MarketingPlace place) => _change('approve', {
+    'requestId': request.id,
+    'branchIds': [place.branch.id],
+    'manager': place.manager,
+    'seenBranchId': ?request.branch?.id,
   });
-  Future<bool> updateMarketing(String personId, MarketingPlace place) =>
-      _change('updateBranches', {'personId': personId, 'branchIds': [place.branch.id], 'manager': place.manager});
+  Future<bool> reject(String requestId) => _change('reject', {'requestId': requestId});
+
+  // An edit carries what the page showed: the server refuses it when someone
+  // else changed the person since.
+  Future<bool> update(PortalPerson person, Map<String, PortalGrant> companies) {
+    Map<String, Object?> json(Map<String, PortalGrant> all) => {for (final e in all.entries) e.key: e.value.toJson()};
+    return _change('update', {
+      'personId': person.id,
+      'companies': json(companies),
+      'seen': json(person.companies),
+    });
+  }
+
+  Future<bool> updateMarketing(PortalPerson person, MarketingPlace place) => _change('updateBranches', {
+    'personId': person.id,
+    'branchIds': [place.branch.id],
+    'manager': place.manager,
+    'seen': {
+      'branchIds': [for (final b in person.branches) b.id],
+      'manager': person.manager,
+    },
+  });
+
   Future<bool> disable(String personId) => _change('disable', {'personId': personId});
   Future<bool> enable(String personId) => _change('enable', {'personId': personId});
   Future<bool> remove(String personId) => _change('remove', {'personId': personId});

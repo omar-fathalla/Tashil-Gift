@@ -606,6 +606,9 @@ class RepReceiptCaptureView extends StatelessWidget {
       key: ValueKey('rep-campaign-picker-${strings.languageCode}'),
       expandedInsets: EdgeInsets.zero,
       initialSelection: selectedCampaignId,
+      // TAG-388: one line shows the END of a long Arabic name, so two campaigns
+      // that differ in their first word look the same. The app wraps it.
+      maxLines: RepAppScope.of(context) ? null : 1,
       label: Text(strings.repCampaignPickerLabel),
       leadingIcon: RepAppScope.of(context)
           ? const BackClosesMenu(child: Icon(Icons.layers_rounded))

@@ -401,3 +401,39 @@ test("stop, back, a new password and removal work for marketing; the removal lin
   assert.deepEqual(log.map((l) => l.action), ["remove", "resetPassword", "enable", "disable"]);
   assert.deepEqual(log[0].before, { role: "marketing", branchIds: ["f1"], manager: false, branches: [F1] });
 });
+
+test("TAG-339 review: an edit over a change its editor never saw is refused; the same one sent again is not", async () => {
+  const db = marketingWorld();
+  const m1 = () => db.store.get("portal_people/m1");
+  const seen = { branchIds: ["f1"], manager: false };
+  await branchesTo(db, ["f2"], fakeAuth(), "m1", { manager: false, seen });
+  await branchesTo(db, ["f2"], fakeAuth(), "m1", { manager: false, seen }); // a lost answer
+  await assert.rejects(branchesTo(db, ["f1"], fakeAuth(), "m1", { manager: true, seen }), { code: "failed-precondition" });
+  assert.deepEqual([m1().branchIds, m1().manager, m1().credVersion], [["f2"], false, 3]);
+  // Two documents or an unknown shape never passes as seen.
+  await assert.rejects(branchesTo(db, ["f1"], fakeAuth(), "m1", { seen: "x" }), { code: "failed-precondition" });
+
+  const edit = (companies, was) => send(db, { action: "update", personId: "u1", companies, seen: was });
+  await edit({ acme: OPS, beta: OPS }, { acme: OPS });
+  await assert.rejects(edit({ acme: { ...OPS, access: "read" } }, { acme: OPS }), { code: "failed-precondition" });
+  assert.deepEqual(Object.keys(person(db).companies), ["acme", "beta"]);
+});
+
+test("TAG-339 review: a request that changed, or another decision on a closed one, is refused", async () => {
+  const id = "4".repeat(32);
+  const db = marketingWorld({
+    "portal_people/m4": { kind: "marketing", name: "x", phone: "+201011111118", status: "pending", credVersion: 1, companies: {} },
+    [`portal_join_requests/${id}`]: { personId: "m4", name: "x", role: "marketing", branchId: "f2", status: "pending" },
+  });
+  const approve = (more) => send(db, { action: "approve", requestId: id, ...more });
+  await assert.rejects(approve({ branchIds: ["f1"], manager: true, seenBranchId: "f1" }), { code: "failed-precondition" });
+  assert.equal(db.store.get("portal_people/m4").status, "pending");
+  const choice = { branchIds: ["f1"], manager: true, seenBranchId: "f2" };
+  assert.equal((await approve(choice)).ok, true);
+  assert.equal((await approve(choice)).ok, true); // sent again
+  for (const other of [{ branchIds: ["f1"], manager: false }, { branchIds: ["f2"], manager: true }, {}]) {
+    await assert.rejects(approve(other), { code: "failed-precondition" });
+  }
+  const m4 = db.store.get("portal_people/m4");
+  assert.deepEqual([m4.branchIds, m4.manager, lines(db).length], [["f1"], true, 1]);
+});

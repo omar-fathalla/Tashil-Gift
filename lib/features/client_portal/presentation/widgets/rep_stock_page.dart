@@ -46,6 +46,10 @@ class _RepStockPageState extends ConsumerState<RepStockPage> {
   /// When the server last confirmed the stock on screen.
   DateTime? _confirmedAt;
 
+  /// TAG-390: how often the server came back; «المنصرف» asks again then.
+  int _returns = 0;
+  bool _wasConfirmed = false;
+
   static DateTime _daysAgo(int days) {
     final now = DateTime.now();
     return DateTime(now.year, now.month, now.day - days);
@@ -67,7 +71,10 @@ class _RepStockPageState extends ConsumerState<RepStockPage> {
   String? _nameIn(EventModel event) => repBranchName(widget.index, widget.branch, event);
 
   void _noteTime() {
-    if (widget.stock.value.confirmed) _confirmedAt = DateTime.now();
+    final confirmed = widget.stock.value.confirmed;
+    if (confirmed) _confirmedAt = DateTime.now();
+    if (confirmed && !_wasConfirmed) _returns++;
+    _wasConfirmed = confirmed;
   }
 
   @override
@@ -203,7 +210,7 @@ class _RepStockPageState extends ConsumerState<RepStockPage> {
       day: _day,
     ),
     // A gift given in this branch changes what it has left.
-    refreshOn: RepBranchStock.of(event, widget.branch)?.left,
+    refreshOn: (RepBranchStock.of(event, widget.branch)?.left, _returns),
     failedText: strings.repBalanceLogFailed,
     retryText: RepLabel.retry.or(context, strings.wheelTryAgain),
     builder: (spend) {

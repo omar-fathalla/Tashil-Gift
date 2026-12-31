@@ -202,6 +202,10 @@ class AccountException implements Exception {
     if (map['reason'] == 'account_not_allowed') {
       return const AccountException(AccountProblem.ended);
     }
+    // The server answered, so the internet is fine (TAG-354).
+    if (map['reason'] == 'busy') {
+      return const AccountException(AccountProblem.noAnswer);
+    }
     return AccountException(switch (code) {
       'unauthenticated' ||
       'failed-precondition' ||

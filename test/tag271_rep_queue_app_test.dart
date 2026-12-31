@@ -92,6 +92,8 @@ class _Back implements RepQueueBack {
   @override
   Future<String?> uid() async => 'rep-anon';
   @override
+  Future<bool> signIn() async => true;
+  @override
   Future<void> uploadPhoto(RepQueueItem item, int part, Uint8List bytes) async {}
   @override
   Future<void> createRecord(RepQueueItem item) async => records.add('${item.id} ${item.phone}');
@@ -519,6 +521,9 @@ void main() {
     expect(find.text(_s.otherCompanyLine), findsNWidgets(3));
     expect(find.text('أحمد'), findsNothing);
     expect(find.textContaining('482'), findsNothing);
+    // TAG-390: the arrived one has no «افحصها», it can't be checked here.
+    expect(find.text(_s.actionCheck), findsNothing);
+    expect(find.text(_s.actionOpen), findsNWidgets(3));
     await tap(t, find.text(_s.actionOpen).first);
     expect(find.byType(RepQueueItemPage), findsNothing);
     expect(find.textContaining('وهي لشركة تانية'), findsOneWidget);

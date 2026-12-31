@@ -676,6 +676,18 @@ void main() {
       expect(find.text('الهدايا'), findsNothing);
     });
 
+    testWidgets('the time stays beside its day, on one line', (t) async {
+      await t.runAsync(_loadFonts);
+      await _enter(t, _Backend(), locale: 'en');
+      await _tap(t, _campaignCard('noor'));
+      await _tap(t, _receiptCard('r1'));
+      final time = find.textContaining(RegExp(r'· .*\u00A0[AP]M'));
+      expect(
+        t.getSize(time).height,
+        t.getSize(find.textContaining('010****678')).height,
+      );
+    });
+
     testWidgets('a saved Arabic reason is not shown in English', (t) async {
       await _enter(t, _Backend(), locale: 'en');
       await _tap(t, _campaignCard('noor'));
