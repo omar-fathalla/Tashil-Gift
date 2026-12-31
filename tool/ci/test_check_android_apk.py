@@ -1,6 +1,6 @@
 import unittest
 
-from check_android_apk import problems
+from check_android_apk import network_config_path, problems
 
 PKG = "com.tashil.gift.dev"
 PERMS = f"""package: {PKG}
@@ -22,6 +22,16 @@ class CheckAndroidApk(unittest.TestCase):
 
     def test_the_expected_app_passes(self):
         self.assertEqual(self.bad(), [])
+
+    def test_the_network_config_is_found_under_its_short_release_name(self):
+        for path in ("res/xml/network_security_config.xml", "res/8G.xml"):
+            dump = (
+                "    resource 0x7f130002 xml/other\n      () (file) res/7F.xml type=XML\n"
+                f"    resource 0x7f130003 xml/network_security_config\n      () (file) {path} type=XML\n"
+            )
+            self.assertEqual(network_config_path(dump), path)
+        with self.assertRaises(SystemExit):
+            network_config_path("    resource 0x7f130002 xml/other\n      () (file) res/7F.xml type=XML\n")
 
     def test_a_permission_a_plugin_added(self):
         extra = PERMS + "uses-permission: name='android.permission.RECORD_AUDIO'\n"
