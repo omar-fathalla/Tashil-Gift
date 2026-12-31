@@ -15,7 +15,8 @@ import 'marketing_parts.dart';
 import 'marketing_receipt_list.dart';
 
 /// TAG-368: one campaign in the open branch: the balance of its gifts, then
-/// its receipts, of every day at first.
+/// its receipts. TAG-394: a running campaign opens on today's, another one on
+/// every day, since it has none today.
 class MarketingCampaignPage extends StatelessWidget {
   const MarketingCampaignPage({super.key, required this.campaign});
 
@@ -50,6 +51,7 @@ class _CampaignBodyState extends ConsumerState<_CampaignBody>
   @override
   void initState() {
     super.initState();
+    if (widget.campaign.isRunning) receiptDay = _store.today;
     _lifecycle = AppLifecycleListener(onResume: _onResume);
   }
 

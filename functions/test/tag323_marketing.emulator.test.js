@@ -178,6 +178,38 @@ test("pages: every receipt once, none lost, whichever query found it", opts, asy
   await db.collection("events").doc("t323-pages").delete();
 });
 
+test("TAG-394: one day: from its first moment to its last, all its pages, nothing older", opts, async () => {
+  await event("t394-day", { isAllBranches: false, retailChainId: "t323", branchIds: ["t323-a1"], branchNames: [NAMES.a1] });
+  // A Cairo day in winter: 22:00Z to 22:00Z.
+  const first = Date.parse("2026-01-14T22:00:00.000Z");
+  const last = first + DAY - 1;
+  const put = (id, ms, more = atA1) => receipt(id, "t394-day", { ...more, timestamp: new Date(ms) });
+  await Promise.all([
+    put("t394-older", first - 1), put("t394-first", first), put("t394-last", last), put("t394-next", last + 1),
+    ...Array.from({ length: 23 }, (_, i) => put(`t394-m${i}`, first + (i + 1) * 60000, i % 2 ? atA2 : { branch_detected: NAMES.a1 })),
+  ]);
+  const token = await marketing("t394-m1", ["t323-a1"]);
+  const day = { campaignId: "t394-day", since: new Date(first).toISOString() };
+  const seen = new Set();
+  let before = new Date(last).toISOString();
+  for (let page = 0; ; page++) {
+    assert.ok(page < 10, "the pages do not end");
+    const r = await view(token, "receipts", { ...day, limit: 10, before });
+    r.receipts.forEach((x) => seen.add(x.id));
+    if (!r.hasMore) break;
+    before = r.nextBefore;
+  }
+  assert.equal(seen.size, 25);
+  assert.deepEqual(["t394-first", "t394-last", "t394-older", "t394-next"].map((id) => seen.has(id)), [true, true, false, false]);
+  const empty = await view(token, "receipts", { campaignId: "t394-day", since: new Date(last + 2).toISOString() });
+  assert.deepEqual([empty.receipts, empty.hasMore], [[], false]);
+  assert.equal((await view(token, "receipts", { campaignId: "t394-day" })).receipts.length, 27);
+  const wrong = await call("marketingView", { action: "receipts", branchId: "t323-a1", ...day, since: "yesterday" }, { token });
+  assert.equal(wrong.status, 400);
+  await refused(token, { action: "receipts", ...day, branchId: "t323-b1" });
+  await db.collection("events").doc("t394-day").delete();
+});
+
 test("one receipt: items and gifts, no photo, no name, a masked phone; another branch's is refused", opts, async () => {
   const token = await marketing("t323-m4", ["t323-a1"]);
   const { receipt: r } = await view(token, "receipt", { receiptId: "t323-r2" });

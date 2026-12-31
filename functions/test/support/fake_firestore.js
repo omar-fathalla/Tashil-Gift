@@ -75,6 +75,8 @@ function fakeDb(initial = {}) {
       if (op === "==") return x === value;
       if (op === "in") return value.includes(x);
       if (op === ">") return typeof x === typeof value && x > value;
+      if (op === ">=") return typeof x === typeof value && x >= value;
+      if (op === "<") return typeof x === typeof value && x < value;
       if (op === "array-contains") return Array.isArray(x) && x.includes(value);
       if (op === "array-contains-any") return Array.isArray(x) && x.some((y) => value.includes(y));
       return false;
@@ -129,7 +131,8 @@ function fakeDb(initial = {}) {
     store,
     collection,
     doc: (path) => ref(path),
-    getAll: async (...refs) => refs.map((r) => snap(r.path)),
+    // The last argument may be the read's options: every field comes anyway.
+    getAll: async (...refs) => refs.filter((r) => r.path).map((r) => snap(r.path)),
     runTransaction: async (fn) => {
       const writes = [];
       const tx = {

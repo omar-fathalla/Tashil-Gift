@@ -4,7 +4,7 @@ const assert = require("node:assert/strict");
 process.env.GCLOUD_PROJECT = process.env.GCLOUD_PROJECT || "demo-tashil";
 const p = require("../portal_people");
 const { refusePeople } = require("../caller_guard");
-const { runsIn, branchIn, stateOf } = require("../marketing_view");
+const { marketingViewHandler, runsIn, branchIn, stateOf } = require("../marketing_view");
 const { branchGroups } = require("../rep_access");
 const { listBranchReceiptsHandler } = require("../list_branch_receipts");
 const { buildRepView } = require("../rep_view");
@@ -160,4 +160,33 @@ test("a manager's home branch missing from the kept copy is read again, not refu
   db.store.set("branches/b1", branch("سموحة", "211"));
   const out = await ask("u1", { action: "campaigns", branchId: "b2" });
   assert.deepEqual(out.branches.map((b) => b.id), ["b1", "b2"]);
+});
+
+test("TAG-394: receipts of one day: `since` and `before` bound it, a wrong `since` is refused", async () => {
+  const first = Date.parse("2026-01-14T22:00:00.000Z");
+  const last = first + 864e5 - 1;
+  const now = first + 36e5 * 40;
+  const at = { older: first - 1, first, mid: first + 36e5, last, next: last + 1 };
+  const db = fakeDb({
+    "portal_people/m1": person({ credVersion: 1, name: "منى" }),
+    "retail_chains/c1": { name: "سلسلة" },
+    "branches/b1": { retailChainId: "c1", branchName: "سموحة", branchCode: "211" },
+    "events/e1": {
+      isActive: true, isPromoterActive: true, companySlug: "acme", isAllBranches: false, retailChainId: "c1", branchIds: ["b1"], branchNames: ["سموحة"],
+      startDate: new Date(first - 864e5), endDate: new Date(now + 864e5),
+    },
+    ...Object.fromEntries(Object.entries(at).map(([id, ms]) => [`receipts_transactions/${id}`, {
+      campaignId: "e1", branch_id: "b1", branch_detected: "سموحة", status: "accepted", timestamp: new Date(ms),
+    }])),
+  });
+  const ask = async (data) => (await marketingViewHandler(db, {
+    app: {}, rawRequest: { headers: {}, ip: "127.0.0.1" }, data: { action: "receipts", branchId: "b1", campaignId: "e1", ...data },
+    auth: { uid: "m1", token: { role: "marketing", personId: "m1", credVersion: 1, firebase: { sign_in_provider: "custom" } } },
+  }, { now })).receipts.map((r) => r.id);
+  const since = new Date(first).toISOString();
+  const before = new Date(last).toISOString();
+  assert.deepEqual(await ask({ since, before }), ["last", "mid", "first"]);
+  assert.deepEqual(await ask({ before }), ["last", "mid", "first", "older"], "an older app");
+  assert.deepEqual(await ask({}), ["next", "last", "mid", "first", "older"]);
+  await assert.rejects(ask({ since: "yesterday" }), { code: "invalid-argument" });
 });

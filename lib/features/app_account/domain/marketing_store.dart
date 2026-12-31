@@ -289,6 +289,9 @@ class MarketingStore extends ChangeNotifier {
         'campaignId': ?query.campaignId,
         'limit': pageSize,
         'before': ?before,
+        // A server that does not know it sends older receipts too: they are
+        // dropped below.
+        'since': ?from?.toIso8601String(),
       });
       var passed = false;
       for (final json in answer['receipts'] as List) {

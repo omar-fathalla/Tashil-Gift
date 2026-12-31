@@ -234,6 +234,9 @@ async function receipts(db, ctx) {
   const limit = Math.min(MAX_PAGE, Math.max(MIN_PAGE, Math.floor(Number(data.limit)) || PAGE));
   const before = dateOf(data.before);
   if (data.before && !before) throw new HttpsError("invalid-argument", "before is not a date.");
+  // TAG-394: the first moment of the day the app shows. Older apps do not send it.
+  const since = dateOf(data.since);
+  if (data.since && !since) throw new HttpsError("invalid-argument", "since is not a date.");
   const events = data.campaignId
     ? [await openCampaign(db, data, ctx)]
     : (await readShownEvents(db, now)).filter((e) => runsIn(e.data, group, directory));
@@ -244,7 +247,7 @@ async function receipts(db, ctx) {
   let floor = 0;
   await Promise.all(events.map(async ({ id: campaignId, data: ev }) => {
     const branch = branchIn(ev, group, directory);
-    const { lists, complete } = await readBranchReceipts({ db, campaignId, branch, limit, before });
+    const { lists, complete } = await readBranchReceipts({ db, campaignId, branch, limit, before, since });
     if (!complete) throw new HttpsError("unavailable", "Receipts could not be read in order.");
     for (const docs of lists) {
       if (docs.length > limit) floor = Math.max(floor, toMillis(docs[docs.length - 1].get("timestamp")) ?? 0);
