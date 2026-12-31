@@ -50,12 +50,21 @@ Future<void> activateFirebaseAppCheck({FirebaseApp? app}) async {
   }
 }
 
-/// TAG-240: the environment decides, not the build mode. A dev build is
-/// installed outside Google Play, where Play Integrity gives no token, so any
-/// dev build uses the debug provider (its token must first be registered in
-/// the tashil-gift-dev console). Production never does, even in a debug build.
-AndroidAppCheckProvider androidAppCheckProvider({bool isDev = kIsDevEnv}) =>
-    isDev
+/// TAG-404: `--dart-define=DEV_APP_CHECK=play_integrity` makes the client demo
+/// build of dev: any genuine Android phone may use it, with no registration.
+/// tashil-gift-dev accepts apps from outside Google Play for it. Production
+/// never reads this value.
+const bool kDevPlayIntegrity =
+    kIsDevEnv && String.fromEnvironment('DEV_APP_CHECK') == 'play_integrity';
+
+/// TAG-240: the environment decides, not the build mode. A dev build uses the
+/// debug provider (its token must first be registered in the tashil-gift-dev
+/// console), except the demo build, see [kDevPlayIntegrity]. Production always
+/// uses Play Integrity, even in a debug build.
+AndroidAppCheckProvider androidAppCheckProvider({
+  bool isDev = kIsDevEnv,
+  bool devPlayIntegrity = kDevPlayIntegrity,
+}) => isDev && !devPlayIntegrity
     ? const AndroidDebugProvider()
     : const AndroidPlayIntegrityProvider();
 
