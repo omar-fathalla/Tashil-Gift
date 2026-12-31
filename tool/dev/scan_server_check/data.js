@@ -23,7 +23,8 @@ const { ean, itemsOf } = (() => {
 
 const BIG = { slug: "scan8000", name: "شركة 8000 صنف (DEV)", eventId: "dev-scan-big", items: 8000, offered: 8000 };
 const SMALL = { slug: "scansmall", name: "شركة تجربة الفحص (DEV)", eventId: "dev-scan-small", items: 20, offered: 15 };
-/** The misread name on receipt 604; its item is SMALL's first. */
-const MISREAD = "كلوبر تاجا نوشى";
+/** The misread name on receipt 604; its item is SMALL's first. It starts with the
+ *  item's brand: the reading leaves out a line of a brand it does not know. */
+const MISREAD = "دوريتوس فوط بالبندق 400جم";
 
 module.exports = { ean, itemsOf, BIG, SMALL, MISREAD };
