@@ -27,6 +27,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../../../core/config/app_env.dart';
 import '../../../core/services/e2e_semantics.dart';
 import '../../../core/services/synthetic_receipt_fixture.dart';
 import '../../../core/services/firebase_service.dart';
@@ -44,13 +45,16 @@ import 'package:firebase_auth/firebase_auth.dart' show User;
 import '../../../core/services/ai_product_discovery_service.dart';
 import '../../../core/services/chain_products_intelligence_service.dart';
 import '../../../core/services/company_products_service.dart';
+import '../../../core/services/branch_device_copy.dart';
 import '../../../core/services/campaign_rule_catalog.dart';
 import '../../../core/services/reading_product_names.dart';
 import '../../../core/services/company_catalog_cache.dart';
+import '../../../core/services/server_catalog_summary_cache.dart';
 import '../../../core/services/server_receipt_catalog.dart';
 import '../../../core/services/retail_chains_service.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import '../../../core/services/firebase_scope.dart';
+import '../../../core/utils/receipt_engine_prep.dart';
 import '../../../core/utils/web_image_resizer.dart';
 import '../../../core/utils/arabic_numbers_utils.dart';
 import '../../../core/utils/slug_utils.dart';
@@ -305,12 +309,19 @@ class _ClientReceiptUploadScreenState
   // the scan sends these exact bytes instead of preparing the image again.
   final Map<String, Future<WebResizedImage?>> _receiptPrepFutures = {};
 
+  /// TAG-301: the app's own images, started when each photo is taken.
+  late final ReceiptPrepQueue? _appPrep = widget.appHost == null || kIsWeb
+      ? null
+      : ReceiptPrepQueue();
+
   void _clearReceiptPrep() {
     _receiptPreviewBytes.clear();
     _receiptPrepFutures.clear();
+    _appPrep?.clear();
   }
 
   Future<void> _preparePreviewBytes(String path, Uint8List raw) async {
+    unawaited(_appPrep?.start(path, raw));
     if (!kIsWeb) return;
     try {
       final web = await (_receiptPrepFutures[path] ??= resizeReceiptInBrowser(
@@ -1115,11 +1126,129 @@ class _ClientReceiptUploadScreenState
           branchNames: primary.branchNames,
         );
       }
+      return _campaignBranches(svc, scope);
+    });
+  }
+
+  /// TAG-301: in the app a server answer is noted, so the copy Firestore
+  /// keeps on the phone can stand in for a slow server later.
+  late final BranchDeviceCopy? _branchCopy = widget.appHost == null
+      ? null
+      : BranchDeviceCopy();
+
+  Future<List<BranchModel>> _campaignBranches(
+    RetailChainsService svc,
+    CampaignBranchScope scope,
+  ) async {
+    final copy = _branchCopy;
+    if (copy == null) {
       return svc.getCampaignBranches(
         branchIds: scope.branchIds,
         retailChainId: scope.chainIdsJoined,
       );
-    });
+    }
+    var fromPhone = false;
+    final list = await svc.campaignBranchesFrom(
+      Source.serverAndCache,
+      branchIds: scope.branchIds,
+      retailChainId: scope.chainIdsJoined,
+      onPhoneCopy: () => fromPhone = true,
+    );
+    if (!fromPhone) unawaited(copy.answered(scope.cacheKey, list));
+    return list;
+  }
+
+  /// The phone's own branches when the server takes longer than 1.5 seconds;
+  /// null when it answered in time or the copy must not be used.
+  Future<List<BranchModel>?> _branchesOfSlowServer(
+    CampaignBranchScope scope,
+    EventModel primary,
+  ) async {
+    final copy = _branchCopy;
+    if (copy == null || scope.usesEventFallback) return null;
+    try {
+      await _loadCampaignBranches(
+        scope,
+        primary,
+      ).timeout(const Duration(milliseconds: 1500));
+      return null;
+    } on TimeoutException {
+      return copy.read(
+        scope.cacheKey,
+        () => ref
+            .read(retailChainsServiceProvider)
+            .campaignBranchesFrom(
+              Source.cache,
+              branchIds: scope.branchIds,
+              retailChainId: scope.chainIdsJoined,
+            ),
+      );
+    } catch (_) {
+      return null; // The scan's own attempts report it.
+    }
+  }
+
+  /// TAG-301: the rest of what a scan asks for once per campaign.
+  void _warmScan(List<EventModel> events, EventModel primary, bool multi) {
+    if (widget.appHost == null) return;
+    for (final event in events) {
+      if (!event.contentInfo.needsLoad || !_warmedContent.add(event.id)) {
+        continue;
+      }
+      unawaited(
+        CampaignContentRepository(ref.read(firestoreProvider))
+            .hydrate(event)
+            .then<void>((_) {}, onError: (Object e) {
+              debugPrint('Campaign content preload failed: $e');
+            })
+            .whenComplete(() => _warmedContent.remove(event.id)),
+      );
+    }
+    if (_scanRuleCatalog(events, primary, multi).usesRules) return;
+    try {
+      unawaited(_catalogSummary(ServerReceiptCatalog.firebase(), primary.id));
+    } catch (e) {
+      debugPrint('Catalog size preload unavailable: $e');
+    }
+  }
+
+  /// TAG-301: where the time of a scan goes, in the dev app's log only. No
+  /// receipt or customer data.
+  final Stopwatch _scanWatch = Stopwatch();
+
+  void _logScanTime(String done) {
+    if (!kIsDevEnv || widget.appHost == null) return;
+    debugPrint('[RepScanTime] $done at ${_scanWatch.elapsedMilliseconds} ms');
+  }
+
+  /// Campaigns whose content is loading ahead right now.
+  final Set<String> _warmedContent = {};
+
+  Future<ServerCatalogResult> _catalogSummary(
+    ServerReceiptCatalog catalog,
+    String eventId,
+  ) => widget.appHost == null
+      ? catalog.summary(eventId)
+      : ServerCatalogSummaryCache.load(eventId, () => catalog.summary(eventId));
+
+  CampaignRuleCatalog _scanRuleCatalog(
+    List<EventModel> events,
+    EventModel active,
+    bool multi,
+  ) => multi
+      ? CampaignRuleCatalog.fromCampaigns([
+          for (final ev in events) ev.promotionalRules,
+        ])
+      : CampaignRuleCatalog.fromRules(active.promotionalRules);
+
+  /// TAG-301: the session and the device check start with the camera, so they
+  /// are ready at the scan, which still checks both.
+  Future<void>? _sessionAhead;
+
+  void _checkAhead() {
+    if (widget.appHost == null || widget.isPortalPreview) return;
+    _sessionAhead = _restoreRepSession();
+    unawaited(_checkDevice());
   }
 
   /// TAG-164: start loading the branches the next scan will use as soon as
@@ -1135,6 +1264,7 @@ class _ClientReceiptUploadScreenState
     final events = multi && _availableCompanyEvents.isNotEmpty
         ? _availableCompanyEvents
         : <EventModel>[active];
+    _warmScan(events, active, multi);
     try {
       unawaited(_loadCampaignBranches(
           CampaignBranchScope.fromEvents(events, primary: active), active)
@@ -2104,6 +2234,7 @@ class _ClientReceiptUploadScreenState
     if (mayUpdate && !append && await _updateInsteadOfPicking()) return;
     if (!mounted) return;
     _pickingImage = true;
+    _checkAhead();
     try {
       await _cameraRecovery?.opening(
         slug: widget.companySlug,
@@ -2233,6 +2364,7 @@ class _ClientReceiptUploadScreenState
           _receiptImageBytes.remove(removed.path);
           _receiptPreviewBytes.remove(removed.path);
           _receiptPrepFutures.remove(removed.path);
+          _appPrep?.remove(removed.path);
         }
         if (_selectedPreviewIndex >= _receiptImages.length) {
           _selectedPreviewIndex = math.max(0, _receiptImages.length - 1);
@@ -2341,6 +2473,7 @@ class _ClientReceiptUploadScreenState
   ) => ReceiptImageCalibrator.reusePreparedOrCalibrate(
     raw,
     prepared: kIsWeb ? _receiptPrepFutures[path] : null,
+    ready: _appPrep?.start(path, raw),
   );
 
   Future<void> _submitAndValidateReceiptImpl({
@@ -2349,6 +2482,9 @@ class _ClientReceiptUploadScreenState
     if (widget.isPortalPreview) return; // TAG-92: no receipt writes in preview.
     final run = ReceiptRunState(step: ReceiptSaveStep.session);
     _run = run;
+    _scanWatch
+      ..reset()
+      ..start();
     if (_receiptImages.isEmpty) {
       _showIssue(ReceiptIssueKind.noImage);
       return;
@@ -2385,6 +2521,8 @@ class _ClientReceiptUploadScreenState
       // the tap was taken.
       await _waitForLoaderFrame();
       // 2.0.148: make sure this tab still holds an anonymous rep session.
+      await _sessionAhead;
+      _sessionAhead = null;
       await _restoreRepSession();
       // 1. Check event active dates if single focused campaign mode
       if (!isMultiScan && _activeEvent != null) {
@@ -2432,6 +2570,7 @@ class _ClientReceiptUploadScreenState
         _showDeviceCheckIssue(run);
         return;
       }
+      _logScanTime('session and device');
 
       final firestore = ref.read(firestoreProvider);
       final aiService = ref.read(aiReceiptServiceProvider);
@@ -2500,9 +2639,14 @@ class _ClientReceiptUploadScreenState
       String branchLoadStatus = 'ok';
       String branchLoadError = '';
       int branchLoadAttempts = 0;
-      final branchLoadSource = CampaignBranchCache.sourceFor(branchScope.cacheKey);
+      String branchLoadSource = CampaignBranchCache.sourceFor(branchScope.cacheKey);
       final branchLoadWatch = Stopwatch()..start();
       Future<List<BranchModel>> loadBranches() async {
+        final phone = await _branchesOfSlowServer(branchScope, primaryTargetEvent);
+        if (phone != null) {
+          branchLoadSource = 'device';
+          return phone;
+        }
         for (int attempt = 1; attempt <= 2; attempt++) {
           branchLoadAttempts = attempt;
           try {
@@ -2536,11 +2680,11 @@ class _ClientReceiptUploadScreenState
       final List<PromotionalRuleItem> scanRules = isMultiScan
           ? [for (final ev in scanEvents) ...ev.promotionalRules]
           : _activeEvent!.promotionalRules;
-      final ruleCatalog = isMultiScan
-          ? CampaignRuleCatalog.fromCampaigns([
-              for (final ev in scanEvents) ev.promotionalRules,
-            ])
-          : CampaignRuleCatalog.fromRules(scanRules);
+      final ruleCatalog = _scanRuleCatalog(
+        scanEvents,
+        _activeEvent ?? primaryTargetEvent,
+        isMultiScan,
+      );
       // «المبلغ المؤهل»: plain lists are usable now. Set-backed and «all
       // company except» rules are filled in after the members of this
       // receipt's lines are loaded (TAG-160), so a failed load or an older
@@ -2557,8 +2701,9 @@ class _ClientReceiptUploadScreenState
       // name (functions/receipt_catalog.js).
       final ServerReceiptCatalog? serverCatalog =
           ruleCatalog.usesRules ? null : ServerReceiptCatalog.firebase();
-      final Future<ServerCatalogResult>? productsFuture =
-          serverCatalog?.summary(primaryTargetEvent.id);
+      final Future<ServerCatalogResult>? productsFuture = serverCatalog == null
+          ? null
+          : _catalogSummary(serverCatalog, primaryTargetEvent.id);
       final branchesFuture = loadBranches();
       List<CompanyProductItem> catalogForPriceCheck = const [];
       if (productsFuture == null) {
@@ -2583,6 +2728,7 @@ class _ClientReceiptUploadScreenState
           if (ruleCatalog.ruleId.isNotEmpty) 'rules_rule': ruleCatalog.ruleId,
         };
         final summary = await productsFuture;
+        _logScanTime('catalog size');
         registeredProductCount = summary.count;
         registeredBarcodes = [
           for (final item in summary.items) '${item.productName} (${item.barcode})',
@@ -2616,6 +2762,7 @@ class _ClientReceiptUploadScreenState
       }
       chainBranches = await branchesFuture;
       branchLoadWatch.stop();
+      _logScanTime('branches ($branchLoadSource)');
       _lastBranchLoad = {
         'status': branchLoadStatus,
         'source': branchLoadSource,
@@ -2637,6 +2784,7 @@ class _ClientReceiptUploadScreenState
       final EventModel? contentActive = _activeEvent == null
           ? null
           : await contentRepo.hydrate(_activeEvent!);
+      _logScanTime('campaign content');
 
       List<String> combinedRequiredProducts = [];
       List<PromotionalRuleItem> combinedPromotionalRules = [];
@@ -2718,6 +2866,7 @@ class _ClientReceiptUploadScreenState
 
       // Step 2: Calibrate additional parts if present
       final addCalibs = await addCalibsFuture;
+      _logScanTime('photo (${primaryCalib.duration.inMilliseconds} ms of work)');
       final List<Uint8List> additionalBytesList = [
         for (final c in addCalibs) c.bytes,
       ];
@@ -2802,6 +2951,7 @@ class _ClientReceiptUploadScreenState
       final firstScanWatch = Stopwatch()..start();
       var result = await analyze();
       firstScanWatch.stop();
+      _logScanTime('read');
 
       // 2.0.171 (A): target lines priced far from the catalog reference get
       // ONE focused fresh re-read; the re-read is used only if it fixed them.
@@ -2943,6 +3093,12 @@ class _ClientReceiptUploadScreenState
         );
         result = kept;
         _lastSecondRead = log;
+      }
+
+      // TAG-301: a branch that is not in the campaign may come from an old
+      // copy, so the next scan waits for the server.
+      if (branchLoadSource == 'device' && !result.isBranchMatched) {
+        unawaited(_branchCopy?.distrust(branchScope.cacheKey));
       }
 
       if (widget.appHost != null && result.isValid && !_lastCatalogFailed && mounted) {
@@ -3771,6 +3927,7 @@ class _ClientReceiptUploadScreenState
           await _savePendingPhotos(photos, transactionRef, receiptNumber);
         }
         run.step = ReceiptSaveStep.after;
+        _logScanTime('saved');
       } catch (e) {
         final ackLost = ReceiptDeduplicationHelper.isSaveAckLost(e);
         final denied = e is FirebaseException &&
