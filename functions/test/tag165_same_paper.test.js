@@ -268,11 +268,11 @@ async function readsOf(db, fn) {
 const COMBINED = Array.from({ length: 10 }, (_, i) => String(7001 + i)).join(" + ");
 
 test("reads: one receipt", async () => {
-  assert.strictEqual(await readsOf2(FULL), 1 + 3, "full: lock, short, partial, read backwards");
-  assert.strictEqual(await readsOf2(SHORT), 1 + 60, "short: lock and one id per till");
+  assert.strictEqual(await readsOf2(FULL), 1 + 4, "full: lock, short, partial, read backwards, Trans:short");
+  assert.strictEqual(await readsOf2(SHORT), 1 + 61, "short: lock and one id per till, Trans:short");
   assert.strictEqual(await readsOf2(SHORT, { exactDocId: true }), 0, "the second look does not search again");
   const db = setup([receipt(SHORT)]);
-  assert.strictEqual(await readsOf(db, () => claim(db, SHORT)), 1 + 60, "claim");
+  assert.strictEqual(await readsOf(db, () => claim(db, SHORT)), 1 + 61, "claim");
 });
 async function readsOf2(number, extra) {
   const db = setup([]);
@@ -289,9 +289,9 @@ test("reads: «كل العروض» with 12 campaigns is capped and skips other b
   const events = (n, extra) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`E${i}`, event(extra)]));
   const multi = { campaignId: null, isMultiScan: true };
   const run = (ev, number) => { const db = setup([], ev); return readsOf(db, () => check(db, number, multi)); };
-  assert.strictEqual(await run(events(12), SHORT), 10 * (1 + 60));
+  assert.strictEqual(await run(events(12), SHORT), 10 * (1 + 60), "600 reads shared by 10 campaigns");
   assert.strictEqual(await run(events(12), COMBINED), 10 * (10 + 60));
   const elsewhere = { branchIds: ["chain_305"], allocatedPrizes: [row("chain_305")] };
   assert.strictEqual(await run({ ...events(9, elsewhere), F: event() }, SHORT), 1 + 60);
-  assert.strictEqual(await run(events(2, { ...elsewhere, isAllBranches: true }), SHORT), 2 * (1 + 60), "all branches: not skipped");
+  assert.strictEqual(await run(events(2, { ...elsewhere, isAllBranches: true }), SHORT), 2 * (1 + 61), "all branches: not skipped");
 });

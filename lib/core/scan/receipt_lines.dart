@@ -7,6 +7,7 @@
 library;
 
 import '../services/catalog_barcode_fill.dart';
+import '../utils/receipt_numbers.dart';
 import '../utils/receipt_print_time.dart';
 
 class ExtractedProductItem {
@@ -754,7 +755,8 @@ class AiReceiptAnalysisResult {
 
     return AiReceiptAnalysisResult(
       isValid: json['isValid'] ?? false,
-      receiptNumber: json['receiptNumber']?.toString() ?? '',
+      // TAG-398: "Trans:203" is saved and checked as 203.
+      receiptNumber: ReceiptNumbers.withoutLabel(json['receiptNumber']?.toString() ?? ''),
       targetCompanyTotal:
           (json['targetCompanyTotal'] as num?)?.toDouble() ?? 0.0,
       receiptDate: json['receiptDate']?.toString() ?? '',
