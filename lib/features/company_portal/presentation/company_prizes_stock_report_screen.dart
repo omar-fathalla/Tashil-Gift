@@ -23,6 +23,7 @@ import '../../admin/domain/company_gift_model.dart';
 import '../../../core/utils/file_download_helper.dart';
 import '../../../core/widgets/portal_screen_header_card.dart';
 import '../../../core/widgets/report_scope_line.dart';
+import '../domain/daily_summary.dart';
 import '../domain/gift_stock_report.dart';
 export '../domain/gift_stock_report.dart' show AggregatedGiftStock;
 import '../domain/portal_branch_filter.dart';
@@ -170,6 +171,16 @@ class _CompanyPrizesStockReportScreenState
     );
   }
 
+  /// TAG-377: the campaign whose ready totals can replace its receipts.
+  DailySummaryScope? get _summaryScope => DailySummary.scope(widget.lockedCompanySlug, _selectedEventId);
+
+  /// The gifts handed out are read from the server's ready totals.
+  bool _fromSummary = false;
+
+  /// The view by campaign and day counts by the moment of the claim, which the
+  /// totals do not have: it reads the receipts, only while it is open.
+  bool get _needsReceipts => _viewMode == 2;
+
   void _openQueries(FirebaseFirestore db, String slug) {
     final source = ref.read(liveQuerySourceProvider);
     final company = widget.lockedCompanySlug.trim();
@@ -188,6 +199,10 @@ class _CompanyPrizesStockReportScreenState
       events = events.where(FieldPath.documentId, isEqualTo: widget.lockedEventId!.trim());
     }
 
+    final summary = _summaryScope;
+    final ready = summary == null ? const AsyncData(false) : ref.watch(dailySummaryReadyProvider(summary));
+    _fromSummary = ready.value ?? false;
+
     _queries
       ..open(
         'events',
@@ -200,13 +215,28 @@ class _CompanyPrizesStockReportScreenState
         source,
         db.collection('company_gifts').where('companySlug', isEqualTo: slug),
         cacheKey: 'stock/gifts/$slug',
-      )
-      ..open(
+      );
+    if (_fromSummary) {
+      _queries.open(
+        'summary',
+        source,
+        DailySummary.query(db, summary!),
+        cacheKey: 'stock/summary/${summary.companySlug}:${summary.campaignId}',
+      );
+    } else {
+      _queries.close('summary');
+    }
+    if (_fromSummary ? _needsReceipts : ready.hasValue || ready.hasError) {
+      _queries.open(
         'receipts',
         source,
         receipts,
         cacheKey: 'stock/receipts/$company:${oneCampaign ? eventId : ''}',
       );
+    } else {
+      // Not needed, or not known yet; another campaign's must not be read as this one's.
+      _queries.close('receipts');
+    }
   }
 
   Future<void> _pickDate(BuildContext context) async {
@@ -1715,7 +1745,12 @@ class _CompanyPrizesStockReportScreenState
 
 
   @override
-  Widget build(BuildContext context) => paced(context, () => _compute(context));
+  Widget build(BuildContext context) {
+    // Out of [paced]: a hidden screen does not compute, and keeps the answer.
+    final summary = _summaryScope;
+    if (summary != null) ref.watch(dailySummaryReadyProvider(summary));
+    return paced(context, () => _compute(context));
+  }
 
   Widget _compute(BuildContext context) {
     final theme = Theme.of(context);
@@ -1791,13 +1826,18 @@ class _CompanyPrizesStockReportScreenState
         isMobile: isMobile,
         companyEvents: const [],
         masterGifts: const [],
-        transactionDocs: const [],
+        given: const [],
+        receipts: const [],
       );
     }
 
     final slug = widget.lockedCompanySlug.toLowerCase().trim();
     _openQueries(firestore, slug);
-    if (!_queries.hasAll) return LiveQueriesPlaceholder(queries: _queries);
+    if (_queries.docs('events') == null ||
+        _queries.docs('gifts') == null ||
+        _queries.docs(_fromSummary ? 'summary' : 'receipts') == null) {
+      return LiveQueriesPlaceholder(queries: _queries);
+    }
 
     final allEventDocs = _queries.docs('events') ?? const <QueryDocumentSnapshot>[];
     if (_campaign.isDeleted(
@@ -1842,9 +1882,15 @@ class _CompanyPrizesStockReportScreenState
         .whereType<CompanyGiftModel>()
         .toList();
 
-    // Live receipts, to check the claimed gifts against them.
-    final allDocs = _queries.docs('receipts') ?? const <QueryDocumentSnapshot>[];
-    final transactionDocs = GiftStockReport.receiptsOf(allDocs, slug: slug, events: scopedEvents);
+    // What the claimed gifts are checked against: the ready totals, or the receipts.
+    final receiptDocs = _queries.docs('receipts');
+    final receipts = receiptDocs == null
+        ? null
+        : [
+            for (final d in GiftStockReport.receiptsOf(receiptDocs, slug: slug, events: scopedEvents))
+              d.data() as Map<String, dynamic>? ?? const <String, dynamic>{},
+          ];
+    final rows = _fromSummary ? DailySummary.rows(_queries.docs('summary')!) : null;
     return _buildAnalyzedView(
       context: context,
       colorScheme: colorScheme,
@@ -1854,7 +1900,9 @@ class _CompanyPrizesStockReportScreenState
       isMobile: isMobile,
       companyEvents: scopedEvents,
       masterGifts: masterGifts,
-      transactionDocs: transactionDocs,
+      given: rows == null ? receipts! : [for (final r in rows) r.asReceipt],
+      rows: rows,
+      receipts: receipts,
     );
   }
 
@@ -1878,13 +1926,21 @@ class _CompanyPrizesStockReportScreenState
     required bool isMobile,
     required List<EventModel> companyEvents,
     required List<CompanyGiftModel> masterGifts,
-    required List<QueryDocumentSnapshot> transactionDocs,
+
+    /// The receipts, or the ready totals shaped like them.
+    required List<Map<String, dynamic>> given,
+
+    /// The ready totals, when [given] is made of them.
+    List<DailySummaryRow>? rows,
+
+    /// Null while they are not loaded.
+    required List<Map<String, dynamic>>? receipts,
   }) {
     final numbers = GiftStockReport.compute(
-      dataOf: (d) => d.data() as Map<String, dynamic>? ?? const {},
+      dataOf: (d) => d,
       companyEvents: companyEvents,
       masterGifts: masterGifts,
-      transactionDocs: transactionDocs,
+      transactionDocs: given,
       eventId: _selectedEventId,
       portalBranch: _portalBranch,
       sharedIndex: _indexFor(companyEvents),
@@ -1895,11 +1951,12 @@ class _CompanyPrizesStockReportScreenState
     if (_portalBranch != null) _selectedBranch = null;
     final allCompanyEvents = numbers.allEvents;
     final filteredEvents = numbers.filteredEvents;
-    transactionDocs = numbers.receipts;
     final branchMissing = numbers.branchMissing;
     final sharedStock = numbers.sharedStock;
-    final unknownBranch = numbers.unknownBranch;
-    final unknownBranchAccepted = numbers.unknownBranchAccepted;
+    // One row of the totals stands for many receipts.
+    final unknownRows = rows == null || _portalBranch == null ? null : DailySummary.split(rows, _portalBranch!);
+    final unknownBranch = unknownRows?.unknown ?? numbers.unknownBranch;
+    final unknownBranchAccepted = unknownRows?.unknownAccepted ?? numbers.unknownBranchAccepted;
     // 4. Filter by search query & stock status
     List<AggregatedGiftStock> allGiftsList = List.of(numbers.gifts);
 
@@ -2111,6 +2168,8 @@ class _CompanyPrizesStockReportScreenState
                 else if (_viewMode == 1) ...[
                   if (branchCards.isEmpty) _buildEmptyState(colorScheme: colorScheme, strings: strings),
                 ]
+                else if (receipts == null)
+                  LiveQueriesPlaceholder(queries: _queries)
                 else
                   _buildCampaignBreakdownView(
                     colorScheme: colorScheme,
@@ -2120,7 +2179,9 @@ class _CompanyPrizesStockReportScreenState
                     isMobile: isMobile,
                     filteredEvents: filteredEvents,
                     masterGifts: masterGifts,
-                    transactionDocs: transactionDocs,
+                    receipts: rows == null
+                        ? numbers.receipts
+                        : _portalBranch?.splitBy(receipts, (d) => d).mine ?? receipts,
                   ),
                 ],
               ],
@@ -4602,7 +4663,7 @@ class _CompanyPrizesStockReportScreenState
     required bool isMobile,
     required List<EventModel> filteredEvents,
     required List<CompanyGiftModel> masterGifts,
-    required List<QueryDocumentSnapshot> transactionDocs,
+    required List<Map<String, dynamic>> receipts,
   }) {
     final validEvents = filteredEvents.where((e) {
       if (_searchQuery.isEmpty) return true;
@@ -4624,8 +4685,7 @@ class _CompanyPrizesStockReportScreenState
     double overallVouchersOnDate = 0.0;
     int overallInvoicesOnDate = 0;
 
-    for (final doc in transactionDocs) {
-      final data = doc.data() as Map<String, dynamic>? ?? {};
+    for (final data in receipts) {
       final eventId = (data['event_id'] ?? data['campaignId'] ?? data['campaign_id'] ?? '').toString();
       final matchesEv = validEvents.any((e) => e.id == eventId);
       if (!matchesEv && eventId.isNotEmpty) continue;
@@ -4719,7 +4779,7 @@ class _CompanyPrizesStockReportScreenState
             isMobile: isMobile,
             event: event,
             masterGifts: masterGifts,
-            transactionDocs: transactionDocs,
+            receipts: receipts,
           ),
       ],
     );
@@ -4733,7 +4793,7 @@ class _CompanyPrizesStockReportScreenState
     required bool isMobile,
     required EventModel event,
     required List<CompanyGiftModel> masterGifts,
-    required List<QueryDocumentSnapshot> transactionDocs,
+    required List<Map<String, dynamic>> receipts,
   }) {
     // 1. Calculate campaign duration in days
     final startDate = event.startDate;
@@ -4754,8 +4814,7 @@ class _CompanyPrizesStockReportScreenState
     double campaignVouchersValueOnDate = 0.0;
 
     final branchIndex = _sharedIndex ?? PortalBranchIndex.build([event]);
-    for (final doc in transactionDocs) {
-      final data = doc.data() as Map<String, dynamic>? ?? {};
+    for (final data in receipts) {
       final tCampId = (data['campaignId'] ?? data['event_id'] ?? '').toString();
       if (tCampId.isNotEmpty && tCampId != event.id) continue;
       final receiptBranch = _portalBranch == null ? branchIndex.branchOf(data) : null;
