@@ -239,6 +239,7 @@ class _Line extends StatelessWidget {
           spacing: TashilSpacing.md,
           children: [
             Expanded(
+              flex: 2,
               child: Text(
                 label,
                 style: theme.textTheme.bodyMedium?.copyWith(
@@ -246,7 +247,9 @@ class _Line extends StatelessWidget {
                 ),
               ),
             ),
+            // Wide enough for a day with its time on one line.
             Expanded(
+              flex: 3,
               child: Text(
                 value,
                 textAlign: TextAlign.end,
