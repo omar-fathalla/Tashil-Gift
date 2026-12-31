@@ -7,6 +7,7 @@ import 'dart:ui' as ui;
 import 'package:al_mraay/core/localization/locale_provider.dart';
 import 'package:al_mraay/core/services/e2e_semantics.dart';
 import 'package:al_mraay/core/services/firebase_service.dart';
+import 'package:al_mraay/core/utils/cairo_day.dart';
 import 'package:al_mraay/features/app_account/domain/account_backend.dart';
 import 'package:al_mraay/features/app_account/domain/account_controller.dart';
 import 'package:al_mraay/features/app_account/domain/account_models.dart';
@@ -73,6 +74,9 @@ class _Backend implements AccountBackend {
     'b2': [_receipt('r9', '9/1/300', 'noor', total: 99)],
   };
   int pageSize = 50;
+
+  /// A server from before TAG-394.
+  bool ignoresSince = false;
 
   /// Campaigns that left the branch.
   final gone = <String>{};
@@ -181,13 +185,18 @@ class _Backend implements AccountBackend {
         final before = data['before'] == null
             ? null
             : DateTime.parse(data['before']! as String);
+        final since = data['since'] == null || ignoresSince
+            ? null
+            : DateTime.parse(data['since']! as String);
         final all = [
           for (final r in receipts[branch]!)
             if (data['campaignId'] == null ||
                 r['campaignId'] == data['campaignId'])
               if (before == null ||
                   !DateTime.parse(r['timestamp']! as String).isAfter(before))
-                r,
+                if (since == null ||
+                    !DateTime.parse(r['timestamp']! as String).isBefore(since))
+                  r,
         ];
         final page = all.take(pageSize).toList();
         final more = all.length > page.length;
@@ -522,16 +531,14 @@ void main() {
       expect(_in(_campaignCard('off'), 'واقفة'), findsOneWidget);
     });
 
-    testWidgets('a tap opens its balance and its receipts of every day', (
-      t,
-    ) async {
+    testWidgets('a tap opens its balance and its receipts of today', (t) async {
       final backend = _Backend();
       await _enter(t, backend);
       await _tap(t, _campaignCard('noor'));
       expect(_receiptCard('r1'), findsOneWidget);
       expect(_receiptCard('r2'), findsNothing);
       expect(backend.asked.last['campaignId'], 'noor');
-      expect(backend.asked.last.containsKey('before'), isFalse);
+      expect(backend.asked.last, contains('since'));
       // The gifts of this campaign only, above its receipts.
       expect(find.byType(MarketingCampaignPage), findsOneWidget);
       expect(find.byType(MarketingStockCard), findsOneWidget);
@@ -618,6 +625,75 @@ void main() {
       expect(_receiptCard('r1'), findsNothing);
     });
 
+    for (final oldServer in [false, true]) {
+      testWidgets('TAG-394: a running campaign opens on today'
+          '${oldServer ? ' (older server)' : ''}', (t) async {
+        final now = DateTime.now();
+        final backend = _Backend()..ignoresSince = oldServer;
+        backend.receipts['b1'] = [
+          _receipt('now', '1/1/211', 'noor', at: now),
+          for (var i = 2; i < 12; i++)
+            _receipt(
+              'd$i',
+              '$i/1/211',
+              'noor',
+              at: now.subtract(Duration(days: i)),
+            ),
+        ];
+        await _enter(t, backend);
+        await _tap(t, _campaignCard('noor'));
+        expect(_receiptCard('now'), findsOneWidget);
+        expect(_receiptCard('d2'), findsNothing);
+        expect(_key(E2eIds.marketingOlder), findsNothing);
+        final store = ProviderScope.containerOf(
+          t.element(find.byType(MarketingCampaignPage)),
+        ).read(marketingStoreProvider);
+        final day = store.today;
+        final ask = backend.asked.lastWhere((a) => a['action'] == 'receipts');
+        expect(
+          DateTime.parse(ask['since']! as String),
+          cairoStartOfDay(day.year, day.month, day.day),
+        );
+        expect(
+          DateTime.parse(ask['before']! as String),
+          cairoStartOfDay(
+            day.year,
+            day.month,
+            day.day + 1,
+          ).subtract(const Duration(milliseconds: 1)),
+        );
+        await _tap(t, _key(E2eIds.marketingPickDay));
+        await _tap(t, find.text('الكل').last);
+        expect(find.text('11 فاتورة'), findsOneWidget);
+        expect(
+          backend.asked.lastWhere((a) => a['action'] == 'receipts'),
+          isNot(anyOf(contains('since'), contains('before'))),
+        );
+      });
+    }
+
+    for (final id in ['old', 'off']) {
+      testWidgets('TAG-394: «$id» is over: opens on every day', (t) async {
+        final backend = _Backend();
+        backend.receipts['b1'] = [
+          _receipt(
+            'past',
+            '1/1/211',
+            id,
+            at: DateTime.now().subtract(const Duration(days: 20)),
+          ),
+        ];
+        await _enter(t, backend);
+        await _tap(t, find.text('المنتهية'));
+        await _tap(t, _campaignCard(id));
+        expect(_receiptCard('past'), findsOneWidget);
+        expect(
+          backend.asked.lastWhere((a) => a['action'] == 'receipts'),
+          isNot(contains('since')),
+        );
+      });
+    }
+
     testWidgets('back closes an open choice, not the app', (t) async {
       await _enter(t, _Backend());
       await _tap(t, _tab('receipts'));
@@ -643,6 +719,8 @@ void main() {
       ];
       await _enter(t, backend);
       await _tap(t, _campaignCard('noor'));
+      await _tap(t, _key(E2eIds.marketingPickDay));
+      await _tap(t, find.text('الكل').last);
       expect(find.text('+12 فاتورة'), findsOneWidget);
       await t.scrollUntilVisible(
         _key(E2eIds.marketingOlder),
