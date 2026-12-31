@@ -332,11 +332,11 @@ void main() {
         PromotionalRuleItem gifts(String gift) =>
             _rule(names: ['P1']).copyWith(linkedGifts: [LinkedGiftAllocation(giftId: 'g', giftName: gift)]);
         const size = Size(360, 2600);
-        await _show(t, _event(rule: gifts('Mug')), app: app, lang: lang, size: size, textScale: 1.3);
-        final oneLine = t.getSize(find.text('1 × Mug')).height;
+        await _show(t, _event(rule: gifts('Cup')), app: app, lang: lang, size: size, textScale: 1.3);
+        final oneLine = t.getSize(find.text('Cup')).height;
         await _show(t, _event(rule: gifts(name)), app: app, lang: lang, size: size, textScale: 1.3);
         expect(t.takeException(), isNull);
-        final text = find.text('1 × $name');
+        final text = find.text(name);
         final box = t.getRect(text);
         expect(box.left, greaterThanOrEqualTo(0));
         expect(box.right, lessThanOrEqualTo(360));
@@ -344,4 +344,46 @@ void main() {
       });
     }
   }
+
+  // TAG-381: gifts are list items, one under the other, never side by side.
+  // Numbers only where the customer gets every gift (a direct gift).
+  const names = ['Pen', 'Bag', 'Cup'];
+  PromotionalRuleItem giftRule({String? game, List<String> gifts = names}) => _rule(names: ['P1']).copyWith(
+        gameType: game,
+        linkedGifts: [
+          for (final n in gifts) LinkedGiftAllocation(giftId: n, giftName: n, quantity: n == 'Bag' ? 2 : 1),
+        ],
+      );
+  for (final app in [true, false]) {
+    for (final lang in ['ar', 'en']) {
+      for (final (game, direct) in [
+        (null, false),
+        ('wheel', false),
+        ('scratch', false),
+        ('chooseGift', false),
+        ('directGift', true),
+      ]) {
+        testWidgets('each gift has its own line (app: $app, $lang, $game)', (t) async {
+          await _show(t, _event(rule: giftRule(game: game)), app: app, lang: lang, size: const Size(393, 2600));
+          expect(t.takeException(), isNull);
+          final rows = [
+            for (final n in names) t.getRect(find.text(direct ? '${n == 'Bag' ? 2 : 1} × $n' : n)),
+          ];
+          expect(find.textContaining('×'), direct ? findsNWidgets(3) : findsNothing);
+          for (var i = 1; i < rows.length; i++) {
+            expect(rows[i].top, greaterThanOrEqualTo(rows[i - 1].bottom));
+            expect(
+              lang == 'ar' ? rows[i].right : rows[i].left,
+              moreOrLessEquals(lang == 'ar' ? rows[0].right : rows[0].left),
+            );
+          }
+        });
+      }
+    }
+  }
+
+  testWidgets('one gift named like the reward is written once', (t) async {
+    await _show(t, _event(rule: giftRule(gifts: ['Mug'])), app: true);
+    expect(find.text('Mug'), findsOneWidget);
+  });
 }

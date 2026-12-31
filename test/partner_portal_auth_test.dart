@@ -405,7 +405,7 @@ void main() {
         companySlug: '512',
         minimumSpend: 100.0,
         startDate: DateTime(2026, 1, 1),
-        endDate: DateTime(2026, 12, 31),
+        endDate: DateTime(2099, 12, 31),
         branchNames: const ['سموحة', 'سان ستيفانو'],
         allocatedPrizes: [
           AllocatedPrize(
@@ -469,7 +469,7 @@ void main() {
         companySlug: '512',
         minimumSpend: 100.0,
         startDate: DateTime(2026, 1, 1),
-        endDate: DateTime(2026, 12, 31),
+        endDate: DateTime(2099, 12, 31),
         hasCustomAgencyCredentials: true,
         customAgencyUsername: 'eid_ops',
         customAgencyPassword: 'Eid@2026',

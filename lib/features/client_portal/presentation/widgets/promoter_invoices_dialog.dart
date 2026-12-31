@@ -27,6 +27,7 @@ import '../../../../core/services/firebase_service.dart';
 import '../../../../core/services/live_data_freshness.dart';
 import '../../../../core/services/ai_receipt_service.dart';
 import '../../../../core/services/receipt_deduplication_helper.dart';
+import '../../../../core/services/receipt_save_failure.dart' show receiptErrorCode;
 import '../../../../core/services/accepted_copy_lookup.dart';
 import '../../../../core/services/company_products_service.dart';
 import '../../../../core/services/retail_chains_service.dart';
@@ -43,9 +44,12 @@ import '../../../admin/data/campaign_content_repository.dart';
 import '../../../admin/domain/event_model.dart';
 import '../../../company_portal/domain/portal_branch_filter.dart';
 import '../../domain/branch_history.dart';
+import '../../domain/branch_logs.dart';
+import '../../domain/receipt_items.dart';
 import '../../domain/rep_branch_store.dart';
 import '../../domain/staff_receipts.dart';
 import 'branch_first.dart';
+import 'receipt_items_view.dart';
 import '../../../admin/domain/retail_chain_model.dart';
 import '../../../games/presentation/choose_gift_screen.dart';
 import '../../../games/presentation/spin_the_wheel_screen.dart';
@@ -170,6 +174,13 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
   bool _olderFailed = false;
   Timer? _branchRefreshTimer;
 
+  /// TAG-383: the lists kept by the rep app; null on the web link.
+  late final BranchLogs? _logs = ref.read(branchLogsProvider);
+  AppLifecycleListener? _lifecycle;
+
+  /// The last refresh of [_history] failed.
+  bool _refreshFailed = false;
+
   bool get _isAnonymousRep {
     final user = ref.read(firebaseAuthProvider).currentUser;
     return user != null && user.isAnonymous;
@@ -189,10 +200,30 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
     } catch (e) {
       debugPrint('listBranchReceipts unavailable: $e');
       failed = true;
+      // The campaign was closed, or the branch left it: nothing saved is shown.
+      if (const {'permission-denied', 'not-found'}.contains(receiptErrorCode(e))) unawaited(_logs?.drop(history));
     }
+    if (identical(history, _history) && !older) _refreshFailed = failed;
     // A refresh that worked lets the older page be tried again.
     if (identical(history, _history) && (older || !failed)) _olderFailed = failed;
     if (mounted && identical(history, _history)) setState(() {});
+  }
+
+  /// TAG-383: the saved list first, then what the server has.
+  Future<void> _openHistory(BranchHistory history) async {
+    await _logs?.restore(history);
+    if (mounted && identical(history, _history)) setState(() {});
+    await _readHistory(history, history.refresh);
+  }
+
+  /// Every minute, on «حاول تاني», and when the phone is opened again.
+  void _refreshHistory({bool reopened = false}) {
+    final h = _history;
+    if (!mounted || h == null || h.branchName != _selectedBranch || h.isLoading) return;
+    if (reopened) h.reopened();
+    final read = _readHistory(h, h.refresh);
+    if (_logs != null) setState(() {}); // says that it is updating
+    unawaited(read);
   }
 
   void _loadOlder(BranchHistory history) {
@@ -229,18 +260,21 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
     if (b == null || b.isEmpty || !_isAnonymousRep || widget.event.id.isEmpty) return;
     var history = _history;
     if (history == null || history.branchName != b || history.campaignId != widget.event.id) {
-      history = _history = BranchHistory(
-        campaignId: widget.event.id,
-        branchName: b,
-        call: ref.read(branchReceiptsCallProvider),
-      );
-      _olderFailed = false;
+      final call = ref.read(branchReceiptsCallProvider);
+      history = _history = _logs?.open((
+            uid: ref.read(firebaseAuthProvider).currentUser?.uid ?? '',
+            companySlug: widget.event.companySlug.trim().toLowerCase(),
+            campaignId: widget.event.id,
+            branchName: b,
+          ), call) ??
+          BranchHistory(campaignId: widget.event.id, branchName: b, call: call);
+      _olderFailed = _refreshFailed = false;
       final h = history;
-      WidgetsBinding.instance.addPostFrameCallback((_) => _readHistory(h, h.refresh));
+      WidgetsBinding.instance.addPostFrameCallback((_) => _openHistory(h));
       return;
     }
     // A picked day older than the listed receipts: read back to it.
-    if (_oldestDayNeeded != null && _needsOlder(history) && !history.isLoading && !_olderFailed) {
+    if (_oldestDayNeeded != null && _needsOlder(history) && !history.isUnconfirmed && !history.isLoading && !_olderFailed) {
       final h = history;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && identical(h, _history)) _loadOlder(h);
@@ -260,10 +294,8 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
     }
     _scrollController.addListener(_onScroll);
     _searchController.addListener(_onSearchText);
-    _branchRefreshTimer = Timer.periodic(const Duration(seconds: 60), (_) {
-      final h = _history;
-      if (mounted && h != null && h.branchName == _selectedBranch && !h.isLoading) _readHistory(h, h.refresh);
-    });
+    _branchRefreshTimer = Timer.periodic(const Duration(seconds: 60), (_) => _refreshHistory());
+    if (_logs != null) _lifecycle = AppLifecycleListener(onResume: () => _refreshHistory(reopened: true));
   }
 
   @override
@@ -378,6 +410,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
   @override
   void dispose() {
     _branchRefreshTimer?.cancel();
+    _lifecycle?.dispose();
     _staff?.close();
     _searchController.dispose();
     _scrollController.removeListener(_onScroll);
@@ -528,6 +561,29 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
       _offersPin = false;
     });
     _snack(unpin ? strings.branchUnpinnedSuccess : '${strings.branchPinnedSuccess}: $branchName');
+  }
+
+  /// TAG-382: the items of the receipts opened in the app, by receipt.
+  final Map<String, ReceiptItems> _items = {};
+
+  /// Asked for once, the first time the card is opened, and again only when
+  /// the receipt itself changed.
+  ReceiptItems _itemsOf(String docId, Map<String, dynamic> data) {
+    final campaign = '${data['campaignId'] ?? ''}'.trim();
+    final branch = _selectedBranch;
+    final version = '$branch|${data['status']}|${data['target_company_total']}|${data['total_value']}';
+    final known = _items[docId];
+    if (known != null && known.version == version) return known;
+    final items = _items[docId] = ReceiptItems(
+      call: ref.read(branchReceiptsCallProvider),
+      campaignId: campaign.isEmpty ? widget.event.id : campaign,
+      branchName: branch,
+      receiptId: docId,
+      version: version,
+      savedLines: data['extracted_products'],
+    );
+    unawaited(items.load());
+    return items;
   }
 
   void _toggleExpand(String docId) {
@@ -761,9 +817,10 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
       stream: _invoicesStream,
       builder: (context, snapshot) {
         final cacheKey = widget.event.id.isNotEmpty ? widget.event.id : widget.event.companySlug;
-        final cachedInvoices = _cachedCampaignInvoices[cacheKey];
+        // The rep app keeps the branch's list itself, and wipes it (TAG-383).
+        final cachedInvoices = _logs == null ? _cachedCampaignInvoices[cacheKey] : null;
 
-        if (snapshot.hasError && (cachedInvoices == null || cachedInvoices.isEmpty)) {
+        if (snapshot.hasError && _shownHistory == null && (cachedInvoices == null || cachedInvoices.isEmpty)) {
           return _buildFrame(
             context: context,
             strings: strings,
@@ -781,16 +838,13 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
 
         // Stale-While-Revalidate: render immediately in 0ms!
         var campaignInvoices = cachedInvoices ?? const <Map<String, dynamic>>[];
-        if (snapshot.data case final data?) {
+        if (_logs != null) {
+          final own = snapshot.data;
           final history = _shownHistory?.rows ?? const <Map<String, dynamic>>[];
-          campaignInvoices = _cachedCampaignInvoices[cacheKey] = _parsed((data, history), () {
-            final ownIds = data.docs.map((d) => d.id).toSet();
-            return [
-              for (final doc in data.docs) MapEntry(doc.id, doc.data()),
-              for (final r in history)
-                if (!ownIds.contains((r['id'] ?? '').toString())) MapEntry((r['id'] ?? '').toString(), r),
-            ];
-          });
+          campaignInvoices = _parsed((own, history), () => _ownAndBranch(own, history));
+        } else if (snapshot.data case final data?) {
+          final history = _shownHistory?.rows ?? const <Map<String, dynamic>>[];
+          campaignInvoices = _cachedCampaignInvoices[cacheKey] = _parsed((data, history), () => _ownAndBranch(data, history));
         }
 
         return _buildLog(
@@ -804,6 +858,19 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
         );
       },
     );
+  }
+
+  static List<MapEntry<String, Map<String, dynamic>>> _ownAndBranch(
+    QuerySnapshot<Map<String, dynamic>>? own,
+    List<Map<String, dynamic>> history,
+  ) {
+    final docs = own?.docs ?? const [];
+    final ownIds = docs.map((d) => d.id).toSet();
+    return [
+      for (final doc in docs) MapEntry(doc.id, doc.data()),
+      for (final r in history)
+        if (!ownIds.contains((r['id'] ?? '').toString())) MapEntry((r['id'] ?? '').toString(), r),
+    ];
   }
 
   /// The campaign's branches as the event writes them.
@@ -971,8 +1038,24 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
       totalSales += val;
     }
 
+    // TAG-383: the branch's list in the rep app, and whether its numbers are
+    // known. A saved list with nothing on the picked days (a new day) is not a
+    // zero until the server says so.
+    final log = _logs != null && staff == null && _history?.branchName == _selectedBranch ? _history : null;
+    final unknown = log != null &&
+        (log.isLoaded ? inPeriod.isEmpty && !log.isCurrent : inPeriod.isEmpty || !_refreshFailed);
+
+    // Nothing to show: the error says it alone, with one button.
+    final nothing = unknown && inPeriod.isEmpty && _refreshFailed && !log.isLoading;
+
     final Widget list;
-    if (waiting && (campaignInvoices.isEmpty || (staff != null && filteredInvoices.isEmpty))) {
+    if (unknown && inPeriod.isEmpty) {
+      list = nothing
+          ? SliverToBoxAdapter(
+              child: _buildErrorState(context, strings, strings.repLogLoadFailed, onRetry: _refreshHistory),
+            )
+          : _loadingSliver;
+    } else if (waiting && (campaignInvoices.isEmpty || (staff != null && filteredInvoices.isEmpty))) {
       list = _loadingSliver;
     } else if (filteredInvoices.isEmpty) {
       list = SliverToBoxAdapter(child: _buildEmptyState(context, strings));
@@ -988,7 +1071,9 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
     }
 
     // A number that is not the whole number never looks like it.
-    final partial = staff != null && !staff.isAnswered;
+    final partial = unknown || (staff != null && !staff.isAnswered);
+    // The rest of the picked day is still on the server.
+    final ofDay = log != null && log.isLoaded && _oldestDayNeeded != null && _needsOlder(log) ? '+' : '';
     final more = (staff?.hasMore ?? false) || (_shownHistory?.hasMore ?? false) ? '+' : '';
     String shown(Object n, [String more = '']) => partial ? '…' : '$n$more';
 
@@ -999,13 +1084,13 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
       summary: _buildSummary(
         context: context,
         strings: strings,
-        filteredCount: shown(filteredInvoices.length, staff == null ? '' : more),
-        rejected: rejectedCount == 0 ? null : shown(rejectedCount, staff == null ? '' : more),
+        filteredCount: shown(filteredInvoices.length, staff == null ? ofDay : more),
+        rejected: rejectedCount == 0 ? null : shown(rejectedCount, staff == null ? ofDay : more),
         sales: _statusFilter == PromoterStatusFilter.rejected
             ? null
             : shown(
                 totalSales.toStringAsFixed(totalSales == totalSales.roundToDouble() ? 0 : 2),
-                staff == null ? '' : more,
+                staff == null ? ofDay : more,
               ),
         currencySymbol: currencySymbol,
         isAr: isAr,
@@ -1032,10 +1117,11 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
               onRefresh: staff.refresh,
             ),
           ),
+        if (log != null && !nothing) SliverToBoxAdapter(child: _buildLogAge(context, strings, log)),
         if (_shownHistory case final h? when h.otherSessionCount > 0 && !_app)
           SliverToBoxAdapter(child: _buildOtherSessionsNote(context, strings.repLogOtherDevice(h.otherSessionCount))),
         list,
-        if (_shownHistory case final h? when _needsOlder(h))
+        if (_shownHistory case final h? when _needsOlder(h) && !h.isUnconfirmed)
           SliverToBoxAdapter(
             child: _buildOlderFooter(
               context,
@@ -1793,6 +1879,19 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
     final chances = (data['chances_earned'] as num?)?.toInt() ?? 1;
     final voucherSerials = (data['voucher_serials'] as List?) ?? const [];
 
+    final hasPhoto = imageUrl.isNotEmpty || PendingReceiptPhotos.isPending(data);
+    void openPhoto() => _showReceiptImageZoomDialog(
+      context,
+      allReceiptUrls.isNotEmpty ? allReceiptUrls.first : imageUrl,
+      receiptNumber,
+      imageUrls: allReceiptUrls.length > 1 ? allReceiptUrls : null,
+      loadImageUrls: PendingReceiptPhotos.isPending(data)
+          ? () async => PendingReceiptPhotos.urlsOf(
+              await PendingReceiptPhotos.resolve(ref.read(firestoreProvider), docId, data),
+            )
+          : null,
+    );
+
     return Card.outlined(
       margin: const EdgeInsets.only(bottom: TashilSpacing.sm),
       clipBehavior: Clip.antiAlias,
@@ -1834,57 +1933,69 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
               // Status and details
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: TashilSpacing.lg),
-                child: Wrap(
-                  spacing: TashilSpacing.md,
-                  runSpacing: TashilSpacing.xs,
-                  crossAxisAlignment: WrapCrossAlignment.center,
+                child: Row(
                   children: [
-                    TextButton.icon(
-                      onPressed: () => _copyText(receiptNumber, '${strings.receiptNumberCopied}: $receiptNumber'),
-                      icon: const Icon(Icons.copy_rounded),
-                      label: Text(strings.repLogCopyNumber),
-                    ),
-                    _detail(
-                      context,
-                      underReview
-                          ? Icons.hourglass_top_rounded
-                          : isValid
-                              ? Icons.verified_rounded
-                              : Icons.cancel_rounded,
-                      underReview
-                          ? strings.receiptUnderReview
-                          : isValid
-                              ? strings.repLogAccepted(app: _app)
-                              : strings.repLogRejected(app: _app),
-                      color: underReview ? null : (isValid ? scheme.primary : scheme.error),
-                    ),
-                    if (_staff != null && _branchesHaveIds && (data['branch_id'] ?? '').toString().trim().isEmpty)
-                      _detail(context, Icons.wrong_location_outlined, strings.receiptWithoutBranch, color: scheme.error),
-                    // TAG-314: on the rep's own branch the name says nothing new.
-                    if (!_onOwnBranch && (branch.isNotEmpty || storeChain.isNotEmpty))
-                      _detail(
-                        context,
-                        Icons.storefront_rounded,
-                        storeChain.isNotEmpty
-                            ? (branch.isNotEmpty ? '$storeChain - $branch' : storeChain)
-                            : branch,
+                    Expanded(
+                      child: Wrap(
+                        spacing: TashilSpacing.md,
+                        runSpacing: TashilSpacing.xs,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          if (!_app)
+                            TextButton.icon(
+                              onPressed: () => _copyText(receiptNumber, '${strings.receiptNumberCopied}: $receiptNumber'),
+                              icon: const Icon(Icons.copy_rounded),
+                              label: Text(strings.repLogCopyNumber),
+                            ),
+                          _detail(
+                            context,
+                            underReview
+                                ? Icons.hourglass_top_rounded
+                                : isValid
+                                    ? Icons.verified_rounded
+                                    : Icons.cancel_rounded,
+                            underReview
+                                ? strings.receiptUnderReview
+                                : isValid
+                                    ? strings.repLogAccepted(app: _app)
+                                    : strings.repLogRejected(app: _app),
+                            color: underReview ? null : (isValid ? scheme.primary : scheme.error),
+                          ),
+                          if (_staff != null && _branchesHaveIds && (data['branch_id'] ?? '').toString().trim().isEmpty)
+                            _detail(context, Icons.wrong_location_outlined, strings.receiptWithoutBranch, color: scheme.error),
+                          // TAG-314: on the rep's own branch the name says nothing new.
+                          if (!_onOwnBranch && (branch.isNotEmpty || storeChain.isNotEmpty))
+                            _detail(
+                              context,
+                              Icons.storefront_rounded,
+                              storeChain.isNotEmpty
+                                  ? (branch.isNotEmpty ? '$storeChain - $branch' : storeChain)
+                                  : branch,
+                            ),
+                          if (customerPhone.isNotEmpty)
+                            _detail(
+                              context,
+                              Icons.phone_rounded,
+                              customerName.isNotEmpty ? '$customerPhone ($customerName)' : customerPhone,
+                            ),
+                          if (prizeWon.isNotEmpty)
+                            _detail(context, Icons.card_giftcard_rounded, strings.repLogPrize(prizeWon), color: scheme.secondary)
+                          else if (gamePlayed)
+                            _detail(context, Icons.casino_rounded, strings.repLogPlayed(chances), color: scheme.secondary),
+                          if (voucherSerials.isNotEmpty)
+                            _detail(
+                              context,
+                              Icons.confirmation_number_rounded,
+                              strings.repLogVouchers(voucherSerials.join(' | ')),
+                              color: scheme.secondary,
+                            ),
+                        ],
                       ),
-                    if (customerPhone.isNotEmpty)
-                      _detail(
-                        context,
-                        Icons.phone_rounded,
-                        customerName.isNotEmpty ? '$customerPhone ($customerName)' : customerPhone,
-                      ),
-                    if (prizeWon.isNotEmpty)
-                      _detail(context, Icons.card_giftcard_rounded, strings.repLogPrize(prizeWon), color: scheme.secondary)
-                    else if (gamePlayed)
-                      _detail(context, Icons.casino_rounded, strings.repLogPlayed(chances), color: scheme.secondary),
-                    if (voucherSerials.isNotEmpty)
-                      _detail(
-                        context,
-                        Icons.confirmation_number_rounded,
-                        strings.repLogVouchers(voucherSerials.join(' | ')),
-                        color: scheme.secondary,
+                    ),
+                    if (_app)
+                      Icon(
+                        isExpanded ? Icons.expand_less_rounded : Icons.expand_more_rounded,
+                        color: scheme.onSurfaceVariant,
                       ),
                   ],
                 ),
@@ -1942,8 +2053,17 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
                   ),
                 ),
 
+              // TAG-382: in the app, the campaign's items
+              if (isExpanded && _app)
+                ReceiptItemsView(
+                  source: _itemsOf(docId, data),
+                  strings: strings,
+                  onCopyNumber: () => _copyText(receiptNumber, '${strings.receiptNumberCopied}: $receiptNumber'),
+                  onPhoto: hasPhoto ? openPhoto : null,
+                ),
+
               // Expanded: AI note, products and the image
-              if (isExpanded) ...[
+              if (isExpanded && !_app) ...[
                 const Padding(
                   padding: EdgeInsets.only(top: TashilSpacing.md),
                   child: Divider(height: 1, indent: TashilSpacing.lg, endIndent: TashilSpacing.lg),
@@ -2000,7 +2120,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
                     );
                   }),
                 ],
-                if (imageUrl.isNotEmpty || PendingReceiptPhotos.isPending(data))
+                if (hasPhoto)
                   Padding(
                     padding: const EdgeInsets.fromLTRB(
                       TashilSpacing.lg,
@@ -2011,17 +2131,7 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
                     child: Align(
                       alignment: AlignmentDirectional.centerStart,
                       child: OutlinedButton.icon(
-                        onPressed: () => _showReceiptImageZoomDialog(
-                          context,
-                          allReceiptUrls.isNotEmpty ? allReceiptUrls.first : imageUrl,
-                          receiptNumber,
-                          imageUrls: allReceiptUrls.length > 1 ? allReceiptUrls : null,
-                          loadImageUrls: PendingReceiptPhotos.isPending(data)
-                              ? () async => PendingReceiptPhotos.urlsOf(
-                                  await PendingReceiptPhotos.resolve(ref.read(firestoreProvider), docId, data),
-                                )
-                              : null,
-                        ),
+                        onPressed: openPhoto,
                         icon: const Icon(Icons.zoom_in_rounded),
                         label: Text(RepLabel.photo.or(context, strings.receiptZoomImage)),
                       ),
@@ -3379,6 +3489,37 @@ class _PromoterInvoicesDialogState extends ConsumerState<PromoterInvoicesDialog>
             label: Text(strings.repLogOlder),
           ),
         ],
+      ),
+    );
+  }
+
+  /// TAG-383: one line that is always there, so the list does not jump: when
+  /// these receipts are from, and whether they are being updated.
+  Widget _buildLogAge(BuildContext context, AppStrings strings, BranchHistory log) {
+    final at = log.checkedAt;
+    final failed = _refreshFailed && !log.isLoading;
+    String when(DateTime at) {
+      final now = DateTime.now();
+      final time = MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(at));
+      final today = at.year == now.year && at.month == now.month && at.day == now.day;
+      return strings.repLogTime(time, today ? null : '${at.day}/${at.month}');
+    }
+
+    final (icon, text) = switch (at) {
+      null when failed => (Icons.cloud_off_rounded, strings.repLogPhoneOnly),
+      null => (Icons.sync_rounded, strings.repLogBranchLoading),
+      final at when failed => (Icons.cloud_off_rounded, strings.repLogSavedFailed(when(at))),
+      final at when log.isCurrent => (Icons.check_circle_outline_rounded, strings.repLogUpdated(when(at))),
+      final at => (Icons.sync_rounded, strings.repLogSavedUpdating(when(at))),
+    };
+    return Padding(
+      key: const Key('promoter_invoices_age'),
+      padding: const EdgeInsets.fromLTRB(TashilSpacing.lg, 0, TashilSpacing.lg, TashilSpacing.sm),
+      child: ReportScopeLine(
+        icon: icon,
+        text: text,
+        actionLabel: failed ? strings.wheelTryAgain : null,
+        onAction: failed ? _refreshHistory : null,
       ),
     );
   }

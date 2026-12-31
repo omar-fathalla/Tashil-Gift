@@ -7,6 +7,7 @@ import 'package:al_mraay/core/config/app_env.dart';
 import 'package:al_mraay/core/services/e2e_semantics.dart';
 import 'package:al_mraay/core/services/firebase_service.dart';
 import 'package:al_mraay/core/theme/app_theme.dart';
+import 'package:al_mraay/features/client_portal/domain/branch_logs.dart';
 import 'package:al_mraay/features/client_portal/domain/campaign_load_state.dart';
 import 'package:al_mraay/features/client_portal/domain/rep_access.dart';
 import 'package:al_mraay/features/client_portal/domain/rep_app_host.dart';
@@ -130,6 +131,13 @@ bool _canSubmit(WidgetTester t) =>
     t.widget<FilledButton>(_submit).onPressed != null;
 _Rep _rep(WidgetTester t) => t.widget<_Rep>(find.byType(_Rep));
 
+/// Counts how often the kept receipts lists are wiped (TAG-383).
+class _Logs extends BranchLogs {
+  int wiped = 0;
+  @override
+  Future<void> clear() async => wiped++;
+}
+
 Future<void> _settle(WidgetTester t) async {
   for (var i = 0; i < 12; i++) {
     await t.pump(const Duration(milliseconds: 100));
@@ -142,6 +150,7 @@ Future<void> _open(
   bool allowLink = false,
   bool dark = false,
   RepAppLinks? links,
+  BranchLogs? logs,
 }) async {
   t.view.physicalSize = const Size(360, 780);
   t.view.devicePixelRatio = 1;
@@ -154,6 +163,7 @@ Future<void> _open(
     ProviderScope(
       key: UniqueKey(),
       overrides: [
+        if (logs != null) branchLogsProvider.overrideWithValue(logs),
         if (links != null) repAppLinksProvider.overrideWithValue(links),
         firebaseAuthProvider.overrideWithValue(auth),
         if (dark) themeModeProvider.overrideWith((ref) => legacy.ThemeMode.dark),
@@ -613,6 +623,41 @@ void main() {
       expect(find.byType(_Rep), findsOneWidget);
     });
   }
+
+  testWidgets('TAG-383: the kept receipts lists go with the sign-in, the branch and the company', (t) async {
+    await _savedSignIn();
+    final server = _Server();
+    var logs = _Logs();
+    await _open(t, server, logs: logs);
+    expect(logs.wiped, 0, reason: 'opened again, still signed in');
+    await _rep(t).host.onSignOut!(() => true);
+    await _settle(t);
+    expect(logs.wiped, 1);
+    await _enter(t, '48217350');
+    expect(find.byType(_Rep), findsOneWidget);
+    expect(logs.wiped, greaterThan(1), reason: 'a new code');
+
+    logs = _Logs();
+    await _open(t, server, logs: logs);
+    expect(logs.wiped, 0);
+
+    // Moved by the server to another company, or another branch.
+    server
+      ..company = {'slug': 'beta', 'name': 'شركة beta'}
+      ..companies = [_company('beta')];
+    await _open(t, server, logs: logs = _Logs());
+    expect(logs.wiped, 1);
+    server.branch = {..._smouha.toJson(), 'id': 'fathalla_224', 'name': 'أبو قير'};
+    await _open(t, server, logs: logs = _Logs());
+    expect(logs.wiped, 1);
+
+    // Stopped by the admin, and a start with nobody signed in.
+    server.status = 'revoked';
+    await _open(t, server, logs: logs = _Logs());
+    expect(logs.wiped, 1);
+    await _open(t, server, logs: logs = _Logs());
+    expect(logs.wiped, 1);
+  });
 
   testWidgets('a scan or a typed customer is never cut off', (t) async {
     await _savedSignIn();
