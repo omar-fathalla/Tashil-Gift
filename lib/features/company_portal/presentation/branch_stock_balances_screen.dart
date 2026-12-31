@@ -179,6 +179,10 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
 
   /// TAG-216: what this screen saved, until the server's copy shows it.
   final Map<String, int> _sentCellValues = {};
+
+  /// TAG-327: the campaign's `stockRev` each of them was saved from. Every
+  /// save adds one, so a higher number means that ours is in the copy.
+  final Map<String, int> _sentFromRev = {};
   final Map<String, int> _claimedCache = {};
 
   /// TAG-156: branch id of every branch shown on the screen, by its name.
@@ -277,17 +281,23 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
   ///
   /// TAG-216: an edited cell keeps the balance it was edited from, so the save
   /// can tell the server what the user saw.
-  TextEditingController _cellController(String key, int savedValue) {
+  ///
+  /// TAG-327: a tab in the background draws nothing, so this screen's save and
+  /// a later one from the phone can arrive together. The cell then still holds
+  /// what this screen saved, which is not an edit: it follows the server.
+  TextEditingController _cellController(String key, int savedValue, int stockRev) {
     final existing = _controllers[key];
     if (existing == null) {
       _savedCellValues[key] = savedValue;
       return _controllers[key] = TextEditingController(text: '$savedValue');
     }
     final followed = _savedCellValues[key];
-    if (_isSaving || followed == savedValue) return existing;
-    final untouched = existing.text == '$followed';
+    final sent = _sentCellValues[key];
+    final arrived = sent != null && stockRev > (_sentFromRev[key] ?? stockRev);
+    if (_isSaving || (followed == savedValue && !arrived)) return existing;
+    final untouched = existing.text == '${sent ?? followed}';
     if (untouched) existing.text = '$savedValue';
-    if (untouched || followed == null || existing.text == '$savedValue' || _sentCellValues[key] == savedValue) {
+    if (untouched || followed == null || existing.text == '$savedValue' || sent == savedValue) {
       _savedCellValues[key] = savedValue;
       _sentCellValues.remove(key);
     }
@@ -330,6 +340,7 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
       final effectiveSlug = widget.lockedCompanySlug ?? events.first.companySlug;
 
       final cellAllocations = <String, int>{};
+      final cellRevs = <String, int>{};
       for (final event in events) {
         for (final branchName in branches) {
           for (final gift in masterGifts) {
@@ -337,6 +348,7 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
             final cellKey = '${event.id}_${branchName}_$giftKey';
             // TAG-216: a cell that was never shown is not an edit to 0.
             final controller = _controllers[cellKey];
+            cellRevs[cellKey] = event.stockRev;
             if (controller != null) cellAllocations[cellKey] = controller.text.trim().toIntOrNull() ?? 0;
           }
         }
@@ -364,7 +376,9 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
       );
 
       cellAllocations.forEach((key, value) {
-        if (shown.containsKey(key) && shown[key] != value) _sentCellValues[key] = value;
+        if (!shown.containsKey(key) || shown[key] == value) return;
+        _sentCellValues[key] = value;
+        if (cellRevs[key] case final rev?) _sentFromRev[key] = rev;
       });
 
       HapticFeedback.mediumImpact();
@@ -1199,6 +1213,7 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
     // Pre-populate controllers & compute overall live metrics
     int totalAllocatedStock = 0;
     int totalClaimedStock = 0;
+    final stockRevs = {for (final e in events) e.id: e.stockRev};
 
     _combinedCells.clear();
     for (final cell in stock.cells) {
@@ -1218,7 +1233,11 @@ class _BranchStockBalancesScreenState extends ConsumerState<BranchStockBalancesS
         );
         totalAllocatedStock += cell.allocated;
       } else {
-        final controller = _cellController('${cell.eventId}_${cell.branchName}_${cell.giftKey}', cell.allocated);
+        final controller = _cellController(
+          '${cell.eventId}_${cell.branchName}_${cell.giftKey}',
+          cell.allocated,
+          stockRevs[cell.eventId] ?? 0,
+        );
         totalAllocatedStock += controller.text.trim().toIntOrNull() ?? cell.allocated;
       }
     }
