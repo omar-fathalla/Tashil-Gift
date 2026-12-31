@@ -402,7 +402,7 @@ void main() {
         minimumSpend: 100.0,
         isActive: true,
         startDate: DateTime(2026, 1, 1),
-        endDate: DateTime(2026, 12, 31),
+        endDate: DateTime(2099, 12, 31),
       );
 
       FlutterError.onError = (FlutterErrorDetails details) {

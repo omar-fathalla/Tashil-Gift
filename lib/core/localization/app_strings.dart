@@ -2117,18 +2117,88 @@ class AppStrings {
     en: 'That did not work. Try again.',
     hi: 'यह नहीं हुआ। फिर कोशिश करें।',
   );
+  /// Some branches are saved as «فرع …» already.
+  static String _branchAr(String branch) =>
+      branch.startsWith('فرع ') ? branch : 'فرع $branch';
+  String get branchCodesPick => _t(
+    ar: 'اختار الشركة الأول علشان تشوف فروعها وأكوادها.',
+    en: 'Choose the company first to see its branches and codes.',
+    hi: 'शाखाएं और कोड देखने के लिए पहले कंपनी चुनें।',
+  );
+  String branchCodesCampaigns(List<String> names) => names.isEmpty
+      ? _t(
+          ar: 'مفيش حملة شغالة للشركة في السلسلة دي',
+          en: 'No running campaign of this company in this chain',
+          hi: 'इस चेन में इस कंपनी का कोई चालू अभियान नहीं',
+        )
+      : _t(
+          ar: 'الحملة: ${names.join('، ')}',
+          en: 'Campaign: ${names.join(', ')}',
+          hi: 'अभियान: ${names.join(', ')}',
+        );
+  String branchCodesFirstTitle(String branch) => _t(
+    ar: 'تعمل كود ل${_branchAr(branch)}؟',
+    en: 'Create a code for $branch?',
+    hi: '$branch के लिए कोड बनाएं?',
+  );
+  String get branchCodesMissingTitle => _t(
+    ar: 'تعمل أكواد للفروع الناقصة؟',
+    en: 'Create the missing codes?',
+    hi: 'बाकी कोड बनाएं?',
+  );
+  String branchCodesMissingBody(int n, String chain) => _t(
+    ar: '${branchCodesBranches(n)} في $chain. المندوب اللي هيدخل بالكود هيشوف الشركة دي بس.',
+    en: '${branchCodesBranches(n)} in $chain. A rep who signs in with the code sees this company only.',
+    hi: '$chain में ${branchCodesBranches(n)}। कोड से प्रवेश करने वाला प्रतिनिधि सिर्फ़ यही कंपनी देखेगा।',
+  );
+  String branchCodesMakeFor(String company) => _t(
+    ar: 'اعمل لـ $company',
+    en: 'Create for $company',
+    hi: '$company के लिए बनाएं',
+  );
+  String get branchCodesStopAll => _t(
+    ar: 'إيقاف الكل',
+    en: 'Stop all',
+    hi: 'सभी बंद करें',
+  );
+  String get branchCodesStopAllTitle => _t(
+    ar: 'توقف كل أكواد الشركة؟',
+    en: 'Stop all codes of the company?',
+    hi: 'कंपनी के सभी कोड बंद करें?',
+  );
+  String branchCodesStopAllBody(int codes, int phones, String chain) => _t(
+    ar:
+        'الأكواد هتقف في ${branchCodesBranches(codes)} في $chain، وكل الموبايلات اللي داخلة بيها هتخرج'
+        '${phones > 0 ? ' (${branchCodesPhones(phones)} في آخر 30 يوم)' : ''}. باقي الشركات زي ما هي.',
+    en:
+        'The codes stop in ${branchCodesBranches(codes)} of $chain, and every phone signed in with them is signed out'
+        '${phones > 0 ? ' (${branchCodesPhones(phones)} in the last 30 days)' : ''}. Other companies are not touched.',
+    hi:
+        '$chain की ${branchCodesBranches(codes)} में कोड बंद होंगे और इनसे जुड़े सभी फ़ोन बाहर हो जाएंगे'
+        '${phones > 0 ? ' (पिछले 30 दिन में ${branchCodesPhones(phones)})' : ''}। बाकी कंपनियां वैसी ही रहेंगी।',
+  );
+  String branchCodesStopFor(String company) => _t(
+    ar: 'وقّف أكواد $company',
+    en: 'Stop codes of $company',
+    hi: '$company के कोड बंद करें',
+  );
+  String branchCodesNotStopped(int n) => _t(
+    ar: '${branchCodesBranches(n)} كودهم لسه شغال. جرّب تاني.',
+    en: 'Codes still work in ${branchCodesBranches(n)}. Try again.',
+    hi: '${branchCodesBranches(n)} में कोड अभी चालू हैं। फिर कोशिश करें।',
+  );
   String branchCodesOneTitle(String branch) => _t(
-    ar: 'كود فرع $branch',
+    ar: 'كود ${_branchAr(branch)}',
     en: 'Code of $branch',
     hi: '$branch का कोड',
   );
   String branchCodesNewTitle(String branch) => _t(
-    ar: 'كود جديد لفرع $branch',
+    ar: 'كود جديد ل${_branchAr(branch)}',
     en: 'New code for $branch',
     hi: '$branch के लिए नया कोड',
   );
   String branchCodesStopTitle(String branch) => _t(
-    ar: 'توقف كود فرع $branch؟',
+    ar: 'توقف كود ${_branchAr(branch)}؟',
     en: 'Stop the code of $branch?',
     hi: '$branch का कोड बंद करें?',
   );
@@ -4128,6 +4198,34 @@ class AppStrings {
     en: 'Includes $n receipt(s) for this branch from another session/device.',
     hi: 'इसमें इस शाखा की $n रसीदें किसी दूसरे सत्र/डिवाइस की हैं।',
   );
+  // TAG-383: how old the list is (rep app only).
+  String repLogTime(String time, [String? day]) => _t(
+    ar: day == null ? 'الساعة $time' : 'يوم $day الساعة $time',
+    en: day == null ? time : '$day, $time',
+    hi: day == null ? time : '$day, $time',
+  );
+  String repLogUpdated(String when) =>
+      _t(ar: 'آخر تحديث $when', en: 'Updated at $when', hi: '$when पर अपडेट किया गया');
+  String repLogSavedUpdating(String when) => _t(
+    ar: 'محفوظة من $when، بنحدّثها…',
+    en: 'Saved at $when, updating…',
+    hi: '$when की सहेजी सूची, अपडेट हो रही है…',
+  );
+  String repLogSavedFailed(String when) => _t(
+    ar: 'ما اتحدّثتش من $when',
+    en: 'Not updated since $when',
+    hi: '$when से अपडेट नहीं हुई',
+  );
+  String get repLogBranchLoading => _t(
+    ar: 'بنحمّل فواتير الفرع…',
+    en: 'Loading the branch receipts…',
+    hi: 'शाखा की रसीदें लोड हो रही हैं…',
+  );
+  String get repLogPhoneOnly => _t(
+    ar: 'فواتير الفرع ما اتحمّلتش، دي فواتير الموبايل ده بس',
+    en: 'The branch receipts did not load. These are from this phone only.',
+    hi: 'शाखा की रसीदें लोड नहीं हुईं। ये केवल इस फ़ोन की हैं।',
+  );
   String repLogNewestOnly(int n) => _t(
     ar: 'الأرقام من أحدث $n فاتورة في الفرع، وفيه أقدم.',
     en: 'Counted from the newest $n receipts of the branch. There are older ones.',
@@ -4165,6 +4263,25 @@ class AppStrings {
     en: 'Quantity: $qty | Price: $price | Line $line $currency',
     hi: 'मात्रा: $qty | मूल्य: $price | पंक्ति $line $currency',
   );
+  // TAG-382: the campaign's items in an opened receipt card (rep app only).
+  String repItemsCount(int n) => _t(
+    ar: switch (n) { 1 => 'صنف واحد', 2 => 'صنفين', <= 10 => '$n أصناف', _ => '$n صنف' },
+    en: n == 1 ? '1 item' : '$n items',
+    hi: '$n उत्पाद',
+  );
+  String get repItemsTotal => _t(ar: 'الإجمالي', en: 'Total', hi: 'कुल');
+  String repItemsQuantity(String n) => _t(ar: 'الكمية $n', en: 'Quantity $n', hi: 'मात्रा $n');
+  String repItemsRest(int n) => _t(ar: 'الباقي $n', en: '$n more', hi: '$n और');
+  String get repItemsNoBarcode => _t(ar: 'من غير باركود', en: 'No barcode', hi: 'बारकोड नहीं');
+  String get repItemsNoPrice => _t(ar: 'من غير سعر', en: 'No price', hi: 'मूल्य नहीं');
+  String get repItemsNone => _t(ar: 'مفيش أصناف من الحملة', en: 'No campaign items', hi: 'अभियान का कोई उत्पाद नहीं');
+  String get repItemsNotSaved => _t(
+    ar: 'الأصناف مش محفوظة للفاتورة دي',
+    en: 'Items were not saved for this receipt',
+    hi: 'इस रसीद के उत्पाद सेव नहीं हैं',
+  );
+  String get repItemsRetry => _t(ar: 'حاول تاني', en: 'Try again', hi: 'पुनः प्रयास');
+  String get repItemsFailed => _t(ar: 'الأصناف ما اتحمّلتش', en: 'Items did not load', hi: 'उत्पाद लोड नहीं हुए');
   /// The empty list on the web link.
   String get repLogNoneInCampaign => _t(
     ar: 'لا توجد فواتير مسجلة في هذه الحملة حتى الآن.',
