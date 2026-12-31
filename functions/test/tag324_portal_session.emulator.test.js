@@ -121,8 +121,13 @@ test("App Check is needed, and calls are counted", opts, async () => {
   assert.strictEqual((await login("01032400002", PASS, { check: false })).status, 401);
   assert.strictEqual((await call("portalSession", { action: "companies" })).status, 401);
   const { idToken } = await signIn((await login("01032400002")).result.customToken);
+  // The 30 calls are counted per clock minute: a minute that ends on the way
+  // starts the count again, so 61 calls always hold 31 of one minute.
   let last;
-  for (let i = 0; i < 31; i++) last = await call("portalSession", { action: "companies" }, { token: idToken });
+  let sent = 0;
+  do last = await call("portalSession", { action: "companies" }, { token: idToken });
+  while (++sent < 61 && last.status === 200);
+  assert.ok(sent > 30, `refused after ${sent} calls`);
   assert.strictEqual(last.status, 429);
   assert.strictEqual(last.error.details.reason, "throttled");
 });
