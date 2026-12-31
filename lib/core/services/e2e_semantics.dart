@@ -78,6 +78,18 @@ abstract final class E2eIds {
   static const companyVouchers = 'e2e-company-vouchers';
   static const companyStock = 'e2e-company-stock';
   static String companyLoad(String eventId) => 'e2e-company-load-$eventId';
+
+  // TAG-327: the agency changes balances.
+  static String quota(String cell) => 'e2e-quota-$cell';
+  static String quotaLess(String cell) => 'e2e-quota-less-$cell';
+  static String quotaMore(String cell) => 'e2e-quota-more-$cell';
+  static String quotaNumber(String cell) => 'e2e-quota-number-$cell';
+  static const quotaField = 'e2e-quota-field';
+  static const quotaDone = 'e2e-quota-done';
+  static const quotaSave = 'e2e-balances-save';
+  static const quotaUndo = 'e2e-balances-undo';
+  static const quotaConfirm = 'e2e-balances-confirm';
+  static const quotaCheck = 'e2e-balances-check';
   static const accountForgot = 'e2e-account-forgot';
   static const accountDelete = 'e2e-account-delete';
   static const accountDeletePassword = 'e2e-account-delete-password';

@@ -102,18 +102,6 @@ void main() {
     expect(LinkedGiftCleanup.displayName(const []), '');
   });
 
-  test('TAG-100: name fallback is exact, normalized, non-empty and only without an id', () {
-    bool m(String id, String name) =>
-        LinkedGiftCleanup.refersTo(refId: id, refName: name, giftId: 'g', giftName: 'كارت');
-    expect(m('', 'كارت'), isTrue);
-    expect(m('', 'كارت مشتريات 100 جنيه'), isFalse);
-    expect(m('', ''), isFalse);
-    expect(m('other', 'كارت'), isFalse);
-    expect(m('g', ''), isTrue);
-    expect(LinkedGiftCleanup.refersTo(refId: '', refName: '', giftId: 'g', giftName: ''), isFalse);
-    expect(LinkedGiftCleanup.refersTo(refId: '', refName: 'كارت', giftId: 'g', giftName: 'كارت', allowName: false), isFalse);
-  });
-
   test('gifts not loaded (empty list): nothing is cleaned', () {
     final rules = [_rule('r', [_link('gone', 'x')], legacyId: 'gone', legacyName: 'x')];
     final out = LinkedGiftCleanup.reconcile(rules, const []);

@@ -358,7 +358,7 @@ const row = async (a) => (await a.page()).rows.find((r) => r.name === "سموح�
 
 test("duplicate docs are one branch: shown once, the old doc's code still works", async () => {
   const { db, a, code } = await moved();
-  assert.deepStrictEqual(await row(a), { id: "b1new", name: "سموحة", state: "active", running: true, phones: 1, activeCodes: 1 });
+  assert.deepStrictEqual(await row(a), { id: "b1new", name: "سموحة", state: "active", running: true, phones: 1, activeCodes: 1, canShow: true });
   assert.deepStrictEqual((await a.directory()).chains[0].branches, [{ id: "b1new", name: "سموحة" }]);
   assert.equal((await a.activate("b1new", code, "rep2")).branch.id, "b1new");
   assert.equal((await row(a)).phones, 2);

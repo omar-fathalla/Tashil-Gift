@@ -1,0 +1,324 @@
+{
+ "about": "TAG-273: a line as read and what the catalog fill makes of it, one or more per directive. Checked in Dart (test/tag273_scan_server_parity_test.dart) and on the compiled rules (functions/test/tag273_scan_server_parity.test.js).",
+ "catalog": [
+  {
+   "name": "كيت كات مينتشرز 94.5 جم",
+   "barcode": "6294017135051"
+  },
+  {
+   "name": "سنيكرز منتشيرز 150جم",
+   "barcode": "5000159558914"
+  },
+  {
+   "name": "سي دي ام شوكولاتة اكياس بابلى 156جم",
+   "barcode": "7622202296147"
+  },
+  {
+   "name": "لواكر جاردينا بسكويت ويفر بالبندق 125جم",
+   "barcode": "8000380152704"
+  },
+  {
+   "name": "ام اند ام شوكو تريت باج 82جم",
+   "barcode": "5000159500001"
+  },
+  {
+   "name": "توداى كيك سوفليه بصوص الشوكولاتة 1ق",
+   "barcode": "6223018631200"
+  },
+  {
+   "name": "كوريل 1كجم2*1 + مبيض1050جم عرض",
+   "barcode": "6223004149153"
+  },
+  {
+   "name": "فيبا 3 كجم 1 روابي",
+   "barcode": ""
+  },
+  {
+   "name": "توينكز شكولاتة سوبر 10ج",
+   "barcode": "6223000557013"
+  },
+  {
+   "name": "هوهوز كينج غير مغطى شوكولاته",
+   "barcode": "6223000556498"
+  },
+  {
+   "name": "اونيرو كوكيز 2 قطعة - شوكولاتة",
+   "barcode": "6223000559932"
+  },
+  {
+   "name": "اونيرو كوكيز 2 قطعة - فانيليا",
+   "barcode": "6223000559963"
+  },
+  {
+   "name": "سويس فرو بار شيكولاته",
+   "barcode": "6224010205901"
+  },
+  {
+   "name": "فريرو روشيه شيكولاته 8ق 100جم",
+   "barcode": "8000500192801"
+  },
+  {
+   "name": "مكفتيز بسكويت جوي فادج البندق6ق",
+   "barcode": "6222024106672"
+  }
+ ],
+ "cases": [
+  {
+   "air": "AIR-91",
+   "line": {
+    "name": "لواكر جاردينيا بسكويت",
+    "barcode": "",
+    "price": 50
+   },
+   "expect": {
+    "barcode": "8000380152704",
+    "source": "catalog_fill"
+   }
+  },
+  {
+   "air": "AIR-91",
+   "line": {
+    "name": "بسكويت",
+    "barcode": "",
+    "price": 50
+   },
+   "expect": {
+    "barcode": "",
+    "source": ""
+   }
+  },
+  {
+   "air": "AIR-92",
+   "line": {
+    "name": "سويس فرو بار شيكولاته",
+    "barcode": "6224010205907",
+    "price": 50
+   },
+   "expect": {
+    "barcode": "6224010205901",
+    "source": "catalog_digit_fix",
+    "barcodeRead": "6224010205907"
+   }
+  },
+  {
+   "air": "AIR-93",
+   "line": {
+    "name": "ام اند ام شوكو تر",
+    "barcode": "",
+    "price": 50
+   },
+   "expect": {
+    "barcode": "5000159500001",
+    "source": "catalog_fill"
+   }
+  },
+  {
+   "air": "AIR-93",
+   "line": {
+    "name": "تود اى كيك سوفليه",
+    "barcode": "",
+    "price": 50
+   },
+   "expect": {
+    "barcode": "6223018631200",
+    "source": "catalog_fill"
+   }
+  },
+  {
+   "air": "AIR-94",
+   "line": {
+    "name": "مكفيتز بسكويت جوي فادج",
+    "barcode": "",
+    "price": 50
+   },
+   "expect": {
+    "barcode": "6222024106672",
+    "source": "catalog_fill"
+   }
+  },
+  {
+   "air": "AIR-95",
+   "line": {
+    "name": "فيبا 3 كجم 1 رواي",
+    "barcode": "",
+    "price": 50
+   },
+   "expect": {
+    "barcode": "",
+    "source": "catalog_name_fill",
+    "name": "فيبا 3 كجم 1 روابي",
+    "nameRead": "فيبا 3 كجم 1 رواي"
+   }
+  },
+  {
+   "air": "AIR-95",
+   "line": {
+    "name": "كوريل 1كجم 2*1 + م",
+    "barcode": "",
+    "price": 50
+   },
+   "expect": {
+    "barcode": "6223004149153",
+    "source": "catalog_fill"
+   }
+  },
+  {
+   "air": "AIR-97",
+   "line": {
+    "name": "فريروروشيه شيكولا",
+    "barcode": "",
+    "price": 50
+   },
+   "expect": {
+    "barcode": "8000500192801",
+    "source": "catalog_fill"
+   }
+  },
+  {
+   "air": "AIR-98",
+   "line": {
+    "name": "توينكز شوكولاتة سو",
+    "barcode": "",
+    "price": 50
+   },
+   "expect": {
+    "barcode": "6223000557013",
+    "source": "catalog_fill"
+   }
+  },
+  {
+   "air": "AIR-100",
+   "line": {
+    "name": "سويس فرو بار شيكولاته",
+    "barcode": "62240102059013",
+    "price": 50
+   },
+   "expect": {
+    "barcode": "6224010205901",
+    "source": "catalog_digit_fix",
+    "barcodeRead": "62240102059013"
+   }
+  },
+  {
+   "air": "AIR-101",
+   "line": {
+    "name": "هو هوز كينج غير مغ",
+    "barcode": "",
+    "price": 50
+   },
+   "expect": {
+    "barcode": "6223000556498",
+    "source": "catalog_fill"
+   }
+  },
+  {
+   "air": "AIR-102",
+   "line": {
+    "name": "اونيرو كوكيز 2 ق",
+    "barcode": "",
+    "price": 50
+   },
+   "expect": {
+    "barcode": "6223000559932",
+    "source": "catalog_fill"
+   }
+  },
+  {
+   "air": "AIR-103",
+   "line": {
+    "name": "كيت كاك منتشرز",
+    "barcode": "",
+    "price": 50
+   },
+   "expect": {
+    "barcode": "6294017135051",
+    "source": "catalog_guess"
+   }
+  },
+  {
+   "air": "AIR-104",
+   "line": {
+    "name": "اونيرو كوكيز 2 ق 2",
+    "barcode": "",
+    "price": 50
+   },
+   "expect": {
+    "barcode": "6223000559932",
+    "source": "catalog_guess"
+   }
+  },
+  {
+   "air": "AIR-105",
+   "line": {
+    "name": "كيت كات مينتشرز",
+    "barcode": "9160.00",
+    "price": 160
+   },
+   "expect": {
+    "barcode": "6294017135051",
+    "source": "catalog_fill",
+    "barcodeRead": "9160.00"
+   }
+  },
+  {
+   "air": "AIR-106",
+   "line": {
+    "name": "سنيكرز منتشيرز 15225",
+    "barcode": "",
+    "price": 225
+   },
+   "expect": {
+    "barcode": "5000159558914",
+    "source": "catalog_fill"
+   }
+  },
+  {
+   "air": "AIR-108",
+   "line": {
+    "name": "بابلى شوكولاتة",
+    "barcode": "",
+    "price": 110
+   },
+   "expect": {
+    "barcode": "",
+    "source": ""
+   }
+  },
+  {
+   "air": "AIR-108",
+   "line": {
+    "name": "سي دي ام بابلى",
+    "barcode": "",
+    "price": 110
+   },
+   "expect": {
+    "barcode": "7622202296147",
+    "source": "catalog_fill"
+   }
+  },
+  {
+   "air": "listed barcode",
+   "line": {
+    "name": "كيت كات مينتشرز 94.5 جم",
+    "barcode": "6294017135051",
+    "price": 50
+   },
+   "expect": {
+    "barcode": "6294017135051",
+    "source": ""
+   }
+  },
+  {
+   "air": "not in the list",
+   "line": {
+    "name": "بيبسي 1 لتر",
+    "barcode": "6221000000017",
+    "price": 50
+   },
+   "expect": {
+    "barcode": "6221000000017",
+    "source": ""
+   }
+  }
+ ]
+}

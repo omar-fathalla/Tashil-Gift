@@ -209,6 +209,8 @@ List<Widget> _balances(CompanyPhoneData data, EventModel event, PhoneFilters fil
           builder: (context) {
             final t = _cellTotals(cells);
             return ExpansionTile(
+              // Without its own, it keeps its state in the page's place.
+              key: PageStorageKey('phone_open_$branch'),
               shape: const Border(),
               initiallyExpanded: byBranch.length == 1,
               title: Text(branch),

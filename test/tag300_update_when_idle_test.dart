@@ -72,6 +72,8 @@ class _Queue extends ChangeNotifier implements RepQueue {
   @override
   bool get offline => false;
   @override
+  bool get offersToKeep => false;
+  @override
   dynamic noSuchMethod(Invocation invocation) => null;
 }
 

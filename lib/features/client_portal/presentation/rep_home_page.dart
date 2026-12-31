@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/config/app_env.dart';
 import '../../../core/localization/app_strings.dart';
+import '../../../core/services/branch_device_copy.dart';
 import '../../../core/services/company_gifts_service.dart';
 import '../../../core/services/rep_campaign_source.dart';
 import '../../app_account/domain/account_controller.dart';
@@ -257,6 +258,7 @@ class _RepHomePageState extends ConsumerState<RepHomePage> {
     await _tryKeep(
       _store.saveSignIn(branch, signedIn: true, company: access.company),
     );
+    await BranchDeviceCopy().forgetAll();
     await RepBranchStore().remember(
       PortalBranchOption(id: branch.id, name: branch.name),
     );
@@ -324,6 +326,7 @@ class _RepHomePageState extends ConsumerState<RepHomePage> {
       _noCampaign = false;
     });
     _keep(_store.clear());
+    unawaited(BranchDeviceCopy().forgetAll());
     if (branch != null) {
       _keep(_store.saveSignIn(branch, signedIn: false, byRep: byRep));
     }
@@ -453,6 +456,7 @@ class _RepHomePageState extends ConsumerState<RepHomePage> {
         companies!.single.slug == _entry?.slug) {
       return _changeBranch(); // Nothing else to choose in this branch.
     }
+    unawaited(BranchDeviceCopy().forgetAll());
     final entry = _entry;
     setState(() {
       if (entry != null) _before = (entry: entry, saved: _saved);

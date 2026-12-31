@@ -331,11 +331,15 @@ class _WinnerCelebrationDialogState extends ConsumerState<WinnerCelebrationDialo
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
                             gradient: RadialGradient(
-                              colors: [
-                                colorScheme.primaryContainer,
-                                colorScheme.primary,
-                                colorScheme.onPrimaryFixedVariant,
-                              ],
+                              // Dark mode: the primary is a light tone, so the
+                              // icon is dark and stays on light tones (TAG-375).
+                              colors: colorScheme.brightness == Brightness.dark
+                                  ? [colorScheme.primaryFixed, colorScheme.primary]
+                                  : [
+                                      colorScheme.primaryContainer,
+                                      colorScheme.primary,
+                                      colorScheme.onPrimaryFixedVariant,
+                                    ],
                             ),
                             boxShadow: [
                               BoxShadow(
@@ -345,10 +349,10 @@ class _WinnerCelebrationDialogState extends ConsumerState<WinnerCelebrationDialo
                               ),
                             ],
                           ),
-                          child: const Icon(
+                          child: Icon(
                             Icons.workspace_premium_rounded,
                             size: 50,
-                            color: Colors.white,
+                            color: colorScheme.onPrimary,
                           ),
                         ),
 
@@ -556,7 +560,7 @@ class _WinnerCelebrationDialogState extends ConsumerState<WinnerCelebrationDialo
                                             width: double.infinity,
                                             height: repApp ? 72 : 140,
                                             decoration: BoxDecoration(
-                                              color: Colors.white,
+                                              color: colorScheme.surfaceContainerLowest,
                                               borderRadius: BorderRadius.circular(18),
                                               border: Border.all(
                                                 color: colorScheme.primary.withValues(alpha: 0.25),
@@ -654,7 +658,9 @@ class _WinnerCelebrationDialogState extends ConsumerState<WinnerCelebrationDialo
                                             gradient: LinearGradient(
                                               colors: [
                                                 colorScheme.primary,
-                                                colorScheme.onPrimaryFixedVariant,
+                                                colorScheme.brightness == Brightness.dark
+                                                    ? colorScheme.primaryFixed
+                                                    : colorScheme.onPrimaryFixedVariant,
                                               ],
                                               begin: Alignment.topLeft,
                                               end: Alignment.bottomRight,
@@ -672,7 +678,7 @@ class _WinnerCelebrationDialogState extends ConsumerState<WinnerCelebrationDialo
                                           child: Row(
                                             mainAxisSize: MainAxisSize.min,
                                             children: [
-                                              const Icon(Icons.payments_rounded, color: Colors.white, size: 22),
+                                              Icon(Icons.payments_rounded, color: colorScheme.onPrimary, size: 22),
                                               const SizedBox(width: 8),
                                               Flexible(
                                                 child: Text(
@@ -680,7 +686,7 @@ class _WinnerCelebrationDialogState extends ConsumerState<WinnerCelebrationDialo
                                                   style: GoogleFonts.cairo(
                                                     fontSize: 20,
                                                     fontWeight: FontWeight.w900,
-                                                    color: Colors.white,
+                                                    color: colorScheme.onPrimary,
                                                     letterSpacing: 0.5,
                                                   ),
                                                 ),

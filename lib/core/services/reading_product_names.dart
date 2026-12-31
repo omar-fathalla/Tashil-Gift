@@ -10,7 +10,7 @@
 /// limit counts those names. Matching still uses every spelling ([all]).
 library;
 
-import '../../features/admin/domain/event_model.dart';
+import '../../features/admin/domain/promotional_rule.dart';
 
 class ReadingProductNames {
   /// Every name and brand, spellings included: company detection

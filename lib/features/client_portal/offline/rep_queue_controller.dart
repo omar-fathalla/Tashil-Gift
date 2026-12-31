@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart' show sha256;
-import 'package:flutter/foundation.dart' show compute, visibleForTesting;
+import 'package:flutter/foundation.dart' show compute, defaultTargetPlatform, visibleForTesting;
 import 'package:material_ui/material_ui.dart';
 import 'package:rep_queue_native/rep_queue_native.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -71,10 +71,13 @@ class RepQueueController extends ChangeNotifier with WidgetsBindingObserver impl
   @override
   set signedInCompany(String? slug) => _company = slug;
 
+  /// TAG-374: on a shared phone, the list hides the customer of such a receipt.
+  bool isOfAnotherCompany(RepQueueItem item) =>
+      _company != null && item.slug.toLowerCase() != _company;
+
   /// Says why, and the receipt stays as it is.
-  bool _ofAnotherCompany(BuildContext context, RepQueueItem item) {
-    final company = _company;
-    if (company == null || item.slug.toLowerCase() == company) return false;
+  bool refuseOtherCompany(BuildContext context, RepQueueItem item) {
+    if (!isOfAnotherCompany(item)) return false;
     sayOnQueue(context, stringsOf(context).otherCompany(item.campaignName));
     return true;
   }
@@ -212,6 +215,9 @@ class RepQueueController extends ChangeNotifier with WidgetsBindingObserver impl
 
   @override
   bool get offline => _enabled && !_online;
+
+  @override
+  bool get offersToKeep => _enabled && defaultTargetPlatform == TargetPlatform.iOS;
 
   @override
   Future<bool> checkOffline() async {
@@ -442,7 +448,7 @@ class RepQueueController extends ChangeNotifier with WidgetsBindingObserver impl
     final s = stringsOf(context);
     final item = itemOf(id);
     if (item == null || item.status.notSent || item.status.isFinal) return;
-    if (_ofAnotherCompany(context, item)) return;
+    if (refuseOtherCompany(context, item)) return;
     await _checkNet();
     if (!context.mounted) return;
     if (!_online) return sayOnQueue(context, s.needsNet);
@@ -474,12 +480,22 @@ class RepQueueController extends ChangeNotifier with WidgetsBindingObserver impl
   @override
   Future<void> photographAgain(BuildContext context, String captureId) async {
     final item = itemOf(captureId);
-    if (item == null || _ofAnotherCompany(context, item)) return;
+    if (item == null || refuseOtherCompany(context, item)) return;
     final phone = await phoneOf(item) ?? '';
     if (!context.mounted) return;
     Navigator.of(context).popUntil((route) => route.isFirst);
-    await close(captureId);
+    // TAG-374: its photo is kept until the rep closes it.
+    if (item.status != RepQueueStatus.wrongRep) await close(captureId);
     retake.value = RepRetake(companySlug: item.slug, name: item.name, phone: phone);
+  }
+
+  /// TAG-374: the photos still on this phone.
+  Future<List<Uint8List>> keptPhotos(RepQueueItem item) async {
+    final photos = <Uint8List>[];
+    for (var part = 0; part < item.parts; part++) {
+      await _quietly('photo', () async => photos.add(await store.photo(item.id, part)));
+    }
+    return photos;
   }
 
   /// The customer's data leaves the phone.
@@ -566,7 +582,9 @@ class RepQueueController extends ChangeNotifier with WidgetsBindingObserver impl
   Widget? homeCard(BuildContext context, {required bool Function() formStarted}) {
     final s = stringsOf(context);
     final waiting = notSent;
-    int count(bool Function(RepQueueItem) test) => _items.where(test).length;
+    // What the rep can act on: another company's receipts need its own code.
+    int count(bool Function(RepQueueItem) test) =>
+        _items.where((i) => !isOfAnotherCompany(i) && test(i)).length;
     final ready = count(
       (i) => i.status == RepQueueStatus.arrived || i.status == RepQueueStatus.accepted,
     );

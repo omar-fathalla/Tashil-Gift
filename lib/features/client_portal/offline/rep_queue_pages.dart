@@ -91,6 +91,10 @@ String lastPlayDayOf(RepQueueItem item) {
       Icons.no_accounts_outlined,
       onItsPage ? s.lineWrongRep : s.wrongRepTitle,
     ),
+    RepQueueStatus.photoLost => (
+      Icons.broken_image_outlined,
+      onItsPage ? s.lineWrongRep : s.photoLostTitle,
+    ),
   };
   final color = switch (status ?? item.status) {
     RepQueueStatus.accepted => TashilSemanticColors.of(context).success,
@@ -113,6 +117,7 @@ class _CustomerCard extends StatelessWidget {
     required this.look,
     this.facts = const [],
     this.action,
+    this.hideCustomer = false,
   });
 
   final RepQueueItem item;
@@ -121,11 +126,16 @@ class _CustomerCard extends StatelessWidget {
   final List<SummaryFact> facts;
   final Widget? action;
 
+  /// TAG-374: a receipt of another company shows its campaign instead.
+  final bool hideCustomer;
+
   @override
   Widget build(BuildContext context) {
     final (icon, text, color) = look;
     final tt = Theme.of(context).textTheme;
-    final name = item.name.isEmpty ? strings.customer : item.name;
+    final name = hideCustomer
+        ? _orElse(item.campaignName, strings.receipt)
+        : _orElse(item.name, strings.customer);
     final phone = item.phone;
     return SummaryCard(
       icon: icon,
@@ -135,7 +145,11 @@ class _CustomerCard extends StatelessWidget {
         children: [
           Text(name, style: tt.bodyLarge, maxLines: 1, overflow: TextOverflow.ellipsis),
           Text(
-            phone == null || phone.isEmpty ? strings.tail(item.phoneTail) : Bidi.ltr(phone),
+            hideCustomer
+                ? strings.otherCompanyLine
+                : phone == null || phone.isEmpty
+                ? strings.tail(item.phoneTail)
+                : Bidi.ltr(phone),
             style: tt.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
           ),
           const SizedBox(height: TashilSpacing.xs),
@@ -252,6 +266,29 @@ class RepQueueHomeCard extends StatelessWidget {
   );
 }
 
+class _Photos extends StatelessWidget {
+  const _Photos(this.photos);
+
+  final List<Uint8List> photos;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    height: MediaQuery.sizeOf(context).height * .42,
+    child: PageView(
+      children: [
+        for (final photo in photos)
+          ClipRRect(
+            borderRadius: BorderRadius.circular(TashilRadius.medium),
+            child: InteractiveViewer(
+              maxScale: 5,
+              child: Image.memory(photo, fit: BoxFit.contain, cacheWidth: 1440),
+            ),
+          ),
+      ],
+    ),
+  );
+}
+
 /// Drawing 2: is the photo good enough? Nobody can read it now.
 class RepQueueCheckPage extends StatelessWidget {
   const RepQueueCheckPage({super.key, required this.strings, required this.photos});
@@ -263,21 +300,7 @@ class RepQueueCheckPage extends StatelessWidget {
   Widget build(BuildContext context) => _QueueScaffold(
     title: strings.checkTitle,
     body: [
-      SizedBox(
-        height: MediaQuery.sizeOf(context).height * .42,
-        child: PageView(
-          children: [
-            for (final photo in photos)
-              ClipRRect(
-                borderRadius: BorderRadius.circular(TashilRadius.medium),
-                child: InteractiveViewer(
-                  maxScale: 5,
-                  child: Image.memory(photo, fit: BoxFit.contain, cacheWidth: 1440),
-                ),
-              ),
-          ],
-        ),
-      ),
+      _Photos(photos),
       _gap,
       _head(context, strings.checkQuestion),
       _line(Icons.receipt_long_outlined, strings.checkNumber),
@@ -384,6 +407,7 @@ class RepQueueListPage extends StatelessWidget {
               item: item,
               strings: s,
               look: _look(context, s, item, online: queue.online),
+              hideCustomer: queue.isOfAnotherCompany(item),
               action: switch (item.status) {
                 RepQueueStatus.waiting ||
                 RepQueueStatus.sending ||
@@ -392,7 +416,7 @@ class RepQueueListPage extends StatelessWidget {
                   onPressed: () => _open(context, item.id),
                   child: Text(s.actionCheck),
                 ),
-                _ => TextButton(onPressed: () => _page(context, item.id), child: Text(s.actionOpen)),
+                _ => TextButton(onPressed: () => _page(context, item), child: Text(s.actionOpen)),
               },
             ),
         ],
@@ -405,12 +429,15 @@ class RepQueueListPage extends StatelessWidget {
     await queue.open(context, id, customerIsHere: here);
   }
 
-  void _page(BuildContext context, String id) => unawaited(
-    pushQueuePage<void>(
-      context,
-      (_) => RepQueueItemPage(queue: queue, id: id, formStarted: formStarted),
-    ),
-  );
+  void _page(BuildContext context, RepQueueItem item) {
+    if (queue.refuseOtherCompany(context, item)) return;
+    unawaited(
+      pushQueuePage<void>(
+        context,
+        (_) => RepQueueItemPage(queue: queue, id: item.id, formStarted: formStarted),
+      ),
+    );
+  }
 
   Future<bool> _mayLeaveForm(BuildContext context) =>
       formStarted() ? confirmReplaceForm(context, queue.stringsOf(context)) : Future.value(true);
@@ -466,11 +493,21 @@ class RepQueueItemPage extends StatefulWidget {
 class _RepQueueItemPageState extends State<RepQueueItemPage> {
   RepQueueController get queue => widget.queue;
   bool _busy = false;
+  List<Uint8List> _photos = const [];
 
   @override
   void initState() {
     super.initState();
+    unawaited(_loadPhotos());
     unawaited(queue.markSeen(widget.id));
+  }
+
+  /// Only a receipt that cannot be sent still has its photos here (TAG-374).
+  Future<void> _loadPhotos() async {
+    final item = queue.itemOf(widget.id);
+    if (item?.status != RepQueueStatus.wrongRep) return;
+    final photos = await queue.keptPhotos(item!);
+    if (mounted) setState(() => _photos = photos);
   }
 
   Future<void> _do(Future<void> Function() job) async {
@@ -633,7 +670,12 @@ class _RepQueueItemPageState extends State<RepQueueItemPage> {
   ) {
     String money(double v) => v == v.roundToDouble() ? '${v.toInt()}' : v.toStringAsFixed(2);
     final counted = item.counted, required = item.required;
-    final old = item.status == RepQueueStatus.wrongRep;
+    final (title, why) = switch (item.status) {
+      RepQueueStatus.wrongRep => (s.wrongRepTitle, s.wrongRepBody),
+      RepQueueStatus.photoLost => (s.photoLostTitle, s.photoLostBody),
+      _ => (item.reason ?? s.refusedTitle, null),
+    };
+    final kept = _photos.isNotEmpty;
     return (
       [
         if (counted != null && required != null && required > 0) ...[
@@ -642,11 +684,13 @@ class _RepQueueItemPageState extends State<RepQueueItemPage> {
         ],
       ],
       [
-        _head(context, old ? s.wrongRepTitle : item.reason ?? s.refusedTitle),
-        if (old) _line(Icons.block, s.wrongRepBody),
+        if (kept) ...[_Photos(_photos), _gap],
+        _head(context, title),
+        if (why != null) _line(Icons.block, why),
+        if (kept) _line(Icons.image_outlined, s.wrongRepKept),
         if (item.status != RepQueueStatus.duplicate)
           _line(Icons.photo_camera_outlined, s.retakeHint),
-        _line(Icons.delete_outline, s.closeHint),
+        _line(Icons.delete_outline, kept ? s.closeHintPhoto : s.closeHint),
       ],
       [
         if (item.status != RepQueueStatus.duplicate)

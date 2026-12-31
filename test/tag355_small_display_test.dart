@@ -94,7 +94,7 @@ Future<void> _stock(WidgetTester t, String slug, String language) async {
         textDirection: language == 'ar' ? TextDirection.rtl : TextDirection.ltr,
         child: Scaffold(
           body: CompanyPrizesStockReportScreen(
-              lockedCompanySlug: slug, lockedCompanyName: slug, isEmbedded: true, isReadOnly: true),
+              lockedCompanySlug: slug, lockedCompanyName: slug, isEmbedded: true),
         ),
       ),
     ),

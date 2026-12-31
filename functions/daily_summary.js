@@ -47,6 +47,7 @@ const RECEIPT_FIELDS = [
   "claimed_gifts", "linkedGifts", "linked_gifts", "prizes_won", "prize_won", "prizeName", "gift_name",
   "voucher_value", "voucherValue",
   ...["customerPhone", "customer_phone", "userPhone", "phoneNumber", "phone_number"],
+  "customer_removed_at", "customer_code",
 ];
 const EVENT_FIELDS = [
   "companySlug", "eventName", "branchIds", "branchNames", "isAllBranches", "retailChainId", "allocatedPrizes",
@@ -304,6 +305,8 @@ const summaryId = (dayType, campaignId, branchKey, day) => `${ID_PREFIX[dayType]
 
 /** A code for the customer inside one campaign, or "" with no phone. The phone cannot be found from it without [key]. */
 function shopperOf(d, campaignId, key) {
+  // TAG-366: the phone is gone, a code that belongs to nobody stays for the count.
+  if (d.customer_removed_at) return s(d.customer_code).slice(0, 12);
   const phone = s(d.customerPhone ?? d.customer_phone ?? d.userPhone ?? d.phoneNumber ?? d.phone_number);
   if (!key || !phone || phone === "null") return "";
   return crypto.createHmac("sha256", key).update(`${campaignId}|${phone}`).digest("hex").slice(0, 12);

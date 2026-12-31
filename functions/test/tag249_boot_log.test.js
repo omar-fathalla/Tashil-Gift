@@ -25,14 +25,14 @@ function response() {
   };
 }
 
-function page({ host = "gift.sw-point.com", pathname = "/c/2027", noBeacon = false } = {}) {
+function page({ host = "gift.sw-point.com", pathname = "/c/2027", noBeacon = false, files = { __tashilFiles: "cdn" } } = {}) {
   const sent = [];
   const on = {};
   let now = 0;
   const add = (type, fn) => { (on[type] ||= []).push(fn); };
   const document = { visibilityState: "visible", addEventListener: add };
   vm.runInNewContext(script, {
-    window: { location: { hostname: host, pathname }, performance: {}, addEventListener: add, __tashilFiles: "cdn" },
+    window: { location: { hostname: host, pathname }, performance: {}, addEventListener: add, ...files },
     document,
     navigator: { sendBeacon: noBeacon ? undefined : (url, body) => sent.push({ url, ...JSON.parse(body) }) },
     performance: {
@@ -75,6 +75,22 @@ test("first frame sends one finished report, without the slug", () => {
   assert.equal(logged.jsSentBytes, 2335375);
   assert.equal(logged.files, "cdn");
   assert.equal(logged.wasmEndMs, 9900);
+});
+
+test("TAG-276: why Cloudflare was given up, only for a page that did", () => {
+  const p = page({ files: { __tashilFiles: "fallback", __tashilFilesFail: "stalled", __tashilFirstByteMs: 812 } });
+  p.fire("flutter-first-frame", 11000);
+  const logged = parseBootReport(JSON.stringify(p.sent[0]));
+  assert.deepEqual([logged.files, logged.failKind, logged.firstByteMs], ["fallback", "stalled", 812]);
+
+  const parse = (d) => parseBootReport(JSON.stringify({ done: true, ms: 1, ...d }));
+  for (const kind of ["no_answer", "stalled", "http", "network", "script"]) {
+    assert.equal(parse({ files: "fallback", fail: kind }).failKind, kind);
+  }
+  for (const d of [{ files: "fallback", fail: "drop table" }, { files: "fallback", fail: ["http"] }, { files: "cdn", fail: "http" }, {}]) {
+    assert.equal(parse(d).failKind, null, "unknown, or a page from before this field: the line is still logged");
+  }
+  assert.equal(parse({ first: "812" }).firstByteMs, null);
 });
 
 test("a page closed before the first frame is counted once", () => {
