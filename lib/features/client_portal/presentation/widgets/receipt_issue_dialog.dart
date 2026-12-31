@@ -709,19 +709,3 @@ class _UncountedItemRow extends StatelessWidget {
     );
   }
 }
-
-/// 2.0.171: true when every reason is about spend/products/offer totals only
-/// (nothing about photo quality, branch, chain, date or fraud).
-bool onlySpendReasons(List<String> reasons) {
-  const ok = {
-    ReceiptIssueKind.belowMinimum,
-    ReceiptIssueKind.noProducts,
-    ReceiptIssueKind.promoNotMet,
-    ReceiptIssueKind.generic,
-  };
-  for (final r in reasons) {
-    if (r.trim().isEmpty) continue;
-    if (!ok.contains(classifyConditionText(r))) return false;
-  }
-  return true;
-}

@@ -94,7 +94,7 @@ gcloud projects add-iam-policy-binding "$P" --member="serviceAccount:$N-compute@
 |---|---|---|
 | `tashil_claim_failures` | Claims `decrementCampaignPrize` refused or failed (`recordClaimFailure`) | > 20 in an hour |
 | `tashil_receipt_save_failures` | Failed receipt saves reported by the rep app (`logReceiptSaveFailure`) | > 10 in an hour |
-| `tashil_gemini_errors` | `geminiGenerate` network or upstream errors | > 30 in an hour |
+| `tashil_gemini_errors` | `geminiGenerate` or `scanReceipt` network or upstream errors | > 30 in an hour |
 
 - Run it on dev first. Add `--dry-run` to print the commands without running them.
 - Running it on production needs Mohamed's approval. It only adds metrics and alerts, and changes no data.

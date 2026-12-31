@@ -1,5 +1,6 @@
 // TAG-273: the app's scan rules, compiled from Dart by tool/scan_server/build.sh.
-// Used by onReceiptCreatedScanCompare (scan_compare.js), which only logs.
+// Used by onReceiptCreatedScanCompare (scan_compare.js), which only logs, and by
+// scanReceipt (scan_receipt.js), off unless its switch is on.
 const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -37,9 +38,35 @@ function loadScanRules({ file = path.join(__dirname, "scan_rules.js"), loadMembe
     ruleCatalog: (input) => JSON.parse(api.ruleCatalog(JSON.stringify(input))),
     linesForCatalog: (input) => JSON.parse(api.linesForCatalog(JSON.stringify(input))),
     originalLines: (input) => JSON.parse(api.originalLines(JSON.stringify(input))),
+    /** [host] is an object of async functions: read, catalog and prices. */
+    scanReceipt: async (input, host) => {
+      const result = JSON.parse(await api.scanReceipt(JSON.stringify(input), async (what, data) =>
+        JSON.stringify((await host[what](JSON.parse(data))) ?? null)));
+      if (result.error) throw Object.assign(new Error(result.message || result.error), { code: result.error });
+      return result;
+    },
     /** Which rules answered: the start of the bundle's SHA-256. */
     version: crypto.createHash("sha256").update(code).digest("hex").slice(0, 12),
   };
 }
 
-module.exports = { loadScanRules };
+/**
+ * The rules and the reading request (reading_request.json) of one version:
+ * "current", or "previous" from functions/scan/previous when a deploy carries
+ * the last good pair next to the new one. A missing previous pair answers with
+ * the current one.
+ */
+function loadScanVersion(name, { loadMembers } = {}) {
+  let dir = __dirname;
+  if (name === "previous") {
+    const kept = path.join(__dirname, "previous");
+    if (["scan_rules.js", "reading_request.json"].every((f) => fs.existsSync(path.join(kept, f)))) dir = kept;
+    else console.warn("scan: no previous rules in this deploy; the current ones answer.");
+  }
+  return {
+    rules: loadScanRules({ file: path.join(dir, "scan_rules.js"), loadMembers }),
+    request: JSON.parse(fs.readFileSync(path.join(dir, "reading_request.json"), "utf8")),
+  };
+}
+
+module.exports = { loadScanRules, loadScanVersion };

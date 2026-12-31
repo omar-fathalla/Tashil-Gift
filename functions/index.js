@@ -33,6 +33,9 @@ const callableOptions = {
   enforceAppCheck: true,
 };
 
+// TAG-273: the scan rules read dates as the app does on a phone in Egypt.
+if (process.env.FUNCTION_TARGET === "scanReceipt") process.env.TZ = "Africa/Cairo";
+
 admin.initializeApp();
 const db = admin.firestore();
 
@@ -124,6 +127,16 @@ const { recountReceiptHandler } = require("./receipt_recount");
  */
 exports.recountReceipt = onCall(callableOptions, notForPeople((request) =>
   recountReceiptHandler(db, request, { bucket: admin.storage().bucket() })));
+
+const { scanReceiptHandler } = require("./scan_receipt");
+/**
+ * TAG-273: reads and judges a rep's receipt with the app's own rules. Off
+ * unless system_settings/scan_server.serverScan names the campaign.
+ */
+exports.scanReceipt = onCall(
+  { ...callableOptions, secrets: [geminiApiKey], memory: "1GiB", timeoutSeconds: 120, concurrency: 20 },
+  notForPeople((request) => scanReceiptHandler(db, request, { apiKey: () => geminiApiKey.value() })),
+);
 
 const { logReceiptSaveFailureHandler } = require("./receipt_save_failure_log");
 /**

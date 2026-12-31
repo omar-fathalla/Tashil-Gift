@@ -372,6 +372,18 @@ describe("staff and partner claims", () => {
     }
   });
 
+  test("TAG-273: receipt_scans is server-only", async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), "receipt_scans/s1"), { uid: "rep-1", products: [] });
+    });
+    for (const db of [anon(), partner(), partnerOps(), admin(), superAdmin()]) {
+      await assertFails(getDoc(doc(db, "receipt_scans/s1")));
+      await assertFails(setDoc(doc(db, "receipt_scans/s2"), { uid: "rep-1" }));
+      await assertFails(updateDoc(doc(db, "receipt_scans/s1"), { products: [1] }));
+      await assertFails(deleteDoc(doc(db, "receipt_scans/s1")));
+    }
+  });
+
   function supervisorPayload(overrides = {}) {
     return {
       name: "مشرف تجريبي Test Supervisor",

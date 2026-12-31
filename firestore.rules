@@ -623,6 +623,12 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // TAG-273: what the server read on a rep's photo. The claim counts from
+    // it, so no client may see or change it.
+    match /receipt_scans/{docId} {
+      allow read, write: if false;
+    }
+
     // Server-only partnerPortalLogin brute-force counters (hashed keys).
     match /loginThrottle/{docId} {
       allow read, write: if false;

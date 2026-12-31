@@ -7,13 +7,14 @@ import 'campaign_branding.dart';
 import 'allocated_prize.dart';
 import 'promotional_rule.dart';
 import 'promotional_rule.dart' as rule;
+import '../../../core/scan/scan_offer.dart';
 
 export 'allocated_prize.dart';
 export 'promotional_rule.dart';
 
 part 'rep_stock.dart';
 
-class EventModel {
+class EventModel implements ScanOffer {
   final String id;
   final String eventName;
   final String targetCompany;

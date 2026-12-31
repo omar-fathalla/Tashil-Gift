@@ -1,3 +1,4 @@
+import '../scan/scan_inputs.dart';
 import 'dart:async';
 
 import '../../features/admin/domain/event_model.dart';
@@ -112,23 +113,14 @@ class CampaignBranchScope {
     List<EventModel> events, {
     required EventModel primary,
   }) {
-    final ids = <String>[];
-    final names = <String>[];
-    for (final ev in events) {
-      for (int i = 0; i < ev.branchIds.length; i++) {
-        final id = ev.branchIds[i].trim();
-        if (id.isEmpty || ids.contains(id)) continue;
-        ids.add(id);
-        names.add(i < ev.branchNames.length ? ev.branchNames[i] : '');
-      }
-    }
+    final branches = ScanInputs.branches(events);
     final chains = events
         .map((e) => e.retailChainId)
         .where((c) => c.trim().isNotEmpty)
         .join(',');
     return CampaignBranchScope._(
-      branchIds: ids,
-      branchNames: names,
+      branchIds: branches.ids,
+      branchNames: branches.names,
       chainIdsJoined: chains,
       eventId: primary.id,
     );

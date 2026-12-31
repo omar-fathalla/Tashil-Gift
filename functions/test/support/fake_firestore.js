@@ -58,6 +58,10 @@ function fakeDb(initial = {}) {
       id: path.split("/").pop(),
       get: async () => snap(path),
       set: async (data, opts) => apply(path, data, opts && opts.merge),
+      create: async (data) => {
+        if (store.has(path)) throw new Error(`ALREADY_EXISTS ${path}`);
+        apply(path, data, false);
+      },
       update: async (data) => {
         if (!store.has(path)) throw new Error(`NOT_FOUND ${path}`);
         apply(path, data, true);

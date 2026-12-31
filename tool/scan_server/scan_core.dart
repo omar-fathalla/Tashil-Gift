@@ -11,7 +11,11 @@ import 'package:al_mraay/core/scan/catalog_lines.dart';
 import 'package:al_mraay/core/scan/receipt_branch.dart';
 import 'package:al_mraay/core/scan/receipt_instructions.dart';
 import 'package:al_mraay/core/scan/receipt_lines.dart';
+import 'package:al_mraay/core/scan/price_sanity.dart';
 import 'package:al_mraay/core/scan/receipt_reading.dart';
+import 'package:al_mraay/core/scan/receipt_scan_flow.dart';
+import 'package:al_mraay/core/scan/scan_inputs.dart';
+import 'package:al_mraay/core/scan/scan_offer.dart';
 import 'package:al_mraay/core/services/campaign_rule_catalog.dart';
 import 'package:al_mraay/core/services/catalog_barcode_fill.dart';
 import 'package:al_mraay/features/admin/domain/promotional_rule.dart';
@@ -159,14 +163,18 @@ String linesForCatalog(String input) => jsonEncode({
       ]),
     });
 
-/// `{rules}` to `{items}`: the scan's catalog when the rules' own lists are
+/// `{rules}`, or `{campaigns: [rules]}` for «كل العروض», to `{items}`: the scan's catalog when the rules' own lists are
 /// enough, as the rep page decides it (TAG-149), or `{items: null, reason}`
 /// when the company catalog is needed.
 String ruleCatalog(String input) {
-  final own = CampaignRuleCatalog.fromRules(_rules(_map(jsonDecode(input))));
+  final c = _map(jsonDecode(input));
+  final own = c['campaigns'] == null
+      ? CampaignRuleCatalog.fromRules(_rules(c))
+      : CampaignRuleCatalog.fromCampaigns([for (final r in _list(c['campaigns'])) _rules({'rules': r})]);
   return jsonEncode({
     'items': own.items?.map((p) => {'name': p.name, 'barcode': p.barcode}).toList(),
     'reason': own.reason,
+    'ruleId': own.ruleId,
   });
 }
 
@@ -226,4 +234,158 @@ Future<String> judgeReceipt(String input) async {
     'rules': [for (final m in matches) {'id': m.rule.id, 'times': m.multiplier}],
     'lines': [for (final l in lines) l.toJson()],
   });
+}
+
+/// What [scanReceipt] asks the server for: a name and JSON to JSON.
+typedef ScanHost = Future<String> Function(String what, String input);
+
+/// One receipt from its photo to the judged result, with the page's own
+/// [ReceiptScanFlow].
+///
+/// Input `{campaigns: [event with id, dates in ms], primaryId, isMulti,
+/// imageCount, branches, summary?: {items, count}}`; `summary` is the size of
+/// the company catalog and is left out when the rules' own lists are enough.
+///
+/// [host] answers:
+/// * `read` `{instructions, second}` to `{text, ms}`
+/// * `catalog` `{lines}` to `{items, vocabulary, setLookupLines?}`, or null
+/// * `prices` `{lines}` to `{flags}`, or null
+///
+/// Output `{result, price_check, second_read, reading_names, catalog_failed,
+/// set_lines}`, or `{error}`.
+Future<String> scanReceipt(String input, ScanHost host) async {
+  final i = _map(jsonDecode(input));
+  final offers = [for (final e in _list(i['campaigns']).map(_map)) ScanOfferDoc('${e['id']}', e)];
+  final primary = offers.firstWhere((o) => o.id == '${i['primaryId']}');
+  final isMulti = i['isMulti'] == true;
+  final imageCount = (i['imageCount'] as num?)?.toInt() ?? 1;
+  final branches = [for (final b in _list(i['branches'])) _Branch(_map(b))];
+  final scope = ScanInputs.branches(offers);
+  final inputs = ScanInputs.of(offers, primary: primary, isMulti: isMulti);
+  final own = isMulti
+      ? CampaignRuleCatalog.fromCampaigns([for (final o in offers) o.promotionalRules])
+      : CampaignRuleCatalog.fromRules(primary.promotionalRules);
+  final summary = own.usesRules || i['summary'] == null ? null : _map(i['summary']);
+  final ownItems = own.items ?? const <CatalogProductRef>[];
+  final named = own.usesRules ? ownItems : _catalog(summary?['items']);
+  var catalogFailed = !own.usesRules && summary == null;
+
+  Future<Map<String, dynamic>?> ask(String what, Object? data) async {
+    final answer = jsonDecode(await host(what, jsonEncode(data)));
+    return answer == null ? null : _map(answer);
+  }
+
+  Future<CatalogForLinesResult?> catalogForLines(List<ExtractedProductItem> lines) async {
+    final found = await ask('catalog', {'lines': catalogLines(lines)});
+    ProductSetRules.lookupLines = found?['setLookupLines'];
+    catalogFailed = found == null;
+    if (found == null) return null;
+    final products = [for (final p in _catalog(found['items'])) if (p.name.isNotEmpty) p];
+    return CatalogForLinesResult(
+      products: products,
+      barcodeMap: {for (final p in products) if (p.barcode.isNotEmpty) p.name: p.barcode},
+      vocabulary: _vocabulary(found['vocabulary']) ?? CatalogVocabulary.empty,
+    );
+  }
+
+  Future<AiReceiptAnalysisResult> read({String extraPrompt = '', bool second = false}) async {
+    final watch = Stopwatch()..start();
+    final answer = await ask('read', {
+      'second': second,
+      'instructions': ReceiptInstructions.build(
+        imageCount: imageCount,
+        targetCompany: inputs.targetCompany,
+        minimumSpend: inputs.minimumSpend,
+        requiredProducts: inputs.requiredProducts,
+        registeredBarcodes: [for (final p in named) '${p.name} (${p.barcode})'],
+        registeredProductCount: (summary?['count'] as num?)?.toInt() ?? 0,
+        retailChainName: inputs.retailChainName,
+        allowedBranches: inputs.allowedBranches,
+        isAllBranches: inputs.isAllBranches,
+        registeredBranches: branches,
+        customPrompt: inputs.prompt(primary.customPrompt, extraPrompt),
+        allowMultipleChances: inputs.allowMultipleChances,
+        multiplierBasis: inputs.multiplierBasis,
+        maxChancesPerReceipt: inputs.maxChancesPerReceipt,
+        promotionalRules: inputs.rules,
+        allowComplementaryReceipts: inputs.allowComplementaryReceipts,
+      ),
+    });
+    return PromotionalMatchScope.run(() => ReceiptReading.judge(
+          '${answer!['text']}',
+          imageCount: imageCount,
+          stopwatch: watch,
+          aiDurationMs: (answer['ms'] as num?)?.toInt() ?? 0,
+          pipelineTier: 'fast_tier',
+          targetCompany: inputs.targetCompany,
+          minimumSpend: inputs.minimumSpend,
+          requiredProducts: inputs.requiredProducts,
+          catalogProducts: ownItems,
+          catalogBarcodeMap: {for (final p in ownItems) p.name: p.barcode},
+          catalogForLines: own.usesRules ? null : catalogForLines,
+          retailChainName: inputs.retailChainName,
+          allowedBranches: inputs.allowedBranches,
+          isAllBranches: inputs.isAllBranches,
+          registeredBranches: branches,
+          campaignBranchIds: scope.ids,
+          campaignBranchNames: scope.names,
+          startDate: inputs.startDate,
+          endDate: inputs.endDate,
+          allowMultipleChances: inputs.allowMultipleChances,
+          multiplierBasis: inputs.multiplierBasis,
+          maxChancesPerReceipt: inputs.maxChancesPerReceipt,
+          promotionalRules: inputs.rules,
+          spendLadderMode: inputs.spendLadderMode,
+          allowComplementaryReceipts: inputs.allowComplementaryReceipts,
+        ));
+  }
+
+  var judged = offers;
+  try {
+    final answer = await ReceiptScanFlow(
+      read: read,
+      // As the rep page, which has no company catalog when the rules' own
+      // lists are enough (TAG-149).
+      priceFlags: (products) async {
+        if (own.usesRules) return const [];
+        final lines = [
+          for (final p in products)
+            if (p.isTargetCompany && p.price > 0) {'name': p.name, 'barcode': p.barcode.trim(), 'price': p.price},
+        ];
+        if (lines.isEmpty) return const [];
+        final found = await ask('prices', {'lines': lines});
+        if (found == null) return null;
+        return [
+          for (final f in _list(found['flags']).map(_map))
+            PriceSanityFlag(
+              '${f['name'] ?? ''}',
+              (f['price'] as num?)?.toDouble() ?? 0,
+              (f['ref'] as num?)?.toDouble() ?? 0,
+              '${f['by'] ?? 'name'}',
+            ),
+        ];
+      },
+      hydrate: (products) async {
+        if (products.isEmpty) return;
+        judged = [
+          for (final o in offers) o.withRules(await ProductSetRules.hydrate(o.promotionalRules, products)),
+        ];
+      },
+      offers: () => judged,
+      primary: primary,
+      catalogFailed: () => catalogFailed,
+    ).run();
+    return jsonEncode({
+      'result': answer.result.toJson(),
+      'price_check': answer.priceCheck,
+      'second_read': answer.secondRead,
+      'reading_names': inputs.readingNames,
+      'catalog_failed': catalogFailed,
+      'set_lines': ProductSetRules.linesOf(answer.result.extractedProducts),
+    });
+  } on ProductSetUnavailableException {
+    return jsonEncode({'error': 'product_set_unavailable'});
+  } catch (e) {
+    return jsonEncode({'error': 'scan_failed', 'message': '$e'});
+  }
 }

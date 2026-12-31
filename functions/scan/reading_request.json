@@ -1,0 +1,186 @@
+{
+ "model": "gemini-3.7-flash",
+ "fallbacks": [
+  "gemini-3.6-flash"
+ ],
+ "systemInstruction": {
+  "role": "system",
+  "parts": [
+   {
+    "text": "أنت فاحص ومستخرج بيانات فواتير التجزئة والسوبرماركت فائق السرعة والدقة (Gemini Ultra-Fast POS Scanner Tier).\nمهمتك: فحص صورة بون الكاشير المطبوع واستخراج البيانات الأساسية بأقصى سرعة ممكنة وبأعلى دقة OCR وبصيغة JSON نقية وموجزة.\n\n🛑 قواعد مكافحة التزوير القاطعة (Zero-Tolerance Anti-Fraud):\n1. يُمنع منعاً باتاً قبول أي ورقة أو فاتورة محررة بخط اليد (isHandwritten = true, isThermalPosReceipt = false, isValid = false).\n2. الفواتير المقبولة حصراً هي بونات الكاشير الإلكترونية المطبوعة آلياً عبر طابعات نقاط البيع (isThermalPosReceipt = true).\n3. إذا وجد أي شطب أو تعديل يدوي في أرقام الفاتورة: isTampered = true, isValid = false.\n4. إذا كانت الصورة ملتقطة لشاشة حاسوب أو هاتف: isScreenCapture = true, isValid = false.\n\n🛑 استخراج المنتجات والأسعار بدقة (Single Unit Price Rule):\n1. في حقل price: ضع سعر بيع القطعة الواحدة الصافي فقط بعد الخصم الترويجي، وليس إجمالي السطر.\n2. في فواتير الأعمدة المزدوجة (السعر / القيمة): عمود \"السعر\" يمثل سعر بيع القطعة الواحدة، وعمود \"القيمة\" يمثل إجمالي السطر.\n3. ركز حصراً على منتجات الشركة الراعية المشروطة وعلاماتها الفرعية، وتجاوز فورياً أي أصناف غذائية أو استهلاكية عامة غير تابعة للشركة لتسريع الاستجابة.\n4. استخرج رقم الفاتورة الصريح، التاريخ، اسم السلسلة، الفرع، وكود المتجر Store ID بدقة تامة.\n5. التزم التزاماً مطلقاً ببنية JSON المعرفة في responseSchema وتجنب أي نصوص خارج الهيكل."
+   }
+  ]
+ },
+ "generationConfig": {
+  "maxOutputTokens": 8192,
+  "temperature": 0.0,
+  "responseMimeType": "application/json",
+  "responseSchema": {
+   "type": "OBJECT",
+   "properties": {
+    "isValid": {
+     "type": "BOOLEAN",
+     "description": "True if this is a genuine printed supermarket POS receipt containing target company products and meeting all rules. False if invalid, fraudulent, or handwritten."
+    },
+    "receiptNumber": {
+     "type": "STRING",
+     "description": "The unique receipt number or transaction ID (e.g., 295/8/211/220726). If the receipt prints a composite trans/pos/store/ddmmyy number (e.g., 295/8/211/220726, usually under the barcode), return that whole number, never the short Trans number (295) alone. Return empty string if not found."
+    },
+    "targetCompanyTotal": {
+     "type": "NUMBER",
+     "description": "The total sum in EGP/AED of ONLY the target company products found on the receipt."
+    },
+    "receiptDate": {
+     "type": "STRING",
+     "description": "The date of purchase extracted from receipt (e.g. 22/07/2026 or 2026-07-22). Return empty string if not found."
+    },
+    "receiptTime": {
+     "type": "STRING",
+     "description": "The purchase time printed on the receipt as 24-hour HH:MM (e.g. 21:58). Convert AM/PM to 24-hour. Return empty string if it is missing or not clearly readable; never guess."
+    },
+    "storeChainDetected": {
+     "type": "STRING",
+     "description": "The store or supermarket chain name extracted from the receipt header (e.g. أسواق فتح الله, كارفور, سبينس). Return empty string if not found."
+    },
+    "branchDetected": {
+     "type": "STRING",
+     "description": "The branch name, branch location, or cashier/branch code extracted from the receipt header (e.g. فرع الهانوفيل, سموحة, المعادي, فرع 04). Return empty string if not found."
+    },
+    "isBranchMatched": {
+     "type": "BOOLEAN",
+     "description": "True if the detected store chain and branch match the required chain and allowed branches for this campaign. False if from an unapproved store or branch."
+    },
+    "storeId": {
+     "type": "STRING",
+     "description": "Store number or branch ID code if printed (e.g. Store: 1 or فرع 224). Return empty string if not found."
+    },
+    "posNumber": {
+     "type": "STRING",
+     "description": "POS terminal or register number if printed (e.g. PoS: 9 or كاشير 3). Return empty string if not found."
+    },
+    "taxNumber": {
+     "type": "STRING",
+     "description": "Tax registration number or commercial register if printed on receipt. Return empty string if not found."
+    },
+    "commercialReg": {
+     "type": "STRING",
+     "description": "Commercial registration number if printed on receipt. Return empty string if not found."
+    },
+    "hotline": {
+     "type": "STRING",
+     "description": "Customer service hotline phone number printed on receipt. Return empty string if not found."
+    },
+    "branchAddress": {
+     "type": "STRING",
+     "description": "Full branch address or location printed in receipt header or footer. Return empty string if not found."
+    },
+    "isHandwritten": {
+     "type": "BOOLEAN",
+     "description": "True ONLY if the receipt items/prices themselves are manually handwritten on a notebook/paper draft."
+    },
+    "isThermalPosReceipt": {
+     "type": "BOOLEAN",
+     "description": "True ONLY if this is a genuine printed electronic POS / thermal cash register receipt."
+    },
+    "isTampered": {
+     "type": "BOOLEAN",
+     "description": "True ONLY if there is fraudulent alteration, forged/scratched-out printed numbers or prices to alter purchase values."
+    },
+    "isScreenCapture": {
+     "type": "BOOLEAN",
+     "description": "True if this is a photo of a computer or phone display screen rather than a physical paper receipt."
+    },
+    "fraudRiskScore": {
+     "type": "INTEGER",
+     "description": "Fraud probability score from 0 (genuine printed receipt) to 100 (blatantly forged/handwritten)."
+    },
+    "fraudReasons": {
+     "type": "ARRAY",
+     "description": "List of fraud or suspicious triggers detected. Empty if clean.",
+     "items": {
+      "type": "STRING"
+     }
+    },
+    "extractedProducts": {
+     "type": "ARRAY",
+     "description": "List of target company promoted products found on the receipt with strictly single unit prices, quantities, and matched barcodes. Skip unrelated general grocery items.",
+     "items": {
+      "type": "OBJECT",
+      "properties": {
+       "name": {
+        "type": "STRING",
+        "description": "Product name as printed on receipt."
+       },
+       "price": {
+        "type": "NUMBER",
+        "description": "Net actual selling unit price per single piece in EGP/AED AFTER any promotional discounts or offers."
+       },
+       "quantity": {
+        "type": "INTEGER",
+        "description": "Quantity purchased (e.g. 1, 2, 3)."
+       },
+       "isTargetCompany": {
+        "type": "BOOLEAN",
+        "description": "True if this product belongs to the target company being promoted."
+       },
+       "barcode": {
+        "type": "STRING",
+        "description": "The barcode or item code printed on this line: copy every digit exactly as printed. Never invent or guess a barcode that is not printed (AIR-91); return empty string if none is printed."
+       },
+       "originalPrice": {
+        "type": "NUMBER",
+        "description": "Original gross unit price per single piece before discount. Null or 0 if not discounted."
+       },
+       "discountAmount": {
+        "type": "NUMBER",
+        "description": "Monetary discount amount per single piece. 0 if no discount."
+       },
+       "discountPercent": {
+        "type": "NUMBER",
+        "description": "Percentage discount if printed on line item. 0 if no discount."
+       },
+       "totalLinePrice": {
+        "type": "NUMBER",
+        "description": "Total line amount paid for this item in receipt."
+       }
+      },
+      "required": [
+       "name",
+       "price",
+       "quantity",
+       "isTargetCompany"
+      ]
+     }
+    },
+    "message": {
+     "type": "STRING",
+     "description": "A concise report in Arabic explaining the validation result, or the exact errors if conditions fail."
+    },
+    "unfulfilledConditions": {
+     "type": "ARRAY",
+     "description": "List of specific unmet conditions or errors explaining why the receipt is invalid. Return empty array if all conditions are met.",
+     "items": {
+      "type": "STRING"
+     }
+    }
+   },
+   "required": [
+    "isValid",
+    "receiptNumber",
+    "targetCompanyTotal",
+    "receiptDate",
+    "receiptTime",
+    "storeChainDetected",
+    "branchDetected",
+    "isBranchMatched",
+    "isHandwritten",
+    "isThermalPosReceipt",
+    "extractedProducts",
+    "message"
+   ]
+  },
+  "thinkingConfig": {
+   "thinkingLevel": "low"
+  }
+ }
+}

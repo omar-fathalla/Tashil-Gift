@@ -58,7 +58,7 @@ void main() {
     });
 
     test('price re-read prompt allows the name-above layout', () {
-      final p = ReceiptPriceSanity.reReadPrompt(const [PriceSanityFlag('كنور', 18, 130, 'name')]);
+      final p = PriceSanity.reReadPrompt(const [PriceSanityFlag('كنور', 18, 130, 'name')]);
       expect(p, contains('نفس السطر'));
       expect(p, contains('تحت الاسم مباشرة'));
     });

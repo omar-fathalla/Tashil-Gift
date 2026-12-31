@@ -11,6 +11,7 @@ const { assertActivePerson } = require("./portal_people");
 const { planConsumingClaim } = require("./consuming_spend_ladder");
 const { exclusiveLadderUnits } = require("./exclusive_spend_ladder");
 const { evaluateClaimEligibility, metRules, ELIGIBILITY_REASONS, REASONS } = require("./campaign_eligibility");
+const { withScannedLines } = require("./scan_record");
 const { withCampaignContent, CampaignContentUnavailable } = require("./campaign_content");
 const { hydrateEventProductSets, ProductSetUnavailable } = require("./product_set");
 const { guardClaim } = require("./receipt_identity");
@@ -1396,6 +1397,11 @@ async function applyCampaignPrizeClaim(db, input) {
     const tracksStock = Array.isArray(event.allocatedPrizes) && event.allocatedPrizes.length > 0;
     if (rejectLegacy && tracksStock) {
       throw new HttpsError("failed-precondition", "حدّث التطبيق أو الصفحة وجرّب تاني.", { reason: LEGACY_WHEEL_REJECTED });
+    }
+
+    // TAG-273: a receipt the server read itself counts from that reading.
+    if (receipt && !createdReceipt && decrements.length > 0) {
+      receipt = await withScannedLines(db, receipt, event, eventId, { tx });
     }
 
     // TAG-101: set-backed rules keep their product lists in

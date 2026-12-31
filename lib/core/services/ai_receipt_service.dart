@@ -18,6 +18,7 @@ import '../scan/promotional_rule_matcher.dart';
 import '../scan/receipt_instructions.dart';
 import '../scan/receipt_lines.dart';
 import '../scan/receipt_reading.dart';
+import '../scan/second_read.dart';
 
 export '../scan/promotional_rule_matcher.dart';
 export '../scan/receipt_instructions.dart' show kFullReceiptNumberRuleAr, kFullReceiptNumberRuleEn;
@@ -532,9 +533,9 @@ class AiReceiptService {
 
   /// TAG-107: the price re-read (a second full Gemini call) runs only when
   /// the first read took less than this; otherwise the rep would wait twice.
-  static const Duration priceReReadSkipAfter = Duration(seconds: 25);
+  static const Duration priceReReadSkipAfter = SecondRead.skipAfter;
   static bool shouldPriceReRead(Duration firstScan) =>
-      firstScan < priceReReadSkipAfter;
+      SecondRead.shouldReadAgain(firstScan);
 
   /// Catalog/branch lookups before the AI call (were unbounded).
   static const Duration preScanLookupTimeout = Duration(seconds: 8);
@@ -563,6 +564,19 @@ class AiReceiptService {
         'main': _createModel(name).requestTier,
         'deep': _createDeepAuditModel(name).requestTier,
       };
+
+  /// TAG-273: what the server's scanReceipt sends besides the photo and the
+  /// instructions (functions/scan/reading_request.json).
+  @visibleForTesting
+  static Map<String, dynamic> readingRequest() {
+    final model = _createFastTierModel(AiModels.defaultFastTier);
+    return {
+      'model': model.model,
+      'fallbacks': [AiModels.defaultFallback],
+      'systemInstruction': model.systemInstruction!.toJson(),
+      'generationConfig': {...model.generationConfig!.toJson(), 'thinkingConfig': model.thinkingConfig},
+    };
+  }
 
   static CloudGenerativeModel _createDeepAuditModel(String name) {
     return CloudGenerativeModel(

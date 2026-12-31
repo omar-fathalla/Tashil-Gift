@@ -257,3 +257,29 @@ test("switch script: production needs an approval name", () => {
   assert.throws(() => plan(["--on", "--off"], "tashil-gift-dev"), /--on or --off/);
   assert.equal(typeof run, "function");
 });
+
+/* TAG-273: a photo that the server read itself */
+const scanOf = (over = {}) => ({
+  uid: "u1", campaignIds: ["E"], receiptNumber: NUMBER, receiptDate: "27/12/26", isValid: true,
+  products: PAPER, targetCompanyTotal: total(PAPER), ...over,
+});
+
+test("the server's reading of the photo decides, not the lines the phone sent", async () => {
+  const db = dbWith(stored());
+  db.store.set("receipt_scans/S", scanOf({ products: stored().extracted_products, targetCompanyTotal: stored().target_company_total }));
+  assert.equal((await recount(db, { serverScanId: "S" })).raised, false, "the phone's lines alone would have raised it");
+
+  db.store.set("receipt_scans/S", scanOf());
+  assert.equal((await recount(db, { serverScanId: "S", lines: stored().extracted_products })).raised, true);
+  assert.equal(receiptOf(db).server_scan_id, "S");
+  assert.deepEqual(receiptOf(db).extracted_products.map((l) => l.barcode), PAPER.map((l) => l.barcode));
+});
+
+test("a reading of another person or paper is not used", async () => {
+  for (const over of [{ uid: "u2" }, { receiptNumber: "1/2/250/271226" }, { campaignIds: ["F"] }]) {
+    const db = dbWith(stored());
+    db.store.set("receipt_scans/S", scanOf({ products: [], targetCompanyTotal: 0, ...over }));
+    assert.equal((await recount(db, { serverScanId: "S" })).raised, true);
+    assert.notEqual(receiptOf(db).server_scan_id, "S");
+  }
+});

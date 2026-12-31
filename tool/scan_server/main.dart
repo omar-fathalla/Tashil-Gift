@@ -17,6 +17,7 @@ extension type _Scan._(JSObject _) implements JSObject {
     JSFunction linesForCatalog,
     JSFunction originalLines,
     JSFunction setMemberLoader,
+    JSFunction scanReceipt,
   });
 }
 
@@ -33,6 +34,13 @@ void _setMemberLoader(JSFunction load) {
   };
 }
 
+/// `(input, host)`: host is (name, JSON) to a promise of JSON.
+JSPromise<JSString> _scanReceipt(JSString input, JSFunction host) => scanReceipt(
+      input.toDart,
+      (what, data) async =>
+          (await (host.callAsFunction(null, what.toJS, data.toJS) as JSPromise<JSString>).toDart).toDart,
+    ).then((r) => r.toJS).toJS;
+
 void main() {
   _tashilScan = _Scan(
     judgeReceipt: _async(judgeReceipt),
@@ -42,5 +50,6 @@ void main() {
     linesForCatalog: _sync(linesForCatalog),
     originalLines: _sync(originalLines),
     setMemberLoader: _setMemberLoader.toJS,
+    scanReceipt: _scanReceipt.toJS,
   );
 }

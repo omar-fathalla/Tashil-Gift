@@ -81,7 +81,7 @@ function slimResponse(response) {
  * @returns {{state: "none"} | {state: "done", response: object, servedBy: string|null}
  *   | {state: "pending", createdAtMs: number}}
  */
-function classifyStored(doc, uid, nowMs) {
+function classifyStored(doc, uid, nowMs, pendingFreshMs = PENDING_FRESH_MS) {
   if (!doc || typeof doc !== "object") return { state: "none" };
   if (doc.uid !== uid) return { state: "none" };
   const createdAtMs = Number(doc.createdAtMs) || 0;
@@ -90,7 +90,7 @@ function classifyStored(doc, uid, nowMs) {
     if (expiresAtMs <= nowMs || !doc.response) return { state: "none" };
     return { state: "done", response: doc.response, servedBy: doc.servedBy || null };
   }
-  if (doc.status === "pending" && nowMs - createdAtMs < PENDING_FRESH_MS) {
+  if (doc.status === "pending" && nowMs - createdAtMs < pendingFreshMs) {
     return { state: "pending", createdAtMs };
   }
   return { state: "none" };
@@ -106,8 +106,15 @@ function sleep(ms) {
  * @param {() => number} [deps.now]
  * @param {(ms: number) => Promise<void>} [deps.wait]
  * @param {(ms: number) => any} [deps.toTimestamp] Firestore Timestamp for the TTL field.
+ * @param {string} [deps.fn] the function's name in the logs
+ * @param {(response: object) => object} [deps.slim] what is stored of an answer
+ * @param {number} [deps.pendingFreshMs]
+ * @param {number} [deps.clientBudgetMs]
  */
-function createScanResume({ db, now = Date.now, wait = sleep, toTimestamp = null }) {
+function createScanResume({
+  db, now = Date.now, wait = sleep, toTimestamp = null,
+  fn = "geminiGenerate", slim = slimResponse, pendingFreshMs = PENDING_FRESH_MS, clientBudgetMs = CLIENT_BUDGET_MS,
+}) {
   const ref = (key) => db.collection(COLLECTION).doc(key);
 
   /** Drop the pending marker after a failed call. Never throws. */
@@ -115,14 +122,14 @@ function createScanResume({ db, now = Date.now, wait = sleep, toTimestamp = null
     try {
       await ref(key).delete();
     } catch (err) {
-      console.warn(JSON.stringify({ fn: "geminiGenerate", event: "scan_resume_clear_failed", code: err && err.code }));
+      console.warn(JSON.stringify({ fn, event: "scan_resume_clear_failed", code: err && err.code }));
     }
   }
 
   /** Read the stored state. Throws on Firestore errors (caller fails open). */
   async function lookup(key, uid) {
     const snap = await ref(key).get();
-    return classifyStored(snap.exists ? snap.data() : null, uid, now());
+    return classifyStored(snap.exists ? snap.data() : null, uid, now(), pendingFreshMs);
   }
 
   /**
@@ -134,7 +141,7 @@ function createScanResume({ db, now = Date.now, wait = sleep, toTimestamp = null
     return db.runTransaction(async (tx) => {
       const snap = await tx.get(ref(key));
       const t = now();
-      const existing = classifyStored(snap.exists ? snap.data() : null, uid, t);
+      const existing = classifyStored(snap.exists ? snap.data() : null, uid, t, pendingFreshMs);
       if (existing.state !== "none") return existing;
       if (snap.exists && snap.data() && snap.data().uid !== uid) {
         // Cannot happen (uid is in the key) - never overwrite another rep's doc.
@@ -156,7 +163,7 @@ function createScanResume({ db, now = Date.now, wait = sleep, toTimestamp = null
    * Answers before the app's callable gives up.
    */
   async function waitForPending(key, uid, createdAtMs, requestStartedAtMs, modelTimeoutMs) {
-    const until = Math.min(createdAtMs + modelTimeoutMs + PENDING_GRACE_MS, requestStartedAtMs + CLIENT_BUDGET_MS);
+    const until = Math.min(createdAtMs + modelTimeoutMs + PENDING_GRACE_MS, requestStartedAtMs + clientBudgetMs);
     while (now() < until) {
       await wait(Math.min(POLL_INTERVAL_MS, Math.max(0, until - now())));
       let state;
@@ -174,9 +181,9 @@ function createScanResume({ db, now = Date.now, wait = sleep, toTimestamp = null
   /** Store the finished answer. Never throws. */
   async function storeDone(key, uid, response, servedBy) {
     try {
-      const slim = slimResponse(response);
-      if (Buffer.byteLength(JSON.stringify(slim), "utf8") > MAX_STORED_BYTES) {
-        console.warn(JSON.stringify({ fn: "geminiGenerate", event: "scan_resume_store_skipped", reason: "too_large" }));
+      const stored = slim(response);
+      if (Buffer.byteLength(JSON.stringify(stored), "utf8") > MAX_STORED_BYTES) {
+        console.warn(JSON.stringify({ fn, event: "scan_resume_store_skipped", reason: "too_large" }));
         await clearPending(key);
         return;
       }
@@ -184,20 +191,20 @@ function createScanResume({ db, now = Date.now, wait = sleep, toTimestamp = null
       await ref(key).set({
         uid,
         status: "done",
-        response: slim,
+        response: stored,
         servedBy: servedBy || null,
         createdAtMs: t,
         expiresAtMs: t + RESULT_TTL_MS,
         ...(toTimestamp ? { expiresAt: toTimestamp(t + RESULT_TTL_MS) } : {}),
       });
     } catch (err) {
-      console.warn(JSON.stringify({ fn: "geminiGenerate", event: "scan_resume_store_failed", code: err && err.code }));
+      console.warn(JSON.stringify({ fn, event: "scan_resume_store_failed", code: err && err.code }));
       // Free a waiting resume right away instead of letting it wait ~41s.
       await clearPending(key);
     }
   }
 
-  return { lookup, claim, waitForPending, storeDone, clearPending };
+  return { fn, lookup, claim, waitForPending, storeDone, clearPending };
 }
 
 /**
@@ -220,6 +227,7 @@ function createScanResume({ db, now = Date.now, wait = sleep, toTimestamp = null
 async function runWithScanResume({ uid, data, resume, consumeRateLimit, callModel, modelTimeoutMs, now = Date.now }) {
   const startedAt = now();
   const scanId = resume ? resumeScanId(data) : null;
+  const fn = (resume && resume.fn) || "geminiGenerate";
   const plain = async () => {
     const outcome = await callModel();
     return { response: outcome.value, servedBy: outcome.model, hedged: outcome.hedged };
@@ -231,7 +239,7 @@ async function runWithScanResume({ uid, data, resume, consumeRateLimit, callMode
 
   const key = scanResultKey(uid, scanId, data);
   const resumed = (state) => {
-    console.log(JSON.stringify({ fn: "geminiGenerate", event: "scan_resumed", tier: data.tier, ms: now() - startedAt }));
+    console.log(JSON.stringify({ fn, event: "scan_resumed", tier: data.tier, ms: now() - startedAt }));
     return { response: state.response, servedBy: state.servedBy, hedged: false, resumed: true };
   };
 
@@ -241,7 +249,7 @@ async function runWithScanResume({ uid, data, resume, consumeRateLimit, callMode
     if (found.state === "done") return resumed(found);
   } catch (err) {
     cacheOk = false;
-    console.warn(JSON.stringify({ fn: "geminiGenerate", event: "scan_resume_read_failed", code: err && err.code }));
+    console.warn(JSON.stringify({ fn, event: "scan_resume_read_failed", code: err && err.code }));
   }
 
   await consumeRateLimit();
@@ -252,7 +260,7 @@ async function runWithScanResume({ uid, data, resume, consumeRateLimit, callMode
   try {
     claimed = await resume.claim(key, uid);
   } catch (err) {
-    console.warn(JSON.stringify({ fn: "geminiGenerate", event: "scan_resume_claim_failed", code: err && err.code }));
+    console.warn(JSON.stringify({ fn, event: "scan_resume_claim_failed", code: err && err.code }));
     return plain();
   }
   if (claimed.state === "done") return resumed(claimed);

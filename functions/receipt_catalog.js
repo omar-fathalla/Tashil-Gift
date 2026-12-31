@@ -674,6 +674,13 @@ function cleanLines(raw) {
   }));
 }
 
+/** Lines priced far from [catalog] (a loadCatalog answer). */
+function priceFlagsFor(catalog, lines) {
+  const entry = cache.get(catalog.key) || catalog;
+  if (!entry.priceDf) entry.priceDf = priceDocFrequency(catalog.items);
+  return suspiciousPriceLines(lines, catalog.items, entry.priceDf);
+}
+
 async function resolveReceiptCatalogHandler(db, request, nowMs = Date.now()) {
   if (!request.auth || !request.auth.uid) throw new HttpsError("unauthenticated", "سجّل الدخول الأول.");
   const data = plainObject(request.data) ? request.data : {};
@@ -702,10 +709,8 @@ async function resolveReceiptCatalogHandler(db, request, nowMs = Date.now()) {
     });
   }
   if (mode === "prices") {
-    const entry = cache.get(catalog.key) || catalog;
-    if (!entry.priceDf) entry.priceDf = priceDocFrequency(catalog.items);
     return Object.assign(base, {
-      flags: suspiciousPriceLines(lines, catalog.items, entry.priceDf),
+      flags: priceFlagsFor(catalog, lines),
       priceRefCount: catalog.items.filter((c) => (c.referencePrice || 0) > 0).length,
       ms: Date.now() - started,
     });
@@ -724,5 +729,9 @@ module.exports = {
   catalogSlugs,
   loadCatalog,
   productsForLines,
+  priceFlagsFor,
+  cleanLines,
+  cleanPriceLines,
+  SMALL_CATALOG,
   _test: { printedLength, splitGluedNumbers, oneLetterApart, vowelApart, typoApart, normalize, words, bareNumbers, vocabularyOf, tokensOf, productsForLines, buildIndex, catalogSlugs, cleanLines, loadCatalog, cache, oneDigitApart, priceNormalize, priceTokens, suspiciousPriceLines, priceDocFrequency },
 };

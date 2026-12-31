@@ -51,6 +51,7 @@
 | `events/{id}/rep_view/{doc}` | TAG-277: نسخة صغيرة لأبلكيشن المناديب. `base`: حقول الحملة من غير `allocatedPrizes`، ومعاها `repView` (`schemaVersion` = 1، `tracksStock`، `strictBranchStock`، `anyStockLeft`، `giftUnits` = مجموع المخصص للحملة كلها (TAG-365)، `gifts` من غير كميات، `stockBranches`). مستند لكل فرع (نفس اسم bucket بتاع `stock_used`): `branchId`، `branchName`، `rows` بعد طرح المستنّي. `general` لحملة مخزونها مشترك | زي الحملة نفسها. الكتابة للسيرفر بس |
 | `events/{id}/stock_used/{bucket}` | هدايا اتصرفت ولسه ما اتخصمتش من `allocatedPrizes`، مستند لكل فرع (TAG-218) | زي الحملة نفسها (TAG-266): الأدمن، الـ anonymous لو الحملة شغالة، ونفس الشركة مع قفل يوزر الحملة | السيرفر بس، جوه transaction الصرف |
 | `receipt_scan_results` | نتيجة فحص فاتورة لمدة 15 دقيقة عشان الاستكمال بعد قفل الشاشة (TAG-118) | محدش | السيرفر بس |
+| `receipt_scans/{id}` | TAG-273: قراية السيرفر لصورة الفاتورة (`uid`, `campaignIds`, `receiptNumber`, `products`, `targetCompanyTotal`, `readings`, `rulesVersion`, `expiresAt` بـ TTL) | محدش | السيرفر بس |
 | `shards`, `sharded_counters` (root) | عدادات قديمة | الأدمن | الأدمن |
 
 ### شكل مستند `daily_campaign_branch_sales` (TAG-267)

@@ -90,7 +90,6 @@ abstract final class ProductSetRules {
   ) async {
     if (!needsMembers(rules)) return rules;
     final lines = linesOf(products);
-    final linesKey = lines.map((l) => '${l['barcode']}\u0001${l['name']}').join('\u0002');
     final eventIds = <String>{
       for (final r in rules)
         if (r.isSetBacked) r.productSet!.eventId,
@@ -98,13 +97,7 @@ abstract final class ProductSetRules {
     if (eventIds.contains('')) throw const ProductSetUnavailableException();
     final members = <String, ProductSetMembers>{};
     for (final eventId in eventIds) {
-      // The versions are part of the key: a server process outlives an edit
-      // of the campaign, and members of the old version match no rule.
-      final versions = {
-        for (final r in rules)
-          if (r.isSetBacked && r.productSet!.eventId == eventId) r.productSet!.version,
-      };
-      final memoKey = '$eventId\u0003${versions.join(',')}\u0003$linesKey';
+      final memoKey = _memoKey(eventId, rules, lines);
       var loaded = _memo[memoKey];
       if (loaded == null) {
         try {
@@ -112,12 +105,42 @@ abstract final class ProductSetRules {
         } catch (_) {
           throw const ProductSetUnavailableException();
         }
-        if (_memo.length > 20) _memo.clear();
-        _memo[memoKey] = loaded;
+        _keep(memoKey, loaded);
       }
       members.addAll(loaded);
     }
     return apply(rules, members);
+  }
+
+  /// The versions are part of the key: a server process outlives an edit of
+  /// the campaign, and members of the old version match no rule.
+  static String _memoKey(String eventId, Iterable<PromotionalRuleItem> rules, List<Map<String, String>> lines) {
+    final versions = {
+      for (final r in rules)
+        if (r.isSetBacked && r.productSet!.eventId == eventId) r.productSet!.version,
+    };
+    final linesKey = lines.map((l) => '${l['barcode']}\u0001${l['name']}').join('\u0002');
+    return '$eventId\u0003${versions.join(',')}\u0003$linesKey';
+  }
+
+  static void _keep(String memoKey, Map<String, ProductSetMembers> members) {
+    if (_memo.length > 20) _memo.clear();
+    _memo[memoKey] = members;
+  }
+
+  /// TAG-273: the server judged [products] and sent the members it used, so
+  /// [hydrate] needs no call for them. Ignored when they are of another version
+  /// of the campaign than [rules].
+  static void remember(
+    String eventId,
+    Iterable<PromotionalRuleItem> rules,
+    Iterable<dynamic> products,
+    Object? answer,
+  ) {
+    final members = parse(answer);
+    final own = [for (final r in rules) if (r.isSetBacked) r];
+    if (own.isEmpty || own.any((r) => !members.containsKey(key(r.id, r.productSet!.version)))) return;
+    _keep(_memoKey(eventId, own, linesOf(products)), members);
   }
 
   /// Pure part of [hydrate]: a set-backed rule gets exactly the loaded
