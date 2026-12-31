@@ -46,6 +46,29 @@ abstract class AccountBackend {
   List<Override> get overrides;
 }
 
+/// A Firebase app beside the rep's, with its own sign-in. The project and the
+/// device check are the same.
+Future<FirebaseApp> startNamedApp(String name) async {
+  final app =
+      Firebase.apps.where((a) => a.name == name).firstOrNull ??
+      await Firebase.initializeApp(
+        name: name,
+        options: kFirebaseEmulator
+            ? kFirebaseEmulatorOptions
+            : currentEnvFirebaseOptions,
+      ).timeout(const Duration(seconds: 12));
+  if (kFirebaseEmulator) {
+    await attachFirebaseEmulators(app: app);
+  } else {
+    try {
+      await activateFirebaseAppCheck(
+        app: app,
+      ).timeout(const Duration(seconds: 8));
+    } catch (_) {} // The server decides.
+  }
+  return app;
+}
+
 class FirebaseAccountBackend implements AccountBackend {
   Future<FirebaseApp>? _starting;
   FirebaseApp get _app => Firebase.app(kPartnerPortalAppName);
@@ -65,28 +88,7 @@ class FirebaseAccountBackend implements AccountBackend {
     }
   }
 
-  static Future<FirebaseApp> _start() async {
-    final app =
-        Firebase.apps
-            .where((a) => a.name == kPartnerPortalAppName)
-            .firstOrNull ??
-        await Firebase.initializeApp(
-          name: kPartnerPortalAppName,
-          options: kFirebaseEmulator
-              ? kFirebaseEmulatorOptions
-              : currentEnvFirebaseOptions,
-        ).timeout(const Duration(seconds: 12));
-    if (kFirebaseEmulator) {
-      await attachFirebaseEmulators(app: app);
-    } else {
-      try {
-        await activateFirebaseAppCheck(
-          app: app,
-        ).timeout(const Duration(seconds: 8));
-      } catch (_) {} // The server decides.
-    }
-    return app;
-  }
+  static Future<FirebaseApp> _start() => startNamedApp(kPartnerPortalAppName);
 
   @override
   Future<String?> uid() async {

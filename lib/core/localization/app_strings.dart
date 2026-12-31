@@ -1922,6 +1922,9 @@ class AppStrings {
         'enable' => _t(ar: 'رجوع $who', en: 'Brought back $who', hi: '$who को वापस लाया'),
         'resetPassword' => _t(ar: 'كلمة سر جديدة لـ $who', en: 'New password for $who', hi: '$who के लिए नया पासवर्ड'),
         'resetOwnPassword' => _t(ar: '$who غيّر كلمة السر بنفسه', en: '$who set a new password', hi: '$who ने खुद नया पासवर्ड बनाया'),
+        'changeOwnPassword' => _t(ar: '$who غيّر كلمة السر بنفسه', en: '$who changed their own password', hi: '$who ने खुद अपना पासवर्ड बदला'),
+        'changeOwnPhone' => _t(ar: '$who غيّر رقم الموبايل بنفسه', en: '$who changed their own number', hi: '$who ने खुद अपना नंबर बदला'),
+        'changeOwnEmail' => _t(ar: '$who غيّر الإيميل بنفسه', en: '$who changed their own email', hi: '$who ने खुद अपना ईमेल बदला'),
         'deleteSelf' => _t(ar: '$who مسح حسابه بنفسه', en: '$who deleted their own account', hi: '$who ने खुद अपना खाता हटाया'),
         'remove' => _t(ar: 'حذف $who', en: 'Deleted $who', hi: '$who को हटाया'),
         'invite' => _t(ar: 'دعوة لـ $who', en: 'Invitation for $who', hi: '$who के लिए निमंत्रण'),
@@ -2399,6 +2402,102 @@ class AppStrings {
     ar: 'حسابي',
     en: 'My account',
     hi: 'मेरा खाता',
+  );
+  // TAG-395: «حسابي» of branch marketing.
+  String get accountPhoneRow => _t(
+    ar: 'رقم الموبايل (بتدخل بيه)',
+    en: 'Mobile number (you sign in with it)',
+    hi: 'मोबाइल नंबर (इसी से साइन इन)',
+  );
+  String get accountEmail => _t(
+    ar: 'الإيميل',
+    en: 'Email',
+    hi: 'ईमेल',
+  );
+  String get accountNoEmail => _t(
+    ar: 'مش مكتوب',
+    en: 'Not added',
+    hi: 'नहीं जोड़ा गया',
+  );
+  String get accountEmailTitle => _t(
+    ar: 'تغيير الإيميل',
+    en: 'Change email',
+    hi: 'ईमेल बदलें',
+  );
+  String get accountEmailText => _t(
+    ar: 'للتواصل بس. الدخول بيفضل برقم الموبايل. سيبه فاضي لو عاوز تشيله.',
+    en: 'For contact only. You still sign in with your mobile number. Leave it empty to remove it.',
+    hi: 'सिर्फ़ संपर्क के लिए। साइन इन मोबाइल नंबर से ही होगा। हटाने के लिए खाली छोड़ें।',
+  );
+  String get accountBadEmail => _t(
+    ar: 'اكتب إيميل صح، زي name@example.com',
+    en: 'Enter a valid email, like name@example.com',
+    hi: 'सही ईमेल लिखें, जैसे name@example.com',
+  );
+  String get accountEmailSaved => _t(
+    ar: 'الإيميل اتحفظ',
+    en: 'Email saved',
+    hi: 'ईमेल सहेजा गया',
+  );
+  String get accountPasswordTitle => _t(
+    ar: 'تغيير كلمة السر',
+    en: 'Change password',
+    hi: 'पासवर्ड बदलें',
+  );
+  String get accountPasswordText => _t(
+    ar: 'أي موبايل تاني داخل بحسابك هيخرج.',
+    en: 'Any other phone signed in to your account will be signed out.',
+    hi: 'आपके खाते में साइन इन बाकी सभी फ़ोन साइन आउट हो जाएँगे।',
+  );
+  String get accountPasswordNow => _t(
+    ar: 'كلمة السر الحالية',
+    en: 'Current password',
+    hi: 'मौजूदा पासवर्ड',
+  );
+  String get accountPasswordNew => _t(
+    ar: 'كلمة السر الجديدة',
+    en: 'New password',
+    hi: 'नया पासवर्ड',
+  );
+  String get accountPasswordSaved => _t(
+    ar: 'كلمة السر اتغيرت',
+    en: 'Password changed',
+    hi: 'पासवर्ड बदल गया',
+  );
+  String get accountPhoneTitle => _t(
+    ar: 'تغيير رقم الموبايل',
+    en: 'Change mobile number',
+    hi: 'मोबाइल नंबर बदलें',
+  );
+  String get accountPhoneText => _t(
+    ar: 'هنبعت كود على الرقم الجديد. بعد التأكيد هتدخل بيه بدل القديم.',
+    en: 'We will send a code to the new number. Once confirmed, sign in with it instead of the old one.',
+    hi: 'हम नए नंबर पर कोड भेजेंगे। पुष्टि के बाद पुराने की जगह इसी से साइन इन करें।',
+  );
+  String get accountPhoneNew => _t(
+    ar: 'الرقم الجديد',
+    en: 'New number',
+    hi: 'नया नंबर',
+  );
+  String get accountPhoneSend => _t(
+    ar: 'ابعت الكود',
+    en: 'Send the code',
+    hi: 'कोड भेजें',
+  );
+  String get accountPhoneSaved => _t(
+    ar: 'الرقم اتغير. ادخل بيه من هنا ورايح',
+    en: 'Number changed. Sign in with it from now on',
+    hi: 'नंबर बदल गया। अब से इसी से साइन इन करें',
+  );
+  String get accountSamePhone => _t(
+    ar: 'ده رقمك دلوقتي. اكتب رقم تاني.',
+    en: 'This is your number now. Enter another one.',
+    hi: 'यह आपका मौजूदा नंबर है। दूसरा नंबर लिखें।',
+  );
+  String get accountPhoneNotConfirmed => _t(
+    ar: 'وقت التأكيد انتهى. اطلب كود جديد.',
+    en: 'The confirmation has expired. Ask for a new code.',
+    hi: 'पुष्टि का समय खत्म हो गया। नया कोड माँगें।',
   );
   String get accountSignOut => _t(
     ar: 'تسجيل خروج',

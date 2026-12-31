@@ -9,6 +9,9 @@
  *                              uid = the Firebase Authentication account.
  *                              TAG-323: a branch marketing person has
  *                              kind: "marketing" and branchIds, no company.
+ *                              TAG-395: email (contact only, may be missing);
+ *                              authPhonePending: the new number is not on the
+ *                              Authentication account yet.
  * portal_people_secrets/{uid}  scrypt hash only (portal_secrets.hashPassword).
  * portal_join_requests/{id}    one per person + company + role.
  * portal_invites/{sha256}      an invitation link; the token is never stored.

@@ -347,6 +347,7 @@ class AccountController extends ChangeNotifier {
       return;
     }
     _checkedAt = DateTime.now();
+    final session = _session;
     final AccountProfile fresh;
     try {
       fresh = _shown(
@@ -356,8 +357,9 @@ class AccountController extends ChangeNotifier {
       );
     } catch (e) {
       final error = AccountException.from(e);
-      // Another account, or a company being opened: that one has the word.
-      if (!identical(_profile, profile) || _busy) return;
+      // Another account, or a company being opened: that one has the word. So
+      // has a new session: this answer is about the one before it.
+      if (!identical(_profile, profile) || _busy || session != _session) return;
       if (error.endsSession || error.problem == AccountProblem.agencyOnWeb) {
         _busy = true;
         await _close(error);
@@ -411,6 +413,40 @@ class AccountController extends ChangeNotifier {
         'password': password,
       }, to: 'portalJoin');
       return answer['finished'] == true;
+    } finally {
+      _busy = false;
+    }
+  }
+
+  /// Counts the sessions that [askOwn] opened in place of the last one.
+  int _session = 0;
+
+  /// TAG-395: the person's own details, read or changed in «حسابي». A new
+  /// password or number ends every session, and the answer opens this one
+  /// again. Throws [AccountException]; the account closes when it ended.
+  Future<Map<dynamic, dynamic>> askOwn(Map<String, Object?> data) async {
+    if (_busy) throw const AccountException(AccountProblem.noAnswer);
+    _busy = true;
+    try {
+      final answer = await backend.call(data, to: 'portalJoin');
+      final token = answer['customToken'];
+      if (token is String) {
+        _session++;
+        try {
+          await backend.signIn(token);
+        } catch (_) {
+          // Changed on the server, and the old session is gone.
+          throw const AccountException(AccountProblem.ended);
+        }
+      }
+      return answer;
+    } on AccountException catch (e) {
+      if (e.endsSession) {
+        await _close(e);
+        _busy = false;
+        notifyListeners();
+      }
+      rethrow;
     } finally {
       _busy = false;
     }

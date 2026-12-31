@@ -171,6 +171,15 @@ enum AccountProblem {
   /// TAG-325: marketing with no branch now, or a campaign that left it.
   noBranch,
   campaignGone,
+
+  /// TAG-395: what the person typed in «حسابي».
+  weakPassword,
+  samePhone,
+  phoneInUse,
+  badEmail,
+
+  /// The new number was confirmed too long ago, or not at all.
+  phoneNotConfirmed,
 }
 
 class AccountException implements Exception {
@@ -184,6 +193,11 @@ class AccountException implements Exception {
         'person_stopped' || 'account_stopped' => AccountProblem.stopped,
         'session_ended' => AccountProblem.ended,
         'company_not_allowed' => AccountProblem.companyRemoved,
+        'weak_password' => AccountProblem.weakPassword,
+        'same_phone' => AccountProblem.samePhone,
+        'phone_in_use' => AccountProblem.phoneInUse,
+        'bad_email' => AccountProblem.badEmail,
+        'phone_required' => AccountProblem.phoneNotConfirmed,
         _ => AccountProblem.noAnswer,
       });
 
@@ -199,7 +213,10 @@ class AccountException implements Exception {
         retryAfter: Duration(seconds: seconds),
       );
     }
-    if (map['reason'] == 'account_not_allowed') {
+    if (const {
+      'account_not_allowed',
+      'not_marketing',
+    }.contains(map['reason'])) {
       return const AccountException(AccountProblem.ended);
     }
     // The server answered, so the internet is fine (TAG-354).

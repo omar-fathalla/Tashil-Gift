@@ -96,6 +96,12 @@ abstract final class E2eIds {
   static const accountDeleteConfirm = 'e2e-account-delete-confirm';
   static String accountCompany(String slug) => 'e2e-account-company-$slug';
 
+  // TAG-395: «حسابي».
+  static const accountMine = 'e2e-account-mine';
+  static String accountRow(String name) => 'e2e-account-row-$name';
+  static String accountField(String name) => 'e2e-account-field-$name';
+  static const accountSave = 'e2e-account-save';
+
   // TAG-325: branch marketing.
   static String marketingTab(String name) => 'e2e-marketing-tab-$name';
   static String marketingCampaign(String id) => 'e2e-marketing-campaign-$id';
