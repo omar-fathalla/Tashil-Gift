@@ -21,6 +21,9 @@ class _Server {
   final calls = <Map<String, Object?>>[];
   Object? error;
   int failedStops = 0;
+
+  /// Codes made since TAG-379 can be shown again.
+  final old = <String>{};
   String defaultChain = 'fathalla';
   final rows = <String, List<Object>>{
     'سموحة': ['active', 3, 1],
@@ -62,7 +65,7 @@ class _Server {
           'rows': [
             if (chain == 'fathalla')
               for (final e in shown.entries)
-                {'id': e.key, 'name': e.key, 'state': e.value[0], 'running': !idle.contains(e.key), 'phones': e.value[1], 'activeCodes': e.value[2]},
+                {'id': e.key, 'name': e.key, 'state': e.value[0], 'running': !idle.contains(e.key), 'phones': e.value[1], 'activeCodes': e.value[2], 'canShow': e.value[0] == 'active' && !old.contains(e.key)},
           ],
         };
       case 'create':
@@ -84,6 +87,8 @@ class _Server {
           if (e.value[0] == 'active') rows[e.key] = ['disabled', 0, 0];
         }
         return {'stopped': 2, 'failed': failedStops};
+      case 'show':
+        return {'branchId': data['branchId'], 'name': data['branchId'], 'code': '4821 7350'};
       case 'setDefaultChain':
         defaultChain = data['chainId']! as String;
         return {'defaultChainId': defaultChain};
@@ -412,6 +417,28 @@ void main() {
     expect(s.branchCodesOneTitle('فرعون'), 'كود فرع فرعون');
     expect(s.branchCodesNewTitle('فرع ميامي'), 'كود جديد لفرع ميامي');
     expect(s.branchCodesStopTitle('فرع ميامي'), 'توقف كود فرع ميامي؟');
+  });
+
+  testWidgets('TAG-379: a working code can be seen again', (t) async {
+    final server = _Server()..old.add('ستانلي');
+    await _open(t, server);
+    expect(_in('عجمي ستار', 'إظهار'), findsNothing);
+    expect(_in('فلمنج', 'إظهار'), findsNothing);
+    expect(find.text('4821 7350'), findsNothing);
+    await _tap(t, _in('سموحة', 'إظهار'));
+    expect(server.last('show'), {'action': 'show', 'branchId': 'سموحة', 'companySlug': 'acme'});
+    expect(find.text('4821 7350'), findsOneWidget);
+    expect(find.descendant(of: find.byType(AlertDialog), matching: find.text('شركة أ')), findsOneWidget);
+    await _tap(t, find.text('نسخ'));
+    expect(copied, ['4821 7350']);
+    await _tap(t, find.text('تمام'));
+    expect(find.text('4821 7350'), findsNothing);
+
+    // Made before: says how, asks nothing.
+    final asked = server.calls.length;
+    await _tap(t, _in('ستانلي', 'إظهار'));
+    expect(find.textContaining('بعد أول مندوب يدخل بيه'), findsOneWidget);
+    expect(server.calls.length, asked);
   });
 
   testWidgets('the English name is saved alone', (t) async {

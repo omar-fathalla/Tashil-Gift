@@ -89,6 +89,18 @@ test("phones of the last 30 days are counted by the server", { skip: !RUN }, asy
   assert.equal((await a.page(chain)).rows[0].phones, 1);
 });
 
+test("TAG-379, TAG-380: a code is shown again with its record; stopping all ends both", { skip: !RUN }, async () => {
+  const { db, a, id, chain } = await world("show");
+  const { code } = await a.create(id);
+  assert.equal((await a.admin({ action: "show", branchId: id })).code, code);
+  const views = await db.collection("rep_code_views").where("branchId", "==", id).get();
+  assert.equal(views.size, 1);
+  await a.activate(id, code, "t379-u", "65.0.0.1");
+  assert.deepStrictEqual(await a.admin({ action: "disableAll", chainId: chain }), { stopped: 1, failed: 0 });
+  assert.equal(await outcome(a.admin({ action: "show", branchId: id })), "not-found");
+  assert.equal((await a.status("t379-u")).state, "revoked");
+});
+
 test("signing in changes neither the user nor the receipts", { skip: !RUN }, async () => {
   const { db, a, id } = await world("uid");
   const ref = db.collection("receipts_transactions").doc("T270_receipt");
