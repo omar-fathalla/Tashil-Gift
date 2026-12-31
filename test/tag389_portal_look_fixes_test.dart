@@ -48,6 +48,7 @@ Future<void> _open(
   WidgetTester tester,
   Widget Function(String slug, String id) screen, {
   required double width,
+  int gifts = 12,
   String locale = 'ar',
 }) async {
   tester.view.physicalSize = Size(width, 3000);
@@ -67,7 +68,7 @@ Future<void> _open(
     });
   }
   // Enough gift columns that the sales table can't stretch.
-  for (var i = 0; i < 12; i++) {
+  for (var i = 0; i < gifts; i++) {
     await db.collection('company_gifts').doc('$slug-g$i').set({
       'companySlug': slug,
       'giftName': 'هدية $i',
@@ -176,6 +177,25 @@ void main() {
       for (final t in locale == 'ar' ? ['قيمة الفاتشر', 'حصة المبيعات'] : ['Voucher Value', 'Sales Share']) {
         _expectWhole(tester, t);
       }
+    });
+  }
+
+  // 3 gifts is the usual campaign; inside the portal a 1440 screen leaves the
+  // table about 975, which is 1361 here.
+  for (final width in [1345.0, 1361.0, 1440.0]) {
+    testWidgets('daily sales table with 3 gifts fits its card at $width', (tester) async {
+      await _open(
+        tester,
+        width: width,
+        gifts: 3,
+        (slug, id) => DailyBranchSalesScreen(lockedCompanySlug: slug, initialEventId: id),
+      );
+      final scroll = find.ancestor(of: find.byType(Table), matching: find.byType(Scrollable)).first;
+      final position = tester.state<ScrollableState>(scroll).position;
+      expect(position.axis, Axis.horizontal);
+      expect(position.maxScrollExtent, 0);
+      _expectWhole(tester, 'حصة المبيعات');
+      _expectWhole(tester, 'قيمة الفاتشر');
     });
   }
 
