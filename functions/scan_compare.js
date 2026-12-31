@@ -147,4 +147,4 @@ async function compareNewReceipt(db, receiptId, receipt, { log = console.log } =
   return entry;
 }
 
-module.exports = { membersOf, compareReceipt, compareNewReceipt };
+module.exports = { membersOf, rulesFor, catalogFor, compareReceipt, compareNewReceipt };
