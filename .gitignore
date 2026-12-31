@@ -70,3 +70,6 @@ ui-debug.log
 .patrol.env
 functions/.secret.local
 functions/.env.local
+
+# Per-task working copies (CLAUDE.md 0.1, TAG-403)
+/wt/
