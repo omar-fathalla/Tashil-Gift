@@ -129,7 +129,7 @@ class _WinnerCelebrationDialogState extends ConsumerState<WinnerCelebrationDialo
     _confettiController = AnimationController(
       vsync: this,
       duration: const Duration(seconds: 4),
-    )..repeat();
+    );
 
     // Trigger triumphant win fanfare sound
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -191,6 +191,12 @@ class _WinnerCelebrationDialogState extends ConsumerState<WinnerCelebrationDialo
         ),
       );
     }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _confettiController.repeatInApp(context, count: 2);
   }
 
   @override
@@ -270,6 +276,8 @@ class _WinnerCelebrationDialogState extends ConsumerState<WinnerCelebrationDialo
               child: AnimatedBuilder(
                 animation: _confettiController,
                 builder: (context, child) {
+                  // Its last run ended: no paper stays in the air.
+                  if (_confettiController.isCompleted) return const SizedBox.shrink();
                   return CustomPaint(
                     painter: _ConfettiPainter(
                       particles: _particles,

@@ -180,7 +180,7 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
     _pulseController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1400),
-    )..repeat(reverse: true);
+    );
 
     _pulseAnimation = Tween<double>(begin: 1.0, end: 1.06).animate(
       CurvedAnimation(parent: _pulseController, curve: Curves.easeInOut),
@@ -284,6 +284,12 @@ class _SpinTheWheelScreenState extends ConsumerState<SpinTheWheelScreen>
     } catch (e) {
       debugPrint('⚠️ SpinTheWheelScreen._loadLiveBranchStockPrizes error: $e');
     }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _pulseController.repeatInApp(context, count: 6, reverse: true);
   }
 
   @override

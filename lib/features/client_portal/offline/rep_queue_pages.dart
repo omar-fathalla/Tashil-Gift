@@ -412,7 +412,9 @@ class RepQueueListPage extends StatelessWidget {
                 RepQueueStatus.waiting ||
                 RepQueueStatus.sending ||
                 RepQueueStatus.campaignPaused => null,
-                RepQueueStatus.arrived => TextButton(
+                // TAG-390: a receipt of another company can't be checked here;
+                // «افتحها» says why.
+                RepQueueStatus.arrived when !queue.isOfAnotherCompany(item) => TextButton(
                   onPressed: () => _open(context, item.id),
                   child: Text(s.actionCheck),
                 ),
