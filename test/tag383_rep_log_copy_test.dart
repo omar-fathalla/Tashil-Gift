@@ -18,6 +18,7 @@ import 'package:al_mraay/features/client_portal/offline/rep_queue_store.dart';
 import 'package:al_mraay/features/client_portal/presentation/widgets/promoter_invoices_dialog.dart';
 import 'package:al_mraay/features/company_portal/domain/portal_branch_filter.dart';
 import 'package:al_mraay/main_rep.dart';
+import 'package:cloud_firestore/cloud_firestore.dart' show Timestamp;
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:firebase_auth_mocks/firebase_auth_mocks.dart';
@@ -119,7 +120,7 @@ final _event = EventModel(
 );
 
 /// Opens the page as the app does, on [logs] (null: the web link).
-Future<void> _open(WidgetTester t, _Server server, BranchLogs? logs) async {
+Future<void> _open(WidgetTester t, _Server server, BranchLogs? logs, {bool run = true, FakeFirebaseFirestore? db}) async {
   SharedPreferences.setMockInitialValues({});
   t.view.physicalSize = const Size(390, 1400);
   t.view.devicePixelRatio = 1;
@@ -130,7 +131,7 @@ Future<void> _open(WidgetTester t, _Server server, BranchLogs? logs) async {
   await t.pumpWidget(ProviderScope(
     key: UniqueKey(),
     overrides: [
-      firestoreProvider.overrideWithValue(FakeFirebaseFirestore()),
+      firestoreProvider.overrideWithValue(db ?? FakeFirebaseFirestore()),
       firebaseAuthProvider
           .overrideWithValue(MockFirebaseAuth(signedIn: true, mockUser: MockUser(uid: 'rep', isAnonymous: true))),
       isAdminProvider.overrideWithValue(false),
@@ -142,7 +143,7 @@ Future<void> _open(WidgetTester t, _Server server, BranchLogs? logs) async {
         ? RepApp(home: log)
         : MaterialApp(home: Directionality(textDirection: TextDirection.rtl, child: Scaffold(body: log))),
   ));
-  await _run(t);
+  if (run) await _run(t);
 }
 
 Future<void> _run(WidgetTester t) async {
@@ -454,6 +455,59 @@ void main() {
       s.hold!.complete();
       await _run(t);
       expect(_zeros, findsNWidgets(4));
+    });
+
+    testWidgets('the very first open never says «no receipts» before the server answers', (t) async {
+      final s = _Server({'A': ago(const Duration(seconds: 3))})..hold = Completer<void>();
+      final logs = BranchLogs(files: files);
+      Future<void> frames() async {
+        for (var i = 0; i < 12; i++) {
+          await t.pump(const Duration(milliseconds: 16));
+          expect(find.text('مفيش فواتير في اليوم ده'), findsNothing, reason: 'frame $i');
+          expect(_shows('0 فاتورة'), findsNothing, reason: 'frame $i');
+        }
+      }
+
+      await _open(t, s, logs, run: false);
+      expect(find.text('مفيش فواتير في اليوم ده'), findsNothing);
+      expect(_zeros, findsNothing);
+      await frames();
+      s.hold!.complete();
+      await frames();
+      expect(_shows('A'), findsOneWidget);
+    });
+
+    testWidgets('«المرفوضة» with only this phone’s accepted receipt: loading, not «no receipts»', (t) async {
+      final s = _Server({})..hold = Completer<void>();
+      final db = FakeFirebaseFirestore();
+      await db.collection('receipts_transactions').doc('own').set({
+        'campaignId': 'ev', 'companySlug': 'acme', 'submittedByUid': 'rep', 'receipt_number': 'OWN', //
+        'timestamp': Timestamp.now(), 'branch_detected': 'سموحة', 'branch_id': 'b1',
+        'status': 'accepted', 'is_valid': true, 'target_company_total': 100,
+      });
+      await _open(t, s, BranchLogs(files: files), db: db);
+      expect(_shows('OWN'), findsOneWidget);
+      await t.tap(find.textContaining('المرفوضة'));
+      await _run(t);
+      expect(find.textContaining('مفيش فواتير'), findsNothing);
+      s.hold!.complete();
+      await _run(t);
+      expect(find.textContaining('مفيش فواتير'), findsOneWidget);
+    });
+
+    testWidgets('«المرفوضة» on a saved list without any: loading, then the word of the server', (t) async {
+      final s = _Server({'A': ago(const Duration(seconds: 3))});
+      await keep(s, const Duration(seconds: 2));
+      s
+        ..hold = Completer<void>()
+        ..refused.add('A');
+      await _open(t, s, BranchLogs(files: files));
+      await t.tap(find.textContaining('المرفوضة'));
+      await _run(t);
+      expect(find.textContaining('مفيش فواتير'), findsNothing);
+      s.hold!.complete();
+      await _run(t);
+      expect(_shows('A'), findsOneWidget);
     });
 
     testWidgets('nothing saved and no network: an error with a button, not zero', (t) async {
