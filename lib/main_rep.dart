@@ -35,9 +35,11 @@ import 'core/widgets/rep_app_scope.dart';
 import 'core/widgets/tashil_gift_logo.dart';
 import 'features/app_account/domain/account_controller.dart';
 import 'features/app_account/presentation/app_root.dart';
+import 'features/client_portal/domain/branch_logs.dart';
 import 'features/client_portal/domain/rep_app_links.dart';
 import 'features/client_portal/domain/rep_app_update.dart';
 import 'features/client_portal/domain/rep_queue.dart';
+import 'features/client_portal/offline/branch_log_files.dart';
 import 'features/client_portal/offline/rep_queue_controller.dart';
 import 'features/client_portal/offline/rep_queue_worker.dart';
 import 'features/client_portal/presentation/rep_home_page.dart';
@@ -90,6 +92,9 @@ Future<void> main() async {
         cameraRecoveryProvider.overrideWithValue(recovery),
         repAppLinksProvider.overrideWithValue(links),
         repQueueProvider.overrideWithValue(queue),
+        branchLogsProvider.overrideWithValue(
+          BranchLogs(files: phoneBranchLogFiles()),
+        ),
         accountControllerProvider.overrideWithValue(account),
         repCampaignSourceProvider.overrideWith((ref) {
           final source = RepCampaignSource(ref.watch(firestoreProvider));

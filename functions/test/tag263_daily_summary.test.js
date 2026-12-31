@@ -86,7 +86,24 @@ test("script: production writes need the approval, a comparison does not", () =>
 });
 
 test("the documents the portal screens are tested with are the ones made here", () => {
-  const f = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "..", "test", "fixtures", "daily_summary_screens.json"), "utf8"));
-  const docs = [...add(f.receipts, campaignOf(f.campaign))].filter(([, d]) => d.dayType === "receipt");
-  assert.deepEqual(Object.fromEntries(docs), f.docs);
+  // After a change of the receipts: UPDATE_FIXTURE=1 node --test test/tag263_daily_summary.test.js
+  const file = path.join(__dirname, "..", "..", "test", "fixtures", "daily_summary_screens.json");
+  const f = JSON.parse(fs.readFileSync(file, "utf8"));
+  const docs = Object.fromEntries([...add(f.receipts, { ...campaignOf(f.campaign), shopperKey: "test" })].filter(([, d]) => d.dayType !== "upload"));
+  if (process.env.UPDATE_FIXTURE) fs.writeFileSync(file, `${JSON.stringify({ ...f, docs }, null, 1)}\n`);
+  else assert.deepEqual(docs, f.docs);
+});
+
+// TAG-377
+test("customers: one code per phone in a campaign, refused receipts and missing phones left out, taken out again", () => {
+  const at = { ...campaign, shopperKey: "k" };
+  const r = (extra) => ({ ...fixtures.cases[0].receipt, ...extra });
+  const docs = add([r({ customerPhone: "01000000001" }), r({ customer_phone: " 01000000001 " }), r({ userPhone: "01000000002" }),
+    r({}), r({ customerPhone: "null" }), r({ customerPhone: "01000000003", status: "rejected", is_valid: false })], at);
+  const d = docs.get("v2s_camp1_fathalla_201_2026-12-26");
+  assert.deepEqual([d.dayType, d.receiptsCount, Object.values(d.shoppers).sort()], ["shopper", 3, [1, 2]]);
+  assert.ok(!JSON.stringify([...docs]).includes("0100000000"));
+  const code = (key, id) => daily.contribution(r({ customerPhone: "01000000001" }), { ...campaign, id, shopperKey: key }).part.shopper;
+  assert.equal(new Set([code("k", "camp1"), code("k", "camp2"), code("other", "camp1")]).size, 3);
+  assert.equal(code("", "camp1"), "");
 });
