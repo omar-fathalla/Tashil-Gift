@@ -250,7 +250,7 @@ class _PortalScreenHeaderCardState extends ConsumerState<PortalScreenHeaderCard>
               Row(
                 children: [
                   Icon(
-                    Icons.public_rounded,
+                    _showOnlyActive ? Icons.bolt_rounded : Icons.public_rounded,
                     size: 17,
                     color: colorScheme.primary,
                   ),
@@ -259,7 +259,9 @@ class _PortalScreenHeaderCardState extends ConsumerState<PortalScreenHeaderCard>
                     child: Text(
                       (widget.lockedCompanySlug != null && widget.lockedCompanySlug!.isNotEmpty)
                           ? strings.companyAllCampaigns
-                          : (isAr ? 'كافة الحملات والفعاليات (${cleanEvents.length})' : 'All Campaigns & Events (${cleanEvents.length})'),
+                          : (_showOnlyActive
+                              ? (isAr ? 'كافة الحملات النشطة (${activeEvents.length})' : 'All Active Campaigns (${activeEvents.length})')
+                              : (isAr ? 'كافة الحملات والفعاليات (${cleanEvents.length})' : 'All Campaigns & Events (${cleanEvents.length})')),
                       style: adminText(context, fontSize: 12.5, fontWeight: FontWeight.bold, color: colorScheme.onSurface),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -320,7 +322,7 @@ class _PortalScreenHeaderCardState extends ConsumerState<PortalScreenHeaderCard>
                         shape: BoxShape.circle,
                       ),
                       child: Icon(
-                        Icons.public_rounded,
+                        _showOnlyActive ? Icons.bolt_rounded : Icons.public_rounded,
                         size: 18,
                         color: colorScheme.onPrimaryContainer,
                       ),
@@ -334,7 +336,9 @@ class _PortalScreenHeaderCardState extends ConsumerState<PortalScreenHeaderCard>
                           Text(
                             (widget.lockedCompanySlug != null && widget.lockedCompanySlug!.isNotEmpty)
                                 ? strings.companyAllCampaigns
-                                : (isAr ? 'كافة الحملات والفعاليات (${cleanEvents.length})' : 'All Campaigns & Events (${cleanEvents.length})'),
+                                : (_showOnlyActive
+                                    ? (isAr ? 'كافة الحملات النشطة (${activeEvents.length})' : 'All Active Campaigns (${activeEvents.length})')
+                                    : (isAr ? 'كافة الحملات والفعاليات (${cleanEvents.length})' : 'All Campaigns & Events (${cleanEvents.length})')),
                             style: adminText(
                               context,
                               fontSize: 13,
@@ -345,7 +349,9 @@ class _PortalScreenHeaderCardState extends ConsumerState<PortalScreenHeaderCard>
                             overflow: TextOverflow.ellipsis,
                           ),
                           Text(
-                            isAr ? 'عرض شامل لكافة الفواتير والفعاليات المسجلة' : 'Comprehensive view across all events',
+                            _showOnlyActive
+                                ? (isAr ? 'عرض فواتير جميع الفعاليات النشطة حالياً' : 'Audited invoices for all active events')
+                                : (isAr ? 'عرض شامل لكافة الفواتير والفعاليات المسجلة' : 'Comprehensive view across all events'),
                             style: adminText(
                               context,
                               fontSize: 10.5,

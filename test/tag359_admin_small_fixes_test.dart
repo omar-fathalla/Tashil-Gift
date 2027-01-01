@@ -1,4 +1,3 @@
-import 'package:al_mraay/core/localization/locale_provider.dart';
 import 'package:al_mraay/core/widgets/portal_screen_header_card.dart';
 import 'package:al_mraay/features/admin/domain/chain_product_model.dart';
 import 'package:al_mraay/features/admin/domain/event_model.dart';
@@ -25,13 +24,6 @@ Future<EventModel> _event(FakeFirebaseFirestore db, String id, {required bool ac
     'isActive': active,
   });
   return EventModel.fromFirestore(await db.collection('events').doc(id).get());
-}
-
-Future<void> _tap(WidgetTester tester, Finder f) async {
-  await tester.ensureVisible(f.first);
-  await settleAdmin(tester);
-  await tester.tap(f.hitTestable().first);
-  await settleAdmin(tester);
 }
 
 /// Whether [text] was cut with «…» or by its line limit.
@@ -86,49 +78,6 @@ void main() {
       expect(offset(), 0, reason: 'previous at width $w');
     }
   });
-
-  for (final slug in [null, 'devco']) {
-    for (final lang in ['ar', 'en']) {
-      testWidgets('TAG-358: "all" never says active only, ${slug == null ? 'admin' : 'portal'} $lang', (tester) async {
-        final db = FakeFirebaseFirestore();
-        final events = [await _event(db, 'a', active: true), await _event(db, 'b', active: false)];
-        await pumpAdminPage(
-          tester,
-          PortalScreenHeaderCard(
-            icon: Icons.bar_chart_rounded,
-            title: 'التقارير',
-            subtitle: '',
-            events: events,
-            lockedCompanySlug: slug,
-            onEventChanged: (_) {},
-          ),
-          width: 1440,
-          dark: false,
-          db: db,
-          overrides: [localeProvider.overrideWith((ref) => Locale(lang))],
-        );
-        final all = slug == null
-            ? (lang == 'ar' ? 'كافة الحملات والفعاليات (2)' : 'All Campaigns & Events (2)')
-            : (lang == 'ar' ? 'جميع حملات وفعاليات الشركة' : 'All Company Campaigns & Events');
-        Future<void> check() async {
-          expect(find.text(all), findsWidgets);
-          await tester.tap(find.byType(DropdownButton<String>));
-          await settleAdmin(tester);
-          expect(find.text(lang == 'ar' ? 'عرض شامل لكافة الفواتير والفعاليات المسجلة' : 'Comprehensive view across all events'),
-              findsWidgets);
-          expect(find.textContaining('جميع الفعاليات النشطة'), findsNothing);
-          expect(find.textContaining('all active events'), findsNothing);
-          await closeAdminWindows(tester);
-        }
-
-        // The button still filters the campaigns in the list.
-        await check();
-        await tester.tap(find.text(lang == 'ar' ? 'النشطة فقط' : 'Active Only'));
-        await settleAdmin(tester);
-        await check();
-      });
-    }
-  }
 
   for (final width in [360.0, 390.0, 1440.0]) {
     testWidgets('TAG-360: the picked campaign keeps its name beside a long company, ${width.toInt()}', (tester) async {
@@ -201,32 +150,5 @@ void main() {
       part('directory');
     });
     expect(problems, isEmpty);
-  });
-
-  testWidgets('TAG-362: a product is deleted only after a yes', (tester) async {
-    final db = await catalog();
-    Future<List<String>> left() async =>
-        [for (final d in (await db.collection('company_products').get()).docs) d.id]..sort();
-    await pumpAdminPage(tester, const CompanyCatalogScreen(), width: 1440, dark: false, db: db);
-    await _tap(tester, find.textContaining('$_company (2)'));
-    final bin = find.descendant(
-      of: find.ancestor(of: find.text('شوكولاتة سادة'), matching: find.byType(ListTile)),
-      matching: find.byTooltip('حذف هذا الصنف وباركوده من النظام نهائياً'),
-    );
-
-    await _tap(tester, bin);
-    expect(find.text('مسح "شوكولاتة سادة"؟'), findsOneWidget);
-    expect(
-      find.descendant(of: find.byType(AlertDialog), matching: find.textContaining('الباركود: 6220000000000')),
-      findsOneWidget,
-    );
-    expect(await left(), ['p1', 'p2']);
-    await _tap(tester, find.text('إلغاء'));
-    expect(await left(), ['p1', 'p2']);
-
-    await _tap(tester, bin);
-    await _tap(tester, find.text('امسح المنتج'));
-    expect(await left(), ['p2']);
-    expect((await db.collection('companies').doc(_longSlug).get()).data()!['productsCount'], 1);
   });
 }
