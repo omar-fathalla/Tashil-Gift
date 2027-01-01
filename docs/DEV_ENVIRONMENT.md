@@ -258,5 +258,14 @@ PR على `dev` ← معاينة على dev ← دمج في `dev` ← تجربة
   `flutter build apk --release --flavor dev --dart-define=APP_ENV=dev --dart-define=DEV_APP_CHECK=play_integrity --target-platform android-arm,android-arm64 -t lib/main_rep.dart`
 
   لازم تتوقّع بنفس المفتاح المتسجّل لـ `com.tashil.gift.dev` في App Check على `tashil-gift-dev`، والإعداد هناك بيقبل أبلكيشن متوزع برّه Google Play. البيانات اللي بتتبعت للعميل وهمية بس.
+
+  نسخة جديدة من الريبو (worktree) مفيهاش `android/key.properties` (متجاهَل من git)، والبناء بيقف عند التوقيع من غيره. اعمله بمفتاح الـ debug بتاع الماك اللي بصمته متسجّلة، والقيم دي هي الافتراضية المنشورة من أندرويد. المفتاح ده بيختلف من جهاز لجهاز، ومفتاح الإنتاج عمره ما يتكتب هنا:
+
+  ```
+  storeFile=<HOME>/.android/debug.keystore
+  keyAlias=androiddebugkey
+  storePassword=android
+  keyPassword=android
+  ```
 * إعدادات أندرويد وiOS بتوع dev مكتوبة بالإيد في `lib/firebase_options_dev.dart`. ما تشغّلش `flutterfire configure`، لأنه بيكتب فوق `lib/firebase_options.dart` بتاع الإنتاج.
 * السكربتات المحلية القديمة اللي كانت بتكلم الإنتاج (`bootstrap-super-admin.js` و `shared_pool_report.js` وغيرهم) اتشالت في TAG-83. إزاي تدي super admin من غيرهم: شوف `docs/05-cloud-functions.md`.
