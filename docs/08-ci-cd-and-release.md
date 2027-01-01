@@ -110,3 +110,7 @@ gcloud projects add-iam-policy-binding "$P" --member="serviceAccount:$N-compute@
 
 * ~~المعاينات وقناة `dev` تتحوّل لمشروع `tashil-gift-dev`~~: اتعملت (TAG-23)، والمعاينة القديمة على `tashil-gift` اتشالت (TAG-27).
 * required reviewer على environment `production` (TAG-20) و branch protection على `main` (TAG-21).
+
+## ملاحظة IAM والـ preflight (من القسم 10)
+
+* **صلاحيات IAM للنشر (TAG-103):** أول Firestore trigger (`onCompanyProductWritten`) احتاج `roles/datastore.viewer` لحساب النشر و roles لـ Pub/Sub service agent وcompute default SA، وEventarc محتاج دقايق بعد الإضافة. القايمة والأوامر في `docs/08-ci-cd-and-release.md` («صلاحيات IAM للنشر»)؛ راجعها قبل أي مشروع جديد أو trigger جديد. `deploy-production.yml` فيه preflight (`tool/ci/firestore_deploy_preflight.py`، قراية بس) بيوقف قبل النشر لو حساب النشر مش قادر يقرا `databases/(default)`، ولو النشر فشل الـ summary بيحذّر إن الـ rules والـ functions ممكن تكون اتنشرت جزئيًا.
